@@ -841,6 +841,9 @@ package final class DiffModel: ObservableObject {
     /// and the changes pane's composer edit this same text, so what is
     /// typed in one is in the other, and a tab switch keeps each
     /// checkout's own.
+    /// The changes pane's composer is open — its Commit button, or
+    /// Git ▸ Commit… (GIT-U2), which opens it from anywhere.
+    @Published package var composing = false
     @Published package var commitDraft = "" {
         didSet { if let root { drafts[root, default: Draft()].message = commitDraft } }
     }
