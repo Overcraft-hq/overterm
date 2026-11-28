@@ -61,6 +61,23 @@ final class KeybindingsTests: XCTestCase {
         XCTAssertEqual(free?.group, "Panels")
     }
 
+    /// GIT-U2: Overgit's everyday commands, each on ⌃⌥⌘ and a letter that
+    /// no other command takes (D-21) — Check Out has no key.
+    func testGitsCommands() {
+        let keys = [
+            "git.fetch": "ctrl+alt+cmd+f", "git.pull": "ctrl+alt+cmd+p", "git.pullRebase": "shift+ctrl+alt+cmd+p", "git.push": "ctrl+alt+cmd+u",
+            "git.commit": "ctrl+alt+cmd+c", "git.stash": "ctrl+alt+cmd+s", "git.newBranch": "ctrl+alt+cmd+b",
+        ]
+        for (id, key) in keys {
+            XCTAssertEqual(KeyCommands.byID[id]?.defaultKey, key, id)
+            XCTAssertEqual(KeyCommands.byID[id]?.group, "Git", id)
+            let combo = KeyCombo(key)
+            let others = KeyCommands.all.filter { $0.id != id && $0.defaultKey.flatMap(KeyCombo.init) == combo }
+            XCTAssertEqual(others.map(\.id), [], "\(id)'s key is taken")
+        }
+        XCTAssertNil(KeyCommands.byID["git.checkOut"]?.defaultKey)
+    }
+
     /// Every id is unique — `byID` is a dictionary, so a duplicate would
     /// silently lose one of them.
     func testEveryCommandHasItsOwnID() {

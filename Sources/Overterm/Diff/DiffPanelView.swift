@@ -25,7 +25,6 @@ package struct DiffPanelView: View {
     /// A hunk's Discard, asked first: its file's name, the hunk.
     /// The hunk a Discard asks about, with the checkout it was chosen in.
     @State private var discardingHunk: (path: String, hunk: DiffModel.DiffHunk, root: URL?)?
-    @State private var composing = false
     /// Commits whose message is shown.
     @State private var openCommits: Set<String> = []
 
@@ -65,8 +64,8 @@ package struct DiffPanelView: View {
                         .padding(.bottom, 6)
                         .help(branchHelp)
                 }
-                if composing, editable {
-                    CommitComposer(model: model, theme: theme, onDone: { composing = false })
+                if model.composing, editable {
+                    CommitComposer(model: model, theme: theme, onDone: { model.composing = false })
                 } else if let error = model.actionError {
                     // A hunk's Stage, Unstage or Discard that failed, said
                     // with the composer closed too (it says it itself).
@@ -245,7 +244,7 @@ package struct DiffPanelView: View {
             }
             if editable, !model.files.isEmpty {
                 Button {
-                    composing.toggle()
+                    model.composing.toggle()
                 } label: {
                     Label("Commit", systemImage: "arrow.triangle.merge")
                 }
@@ -485,6 +484,9 @@ private struct CommitComposer: View {
     @ObservedObject var theme: ChromeTheme
     let onDone: () -> Void
     @State private var committing = false
+    /// The message takes the keyboard as the composer opens: Git ▸ Commit…
+    /// opens it to type into.
+    @FocusState private var focused: Bool
 
     private var trimmed: String { model.commitDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -497,6 +499,8 @@ private struct CommitComposer: View {
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 6).fill(theme.selected))
                 .accessibilityIdentifier("changesCommitMessage")
+                .focused($focused)
+                .onAppear { DispatchQueue.main.async { focused = true } }
             if let error = model.actionError {
                 Text(error).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(DiffColors.removed).lineLimit(3)
             }

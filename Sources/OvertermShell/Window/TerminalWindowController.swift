@@ -3679,6 +3679,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
         }
         for page in pages.all { items += page.paletteItems?() ?? [] }
+        items += branchPaletteItems()
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
@@ -4843,6 +4844,9 @@ extension TerminalWindowController: NSMenuItemValidation {
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let compose: [Selector] = [#selector(composeUp(_:)), #selector(composeDown(_:)), #selector(composeRestart(_:)), #selector(composeWatch(_:))]
         if let action = menuItem.action, compose.contains(action), !Settings.shared.dockerEnabled { return false }
+        if let action = menuItem.action, Self.gitCommandSelectors.contains(action) {
+            return action == #selector(gitCheckOutBranch(_:)) ? diff.root != nil : gitCommandsEnabled
+        }
         if menuItem.action == #selector(toggleBrowser(_:)) {
             menuItem.state = browserItem?.isCollapsed == false ? .on : .off
             return Settings.shared.browserEnabled

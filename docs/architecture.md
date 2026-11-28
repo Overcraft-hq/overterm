@@ -805,6 +805,15 @@ the readers it uses are in `Sources/Overterm/Git/`.
   one commit. `--decorate=full` is not decoration: short names cannot be
   told apart — `feature/x` is a local branch and `origin/x` is not — and
   the full refname says which without guessing.
+- **Its commands without the panel (GIT-U2).** View ▸ Git — Fetch, Pull,
+  Pull with Rebase, Push, Commit…, Stash Changes…, New Branch…, Check Out
+  Branch… (`TerminalWindowController+GitCommands`) — runs through the same
+  `overgit(_:)` as the panel's buttons, so it asks and fails the same way.
+  Being menu items, they are ⌘K rows too; their keys are ⌃⌥⌘ and a letter,
+  which neither Ghostty nor a shell takes (D-21). Commit… opens the changes
+  pane's composer (`DiffModel.composing`) on the shared draft. ⌘K's
+  "Check Out <branch>" rows come from the branches Overgit has read — ⌘K
+  doesn't run git for them.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the
