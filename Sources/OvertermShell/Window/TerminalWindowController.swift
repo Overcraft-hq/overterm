@@ -2899,6 +2899,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         paletteFixedRows = nil
         palette.reset(with: paletteItems())
         paletteView.isHidden = false
+        readBranchesForPalette()
         // The hosting view is reused, so its field has to be focused on
         // every show, after SwiftUI has laid it out.
         DispatchQueue.main.async { [weak self] in

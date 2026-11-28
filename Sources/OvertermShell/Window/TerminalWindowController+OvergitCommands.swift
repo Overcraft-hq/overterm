@@ -45,7 +45,9 @@ extension TerminalWindowController {
         case .push:
             // To its upstream; the first time, to the remote git would push
             // it to — or the one picked — as its upstream (GIT-U8).
-            guard overgit.tracking.upstream == nil else { return await run(["push"], "Couldn’t push \(current ?? "")") }
+            // Asked of git now: the panel's is only as fresh as its last
+            // read, which View ▸ Git (GIT-U2) may never have had.
+            guard await Self.upstream(in: root) == nil else { return await run(["push"], "Couldn’t push \(current ?? "")") }
             guard let current, let remote = await remote(for: current, "Publish \(current)") else { return false }
             return await run(PushRemote.pushArguments(remote: remote, branch: current, setUpstream: true), "Couldn’t publish \(current)")
 
@@ -236,6 +238,13 @@ extension TerminalWindowController {
         }
     }
 
+    /// The branch's upstream as git says it now (`origin/main`), nil when
+    /// it has none.
+    package nonisolated static func upstream(in root: URL) async -> String? {
+        let name = (try? await Git.run(BranchTracking.arguments, in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name?.isEmpty == false ? name : nil
+    }
+
     /// `git push --force-with-lease`: the remote's branch replaced by this
     /// one only if nobody pushed there since this checkout last fetched it.
     /// Always asked, the branch and the remote named; never the default branch.
@@ -247,7 +256,7 @@ extension TerminalWindowController {
         let remotes = PushRemote.parse(remotes: (try? await Git.run(PushRemote.remotesArguments, in: root)) ?? "")
         var remote: String?
         var target = branch
-        if let upstream = overgit.tracking.upstream, let (name, onRemote) = OvergitCommand.split(remoteBranch: upstream, remotes: remotes) {
+        if let upstream = await Self.upstream(in: root), let (name, onRemote) = OvergitCommand.split(remoteBranch: upstream, remotes: remotes) {
             remote = name
             target = onRemote
         } else if case .remote(let name) = await PushRemote.read(branch: branch, in: root) {

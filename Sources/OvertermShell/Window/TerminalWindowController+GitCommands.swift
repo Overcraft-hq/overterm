@@ -44,15 +44,26 @@ extension TerminalWindowController {
         #selector(gitNewBranch(_:)), #selector(gitCommit(_:)), #selector(gitCheckOutBranch(_:)),
     ]
 
-    /// ⌘K's rows for the checkout's own branches, when Overgit has read
-    /// them — it reads only while it shows, and ⌘K doesn't ask git again.
+    /// ⌘K's rows for the checkout's branches: the other local ones, then
+    /// the remote ones not here yet (`CheckOutRows`), from what Overgit
+    /// read — or, the panel unread, what ⌘K read as it opened
+    /// (`readBranchesForPalette`).
     package func branchPaletteItems() -> [PaletteItem] {
-        let current = diff.branch
-        return overgit.branches.filter { !$0.isRemote && $0.name != current }.map { branch in
+        CheckOutRows.branches(overgit.branches, current: diff.branch).map { branch in
             PaletteItem(
-                id: "a.checkOut.\(branch.name)", group: .action, title: "Check Out \(branch.name)", subtitle: "Git: switch this checkout to it",
-                symbol: "arrow.triangle.branch"
+                id: "a.checkOut.\(branch.name)", group: .action, title: "Check Out \(branch.name)",
+                subtitle: branch.isRemote ? "Git: a local branch tracking it, checked out" : "Git: switch this checkout to it",
+                symbol: branch.isRemote ? "cloud" : "arrow.triangle.branch"
             ) { [weak self] _, _ in self?.checkOut(branch) }
+        }
+    }
+
+    /// ⌘K just opened on a checkout whose branches Overgit hasn't read (it
+    /// reads only while on screen): one `for-each-ref`, then the rows again.
+    package func readBranchesForPalette() {
+        Task { [weak self] in
+            guard let self, await self.overgit.readBranchesIfUnread() else { return }
+            self.restockPalette()
         }
     }
 }

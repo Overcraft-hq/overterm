@@ -27,6 +27,8 @@ extension E2ERunner {
         try? await git(["add", "-A"], in: other)
         try? await git(["commit", "-q", "-m", "Theirs"], in: other)
         try? await git(["push", "-q", "origin", "main"], in: other)
+        // …and a branch of theirs this checkout has never had.
+        try? await git(["push", "-q", "origin", "main:refs/heads/feature/theirs"], in: other)
 
         app.newTab(in: repo)
         await eventually { self.app.diff.branch == "main" }
@@ -68,13 +70,28 @@ extension E2ERunner {
         await eventually(5) { self.app.overgit.running == nil && diff.files.isEmpty }
         diff.composing = false
 
-        // ⌘K's Check Out rows: the branches Overgit read, not the current one.
+        // ⌘K's Check Out rows, Overgit never shown: ⌘K reads the branches
+        // as it opens — the other local one, then the remote one not here.
+        check("Overgit has read no branches", app.overgit.visible == false && app.overgit.branches.isEmpty)
+        app.showPalette(nil)
+        let rows = await eventually(10) { self.app.branchPaletteItems().count == 2 }
+        check(
+            "⌘K offers the other branch and the remote one", rows && app.branchPaletteItems().map(\.title) == ["Check Out feature/cart", "Check Out origin/feature/theirs"],
+            "\(app.branchPaletteItems().map(\.title))")
+        app.palette.query = "check out origin"
+        let listed = await eventually(5) { self.app.palette.results.contains { $0.title == "Check Out origin/feature/theirs" } }
+        check("as rows of the open palette", listed, "\(app.palette.results.prefix(5).map(\.title))")
+        app.hidePalette()
+        app.branchPaletteItems().last?.perform(true, [:])
+        check("a remote one is checked out as a branch tracking it", await eventually(10) { diff.branch == "feature/theirs" }, diff.branch ?? "nil")
+        let tracked = await TerminalWindowController.upstream(in: repo)
+        check("and tracks it — Push asks git, not the panel", tracked == "origin/feature/theirs", tracked ?? "nil")
+
         if let checkOut = items[7] { perform(checkOut) }
         check("Check Out Branch… opens Overgit on its branches", app.overgit.visible && app.overgit.isExpanded(.branches))
-        check(
-            "⌘K offers the other branch", await eventually(10) { self.app.branchPaletteItems().map(\.title) == ["Check Out feature/cart"] },
-            "\(app.branchPaletteItems().map(\.title))")
-        app.branchPaletteItems().first?.perform(true, [:])
+        let local = await eventually(10) { self.app.branchPaletteItems().contains { $0.title == "Check Out feature/cart" } }
+        check("its rows are ⌘K's too", local, "\(app.branchPaletteItems().map(\.title))")
+        app.branchPaletteItems().first { $0.title == "Check Out feature/cart" }?.perform(true, [:])
         check("and checks it out", await eventually(10) { diff.branch == "feature/cart" }, diff.branch ?? "nil")
     }
 }
