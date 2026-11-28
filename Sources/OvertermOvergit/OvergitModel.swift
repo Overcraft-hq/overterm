@@ -123,6 +123,8 @@ package final class OvergitModel: ObservableObject {
     package func setRoot(_ url: URL?) {
         guard url?.standardizedFileURL != root?.standardizedFileURL else { return }
         root = url
+        // Another checkout's upstream would send a push to the wrong place.
+        tracking = BranchTracking()
         commits = []
         graph = []
         branches = []
@@ -277,6 +279,17 @@ package final class OvergitModel: ObservableObject {
         if let output = read[.tags] { tags = Refs.parse(tags: output) }
         if let output = read[.remotes] { remotes = Refs.parse(remotes: output) }
         error = failure
+    }
+
+    /// ⌘K's Check Out rows (GIT-U2) when the panel hasn't read the
+    /// branches: read once as ⌘K opens — a person's press, not the panel
+    /// reading off screen. True when it read them.
+    package func readBranchesIfUnread() async -> Bool {
+        guard let root, branches.isEmpty, !reading else { return false }
+        guard let output = try? await Git.run(Refs.branchArguments(), in: root, outputLimit: 8 << 20) else { return false }
+        guard root.standardizedFileURL == self.root?.standardizedFileURL, branches.isEmpty else { return false }
+        branches = Refs.parse(branches: output)
+        return !branches.isEmpty
     }
 
     // MARK: Searching the history

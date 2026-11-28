@@ -55,6 +55,23 @@ final class RefsTests: XCTestCase {
         XCTAssertTrue(Refs.track("[gone]").gone)
     }
 
+    /// GIT-U2: ⌘K's Check Out rows — the other local branches, then remote
+    /// ones no local branch has the name of; never the current one or HEAD.
+    func testCheckOutRows() {
+        let output = [
+            line("refs/heads/main", "1a2b3c4", "origin/main", "", "1700000000", "Add a"),
+            line("refs/heads/feature/x", "2b3c4d5", "origin/feature/x", "", "1700000100", "Work"),
+            line("refs/remotes/origin/main", "1a2b3c4", "", "", "1700000000", "Add a"),
+            line("refs/remotes/origin/feature/x", "2b3c4d5", "", "", "1700000100", "Work"),
+            line("refs/remotes/origin/feature/pay", "4d5e6f7", "", "", "1700000200", "Pay"),
+            line("refs/remotes/upstream/main", "1a2b3c4", "", "", "1700000000", "Add a"),
+            line("refs/remotes/origin/HEAD", "1a2b3c4", "", "", "1700000000", ""),
+        ].joined(separator: "\n")
+        let rows = CheckOutRows.branches(Refs.parse(branches: output), current: "main")
+        XCTAssertEqual(rows.map(\.name), ["feature/x", "origin/feature/pay"])
+        XCTAssertEqual(CheckOutRows.branches(Refs.parse(branches: output), current: nil).map(\.name), ["main", "feature/x", "origin/feature/pay"])
+    }
+
     func testParsesTags() {
         let output = "v1.2.0\0abc1234\01700000000\0The release\nv1.1.0\0def5678\01699000000\0"
         XCTAssertEqual(Refs.parse(tags: output).map(\.name), ["v1.2.0", "v1.1.0"])

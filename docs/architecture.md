@@ -812,8 +812,13 @@ the readers it uses are in `Sources/Overterm/Git/`.
   Being menu items, they are ⌘K rows too; their keys are ⌃⌥⌘ and a letter,
   which neither Ghostty nor a shell takes (D-21). Commit… opens the changes
   pane's composer (`DiffModel.composing`) on the shared draft. ⌘K's
-  "Check Out <branch>" rows come from the branches Overgit has read — ⌘K
-  doesn't run git for them.
+  "Check Out <branch>" rows (`CheckOutRows`: the other local branches,
+  then remote ones not here, tracked when picked) come from the branches
+  Overgit has read; the panel unread, ⌘K reads them once as it opens
+  (`readBranchesIfUnread` — a press, not the panel reading off screen).
+  Push and Force Push ask git for the upstream at the time
+  (`upstream(in:)`): the panel's `tracking` is only its last read, and
+  `setRoot` clears it.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the
