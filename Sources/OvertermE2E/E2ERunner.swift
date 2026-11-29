@@ -109,6 +109,7 @@ package final class E2ERunner {
         "overgitWork": { await $0.overgitWorkScenario() },
         "gitFailures": { await $0.gitFailuresScenario() },
         "gitCommands": { await $0.gitCommandsScenario() },
+        "gitConflicts": { await $0.gitConflictsScenario() },
         "simulator": { await $0.simulatorScenario() },
         "docker": { await $0.dockerScenario() },
         "kubernetes": { await $0.kubernetesScenario() },
