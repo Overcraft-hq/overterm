@@ -502,6 +502,20 @@ package final class TerminalView: NSView {
         if !sendMouseButton(GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event) { super.rightMouseDown(with: event) }
     }
 
+    /// The pane's right-click menu (TERM-U1), the window's to make. AppKit
+    /// asks for it on a right press libghostty didn't take — a program
+    /// that reads the mouse keeps its right click — and on every ⌃-click.
+    package static var contextMenu: @MainActor (TerminalView) -> NSMenu? = { _ in nil }
+
+    package override func menu(for event: NSEvent) -> NSMenu? {
+        switch event.type {
+        case .rightMouseDown: break
+        case .leftMouseDown where event.modifierFlags.contains(.control): break
+        default: return nil
+        }
+        return Self.contextMenu(self)
+    }
+
     package override func rightMouseUp(with event: NSEvent) {
         if !sendMouseButton(GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, event) { super.rightMouseUp(with: event) }
     }

@@ -590,6 +590,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         sidebar.sizingOptions = []
         // A click on an Overgit row puts the keyboard there (GIT-U1).
         overgit.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        Self.installPaneMenu()
         let sidebarItem = NSSplitViewItem(
             viewController: CardColumnController(sidebar, fill: .panel, theme: theme))
         sidebarItem.canCollapse = true
