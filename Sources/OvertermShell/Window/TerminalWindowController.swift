@@ -618,6 +618,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         overgit.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         terraformPanel.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         Self.installPaneMenu()
+        Self.installPaneAccessibility()
         let sidebarItem = NSSplitViewItem(
             viewController: CardColumnController(sidebar, fill: .panel, theme: theme))
         sidebarItem.canCollapse = true

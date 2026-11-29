@@ -2499,6 +2499,8 @@ package final class E2ERunner {
         check(
             "⌘R types the last command back", await eventually(5) { (pane.visibleText ?? "").contains("exit 3") },
             "")
+        pane.pressControlC()
+        await paneAccessibilityChecks(pane)
     }
 
     /// Islands in the strip: making one, what it does to the order, the
