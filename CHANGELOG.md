@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Overgit's Changes by keyboard: ↑↓ walk its files, Space stages, unstages or marks resolved, ↩ opens the diff, `c` goes to the commit message, `m` opens a row's menu; a click on a row puts the keyboard there
 - An agent's browser tab whose redirect was stopped no longer shows the address it never loaded
 - Every text handed to an agent — a tool's answer, an Ask Agent prompt, a brief — has its tokens and passwords masked on the way out, and a query's password or token columns are masked
 - Ask Agent's sheet shows what is sent for a selection too, says how many values it masked, and can send them unmasked when asked

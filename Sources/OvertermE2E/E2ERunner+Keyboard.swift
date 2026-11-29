@@ -81,6 +81,52 @@ extension E2ERunner {
         check("↩ opens it in the right-hand pane", await eventually(3) { self.app.rightPane.mode == .commit })
         press(53, "\u{1b}")
 
+        // Changes by keyboard (GIT-U1): its files stood on, Space stages, m's menu, ↩ the diff, c the message.
+        try? "print(2)\n".write(to: repo.appendingPathComponent("src/main.swift"), atomically: true, encoding: .utf8)
+        try? "new\n".write(to: repo.appendingPathComponent("notes.txt"), atomically: true, encoding: .utf8)
+        await app.diff.refresh()
+        _ = await eventually(5) { self.app.diff.files.count == 2 }
+        if !app.overgit.isExpanded(.changes) { app.overgit.toggle(.changes) }
+        app.focusColumn(.sidebar)
+        app.overgit.keyFocus = .section(.changes)
+        let rows = app.overgitChangeItems
+        press(125, "")
+        check("↓ from Changes stands on its first file", rows.first.map { app.overgit.keyFocus == $0 } == true, "\(rows) \(String(describing: app.overgit.keyFocus))")
+        guard case .change(let first, staged: false) = rows.first else { return check("an unstaged first row", false) }
+        _ = await eventually(3) { self.app.overgit.keyAnchor?.window != nil }
+        var menu: [String]?
+        app.overgitMenuRecorder = {
+            menu = $0
+            return true
+        }
+        press(46, "m")
+        app.overgitMenuRecorder = nil
+        check("m opens the row's menu — its right click's", menu == ["Stage", "Open Diff", "—", "Discard Changes…"], "\(menu ?? [])")
+        press(36, "\r")
+        check("↩ opens its diff in the right-hand pane", await eventually(3) { self.app.rightPane.mode == .changes })
+        app.focusColumn(.sidebar)
+        press(49, " ")
+        check(
+            "Space stages it, and the keyboard goes on to the next file",
+            await eventually(5) { self.app.diff.files.first { $0.path == first }?.isStaged == true } && app.overgit.keyFocus == rows.dropFirst().first,
+            "\(String(describing: app.overgit.keyFocus))")
+        press(8, "c")
+        check(
+            "c puts the keyboard in the commit message",
+            await eventually(3) { self.app.window?.firstResponder is NSText && self.app.focusedColumn == .sidebar },
+            String(describing: app.window?.firstResponder))
+
+        // A click on a row puts the keyboard there; content changing never does.
+        app.focusSelectedTerminal()
+        await app.diff.refresh()
+        await pause(0.3)
+        check("Changes redrawn leaves the keyboard in the terminal", app.window?.firstResponder === terminal)
+        if let sha = app.overgit.commits.first?.sha { app.overgit.clicked(.commit(sha)) }
+        check("a clicked row takes the keyboard to the sidebar", app.focusedColumn == .sidebar && app.overgit.keyCommit != nil)
+        app.focusSelectedTerminal()
+        _ = try? await git(["reset", "-q", "--hard"], in: repo)
+        try? FileManager.default.removeItem(at: repo.appendingPathComponent("notes.txt"))
+
         // The Inbox: reached by its command, J and K its own.
         if app.inboxItem?.isCollapsed == true { app.toggleInbox(nil) }
         app.focusSelectedTerminal()

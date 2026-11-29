@@ -141,7 +141,7 @@ final class OvergitModelTests: XCTestCase {
         if !model.isExpanded(.commits) { model.toggle(.commits) }
         await model.refresh()
         let sha = try? XCTUnwrap(model.commits.first?.sha)
-        XCTAssertTrue(model.keyItems.contains(.commit(sha ?? "")), "an open Commits' commits can be stood on")
+        XCTAssertTrue(model.keyItems().contains(.commit(sha ?? "")), "an open Commits' commits can be stood on")
         model.keyFocus = .section(.commits)
         model.moveKeyFocus(by: 1)
         XCTAssertEqual(model.keyFocus, .commit(sha ?? ""))
@@ -150,8 +150,53 @@ final class OvergitModelTests: XCTestCase {
         model.setKeySectionOpen(false)
         XCTAssertEqual(model.keyFocus, .section(.commits), "← on a commit closes its section and stands on its title")
         XCTAssertFalse(model.isExpanded(.commits))
-        XCTAssertFalse(model.keyItems.contains(.commit(sha ?? "")))
+        XCTAssertFalse(model.keyItems().contains(.commit(sha ?? "")))
         model.setKeySectionOpen(true)
         XCTAssertTrue(model.isExpanded(.commits))
+    }
+
+    /// GIT-U1: Changes' rows in the order drawn, and where Space leaves the keyboard.
+    func testChangesRowsAndWhereSpaceLeavesTheKeyboard() {
+        let files = GitStatus.parse(porcelainZ: "M  a.swift\0 M b.swift\0MM c.swift\0UU d.swift\0?? e.txt\0")
+        let conflicts = ConflictProgress(operation: .merge, unresolved: files.filter { $0.kind == .conflicted }, known: ["d.swift"], markers: [:])
+        let items = OvergitChangeList.keyItems(files: files, conflicts: conflicts)
+        XCTAssertEqual(
+            items,
+            [
+                .conflict("d.swift"), .change("a.swift", staged: true), .change("c.swift", staged: true),
+                .change("b.swift", staged: false), .change("c.swift", staged: false), .change("e.txt", staged: false),
+            ])
+        // Down the list: the next of its group, else the one before, else the file where it went.
+        XCTAssertEqual(OvergitChangeList.after(toggling: .change("b.swift", staged: false), in: items), .change("c.swift", staged: false))
+        XCTAssertEqual(OvergitChangeList.after(toggling: .change("e.txt", staged: false), in: items), .change("c.swift", staged: false))
+        XCTAssertEqual(OvergitChangeList.after(toggling: .conflict("d.swift"), in: items), .change("d.swift", staged: true))
+
+        let model = OvergitModel()
+        if !model.isExpanded(.changes) { model.toggle(.changes) }
+        model.keyFocus = .section(.changes)
+        model.moveKeyFocus(by: 1, changes: items)
+        XCTAssertEqual(model.keyFocus, .conflict("d.swift"))
+        XCTAssertEqual(model.keyFile(in: files, conflicts: conflicts)?.path, "d.swift")
+        model.moveKeyFocus(by: 2, changes: items)
+        XCTAssertEqual(model.keyFile(in: files, conflicts: conflicts)?.path, "c.swift")
+        model.setKeySectionOpen(false)
+        XCTAssertEqual(model.keyFocus, .section(.changes), "← on a file closes Changes and stands on its title")
+        XCTAssertFalse(model.keyItems(changes: items).contains(.conflict("d.swift")))
+        model.toggle(.changes)
+    }
+
+    /// One list, two menus: the right click's and `m`'s.
+    func testTheRowMenusAreOneList() {
+        let file = GitStatus.parse(porcelainZ: " M b.swift\0")[0]
+        let model = OvergitModel()
+        let diff = DiffModel()
+        XCTAssertEqual(
+            OvergitMenuEntry.titles(OvergitMenus.change(file, staged: false, diff: diff, model: model, onOpen: {})),
+            ["Stage", "Open Diff", "—", "Discard Changes…"])
+        let menu = OvergitMenuEntry.menu(OvergitMenus.change(file, staged: true, diff: diff, model: model, onOpen: {}))
+        XCTAssertEqual(menu.items.map(\.title), ["Unstage", "Open Diff", "", "Discard Changes…"])
+        // Discard asks — the same question whichever menu chose it.
+        (menu.items.last as? ClosureMenuItem).map { _ = $0.target?.perform($0.action) }
+        XCTAssertEqual(model.discarding?.path, "b.swift")
     }
 }
