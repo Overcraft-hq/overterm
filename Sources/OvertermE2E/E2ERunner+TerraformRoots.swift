@@ -193,6 +193,7 @@ extension E2ERunner {
         } else {
             check("Terminal in this root opens a Terraform tab", false)
         }
+        await terraformPanelKeyChecks(panel)
 
         // A second worktree: the dev root's state is in main's checkout.
         do {

@@ -319,8 +319,14 @@ private struct RootRow: View {
             .padding(.leading, 9).padding(.trailing, 10).padding(.vertical, 6)
         }
         .background(selected ? theme.rowSel : Color.clear)
+        // Where the keyboard stands (TF-U1).
+        .overlay(RoundedRectangle(cornerRadius: 3).stroke(theme.accentText.opacity(panel.keyPath == card.path ? 0.8 : 0), lineWidth: 1.5))
         .contentShape(Rectangle())
-        .onTapGesture { panel.selectedPath = selected ? nil : card.path }
+        .onTapGesture {
+            panel.keyPath = card.path
+            panel.selectedPath = selected ? nil : card.path
+            panel.takeKeyboard()
+        }
         .contextMenu { menu }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "\(card.name), \(card.rootClass.title)"))

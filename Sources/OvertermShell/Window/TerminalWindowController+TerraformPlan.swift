@@ -454,7 +454,8 @@ extension TerminalWindowController {
         copyTerraformSummary(run)
     }
 
-    /// The palette's Plan and Init rows, one per root (8).
+    /// The palette's rows, each a root's: Plan, Init, State, Check Drift,
+    /// Test and Validate (8, TF-U1).
     package func terraformPlanPaletteItems() -> [PaletteItem] {
         guard Settings.shared.terraformEnabled else { return [] }
         var items: [PaletteItem] = []
@@ -467,6 +468,23 @@ extension TerminalWindowController {
             items.append(
                 PaletteItem(id: "tf.init.\(card.path)", group: .action, title: "Init \(card.name)…", subtitle: subtitle, symbol: "arrow.down.circle") {
                     [weak self] _, _ in self?.initTerraformRoot(card)
+                })
+            // TF-U1: the card's other verbs, a row each.
+            items.append(
+                PaletteItem(id: "tf.state.\(card.path)", group: .action, title: "State of \(card.name)", subtitle: subtitle, symbol: "list.bullet.rectangle") {
+                    [weak self] _, _ in self?.showTerraformState(card)
+                })
+            items.append(
+                PaletteItem(
+                    id: "tf.drift.\(card.path)", group: .action, title: "Check Drift of \(card.name)", subtitle: subtitle, symbol: "arrow.triangle.2.circlepath"
+                ) { [weak self] _, _ in self?.checkTerraformDrift(card) })
+            items.append(
+                PaletteItem(id: "tf.test.\(card.path)", group: .action, title: "Test \(card.name)", subtitle: subtitle, symbol: "checkmark.circle") {
+                    [weak self] _, _ in self?.testTerraformRoot(card)
+                })
+            items.append(
+                PaletteItem(id: "tf.validate.\(card.path)", group: .action, title: "Validate \(card.name)", subtitle: subtitle, symbol: "checkmark.seal") {
+                    [weak self] _, _ in self?.validateTerraformRoot(card)
                 })
         }
         return items

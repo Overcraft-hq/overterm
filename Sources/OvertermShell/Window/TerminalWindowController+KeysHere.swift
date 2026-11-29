@@ -14,6 +14,8 @@ extension TerminalWindowController {
         default:
             if let review = shownReview {
                 review.showsKeys = true
+            } else if focusedColumn == .sidebar, sidebarPanel.panel == .terraform {
+                presentTerraformPanelKeys()
             } else {
                 presentKeySheet(keysSurface)
             }
@@ -33,6 +35,11 @@ extension TerminalWindowController {
     }
 
     private func presentKeySheet(_ surface: KeySheet.Surface) {
+        presentKeySheet(
+            title: surface.title, groups: surface.groups { Keybindings.shared.key(for: $0)?.display }, identifier: "keysHere.\(surface.rawValue)")
+    }
+
+    package func presentKeySheet(title: String, groups: [KeySheetGroup], identifier: String) {
         guard let window, let theme, window.attachedSheet == nil else { return NSSound.beep() }
         let panel = KeySheetPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
         panel.titlebarAppearsTransparent = true
@@ -44,11 +51,10 @@ extension TerminalWindowController {
             window?.endSheet(panel)
         }
         panel.dismiss = close
-        let groups = surface.groups { Keybindings.shared.key(for: $0)?.display }
         let host = NSHostingView(
             rootView: KeySheetView(
-                theme: theme, title: surface.title, groups: groups, footnote: "Every command and its key: Settings ▸ Keyboard Shortcuts.",
-                identifier: "keysHere.\(surface.rawValue)", close: close))
+                theme: theme, title: title, groups: groups, footnote: "Every command and its key: Settings ▸ Keyboard Shortcuts.",
+                identifier: identifier, close: close))
         panel.contentView = host
         panel.setContentSize(host.fittingSize)
         window.beginSheet(panel)

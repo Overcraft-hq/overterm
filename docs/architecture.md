@@ -9901,6 +9901,18 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     `TF_WORKSPACE` — the root's `.terraform/environment` selects —, its
     panes' `terraformRoot` making it `TabKind.terraform` and its header say
     `⛰ envs/prod`. Not saved with the session: nothing is pinned.
+  - **By keyboard** (TF-U1, analysis 7). While the sidebar has the
+    keyboard on this panel, `sidebarKey` hands a press to
+    `TerraformPanelKey` (pure; shift kept, so ⇧T is Test and `t`
+    Terminal) before the other panels' keys: ↑↓ (k j) move
+    `TerraformPanelModel.keyPath`, ↩ opens or closes that card, and `p` `v`
+    `i` `t` `w` `s` `d` ⇧T run the card's own verbs through
+    `TerraformPanelActions` (`TerminalWindowController+TerraformKeys`);
+    what runs in the root waits for New Task's init as its buttons do, and
+    `i` is refused where the card's Init is. `a` asks about the root's last
+    plan or init that failed or met a lock, else beeps; `?` and Help ▸
+    Keys Here show the keys. A click on a card puts the keyboard there.
+    ⌘K has every root's Plan, Init, State, Check Drift, Test and Validate.
 - **The pane header** (3.2). `TerraformPaneMonitor` (one for the app)
   looks every 2 s at the panes where a command runs (the ledger's
   `running`) or an agent works — never one at its prompt, never a tab

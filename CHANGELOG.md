@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Terraform's roots by keyboard: ↑↓ (j k) walk them, ↩ opens a card, `p` Plan, `v` Validate, `i` Init, `t` Terminal in This Root, `w` workspace, `s` State, `d` Check Drift, ⇧T Test, `a` Ask Why, `?` the keys; ⌘K has each root's State, Check Drift, Test and Validate
 - A terminal pane has a right-click menu (⌃-click too): Copy, Paste, Ask an Agent, the last command's output and Rerun, Search, splits and Zoom, Clear, Suspend, Tab Info, Close — a program that reads the mouse keeps its right click
 - Deleting a database connection or storage files, dropping a stash, removing merged worktrees and deleting a theme leave Return on Cancel: the button that deletes takes a click
 - Overgit's Changes by keyboard: ↑↓ walk its files, Space stages, unstages or marks resolved, ↩ opens the diff, `c` goes to the commit message, `m` opens a row's menu; a click on a row puts the keyboard there

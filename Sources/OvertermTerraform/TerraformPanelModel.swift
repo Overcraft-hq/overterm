@@ -136,6 +136,32 @@ package final class TerraformPanelModel: ObservableObject {
     @Published package private(set) var inherited = TerraformInheritedEnvironment([:])
     /// The root picked: its details and verbs show.
     @Published package var selectedPath: String?
+    /// The root the keyboard stands on (TF-U1): ↑↓ move it, ↩ opens its
+    /// card, a letter runs its verb. A click puts it there too.
+    @Published package var keyPath: String?
+    /// The window's: the keyboard to the sidebar, so a click on a card is
+    /// followed by its keys.
+    package var takeKeyboard: () -> Void = {}
+
+    /// The root a key acts on: the keyboard's, else the open card's, else
+    /// a lone root.
+    package var keyCard: TerraformRootCard? {
+        if let keyPath, let card = roots.first(where: { $0.path == keyPath }) { return card }
+        if let selectedPath, let card = roots.first(where: { $0.path == selectedPath }) { return card }
+        return roots.count == 1 ? roots.first : nil
+    }
+
+    /// ↑↓: the keyboard to the root above or below, in the panel's order.
+    package func moveKey(by step: Int) {
+        keyPath = TerraformPanelKey.move(from: keyCard?.path, by: step, in: roots.map(\.path))
+    }
+
+    /// ↩: the keyboard's root's card opened, or closed when open.
+    package func toggleKeyCard() {
+        guard let card = keyCard else { return }
+        keyPath = card.path
+        selectedPath = selectedPath == card.path ? nil : card.path
+    }
     /// The checkout's branch and HEAD, as the diff has them: the chip's
     /// `feature-x @ 3f2a91c` (6.2) — shown, never a signal (5.1).
     @Published package var branchLabel: String?
