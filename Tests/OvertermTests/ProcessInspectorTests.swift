@@ -250,7 +250,8 @@ final class ProcessInspectorTests: XCTestCase {
         XCTAssertTrue(
             TestChild.eventually {
                 roots = inspector.tree(root: getpid(), tag: nil)
-                return roots.first { $0.identity == child.identity }?.children.isEmpty == false
+                // Its name, not just a child: read between fork and exec, it is still the shell's.
+                return roots.first { $0.identity == child.identity }?.children.map(\.name) == ["sleep"]
             }, "the child and its sleep")
         let sh = try XCTUnwrap(roots.first { $0.identity == child.identity }, "the child is a root under us")
         XCTAssertEqual(sh.children.map(\.name), ["sleep"])
