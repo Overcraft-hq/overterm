@@ -23,6 +23,16 @@ extension E2ERunner {
         return await eventually(3) { self.window.attachedSheet == nil }
     }
 
+    /// The sheet up now deletes: `action` has no key, Return is Cancel's,
+    /// Escape still cancels — checked, then cancelled (CON-U2).
+    func destroyingSheetChecks(_ what: String, action: String) async {
+        let asked = await eventually(3) { self.window.attachedSheet != nil }
+        check("\(what) asks", asked)
+        check("…its \(action) has no key, Return is Cancel's", key(of: action) == "" && cancelHoldsReturn, "\(sheetButtons)")
+        check("…Escape still cancels", sheetButtons.contains { $0.key == "\u{1b}" }, "\(sheetButtons)")
+        check("…cancelled", await cancelSheet())
+    }
+
     /// The Move to Trash question, before it is answered.
     func trashSheetKeys() {
         check("Move to Trash… has no key: it takes a click", key(of: "Move to Trash") == "", "\(sheetButtons)")
@@ -59,6 +69,10 @@ extension E2ERunner {
         if let field { (field.delegate as? DestructiveKeys)?.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field)) }
         check("the name typed: Return deletes", key(of: "Delete") == "\r" && key(of: "Cancel") == "\u{1b}", "\(sheetButtons)")
         check("cancelled, nothing deleted", await cancelSheet() && !deleted)
+
+        // CON-U2: the deletes that were plain alerts, the action first.
+        app.deleteDatabaseConnection(DatabaseConnection(name: "e2e-gone", kind: .sqlite))
+        await destroyingSheetChecks("deleting a database connection", action: "Delete")
     }
 }
 #endif
