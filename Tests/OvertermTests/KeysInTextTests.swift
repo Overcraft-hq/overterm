@@ -29,6 +29,7 @@ final class KeysInTextTests: XCTestCase {
             why: "Control characters typed into a terminal: the job's and the shell's, not a command of Overterm's."),
         Allowed(keys: ["⌥o", "⌥r"], path: "OvertermActivity/", why: "The Activity list's own keys (`ActivityKey`), fixed like j/k."),
         Allowed(keys: ["⇧A"], path: "OvertermTerraform/TerraformPlanPaneView.swift", why: "The plan pane's own list key, fixed."),
+        Allowed(keys: ["⇧T"], path: "OvertermTerraform/TerraformPanelKeys.swift", why: "The roots panel's own Test key (`TerraformPanelKey`), fixed."),
         Allowed(
             keys: ["⌘T", "⌘W", "⌘L", "⌘R"], path: "Overterm/ResourcePage/KeySheet.swift",
             why: "The browser column's Safari keys, fixed in `BrowserViewController.handleKey`."),

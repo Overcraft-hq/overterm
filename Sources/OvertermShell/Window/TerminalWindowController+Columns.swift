@@ -121,12 +121,17 @@ extension TerminalWindowController {
 
     /// A key while the sidebar has the keyboard: ↑↓ (k j) move, → (l)
     /// opens, ← (h) closes, ↩ opens what is picked, Esc gives the keyboard
-    /// back to the terminal. Files and Overgit; the other panels Esc alone.
+    /// back to the terminal. Files, Overgit and Terraform (`TerraformPanelKey`);
+    /// the other panels Esc alone.
     /// Overgit's Changes: Space stages, unstages or marks resolved, `c`
     /// goes to the commit message, `m` opens the row's menu.
     package func sidebarKey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         guard modifiers.isEmpty else { return false }
+        // Terraform's roots read their own letters, shift kept (⇧T is Test).
+        if sidebarPanel.panel == .terraform, let key = TerraformPanelKey(keyCode: event.keyCode, characters: event.characters) {
+            return terraformPanelKey(key)
+        }
         guard let key = SidebarKey(event) else { return false }
         if key == .escape {
             focusSelectedTerminal()
