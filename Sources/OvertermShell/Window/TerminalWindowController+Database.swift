@@ -83,20 +83,15 @@ extension TerminalWindowController {
 
     package func deleteDatabaseConnection(_ connection: DatabaseConnection) {
         guard let window else { return }
-        let alert = NSAlert()
-        alert.messageText = "Delete “\(connection.name)”?"
-        alert.informativeText = "Its saved password or key goes from the keychain too. Its console file stays."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Delete")
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
-            MainActor.assumeIsolated {
-                do {
-                    try DatabaseModel.shared.delete(connection)
-                } catch {
-                    NSAlert(error: error).beginSheetModal(for: window)
-                }
+        // The shared sheet: Return on Cancel, Delete takes a click (CON-U2).
+        WriteConfirmation(
+            title: "Delete “\(connection.name)”?", scope: connection.name,
+            detail: "Its saved password or key goes from the keychain too. Its console file stays.", button: "Delete", destroys: true
+        ).present(on: window) { _ in
+            do {
+                try DatabaseModel.shared.delete(connection)
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
             }
         }
     }
@@ -176,23 +171,18 @@ extension TerminalWindowController {
     ) {
         guard let window, !keys.isEmpty else { return }
         let files = keys.filter { !$0.hasSuffix("/") }
-        let alert = NSAlert()
-        alert.messageText = files.count <= 1 ? "Delete “\(keys.first.map { $0.split(separator: "/").last.map(String.init) ?? $0 } ?? "")”?" : "Delete \(files.count) files?"
-        alert.informativeText =
+        let title = files.count <= 1 ? "Delete “\(keys.first.map { $0.split(separator: "/").last.map(String.init) ?? $0 } ?? "")”?" : "Delete \(files.count) files?"
+        let detail =
             (files.count > 1 ? files.prefix(5).joined(separator: "\n") + (files.count > 5 ? "\n…" : "") + "\n\n" : "")
             + "From \(session.client.path(bucket: bucket, key: "")). This can't be undone."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Delete")
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
-            MainActor.assumeIsolated {
+        // The shared sheet: Return on Cancel, Delete takes a click (CON-U2).
+        WriteConfirmation(title: title, scope: session.client.path(bucket: bucket, key: ""), detail: detail, button: "Delete", destroys: true)
+            .present(on: window) { _ in
                 Task {
                     await session.delete(keys, in: bucket, refreshing: prefix)
                     done?()
                 }
             }
-        }
     }
 
     package func uploadToStorage(_ session: StorageSession, _ bucket: String, _ prefix: String) {

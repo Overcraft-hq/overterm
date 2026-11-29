@@ -143,6 +143,10 @@ extension E2ERunner {
             check(
                 "with the files it holds", await eventually(10) { self.app.commitDetail.detail?.files.map(\.path) == ["ours.swift"] },
                 "\(app.commitDetail.detail?.files.map(\.path) ?? []) \(app.commitDetail.phase)")
+            // CON-U2: Drop takes a click; Return is Cancel's.
+            app.dropStash(stash)
+            await destroyingSheetChecks("dropping a stash", action: "Drop")
+            check("…and the stash is still there", Stashes.parse(await out(Stashes.arguments)).count == 1)
             check("Pop brings them back", await app.overgit(.popStash(stash)) && exists("new.txt"))
         }
         try? await git(["checkout", "-q", "--", "."], in: repo)

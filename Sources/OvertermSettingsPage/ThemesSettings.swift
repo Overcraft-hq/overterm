@@ -123,7 +123,8 @@ package struct ThemesSettings: View {
         alert.informativeText = "Its file goes to the Trash."
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = true
+        // The shared sheet's keys: Return on Cancel, Delete takes a click (CON-U2).
+        DestructiveKeys.install(on: alert, field: nil, name: nil)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
         catalog.reload()

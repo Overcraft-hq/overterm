@@ -46,6 +46,25 @@ final class DestructiveSheetTests: XCTestCase {
         XCTAssertEqual(pressed.titles, ["Cancel", "Cancel"], "Return and Escape both cancel; nothing removes")
     }
 
+    /// CON-U2: an alert of its own — removing merged worktrees (its
+    /// checkbox), deleting a theme (no window) — takes the same keys.
+    func testAPlainAlertTakesTheSameKeys() {
+        let alert = NSAlert()
+        alert.messageText = "Remove 2 merged worktrees?"
+        alert.showsSuppressionButton = true
+        alert.addButton(withTitle: "Remove")
+        alert.addButton(withTitle: "Cancel")
+        DestructiveKeys.install(on: alert, field: nil, name: nil)
+        alert.layout()
+        XCTAssertEqual(alert.buttons[0].keyEquivalent, "", "Remove takes a click")
+        XCTAssertTrue(alert.buttons[0].hasDestructiveAction)
+        XCTAssertEqual(alert.buttons[1].keyEquivalent, "\r")
+        let pressed = record(alert)
+        _ = alert.window.performKeyEquivalent(with: key("\r", 36, in: alert.window))
+        _ = alert.window.performKeyEquivalent(with: key("\u{1b}", 53, in: alert.window))
+        XCTAssertEqual(pressed.titles, ["Cancel", "Cancel"])
+    }
+
     func testANameTypedArmsReturnOnceItMatches() throws {
         let (alert, field) = WriteConfirmation(
             title: "Delete deployment shop/api?", scope: "PRODUCTION · prod · namespace shop", production: true, detail: "Type api to confirm.",

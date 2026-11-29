@@ -2311,6 +2311,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         alert.addButton(withTitle: "Remove")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
+        // Its checkbox keeps it an alert of its own, with the shared
+        // sheet's keys: Return on Cancel, Remove takes a click (CON-U2).
+        DestructiveKeys.install(on: alert, field: nil, name: nil)
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
             let deleteBranches = alert.suppressionButton?.state == .on

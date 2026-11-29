@@ -121,14 +121,11 @@ extension TerminalWindowController {
     /// Dropping one is not undoable, so it asks.
     package func dropStash(_ stash: Stash) {
         guard let window else { return }
-        let alert = NSAlert()
-        alert.messageText = "Drop \(stash.ref)?"
-        alert.informativeText = "\(stash.subject)\n\nThe stashed changes are gone for good."
-        alert.addButton(withTitle: "Drop")
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = true
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else { return }
+        // The shared sheet: Return on Cancel, Drop takes a click (CON-U2).
+        WriteConfirmation(
+            title: "Drop \(stash.ref)?", scope: diff.root.map { Self.gitScope(root: $0, branch: nil) },
+            detail: "\(stash.subject)\n\nThe stashed changes are gone for good.", button: "Drop", destroys: true
+        ).present(on: window) { [weak self] _ in
             self?.run(["stash", "drop", stash.ref], failing: "Couldn’t drop \(stash.ref)")
         }
     }
