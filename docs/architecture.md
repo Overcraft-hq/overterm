@@ -1881,6 +1881,24 @@ settings.json and remembered as made in `AppEnvironment.defaults`
 An isolated run decides neither unless a scenario hands over what it would
 have found (`FreshInstallSetup.toolsOverride`, `ghosttyThemeOverride`).
 
+Then the welcome sheet, once (`Welcome`, pure; `WelcomeView`; the owner's
+call while trying 1.6.9): on a fresh install's first launch `Start.begin`
+sets `welcome` and keeps `onboarding.welcomeShown` at once — a quit with it
+up doesn't bring it back —, and the window that holds the tips puts it up
+as a sheet (`installWelcome`, `TerminalWindowController+Start`). It asks two
+things before anything else: the panels — every optional one a tile ticked
+as its own switch says, a press that switch (`Start.setPanel`), the tools
+the look above didn't find marked "Not found on this Mac", "Looking…"
+until it has looked (`Start.panelsDecided`; a switch pressed meanwhile is
+the person's, which `decidePanels` leaves alone) — and the look: Match
+macOS, Dark or Light in the Catppuccin pair, drawn in their own colours,
+written as Settings ▸ Themes writes them (`Welcome.ThemeChoice`,
+`Start.chooseTheme`), More Themes… to Settings ▸ Themes. Every press writes
+its setting at once, so Continue (Return, Esc) only puts it away, and gives
+the keyboard back to the selected terminal (`performWelcomeAction`). It is
+the one piece of onboarding that takes the keyboard by itself; the
+sidebar's Start card is there behind it, unchanged.
+
 The tips (7.6, D-9) are four — T1 needs you, T2 production, T3 Clear
 moved, T4 agents' tools —, each shown once, never more than five
 (`StartState.Tip`, the cap a test's). Their rules are `StartState.apply`'s

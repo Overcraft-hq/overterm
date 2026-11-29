@@ -192,4 +192,50 @@ final class StartTests: XCTestCase {
         XCTAssertFalse(updated.holdsNotificationAsk)
         XCTAssertEqual(defaults.stringArray(forKey: Start.tipsSeenKey), StartState.Tip.allCases.map(\.seenKey))
     }
+
+    /// The welcome sheet: a fresh install's first launch, once — kept as
+    /// offered at once, so a quit with it up doesn't bring it back; never
+    /// after an update, never while inert.
+    func testTheWelcomeIsOfferedOnceOnAFreshInstall() {
+        let inert = start(active: false)
+        inert.begin(.fresh)
+        XCTAssertFalse(inert.welcome)
+        XCTAssertNil(defaults.object(forKey: Start.welcomeKey))
+
+        let updated = start()
+        updated.begin(.upgraded(from: "1.6.8"))
+        XCTAssertFalse(updated.welcome, "an update")
+
+        let first = start()
+        first.begin(.fresh)
+        XCTAssertTrue(first.welcome)
+        XCTAssertTrue(defaults.bool(forKey: Start.welcomeKey))
+        first.closeWelcome()
+        XCTAssertFalse(first.welcome)
+
+        let again = start()
+        again.begin(.fresh)
+        XCTAssertFalse(again.welcome, "offered once, even if the launch looks fresh again")
+        again.begin(.same)
+        XCTAssertFalse(again.welcome)
+    }
+
+    /// A look picked on the sheet writes what Settings ▸ Themes writes.
+    func testALookPickedWritesTheThemeSettings() {
+        let start = start()
+        start.chooseTheme(.system)
+        XCTAssertEqual(settings.string("appearance.theme"), FreshInstall.darkTheme)
+        XCTAssertEqual(settings.string("appearance.themeLight"), FreshInstall.lightTheme)
+        XCTAssertTrue(settings.followsSystemAppearance)
+        start.chooseTheme(.light)
+        XCTAssertEqual(settings.string("appearance.theme"), FreshInstall.lightTheme)
+        XCTAssertFalse(settings.followsSystemAppearance)
+        start.chooseTheme(.dark)
+        XCTAssertEqual(settings.string("appearance.theme"), FreshInstall.darkTheme)
+        XCTAssertFalse(settings.followsSystemAppearance)
+
+        let inert = self.start(active: false)
+        inert.chooseTheme(.light)
+        XCTAssertEqual(settings.string("appearance.theme"), FreshInstall.darkTheme, "inert writes nothing")
+    }
 }

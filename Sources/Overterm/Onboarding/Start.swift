@@ -32,6 +32,9 @@ package final class Start: ObservableObject {
     /// When a fresh install first launched: what the Setup page's step
     /// times count from (D-12). Kept on this Mac only.
     package nonisolated static let firstLaunchKey = "onboarding.firstLaunch"
+    /// The welcome sheet was offered (`Welcome`): a fresh install's first
+    /// launch, once — never again by itself.
+    package nonisolated static let welcomeKey = "onboarding.welcomeShown"
     /// The scenario that drives it in an isolated run.
     package nonisolated static let scenario = "onboarding"
 
@@ -52,6 +55,11 @@ package final class Start: ObservableObject {
     /// The panels a fresh install hid, their tool not found (`FreshInstall`),
     /// as the defaults keep them; the card names those still off.
     @Published package private(set) var hiddenAtInstall: [SidebarPanel]
+    /// The fresh install's look at this Mac is done (`FreshInstall.panelsDecidedKey`):
+    /// until then the welcome sheet says it is looking.
+    @Published package private(set) var panelsDecided: Bool
+    /// The welcome sheet shows (`Welcome`): the window puts it up and takes it down.
+    @Published package private(set) var welcome = false
     /// The terminal's theme, for the done state's line.
     @Published package private(set) var theme: StartText.Theme
     /// The clock steps are dated by; a test's own.
@@ -81,6 +89,7 @@ package final class Start: ObservableObject {
         taskAgent = settings.taskAgent
         panels = Self.panels(of: settings)
         hiddenAtInstall = FreshInstall.hidden(stored: defaults.stringArray(forKey: FreshInstall.panelsHiddenKey))
+        panelsDecided = defaults.object(forKey: FreshInstall.panelsDecidedKey) != nil
         theme = Self.theme(of: settings, ghosttySetsTheme: false)
         settingsChanges = settings.changes.sink { [weak self] keys in self?.settingsChanged(keys) }
         if active {
@@ -142,6 +151,26 @@ package final class Start: ObservableObject {
         guard active else { return }
         if launch == .fresh, defaults.object(forKey: Self.firstLaunchKey) == nil { defaults.set(now(), forKey: Self.firstLaunchKey) }
         update(state.launched(launch))
+        // The welcome sheet: a fresh install's first launch, once. Kept as
+        // offered at once — quitting with it up doesn't bring it back.
+        if launch == .fresh, defaults.object(forKey: Self.welcomeKey) == nil {
+            defaults.set(true, forKey: Self.welcomeKey)
+            welcome = true
+        }
+    }
+
+    /// The welcome sheet's Continue, or Esc: put away. Its choices were
+    /// written as they were made.
+    package func closeWelcome() {
+        guard welcome else { return }
+        welcome = false
+    }
+
+    /// A look picked on the welcome sheet: its settings, as Settings ▸
+    /// Themes writes them.
+    package func chooseTheme(_ choice: Welcome.ThemeChoice) {
+        guard active else { return }
+        for (key, value) in choice.settings { settings.set(key, value) }
     }
 
     /// When a fresh install first launched; nil for an update's.
@@ -197,6 +226,8 @@ package final class Start: ObservableObject {
     package func hiddenAtInstallChanged() {
         let now = FreshInstall.hidden(stored: defaults.stringArray(forKey: FreshInstall.panelsHiddenKey))
         if now != hiddenAtInstall { hiddenAtInstall = now }
+        let decided = defaults.object(forKey: FreshInstall.panelsDecidedKey) != nil
+        if decided != panelsDecided { panelsDecided = decided }
         panels = Self.panels(of: settings)
     }
 

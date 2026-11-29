@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// Ways into the window that need no shell knowledge (onboarding 7.4).
 extension TerminalWindowController {
@@ -100,6 +101,58 @@ extension TerminalWindowController {
             responder.isDescendant(of: sidebar), responder !== sidebarKeyTarget?(), let terminal = store.selected?.terminal
         else { return }
         window.makeFirstResponder(terminal)
+    }
+}
+
+/// The welcome sheet (`Welcome`): a fresh install's first launch, once —
+/// the panels and the look picked before anything else. Shown by the
+/// window that holds the tips; it takes the keyboard while it shows (the
+/// owner's call) and hands it back to the selected terminal.
+extension TerminalWindowController {
+    /// `Start.welcome` followed: the sheet put up and taken down with it.
+    func installWelcome() {
+        guard Start.shared.active else { return }
+        // `@Published` emits before the value lands: the emitted one decides.
+        Start.shared.$welcome
+            .removeDuplicates()
+            .sink { [weak self] showing in
+                if showing { self?.presentWelcome() } else { self?.dismissWelcome() }
+            }
+            .store(in: &cancellables)
+    }
+
+    private func presentWelcome() {
+        guard welcomeSheet == nil, let window, let theme, holdsTips else { return }
+        let host = NSHostingView(rootView: WelcomeView(start: .shared, theme: theme) { [weak self] action in self?.performWelcomeAction(action) })
+        let sheet = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
+        sheet.contentView = host
+        sheet.setAccessibilityIdentifier("welcome.sheet")
+        welcomeSheet = sheet
+        window.beginSheet(sheet, completionHandler: nil)
+    }
+
+    private func dismissWelcome() {
+        guard let sheet = welcomeSheet else { return }
+        welcomeSheet = nil
+        window?.endSheet(sheet)
+        if let terminal = store.selected?.terminal { window?.makeFirstResponder(terminal) }
+    }
+
+    /// A press on the sheet: a setting written at once, or the sheet put
+    /// away — first, so what follows (Settings, Setup) isn't behind it.
+    package func performWelcomeAction(_ action: WelcomeAction) {
+        let start = Start.shared
+        switch action {
+        case .setPanel(let panel, let on): start.setPanel(panel, on)
+        case .theme(let choice): start.chooseTheme(choice)
+        case .moreThemes:
+            start.closeWelcome()
+            openSettings(.themes)
+        case .checkSetup:
+            start.closeWelcome()
+            showSetup(nil)
+        case .done: start.closeWelcome()
+        }
     }
 }
 

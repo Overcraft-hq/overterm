@@ -85,6 +85,7 @@ extension E2ERunner {
         // Stage 3 (risk 3): every other scenario is a first launch too, and shows no Start card.
         app.beginStart(.fresh)
         check("no Start card in any scenario but onboarding", !Start.shared.active && !Start.shared.state.isShown && !present("start.card"))
+        check("nor the welcome sheet", !Start.shared.welcome && app.welcomeSheet == nil && window.attachedSheet == nil)
     }
 
     /// Stage 1, in the `palette` scenario (9.1, 7.8): a hand-written row's
@@ -182,6 +183,8 @@ extension E2ERunner {
         // 1. A fresh launch: nothing in front of the shell, the card open at the sidebar's foot.
         app.beginStart(.fresh)
         check("a fresh install's card is open", start.state.card == .open && start.state.isShown)
+        // 1a. The welcome sheet first: the panels and the look, then Continue.
+        await welcomeChecks(keyboardStays: keyboardStays)
         check("no sheet, page or overlay in front of the shell", window.attachedSheet == nil && app.store.showingOverlay == nil)
         check("the card shows in the sidebar", await eventually(3) { present("start.card") && present("start.title") })
         check("with nothing done yet", StartText.collapsed(start.state) == "Getting started · 0 of 5", StartText.collapsed(start.state))
@@ -647,6 +650,56 @@ extension E2ERunner {
     /// Show; the PATH unknown, an update or the same version hides nothing;
     /// the theme follows macOS with the chosen pair unless a Ghostty config
     /// or settings.json names one. Each decided once.
+    /// The welcome sheet (`Welcome`): up on a fresh install's first launch,
+    /// every optional panel a tile ticked as its setting says, a tile's
+    /// press its setting, a look's press the theme settings Settings ▸
+    /// Themes writes; Continue puts it away and gives the keyboard back to
+    /// the terminal; never offered again. What it changed is put back after.
+    private func welcomeChecks(keyboardStays: (String) async -> Void) async {
+        let start = Start.shared
+        let settings = Settings.shared
+        check("a fresh install offers the welcome sheet", start.welcome)
+        check("it is up, as a sheet on the window", await eventually(3) { self.app.welcomeSheet != nil && self.window.attachedSheet === self.app.welcomeSheet })
+        guard let sheet = app.welcomeSheet?.contentView else { return check("the welcome sheet's content", false) }
+        func present(_ id: String) -> Bool { Self.accessibilityPress(id, in: sheet, press: false) }
+        func press(_ id: String) -> Bool { Self.accessibilityPress(id, in: sheet) }
+        check("its title", await eventually(3) { present("welcome.title") })
+        check("a tile for every optional panel", Welcome.panels.allSatisfy { present("welcome.panel.\($0.rawValue)") })
+        check(
+            "three looks, More Themes… and Check Setup…",
+            Welcome.ThemeChoice.allCases.allSatisfy { present("welcome.theme.\($0.rawValue)") }
+                && present("welcome.moreThemes") && present("welcome.checkSetup") && present("welcome.continue"))
+
+        // A tile's press is the panel's own switch, both ways.
+        let notes = settings.bool("notes.enabled")
+        check("Notes' tile pressed", press("welcome.panel.notes"))
+        check("Notes' switch flipped", await eventually(2) { settings.bool("notes.enabled") == !notes && start.panels[.notes] == !notes })
+        check("pressed again", press("welcome.panel.notes"))
+        check("and back", await eventually(2) { settings.bool("notes.enabled") == notes })
+        settings.set("notes.enabled", nil)
+
+        // A look's press: the theme settings, as Settings ▸ Themes writes them.
+        let kept = FreshInstall.themeKeys.map { key in (key: key, value: settings.isSet(key) ? settings.value(key) : nil) }
+        check("Light pressed", press("welcome.theme.light"))
+        check(
+            "Light: Catppuccin Latte, macOS not followed",
+            await eventually(2) { settings.string("appearance.theme") == FreshInstall.lightTheme && !settings.followsSystemAppearance })
+        check("Match macOS pressed", press("welcome.theme.system"))
+        check(
+            "Match macOS: the pair, following macOS",
+            await eventually(2) {
+                settings.followsSystemAppearance && settings.string("appearance.theme") == FreshInstall.darkTheme
+                    && settings.string("appearance.themeLight") == FreshInstall.lightTheme
+            })
+        for (key, value) in kept { settings.set(key, value) }
+
+        check("Continue pressed", press("welcome.continue"))
+        check("the sheet is put away", await eventually(3) { !start.welcome && self.app.welcomeSheet == nil && self.window.attachedSheet == nil })
+        await keyboardStays("the welcome sheet put away")
+        app.beginStart(.fresh)
+        check("offered once: a launch that looks fresh again shows none", !start.welcome && window.attachedSheet == nil)
+    }
+
     private func freshInstallChecks(root: NSView, keyboardStays: (String) async -> Void) async {
         func present(_ id: String) -> Bool { Self.accessibilityPress(id, in: root, press: false) }
         func press(_ id: String) -> Bool { Self.accessibilityPress(id, in: root) }

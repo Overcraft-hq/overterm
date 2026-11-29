@@ -57,6 +57,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The tip under the title bar (onboarding 7.6, D-3): hidden while no
     /// tip shows (TerminalWindowController+Start).
     package var tipBanner: TipBannerHostingView?
+    /// The welcome sheet while it shows (`Welcome`; TerminalWindowController+Start).
+    package var welcomeSheet: NSWindow?
     /// Notifications as macOS said when T1 took its place.
     package let tipModel = TipBannerModel()
     /// What the tip banner hears from NotificationCenter — the app in
@@ -997,6 +999,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A tip: in the held banner's place, under it — a tip waits while
         // the held banner shows, which stands alone.
         installTipBanner(in: content, top: titleBottom, under: heldBanner, theme: theme)
+        installWelcome()
 
         // The palette floats over everything, hidden until ⌘P.
         let paletteView = NSHostingView(
@@ -4966,6 +4969,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let peekKeys { NSEvent.removeMonitor(peekKeys) }
         for observer in tipObservers { NotificationCenter.default.removeObserver(observer) }
         tipObservers = []
+        // Its sheet goes with it: put away, or no other window could show it again.
+        if welcomeSheet != nil {
+            welcomeSheet = nil
+            Start.shared.closeWelcome()
+        }
         peek.close()
         saveFinalSession()
         endLightTick()
