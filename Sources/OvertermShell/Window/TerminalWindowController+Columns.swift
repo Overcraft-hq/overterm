@@ -121,8 +121,9 @@ extension TerminalWindowController {
 
     /// A key while the sidebar has the keyboard: ↑↓ (k j) move, → (l)
     /// opens, ← (h) closes, ↩ opens what is picked, Esc gives the keyboard
-    /// back to the terminal. Files, Overgit and Terraform (`TerraformPanelKey`);
-    /// the other panels Esc alone.
+    /// back to the terminal. Files, Overgit (its worktrees too), Sessions
+    /// (⇧↩ a new tab), Snippets (↩ types it in, `r` runs, `e` edits) and
+    /// Terraform (`TerraformPanelKey`); the other panels Esc alone.
     /// Overgit's Changes: Space stages, unstages or marks resolved, `c`
     /// goes to the commit message, `m` opens the row's menu.
     package func sidebarKey(_ event: NSEvent) -> Bool {
@@ -131,6 +132,15 @@ extension TerminalWindowController {
         // Terraform's roots read their own letters, shift kept (⇧T is Test).
         if sidebarPanel.panel == .terraform, let key = TerraformPanelKey(keyCode: event.keyCode, characters: event.characters) {
             return terraformPanelKey(key)
+        }
+        // Snippets' own letters: r runs the one stood on, e edits it.
+        if sidebarPanel.panel == .snippets, let letter = event.characters, ["r", "e"].contains(letter) {
+            guard let snippet = keySnippet else {
+                NSSound.beep()
+                return true
+            }
+            if letter == "r" { useSnippet(snippet, run: true) } else { editSnippet(snippet) }
+            return true
         }
         guard let key = SidebarKey(event) else { return false }
         if key == .escape {
@@ -151,11 +161,38 @@ extension TerminalWindowController {
             }
         case .git:
             return overgitKey(key)
+        case .sessions:
+            switch key {
+            case .down: sidebarPanel.sessionKey = SidebarKeyList.move(from: keySession?.id, by: 1, in: sessions.sessions.map(\.id))
+            case .up: sidebarPanel.sessionKey = SidebarKeyList.move(from: keySession?.id, by: -1, in: sessions.sessions.map(\.id))
+            case .open:
+                guard let session = keySession else { return false }
+                // ⇧↩ always a new tab, as the row's menu offers.
+                resume(session, inNewTab: event.modifierFlags.contains(.shift))
+            default: return false
+            }
+        case .snippets:
+            switch key {
+            case .down: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: 1, in: snippets.snippets.map(\.id))
+            case .up: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: -1, in: snippets.snippets.map(\.id))
+            case .open:
+                // As a click: typed in, not run — Return stays yours.
+                guard let snippet = keySnippet else { return false }
+                useSnippet(snippet, run: false)
+            default: return false
+            }
         default:
             return false
         }
         return true
     }
+
+    /// The session the keyboard stands on in Sessions, while it is listed.
+    package var keySession: AgentSession? { sessions.sessions.first { $0.id == sidebarPanel.sessionKey } }
+    /// The snippet the keyboard stands on in Snippets, while it is there.
+    package var keySnippet: Snippet? { snippets.snippets.first { $0.id == sidebarPanel.snippetKey } }
+    /// Worktrees' rows as Overgit draws them, for the keyboard.
+    package var overgitWorktreeItems: [OvergitModel.KeyItem] { worktrees.worktrees.map { .worktree($0.path.path) } }
 
     /// Changes' rows as Overgit draws them.
     package var overgitChangeItems: [OvergitModel.KeyItem] { OvergitChangeList.keyItems(files: diff.files, conflicts: diff.conflicts) }
@@ -164,8 +201,8 @@ extension TerminalWindowController {
         let changes = overgitChangeItems
         let file = overgit.keyFile(in: diff.files, conflicts: diff.conflicts)
         switch key {
-        case .down: overgit.moveKeyFocus(by: 1, changes: changes)
-        case .up: overgit.moveKeyFocus(by: -1, changes: changes)
+        case .down: overgit.moveKeyFocus(by: 1, changes: changes, worktrees: overgitWorktreeItems)
+        case .up: overgit.moveKeyFocus(by: -1, changes: changes, worktrees: overgitWorktreeItems)
         case .right: overgit.setKeySectionOpen(true)
         case .left: overgit.setKeySectionOpen(false)
         case .open:
@@ -175,6 +212,9 @@ extension TerminalWindowController {
                 openConflict(file)
             } else if let file {
                 showChangedFile(file)
+            } else if case .worktree(let path) = overgit.keyFocus, let worktree = worktrees.worktrees.first(where: { $0.path.path == path }) {
+                // As a click: its tab, or a new one there.
+                openWorktree(worktree)
             } else if case .section(let section) = overgit.keyFocus {
                 overgit.toggle(section)
             } else {

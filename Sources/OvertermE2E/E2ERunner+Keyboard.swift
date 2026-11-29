@@ -123,6 +123,45 @@ extension E2ERunner {
         check("Changes redrawn leaves the keyboard in the terminal", app.window?.firstResponder === terminal)
         if let sha = app.overgit.commits.first?.sha { app.overgit.clicked(.commit(sha)) }
         check("a clicked row takes the keyboard to the sidebar", app.focusedColumn == .sidebar && app.overgit.keyCommit != nil)
+        // Overgit's worktrees (A11Y-U2): a row stood on, ← back to the title.
+        if !app.overgit.isExpanded(.worktrees) { app.overgit.toggle(.worktrees) }
+        _ = await eventually(5) { !self.app.worktrees.worktrees.isEmpty }
+        app.focusColumn(.sidebar)
+        app.overgit.keyFocus = .section(.worktrees)
+        press(125, "")
+        check(
+            "↓ from Worktrees stands on its first worktree", app.overgit.keyFocus == app.overgitWorktreeItems.first && !app.overgitWorktreeItems.isEmpty,
+            "\(String(describing: app.overgit.keyFocus)) \(app.overgitWorktreeItems)")
+        press(123, "")
+        check("← goes back to its title, the section closed", app.overgit.keyFocus == .section(.worktrees) && !app.overgit.isExpanded(.worktrees))
+
+        // Snippets (A11Y-U2): walked, ↩ types one in without running it.
+        let snippetOne = Snippet(name: "e2e keys one", command: "echo keys-one-typed")
+        let snippetTwo = Snippet(name: "e2e keys two", command: "echo keys-two-typed")
+        app.snippets.upsert(snippetOne)
+        app.snippets.upsert(snippetTwo)
+        app.sidebarPanel.panel = .snippets
+        app.sidebarPanel.snippetKey = nil
+        app.focusColumn(.sidebar)
+        let order = app.snippets.snippets.map(\.id)
+        press(38, "j")
+        check("j stands on the first snippet", app.sidebarPanel.snippetKey == order.first, "\(String(describing: app.sidebarPanel.snippetKey))")
+        press(125, "")
+        check("↓ the next", order.count > 1 && app.sidebarPanel.snippetKey == order[1])
+        press(40, "k")
+        check("k back", app.sidebarPanel.snippetKey == order.first)
+        app.sidebarPanel.snippetKey = snippetOne.id
+        press(36, "\r")
+        check(
+            "↩ types it into the terminal, not run",
+            await eventually(5) { (terminal.visibleText ?? "").contains("echo keys-one-typed") }
+                && !(terminal.visibleText ?? "").contains("\nkeys-one-typed"),
+            String((terminal.visibleText ?? "").suffix(80)).debugDescription)
+        terminal.pressControlC()
+        app.snippets.delete(snippetOne)
+        app.snippets.delete(snippetTwo)
+        app.sidebarPanel.panel = .files
+
         app.focusSelectedTerminal()
         _ = try? await git(["reset", "-q", "--hard"], in: repo)
         try? FileManager.default.removeItem(at: repo.appendingPathComponent("notes.txt"))
