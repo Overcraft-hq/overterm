@@ -21,19 +21,30 @@ package struct OvergitChanges: View {
     /// Push or Publish: the window's, which picks the remote (GIT-U8) and
     /// says "Pushing…" in the overview.
     package var onPush: () -> Void = {}
+    /// A conflicted file in the editor, at its first conflict (GIT-U5).
+    package var onOpenConflict: (ChangedFile) -> Void = { _ in }
+    /// Ask the checkout's agent to resolve them; `agentName` who that is
+    /// (nil: several or none — the Ask Agent sheet picks).
+    package var onAskToResolve: () -> Void = {}
+    package var agentName: String?
     @State private var busy: String?
     @State private var discarding: ChangedFile?
+    @State private var taking: (file: ChangedFile, side: MergeConflict.Side)?
+    @State private var markingAnyway: ChangedFile?
 
     /// One draft, `DiffModel`'s: the changes pane's composer edits the same (GIT-U4).
     private var trimmed: String { diff.commitDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var amend: Bool { diff.commitAmend }
-    private var staged: [ChangedFile] { diff.files.filter(\.isStaged) }
-    private var unstaged: [ChangedFile] { diff.files.filter { !$0.isStaged || $0.hasUnstaged } }
+    // A conflicted path is listed under Conflicts alone: status gives it
+    // both a staged and an unstaged letter.
+    private var staged: [ChangedFile] { diff.files.filter { $0.isStaged && $0.kind != .conflicted } }
+    private var unstaged: [ChangedFile] { diff.files.filter { (!$0.isStaged || $0.hasUnstaged) && $0.kind != .conflicted } }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let conflicts = diff.conflicts { conflictGroup(conflicts) }
             if diff.files.isEmpty {
-                OvergitEmpty(text: "No changes to commit", theme: theme)
+                if diff.conflicts == nil { OvergitEmpty(text: "No changes to commit", theme: theme) }
             } else {
                 if !staged.isEmpty { group("Staged", files: staged, staged: true) }
                 if !unstaged.isEmpty { group("Changes", files: unstaged, staged: false) }
@@ -48,6 +59,95 @@ package struct OvergitChanges: View {
             Button("Discard", role: .destructive) { Task { await diff.discard(file) } }
         } message: { file in
             Text(file.kind == .untracked || file.kind == .added ? "It goes to the Trash." : "Back to the last commit — this can't be undone.")
+        }
+        .confirmationDialog(
+            takingTitle, isPresented: Binding(get: { taking != nil }, set: { if !$0 { taking = nil } }), presenting: taking
+        ) { choice in
+            Button(MergeConflict.takeTitle(choice.side, MergeConflict(choice.file), sideTitles).replacingOccurrences(of: "…", with: ""), role: .destructive) {
+                Task { await diff.take(choice.side, of: choice.file) }
+            }
+        } message: { choice in
+            Text(takingMessage(choice))
+        }
+        .confirmationDialog(
+            "\((markingAnyway?.path as NSString?)?.lastPathComponent ?? "") still has conflict markers",
+            isPresented: Binding(get: { markingAnyway != nil }, set: { if !$0 { markingAnyway = nil } }), presenting: markingAnyway
+        ) { file in
+            Button("Mark Resolved Anyway") { Task { await diff.markResolved(file) } }
+            Button("Open at First Conflict") { onOpenConflict(file) }
+        } message: { file in
+            Text(verbatim: "\(diff.conflicts?.detail(of: file) ?? ""). Marked resolved, the markers are staged and committed as they are.")
+        }
+    }
+
+    // MARK: Conflicts (GIT-U5)
+
+    private var sideTitles: (ours: String, theirs: String) {
+        (diff.conflicts?.operation ?? .merge).sideTitles(branch: diff.branch)
+    }
+
+    private var takingTitle: String {
+        guard let taking else { return "" }
+        let name = (taking.file.path as NSString).lastPathComponent
+        let side = taking.side == .ours ? sideTitles.ours : sideTitles.theirs
+        return "\(side.replacingOccurrences(of: " Version", with: "")) — \(name)?"
+    }
+
+    private func takingMessage(_ choice: (file: ChangedFile, side: MergeConflict.Side)) -> String {
+        let conflict = MergeConflict(choice.file)
+        let missing = choice.side == .ours ? conflict?.oursMissing == true : conflict?.theirsMissing == true
+        if missing { return "That side has no \(choice.file.path): it is removed, and marked resolved." }
+        return "\(choice.file.path) becomes that side's version and is marked resolved. Edits made to it since it stopped are lost."
+    }
+
+    private func conflictGroup(_ conflicts: ConflictProgress) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(verbatim: "CONFLICTS").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.orangeText)
+                Text(verbatim: conflicts.counter).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                    .accessibilityIdentifier("overgitConflictCounter")
+                Spacer(minLength: 0)
+                if !conflicts.unresolved.isEmpty {
+                    Button(agentName.map { "Ask \($0) to Resolve" } ?? "Ask an Agent…") { onAskToResolve() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(10.5), weight: .medium))
+                        .foregroundStyle(theme.accentText)
+                        .help("Types a brief of the conflicts into the checkout's agent — Return is yours")
+                        .accessibilityIdentifier("overgitAskToResolve")
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+            ForEach(conflicts.unresolved) { file in
+                ConflictRow(
+                    file: file, detail: conflicts.detail(of: file), theme: theme, sides: sideTitles,
+                    conflict: MergeConflict(file),
+                    onOpen: { onOpenConflict(file) },
+                    onOpenDiff: { onOpen(file) },
+                    onResolve: { resolve(file, conflicts) },
+                    onTake: { taking = (file, $0) })
+            }
+            ForEach(conflicts.resolved, id: \.self) { path in
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(DiffColors.added)
+                    Text(verbatim: (path as NSString).lastPathComponent).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).lineLimit(1)
+                    Text(verbatim: "resolved").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: ChromeMetrics.row(22))
+                .help(path)
+            }
+        }
+    }
+
+    /// The row's box: staged as it is — unless markers are left, asked first.
+    private func resolve(_ file: ChangedFile, _ conflicts: ConflictProgress) {
+        if let count = conflicts.markers[file.path], count.conflicts > 0 {
+            markingAnyway = file
+        } else {
+            Task { await diff.markResolved(file) }
         }
     }
 
@@ -144,6 +244,51 @@ package struct OvergitChanges: View {
     }
 
     private func push() { onPush() }
+}
+
+/// One conflicted file: its box (Mark Resolved), its name, what each side
+/// did and how many conflicts are left; a click opens it at the first.
+private struct ConflictRow: View {
+    let file: ChangedFile
+    let detail: String
+    @ObservedObject var theme: ChromeTheme
+    let sides: (ours: String, theirs: String)
+    let conflict: MergeConflict?
+    let onOpen: () -> Void
+    let onOpenDiff: () -> Void
+    let onResolve: () -> Void
+    let onTake: (MergeConflict.Side) -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: onResolve) {
+                Image(systemName: "square").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.orangeText)
+            }
+            .buttonStyle(.plain)
+            .help("Mark Resolved (git add)")
+            .accessibilityIdentifier("resolve-\(file.path)")
+            Text(verbatim: "!").font(.system(size: ChromeMetrics.text(10), weight: .bold, design: .monospaced)).foregroundStyle(DiffColors.removed).frame(width: 10)
+            Text(verbatim: (file.path as NSString).lastPathComponent).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1)
+            Text(verbatim: detail).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 2)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: ChromeMetrics.row(24))
+        .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? theme.rowHover : .clear).padding(.horizontal, 4))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(perform: onOpen)
+        .help(file.path)
+        .contextMenu {
+            Button("Open at First Conflict", action: onOpen)
+            Button("Open Diff", action: onOpenDiff)
+            Button("Mark Resolved", action: onResolve)
+            Divider()
+            Button(MergeConflict.takeTitle(.ours, conflict, sides)) { onTake(.ours) }
+            Button(MergeConflict.takeTitle(.theirs, conflict, sides)) { onTake(.theirs) }
+        }
+    }
 }
 
 /// One changed file: its box, its letter, its name, its numbers.

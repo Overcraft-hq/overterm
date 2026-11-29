@@ -819,6 +819,20 @@ the readers it uses are in `Sources/Overterm/Git/`.
   Push and Force Push ask git for the upstream at the time
   (`upstream(in:)`): the panel's `tracking` is only its last read, and
   `setRoot` clears it.
+- **Conflicts (GIT-U5).** A conflicted path keeps status's XY
+  (`ChangedFile.unmerged`), which says which side has a version to take
+  (`MergeConflict`: `checkout --ours/--theirs` and `add`, or `rm` where the
+  side deleted it). `DiffModel` reads the rest only while a path is or was
+  in conflict (`DiffModel+Conflicts`): its git directory once, the
+  operation and `MERGE_MSG`'s `# Conflicts:` list there, each file's
+  markers off the main thread (`ConflictMarkers`, 4 MB at most). "N of M
+  resolved" counts the list with every path seen in conflict while HEAD
+  stays put (a rebase's next step starts afresh); with no operation and
+  nothing conflicted it is forgotten. Overgit's Changes shows them first,
+  and only there (status gives a conflicted path a staged letter too). A
+  row opens the editor at the first marker; Ask to Resolve types
+  `ConflictBrief` into the checkout's one agent tab (else Ask Agent's
+  sheet), the continue left to the person.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the

@@ -241,6 +241,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A scenario's: what a review's Send or Address This Thread would
     /// type, and the agent tabs it found in the checkout.
     package var reviewNotesRecorder: ((String, [Tab]) -> Void)?
+    /// A scenario's: where a conflict would open in the editor (path, line).
+    package var conflictOpenRecorder: ((String, Int?) -> Void)?
     /// A scenario's: ⌘L's "nothing selected" said here, not on a sheet.
     package var askAgentHintRecorder: ((String) -> Void)?
     /// A scenario's: Submit Review's question answered here — the decision
@@ -543,7 +545,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     reviewPullRequest: { [weak self] in self?.reviewPullRequest($0) },
                     git: { [weak self] command in Task { await self?.overgit(command) } },
                     createPullRequest: { [weak self] in self?.createPullRequest(nil) }
-                ).with(showStash: { [weak self] in self?.showStash($0) }),
+                ).with(showStash: { [weak self] in self?.showStash($0) })
+                    .with(
+                        openConflict: { [weak self] in self?.openConflict($0) }, askToResolve: { [weak self] in self?.askToResolveConflicts() },
+                        conflictAgent: { [weak self] in self?.conflictAgentName() }),
                 snippetActions: SnippetActions(
                     use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
                     edit: { [weak self] in self?.editSnippet($0) }
