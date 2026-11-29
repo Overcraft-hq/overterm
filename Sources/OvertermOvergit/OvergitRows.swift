@@ -507,26 +507,3 @@ extension CommitRowView where Extra == EmptyView {
         self.init(commit: commit, row: row, lanes: lanes, isSelected: isSelected, theme: theme, onOpen: onOpen) { EmptyView() }
     }
 }
-
-/// What a commit's menu runs on the checked-out branch: a branch or a tag
-/// on it, it picked onto the branch, it undone, the branch reset to it.
-package struct CommitGitMenuItems: View {
-    package let commit: Commit
-    package let current: String?
-    package let actions: OvergitActions
-
-    package var body: some View {
-        Divider()
-        Button("New Branch Here…") { actions.git(.newBranch(from: commit.sha)) }
-        Button("New Tag Here…") { actions.git(.tag(at: commit.sha)) }
-        Button("Check Out (Detached)") { actions.git(.checkOutCommit(commit.sha)) }
-        Divider()
-        Button("Cherry-Pick onto \(current ?? "HEAD")") { actions.git(.cherryPick(commit)) }
-        Button("Revert") { actions.git(.revert(commit)) }
-        Menu("Reset \(current ?? "HEAD") to Here") {
-            Button("Soft — keep changes staged") { actions.git(.reset(commit, .soft)) }
-            Button("Mixed — keep changes unstaged") { actions.git(.reset(commit, .mixed)) }
-            Button("Hard — discard changes…", role: .destructive) { actions.git(.reset(commit, .hard)) }
-        }
-    }
-}

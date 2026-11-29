@@ -197,7 +197,7 @@ package struct OvergitView: View {
         case .changes:
             let ref = model.branch(named: diff.branch)
             OvergitChanges(
-                diff: diff, theme: theme, ahead: ref?.ahead ?? 0, hasUpstream: ref?.upstream != nil,
+                diff: diff, model: model, theme: theme, ahead: ref?.ahead ?? 0, hasUpstream: ref?.upstream != nil,
                 onOpen: { actions.showChangedFile($0) },
                 onCommitted: { Task { await model.refresh([.commits, .branches]) } }, onPush: { actions.git(.push) },
                 onOpenConflict: actions.openConflict, onAskToResolve: actions.askToResolve,
@@ -235,12 +235,14 @@ package struct OvergitView: View {
                 ForEach(results) { commit in
                     CommitRowView(
                         commit: commit, row: nil, lanes: 0, isSelected: model.selected == commit.sha, theme: theme,
-                        onOpen: { actions.showCommit(commit) }
+                        onOpen: {
+                            model.clicked(.commit(commit.sha))
+                            actions.showCommit(commit)
+                        }
                     ) {
-                        ReviewMenuItems(commit: commit, model: model, actions: actions)
-                        CompareMenuItems(ref: commit.shortSHA, model: model, actions: actions)
-                        CommitGitMenuItems(commit: commit, current: diff.branch, actions: actions)
+                        OvergitMenuEntries(OvergitMenus.commit(commit, current: diff.branch, model: model, actions: actions))
                     }
+                    .background { if model.keyFocus == .commit(commit.sha) { OvergitKeyAnchor(model: model) } }
                     .id(OvergitModel.KeyItem.commit(commit.sha))
                 }
             }
@@ -252,12 +254,14 @@ package struct OvergitView: View {
                 CommitRowView(
                     commit: commit, row: model.graphRow(at: index), lanes: lanes,
                     isSelected: model.selected == commit.sha, theme: theme,
-                    onOpen: { actions.showCommit(commit) }
+                    onOpen: {
+                        model.clicked(.commit(commit.sha))
+                        actions.showCommit(commit)
+                    }
                 ) {
-                    ReviewMenuItems(commit: commit, model: model, actions: actions)
-                    CompareMenuItems(ref: commit.shortSHA, model: model, actions: actions)
-                    CommitGitMenuItems(commit: commit, current: diff.branch, actions: actions)
+                    OvergitMenuEntries(OvergitMenus.commit(commit, current: diff.branch, model: model, actions: actions))
                 }
+                .background { if model.keyFocus == .commit(commit.sha) { OvergitKeyAnchor(model: model) } }
                 .id(OvergitModel.KeyItem.commit(commit.sha))
             }
         }
