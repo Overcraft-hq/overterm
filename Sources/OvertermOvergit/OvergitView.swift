@@ -356,7 +356,16 @@ package struct OvergitView: View {
                     },
                     merged: worktree.branch.flatMap { worktrees.merged[$0] },
                     pullRequest: worktree.branch.flatMap { worktrees.pullRequests[$0] },
-                    theme: theme, actions: worktreeActions)
+                    theme: theme, actions: worktreeActions
+                )
+                // Where the keyboard stands (A11Y-U2).
+                .overlay {
+                    if model.keyFocus == .worktree(worktree.path.path) {
+                        RoundedRectangle(cornerRadius: 5).stroke(theme.accentText.opacity(0.8), lineWidth: 1.5).padding(.horizontal, 4)
+                    }
+                }
+                .background { if model.keyFocus == .worktree(worktree.path.path) { OvergitKeyAnchor(model: model) } }
+                .id(OvergitModel.KeyItem.worktree(worktree.path.path))
             }
             if !worktrees.cleanable.isEmpty {
                 Button(action: worktreeActions.cleanUp) {

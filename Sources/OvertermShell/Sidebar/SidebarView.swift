@@ -74,8 +74,8 @@ package struct SidebarView: View {
                     theme: theme, actions: overgitActions, worktreeActions: worktreeActions)
             case .sessions:
                 SessionListView(
-                    model: sessions, worktrees: worktrees, group: group, theme: theme, actions: sessionActions)
-            case .snippets: SnippetListView(store: snippets, group: group, theme: theme, actions: snippetActions)
+                    model: sessions, worktrees: worktrees, sidebar: sidebar, group: group, theme: theme, actions: sessionActions)
+            case .snippets: SnippetListView(store: snippets, sidebar: sidebar, group: group, theme: theme, actions: snippetActions)
             case .api: APIPanelView(workspace: api, group: group, theme: theme, actions: apiActions)
             case .notes: NotesPanelView(model: notes, theme: theme, actions: notesActions)
             case .database: DatabasePanelView(model: database, store: database.store, theme: theme, actions: databaseActions)
@@ -300,6 +300,7 @@ private struct OpenWithItems: View {
 private struct SessionListView: View {
     @ObservedObject var model: SessionsModel
     @ObservedObject var worktrees: WorktreeModel
+    @ObservedObject var sidebar: SidebarModel
     let group: TabGroup?
     @ObservedObject var theme: ChromeTheme
     let actions: SessionActions
@@ -320,16 +321,25 @@ private struct SessionListView: View {
                 }
                 Spacer()
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(model.sessions) { session in
-                            SessionRowView(
-                                session: session, running: model.running[session.id] != nil,
-                                worktree: Worktree.containing(session.directory, in: worktrees.worktrees),
-                                theme: theme, actions: actions)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(model.sessions) { session in
+                                SessionRowView(
+                                    session: session, running: model.running[session.id] != nil,
+                                    worktree: Worktree.containing(session.directory, in: worktrees.worktrees),
+                                    keyed: sidebar.sessionKey == session.id, theme: theme, actions: actions
+                                )
+                                .id(session.id)
+                            }
                         }
+                        .padding(.bottom, 4)
                     }
-                    .padding(.bottom, 4)
+                    // The row the keyboard picks is brought into view.
+                    .onChange(of: sidebar.sessionKey) { picked in
+                        guard let picked else { return }
+                        proxy.scrollTo(picked)
+                    }
                 }
             }
         }
@@ -342,6 +352,8 @@ private struct SessionRowView: View {
     let session: AgentSession
     let running: Bool
     let worktree: Worktree?
+    /// The keyboard stands here (A11Y-U2).
+    var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SessionActions
     @State private var hovering = false
@@ -375,7 +387,8 @@ private struct SessionRowView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? theme.hover : .clear).padding(.horizontal, 4))
+        .background(RoundedRectangle(cornerRadius: 5).fill(hovering || keyed ? theme.hover : .clear).padding(.horizontal, 4))
+        .overlay { if keyed { SidebarKeyRing(theme: theme) } }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { actions.resume(session) }
@@ -397,6 +410,7 @@ private struct SessionRowView: View {
 
 private struct SnippetListView: View {
     @ObservedObject var store: SnippetStore
+    @ObservedObject var sidebar: SidebarModel
     let group: TabGroup?
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
@@ -422,13 +436,23 @@ private struct SnippetListView: View {
                 .padding(.top, 8)
                 Spacer()
             } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(store.snippets) { snippet in
-                            SnippetRowView(snippet: snippet, theme: theme, actions: actions, onDelete: { store.delete(snippet) })
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(store.snippets) { snippet in
+                                SnippetRowView(
+                                    snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions,
+                                    onDelete: { store.delete(snippet) }
+                                )
+                                .id(snippet.id)
+                            }
                         }
+                        .padding(.bottom, 4)
                     }
-                    .padding(.bottom, 4)
+                    .onChange(of: sidebar.snippetKey) { picked in
+                        guard let picked else { return }
+                        proxy.scrollTo(picked)
+                    }
                 }
             }
         }
@@ -437,6 +461,8 @@ private struct SnippetListView: View {
 
 private struct SnippetRowView: View {
     let snippet: Snippet
+    /// The keyboard stands here (A11Y-U2).
+    var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
     let onDelete: () -> Void
@@ -455,8 +481,9 @@ private struct SnippetRowView: View {
         .padding(.horizontal, 12)
         .frame(height: ChromeMetrics.row(34))
         .background(
-            RoundedRectangle(cornerRadius: 5).fill(hovering ? theme.hover : .clear).padding(.horizontal, 4)
+            RoundedRectangle(cornerRadius: 5).fill(hovering || keyed ? theme.hover : .clear).padding(.horizontal, 4)
         )
+        .overlay { if keyed { SidebarKeyRing(theme: theme) } }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // A click types it in without running: Return stays your call.
@@ -469,6 +496,16 @@ private struct SnippetRowView: View {
             Button("Delete") { onDelete() }
         }
         .help(snippet.command)
+    }
+}
+
+/// The ring round the row the keyboard stands on (A11Y-U2).
+private struct SidebarKeyRing: View {
+    @ObservedObject var theme: ChromeTheme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 5).stroke(theme.accentText.opacity(0.8), lineWidth: 1.5).padding(.horizontal, 4)
+            .accessibilityHidden(true)
     }
 }
 

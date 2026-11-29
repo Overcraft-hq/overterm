@@ -153,6 +153,8 @@ package final class OvergitModel: ObservableObject {
         case commit(String)
         case conflict(String)
         case change(String, staged: Bool)
+        /// A worktree under an open Worktrees, by its folder's path.
+        case worktree(String)
     }
 
     /// Where the keyboard is, while the panel has it.
@@ -177,21 +179,23 @@ package final class OvergitModel: ObservableObject {
         takeKeyboard()
     }
 
-    /// `changes`: Changes' rows, `OvergitChangeList.keyItems`.
-    package func keyItems(changes: [KeyItem] = []) -> [KeyItem] {
+    /// `changes`: Changes' rows, `OvergitChangeList.keyItems`; `worktrees`:
+    /// Worktrees' rows, from the window's `WorktreeModel`.
+    package func keyItems(changes: [KeyItem] = [], worktrees: [KeyItem] = []) -> [KeyItem] {
         Section.allCases.flatMap { section -> [KeyItem] in
             guard isExpanded(section) else { return [.section(section)] }
             switch section {
             case .changes: return [.section(section)] + changes
             case .commits: return [.section(section)] + (searchResults ?? commits).map { .commit($0.sha) }
+            case .worktrees: return [.section(section)] + worktrees
             default: return [.section(section)]
             }
         }
     }
 
     /// ↓/↑ (j/k): the next or previous item; a commit stood on is selected.
-    package func moveKeyFocus(by step: Int, changes: [KeyItem] = []) {
-        let items = keyItems(changes: changes)
+    package func moveKeyFocus(by step: Int, changes: [KeyItem] = [], worktrees: [KeyItem] = []) {
+        let items = keyItems(changes: changes, worktrees: worktrees)
         guard !items.isEmpty else { return }
         let at = keyFocus.flatMap { items.firstIndex(of: $0) }
         let next = at.map { min(max($0 + step, 0), items.count - 1) } ?? (step > 0 ? 0 : items.count - 1)
@@ -206,6 +210,7 @@ package final class OvergitModel: ObservableObject {
         case .section(let section) where isExpanded(section) != open: toggle(section)
         case .commit where !open: close(.commits)
         case .conflict where !open, .change where !open: close(.changes)
+        case .worktree where !open: close(.worktrees)
         default: break
         }
     }

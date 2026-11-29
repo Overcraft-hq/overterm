@@ -27,6 +27,11 @@ package final class SidebarModel: ObservableObject {
     /// window: its Start card offers Open Inbox, for this window's Inbox.
     @Published package var needsYou = false
 
+    /// The row the keyboard stands on in Sessions (a session's id) and in
+    /// Snippets (a snippet's), while the sidebar has it (A11Y-U2).
+    @Published package var sessionKey: String?
+    @Published package var snippetKey: UUID?
+
     package init() {
         let last = SidebarPanel(stored: AppEnvironment.defaults.string(forKey: Self.panelKey))
         // Settings' "A new window opens on": a panel, or the last one open.
