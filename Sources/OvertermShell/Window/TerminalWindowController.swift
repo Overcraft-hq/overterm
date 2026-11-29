@@ -259,6 +259,36 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A scenario's: what a review's Send or Address This Thread would
     /// type, and the agent tabs it found in the checkout.
     package var reviewNotesRecorder: ((String, [Tab]) -> Void)?
+    /// A scenario's: where a conflict would open in the editor (path, line).
+    package var conflictOpenRecorder: ((String, Int?) -> Void)?
+    /// The tests' stand-in for `m`'s menu: the titles it would show (GIT-U1).
+    package var overgitMenuRecorder: (([String]) -> Bool)?
+
+    /// What Overgit asks of the window — its rows, its keyboard's menu.
+    package var overgitActions: OvergitActions {
+        OvergitActions(
+            showCommit: { [weak self] in self?.showCommit($0) },
+            checkOut: { [weak self] in self?.checkOut($0) },
+            newWorktree: { [weak self] in self?.newTask(base: $0.name) },
+            showPullRequest: { [weak self] in self?.showPullRequest(nil) },
+            openPullRequest: { if let url = $0.url { NSWorkspace.shared.open(url) } },
+            showPullRequestNumber: { [weak self] in self?.showPullRequest(number: $0) },
+            applyStash: { [weak self] in self?.applyStash($0) },
+            dropStash: { [weak self] in self?.dropStash($0) },
+            showChanges: { [weak self] in self?.showChanges(nil) },
+            showChangedFile: { [weak self] in self?.showChangedFile($0) },
+            compare: { [weak self] base, head in self?.showCompare(base: base, head: head) },
+            reviewCommits: { [weak self] from, to in self?.reviewCommits(from: from, to: to) },
+            reviewBranch: { [weak self] in self?.reviewBranchRef($0) },
+            reviewPullRequest: { [weak self] in self?.reviewPullRequest($0) },
+            git: { [weak self] command in Task { await self?.overgit(command) } },
+            createPullRequest: { [weak self] in self?.createPullRequest(nil) }
+        ).with(showStash: { [weak self] in self?.showStash($0) })
+            .with(
+                openConflict: { [weak self] in self?.openConflict($0) }, askToResolve: { [weak self] in self?.askToResolveConflicts() },
+                conflictAgent: { [weak self] in self?.conflictAgentName() })
+    }
+
     /// A scenario's: ⌘L's "nothing selected" said here, not on a sheet.
     package var askAgentHintRecorder: ((String) -> Void)?
     /// A scenario's: Submit Review's question answered here — the decision
@@ -551,24 +581,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     showPullRequest: { [weak self] in self?.showPullRequest(nil) },
                     openFolder: { [weak self] in self?.openFolder(nil) }
                 ),
-                overgitActions: OvergitActions(
-                    showCommit: { [weak self] in self?.showCommit($0) },
-                    checkOut: { [weak self] in self?.checkOut($0) },
-                    newWorktree: { [weak self] in self?.newTask(base: $0.name) },
-                    showPullRequest: { [weak self] in self?.showPullRequest(nil) },
-                    openPullRequest: { if let url = $0.url { NSWorkspace.shared.open(url) } },
-                    showPullRequestNumber: { [weak self] in self?.showPullRequest(number: $0) },
-                    applyStash: { [weak self] in self?.applyStash($0) },
-                    dropStash: { [weak self] in self?.dropStash($0) },
-                    showChanges: { [weak self] in self?.showChanges(nil) },
-                    showChangedFile: { [weak self] in self?.showChangedFile($0) },
-                    compare: { [weak self] base, head in self?.showCompare(base: base, head: head) },
-                    reviewCommits: { [weak self] from, to in self?.reviewCommits(from: from, to: to) },
-                    reviewBranch: { [weak self] in self?.reviewBranchRef($0) },
-                    reviewPullRequest: { [weak self] in self?.reviewPullRequest($0) },
-                    git: { [weak self] command in Task { await self?.overgit(command) } },
-                    createPullRequest: { [weak self] in self?.createPullRequest(nil) }
-                ).with(showStash: { [weak self] in self?.showStash($0) }),
+                overgitActions: overgitActions,
                 snippetActions: SnippetActions(
                     use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
                     edit: { [weak self] in self?.editSnippet($0) }
@@ -601,6 +614,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 keyView: { [weak self] view in self?.sidebarKeyTarget = { [weak view] in view } }
             ))
         sidebar.sizingOptions = []
+        // A click on an Overgit row puts the keyboard there (GIT-U1).
+        overgit.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        Self.installPaneMenu()
         let sidebarItem = NSSplitViewItem(
             viewController: CardColumnController(sidebar, fill: .panel, theme: theme))
         sidebarItem.canCollapse = true
@@ -3003,6 +3019,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         palette.tip = countingTip ? paletteTip() : nil
         paletteView.isHidden = false
         updateTipRoom()
+        readBranchesForPalette()
         // The hosting view is reused, so its field has to be focused on
         // every show, after SwiftUI has laid it out.
         DispatchQueue.main.async { [weak self] in
@@ -3815,6 +3832,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
         }
         for page in pages.all { items += page.paletteItems?() ?? [] }
+        items += branchPaletteItems()
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
@@ -5002,6 +5020,9 @@ extension TerminalWindowController: NSMenuItemValidation {
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let compose: [Selector] = [#selector(composeUp(_:)), #selector(composeDown(_:)), #selector(composeRestart(_:)), #selector(composeWatch(_:))]
         if let action = menuItem.action, compose.contains(action), !Settings.shared.dockerEnabled { return false }
+        if let action = menuItem.action, Self.gitCommandSelectors.contains(action) {
+            return action == #selector(gitCheckOutBranch(_:)) ? diff.root != nil : gitCommandsEnabled
+        }
         if menuItem.action == #selector(toggleBrowser(_:)) {
             menuItem.state = browserItem?.isCollapsed == false ? .on : .off
             return Settings.shared.browserEnabled

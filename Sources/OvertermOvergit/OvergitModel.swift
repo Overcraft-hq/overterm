@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -123,6 +124,8 @@ package final class OvergitModel: ObservableObject {
     package func setRoot(_ url: URL?) {
         guard url?.standardizedFileURL != root?.standardizedFileURL else { return }
         root = url
+        // Another checkout's upstream would send a push to the wrong place.
+        tracking = BranchTracking()
         commits = []
         graph = []
         branches = []
@@ -140,28 +143,55 @@ package final class OvergitModel: ObservableObject {
 
     package func isExpanded(_ section: Section) -> Bool { expanded.contains(section) }
 
-    // MARK: The keyboard (A11Y-U2)
+    // MARK: The keyboard (A11Y-U2, GIT-U1)
 
-    /// What the keyboard can stand on: each section's title, and the
-    /// commits under an open Commits — the search's when one is shown.
+    /// What the keyboard can stand on: each section's title, the files
+    /// under an open Changes — conflicted, staged, not — and the commits
+    /// under an open Commits, the search's when one is shown.
     package enum KeyItem: Hashable {
         case section(Section)
         case commit(String)
+        case conflict(String)
+        case change(String, staged: Bool)
     }
 
     /// Where the keyboard is, while the panel has it.
     @Published package var keyFocus: KeyItem?
+    /// `c`: the commit message is asked for the keyboard — taken by the
+    /// field once it is drawn, then cleared.
+    @Published package var wantsCommitFocus = false
+    /// The questions a row's menu asks — the right click's and `m`'s alike.
+    @Published package var discarding: ChangedFile?
+    @Published package var taking: (file: ChangedFile, side: MergeConflict.Side)?
+    @Published package var markingAnyway: ChangedFile?
+    /// The row the keyboard stands on, as AppKit has it: where `m` opens
+    /// its menu. Not published — nothing is drawn from it.
+    package weak var keyAnchor: NSView?
+    /// The window's: the sidebar takes the keyboard — a click on a row
+    /// does that, nothing that only redraws one.
+    package var takeKeyboard: () -> Void = {}
 
-    package var keyItems: [KeyItem] {
+    /// A row clicked: the keyboard stands there, in the sidebar.
+    package func clicked(_ item: KeyItem) {
+        keyFocus = item
+        takeKeyboard()
+    }
+
+    /// `changes`: Changes' rows, `OvergitChangeList.keyItems`.
+    package func keyItems(changes: [KeyItem] = []) -> [KeyItem] {
         Section.allCases.flatMap { section -> [KeyItem] in
-            guard section == .commits, isExpanded(.commits) else { return [.section(section)] }
-            return [.section(section)] + (searchResults ?? commits).map { .commit($0.sha) }
+            guard isExpanded(section) else { return [.section(section)] }
+            switch section {
+            case .changes: return [.section(section)] + changes
+            case .commits: return [.section(section)] + (searchResults ?? commits).map { .commit($0.sha) }
+            default: return [.section(section)]
+            }
         }
     }
 
     /// ↓/↑ (j/k): the next or previous item; a commit stood on is selected.
-    package func moveKeyFocus(by step: Int) {
-        let items = keyItems
+    package func moveKeyFocus(by step: Int, changes: [KeyItem] = []) {
+        let items = keyItems(changes: changes)
         guard !items.isEmpty else { return }
         let at = keyFocus.flatMap { items.firstIndex(of: $0) }
         let next = at.map { min(max($0 + step, 0), items.count - 1) } ?? (step > 0 ? 0 : items.count - 1)
@@ -169,22 +199,35 @@ package final class OvergitModel: ObservableObject {
         if case .commit(let sha) = items[next] { selected = sha }
     }
 
-    /// → opens the section stood on, ← closes it — or, on a commit, closes
+    /// → opens the section stood on, ← closes it — or, on a row, closes
     /// its section and stands on its title.
     package func setKeySectionOpen(_ open: Bool) {
         switch keyFocus {
         case .section(let section) where isExpanded(section) != open: toggle(section)
-        case .commit where !open:
-            keyFocus = .section(.commits)
-            if isExpanded(.commits) { toggle(.commits) }
+        case .commit where !open: close(.commits)
+        case .conflict where !open, .change where !open: close(.changes)
         default: break
         }
+    }
+
+    private func close(_ section: Section) {
+        keyFocus = .section(section)
+        if isExpanded(section) { toggle(section) }
     }
 
     /// The commit the keyboard stands on.
     package var keyCommit: Commit? {
         guard case .commit(let sha) = keyFocus else { return nil }
         return (searchResults ?? commits).first { $0.sha == sha }
+    }
+
+    /// The file the keyboard stands on, from Changes' own list.
+    package func keyFile(in files: [ChangedFile], conflicts: ConflictProgress?) -> ChangedFile? {
+        switch keyFocus {
+        case .conflict(let path): conflicts?.unresolved.first { $0.path == path }
+        case .change(let path, _): files.first { $0.path == path }
+        default: nil
+        }
     }
 
     /// Opening a section reads it; closing one keeps what it read.
@@ -277,6 +320,17 @@ package final class OvergitModel: ObservableObject {
         if let output = read[.tags] { tags = Refs.parse(tags: output) }
         if let output = read[.remotes] { remotes = Refs.parse(remotes: output) }
         error = failure
+    }
+
+    /// ⌘K's Check Out rows (GIT-U2) when the panel hasn't read the
+    /// branches: read once as ⌘K opens — a person's press, not the panel
+    /// reading off screen. True when it read them.
+    package func readBranchesIfUnread() async -> Bool {
+        guard let root, branches.isEmpty, !reading else { return false }
+        guard let output = try? await Git.run(Refs.branchArguments(), in: root, outputLimit: 8 << 20) else { return false }
+        guard root.standardizedFileURL == self.root?.standardizedFileURL, branches.isEmpty else { return false }
+        branches = Refs.parse(branches: output)
+        return !branches.isEmpty
     }
 
     // MARK: Searching the history

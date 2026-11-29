@@ -183,34 +183,6 @@ package struct CompareMenuItems: View {
     package let actions: OvergitActions
 
     package var body: some View {
-        Divider()
-        Button("Compare with Current Branch") { actions.compare("HEAD", ref) }
-        if let picked = model.compareBase, picked != ref {
-            Button("Compare with “\(picked)”") {
-                actions.compare(picked, ref)
-                model.compareBase = nil
-            }
-        }
-        Button("Select for Compare") { model.compareBase = ref }
-    }
-}
-
-/// A commit's review items: it alone, or the run from a commit picked
-/// before to it.
-package struct ReviewMenuItems: View {
-    package let commit: Commit
-    @ObservedObject package var model: OvergitModel
-    package let actions: OvergitActions
-
-    package var body: some View {
-        Divider()
-        Button("Review Commit") { actions.reviewCommits(commit.sha, commit.sha) }
-        if let start = model.reviewStart, start.sha != commit.sha {
-            Button("Review Commits \(start.shortSHA)…\(commit.shortSHA)") {
-                actions.reviewCommits(start.sha, commit.sha)
-                model.reviewStart = nil
-            }
-        }
-        Button("Select as Start of Review") { model.reviewStart = commit }
+        OvergitMenuEntries(OvergitMenus.compare(ref, model: model, actions: actions))
     }
 }

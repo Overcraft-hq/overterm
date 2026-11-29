@@ -35,6 +35,23 @@ package struct OvergitActions {
     /// A stash's changes in the right-hand pane, before it is applied (GIT-G9).
     package var showStash: (Stash) -> Void = { _ in }
 
+    /// A conflicted file in the editor at its first conflict, and the
+    /// conflicts to the checkout's agent — who that is, nil when several
+    /// or none (GIT-U5).
+    package var openConflict: (ChangedFile) -> Void = { _ in }
+    package var askToResolve: () -> Void = {}
+    package var conflictAgent: () -> String? = { nil }
+
+    package func with(
+        openConflict: @escaping (ChangedFile) -> Void, askToResolve: @escaping () -> Void, conflictAgent: @escaping () -> String?
+    ) -> OvergitActions {
+        var actions = self
+        actions.openConflict = openConflict
+        actions.askToResolve = askToResolve
+        actions.conflictAgent = conflictAgent
+        return actions
+    }
+
     package func with(showStash: @escaping (Stash) -> Void) -> OvergitActions {
         var actions = self
         actions.showStash = showStash
@@ -189,9 +206,11 @@ package struct OvergitView: View {
         case .changes:
             let ref = model.branch(named: diff.branch)
             OvergitChanges(
-                diff: diff, theme: theme, ahead: ref?.ahead ?? 0, hasUpstream: ref?.upstream != nil,
+                diff: diff, model: model, theme: theme, ahead: ref?.ahead ?? 0, hasUpstream: ref?.upstream != nil,
                 onOpen: { actions.showChangedFile($0) },
-                onCommitted: { Task { await model.refresh([.commits, .branches]) } }, onPush: { actions.git(.push) })
+                onCommitted: { Task { await model.refresh([.commits, .branches]) } }, onPush: { actions.git(.push) },
+                onOpenConflict: actions.openConflict, onAskToResolve: actions.askToResolve,
+                agentName: diff.conflicts == nil ? nil : actions.conflictAgent())
         case .commits: commits
         case .branches: branches
         case .pullRequests: pullRequests
@@ -225,12 +244,14 @@ package struct OvergitView: View {
                 ForEach(results) { commit in
                     CommitRowView(
                         commit: commit, row: nil, lanes: 0, isSelected: model.selected == commit.sha, theme: theme,
-                        onOpen: { actions.showCommit(commit) }
+                        onOpen: {
+                            model.clicked(.commit(commit.sha))
+                            actions.showCommit(commit)
+                        }
                     ) {
-                        ReviewMenuItems(commit: commit, model: model, actions: actions)
-                        CompareMenuItems(ref: commit.shortSHA, model: model, actions: actions)
-                        CommitGitMenuItems(commit: commit, current: diff.branch, actions: actions)
+                        OvergitMenuEntries(OvergitMenus.commit(commit, current: diff.branch, model: model, actions: actions))
                     }
+                    .background { if model.keyFocus == .commit(commit.sha) { OvergitKeyAnchor(model: model) } }
                     .id(OvergitModel.KeyItem.commit(commit.sha))
                 }
             }
@@ -242,12 +263,14 @@ package struct OvergitView: View {
                 CommitRowView(
                     commit: commit, row: model.graphRow(at: index), lanes: lanes,
                     isSelected: model.selected == commit.sha, theme: theme,
-                    onOpen: { actions.showCommit(commit) }
+                    onOpen: {
+                        model.clicked(.commit(commit.sha))
+                        actions.showCommit(commit)
+                    }
                 ) {
-                    ReviewMenuItems(commit: commit, model: model, actions: actions)
-                    CompareMenuItems(ref: commit.shortSHA, model: model, actions: actions)
-                    CommitGitMenuItems(commit: commit, current: diff.branch, actions: actions)
+                    OvergitMenuEntries(OvergitMenus.commit(commit, current: diff.branch, model: model, actions: actions))
                 }
+                .background { if model.keyFocus == .commit(commit.sha) { OvergitKeyAnchor(model: model) } }
                 .id(OvergitModel.KeyItem.commit(commit.sha))
             }
         }

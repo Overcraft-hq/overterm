@@ -335,6 +335,16 @@ package enum KeyCommands {
         .init("palette.show", "Command Palette", group: "Panels", key: "cmd+k"),
         .init("sidebar.toggle", "Toggle Sidebar", group: "Panels", key: "cmd+b"),
         .init("overgit.show", "Overgit", group: "Panels", key: "alt+cmd+g"),
+        // Git (GIT-U2): ⌃⌥⌘ and a letter, which neither Ghostty nor the
+        // shell binds (D-21) — so they work from the terminal too.
+        .init("git.fetch", "Fetch", group: "Git", key: "ctrl+alt+cmd+f"),
+        .init("git.pull", "Pull", group: "Git", key: "ctrl+alt+cmd+p"),
+        .init("git.pullRebase", "Pull with Rebase", group: "Git", key: "shift+ctrl+alt+cmd+p"),
+        .init("git.push", "Push", group: "Git", key: "ctrl+alt+cmd+u"),
+        .init("git.commit", "Commit…", group: "Git", key: "ctrl+alt+cmd+c"),
+        .init("git.stash", "Stash Changes…", group: "Git", key: "ctrl+alt+cmd+s"),
+        .init("git.newBranch", "New Branch…", group: "Git", key: "ctrl+alt+cmd+b"),
+        .init("git.checkOut", "Check Out Branch…", group: "Git"),
         .init("api.show", "API Client", group: "Panels", key: "alt+cmd+r"),
         .init("notes.show", "Notes", group: "Panels", key: "alt+cmd+n"),
         .init("database.show", "Database", group: "Panels", key: "alt+cmd+b"),
@@ -450,7 +460,7 @@ package enum KeyCommands {
     ]
 
     package static let byID: [String: KeyCommand] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
-    package static let groups = ["Overterm", "Tabs", "Groups", "Panes", "Panels", "Editing", "Terminal", "Window", "Editor"]
+    package static let groups = ["Overterm", "Tabs", "Groups", "Panes", "Panels", "Git", "Editing", "Terminal", "Window", "Editor"]
 }
 
 /// keybindings.json, VS Code's way: a list of { "key", "command" }, each

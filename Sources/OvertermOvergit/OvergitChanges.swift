@@ -11,6 +11,8 @@ import SwiftUI
 /// not ask git for a second time).
 package struct OvergitChanges: View {
     @ObservedObject package var diff: DiffModel
+    /// Where the keyboard stands, and the questions the rows' menus ask.
+    @ObservedObject package var model: OvergitModel
     @ObservedObject package var theme: ChromeTheme
     /// How far the branch is ahead of its upstream (Push shows then).
     package let ahead: Int
@@ -21,19 +23,26 @@ package struct OvergitChanges: View {
     /// Push or Publish: the window's, which picks the remote (GIT-U8) and
     /// says "Pushing…" in the overview.
     package var onPush: () -> Void = {}
+    /// A conflicted file in the editor, at its first conflict (GIT-U5).
+    package var onOpenConflict: (ChangedFile) -> Void = { _ in }
+    /// Ask the checkout's agent to resolve them; `agentName` who that is
+    /// (nil: several or none — the Ask Agent sheet picks).
+    package var onAskToResolve: () -> Void = {}
+    package var agentName: String?
     @State private var busy: String?
-    @State private var discarding: ChangedFile?
+    @FocusState private var messageFocused: Bool
 
     /// One draft, `DiffModel`'s: the changes pane's composer edits the same (GIT-U4).
     private var trimmed: String { diff.commitDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var amend: Bool { diff.commitAmend }
-    private var staged: [ChangedFile] { diff.files.filter(\.isStaged) }
-    private var unstaged: [ChangedFile] { diff.files.filter { !$0.isStaged || $0.hasUnstaged } }
+    private var staged: [ChangedFile] { OvergitChangeList.staged(diff.files) }
+    private var unstaged: [ChangedFile] { OvergitChangeList.unstaged(diff.files) }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let conflicts = diff.conflicts { conflictGroup(conflicts) }
             if diff.files.isEmpty {
-                OvergitEmpty(text: "No changes to commit", theme: theme)
+                if diff.conflicts == nil { OvergitEmpty(text: "No changes to commit", theme: theme) }
             } else {
                 if !staged.isEmpty { group("Staged", files: staged, staged: true) }
                 if !unstaged.isEmpty { group("Changes", files: unstaged, staged: false) }
@@ -41,13 +50,96 @@ package struct OvergitChanges: View {
             composer
         }
         .confirmationDialog(
-            "Discard changes to \((discarding?.path as NSString?)?.lastPathComponent ?? "")?",
-            isPresented: Binding(get: { discarding != nil }, set: { if !$0 { discarding = nil } }),
-            presenting: discarding
+            "Discard changes to \((model.discarding?.path as NSString?)?.lastPathComponent ?? "")?",
+            isPresented: Binding(get: { model.discarding != nil }, set: { if !$0 { model.discarding = nil } }),
+            presenting: model.discarding
         ) { file in
             Button("Discard", role: .destructive) { Task { await diff.discard(file) } }
         } message: { file in
             Text(file.kind == .untracked || file.kind == .added ? "It goes to the Trash." : "Back to the last commit — this can't be undone.")
+        }
+        .confirmationDialog(
+            takingTitle, isPresented: Binding(get: { model.taking != nil }, set: { if !$0 { model.taking = nil } }), presenting: model.taking
+        ) { choice in
+            Button(MergeConflict.takeTitle(choice.side, MergeConflict(choice.file), sideTitles).replacingOccurrences(of: "…", with: ""), role: .destructive) {
+                Task { await diff.take(choice.side, of: choice.file) }
+            }
+        } message: { choice in
+            Text(takingMessage(choice))
+        }
+        .confirmationDialog(
+            "\((model.markingAnyway?.path as NSString?)?.lastPathComponent ?? "") still has conflict markers",
+            isPresented: Binding(get: { model.markingAnyway != nil }, set: { if !$0 { model.markingAnyway = nil } }), presenting: model.markingAnyway
+        ) { file in
+            Button("Mark Resolved Anyway") { Task { await diff.markResolved(file) } }
+            Button("Open at First Conflict") { onOpenConflict(file) }
+        } message: { file in
+            Text(verbatim: "\(diff.conflicts?.detail(of: file) ?? ""). Marked resolved, the markers are staged and committed as they are.")
+        }
+    }
+
+    // MARK: Conflicts (GIT-U5)
+
+    private var sideTitles: (ours: String, theirs: String) {
+        (diff.conflicts?.operation ?? .merge).sideTitles(branch: diff.branch)
+    }
+
+    private var takingTitle: String {
+        guard let taking = model.taking else { return "" }
+        let name = (taking.file.path as NSString).lastPathComponent
+        let side = taking.side == .ours ? sideTitles.ours : sideTitles.theirs
+        return "\(side.replacingOccurrences(of: " Version", with: "")) — \(name)?"
+    }
+
+    private func takingMessage(_ choice: (file: ChangedFile, side: MergeConflict.Side)) -> String {
+        let conflict = MergeConflict(choice.file)
+        let missing = choice.side == .ours ? conflict?.oursMissing == true : conflict?.theirsMissing == true
+        if missing { return "That side has no \(choice.file.path): it is removed, and marked resolved." }
+        return "\(choice.file.path) becomes that side's version and is marked resolved. Edits made to it since it stopped are lost."
+    }
+
+    private func conflictGroup(_ conflicts: ConflictProgress) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(verbatim: "CONFLICTS").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.orangeText)
+                Text(verbatim: conflicts.counter).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                    .accessibilityIdentifier("overgitConflictCounter")
+                Spacer(minLength: 0)
+                if !conflicts.unresolved.isEmpty {
+                    Button(agentName.map { "Ask \($0) to Resolve" } ?? "Ask an Agent…") { onAskToResolve() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(10.5), weight: .medium))
+                        .foregroundStyle(theme.accentText)
+                        .help("Types a brief of the conflicts into the checkout's agent — Return is yours")
+                        .accessibilityIdentifier("overgitAskToResolve")
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+            ForEach(conflicts.unresolved) { file in
+                ConflictRow(
+                    file: file, detail: conflicts.detail(of: file), theme: theme, model: model,
+                    menu: OvergitMenus.conflict(file, diff: diff, model: model, onOpen: { onOpenConflict(file) }, onOpenDiff: { onOpen(file) }),
+                    onOpen: {
+                        model.clicked(.conflict(file.path))
+                        onOpenConflict(file)
+                    },
+                    onResolve: { OvergitMenus.resolve(file, diff: diff, model: model) }
+                )
+                .id(OvergitModel.KeyItem.conflict(file.path))
+            }
+            ForEach(conflicts.resolved, id: \.self) { path in
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(DiffColors.added)
+                    Text(verbatim: (path as NSString).lastPathComponent).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).lineLimit(1)
+                    Text(verbatim: "resolved").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: ChromeMetrics.row(22))
+                .help(path)
+            }
         }
     }
 
@@ -71,10 +163,15 @@ package struct OvergitChanges: View {
             .padding(.bottom, 2)
             ForEach(files) { file in
                 ChangeRow(
-                    file: file, staged: staged, theme: theme,
+                    file: file, staged: staged, theme: theme, model: model,
+                    menu: OvergitMenus.change(file, staged: staged, diff: diff, model: model, onOpen: { onOpen(file) }),
                     onToggle: { Task { staged ? await diff.unstage(file) : await diff.stage(file) } },
-                    onOpen: { onOpen(file) },
-                    onDiscard: { discarding = file })
+                    onOpen: {
+                        model.clicked(.change(file.path, staged: staged))
+                        onOpen(file)
+                    }
+                )
+                .id(OvergitModel.KeyItem.change(file.path, staged: staged))
             }
         }
     }
@@ -91,6 +188,10 @@ package struct OvergitChanges: View {
                     .padding(7)
                     .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
                     .accessibilityIdentifier("overgitCommitMessage")
+                    .focused($messageFocused)
+                    // `c` from the keyboard: the field takes it once drawn.
+                    .onAppear { takeCommitFocus() }
+                    .onChange(of: model.wantsCommitFocus) { _ in takeCommitFocus() }
                 HStack(spacing: 8) {
                     Toggle("Amend", isOn: Binding(get: { diff.commitAmend }, set: { on in Task { await diff.setAmend(on) } }))
                         .toggleStyle(.checkbox)
@@ -144,6 +245,51 @@ package struct OvergitChanges: View {
     }
 
     private func push() { onPush() }
+
+    private func takeCommitFocus() {
+        guard model.wantsCommitFocus else { return }
+        model.wantsCommitFocus = false
+        messageFocused = true
+    }
+}
+
+/// One conflicted file: its box (Mark Resolved), its name, what each side
+/// did and how many conflicts are left; a click opens it at the first.
+private struct ConflictRow: View {
+    let file: ChangedFile
+    let detail: String
+    @ObservedObject var theme: ChromeTheme
+    @ObservedObject var model: OvergitModel
+    let menu: [OvergitMenuEntry]
+    let onOpen: () -> Void
+    let onResolve: () -> Void
+    @State private var hovering = false
+
+    private var highlighted: Bool { model.keyFocus == .conflict(file.path) }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: onResolve) {
+                Image(systemName: "square").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.orangeText)
+            }
+            .buttonStyle(.plain)
+            .help("Mark Resolved (git add)")
+            .accessibilityIdentifier("resolve-\(file.path)")
+            Text(verbatim: "!").font(.system(size: ChromeMetrics.text(10), weight: .bold, design: .monospaced)).foregroundStyle(DiffColors.removed).frame(width: 10)
+            Text(verbatim: (file.path as NSString).lastPathComponent).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1)
+            Text(verbatim: detail).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 2)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: ChromeMetrics.row(24))
+        .background(RoundedRectangle(cornerRadius: 5).fill(highlighted ? theme.rowSel : (hovering ? theme.rowHover : .clear)).padding(.horizontal, 4))
+        .background { if highlighted { OvergitKeyAnchor(model: model) } }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(perform: onOpen)
+        .help(file.path)
+        .contextMenu { OvergitMenuEntries(menu) }
+    }
 }
 
 /// One changed file: its box, its letter, its name, its numbers.
@@ -151,10 +297,13 @@ private struct ChangeRow: View {
     let file: ChangedFile
     let staged: Bool
     @ObservedObject var theme: ChromeTheme
+    @ObservedObject var model: OvergitModel
+    let menu: [OvergitMenuEntry]
     let onToggle: () -> Void
     let onOpen: () -> Void
-    let onDiscard: () -> Void
     @State private var hovering = false
+
+    private var highlighted: Bool { model.keyFocus == .change(file.path, staged: staged) }
 
     private var letter: (String, Color) {
         switch file.kind {
@@ -189,17 +338,13 @@ private struct ChangeRow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: ChromeMetrics.row(24))
-        .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? theme.rowHover : .clear).padding(.horizontal, 4))
+        .background(RoundedRectangle(cornerRadius: 5).fill(highlighted ? theme.rowSel : (hovering ? theme.rowHover : .clear)).padding(.horizontal, 4))
+        .background { if highlighted { OvergitKeyAnchor(model: model) } }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: onOpen)
         .help(file.path)
-        .contextMenu {
-            Button(staged ? "Unstage" : "Stage", action: onToggle)
-            Button("Open Diff", action: onOpen)
-            Divider()
-            Button("Discard Changes…", action: onDiscard)
-        }
+        .contextMenu { OvergitMenuEntries(menu) }
     }
 }
 

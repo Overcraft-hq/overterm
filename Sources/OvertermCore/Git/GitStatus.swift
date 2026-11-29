@@ -16,8 +16,14 @@ package struct ChangedFile: Identifiable, Hashable {
     package let hasUnstaged: Bool
     package var added: Int?
     package var removed: Int?
+    /// A conflicted path's XY as status gives it (`UU`, `AA`, `DU`…): which
+    /// side changed it how (`MergeConflict`).
+    package var unmerged: String?
 
-    package init(path: String, originalPath: String?, kind: Kind, isStaged: Bool, hasUnstaged: Bool, added: Int? = nil, removed: Int? = nil) {
+    package init(
+        path: String, originalPath: String?, kind: Kind, isStaged: Bool, hasUnstaged: Bool, added: Int? = nil, removed: Int? = nil, unmerged: String? = nil
+    ) {
+        self.unmerged = unmerged
         self.path = path
         self.originalPath = originalPath
         self.kind = kind
@@ -77,7 +83,9 @@ package enum GitStatus {
             }
             let staged = x != " " && x != "?"
             files.append(
-                ChangedFile(path: path, originalPath: original, kind: kind, isStaged: staged, hasUnstaged: y != " "))
+                ChangedFile(
+                    path: path, originalPath: original, kind: kind, isStaged: staged, hasUnstaged: y != " ",
+                    unmerged: kind == .conflicted ? String([x, y]) : nil))
         }
         return files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }

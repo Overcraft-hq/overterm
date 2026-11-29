@@ -117,11 +117,13 @@ extension TerminalWindowController {
     @objc package func focusNextColumn(_ sender: Any?) { focusColumn(by: 1) }
     @objc package func focusPreviousColumn(_ sender: Any?) { focusColumn(by: -1) }
 
-    // MARK: The sidebar's keys (A11Y-U2)
+    // MARK: The sidebar's keys (A11Y-U2, GIT-U1)
 
     /// A key while the sidebar has the keyboard: ↑↓ (k j) move, → (l)
     /// opens, ← (h) closes, ↩ opens what is picked, Esc gives the keyboard
     /// back to the terminal. Files and Overgit; the other panels Esc alone.
+    /// Overgit's Changes: Space stages, unstages or marks resolved, `c`
+    /// goes to the commit message, `m` opens the row's menu.
     package func sidebarKey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         guard modifiers.isEmpty else { return false }
@@ -140,28 +142,91 @@ extension TerminalWindowController {
             case .open:
                 guard let row = tree.selectedRow else { return false }
                 if row.entry.isDirectory { tree.toggle(row) } else { openInEditor(row.entry.url) }
-            case .escape: break
+            case .escape, .toggle, .commitMessage, .menu: return false
             }
         case .git:
-            switch key {
-            case .down: overgit.moveKeyFocus(by: 1)
-            case .up: overgit.moveKeyFocus(by: -1)
-            case .right: overgit.setKeySectionOpen(true)
-            case .left: overgit.setKeySectionOpen(false)
-            case .open:
-                if let commit = overgit.keyCommit {
-                    showCommit(commit)
-                } else if case .section(let section) = overgit.keyFocus {
-                    overgit.toggle(section)
-                } else {
-                    return false
-                }
-            case .escape: break
-            }
+            return overgitKey(key)
         default:
             return false
         }
         return true
+    }
+
+    /// Changes' rows as Overgit draws them.
+    package var overgitChangeItems: [OvergitModel.KeyItem] { OvergitChangeList.keyItems(files: diff.files, conflicts: diff.conflicts) }
+
+    private func overgitKey(_ key: SidebarKey) -> Bool {
+        let changes = overgitChangeItems
+        let file = overgit.keyFile(in: diff.files, conflicts: diff.conflicts)
+        switch key {
+        case .down: overgit.moveKeyFocus(by: 1, changes: changes)
+        case .up: overgit.moveKeyFocus(by: -1, changes: changes)
+        case .right: overgit.setKeySectionOpen(true)
+        case .left: overgit.setKeySectionOpen(false)
+        case .open:
+            if let commit = overgit.keyCommit {
+                showCommit(commit)
+            } else if let file, case .conflict = overgit.keyFocus {
+                openConflict(file)
+            } else if let file {
+                showChangedFile(file)
+            } else if case .section(let section) = overgit.keyFocus {
+                overgit.toggle(section)
+            } else {
+                return false
+            }
+        case .toggle:
+            guard let file, let focus = overgit.keyFocus else { return false }
+            switch focus {
+            case .conflict:
+                // Markers left: the same question the box asks — the keyboard stays.
+                if diff.conflicts?.markers[file.path].map({ $0.conflicts > 0 }) == true {
+                    overgit.markingAnyway = file
+                    return true
+                }
+                Task { await diff.markResolved(file) }
+            case .change(_, let staged):
+                Task { staged ? await diff.unstage(file) : await diff.stage(file) }
+            default: return false
+            }
+            overgit.keyFocus = OvergitChangeList.after(toggling: focus, in: changes)
+        case .commitMessage:
+            guard !diff.files.isEmpty || diff.commitAmend || diff.conflicts != nil else {
+                NSSound.beep()
+                return true
+            }
+            if !overgit.isExpanded(.changes) { overgit.toggle(.changes) }
+            overgit.wantsCommitFocus = true
+        case .menu:
+            guard let entries = overgitKeyMenu(file: file), let anchor = overgit.keyAnchor, anchor.window != nil else {
+                NSSound.beep()
+                return true
+            }
+            if let recorder = overgitMenuRecorder { return recorder(OvergitMenuEntry.titles(entries)) }
+            OvergitMenuEntry.menu(entries).popUp(positioning: nil, at: NSPoint(x: 24, y: anchor.bounds.maxY), in: anchor)
+        case .escape: break
+        }
+        return true
+    }
+
+    /// The menu of the row the keyboard stands on — its right click's.
+    package func overgitKeyMenu(file: ChangedFile?) -> [OvergitMenuEntry]? {
+        let actions = overgitActions
+        switch overgit.keyFocus {
+        case .commit:
+            guard let commit = overgit.keyCommit else { return nil }
+            return [.item("Show Commit") { [weak self] in self?.showCommit(commit) }]
+                + OvergitMenus.commit(commit, current: diff.branch, model: overgit, actions: actions)
+        case .conflict:
+            guard let file else { return nil }
+            return OvergitMenus.conflict(
+                file, diff: diff, model: overgit, onOpen: { [weak self] in self?.openConflict(file) },
+                onOpenDiff: { [weak self] in self?.showChangedFile(file) })
+        case .change(_, let staged):
+            guard let file else { return nil }
+            return OvergitMenus.change(file, staged: staged, diff: diff, model: overgit, onOpen: { [weak self] in self?.showChangedFile(file) })
+        default: return nil
+        }
     }
 }
 
@@ -169,6 +234,12 @@ extension TerminalWindowController {
 /// and characters.
 package enum SidebarKey: Equatable {
     case up, down, left, right, open, escape
+    /// Space: stage, unstage, mark resolved.
+    case toggle
+    /// `c`: the commit message.
+    case commitMessage
+    /// `m`, or ⇧F10: the row's menu.
+    case menu
 
     package init?(_ event: NSEvent) {
         switch event.keyCode {
@@ -178,12 +249,16 @@ package enum SidebarKey: Equatable {
         case 124: self = .right
         case 36, 76: self = .open
         case 53: self = .escape
+        case 49: self = .toggle
+        case 109 where event.modifierFlags.contains(.shift): self = .menu
         default:
             switch event.charactersIgnoringModifiers {
             case "k": self = .up
             case "j": self = .down
             case "h": self = .left
             case "l": self = .right
+            case "c": self = .commitMessage
+            case "m": self = .menu
             default: return nil
             }
         }

@@ -121,6 +121,20 @@ package enum MainMenu {
         command(viewMenu, "Usage", #selector(TerminalWindowController.showUsage(_:)), "usage.show")
         viewMenu.addItem(.separator())
 
+        // GIT-U2: what Overgit's buttons do, in the checkout of the tab in
+        // front — from the menu, ⌘K and a key, without opening the panel.
+        let git = submenu(viewMenu, "Git")
+        command(git, "Fetch", #selector(TerminalWindowController.gitFetch(_:)), "git.fetch")
+        command(git, "Pull", #selector(TerminalWindowController.gitPull(_:)), "git.pull")
+        command(git, "Pull with Rebase", #selector(TerminalWindowController.gitPullRebase(_:)), "git.pullRebase")
+        command(git, "Push", #selector(TerminalWindowController.gitPush(_:)), "git.push")
+        git.addItem(.separator())
+        command(git, "Commit…", #selector(TerminalWindowController.gitCommit(_:)), "git.commit")
+        command(git, "Stash Changes…", #selector(TerminalWindowController.gitStash(_:)), "git.stash")
+        git.addItem(.separator())
+        command(git, "New Branch…", #selector(TerminalWindowController.gitNewBranch(_:)), "git.newBranch")
+        command(git, "Check Out Branch…", #selector(TerminalWindowController.gitCheckOutBranch(_:)), "git.checkOut")
+
         let groups = submenu(viewMenu, "Groups")
         for n in 1...9 {
             // One selector, the group's number in the tag: nine near-identical

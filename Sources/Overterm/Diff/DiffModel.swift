@@ -138,6 +138,15 @@ package final class DiffModel: ObservableObject {
     /// Read from the watchers' paths — no git.
     @Published package private(set) var remoteRefsMoved = 0
     @Published package private(set) var diffs: [String: FileDiff] = [:]
+    /// A merge, rebase, cherry-pick or revert stopped on conflicts — or a
+    /// stash that did: the Conflicts group's state (GIT-U5); nil when no
+    /// path is or was in conflict.
+    @Published package internal(set) var conflicts: ConflictProgress?
+    /// Every path seen in conflict, a checkout's, while HEAD stays where
+    /// it stopped: what "N of M resolved" counts besides `MERGE_MSG`'s list.
+    var conflictsSeen: [URL: (head: String?, paths: Set<String>)] = [:]
+    /// Each checkout's git directory, asked once (a worktree's own).
+    var gitDirectories: [URL: URL] = [:]
     /// Folded or not, by path: how each card started when first shown in
     /// the pane, or how the user left it. Kept while the pane stays on this
     /// checkout, in either scope; another starts afresh.
@@ -280,6 +289,7 @@ package final class DiffModel: ObservableObject {
         moreCommits = false
         comparison = nil
         diffs = [:]
+        conflicts = nil
         reasons = [:]
         commitsByFile = [:]
         reasonsGeneration += 1
@@ -439,8 +449,10 @@ package final class DiffModel: ObservableObject {
                 let listed = try? await Git.run(BranchLog.arguments(since: mergeBase, limit: Self.maxCommits + 1), in: root)
                 log = BranchLog.parse(listed ?? "")
             }
+            let conflictRead = await readConflicts(in: root, files: changed, head: headCommit)
             guard ticket == generation else { return }
             files = changed
+            apply(conflictRead, in: root, head: headCommit)
             branchFiles = onBranch
             commits = Array(log.prefix(Self.maxCommits))
             commitsByFile = BranchLog.byFile(commits)
@@ -458,6 +470,7 @@ package final class DiffModel: ObservableObject {
         } catch {
             guard ticket == generation else { return }
             files = []
+            conflicts = nil
             branchFiles = []
             commits = []
             commitsByFile = [:]
@@ -856,6 +869,9 @@ package final class DiffModel: ObservableObject {
     /// and the changes pane's composer edit this same text, so what is
     /// typed in one is in the other, and a tab switch keeps each
     /// checkout's own.
+    /// The changes pane's composer is open — its Commit button, or
+    /// Git ▸ Commit… (GIT-U2), which opens it from anywhere.
+    @Published package var composing = false
     @Published package var commitDraft = "" {
         didSet { if let root { drafts[root, default: Draft()].message = commitDraft } }
     }
@@ -970,7 +986,7 @@ package final class DiffModel: ObservableObject {
     }
 
     @discardableResult
-    private func perform(_ arguments: [String], timeout: TimeInterval? = Git.defaultTimeout) async -> Bool {
+    func perform(_ arguments: [String], timeout: TimeInterval? = Git.defaultTimeout) async -> Bool {
         guard let root else { return false }
         defer { Task { await refresh() } }
         do {

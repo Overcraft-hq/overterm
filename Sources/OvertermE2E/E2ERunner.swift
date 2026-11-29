@@ -109,6 +109,8 @@ package final class E2ERunner {
         "appearance": { await $0.appearanceScenario() },
         "overgitWork": { await $0.overgitWorkScenario() },
         "gitFailures": { await $0.gitFailuresScenario() },
+        "gitCommands": { await $0.gitCommandsScenario() },
+        "gitConflicts": { await $0.gitConflictsScenario() },
         "simulator": { await $0.simulatorScenario() },
         "docker": { await $0.dockerScenario() },
         "kubernetes": { await $0.kubernetesScenario() },
@@ -4255,6 +4257,7 @@ package final class E2ERunner {
         check(
             "side by side, half each", abs(first.frame.width - right.frame.width) <= 1 && right.frame.minX > first.frame.maxX,
             "\(first.frame) | \(right.frame)")
+        await paneMenuChecks(tab, menuPane: first, back: right)
         await runAndExpect(
             "sleep 72 & echo right > \(out("right").path)", file: out("right"), content: "right", "typing goes to the focused pane")
         await runAndExpect("/bin/bash \(busy.path) right &", file: URL(fileURLWithPath: busy.path + ".right"), content: nil, "and a busy loop in the second")

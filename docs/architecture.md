@@ -94,7 +94,8 @@ keeps its lines as they were.
         card inside the terminal container, chrome drawn over them
 ```
 
-- **The keyboard between columns** (`TerminalWindowController+Columns`, A11Y-U3): Focus the Sidebar, Terminal, Editor, Right Pane, Inbox (⌃⌥⌘1–5, left to right) and Next/Previous Column (F6, ⇧F6) — ⌃⌥⌘ and F6 are none of Ghostty v1.4.0's defaults. A closed column is a beep, never opened for it; which column has the keyboard is the one whose view holds the first responder (`focusedColumn`). Only these commands, or a click, move it: a column appearing or its content changing never takes it. The sidebar's keys (A11Y-U2) are `SidebarKeyView`'s, a view behind the panel that takes the keyboard only when given it (`sidebarKeyTarget`) and hands keys to `sidebarKey`: in Files ↑↓/jk move (`FileTreeModel.moveSelection`), →/← open and close a folder or go to its child or parent, ↩ opens; in Overgit they stand on the sections' titles and an open Commits' commits (`OvergitModel.keyFocus`), ↩ opens the commit or toggles the section; Esc gives the keyboard back to the terminal everywhere. The row moved to is scrolled into view.
+- **The keyboard between columns** (`TerminalWindowController+Columns`, A11Y-U3): Focus the Sidebar, Terminal, Editor, Right Pane, Inbox (⌃⌥⌘1–5, left to right) and Next/Previous Column (F6, ⇧F6) — ⌃⌥⌘ and F6 are none of Ghostty v1.4.0's defaults. A closed column is a beep, never opened for it; which column has the keyboard is the one whose view holds the first responder (`focusedColumn`). Only these commands, or a click, move it: a column appearing or its content changing never takes it. The sidebar's keys (A11Y-U2) are `SidebarKeyView`'s, a view behind the panel that takes the keyboard only when given it (`sidebarKeyTarget`) and hands keys to `sidebarKey`: in Files ↑↓/jk move (`FileTreeModel.moveSelection`), →/← open and close a folder or go to its child or parent, ↩ opens; in Overgit they stand on the sections' titles, an open Changes' files (GIT-U1: `KeyItem.conflict`/`.change`, in `OvergitChangeList.keyItems`' order — the order drawn) and an open Commits' commits (`OvergitModel.keyFocus`), ↩ opens the commit, the file's diff or a conflict at its first marker, or toggles the section; Space stages, unstages or marks resolved — markers left asked as the box asks — and stands on the next file of the group (`OvergitChangeList.after`); `c` asks the commit message for the keyboard (`wantsCommitFocus`, taken by the field once drawn); `m` or ⇧F10 opens the row's menu at the row (`OvergitKeyAnchor`) — one `OvergitMenuEntry` list drawn by SwiftUI for the right click and as an `NSMenu` for the key, its questions (`discarding`, `taking`, `markingAnyway`) the model's; a click on a row stands there and gives the sidebar the keyboard (`OvergitModel.clicked`); Esc gives the keyboard back to the terminal everywhere. The row moved to is scrolled into view.
+- **A pane's right-click menu** (`TerminalWindowController+PaneMenu`, TERM-U1): `TerminalView.menu(for:)` answers a right press — which AppKit asks only after `rightMouseDown` found libghostty didn't take it, so a program reading the mouse keeps it — and every ⌃-click, through the `TerminalView.contextMenu` hook each window's controller sets. Its entries are `PaneMenu.groups` (pure: the Edit, View and Panes menus' commands and the header's, greyed when they can't be done now, never left out); opening it gives the pane under the pointer the keyboard, so each acts on that pane.
 - **The chrome's text has a contrast floor** (`ChromeContrast`, A11Y-U1): the secondary and tertiary text start at 62% and 54% of the foreground and are raised — more opaque, then mixed toward white or black, whichever reads better by the grounds' luminance — until they read at 4.5:1 and 3:1 on the window, the cards and the terminal's background. `ChromeContrastTests` checks every bundled theme; on grounds where no colour reaches the floor (a saturated red), the best one does.
 - Each column is a **card** (`CardColumn`): rounded 10 pt, hairlined, clipping its content, and on a light ground casting a shadow. What shows between two cards is the window's own colour (`ChromeTheme.win`), and **each card keeps half the 10 pt gap on each side** (`CardColumn.gap`). The split view's divider measures and draws nothing (`GapSplitView`), and `WideDividerSplitViewController` widens it to a 10 pt grab band over that gap, so the columns can still be dragged.
 
@@ -809,6 +810,34 @@ the readers it uses are in `Sources/Overterm/Git/`.
   one commit. `--decorate=full` is not decoration: short names cannot be
   told apart — `feature/x` is a local branch and `origin/x` is not — and
   the full refname says which without guessing.
+- **Its commands without the panel (GIT-U2).** View ▸ Git — Fetch, Pull,
+  Pull with Rebase, Push, Commit…, Stash Changes…, New Branch…, Check Out
+  Branch… (`TerminalWindowController+GitCommands`) — runs through the same
+  `overgit(_:)` as the panel's buttons, so it asks and fails the same way.
+  Being menu items, they are ⌘K rows too; their keys are ⌃⌥⌘ and a letter,
+  which neither Ghostty nor a shell takes (D-21). Commit… opens the changes
+  pane's composer (`DiffModel.composing`) on the shared draft. ⌘K's
+  "Check Out <branch>" rows (`CheckOutRows`: the other local branches,
+  then remote ones not here, tracked when picked) come from the branches
+  Overgit has read; the panel unread, ⌘K reads them once as it opens
+  (`readBranchesIfUnread` — a press, not the panel reading off screen).
+  Push and Force Push ask git for the upstream at the time
+  (`upstream(in:)`): the panel's `tracking` is only its last read, and
+  `setRoot` clears it.
+- **Conflicts (GIT-U5).** A conflicted path keeps status's XY
+  (`ChangedFile.unmerged`), which says which side has a version to take
+  (`MergeConflict`: `checkout --ours/--theirs` and `add`, or `rm` where the
+  side deleted it). `DiffModel` reads the rest only while a path is or was
+  in conflict (`DiffModel+Conflicts`): its git directory once, the
+  operation and `MERGE_MSG`'s `# Conflicts:` list there, each file's
+  markers off the main thread (`ConflictMarkers`, 4 MB at most). "N of M
+  resolved" counts the list with every path seen in conflict while HEAD
+  stays put (a rebase's next step starts afresh); with no operation and
+  nothing conflicted it is forgotten. Overgit's Changes shows them first,
+  and only there (status gives a conflicted path a staged letter too). A
+  row opens the editor at the first marker; Ask to Resolve types
+  `ConflictBrief` into the checkout's one agent tab (else Ask Agent's
+  sheet), the continue left to the person.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the

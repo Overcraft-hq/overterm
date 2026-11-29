@@ -8,6 +8,8 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- A terminal pane has a right-click menu (⌃-click too): Copy, Paste, Ask an Agent, the last command's output and Rerun, Search, splits and Zoom, Clear, Suspend, Tab Info, Close — a program that reads the mouse keeps its right click
+- Overgit's Changes by keyboard: ↑↓ walk its files, Space stages, unstages or marks resolved, ↩ opens the diff, `c` goes to the commit message, `m` opens a row's menu; a click on a row puts the keyboard there
 - An agent's browser tab whose redirect was stopped no longer shows the address it never loaded
 - Every text handed to an agent — a tool's answer, an Ask Agent prompt, a brief — has its tokens and passwords masked on the way out, and a query's password or token columns are masked
 - Ask Agent's sheet shows what is sent for a selection too, says how many values it masked, and can send them unmasked when asked
@@ -42,6 +44,8 @@ version is tagged `v<version>`.
 - Kubernetes port-forwards are kept for the next launch: listed stopped, started again with Start Again or Start All — never by themselves, production's each asked
 - Kubernetes: several pods or Jobs picked are deleted together, several workloads restarted together — one question naming each, the count typed on production
 - A git push or pull that fails is said plainly with its next step — Pull then Push, Pull with Rebase, Force Push with Lease… (asked, never on the default branch), Publish, Stash
+- View ▸ Git: Fetch, Pull, Push, Commit…, Stash and New Branch from the menu, ⌘K and ⌃⌥⌘ keys without opening Overgit, and ⌘K's Check Out rows for the checkout's branches, remote ones too, with Overgit never opened; Push asks git for the branch's upstream rather than the panel's last read
+- A merge, rebase or cherry-pick stopped on conflicts: Overgit's Changes lists them as Conflicts, "N of M resolved", each saying what both sides did and how many conflicts are left — a click opens it at the first, Keep or Take a side's version, Mark Resolved, or Ask the checkout's agent to resolve them
 
 ## 1.6.8 — 2026-11-26
 

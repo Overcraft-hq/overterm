@@ -216,3 +216,20 @@ package enum BranchTree {
         return rows
     }
 }
+
+/// ⌘K's Check Out rows (GIT-U2): the local branches but the one checked
+/// out, then each remote branch no local branch has the name of — picked,
+/// it is tracked, as clicking it in Overgit does. A remote's `HEAD` is
+/// left out. Pure.
+package enum CheckOutRows {
+    package static func branches(_ branches: [BranchRef], current: String?) -> [BranchRef] {
+        let locals = branches.filter { !$0.isRemote }
+        let names = Set(locals.map(\.name))
+        let remotes = branches.filter { branch in
+            guard branch.isRemote, let slash = branch.name.firstIndex(of: "/") else { return false }
+            let name = String(branch.name[branch.name.index(after: slash)...])
+            return name != "HEAD" && !name.isEmpty && !names.contains(name)
+        }
+        return locals.filter { $0.name != current } + remotes
+    }
+}

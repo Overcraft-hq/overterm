@@ -128,7 +128,7 @@ final class MainMenuTests: XCTestCase {
     func testViewGroupsEachFeatureInASubmenu() throws {
         let view = try XCTUnwrap(menu("View", in: MainMenu.build()))
         let submenus = view.items.compactMap(\.submenu).map(\.title)
-        XCTAssertEqual(submenus, ["Groups", "Panes", "Columns", "Docker", "Kubernetes", "Activity", "Terraform", "Notes"])
+        XCTAssertEqual(submenus, ["Git", "Groups", "Panes", "Columns", "Docker", "Kubernetes", "Activity", "Terraform", "Notes"])
         let top = Set(view.items.filter { $0.submenu == nil && !$0.isSeparatorItem }.compactMap(\.identifier?.rawValue))
         for id in ["palette.show", "inbox.show", "agents.overview", "sidebar.toggle", "changes.toggle", "browser.toggle", "review.branch", "tabs.peek", "view.presentation"] {
             XCTAssertTrue(top.contains(id), "\(id) stays at View's top level")
