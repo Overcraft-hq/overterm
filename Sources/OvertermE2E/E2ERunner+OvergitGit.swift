@@ -222,6 +222,8 @@ extension E2ERunner {
         try? await git(["config", "remote.pushDefault", "fork"], in: repo)
         check("remote.pushDefault decides without asking", await PushRemote.read(branch: "feat/other", in: repo) == .remote("fork"))
         check("nothing left running", model.running == nil)
+        try? await git(["checkout", "-q", "main"], in: repo)
+        await worktreeStatusChecks(repo: repo, remotes: [remote, fork])
     }
 }
 #endif

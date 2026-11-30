@@ -214,7 +214,12 @@ package struct OvergitView: View {
         case .commits: commits
         case .branches: branches
         case .pullRequests: pullRequests
-        case .worktrees: worktreeRows
+        case .worktrees:
+            // Each worktree's state, read only while this shows (GIT-N6).
+            worktreeRows
+                .onAppear { worktrees.readStatuses() }
+                .onChange(of: worktrees.worktrees) { _ in worktrees.readStatuses() }
+                .onChange(of: diff.refreshCount) { _ in worktrees.readStatuses() }
         case .stashes: stashes
         case .tags: tags
         case .remotes: remotes
@@ -343,19 +348,24 @@ package struct OvergitView: View {
         if worktrees.worktrees.isEmpty {
             OvergitEmpty(text: "No worktrees", theme: theme)
         } else {
-            ForEach(worktrees.worktrees) { worktree in
+            // What needs you first (GIT-N6), each with its own git state.
+            let tabsOf: (Worktree) -> [Tab] = { worktree in
+                store.tabs.filter { tab in
+                    let directory = tab.attachedCheckout?.path ?? tab.agentDirectory ?? tab.workingDirectory
+                    return directory.map { Worktree.containing($0, in: worktrees.worktrees)?.path == worktree.path } ?? false
+                }
+            }
+            ForEach(WorktreeAttention.ordered(worktrees.worktrees) { worktrees.attention(of: $0, tabs: tabsOf($0)) }) { worktree in
                 WorktreeRowView(
                     worktree: worktree,
                     isCurrent: currentRoot?.standardizedFileURL == worktree.path.standardizedFileURL,
-                    tabs: store.tabs.filter { tab in
-                        let directory = tab.attachedCheckout?.path ?? tab.agentDirectory ?? tab.workingDirectory
-                        return directory.map { Worktree.containing($0, in: worktrees.worktrees)?.path == worktree.path } ?? false
-                    },
+                    tabs: tabsOf(worktree),
                     reason: worktrees.showing.flatMap {
                         $0.root.standardizedFileURL == worktree.path.standardizedFileURL ? $0.reason : nil
                     },
                     merged: worktree.branch.flatMap { worktrees.merged[$0] },
                     pullRequest: worktree.branch.flatMap { worktrees.pullRequests[$0] },
+                    status: worktrees.statuses[worktree.path], attention: worktrees.attention(of: worktree, tabs: tabsOf(worktree)),
                     theme: theme, actions: worktreeActions
                 )
                 // Where the keyboard stands (A11Y-U2).

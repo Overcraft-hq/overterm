@@ -40,6 +40,86 @@ package final class WorktreeModel: ObservableObject {
         viewerLogin = login
     }
 
+    // MARK: Each worktree's own state (GIT-N6)
+
+    /// Each worktree's ahead/behind, uncommitted changes and last commit,
+    /// by folder — read only while Overgit's Worktrees shows
+    /// (`readStatuses`), never on a tab switch.
+    @Published package private(set) var statuses: [URL: WorktreeStatus] = [:]
+    private var statusesRead: (at: Date, of: [URL])?
+    private var statusTask: Task<Void, Never>?
+    /// At most this many worktrees are read; the rest show no state.
+    package static let maxStatusWorktrees = 30
+    /// One read of a list stands this long, unless forced.
+    package static let statusMaxAge: TimeInterval = 15
+
+    /// Reads every listed worktree's state: three short git calls each, four
+    /// worktrees at a time, each call 10 s at most. `force` after a write
+    /// (a push, a merge) that changed one; otherwise a list read in the
+    /// last 15 s stands.
+    package func readStatuses(force: Bool = false) {
+        let listed = worktrees.filter { !$0.isBare && !$0.isPrunable }.prefix(Self.maxStatusWorktrees)
+        let paths = listed.map(\.path)
+        guard let repo = main?.path, !paths.isEmpty else { return }
+        if !force, let read = statusesRead, read.of == paths, Date().timeIntervalSince(read.at) < Self.statusMaxAge { return }
+        statusesRead = (Date(), paths)
+        statusTask?.cancel()
+        let mainBranch = main?.branch
+        let items = Array(listed)
+        statusTask = Task { [weak self] in
+            let base = await MergedWorktrees.base(in: repo, mainBranch: mainBranch)
+            var read: [URL: WorktreeStatus] = [:]
+            await withTaskGroup(of: (URL, WorktreeStatus).self) { group in
+                var next = 0
+                func add() {
+                    guard next < items.count else { return }
+                    let worktree = items[next]
+                    next += 1
+                    group.addTask { (worktree.path, await Self.status(of: worktree, base: base)) }
+                }
+                for _ in 0..<4 { add() }
+                for await (path, status) in group {
+                    read[path] = status
+                    add()
+                }
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.statuses = read
+        }
+    }
+
+    /// One worktree's state, read with bounded git calls; what can't be
+    /// read is left unknown.
+    nonisolated static func status(of worktree: Worktree, base: String?) async -> WorktreeStatus {
+        let path = worktree.path
+        func git(_ arguments: [String]) async -> String? {
+            try? await Git.run(arguments, in: path, timeout: 10, outputLimit: 4096)
+        }
+        var status = WorktreeStatus(base: base)
+        if let base, !worktree.isDetached, let counts = await git(["rev-list", "--left-right", "--count", "\(base)...HEAD"]).flatMap(WorktreeStatus.parseLeftRight) {
+            status.ahead = counts.ahead
+            status.behind = counts.behind
+        }
+        if let stat = await git(["diff", "--shortstat", "HEAD"]) {
+            let parsed = WorktreeStatus.parseShortstat(stat)
+            status.files = parsed.files
+            status.insertions = parsed.insertions
+            status.deletions = parsed.deletions
+        }
+        status.lastCommit = await git(["log", "-1", "--format=%ct"]).flatMap(WorktreeStatus.parseCommitTime)
+        return status
+    }
+
+    /// What needs you in `worktree`: its agent asking, its checks failed,
+    /// changes asked for — the order Worktrees lists them in.
+    package func attention(of worktree: Worktree, tabs: [Tab]) -> WorktreeAttention {
+        if tabs.contains(where: { $0.activity.mark == .waiting }) { return .agentWaiting }
+        guard !worktree.isMain, let pr = worktree.branch.flatMap({ pullRequests[$0] }), pr.state == .open || pr.state == .draft else { return .none }
+        if pr.checks.overall == .failing { return .checksFailed }
+        if pr.reviewDecision == .changesRequested { return .changesRequested }
+        return .none
+    }
+
     /// What the selected tab shows, and why (set by the window).
     @Published package var showing: (root: URL, reason: CheckoutReason)?
     /// A directory inside the repository (the file tree's root).

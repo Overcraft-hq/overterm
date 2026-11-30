@@ -57,6 +57,17 @@ package struct WorktreeActions {
     package var showPullRequest: () -> Void
     /// File ▸ Open Folder…: what a panel outside a repository offers (onboarding 7.5).
     package var openFolder: () -> Void
+    // GIT-N6: a worktree's own verbs, from its row.
+    /// Merge the base into it — asked first.
+    package var updateFromBase: (Worktree) -> Void = { _ in }
+    /// Push its branch (publishing it the first time).
+    package var push: (Worktree) -> Void = { _ in }
+    /// Its pull request: shown when there is one, else Create Pull Request… in it.
+    package var openPullRequest: (Worktree) -> Void = { _ in }
+    /// A review tab of its branch against the base.
+    package var review: (Worktree) -> Void = { _ in }
+    /// Its compose stack, said ("stack 3/4 up"), nil without one — the window's, from Docker's model.
+    package var stack: (Worktree) -> String? = { _ in nil }
 
     package init(
         open: @escaping (Worktree) -> Void, newTab: @escaping (Worktree) -> Void, newAgentTab: @escaping (Worktree, Agent) -> Void, remove: @escaping (Worktree) -> Void,
@@ -73,6 +84,13 @@ package struct WorktreeActions {
         self.newTask = newTask
         self.cleanUp = cleanUp
         self.showPullRequest = showPullRequest
+    }
+
+    /// The same actions with `change` made to them — the window's GIT-N6 verbs.
+    package func with(_ change: (inout WorktreeActions) -> Void) -> WorktreeActions {
+        var copy = self
+        change(&copy)
+        return copy
     }
 }
 
@@ -274,13 +292,20 @@ package struct WorktreeRowView: View {
     package let reason: CheckoutReason?
     package let merged: MergedWorktrees.Reason?
     package let pullRequest: PullRequestSummary?
+    /// Its own git state (GIT-N6), nil until read.
+    package let status: WorktreeStatus?
+    /// What needs you in it, said first.
+    package let attention: WorktreeAttention
     @ObservedObject package var theme: ChromeTheme
     package let actions: WorktreeActions
     @State private var hovering = false
 
     package init(
-        worktree: Worktree, isCurrent: Bool, tabs: [Tab], reason: CheckoutReason?, merged: MergedWorktrees.Reason?, pullRequest: PullRequestSummary?, theme: ChromeTheme, actions: WorktreeActions
+        worktree: Worktree, isCurrent: Bool, tabs: [Tab], reason: CheckoutReason?, merged: MergedWorktrees.Reason?, pullRequest: PullRequestSummary?,
+        status: WorktreeStatus? = nil, attention: WorktreeAttention = .none, theme: ChromeTheme, actions: WorktreeActions
     ) {
+        self.status = status
+        self.attention = attention
         self.worktree = worktree
         self.isCurrent = isCurrent
         self.tabs = tabs
@@ -352,9 +377,45 @@ package struct WorktreeRowView: View {
         .foregroundStyle(isCurrent ? theme.text : theme.text2)
     }
 
+    /// The state line: ahead/behind, uncommitted, the last commit's age, the
+    /// review's verdict and the stack (GIT-N6).
+    @ViewBuilder private var stateLine: some View {
+        let now = Date()
+        let review: (String, Color)? =
+            switch pullRequest?.reviewDecision {
+            case .approved: ("approved", DiffColors.added)
+            case .changesRequested: ("changes requested", theme.orangeText)
+            case .reviewRequired: ("review required", theme.text3)
+            case nil: nil
+            }
+        let stack = actions.stack(worktree)
+        if status != nil || review != nil || stack != nil || attention != .none {
+            HStack(spacing: 6) {
+                if let said = attention.said {
+                    Text(verbatim: said).foregroundStyle(theme.orangeText)
+                }
+                if let status {
+                    Text(verbatim: status.summary(now: now)).foregroundStyle(status.isDirty ? theme.text2 : theme.text3)
+                        .help(status.help(now: now))
+                }
+                if let review, pullRequest?.state == .open || pullRequest?.state == .draft {
+                    Text(verbatim: review.0).foregroundStyle(review.1)
+                }
+                if let stack { Text(verbatim: stack).foregroundStyle(theme.text3) }
+            }
+            .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.leading, 20)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("worktree.state.\(worktree.displayName)")
+        }
+    }
+
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             top
+            stateLine
             if let subtitle {
                 Text(subtitle.text)
                     .font(.system(size: ChromeMetrics.text(11)))
@@ -389,6 +450,13 @@ package struct WorktreeRowView: View {
                 Divider()
                 if isCurrent { Button("Show Pull Request #\(pullRequest.number)") { actions.showPullRequest() } }
                 if let url = pullRequest.url { Button("Open #\(pullRequest.number) on GitHub") { NSWorkspace.shared.open(url) } }
+            }
+            if worktree.branch != nil && !worktree.isMain {
+                Divider()
+                Button("Update from \(WorktreeStatus.shortBase(status?.base))…") { actions.updateFromBase(worktree) }
+                Button(status?.ahead == nil && pullRequest == nil ? "Push (Publish)" : "Push") { actions.push(worktree) }
+                Button(pullRequest.map { "Pull Request #\($0.number)" } ?? "Create Pull Request…") { actions.openPullRequest(worktree) }
+                Button("Review Its Changes") { actions.review(worktree) }
             }
             Divider()
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([worktree.path]) }
