@@ -10432,6 +10432,24 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   plan of the root against its previous one (what the last edit did), or
   against another worktree's last (`worktree`, its folder's name) —
   through `forAgents()`. A full run menu over the slot (TF-U9) is not this.
+- **Used by** (TF-N4: `TerraformUsedBy` (pure), `TerraformPlanPaneModel.usedBy`).
+  A risky row's detail (replace, delete, forget) says what leans on it —
+  the cause chain's other direction: the resources whose configuration
+  reads it (`TerraformPlan.references`, a module's references read
+  relative to its own address, an instance's index left out), the root
+  outputs whose expressions do (`outputReferences`, decoded from
+  `configuration` beside them); what depends on it by `depends_on` in a
+  state read the person made of that root and workspace in the last 15
+  minutes (`recentState`) — none is started for this, and without one it
+  says depends_on wasn't checked; and the checkout's other roots whose
+  `terraform_remote_state` names this root's state by literal settings
+  only (`TerraformConfigFacts.RemoteState.settings`, the backend
+  allow-list's keys: a local path from the reader's folder; s3's bucket
+  and key, gcs's bucket and prefix… every identifying key present and
+  equal), the roots listed once a plan lands (`readReaders`, the panel's
+  listing; capped said). Nothing found is said as nothing found in what
+  the files say, never "nothing uses it". `tf_plan_resource` gives agents
+  the same lines.
 - **The apply** (stage 2a, analysis 2.3, 4.7, 4.8, 5.3, 5.4, 6.4, D-1,
   D-3, D-18, D-21). The only apply is `TerraformCommands.apply` —
   `apply -input=false -json -lock=true -lock-timeout=60s /dev/fd/3` —

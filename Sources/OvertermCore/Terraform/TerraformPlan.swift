@@ -181,6 +181,9 @@ package struct TerraformPlan: Equatable, Sendable {
     /// from `configuration` (only `references`, never a `constant_value`):
     /// the first links of a cause chain (3.1).
     package var references: [String: [String: [String]]] = [:]
+    /// What each root output's expression reads, by output name (TF-N4:
+    /// "used by"), from `configuration` too.
+    package var outputReferences: [String: [String]] = [:]
     /// Top-level keys this decoder doesn't know (4.15): the plan is only
     /// partly understood.
     package var unknownKeys: [String] = []
@@ -300,6 +303,10 @@ package struct TerraformPlan: Equatable, Sendable {
                 }
             }
             collectReferences(root, module: nil, into: &plan.references, scrub: scrub, depth: 0)
+            for (name, output) in (root["outputs"] as? [String: Any] ?? [:]).prefix(maxItems) {
+                guard let refs = ((output as? [String: Any])?["expression"] as? [String: Any])?["references"] as? [String], !refs.isEmpty else { continue }
+                plan.outputReferences[scrub(name)] = refs.prefix(20).map(scrub)
+            }
         }
         plan.actions = (object["action_invocations"] as? [[String: Any]] ?? []).prefix(maxItems).map { invocation in
             let trigger = (invocation["lifecycle_action_trigger"] as? [String: Any]).map { trigger in

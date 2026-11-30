@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- A Terraform plan's replace or delete says what uses the resource: the resources and outputs reading it, what depends on it in a state read of the last 15 minutes, and the other roots reading this root's state — agents' `tf_plan_resource` too
 - A Terraform plan can be compared with another plan of the same root and workspace — the last one here or another worktree's: what appeared, went, changed action (riskier first) or values, masked — and agents get `tf_plan_diff` for what their last edit changed in the plan
 - A Kubernetes health finding — a missing probe, requests or limits, `:latest`, an Ingress to a missing Service — on an object the bound checkout's committed manifests name has Fix in Checkout…: the finding, the object masked and the file as committed go to the checkout's agent, so the fix is a diff in Changes, never a write to the cluster
 - A namespace's History on the Kubernetes page: what changed there in the last hour, six or a day as one feed — rollouts, restarts, rollbacks, scaling, OOMKills and crashed containers, Helm revisions, Argo CD and Flux syncs, warnings — each row opening its object
