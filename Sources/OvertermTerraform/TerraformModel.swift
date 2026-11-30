@@ -133,6 +133,16 @@ package final class TerraformRunRegistry: ObservableObject {
         return runs.last { $0.kind == kind && $0.mode.isRefreshOnly == drift && $0.card.path == root && $0.checkout.standardizedFileURL.path == path }
     }
 
+    /// The plans `run` can be set beside (TF-N1): this session's finished
+    /// plans of the same root (its path in the checkout) and workspace, the
+    /// same kind of plan (drift with drift), in any worktree, newest first.
+    package func comparable(to run: TerraformPlanRun) -> [TerraformPlanRun] {
+        runs.filter {
+            $0 !== run && $0.kind == .plan && run.kind == .plan && !$0.isGoing && $0.plan != nil && $0.card.path == run.card.path
+                && $0.workspace == run.workspace && $0.mode.isRefreshOnly == run.mode.isRefreshOnly
+        }.reversed()
+    }
+
     /// The run going on `key` now, if another one is.
     package func holder(of key: String) -> TerraformPlanRun? { holders[key].flatMap { run(id: $0) } }
 

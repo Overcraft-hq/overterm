@@ -380,8 +380,9 @@ extension E2ERunner {
             agentCall.map { $0.arguments.contains("-lock-timeout=0s") && !$0.arguments.contains { $0.hasPrefix("-var-file") } } == true,
             "\(agentCall?.arguments ?? [])")
         let again = asked.questions.count
-        _ = await mcpText("tf_plan", ["root": "envs/globex-sandbox"], pane: tag)
+        let second = await mcpText("tf_plan", ["root": "envs/globex-sandbox"], pane: tag)
         check("asked once per root and session", asked.questions.count == again)
+        await terraformPlanDiffChecks(first: id, second: second, tag: tag, root: root, sentinels: sentinels)
         let refused = await mcpText("tf_plan", ["root": "envs/prod"], pane: tag)
         check("production is the person's to plan", refused.contains("is production"), refused)
         let why = await mcpText("tf_why", ["root": "envs/shared"], pane: tag)
@@ -392,7 +393,7 @@ extension E2ERunner {
     }
 
     /// A tool's text answer, as an agent reads it.
-    private func mcpText(_ name: String, _ arguments: [String: Any], pane: String) async -> String {
+    func mcpText(_ name: String, _ arguments: [String: Any], pane: String) async -> String {
         guard let result = try? await TerraformMCP.call(name, arguments, pane: pane) else { return "(threw)" }
         let content = result["content"] as? [[String: Any]] ?? []
         return content.compactMap { $0["text"] as? String }.joined(separator: "\n")

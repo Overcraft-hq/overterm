@@ -246,6 +246,25 @@ private struct TerraformRunView: View {
                 if run.plan != nil {
                     button("Copy Summary", "doc.on.doc") { actions.copySummary(run) }.accessibilityIdentifier("terraform.plan.copy")
                 }
+                if run.plan != nil {
+                    let others = registry.comparable(to: run)
+                    if !others.isEmpty || pane.compared != nil {
+                        Menu {
+                            ForEach(others) { other in
+                                Button(TerraformPlanPaneModel.name(other) + " · " + (other.plan?.counts.bar ?? "")) { pane.compare(with: other) }
+                            }
+                            if pane.compared != nil {
+                                Divider()
+                                Button("Stop Comparing") { pane.compare(with: nil) }
+                            }
+                        } label: {
+                            Label(pane.compared == nil ? "Compare with…" : "Comparing", systemImage: "arrow.left.arrow.right").font(.system(size: ChromeMetrics.text(11)))
+                        }
+                        .menuStyle(.borderlessButton).fixedSize()
+                        .help("This plan beside another plan of \(run.card.name) @\(run.workspace) — here or in another worktree: what appeared, went or changed")
+                        .accessibilityIdentifier("terraform.plan.compare")
+                    }
+                }
                 if case .failed = run.phase { button("Ask Why", "sparkles") { actions.askWhy(run) } }
                 if !run.isGoing { button("Discard", "trash") { actions.discard(run) }.accessibilityIdentifier("terraform.plan.discard") }
                 Spacer(minLength: 0)
@@ -447,41 +466,54 @@ private struct TerraformRunView: View {
                 )
                 .accessibilityIdentifier("terraform.plan.noChanges")
             }
-            ScrollViewReader { scroller in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(pane.rows) { row in
-                            TerraformPlanRowView(
-                                row: row, causes: pane.causes(row), expanded: pane.expanded.contains(row.id), selected: pane.selected == row.id,
-                                block: pane.block(of: row.address), checkout: run.checkout, theme: theme, actions: actions,
-                                plan: { mode in actions.planMode(run, mode) },
-                                press: {
-                                    pane.toggle(row)
-                                    pane.takeKeyboard()
-                                }
-                            )
-                            .equatable()
-                            .id(row.id)
-                        }
-                        outputs
-                    }
-                    .padding(.bottom, 10)
-                }
-                .background(
-                    TerraformPlanKeyCatcher(
-                        request: pane.keyboard,
-                        press: { code, characters in
-                            guard let key = TerraformPlanPaneModel.key(keyCode: code, characters: characters) else { return false }
-                            return pane.press(key, actions: actions)
-                        },
-                        copy: { pane.copyAddress() })
-                )
-                .onChange(of: pane.selected) { id in
-                    if let id { scroller.scrollTo(id) }
-                }
+            if pane.compared != nil {
+                TerraformPlanDiffView(
+                    pane: pane, theme: theme,
+                    copy: { text in
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                    })
+            } else {
+                rowsList
             }
             Text("Masked by Terraform's sensitive marks and Overterm's rules: a value marked sensitive is never shown.")
                 .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).padding(.horizontal, 12).padding(.vertical, 5)
+        }
+    }
+
+    private var rowsList: some View {
+        ScrollViewReader { scroller in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(pane.rows) { row in
+                        TerraformPlanRowView(
+                            row: row, causes: pane.causes(row), expanded: pane.expanded.contains(row.id), selected: pane.selected == row.id,
+                            block: pane.block(of: row.address), checkout: run.checkout, theme: theme, actions: actions,
+                            plan: { mode in actions.planMode(run, mode) },
+                            press: {
+                                pane.toggle(row)
+                                pane.takeKeyboard()
+                            }
+                        )
+                        .equatable()
+                        .id(row.id)
+                    }
+                    outputs
+                }
+                .padding(.bottom, 10)
+            }
+            .background(
+                TerraformPlanKeyCatcher(
+                    request: pane.keyboard,
+                    press: { code, characters in
+                        guard let key = TerraformPlanPaneModel.key(keyCode: code, characters: characters) else { return false }
+                        return pane.press(key, actions: actions)
+                    },
+                    copy: { pane.copyAddress() })
+            )
+            .onChange(of: pane.selected) { id in
+                if let id { scroller.scrollTo(id) }
+            }
         }
     }
 
@@ -721,5 +753,102 @@ package final class TerraformPlanKeyView: NSView {
         guard let text = copyText() else { return NSSound.beep() }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// The shown plan beside another of its root and workspace (TF-N1): what
+/// appeared, went, changed action or values — riskier first — and the
+/// outputs; Copy as text; Stop Comparing. The masked models only.
+private struct TerraformPlanDiffView: View {
+    @ObservedObject var pane: TerraformPlanPaneModel
+    @ObservedObject var theme: ChromeTheme
+    let copy: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                if let names = pane.comparedNames() {
+                    Text(verbatim: "\(names.older) → \(names.newer)").font(.system(size: ChromeMetrics.text(11), weight: .semibold, design: .monospaced))
+                        .foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
+                }
+                if let diff = pane.comparison {
+                    Text(verbatim: diff.said).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+                        .accessibilityIdentifier("terraform.plan.diff.said")
+                } else {
+                    ProgressView().controlSize(.mini)
+                }
+                Spacer(minLength: 4)
+                if let diff = pane.comparison, let names = pane.comparedNames() {
+                    Button("Copy") { copy(diff.text(older: names.older, newer: names.newer)) }.font(.system(size: ChromeMetrics.text(11))).controlSize(.small)
+                        .accessibilityIdentifier("terraform.plan.diff.copy")
+                }
+                Button("Stop Comparing") { pane.compare(with: nil) }.font(.system(size: ChromeMetrics.text(11))).controlSize(.small)
+                    .accessibilityIdentifier("terraform.plan.diff.stop")
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            Divider().opacity(0.4)
+            if let diff = pane.comparison {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        if diff.isEmpty {
+                            Text(verbatim: diff.said + ".").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+                        }
+                        ForEach(diff.rows) { row in rowView(row) }
+                        ForEach(diff.outputs, id: \.name) { output in
+                            Text(verbatim: "output \(output.name) — \(output.older ?? "—") → \(output.newer ?? "—")")
+                                .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(2)
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("terraform.plan.diff")
+    }
+
+    private func rowView(_ row: TerraformPlanDiff.Row) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(verbatim: word(row.change)).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(color(row))
+                    .frame(width: 64, alignment: .leading)
+                Text(verbatim: row.address).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Spacer(minLength: 4)
+                Text(verbatim: "\(row.older?.rawValue ?? "—") → \(row.newer?.rawValue ?? "—")").font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                    .foregroundStyle(row.isRiskier ? TerraformPanelView.production : theme.text3)
+            }
+            ForEach(row.values.prefix(12), id: \.path) { value in
+                Text(verbatim: "\(value.path): \(value.older ?? "—") → \(value.newer ?? "—")").font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                    .foregroundStyle(theme.text2).lineLimit(2).padding(.leading, 70).textSelection(.enabled)
+            }
+            if row.values.count > 12 {
+                Text(verbatim: "… \(row.values.count - 12) more").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).padding(.leading, 70)
+            }
+            if !row.sensitive.isEmpty {
+                Text(verbatim: "sensitive in both, not compared: " + row.sensitive.prefix(6).joined(separator: ", ")).font(.system(size: ChromeMetrics.text(10.5)))
+                    .foregroundStyle(theme.text3).padding(.leading, 70)
+            }
+        }
+        .accessibilityIdentifier("terraform.plan.diff.row.\(row.address)")
+    }
+
+    private func word(_ change: TerraformPlanDiff.Change) -> String {
+        switch change {
+        case .appeared: "APPEARED"
+        case .gone: "GONE"
+        case .action: "ACTION"
+        case .values: "VALUES"
+        }
+    }
+
+    private func color(_ row: TerraformPlanDiff.Row) -> Color {
+        if row.isRiskier { return TerraformPanelView.production }
+        switch row.change {
+        case .appeared: return theme.greenText
+        case .gone: return theme.text3
+        default: return theme.orangeText
+        }
     }
 }

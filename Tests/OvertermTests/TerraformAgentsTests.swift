@@ -537,7 +537,7 @@ final class TerraformMCPTests: XCTestCase {
         XCTAssertEqual(
             TerraformMCP.tools.compactMap { $0["name"] as? String },
             [
-                "tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_plan", "tf_run_status", "tf_plan_resource", "tf_why",
+                "tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_plan", "tf_run_status", "tf_plan_resource", "tf_why", "tf_plan_diff",
                 "tf_state_list", "tf_state_show", "tf_outputs", "tf_test",
             ])
         XCTAssertEqual(TerraformMCP.tools.compactMap { $0["name"] as? String }, TerraformMCP.names)
