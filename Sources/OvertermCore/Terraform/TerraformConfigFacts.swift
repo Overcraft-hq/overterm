@@ -72,6 +72,15 @@ package struct TerraformConfigFacts: Equatable, Sendable {
         package var backend: String?
         /// A local one's `path`, when literal.
         package var path: String?
+        /// Its `config`'s allow-listed keys with a literal value
+        /// (`backendKeys`, as a backend's): which state it reads (TF-N4).
+        package var settings: [String: String] = [:]
+
+        package init(backend: String? = nil, path: String? = nil, settings: [String: String] = [:]) {
+            self.backend = backend
+            self.path = path
+            self.settings = settings
+        }
     }
 
     package var backend: Backend?
@@ -121,6 +130,9 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     private static let accountPattern = try! NSRegularExpression(pattern: #"arn:aws[a-z-]*:[a-z0-9-]+:[a-z0-9-]*:(\d{12}):"#)
     private static let requiredProviderPattern = try! NSRegularExpression(
         pattern: #"([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*\{[^{}]*?source\s*=\s*"([^"]+)""#)
+    /// `name = "literal"` anywhere in a block's body: a literal only (no
+    /// `${`, `%{` or reference).
+    private static let literalPattern = try! NSRegularExpression(pattern: #"\b([a-z_]+)\s*=\s*"([^"$%]*)""#)
     private static let pathPattern = try! NSRegularExpression(pattern: #"\bpath\s*=\s*"([^"$%]*)""#)
 
     package mutating func add(_ text: String) {
@@ -155,6 +167,15 @@ package struct TerraformConfigFacts: Equatable, Sendable {
                         let range = Range(match.range(at: 1), in: body)
                     {
                         state.path = String(body[range])
+                    }
+                    if let body = TerraformBlocks.body(of: block, in: text)?.text {
+                        for match in Self.literalPattern.matches(in: body, range: NSRange(body.startIndex..., in: body)) {
+                            guard let key = Range(match.range(at: 1), in: body).map({ String(body[$0]) }), key != "path", Self.backendKeys.contains(key),
+                                let value = Range(match.range(at: 2), in: body).map({ String(body[$0]) }), state.settings[key] == nil,
+                                let kept = Self.kept(key, value)
+                            else { continue }
+                            state.settings[key] = kept
+                        }
                     }
                     remoteStates.append(state)
                 }

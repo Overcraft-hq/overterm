@@ -81,7 +81,8 @@ package enum TerraformMCP {
             "tf_run_status", "A run tf_plan started: running, failed (and why), or planned — then its masked summary.",
             ["id": ["type": "string", "description": "The run ID tf_plan returned."]], required: ["id"]),
         tool(
-            "tf_plan_resource", "One resource of Overterm's last plan of a root: its masked attribute diff, what forces a replace and why.",
+            "tf_plan_resource",
+            "One resource of Overterm's last plan of a root: its masked attribute diff, what forces a replace and why, and what uses it — the resources and outputs reading it, what depends on it in a state read of the last 15 minutes, other roots reading this root's state.",
             [
                 "address": ["type": "string", "description": "The resource's address (module.net.aws_subnet.a[0])."],
                 "root": ["type": "string", "description": "The root, relative to the checkout. Optional when there is one root."],
@@ -159,6 +160,8 @@ package enum TerraformMCP {
     package struct Read: Sendable {
         package var roots: [TerraformRootCard]
         package var modules: [TerraformModuleRow]
+        /// The listing was capped: roots may be missing.
+        package var capped = false
     }
 
     /// The checkout's roots, as the panel reads them.
@@ -176,7 +179,7 @@ package enum TerraformMCP {
         }
         TerraformAgentGuards.shared.record(checkout, roots: assembled.roots, complete: !listing.capped, settings: settings, identities: identities)
         TerraformRootStore.shared.rememberProduction(assembled.roots.flatMap(\.rememberedIdentities))
-        return Read(roots: assembled.roots, modules: assembled.modules)
+        return Read(roots: assembled.roots, modules: assembled.modules, capped: listing.capped)
     }
 
     package static func roots(in checkout: URL) async -> String {
@@ -412,7 +415,16 @@ package enum TerraformMCP {
             return "\(address) isn't in the plan of \(card.name)." + (near.isEmpty ? "" : " Close: " + near.joined(separator: ", "))
         }
         let links = TerraformCauseChain.chain(for: change, plan: plan, sources: await sources(of: run), changed: changedLines(of: run))
-        return TerraformPlanText.resource(change, plan: plan, cause: links.isEmpty ? nil : TerraformCauseChain.said(links))
+        let text = TerraformPlanText.resource(change, plan: plan, cause: links.isEmpty ? nil : TerraformCauseChain.said(links))
+        // What uses it (TF-N4): the plan's configuration, the person's state read of the last 15 minutes, the roots reading this state.
+        let read = await read(checkout)
+        let roots = read?.roots.map(TerraformUsedBy.Root.init(card:)) ?? []
+        let readers = TerraformUsedBy.readers(of: TerraformUsedBy.Root(card: run.card), among: roots)
+        let state = TerraformPlanPaneModel.recentState(of: run)
+        let usedBy = TerraformUsedBy.answer(
+            change.address, plan: plan, state: state?.state, stateAge: state?.finished.map { "read " + TerraformPlanPaneModel.age(since: $0) },
+            readers: readers, readersCapped: read?.capped ?? true)
+        return text + "\n\nUsed by:\n" + usedBy.lines.map { "  " + $0 }.joined(separator: "\n")
     }
 
     /// tf_plan_diff (TF-N1): the pane's last plan of the root against its

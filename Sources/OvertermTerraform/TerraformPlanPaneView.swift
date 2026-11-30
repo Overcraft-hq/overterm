@@ -488,6 +488,7 @@ private struct TerraformRunView: View {
                     ForEach(pane.rows) { row in
                         TerraformPlanRowView(
                             row: row, causes: pane.causes(row), expanded: pane.expanded.contains(row.id), selected: pane.selected == row.id,
+                            usedBy: pane.expanded.contains(row.id) ? pane.usedBy(row) : nil,
                             block: pane.block(of: row.address), checkout: run.checkout, theme: theme, actions: actions,
                             plan: { mode in actions.planMode(run, mode) },
                             press: {
@@ -574,6 +575,8 @@ private struct TerraformPlanRowView: View, Equatable {
     let causes: [TerraformCauseChain.Link]
     let expanded: Bool
     let selected: Bool
+    /// A risky row's "Used by" (TF-N4), while it is open.
+    let usedBy: TerraformUsedBy.Answer?
     let block: TerraformCauseChain.Location?
     let checkout: URL
     @ObservedObject var theme: ChromeTheme
@@ -583,7 +586,7 @@ private struct TerraformPlanRowView: View, Equatable {
     let press: () -> Void
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.row == b.row && a.causes == b.causes && a.expanded == b.expanded && a.selected == b.selected && a.block == b.block && a.checkout == b.checkout
+        a.row == b.row && a.causes == b.causes && a.expanded == b.expanded && a.selected == b.selected && a.usedBy == b.usedBy && a.block == b.block && a.checkout == b.checkout
     }
 
     private var color: Color {
@@ -697,6 +700,17 @@ private struct TerraformPlanRowView: View, Equatable {
                     Text(verbatim: "\(diff.unchanged) unchanged attribute\(diff.unchanged == 1 ? "" : "s")").font(.system(size: ChromeMetrics.text(10)))
                         .foregroundStyle(theme.text3)
                 }
+                if let usedBy {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("USED BY").font(.system(size: ChromeMetrics.text(9.5), weight: .semibold)).foregroundStyle(theme.text3).padding(.top, 4)
+                        ForEach(usedBy.lines, id: \.self) { line in
+                            Text(verbatim: line).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                                .foregroundStyle(usedBy.isEmpty ? theme.text3 : theme.text2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("terraform.plan.usedBy.\(row.address)")
+                }
                 if let block {
                     Button {
                         actions.open(checkout.appendingPathComponent(block.file), block.line)
@@ -707,6 +721,7 @@ private struct TerraformPlanRowView: View, Equatable {
                 }
             }
             .padding(.leading, 20).padding(.top, 3)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("terraform.plan.detail.\(row.address)")
         }
     }

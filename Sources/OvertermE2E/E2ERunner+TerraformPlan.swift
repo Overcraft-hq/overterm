@@ -69,6 +69,8 @@ extension E2ERunner {
             "envs/dev/dev.tfvars": "# acme dev\nacme_name = \"acme-one\"\n",
             "envs/ghost/main.tf": "resource \"terraform_data\" \"acme\" {\n  input = \"acme-ghost\"\n}\n",
             "envs/prod/main.tf": "resource \"terraform_data\" \"acme\" {\n  input = \"acme-prod\"\n}\n",
+            // A root that reads envs/dev's state (TF-N4's "Used by"): never planned here.
+            "envs/reader/main.tf": "data \"terraform_remote_state\" \"dev\" {\n  backend = \"local\"\n  config = {\n    path = \"../dev/terraform.tfstate\"\n  }\n}\n",
             "envs/globex-sandbox/main.tf": """
             variable "globex_token" {
               type      = string
@@ -144,7 +146,7 @@ extension E2ERunner {
         app.showTerraformPanel(nil)
         check(
             "the roots are listed",
-            await eventually(15) { panel.roots.map(\.path) == ["envs/dev", "envs/ghost", "envs/globex-sandbox", "envs/prod", "envs/shared"] },
+            await eventually(15) { panel.roots.map(\.path) == ["envs/dev", "envs/ghost", "envs/globex-sandbox", "envs/prod", "envs/reader", "envs/shared"] },
             "\(panel.roots.map(\.path)) \(panel.state)")
         guard let devCard = panel.roots.first(where: { $0.path == "envs/dev" }) else { return check("envs/dev", false) }
         check(
@@ -184,6 +186,7 @@ extension E2ERunner {
                 let links = pane.causes(first)
                 return links.map(\.text) == ["triggers_replace", "var.acme_name", "envs/dev/dev.tfvars:2"] && links.last?.changed == true
             }, "\(pane.rows.first.map { pane.causes($0).map { "\($0.text)\($0.changed ? "*" : "")" } } ?? [])")
+        await terraformUsedByChecks(pane, root: root)
         check("the inputs named: the var file", run.varFiles == ["dev.tfvars"])
         check("the plan file was 0600, held by its descriptor", record.file.mode == 0o600 && record.file.sha256.count == 64, String(record.file.mode, radix: 8))
         check("the prior state's lineage and serial read from the plan", record.zip?.lineage?.isEmpty == false && record.zip?.serial != nil)
@@ -370,6 +373,7 @@ extension E2ERunner {
         check("tf_run_status says the plan", status.contains("planned") && status.contains("Plan: 1 to add"), status)
         let resource = await mcpText("tf_plan_resource", ["root": "envs/globex-sandbox", "address": "terraform_data.globex"], pane: tag)
         check("tf_plan_resource masks the token", resource.contains("••••••") || resource.contains("(sensitive)"), resource)
+        check("tf_plan_resource says what uses it", resource.contains("Used by:") && resource.contains("depends_on not checked"), resource)
         let summaryText = await mcpText("tf_plan_summary", ["root": "envs/globex-sandbox"], pane: tag)
         for sentinel in sentinels {
             check("no \(sentinel.prefix(6))… in what the agent read", ![started, status, resource, summaryText].contains { $0.contains(sentinel) })

@@ -55,6 +55,13 @@ package final class TerraformPlanPaneModel: ObservableObject {
     private var watching: AnyCancellable?
     private var reading: Task<Void, Never>?
     private var comparing: Task<Void, Never>?
+    /// The checkout's other roots that read this root's state (TF-N4),
+    /// read once a plan lands: nil until then.
+    @Published package private(set) var readers: (names: [String], capped: Bool)? {
+        didSet { usedByCache = [:] }
+    }
+    private var readingRoots: Task<Void, Never>?
+    private var usedByCache: [String: TerraformUsedBy.Answer] = [:]
 
     package func show(_ run: TerraformPlanRun) {
         if state != nil { state = nil }
@@ -63,6 +70,8 @@ package final class TerraformPlanPaneModel: ObservableObject {
         guard run !== self.run else { return }
         self.run = run
         compare(with: nil)
+        readingRoots?.cancel()
+        readers = nil
         filter = ""
         chips = []
         expanded = []
@@ -78,6 +87,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
                     guard self.run === run else { return }
                     self.rebuild()
                     self.readSources(of: run)
+                    self.readReaders(of: run)
                 }
             }
     }
@@ -289,6 +299,49 @@ package final class TerraformPlanPaneModel: ObservableObject {
         if chains != self.chains { self.chains = chains }
     }
 
+    /// The checkout's roots, listed as the panel lists them, for those whose
+    /// `terraform_remote_state` reads this root's state (TF-N4): once a plan lands.
+    private func readReaders(of run: TerraformPlanRun) {
+        readingRoots?.cancel()
+        readingRoots = Task { [weak self] in
+            guard let read = await TerraformMCP.read(run.checkout) else { return }
+            let roots = read.roots.map(TerraformUsedBy.Root.init(card:))
+            let mine = TerraformUsedBy.Root(card: run.card)
+            let names = await TerraformPanelModel.blocking { TerraformUsedBy.readers(of: mine, among: roots) }
+            guard let self, !Task.isCancelled, self.run === run else { return }
+            self.readers = (names, read.capped)
+        }
+    }
+
+    /// What uses a risky row's resource (TF-N4): the plan's configuration,
+    /// a state read of the last 15 minutes if one is at hand (never a read
+    /// for this), the roots reading this state. Kept per address until the
+    /// plan, the readers or the state read change.
+    package func usedBy(_ row: TerraformPlanRow) -> TerraformUsedBy.Answer? {
+        guard row.section == .risky, let run, let plan = run.plan else { return nil }
+        let read = Self.recentState(of: run)
+        let key = row.address + "\u{0}" + (read.map { "\($0.finished?.timeIntervalSince1970 ?? 0)" } ?? "")
+        if let kept = usedByCache[key] { return kept }
+        let answer = TerraformUsedBy.answer(
+            row.address, plan: plan, state: read?.state, stateAge: read?.finished.map { "read " + TerraformPlanPaneModel.age(since: $0) },
+            readers: readers?.names ?? [], readersCapped: readers?.capped ?? false)
+        usedByCache[key] = answer
+        return answer
+    }
+
+    /// The person's state read of `run`'s root and workspace in the last 15 minutes.
+    package static func recentState(of run: TerraformPlanRun, now: Date = Date()) -> TerraformStateRead? {
+        guard let read = TerraformStateReads.shared.latest(checkout: run.checkout, root: run.card.path, reader: .person), read.state != nil,
+            read.card.workspace == run.workspace, let finished = read.finished, now.timeIntervalSince(finished) <= TerraformStateReads.agentMaxAge
+        else { return nil }
+        return read
+    }
+
+    package static func age(since date: Date, now: Date = Date()) -> String {
+        let minutes = Int(max(0, now.timeIntervalSince(date)) / 60)
+        return minutes < 1 ? "just now" : "\(minutes) min ago"
+    }
+
     /// The root's `.tf` files and the var files the run loaded, read off
     /// the main thread, bounded (`TerraformConfigIndex`'s budget).
     private func readSources(of run: TerraformPlanRun) {
@@ -361,5 +414,14 @@ package final class TerraformPlanPaneModel: ObservableObject {
             if !added.isEmpty { lines[path] = Set(added) }
         }
         return lines
+    }
+}
+
+extension TerraformUsedBy.Root {
+    /// A root card as `TerraformUsedBy.readers` sees it.
+    package init(card: TerraformRootCard) {
+        self.init(
+            name: card.path.isEmpty ? "." : card.path, folder: card.folder.standardizedFileURL.path, backend: card.facts.backend,
+            remoteStates: card.facts.config.remoteStates)
     }
 }
