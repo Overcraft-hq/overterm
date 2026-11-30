@@ -2920,6 +2920,39 @@ package final class E2ERunner {
         // An inactive app would notify; an isolated run suppresses (counts) it.
         // (Under load the run's app can end up active — then there is nothing to notify.)
         check("no real notification from an isolated run", NSApp.isActive || AttentionNotifier.suppressed >= 1)
+        await bellAndLongCommandSettings()
+    }
+
+    /// TERM-G10: what a bell does is `terminal.bell`'s, and how long a
+    /// command must run for its end to be news is
+    /// `notifications.longCommandSeconds`'s — both read as the event comes.
+    private func bellAndLongCommandSettings() async {
+        defer {
+            Settings.shared.set("terminal.bell", nil)
+            Settings.shared.set("notifications.longCommandSeconds", nil)
+        }
+        app.newTab(nil)
+        await waitForPrompt()
+        guard let background = app.store.selected else { return check("a tab for the bell", false) }
+        app.newTab(nil)
+        await waitForPrompt()
+        Settings.shared.set("terminal.bell", .string("sound"))
+        background.terminal.insertText("printf '\\a'")
+        background.terminal.pressReturn()
+        await pause(1)
+        check("terminal.bell sound: a bell out of sight doesn't mark the tab", background.activity.mark == .none, "\(background.activity.mark)")
+        Settings.shared.set("terminal.bell", nil)
+        background.terminal.insertText("printf '\\a'")
+        background.terminal.pressReturn()
+        check("by default a bell out of sight marks it waiting", await eventually { background.activity.mark == .waiting })
+        background.activity.seen()
+
+        Settings.shared.set("notifications.longCommandSeconds", .int(1))
+        background.terminal.insertText("sleep 2")
+        background.terminal.pressReturn()
+        check(
+            "a 2 s command is news once the threshold is 1 s", await eventually(10) { background.activity.mark == .done },
+            "\(background.activity.mark)")
     }
 
     /// Overgit: the git panel in the sidebar — a real repository with a
