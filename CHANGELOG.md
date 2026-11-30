@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- VoiceOver reads a terminal pane: a text area named by its tab, the screen's text and the selection — a pinned tab's, a pod's or a pane that printed Terraform's secrets read scrubbed, as Ask Agent sends it
 - Sessions, Snippets and Overgit's worktrees by keyboard: ↑↓ (j k) walk them, ↩ resumes a session (⇧↩ in a new tab), types a snippet in or opens a worktree; `r` runs a snippet, `e` edits it
 - Terraform's roots by keyboard: ↑↓ (j k) walk them, ↩ opens a card, `p` Plan, `v` Validate, `i` Init, `t` Terminal in This Root, `w` workspace, `s` State, `d` Check Drift, ⇧T Test, `a` Ask Why, `?` the keys; ⌘K has each root's State, Check Drift, Test and Validate
 - A terminal pane has a right-click menu (⌃-click too): Copy, Paste, Ask an Agent, the last command's output and Rerun, Search, splits and Zoom, Clear, Suspend, Tab Info, Close — a program that reads the mouse keeps its right click

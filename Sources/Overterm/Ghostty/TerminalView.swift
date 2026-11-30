@@ -495,7 +495,12 @@ package final class TerminalView: NSView {
         if let surface { ghostty_surface_mouse_pressure(surface, 0, 0) }
         // After libghostty has seen the release, so the selection it
         // reports is the finished one.
-        DispatchQueue.main.async { [weak self] in self?.onSelectionChanged?() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.onSelectionChanged?()
+            // VoiceOver reads the new selection (A11Y-G1).
+            NSAccessibility.post(element: self, notification: .selectedTextChanged)
+        }
     }
 
     package override func rightMouseDown(with event: NSEvent) {
@@ -817,6 +822,62 @@ package final class TerminalView: NSView {
 
     /// The text on screen now (the viewport), one line per row.
     package var visibleText: String? { text(of: GHOSTTY_POINT_VIEWPORT) }
+
+    // MARK: VoiceOver (A11Y-G1)
+
+    /// The window's: what a pane's text becomes before VoiceOver reads it
+    /// — scrubbed where ⌘L's selection would be. Unset, nothing is read.
+    package static var accessibilityText: @MainActor (TerminalView, String) -> String? = { _, _ in nil }
+    /// The window's: the name of the pane — its tab's.
+    package static var accessibilityTitle: @MainActor (TerminalView) -> String? = { _ in nil }
+
+    /// The screen's text as VoiceOver reads it, scrubbed; nil without a window.
+    package var spokenText: String? {
+        guard let screen = visibleText, let text = Self.accessibilityText(self, screen) else { return nil }
+        return TerminalAccessibility.value(text)
+    }
+
+    /// The selection as VoiceOver reads it, scrubbed the same way.
+    package var spokenSelection: String? {
+        guard let selected = selectionText, let text = Self.accessibilityText(self, selected) else { return nil }
+        return text
+    }
+
+    package override func isAccessibilityElement() -> Bool { true }
+    package override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
+    package override func accessibilityRoleDescription() -> String? { "terminal" }
+    package override func accessibilityLabel() -> String? { TerminalAccessibility.label(title: Self.accessibilityTitle(self)) }
+    package override func accessibilityValue() -> Any? { spokenText ?? "" }
+    package override func accessibilityNumberOfCharacters() -> Int { ((spokenText ?? "") as NSString).length }
+    package override func accessibilitySelectedText() -> String? { spokenSelection ?? "" }
+    package override func accessibilitySelectedTextRange() -> NSRange {
+        TerminalAccessibility.selectedRange(spokenSelection, in: spokenText ?? "")
+    }
+    package override func accessibilityVisibleCharacterRange() -> NSRange {
+        NSRange(location: 0, length: accessibilityNumberOfCharacters())
+    }
+    package override func accessibilityString(for range: NSRange) -> String? {
+        let text = (spokenText ?? "") as NSString
+        guard range.location >= 0, NSMaxRange(range) <= text.length else { return nil }
+        return text.substring(with: range)
+    }
+    package override func accessibilityLine(for index: Int) -> Int {
+        let text = (spokenText ?? "") as NSString
+        let upTo = min(max(index, 0), text.length)
+        return text.substring(to: upTo).filter { $0 == "\n" }.count
+    }
+    package override func accessibilityRange(forLine line: Int) -> NSRange {
+        let text = (spokenText ?? "") as NSString
+        var location = 0
+        var row = 0
+        while row < line, location < text.length {
+            let found = text.range(of: "\n", range: NSRange(location: location, length: text.length - location))
+            guard found.location != NSNotFound else { return NSRange(location: text.length, length: 0) }
+            location = NSMaxRange(found)
+            row += 1
+        }
+        return text.lineRange(for: NSRange(location: min(location, text.length), length: 0))
+    }
 
     /// Everything the pane holds: scrollback and screen.
     package var scrollbackText: String? { text(of: GHOSTTY_POINT_SCREEN) }
