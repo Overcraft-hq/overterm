@@ -108,7 +108,8 @@ package struct PaneHeaderView: View {
                 .accessibilityIdentifier("pane.notice")
             } else if let failure = blocks.ledger.lastFinished, failure.failed, blocks.ledger.running == nil {
                 failed(failure)
-            } else if isFocused {
+            } else if tab.statusTerminal === pane {
+                // The pane that raised the mark says it; else the focused one (TERM-U8).
                 status
             }
             // This pane's own servers. A checkout's compose stack isn't any

@@ -2357,6 +2357,22 @@ package final class E2ERunner {
     /// second pane asks while the first has the keyboard; its question is
     /// the card's, the answer goes there, and a card whose question has
     /// left the screen types nothing.
+    /// TERM-U8: going to a tab whose mark a pane raised goes to that pane.
+    private func askingPaneReveal(_ agent: Tab, shell: Tab, first: TerminalView, second: TerminalView) async {
+        app.store.select(agent)
+        app.window?.makeFirstResponder(first)
+        agent.focus(first)
+        agent.activity.seen()
+        app.store.select(shell)
+        second.insertText("printf '\\033]777;notify;Claude;needs you again\\a'")
+        second.pressReturn()
+        check("the second pane marks the tab again", await eventually(10) { agent.markedTerminal === second }, "\(agent.activity.mark)")
+        app.reveal(tabID: agent.id)
+        check(
+            "going to the tab goes to that pane", await eventually(5) { agent.terminal === second && self.app.window?.firstResponder === second },
+            "focused: \(agent.terminal === second ? "second" : "first")")
+    }
+
     private func askingPane(_ agent: Tab, shell: Tab) async {
         app.store.select(agent)
         let first = agent.terminal
@@ -2384,6 +2400,8 @@ package final class E2ERunner {
             await eventually(10) { agent.activity.mark == .waiting && (second.visibleText ?? "").contains("2. No, and tell") },
             "\(agent.activity.mark)")
         check("it is the pane that asks", agent.askingPane === second && agent.terminal === first)
+        // TERM-U8: the mark is the second pane's — its header says it; going to the tab goes to it (`askingPaneReveal`).
+        check("the mark is the pane's that raised it", agent.markedTerminal === second && agent.statusTerminal === second)
         app.refreshInbox()
         guard let entry = app.inbox.entries.first(where: { $0.id == agent.id }), let prompt = entry.prompt else {
             return check("the card reads the asking pane's question", false, app.inbox.entries.map(\.headline).joined(separator: " | "))
@@ -2411,6 +2429,7 @@ package final class E2ERunner {
         check(
             "a card whose question has gone types nothing", arrived(second) == 0 && arrived(first) == before,
             String((second.visibleText ?? "").suffix(80)).debugDescription)
+        await askingPaneReveal(agent, shell: shell, first: first, second: second)
     }
 
     /// The command ledger, against a real shell: libghostty gives no
