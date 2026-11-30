@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- A namespace's History on the Kubernetes page: what changed there in the last hour, six or a day as one feed — rollouts, restarts, rollbacks, scaling, OOMKills and crashed containers, Helm revisions, Argo CD and Flux syncs, warnings — each row opening its object
 - Kubernetes follows a rollout after a restart, scale or apply (and Follow Rollout on a workload), and the rail's Follow Until Applied follows a Flux Kustomization or Argo CD Application until it applies this branch's commit: the tab you were in is marked when it ends — done, or failed with Ask Why — each follow taking one of the background watches' places
 - Saved layouts: File ▸ Save Tabs as Layout… keeps an island's tabs and panes by name — folders relative to the checkout, agents, startup commands, colours, Kubernetes pins — and Open Layout…, ⌘K or New Task's Layout opens them again in any checkout as a new group; a pane pinned to production gets its command typed, its Return left to you
 - Overgit's Worktrees says each worktree's state — ahead and behind its base, uncommitted changes, its last commit's age, its pull request's review, its compose stack — what needs you first; a row's menu has Update from Base…, Push, its Pull Request and Review Its Changes

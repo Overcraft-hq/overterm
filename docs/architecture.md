@@ -7383,6 +7383,22 @@ the fake, `h` and production's ask) and the scenario's `kubernetesTimeline`
 metadata-only records, the timeline drawn, a revision's diff in the changes
 pane masked, a Helm revision's two records read for its diff.
 
+**A namespace's changes** (K8S-N5: `KubeNamespaceChanges` (pure),
+`KubeNamespaceChangesSession`, `KubeNamespaceChangesView`): a namespace's
+detail has the History tab too (`h` on a Namespaces row), as one feed,
+newest first, over the last hour, six or a day — each workload's own
+History (`KubeTimeline.entries` over its ReplicaSets or ControllerRevisions,
+grouped by owner: rollouts, restarts, rollbacks, scaling), containers that
+ended and started again from their pods' `lastState` (OOMKilled said as
+such), its Helm releases' revisions (the records' metadata, never a record
+read whole), what its Argo CD and Flux objects said (their events) and
+its warnings. Read when the tab shows and on Refresh, never on a timer:
+one bounded list each — ReplicaSets 200, ControllerRevisions 200, pods
+500, events 500, 16 MB an answer — what was cut said over the feed;
+another window is said from what was read, nothing asked again; the feed
+made off the main thread, at most 200 rows. A row opens its object, its
+Kind looked up in the context's discovery. Gone with the detail.
+
 **The dependency tree** (`KubeTree.swift` (pure: `KubeTree`,
 `KubeTreeNode`, `KubeTreeHealth`, `KubeTreeRead`), `KubeGitOpsTree` (pure),
 `KubeTreeSession`, `KubeTreeView`, `KubernetesPageModel+Tree`; analysis 3.7,
