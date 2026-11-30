@@ -3121,10 +3121,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func copyOutput(of pane: TerminalView) {
-        guard let block = blocks(of: pane).ledger.lastFinished, let text = output(of: block, in: pane), !text.isEmpty
-        else { return }
+        let blocks = blocks(of: pane)
+        guard let block = blocks.ledger.lastFinished else { return blocks.say("No command recorded here", done: false) }
+        guard let text = output(of: block, in: pane), !text.isEmpty else {
+            return blocks.say("\(PaneCommandList.short(block.command)) printed nothing to copy", done: false)
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+        blocks.say(PaneCommandList.copied(text, of: block), done: true)
     }
 
     /// What a command printed.
@@ -3132,22 +3136,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Not by row: libghostty clamps an exact point to the active screen,
     /// so a scrollback row cannot be addressed (see `TerminalView`). What
     /// can be read is the whole thing, and the command's own prompt line
-    /// is in it — the output is everything after the last line that *ends*
-    /// with the command. Ends, not contains: a command that prints itself
-    /// would otherwise cut its own output in half.
+    /// is in it — the output is what follows the line that *ends* with the
+    /// command, up to the next command's (`PaneCommandList.outputs`). Ends,
+    /// not contains: a command that prints itself would otherwise cut its
+    /// own output in half.
     package func output(of block: CommandBlock, in pane: TerminalView) -> String? {
-        // The visible screen is far cheaper, and covers output that never
-        // scrolled — which is exactly the case the ledger calls unlocated.
-        let whole = block.isLocated ? pane.scrollbackText : pane.visibleText
-        guard let whole else { return nil }
-        let lines = whole.components(separatedBy: "\n")
-        let command = block.command.trimmingCharacters(in: .whitespaces)
-        guard
-            let ran = lines.lastIndex(where: {
-                $0.trimmingCharacters(in: .whitespaces).hasSuffix(command)
-            })
-        else { return nil }
-        return lines[(ran + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        commandOutput(of: block, in: pane)
     }
 
     /// ⌘R: type the last command again. Typed rather than run, so a
@@ -3158,7 +3152,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func rerun(in pane: TerminalView) {
-        guard let block = blocks(of: pane).ledger.lastFinished else { return }
+        guard let block = blocks(of: pane).ledger.lastFinished else { return blocks(of: pane).say("No command recorded here", done: false) }
         pane.insertText(block.command)
         window?.makeFirstResponder(pane)
     }

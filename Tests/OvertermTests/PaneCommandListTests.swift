@@ -74,7 +74,7 @@ final class PaneCommandListTests: XCTestCase {
         // The long command wrapped over two rows.
         let whole = [
             "~/acme $ for i in 1 2; do echo filler $i; done", "filler 1", "filler 2", "~/acme $ sh -c 'for i in $(seq 1 3); do echo",
-            "broke $i; done; exit 3'", "broke 1", "broke 2", "broke 3",
+            "broke $i; done; exit 3'", "broke 1", "broke 2", "broke 3", "~/acme $",
         ].joined(separator: "\n")
         let outputs = PaneCommandList.outputs(whole, blocks: loop)
         XCTAssertEqual(outputs[1], "filler 1\nfiller 2", "the wrapped command after it is its end")
@@ -94,9 +94,28 @@ final class PaneCommandListTests: XCTestCase {
         // Run at row 0, ten lines of output, then typed again, ⌃C'd, and a prompt after it.
         let failures = (1...10).map { "FAIL \($0)" }
         let whole = (["~/acme $ make test"] + failures + ["~/acme $ make test", "~/acme $"]).joined(separator: "\n")
-        XCTAssertEqual(PaneCommandList.outputs(whole, blocks: ran)[0], (failures + ["~/acme $ make test", "~/acme $"]).joined(separator: "\n"))
+        XCTAssertEqual(
+            PaneCommandList.outputs(whole, blocks: ran)[0], (failures + ["~/acme $ make test"]).joined(separator: "\n"),
+            "up to the prompt after it, the line typed again in it")
         let unlocated = [CommandBlock(id: 0, command: "make test", startRow: 1, endRow: 1, exit: 2, seconds: 1)]
-        XCTAssertEqual(PaneCommandList.outputs(whole, blocks: unlocated)[0], "~/acme $", "unlocated: the last line that ends with it, as before")
+        XCTAssertEqual(PaneCommandList.outputs(whole, blocks: unlocated)[0], "", "unlocated: the last line that ends with it, the prompt after it left out")
+    }
+
+    func testWhatTheHeaderSays() {
+        XCTAssertEqual(PaneCommandList.copied("a\nb\nc", of: blocks[1]), "Copied 3 lines of make test")
+        XCTAssertEqual(PaneCommandList.copied("a", of: blocks[1]), "Copied 1 line of make test")
+        XCTAssertEqual(PaneCommandList.short(String(repeating: "x", count: 60)), String(repeating: "x", count: 39) + "…")
+        XCTAssertEqual(PaneCommandList.short("first\nsecond"), "first")
+    }
+
+    @MainActor func testTheNoticeGoesAfterAWhile() async throws {
+        let blocks = PaneBlocks()
+        blocks.say("No command recorded here", done: false)
+        XCTAssertEqual(blocks.notice, PaneBlocks.Notice(text: "No command recorded here", done: false))
+        blocks.say("Copied 1 line of ls", done: true)
+        XCTAssertEqual(blocks.notice?.done, true, "a newer word replaces it")
+        try await Task.sleep(for: PaneBlocks.noticeLasts + .milliseconds(300))
+        XCTAssertNil(blocks.notice)
     }
 
     func testTheQuestion() {

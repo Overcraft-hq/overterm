@@ -2420,6 +2420,10 @@ package final class E2ERunner {
         await waitForPrompt()
         guard let pane = app.store.selected?.terminal else { return check("a pane", false) }
         let blocks = app.blocks(of: pane)
+        // Nothing run yet: ⇧⌘C and ⌘R say so in the header rather than nothing (TERM-U6).
+        app.copyOutput(of: pane)
+        check("⇧⌘C with nothing run says so", blocks.notice == PaneBlocks.Notice(text: "No command recorded here", done: false), blocks.notice?.text ?? "nothing said")
+        check("drawn in the header", await eventually(5) { Self.accessibilityPress("pane.notice", in: self.app.window!.contentView!, press: false) })
         check(
             "the scrollbar is reported at all",
             await eventually(8) {
@@ -2451,6 +2455,9 @@ package final class E2ERunner {
         app.copyOutput(of: pane)
         let copied = NSPasteboard.general.string(forType: .string) ?? ""
         check("⇧⌘C copies that block's output", copied.contains("line 1") && copied.contains("line 5"), copied.debugDescription)
+        check(
+            "and the header says so", blocks.notice?.done == true && blocks.notice?.text.hasPrefix("Copied 5 lines of") == true,
+            blocks.notice?.text ?? "nothing said")
         check("and nothing from before it", !copied.contains("Last login"), copied.debugDescription)
 
         // Enough output to push into the scrollback: now a block has rows
