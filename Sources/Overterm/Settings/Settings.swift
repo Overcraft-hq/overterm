@@ -486,6 +486,12 @@ package final class Settings: ObservableObject {
     package var editorRelativeLineNumbers: Bool { bool("editor.relativeLineNumbers") }
     package var browserEnabled: Bool { bool("browser.enabled") }
     package var simulatorEnabled: Bool { bool("browser.simulator") }
+    /// How long a command must run for its end to mark the tab.
+    package var longCommandSeconds: Double { number("notifications.longCommandSeconds") ?? TabActivity.longCommand }
+    /// What a bell does (`terminal.bell`): mark the tab, sound, both, nothing.
+    package var bellMarks: Bool { ["both", "mark"].contains(bell) }
+    package var bellSounds: Bool { ["both", "sound"].contains(bell) }
+    private var bell: String { let value = string("terminal.bell"); return value.isEmpty ? "both" : value }
     package var browserLinks: BrowserLinks.Policy { browserEnabled ? BrowserLinks.Policy(rawValue: string("browser.openLinks")) ?? .local : .none }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
     package var browserAgentControl: Bool { browserEnabled && bool("browser.agentControl") }

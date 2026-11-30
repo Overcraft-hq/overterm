@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Settings: how long a command must run for its end to mark its tab (Notifications, 10 s by default), and what a bell does — marks the tab, sounds, both or nothing (Terminal)
 - In a split tab, "waiting for you" and "finished" show on the pane that raised them, and going to the tab goes to that pane
 - Terraform's Runs: the slot's Runs menu and list show this session's plans, drift checks, inits, tests, applies, force-unlocks and terraform seen in panes — who started each, counts, result — and open any still held
 - ⇧⌘C and ⌘R say what they did in the pane's header — "Copied 12 lines of make test", or "No command recorded here" — instead of nothing

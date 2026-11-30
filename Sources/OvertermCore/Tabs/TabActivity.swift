@@ -83,19 +83,25 @@ package struct TabActivity: Equatable {
     /// Anything to tell you — the Dock badge counts these.
     package var needsAttention: Bool { mark != .none }
 
-    /// A foreground command shorter than this finishing is not news.
+    /// A foreground command shorter than this finishing is not news —
+    /// the default of `notifications.longCommandSeconds`.
     package static let longCommand: Double = 10
 
     /// Applies an event. `visible`: the tab is selected in the key window of
     /// the active app — then nothing needs marking, you saw it happen.
     /// Working state is tracked either way. Returns true when the mark just
-    /// went up (the moment to notify).
+    /// went up (the moment to notify). `longCommand`: how long a command
+    /// must have run for its end to be news; `bellMarks`: whether a bell
+    /// marks the tab (Settings ▸ Terminal ▸ Bell, `terminal.bell`).
     @discardableResult
-    package mutating func handle(_ event: TerminalEvent, visible: Bool) -> Bool {
+    package mutating func handle(
+        _ event: TerminalEvent, visible: Bool, longCommand: Double = TabActivity.longCommand, bellMarks: Bool = true
+    ) -> Bool {
         var raised: Mark = .none
         var text: String?
         switch event {
         case .bell:
+            guard bellMarks else { return false }
             raised = .waiting
         case .notification(let title, let body):
             raised = .waiting
@@ -111,7 +117,7 @@ package struct TabActivity: Equatable {
                 text = "Finished"
             }
         case .commandFinished(let exitCode, let seconds):
-            if seconds >= Self.longCommand {
+            if seconds >= longCommand {
                 let ok = exitCode.map { $0 == 0 } ?? true
                 raised = ok ? .done : .failed
                 text = ok ? "Command finished" : "Command failed (exit \(exitCode ?? -1))"
