@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Overgit's Worktrees says each worktree's state — ahead and behind its base, uncommitted changes, its last commit's age, its pull request's review, its compose stack — what needs you first; a row's menu has Update from Base…, Push, its Pull Request and Review Its Changes
 - VoiceOver reads a terminal pane: a text area named by its tab, the screen's text and the selection — a pinned tab's, a pod's or a pane that printed Terraform's secrets read scrubbed, as Ask Agent sends it
 - Sessions, Snippets and Overgit's worktrees by keyboard: ↑↓ (j k) walk them, ↩ resumes a session (⇧↩ in a new tab), types a snippet in or opens a worktree; `r` runs a snippet, `e` edits it
 - Terraform's roots by keyboard: ↑↓ (j k) walk them, ↩ opens a card, `p` Plan, `v` Validate, `i` Init, `t` Terminal in This Root, `w` workspace, `s` State, `d` Check Drift, ⇧T Test, `a` Ask Why, `?` the keys; ⌘K has each root's State, Check Drift, Test and Validate

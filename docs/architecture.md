@@ -269,6 +269,25 @@ agent works), uncommitted changes, locked. It runs
 `git worktree remove` without `--force` and, if ticked, `git branch -D`
 (`-d` refuses a squash-merged branch). The Worktrees reload button fetches too.
 
+Each worktree's own state (GIT-N6) is a line under its row: how far it is
+ahead of and behind `MergedWorktrees.base`, its uncommitted `+/−` against
+HEAD, its last commit's age, its pull request's review verdict and its
+compose stack ("stack 3/4 up", from Docker's model — `WorktreeActions.stack`).
+`WorktreeModel.readStatuses` reads it only while Worktrees shows — on
+appearing, when the list or the checkout's changes move — three git calls a
+worktree (`rev-list --left-right --count`, `diff --shortstat HEAD`,
+`log -1 --format=%ct`), four worktrees at a time, 10 s a call, 30 worktrees
+at most, a list read in the last 15 s standing unless a write forces it;
+`WorktreeStatus` (pure, `OvertermCore`) parses and says it. What needs you
+comes first, worst first (`WorktreeAttention`: an agent waiting, failed
+checks, changes requested), the rest in git's order. A row's menu acts in
+that worktree, not the selected tab's checkout
+(`TerminalWindowController+WorktreeVerbs`): Update from Base… (asked, then
+`git merge --no-edit <base>` there; a conflict opens the worktree, where
+Overgit resolves it), Push (its upstream, or published as `PushRemote`
+picks), its Pull Request (shown, or Create Pull Request… once its checkout
+is the tab's), Review Its Changes (a review tab against the base), Remove.
+
 ## Changes pane
 
 The fourth column (`Sources/Overterm/Diff/`): `DiffModel` for the selected

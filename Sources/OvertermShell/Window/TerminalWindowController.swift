@@ -580,7 +580,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     cleanUp: { [weak self] in self?.cleanUpMergedWorktrees(nil) },
                     showPullRequest: { [weak self] in self?.showPullRequest(nil) },
                     openFolder: { [weak self] in self?.openFolder(nil) }
-                ),
+                ).with { actions in
+                    actions.updateFromBase = { [weak self] in self?.updateWorktreeFromBase($0) }
+                    actions.push = { [weak self] in self?.pushWorktree($0) }
+                    actions.openPullRequest = { [weak self] in self?.openWorktreePullRequest($0) }
+                    actions.review = { [weak self] in self?.reviewWorktree($0) }
+                    actions.stack = { [weak self] in self?.worktreeStack($0) }
+                },
                 overgitActions: overgitActions,
                 snippetActions: SnippetActions(
                     use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
