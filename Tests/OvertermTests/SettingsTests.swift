@@ -104,6 +104,24 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(settings.whatsNewAfterUpdate, "What's New is a switch of its own")
     }
 
+    /// TERM-G10: the long-command threshold and what a bell does.
+    func testLongCommandAndBellSettings() {
+        let settings = Settings(url: url, watch: false)
+        XCTAssertEqual(settings.longCommandSeconds, 10, "today's ten seconds by default")
+        XCTAssertTrue(settings.bellMarks && settings.bellSounds, "a bell marks and sounds by default")
+        settings.set("notifications.longCommandSeconds", .int(60))
+        XCTAssertEqual(settings.longCommandSeconds, 60)
+        settings.set("terminal.bell", .string("sound"))
+        XCTAssertFalse(settings.bellMarks)
+        XCTAssertTrue(settings.bellSounds)
+        settings.set("terminal.bell", .string("mark"))
+        XCTAssertTrue(settings.bellMarks)
+        XCTAssertFalse(settings.bellSounds)
+        settings.set("terminal.bell", .string("off"))
+        XCTAssertFalse(settings.bellMarks || settings.bellSounds)
+        XCTAssertNotNil(SettingsSchema.byKey["notifications.longCommandSeconds"]?.problem(with: .int(0)), "at least a second")
+    }
+
     func testDefaultsKeepTodaysBehaviour() {
         let settings = Settings(url: url, watch: false)
         XCTAssertTrue(settings.restoreTabs)

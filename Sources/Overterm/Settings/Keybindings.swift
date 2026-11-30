@@ -253,6 +253,8 @@ package enum KeyCommands {
         .init("help.resetTips", "Reset Tips", group: "Overterm"),
         // Help ▸ Check Setup…: the Setup page, only when asked. No key by default.
         .init("help.setup", "Check Setup", group: "Overterm"),
+        // TERM-N7: Overterm ▸ Secure Keyboard Entry. No key by default.
+        .init("app.secureKeyboardEntry", "Secure Keyboard Entry", group: "Overterm"),
         .init("app.hide", "Hide Overterm", group: "Overterm", key: "cmd+h"),
         .init("app.hideOthers", "Hide Others", group: "Overterm", key: "alt+cmd+h"),
         .init("app.quit", "Quit Overterm", group: "Overterm", key: "cmd+q", ghostty: "quit"),

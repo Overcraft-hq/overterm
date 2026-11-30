@@ -584,6 +584,18 @@ package enum SettingsSchema {
         SettingSpec(
             key: "terminal.pasteProtection", section: .terminal, group: "Clipboard", title: "Ask before pasting text that could run commands",
             kind: .toggle, defaultValue: nil, ghostty: "clipboard-paste-protection"),
+        SettingSpec(
+            key: "terminal.secureKeyboardEntry", section: .terminal, group: "Keyboard", title: "Secure Keyboard Entry",
+            help:
+                "Keeps other apps from reading what you type into a pane, while Overterm is in front. On at a password prompt whatever this says; a lock in the pane's header shows when.",
+            kind: .toggle, defaultValue: .bool(false)),
+        SettingSpec(
+            key: "terminal.bell", section: .terminal, group: "Bell", title: "A program ringing the bell",
+            help: "Marks its tab as waiting for you when you aren't looking at it, and sounds when you are.",
+            kind: .choice([
+                .init(value: "both", label: "Marks the tab and sounds"), .init(value: "mark", label: "Marks the tab"),
+                .init(value: "sound", label: "Sounds"), .init(value: "off", label: "Does nothing"),
+            ]), defaultValue: .string("both")),
     ]
 
     /// What each agent's arguments field says: where they go, and what
@@ -1026,8 +1038,13 @@ package enum SettingsSchema {
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
         SettingSpec(
             key: "notifications.finished", section: .notifications, group: "When a tab needs you", title: "…when work finishes",
-            help: "An agent done, or a command that ran 10 s or more.", kind: .toggle, defaultValue: .bool(true),
+            help: "An agent done, or a command that ran long enough — below.", kind: .toggle, defaultValue: .bool(true),
             requires: "notifications.enabled"),
+        SettingSpec(
+            key: "notifications.longCommandSeconds", section: .notifications, group: "When a tab needs you",
+            title: "A command's end is news after",
+            help: "A command that ran at least this long marks its tab when it ends, as an agent finishing does.",
+            kind: .integer(1...3600, step: 5, unit: "s"), defaultValue: .int(10)),
         SettingSpec(
             key: "notifications.failed", section: .notifications, group: "When a tab needs you", title: "…when something fails",
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
