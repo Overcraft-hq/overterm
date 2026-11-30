@@ -243,6 +243,34 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.
 
+## Saved layouts
+
+An island kept by name and opened again in any checkout (TERM-N2):
+`SavedLayout` (`Sources/Overterm/Session/`, pure) holds its tabs, each
+one's split tree, every pane's folder relative to the checkout it was saved
+from (one outside it absolute), its agent or startup command, its
+Kubernetes pin by context and namespace, the tabs' titles and colours and
+the island's colour. `SavedLayouts` keeps them in the support folder's
+`layouts.json` (`AppEnvironment.layoutsFile`, 0600) — never in a repository.
+
+- **Saving** (File ▸ Save Tabs as Layout…, `TerminalWindowController+Layouts`):
+  the selected tab's island, else the tab; each pane's agent as the light
+  tick read it, else what it is running (`PaneBlocks.ledger.running`),
+  offered in the sheet to change or clear. A name kept already is replaced,
+  said before Save.
+- **Opening** (Open Layout…, ⌘K's "Open Layout ‹name›", New Task's Layout):
+  in the selected tab's checkout — New Task's, the new worktree, its tab
+  first — as a new island (`addToNewGroup`, never `NewTabGroup`'s rule:
+  the placement is `.loose` and the island made after). A folder the
+  checkout hasn't, or a relative one with `..`, is the checkout's root
+  (`SavedLayout.resolve`). An agent starts as a new tab's does
+  (`agentCommand`: Terraform's guard); a shell's command is typed and run —
+  but a pane whose pin is production now, or couldn't be made again
+  (`KubeTerminalRestore`, the kubeconfigs as they are), has it typed with
+  its `KUBECONFIG` exported first (`KubeTerminalLaunch.pinnedLine`) and no
+  Return. One line only: a second line would run on its own. An isolated
+  run types no agent's line; `layoutStartInputs` records each pane's.
+
 ## Merged worktrees
 
 `MergedWorktrees` (`Sources/Overterm/Git/`) decides which linked worktrees

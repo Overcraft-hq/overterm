@@ -40,6 +40,9 @@ package enum MainMenu {
         command(fileMenu, "New Task…", #selector(TerminalWindowController.newTask(_:)), "tasks.new")
         // A tab in a folder picked in Finder's panel: into a repository without `cd`.
         command(fileMenu, "Open Folder…", #selector(TerminalWindowController.openFolder(_:)), "file.openFolder")
+        // An island kept by name, opened again in any checkout (TERM-N2).
+        command(fileMenu, "Save Tabs as Layout…", #selector(TerminalWindowController.saveTabsAsLayout(_:)), "layouts.save")
+        command(fileMenu, "Open Layout…", #selector(TerminalWindowController.openLayoutPicker(_:)), "layouts.open")
         fileMenu.addItem(
             withTitle: "Clean Up Merged Worktrees…", action: #selector(TerminalWindowController.cleanUpMergedWorktrees(_:)), keyEquivalent: "")
         fileMenu.addItem(withTitle: "Pin / Unpin Tab", action: #selector(TerminalWindowController.togglePinTab(_:)), keyEquivalent: "")

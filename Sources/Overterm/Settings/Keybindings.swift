@@ -268,6 +268,9 @@ package enum KeyCommands {
         // A tab in a folder picked in Finder's panel. No key by default
         // (onboarding D-10): ⌘O is free, and giving it is the owner's call.
         .init("file.openFolder", "Open Folder…", group: "Tabs"),
+        // Saved layouts (TERM-N2): no key by default.
+        .init("layouts.save", "Save Tabs as Layout…", group: "Tabs"),
+        .init("layouts.open", "Open Layout…", group: "Tabs"),
         .init("tabs.close", "Close (the pane, or the tab)", group: "Tabs", key: "cmd+w", ghostty: "close_surface"),
         .init("tabs.next", "Show Next Tab", group: "Tabs", key: "shift+cmd+]", ghostty: "next_tab"),
         .init("tabs.previous", "Show Previous Tab", group: "Tabs", key: "shift+cmd+[", ghostty: "previous_tab"),
