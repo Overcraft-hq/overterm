@@ -2528,6 +2528,7 @@ package final class E2ERunner {
         pane.pressControlC()
         await paneCommandsChecks(pane, ok: ok, big: big, bad: bad)
         await paneAccessibilityChecks(pane)
+        await secureInputChecks(pane)
     }
 
     /// Islands in the strip: making one, what it does to the order, the

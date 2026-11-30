@@ -40,6 +40,8 @@ package struct PaneHeaderView: View {
     @ObservedObject package var theme: ChromeTheme
     /// The keys it names, as bound now.
     @ObservedObject var keys = Keybindings.shared
+    /// The lock: Secure Keyboard Entry protecting this pane (TERM-N7).
+    @ObservedObject var secure = SecureKeyboardEntry.shared
     package let actions: PaneHeaderActions
 
     private var isFocused: Bool { tab.terminal === pane }
@@ -69,6 +71,19 @@ package struct PaneHeaderView: View {
             }
             KubeRunWarningLabel(blocks: blocks, kubeconfig: pane.environment["KUBECONFIG"], pin: pane.kubePin, lost: pane.kubePinLost != nil)
             TerraformRunWarningLabel(tag: pane.processTag, pinnedRoot: pane.terraformRoot, agentGuard: pane.terraformAgentGuard)
+            if isFocused, secure.protects(pane) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    .foregroundStyle(theme.text2)
+                    .help(
+                        pane.passwordPrompt
+                            ? "Secure Keyboard Entry: the terminal is asking for a password — other apps can't read what you type here"
+                            : "Secure Keyboard Entry is on — other apps can't read what you type here"
+                    )
+                    .accessibilityElement()
+                    .accessibilityLabel("Secure Keyboard Entry")
+                    .accessibilityIdentifier("pane.secureInput")
+            }
             Spacer(minLength: 4)
             if let link = blocks.hoveredLink {
                 // Where the pointer is, since libghostty gives no rectangle

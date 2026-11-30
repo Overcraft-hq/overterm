@@ -486,6 +486,17 @@ package final class GhosttyRuntime {
 
         // Signals that a tab may want you; the window decides whether that
         // is news (see TabActivity).
+        case GHOSTTY_ACTION_SECURE_INPUT:
+            guard let view else { return false }
+            let request: SecureInput.Request =
+                switch action.action.secure_input {
+                case GHOSTTY_SECURE_INPUT_ON: .on
+                case GHOSTTY_SECURE_INPUT_OFF: .off
+                default: .toggle
+                }
+            SecureKeyboardEntry.shared.request(request, for: view)
+            return true
+
         case GHOSTTY_ACTION_RING_BELL:
             guard let view else { return false }
             view.onEvent?(.bell)

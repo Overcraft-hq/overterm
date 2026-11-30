@@ -16,6 +16,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
     private var activityCensus: AnyCancellable?
 
     package func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = SecureKeyboardEntry.shared  // watching the app's activity and the keyboard from the start
         // A scenario whose environment carries a credential variable stops
         // before any pane could inherit it (analysis 4.5): its names, never
         // their values, as the run's one failed check.
@@ -223,6 +224,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
     }
 
     package func applicationWillTerminate(_ notification: Notification) {
+        SecureKeyboardEntry.shared.release()
         endRun()
     }
 
