@@ -6,7 +6,7 @@ import AppKit
 package enum PaneMenu {
     package enum Command: Equatable {
         case copy, paste, selectAll
-        case askAgent, copyLastOutput, rerun, commands, search
+        case askAgent, copyLastOutput, rerun, commands, openOutput, saveOutput, search
         case splitRight, splitDown, zoom, clear
         case suspend, resume, tabInfo, closePane
     }
@@ -49,6 +49,8 @@ package enum PaneMenu {
                 Entry(command: .copyLastOutput, title: "Copy the Last Command's Output", enabled: state.hasLastCommand),
                 Entry(command: .rerun, title: "Run the Last Command Again", enabled: state.hasLastCommand),
                 Entry(command: .commands, title: "Commands Run in This Pane…", enabled: state.hasLastCommand),
+                Entry(command: .openOutput, title: "Open Output in Editor", enabled: true),
+                Entry(command: .saveOutput, title: "Save Output As…", enabled: true),
                 Entry(command: .search, title: "Search Terminal & Files…", enabled: true),
             ],
             [
@@ -128,6 +130,8 @@ extension TerminalWindowController {
         case .copyLastOutput: copyOutput(of: pane)
         case .rerun: rerun(in: pane)
         case .commands: showCommands(of: pane)
+        case .openOutput: openOutputInEditor(of: pane)
+        case .saveOutput: saveOutput(of: pane)
         case .search: showSpotlight(for: pane, needle: nil)
         case .splitRight: split(pane, .right)
         case .splitDown: split(pane, .down)

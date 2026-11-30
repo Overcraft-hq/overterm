@@ -91,6 +91,8 @@ package enum MainMenu {
         command(
             editMenu, "Commands Run in This Pane…", #selector(TerminalWindowController.showPaneCommands(_:)),
             "terminal.commands")
+        command(editMenu, "Open Output in Editor", #selector(TerminalWindowController.openPaneOutput(_:)), "terminal.openOutput")
+        command(editMenu, "Save Output As…", #selector(TerminalWindowController.savePaneOutput(_:)), "terminal.saveOutput")
         editItem.submenu = editMenu
         main.addItem(editItem)
 

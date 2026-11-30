@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Settings: how long a command must run for its end to mark its tab (Notifications, 10 s by default), and what a bell does — marks the tab, sounds, both or nothing (Terminal)
+- A pane's whole output opens in the editor, read only and searchable, or saves to a file — Edit ▸ Open Output in Editor and Save Output As…, and the pane's menu
 - In a split tab, "waiting for you" and "finished" show on the pane that raised them, and going to the tab goes to that pane
 - Secure Keyboard Entry: on by itself at a password prompt, or for every pane from Overterm ▸ Secure Keyboard Entry; held only while Overterm is in front, a lock in the pane's header says when
 - Terraform's Runs: the slot's Runs menu and list show this session's plans, drift checks, inits, tests, applies, force-unlocks and terraform seen in panes — who started each, counts, result — and open any still held
