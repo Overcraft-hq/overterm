@@ -1158,7 +1158,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     blocks: self.blocks(of: pane), theme: theme,
                     scroll: { [weak pane] lines in
                         guard lines != 0 else { return }
-                        pane?.perform(binding: "scroll_lines:\(lines)")
+                        pane?.perform(binding: "scroll_page_lines:\(lines)")
                     }))
             return map
         }
@@ -3100,7 +3100,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             let ledger = blocks(of: pane).ledger
             if let failure = ledger.nextFailure(after: ledger.offset) {
                 let lines = ledger.lines(toReach: failure.startRow)
-                if lines != 0 { pane.perform(binding: "scroll_lines:\(lines)") }
+                if lines != 0 { pane.perform(binding: "scroll_page_lines:\(lines)") }
                 return
             }
         }
