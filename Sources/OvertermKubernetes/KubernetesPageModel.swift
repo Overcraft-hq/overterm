@@ -445,6 +445,8 @@ package final class KubernetesPageModel: ObservableObject {
     @Published package var askingWhy: KubeObjectRef?
     /// The app read from marks Ask Why is reading a brief for, while it does.
     @Published package var askingWhyApp: KubeTrackingID.AppKey?
+    /// The finding Fix in Checkout is reading for, while it does (K8S-N3).
+    @Published package var fixingInCheckout: String?
 
     /// The detail beside the list: one object, read once as it opens.
     /// How the last write stands: asked, sent, done or why not.

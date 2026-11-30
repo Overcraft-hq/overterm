@@ -151,6 +151,8 @@ extension E2ERunner {
             check("and offers the checkout's agent first", app.kubernetesBriefTargets(brief).first === agentTab, "\(app.kubernetesBriefTargets(brief).map(\.title))")
         }
 
+        await fixInCheckoutChecks(page, fake, repo: repo, real: real, agentTab: agentTab)
+
         // Agents' tools from a pane of the checkout: the binding's context and namespace.
         let tag = tab.terminal.processTag
         let list = await model.contextsForAgents() ?? KubeContextList()

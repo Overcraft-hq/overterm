@@ -7399,6 +7399,27 @@ another window is said from what was read, nothing asked again; the feed
 made off the main thread, at most 200 rows. A row opens its object, its
 Kind looked up in the context's discovery. Gone with the detail.
 
+**Fix in Checkout** (K8S-N3: `KubeFixInCheckout` (pure),
+`KubernetesPageModel+FixInCheckout`): a health finding a manifest's edit
+fixes — no probe, no requests or limits, `:latest`, an Ingress to a
+missing Service or port — about an object in a namespace a checkout is
+bound to (the selected tab's binding, else another's) has Fix in
+Checkout… on its row, in the Overview's health card and a detail's. The
+press reads the checkout's committed manifests (`KubeCheckoutManifests`,
+which keeps each identity's files, `definedIn`): the files that name the
+object's group, kind and name in its namespace — or in none, where the
+binding's namespace is its own. None: said, with the templates and
+prefixed kustomizations it couldn't compare; nothing handed over. Else the
+object is read once (a workload's pod template, a CronJob's job's, a pod's
+spec, an Ingress's spec — `KubeAgentText.templateYAML`'s masking), and up
+to three files as committed (`git show HEAD:<path>` through the rail's
+git, 16 KB each; a file holding a Secret never included), every word
+through `KubeAgentBriefing.scrubber`, and the brief goes to the Ask Agent
+sheet, shown whole, for the checkout's agent first. It asks the fix in
+the checkout and says never to apply it — no kubectl, helm, argocd or
+flux — so it is a diff in the changes pane; nothing is written to the
+cluster or the checkout.
+
 **The dependency tree** (`KubeTree.swift` (pure: `KubeTree`,
 `KubeTreeNode`, `KubeTreeHealth`, `KubeTreeRead`), `KubeGitOpsTree` (pure),
 `KubeTreeSession`, `KubeTreeView`, `KubernetesPageModel+Tree`; analysis 3.7,

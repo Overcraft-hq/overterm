@@ -81,6 +81,13 @@ package enum KubeHealth {
         package var namespace: String?
         package var name: String
 
+        package init(apiVersion: String, kind: String, namespace: String?, name: String) {
+            self.apiVersion = apiVersion
+            self.kind = kind
+            self.namespace = namespace
+            self.name = name
+        }
+
         package var link: KubeLink { KubeLink(apiVersion: apiVersion, kind: kind, namespace: namespace, name: name) }
         /// `deployment/web`.
         package var said: String { "\(kind.lowercased())/\(name)" }
@@ -97,6 +104,13 @@ package enum KubeHealth {
         /// (Progressing, then Unknown), nor a source or dependency that
         /// isn't ready (Blocked). What the health card's GitOps line counts.
         package var fluxFailing = false
+
+        package init(check: Check, subject: Subject, sentence: String, fluxFailing: Bool = false) {
+            self.check = check
+            self.subject = subject
+            self.sentence = sentence
+            self.fluxFailing = fluxFailing
+        }
 
         package var id: String { [check.code, subject.namespace ?? "", subject.kind, subject.name, sentence].joined(separator: "\u{0}") }
         package var severity: Severity { check.severity }

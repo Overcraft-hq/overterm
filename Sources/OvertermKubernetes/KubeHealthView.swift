@@ -8,6 +8,9 @@ package struct KubeHealthFindingRows: View {
     package var showsObject = true
     @ObservedObject package var theme: ChromeTheme
     package let open: (KubeHealth.Subject) -> Void
+    /// Fix in Checkout… (K8S-N3): the page, where a finding's object lives
+    /// in a bound checkout; nil where it isn't offered.
+    package var page: KubernetesPageModel? = nil
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -29,6 +32,19 @@ package struct KubeHealthFindingRows: View {
                     Text(verbatim: finding.sentence).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
+                    if let page, let binding = page.fixInCheckoutBinding(finding) {
+                        if page.fixingInCheckout == finding.id {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Button("Fix in Checkout…") { page.fixInCheckout(finding) }
+                                .font(.system(size: ChromeMetrics.text(11))).controlSize(.small)
+                                .disabled(page.fixingInCheckout != nil)
+                                .help(
+                                    "Hand this finding to \(URL(fileURLWithPath: binding.checkout).lastPathComponent)'s agent: the object masked and the committed file that names it — the fix a diff in the changes pane, never written to the cluster"
+                                )
+                                .accessibilityIdentifier("kubernetes.health.fix.\(finding.check.code).\(finding.subject.name)")
+                        }
+                    }
                 }
                 .help(finding.check.title)
             }
@@ -138,7 +154,7 @@ package struct KubeOverviewHealthView: View {
             .padding(.horizontal, -8)
             if open {
                 VStack(alignment: .leading, spacing: 3) {
-                    KubeHealthFindingRows(findings: Array(findings.prefix(Self.shown)), theme: theme) { page.openFinding($0) }
+                    KubeHealthFindingRows(findings: Array(findings.prefix(Self.shown)), theme: theme, open: { page.openFinding($0) }, page: page)
                     if findings.count > Self.shown {
                         Text(verbatim: "and \(findings.count - Self.shown) more").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
@@ -192,7 +208,7 @@ package struct KubeObjectHealthList: View {
         if !findings.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: "Health checks").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-                KubeHealthFindingRows(findings: findings.sorted(by: KubeHealth.Finding.ordered), showsObject: false, theme: theme) { page.openFinding($0) }
+                KubeHealthFindingRows(findings: findings.sorted(by: KubeHealth.Finding.ordered), showsObject: false, theme: theme, open: { page.openFinding($0) }, page: page)
             }
             .accessibilityIdentifier("kubernetes.detail.health")
         }

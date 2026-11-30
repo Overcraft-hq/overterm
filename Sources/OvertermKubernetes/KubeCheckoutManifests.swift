@@ -61,6 +61,9 @@ package enum KubeCheckoutManifests {
         /// names ("" for none): what an app's name is compared with (option
         /// C) — one with no namespace only in the binding's, as option B.
         package var names: [String: Set<String>] = [:]
+        /// The files that name each identity, in the order read: what Fix in
+        /// Checkout hands an agent (K8S-N3).
+        package var definedIn: [Identity: [String]] = [:]
         /// The folders right under `apps/`, `deploy/`, `k8s/`, `charts/` and
         /// `manifests/`, lowercased (option C).
         package var folders: Set<String> = []
@@ -160,14 +163,14 @@ package enum KubeCheckoutManifests {
                 }
                 // kustomize's own file, its apiVersion and kind often left out.
                 let kustomization = ["kustomization.yaml", "kustomization.yml"].contains(parts[parts.count - 1].lowercased())
-                for document in documents where !document.templated { take(document, kustomization: kustomization, into: &read) }
+                for document in documents where !document.templated { take(document, path: path, kustomization: kustomization, into: &read) }
                 if documents.contains(where: \.templated) { read.templates += 1 }
             }
         }
         return read
     }
 
-    private static func take(_ document: Document, kustomization: Bool, into read: inout Read) {
+    private static func take(_ document: Document, path: String, kustomization: Bool, into read: inout Read) {
         let kustomize = document.apiVersion?.hasPrefix("kustomize.config.k8s.io/") == true && (document.kind == "Kustomization" || document.kind == "Component")
         if kustomization || kustomize {
             if document.prefixed { read.prefixed += 1 }
@@ -182,7 +185,9 @@ package enum KubeCheckoutManifests {
             guard KubeTrackingID.isLabel(named) else { return }
             namespace = named
         }
-        read.identities.insert(Identity(group: group, kind: kind, namespace: namespace, name: name))
+        let identity = Identity(group: group, kind: kind, namespace: namespace, name: name)
+        read.identities.insert(identity)
+        if read.definedIn[identity]?.contains(path) != true { read.definedIn[identity, default: []].append(path) }
         read.names[namespace ?? "", default: []].insert(name.lowercased())
         read.documents += 1
     }
