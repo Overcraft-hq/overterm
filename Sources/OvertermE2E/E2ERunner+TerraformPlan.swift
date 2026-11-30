@@ -387,6 +387,7 @@ extension E2ERunner {
         let second = await mcpText("tf_plan", ["root": "envs/globex-sandbox"], pane: tag)
         check("asked once per root and session", asked.questions.count == again)
         await terraformPlanDiffChecks(first: id, second: second, tag: tag, root: root, sentinels: sentinels)
+        await terraformRunsChecks(root: root)
         let refused = await mcpText("tf_plan", ["root": "envs/prod"], pane: tag)
         check("production is the person's to plan", refused.contains("is production"), refused)
         let why = await mcpText("tf_why", ["root": "envs/shared"], pane: tag)

@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Terraform's Runs: the slot's Runs menu and list show this session's plans, drift checks, inits, tests, applies, force-unlocks and terraform seen in panes — who started each, counts, result — and open any still held
 - ⇧⌘C and ⌘R say what they did in the pane's header — "Copied 12 lines of make test", or "No command recorded here" — instead of nothing
 - Create Pull Request's base is picked from origin's branches, the default first, instead of typed
 - Every command a pane ran, not just the last: ⇧⌘H (or the pane's menu) lists them newest first, failures filterable — jump to one, type it again, copy its output, ask an agent why it failed, put it in today's note; ⌥⌘↓ and the scroll map's press scroll to a command again

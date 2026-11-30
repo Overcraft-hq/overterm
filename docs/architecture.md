@@ -10473,6 +10473,20 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   plan of the root against its previous one (what the last edit did), or
   against another worktree's last (`worktree`, its folder's name) —
   through `forAgents()`. A full run menu over the slot (TF-U9) is not this.
+- **Runs** (TF-N3 and TF-U9 as one: `TerraformRunRow`/`TerraformRunsLog`,
+  `TerraformRunsMenuBar`, `TerraformRunsView`; analysis 6.4 step 4, "a
+  runs row in memory"). Atop the slot, whatever it shows, a Runs menu:
+  this session's runs newest first, each opening in the slot, and All
+  Runs (also ⌘K's Terraform Runs) shows them as a list in the slot — a
+  row a run: time, what (plan, destroy plan, drift check, init, test,
+  apply, force-unlock, terraform in a pane), root and workspace, the
+  worktree, who started it (you, or the agent), counts, how it ended. ↩
+  or a double press opens a plan, drift check, init, apply or test the
+  session still holds (`TerraformPlanPaneModel.open`). Made each time from
+  what is already held — the registry's runs and applies, the test
+  results — plus two logs kept for it, memory only: every pane write seen
+  (`TerraformRunRegistry.writeLog`, beside `stateWrites`' latest per
+  state) and every unlock that ended with a word (`TerraformUnlockModel.log`).
 - **Used by** (TF-N4: `TerraformUsedBy` (pure), `TerraformPlanPaneModel.usedBy`).
   A risky row's detail (replace, delete, forget) says what leans on it —
   the cause chain's other direction: the resources whose configuration

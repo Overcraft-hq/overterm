@@ -29,6 +29,9 @@ package final class TerraformPlanPaneModel: ObservableObject {
     /// A root's `terraform test` shown in the plan's place (2.9, stage
     /// 2d): until a plan, an apply or the state is shown again.
     @Published package private(set) var test: TerraformTestRun?
+    /// The session's Runs in the slot (TF-N3), over whatever it showed:
+    /// until a run is shown again.
+    @Published package private(set) var showsRuns = false
     @Published package var filter = "" { didSet { if filter != oldValue { rebuild() } } }
     @Published package var chips: Set<TerraformPlanRows.Chip> = [] { didSet { if chips != oldValue { rebuild() } } }
     @Published package var expanded: Set<String> = []
@@ -64,6 +67,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
     private var usedByCache: [String: TerraformUsedBy.Answer] = [:]
 
     package func show(_ run: TerraformPlanRun) {
+        if showsRuns { showsRuns = false }
         if state != nil { state = nil }
         if test != nil { test = nil }
         if apply !== run.apply { apply = run.apply }
@@ -94,6 +98,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
 
     /// An apply in the slot: its plan's view becomes its progress.
     package func showApply(_ apply: TerraformApplyRun) {
+        if showsRuns { showsRuns = false }
         state = nil
         test = nil
         self.apply = apply
@@ -102,12 +107,14 @@ package final class TerraformPlanPaneModel: ObservableObject {
 
     /// A root's state in the slot, over whatever plan it had.
     package func showState(_ read: TerraformStateRead) {
+        if showsRuns { showsRuns = false }
         test = nil
         state = read
     }
 
     /// A test run in the slot, over whatever it had (2d).
     package func showTest(_ run: TerraformTestRun) {
+        if showsRuns { showsRuns = false }
         state = nil
         test = run
     }
@@ -116,7 +123,31 @@ package final class TerraformPlanPaneModel: ObservableObject {
     /// (it stays shown, to be read again).
     package func stopState() { state?.stop() }
 
+    /// Runs (TF-N3): the session's runs in the slot.
+    package func showRuns() { showsRuns = true }
+
+    /// A row of Runs opened (↩): the plan, drift check, init, apply or test
+    /// it names, while the session still holds it; false when it doesn't.
+    @discardableResult
+    package func open(_ row: TerraformRunRow, registry: TerraformRunRegistry = .shared, tests: TerraformTestResults = .shared) -> Bool {
+        switch row.kind {
+        case .plan, .destroyPlan, .drift, .initialize:
+            guard let run = registry.run(id: row.id) else { return false }
+            show(run)
+        case .apply:
+            guard let apply = registry.applies.first(where: { $0.id == row.id }) else { return false }
+            showApply(apply)
+        case .test:
+            guard let test = tests.runs.first(where: { $0.id == row.id }) else { return false }
+            showTest(test)
+        case .unlock, .paneWrite:
+            return false
+        }
+        return true
+    }
+
     package func clear() {
+        showsRuns = false
         state = nil
         test = nil
         run = nil

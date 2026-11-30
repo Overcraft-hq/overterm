@@ -269,14 +269,21 @@ package final class TerraformUnlockModel: ObservableObject {
 
     @Published package private(set) var going: Set<String> = []
     @Published package private(set) var notes: [String: Note] = [:]
+    /// Each unlock that ended with a word, by its plan run's id, at when
+    /// (TF-N3's Runs): memory only, at most 40.
+    @Published package private(set) var log: [(run: String, at: Date, note: Note)] = []
 
     package func began(_ run: String) {
         going.insert(run)
         notes[run] = nil
     }
 
-    package func ended(_ run: String, _ note: Note?) {
+    package func ended(_ run: String, _ note: Note?, at date: Date = Date()) {
         going.remove(run)
         notes[run] = note
+        if let note {
+            log.append((run, date, note))
+            if log.count > 40 { log.removeFirst(log.count - 40) }
+        }
     }
 }
