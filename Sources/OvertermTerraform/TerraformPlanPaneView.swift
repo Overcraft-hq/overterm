@@ -88,8 +88,11 @@ package struct TerraformPlanPaneView: View {
 
     package var body: some View {
         VStack(spacing: 0) {
+            TerraformRunsMenuBar(pane: pane, registry: .shared, tests: .shared, unlocks: .shared, theme: theme)
             TerraformGoingApplies(registry: .shared, pane: pane, theme: theme, show: actions.showApply)
-            if let test = pane.test {
+            if pane.showsRuns {
+                TerraformRunsView(pane: pane, registry: .shared, tests: .shared, unlocks: .shared, theme: theme)
+            } else if let test = pane.test {
                 TerraformTestView(run: test, theme: theme, actions: actions)
             } else if let state = pane.state, let stateActions {
                 TerraformStateView(read: state, theme: theme, actions: stateActions)
@@ -864,6 +867,122 @@ private struct TerraformPlanDiffView: View {
         case .appeared: return theme.greenText
         case .gone: return theme.text3
         default: return theme.orangeText
+        }
+    }
+}
+
+/// The slot's run menu (TF-U9): this session's runs, newest first, the
+/// running and failed marked, each opening in the slot; All Runs shows them
+/// as a list (TF-N3). Memory only, as the runs are.
+private struct TerraformRunsMenuBar: View {
+    @ObservedObject var pane: TerraformPlanPaneModel
+    @ObservedObject var registry: TerraformRunRegistry
+    @ObservedObject var tests: TerraformTestResults
+    @ObservedObject var unlocks: TerraformUnlockModel
+    @ObservedObject var theme: ChromeTheme
+
+    static let shown = 15
+
+    var body: some View {
+        let rows = TerraformRunsLog.rows(registry: registry, tests: tests, unlocks: unlocks)
+        if !rows.isEmpty {
+            HStack(spacing: 6) {
+                Menu {
+                    ForEach(rows.prefix(Self.shown)) { row in
+                        Button(TerraformRunsView.mark(row) + " " + row.said) { pane.open(row) }.disabled(!row.opens)
+                    }
+                    Divider()
+                    Button("All Runs (\(rows.count))") { pane.showRuns() }
+                } label: {
+                    Label("Runs", systemImage: "clock.arrow.circlepath").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .menuStyle(.borderlessButton).fixedSize()
+                .help("This session's plans, drift checks, inits, tests, applies and unlocks — and terraform seen in panes")
+                .accessibilityIdentifier("terraform.runs.menu")
+                let going = rows.filter { $0.outcome == .going }.count
+                if going > 0 {
+                    Text(verbatim: "\(going) running").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.top, 4)
+        }
+    }
+}
+
+/// Runs (TF-N3; analysis 6.4 step 4): every run of this session as a row
+/// — time, what, root and workspace, worktree, who, counts, result —; ↩ or
+/// a press opens one the session still holds.
+struct TerraformRunsView: View {
+    @ObservedObject var pane: TerraformPlanPaneModel
+    @ObservedObject var registry: TerraformRunRegistry
+    @ObservedObject var tests: TerraformTestResults
+    @ObservedObject var unlocks: TerraformUnlockModel
+    @ObservedObject var theme: ChromeTheme
+    @State private var picked: String?
+
+    static func mark(_ row: TerraformRunRow) -> String {
+        switch row.outcome {
+        case .going: "◌"
+        case .done: "✓"
+        case .failed: "✕"
+        case .stopped: "■"
+        }
+    }
+
+    var body: some View {
+        let rows = TerraformRunsLog.rows(registry: registry, tests: tests, unlocks: unlocks)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: "Runs this session · \(rows.count)").font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            Divider().opacity(0.4)
+            if rows.isEmpty {
+                Text("Nothing has run yet this session.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).padding(12)
+            }
+            List(selection: $picked) {
+                ForEach(rows) { row in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: Self.mark(row)).foregroundStyle(color(row)).frame(width: 14)
+                        Text(verbatim: row.at.formatted(date: .omitted, time: .shortened)).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                            .foregroundStyle(theme.text3)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: row.kind.word + " · " + row.root + (row.workspace.map { " @\($0)" } ?? ""))
+                                .font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
+                            Text(verbatim: [row.worktree, row.who, row.counts, row.result].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(row.outcome == .failed ? TerraformPanelView.production : theme.text2)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .tag(row.id)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { pane.open(row) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("terraform.runs.row.\(row.kind.rawValue)")
+                }
+            }
+            HStack(spacing: 8) {
+                Text("↩ opens a plan, a drift check, an init, an apply or a test the session still holds. Kept in memory only.")
+                    .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                Spacer(minLength: 4)
+                let row = rows.first { $0.id == picked }
+                Button("Open") { if let row { pane.open(row) } }
+                    .keyboardShortcut(.defaultAction).controlSize(.small)
+                    .disabled(row?.opens != true)
+                    .accessibilityIdentifier("terraform.runs.open")
+            }
+            .padding(.horizontal, 12).padding(.vertical, 5)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("terraform.runs")
+    }
+
+    private func color(_ row: TerraformRunRow) -> Color {
+        switch row.outcome {
+        case .going: theme.accentText
+        case .done: theme.greenText
+        case .failed: TerraformPanelView.production
+        case .stopped: theme.orangeText
         }
     }
 }

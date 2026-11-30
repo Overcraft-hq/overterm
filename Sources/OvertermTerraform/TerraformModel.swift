@@ -60,6 +60,8 @@ package final class TerraformRunRegistry: ObservableObject {
     }
 
     @Published package private(set) var stateWrites: [TerraformStateIdentity: StateWrite] = [:]
+    /// Every write seen this session, oldest first (TF-N3's Runs): at most `keep`.
+    @Published package private(set) var writeLog: [(identity: TerraformStateIdentity, write: StateWrite)] = []
     /// The runs of this session, oldest first; at most `keep`, a dropped one's plan file closed.
     @Published package private(set) var runs: [TerraformPlanRun] = []
     package static let keep = 40
@@ -191,6 +193,8 @@ package final class TerraformRunRegistry: ObservableObject {
     package func stateWritten(_ identity: TerraformStateIdentity, by worktree: String, operation: String, at date: Date = Date()) {
         if let known = stateWrites[identity], abs(known.at.timeIntervalSince(date)) < 5, known.worktree == worktree { return }
         stateWrites[identity] = StateWrite(worktree: worktree, at: date, operation: operation)
+        writeLog.append((identity, StateWrite(worktree: worktree, at: date, operation: operation)))
+        if writeLog.count > Self.keep { writeLog.removeFirst(writeLog.count - Self.keep) }
     }
 
     /// Forgets a run: its plan file closes with it.

@@ -83,6 +83,16 @@ extension TerminalWindowController {
         updateRightPaneVisibility()
     }
 
+    /// Runs (TF-N3): the session's runs in the slot.
+    package func showTerraformRuns() {
+        terraformPlanPane.showRuns()
+        rightPane.terraformPlanOpened = true
+        rightPane.mode = .terraformPlan
+        if zoomedColumn != nil { setZoomed(nil) }
+        if diffItem?.isCollapsed == true { toggleDiff(nil) }
+        updateRightPaneVisibility()
+    }
+
     /// An apply in the right slot: its progress and Stop (4.7, 6.4) —
     /// from the slot's list of the applies going, the root's card, or a
     /// plan held back by one.
@@ -459,6 +469,14 @@ extension TerminalWindowController {
     package func terraformPlanPaletteItems() -> [PaletteItem] {
         guard Settings.shared.terraformEnabled else { return [] }
         var items: [PaletteItem] = []
+        // TF-N3: the session's runs, in the slot.
+        if !TerraformRunsLog.rows().isEmpty {
+            items.append(
+                PaletteItem(
+                    id: "tf.runs", group: .action, title: "Terraform Runs", subtitle: "This session's plans, drift checks, tests, applies and unlocks",
+                    symbol: "clock.arrow.circlepath"
+                ) { [weak self] _, _ in self?.showTerraformRuns() })
+        }
         for card in terraformPanel.roots {
             let subtitle = "\(card.rootClass.title) · workspace \(card.workspace) · \(card.backendSummary)"
             items.append(
