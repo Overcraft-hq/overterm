@@ -109,9 +109,18 @@ extension E2ERunner {
         try? "c\n".write(to: fresh.appendingPathComponent("new.swift"), atomically: true, encoding: .utf8)
         try? await git(["add", "."], in: fresh)
         try? await git(["-c", "user.email=e2e@example.test", "-c", "user.name=e2e", "commit", "-q", "-m", "Add the new thing"], in: fresh)
+        // origin's branches for the base picker: main and a release branch, fetched.
+        try? await git(["branch", "release/2.0", "main"], in: repo)
+        try? await git(["push", "-q", "origin", "main", "release/2.0"], in: repo)
+        try? await git(["fetch", "-q", "origin"], in: repo)
         app.newTab(in: fresh)
         _ = await eventually(5) { self.app.diff.branch == "feat/new" }
         guard let facts = await app.createPullRequestFacts() else { return check("Create Pull Request reads its facts", false) }
+        check("the base picker lists origin's branches, the default first", facts.bases == ["main", "release/2.0"], "\(facts.bases)")
+        await app.presentCreatePullRequest()
+        check("the sheet shows, its base a picker", await eventually(5) { self.window.attachedSheet != nil })
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        _ = await eventually(5) { self.window.attachedSheet == nil }
         check(
             "the sheet's facts: its commit, the base, published first",
             facts.commits.map(\.subject) == ["Add the new thing"] && facts.base == "main" && facts.publishes,

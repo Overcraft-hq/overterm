@@ -27,8 +27,11 @@ extension TerminalWindowController {
         // Against origin's base when there is one, else the local one.
         let against = await git(["rev-parse", "--verify", "--quiet", "origin/\(base)"]) != nil ? "origin/\(base)" : base
         let log = await git(["log", "--format=%s%x1f%b%x1e", "--max-count=200", "\(against)..HEAD"]) ?? ""
+        // The picker's branches: origin's, as this checkout last fetched them — nothing fetched here.
+        let remoteRefs = await git(["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"]) ?? ""
         return CreatePullRequestFacts(
             repository: repository.isEmpty ? (root.lastPathComponent) : repository, branch: branch, base: base,
+            bases: CreatePullRequestFacts.baseChoices(remoteRefs: remoteRefs, default: base, branch: branch),
             commits: PullRequestDraft.commits(log: log), publishes: upstream == nil, unpushed: unpushed)
     }
 
