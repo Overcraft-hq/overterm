@@ -35,7 +35,7 @@ import Foundation
 @MainActor
 package enum TerraformMCP {
     package static let prefix = "tf_"
-    package static let names = ["tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_plan", "tf_run_status", "tf_plan_resource", "tf_why"] + stateNames + testNames
+    package static let names = ["tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_plan", "tf_run_status", "tf_plan_resource", "tf_why", "tf_plan_diff"] + stateNames + testNames
 
     /// Starts an agent's plan of a root in the window of the pane that
     /// asked (`TerminalWindowController.agentPlan`): asked there, never
@@ -89,6 +89,13 @@ package enum TerraformMCP {
         tool(
             "tf_why", "The brief of a root's last failed plan or init, or of the lock that stopped it: diagnostics, the lock's holder, the log's last lines — masked.",
             ["root": ["type": "string", "description": "The root, relative to the checkout. Optional when there is one root."]]),
+        tool(
+            "tf_plan_diff",
+            "What changed between two of Overterm's plans of a root and workspace, by address: changes that appeared or went, an action that changed (update → replace, riskier first), planned values that changed, outputs. Without “worktree”: this checkout's last plan against its previous one — what your last edit did. With it: against that worktree's last plan of the same root. Masked: a sensitive value is never given.",
+            [
+                "root": ["type": "string", "description": "The root, relative to the checkout. Optional when there is one root."],
+                "worktree": ["type": "string", "description": "Another worktree's folder name (main): compare with its last plan of this root instead."],
+            ]),
         // Stage 2c, the state's reads (`TerraformMCP+State`).
         tool(
             "tf_state_list", "A root's state: the addresses of every object in it, grouped by module (terraform state list). Reads nothing sensitive.",
@@ -132,6 +139,7 @@ package enum TerraformMCP {
         case "tf_run_status": text = try await runStatus(arguments, in: checkout)
         case "tf_plan_resource": text = try await planResource(arguments, in: checkout)
         case "tf_why": text = try await why(arguments, in: checkout)
+        case "tf_plan_diff": text = try await planDiff(arguments, in: checkout)
         case "tf_state_list", "tf_state_show", "tf_outputs": text = try await stateCall(name, arguments, in: checkout)
         case "tf_test": text = try await test(arguments, in: checkout, pane: pane)
         default: throw BrowserMCP.ToolError(message: "Unknown tool: \(name)")
@@ -405,6 +413,33 @@ package enum TerraformMCP {
         }
         let links = TerraformCauseChain.chain(for: change, plan: plan, sources: await sources(of: run), changed: changedLines(of: run))
         return TerraformPlanText.resource(change, plan: plan, cause: links.isEmpty ? nil : TerraformCauseChain.said(links))
+    }
+
+    /// tf_plan_diff (TF-N1): the pane's last plan of the root against its
+    /// previous one, or another worktree's last; through `forAgents`.
+    package static func planDiff(_ arguments: [String: Any], in checkout: URL) async throws -> String {
+        let card = try await card(arguments, in: checkout, tool: "tf_plan_diff")
+        guard let run = lastRun(of: card, in: checkout), run.plan != nil, !run.isGoing else {
+            return "No finished plan of \(card.name) in this checkout this session: tf_plan starts one."
+        }
+        let others = TerraformRunRegistry.shared.comparable(to: run)
+        let here = run.checkout.resolvingSymlinksInPath().standardizedFileURL.path
+        let other: TerraformPlanRun?
+        if let worktree = argument(arguments, "worktree") {
+            other = others.first { $0.checkout.lastPathComponent == worktree && $0.checkout.resolvingSymlinksInPath().standardizedFileURL.path != here }
+            if other == nil {
+                let names = Set(others.map(\.checkout.lastPathComponent)).subtracting([run.checkout.lastPathComponent]).sorted()
+                return "No plan of \(card.name) @\(run.workspace) in a worktree named \(worktree) this session."
+                    + (names.isEmpty ? " No other worktree has one." : " Worktrees with one: " + names.joined(separator: ", ") + ".")
+            }
+        } else {
+            other = others.first { $0.checkout.resolvingSymlinksInPath().standardizedFileURL.path == here }
+            if other == nil { return "Only one plan of \(card.name) @\(run.workspace) in this checkout this session: plan again after an edit, or pass “worktree”." }
+        }
+        guard let other, let older = other.plan?.forAgents(), let newer = run.plan?.forAgents() else { return "That plan is no longer kept." }
+        let (first, second) = other.started <= run.started ? (other, run) : (run, other)
+        let diff = other.started <= run.started ? TerraformPlanDiff.between(older, newer) : TerraformPlanDiff.between(newer, older)
+        return diff.text(older: TerraformPlanPaneModel.name(first), newer: TerraformPlanPaneModel.name(second))
     }
 
     package static func why(_ arguments: [String: Any], in checkout: URL) async throws -> String {

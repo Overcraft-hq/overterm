@@ -48,8 +48,13 @@ package final class TerraformPlanPaneModel: ObservableObject {
     @Published package private(set) var filterFocus = 0
     /// Asks the list's key view for the keyboard: a row was pressed.
     @Published package private(set) var keyboard = 0
+    /// The plan the shown one is set beside (TF-N1), and what differs:
+    /// made off the main thread from the two masked models, memory only.
+    @Published package private(set) var compared: TerraformPlanRun?
+    @Published package private(set) var comparison: TerraformPlanDiff?
     private var watching: AnyCancellable?
     private var reading: Task<Void, Never>?
+    private var comparing: Task<Void, Never>?
 
     package func show(_ run: TerraformPlanRun) {
         if state != nil { state = nil }
@@ -57,6 +62,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
         if apply !== run.apply { apply = run.apply }
         guard run !== self.run else { return }
         self.run = run
+        compare(with: nil)
         filter = ""
         chips = []
         expanded = []
@@ -129,6 +135,36 @@ package final class TerraformPlanPaneModel: ObservableObject {
     package func block(of address: String) -> TerraformCauseChain.Location? {
         let bare = address.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression)
         return sources.blocks[bare]
+    }
+
+    /// Sets the shown plan beside `other` — an older plan of its root and
+    /// workspace, here or in another worktree — or stops comparing (nil).
+    package func compare(with other: TerraformPlanRun?) {
+        comparing?.cancel()
+        comparing = nil
+        compared = other
+        comparison = nil
+        guard let other, let older = other.plan, let newer = run?.plan else { return }
+        let earlierFirst = other.started <= (run?.started ?? .distantFuture)
+        comparing = Task { [weak self] in
+            let diff = await Task.detached(priority: .userInitiated) {
+                earlierFirst ? TerraformPlanDiff.between(older, newer) : TerraformPlanDiff.between(newer, older)
+            }.value
+            guard let self, !Task.isCancelled, self.compared === other else { return }
+            self.comparison = diff
+        }
+    }
+
+    /// The two plans' names as the diff says them: `main 14:02 → feature 14:20`.
+    package func comparedNames() -> (older: String, newer: String)? {
+        guard let other = compared, let run else { return nil }
+        let pair = other.started <= run.started ? (other, run) : (run, other)
+        return (Self.name(pair.0), Self.name(pair.1))
+    }
+
+    package static func name(_ run: TerraformPlanRun) -> String {
+        let time = run.started.formatted(date: .omitted, time: .shortened)
+        return "\(run.checkout.lastPathComponent) \(time)" + (run.commit.map { " @ \($0.prefix(7))" } ?? "")
     }
 
     package func toggle(_ row: TerraformPlanRow) {

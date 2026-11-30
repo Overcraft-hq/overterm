@@ -10414,6 +10414,24 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   analysis' stage notes: a hunk in the changes pane lighting its plan
   rows and back, "Open block" through `modules.json`, the rows as a
   `ResourceTable`.
+- **Two plans side by side** (TF-N1: `TerraformPlanDiff` (pure),
+  `TerraformRunRegistry.comparable`, `TerraformPlanPaneModel.compare`). A
+  finished plan's header has Compare with… while this session holds
+  another finished plan of the same root (its path in the checkout) and
+  workspace — drift with drift — in any worktree, newest first. Chosen,
+  the rows give way to the diff, by address: changes that appeared or
+  went (a no-op counts as absent), an action that changed (riskier first:
+  replace, delete or forget where the older plan had none), planned
+  values that changed leaf by leaf (40 a row; the changing paths when no
+  value says it), outputs; made off the main thread from the two masked
+  models, memory only. Two sensitive values are never compared nor shown
+  — listed as "sensitive in both, not compared" —, a value sensitive on
+  one side only is `(sensitive)`, unknown in both says nothing. Copy puts
+  its text on the pasteboard; Stop Comparing gives the rows back; showing
+  another plan stops it. Agents: `tf_plan_diff` — this checkout's last
+  plan of the root against its previous one (what the last edit did), or
+  against another worktree's last (`worktree`, its folder's name) —
+  through `forAgents()`. A full run menu over the slot (TF-U9) is not this.
 - **The apply** (stage 2a, analysis 2.3, 4.7, 4.8, 5.3, 5.4, 6.4, D-1,
   D-3, D-18, D-21). The only apply is `TerraformCommands.apply` —
   `apply -input=false -json -lock=true -lock-timeout=60s /dev/fd/3` —
