@@ -468,6 +468,8 @@ package final class KubePanelGitOps: ObservableObject {
         return "argo=\(argo);flux=\(flux)"
     }
 
+    /// Why Follow wasn't started (K8S-N1), said under the reach line.
+    @Published package var followProblem: String?
     private var generation = 0
     private var binding: KubeBinding?
     /// The binding a verb's outcome was said for.
@@ -1962,6 +1964,39 @@ package final class KubePanelGitOps: ObservableObject {
                 self.status = nil
                 self.statusWatch = nil
             }
+        }
+    }
+}
+
+// MARK: Followed until it applies this branch (K8S-N1)
+
+extension KubePanelGitOps {
+    /// Whether the reach line offers Follow: an Application or a
+    /// Kustomization of case (a), whose applied revision is a commit.
+    package func canFollow(_ match: Match) -> Bool {
+        guard match.reach != nil, let object = match.object, object.role == .application || object.role == .kustomization else { return false }
+        return root != nil && ref(match) != nil
+    }
+
+    /// The follow going on this match's object, if one is.
+    package func follow(of match: Match) -> KubeFollow? {
+        guard let ref = ref(match) else { return nil }
+        return KubeFollows.shared.follows.first { $0.ref == ref && { if case .commit = $0.target { true } else { false } }($0) }
+    }
+
+    /// Followed until it applies HEAD's commit (or one after it): the tab
+    /// you were in marked then, or when it fails — or stopped.
+    package func toggleFollow(_ match: Match) {
+        if let going = follow(of: match) { return KubeFollows.shared.stop(going.id) }
+        guard let ref = ref(match), let root else { return }
+        Task { @MainActor [weak self] in
+            guard let head = (try? await Git.run(["rev-parse", "HEAD"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines),
+                let commit = KubeGitOpsGitArgs.revision(head)
+            else {
+                self?.followProblem = "This checkout has no commit to follow."
+                return
+            }
+            self?.followProblem = KubeFollows.shared.start(ref, target: .commit(commit, checkout: root.path))
         }
     }
 }

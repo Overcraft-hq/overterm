@@ -907,6 +907,11 @@ package enum SettingsSchema {
                 "The most recently used checkouts' first. They share Contexts connected at once with the page, never its slot: when the page needs one, a background proxy closes first, and its checkout's tab says \"not watched\" until a slot is free again.",
             kind: .integer(1...16, step: 1, unit: "namespaces"), defaultValue: .int(4), requires: "kubernetes.notifyOnFailure"),
         SettingSpec(
+            key: "kubernetes.followAfterWrite", section: .kubernetes, group: "Attention", title: "Follow a rollout after a restart, scale or apply",
+            help:
+                "After the page restarts, scales or resumes a Deployment, StatefulSet or DaemonSet, or applies one, its rollout is followed — a GET every few seconds through a background slot, until it is complete or stuck, at most 15 minutes — and the tab you were in is marked when it ends, with Ask Why when it is stuck. Each follow takes one of the background watches' places while it goes. Follow Rollout on a workload does the same by hand.",
+            kind: .toggle, defaultValue: .bool(true), requires: "kubernetes.enabled"),
+        SettingSpec(
             key: "kubernetes.agentAccess", section: .kubernetes, group: "Agents", title: "Agents can read the clusters",
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list a context's objects, describe one, read a pod's logs and events, a rollout's status and history, what pods and nodes use (metrics-server's), and why a pod fails — through the context's proxy, production included. On the contexts Contexts agents may change names, it also gets k8s_restart, k8s_scale, k8s_delete_pod and k8s_apply (a manifest, its dry-run diff shown; on production only where the context sets applyOnProduction), each call asked first — on the agent's window when it is in front, else in the Inbox. None reads a Secret's values; what looks like a secret is taken out of every answer.",

@@ -589,7 +589,10 @@ extension KubernetesPageModel {
         Task { [weak self] in
             do {
                 try await client.write(request)
-                self?.writeStatus = .done(KubeWriteOutcome.done(verb, ref, from: facts.from, replicas: facts.to, job: facts.job))
+                var said = KubeWriteOutcome.done(verb, ref, from: facts.from, replicas: facts.to, job: facts.job)
+                // Its rollout followed until it settles, the tab marked then (K8S-N1).
+                if KubeFollows.followsAfter(verb), KubeFollows.shared.followAfterWrite(ref) { said += " — following its rollout" }
+                self?.writeStatus = .done(said)
             } catch {
                 self?.writeStatus = .failed(KubeWriteOutcome.failed(verb, ref, error))
             }

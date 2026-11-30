@@ -245,6 +245,14 @@ package struct TabActivity: Equatable {
         return true
     }
 
+    /// A rollout or a GitOps object followed from this tab settled
+    /// (K8S-N1): done, or failed — said as a run's end is, never over a
+    /// higher mark.
+    @discardableResult
+    package mutating func clusterFollowEnded(_ text: String, failed: Bool, visible: Bool) -> Bool {
+        terraformRunEnded(text, failed: failed, visible: visible)
+    }
+
     /// What the tab's checkout deploys failed in its bound namespace
     /// (KubeAttention): a failure, as a container's is — and a newer one
     /// says itself over the last cluster mark, which isn't news any more.

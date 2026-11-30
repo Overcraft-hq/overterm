@@ -10,15 +10,24 @@ package struct KubeAttentionAlert: Equatable, Hashable, Sendable, Identifiable {
     package var ref: KubeObjectRef
     /// `CrashLoopBackOff`, `OOMKilled`, `ImagePullBackOff`, `ProgressDeadlineExceeded`.
     package var reason: String
+    /// A follow's end says itself (K8S-N1): its own words for the mark.
+    package var said: String? = nil
+
+    package init(ref: KubeObjectRef, reason: String, said: String? = nil) {
+        self.ref = ref
+        self.reason = reason
+        self.said = said
+    }
 
     package var id: String { "\(ref.context)\u{1F}\(ref.namespace ?? "")\u{1F}\(ref.kind.fullName)\u{1F}\(ref.name)" }
 
     /// `pod/web-7d9`, `deploy/web`.
-    package var object: String { (ref.isPod ? "pod/" : "deploy/") + ref.name }
+    package var object: String { KubeFollow.object(ref) }
 
     /// What the mark, the notification and the Inbox say:
     /// `pod/web-7d9 CrashLoopBackOff — fake-dev · shop`.
     package var note: String {
+        if let said { return said }
         let what = ref.isPod ? reason : "rollout stuck (\(reason))"
         return "\(object) \(what) — \(ref.context) · \(ref.namespace ?? "")"
     }

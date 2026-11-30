@@ -7235,6 +7235,38 @@ is on screen", with a budget.
   foreground one; an agent's request takes a proxy only watches hold; a
   watch never signs in).
 
+**Follows** (K8S-N1: `KubeFollow` (pure), `KubeFollows`,
+`KubernetesPageModel+Follow`, `KubePanelGitOps.toggleFollow`,
+`TerminalWindowController.kubernetesFollowEnded`): a rollout, or a GitOps
+object, followed until it settles, then the tab it began in marked.
+
+- **What starts one**: a restart, scale, resume or resize of a Deployment,
+  StatefulSet or DaemonSet on the page, or an apply of one
+  (`kubernetes.followAfterWrite`, on; an isolated run or a unit test only
+  when its scenario says so, `afterWrites`); Follow Rollout on a workload;
+  the rail's Follow Until Applied under "has this branch reached the
+  cluster" — a Flux Kustomization or an Argo CD Application, until it
+  applies HEAD's commit or one after it.
+- **How**: a GET of its object every 3 s (a commit's every 10 s) through
+  the context's proxy in a background slot (`attentionClient`), the
+  context looked up once, again after a failure. A rollout is read as
+  `kubectl rollout status` reads it (`KubeRollout`); a commit by
+  `KubeGitOpsReach.applied`/`attempted` and the checkout's git
+  (`gitHolds`: `cat-file -e`, `merge-base --is-ancestor`, both SHAs
+  checked by `KubeGitOpsGitArgs` first — one not fetched is unknown, never
+  "no"). Reads only.
+- **The budget**: each follow takes one of `kubernetes.backgroundWatches`'
+  places — `KubeAttentionWatches.budget` is the setting less the follows
+  going — and no more than that follow at once.
+- **The end**: complete, stuck, paused, deleted, unreadable five times, or
+  its deadline (15 min a rollout, 30 a commit). Done marks the tab done
+  (`TabActivity.clusterFollowEnded`); a stuck rollout, a Deployment past
+  its 15 minutes, a commit tried and failed or not applied in time marks
+  it failed with Ask Why on the mark (`KubeAttentionAlert.said`, the
+  follow's own words). The tab is the one selected in the key window when
+  it began (`originTab`); closed since, the key window's selected one.
+
+
 **Helm upgrade from the checkout** (`KubeHelmUpgrade.swift`
 (pure, with `KubeHelmTemplate` and `KubeHelmLocator`),
 `KubeHelmUpgradeSession`, `KubeHelmUpgradeViews`; analysis 2.12, 3.1,

@@ -345,6 +345,7 @@ extension E2ERunner {
         await kubernetesPart("kubernetesHelm") { await kubernetesHelm(model, page, fake) }
         await kubernetesPart("kubernetesHelmWrites") { await kubernetesHelmWrites(model, page, fake) }
         await kubernetesPart("kubernetesAttention") { await kubernetesAttention(model, page, fake, realProxy: kubectl != nil) }
+        await kubernetesPart("kubernetesFollow") { await kubernetesFollow(model, page, fake) }
         await kubernetesPart("kubernetesMergedLogs") { await kubernetesMergedLogs(model, page, fake) }
         await kubernetesPart("kubernetesTimeline") { await kubernetesTimeline(model, page, fake) }
         await kubernetesPart("kubernetesTree") { await kubernetesTree(model, page, fake) }

@@ -22,6 +22,38 @@ extension TerminalWindowController {
         attention.$states
             .sink { [weak self] states in DispatchQueue.main.async { self?.updateKubernetesNotWatched(states) } }
             .store(in: &cancellables)
+        // A follow begins in the key window's selected tab, and marks it when it ends (K8S-N1).
+        KubeFollows.shared.originTab = { (NSApp.keyWindow?.windowController as? TerminalWindowController)?.store.selected?.id }
+        KubeFollows.shared.ends
+            .sink { [weak self] follow, end in self?.kubernetesFollowEnded(follow, end) }
+            .store(in: &cancellables)
+    }
+
+    /// A follow settled: the tab it began in marked — done, or failed with
+    /// Ask Why on the mark where there is something to ask about. A tab
+    /// closed since, or none, the key window's selected one.
+    package func kubernetesFollowEnded(_ follow: KubeFollow, _ end: KubeFollowEnd) {
+        let own = follow.origin.flatMap { id in store.tabs.first { $0.id == id } }
+        let ownedElsewhere = follow.origin != nil && own == nil && Self.windowHolding(tab: follow.origin) != nil
+        guard let tab = own ?? (ownedElsewhere || NSApp.keyWindow !== window ? nil : store.selected) else { return }
+        kubernetesFollowRecorder?(follow, end, tab)
+        if end.asksWhy, let reason = end.reason {
+            let alert = KubeAttentionAlert(ref: follow.ref, reason: reason, said: end.text)
+            tab.kubeAlerts.removeAll { $0.id == alert.id }
+            tab.kubeAlerts.insert(alert, at: 0)
+            markClusterFailure(end.text, on: tab)
+            kubernetesAttentionChanged()
+            return
+        }
+        guard tab.activity.clusterFollowEnded(end.text, failed: end.failed, visible: isVisible(tab)) else { return }
+        notifyUnlessHeld(tab, note: end.text, mark: end.failed ? .failed : .done)
+        updateAttentionBadge()
+    }
+
+    /// The window whose strip has the tab `id`, if any does.
+    package static func windowHolding(tab id: UUID?) -> TerminalWindowController? {
+        guard let id else { return nil }
+        return NSApp.windows.lazy.compactMap { $0.windowController as? TerminalWindowController }.first { $0.store.tabs.contains { $0.id == id } }
     }
 
     /// A tab's checkout as a binding is keyed: its real path.
