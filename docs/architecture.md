@@ -1092,6 +1092,17 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   body starting with `@` must not be read as a file).
 - CI parsing: gh's rollup mixes CheckRuns (`status`/`conclusion`) and
   StatusContexts (`state`); skipped/neutral count for nothing.
+- Create Pull Request… (GIT-N1: `CreatePullRequestFacts`,
+  `CreatePullRequestView`, `TerminalWindowController+PullRequestWrites`):
+  from Overgit, the empty Pull Request pane, ⌘K and the View menu — the
+  branch's commits the base hasn't, a title and body filled from them,
+  Draft, what is pushed or published first. The base is a picker over
+  origin's branches as this checkout last fetched them
+  (`for-each-ref refs/remotes/origin`, nothing fetched for it;
+  `baseChoices`: origin's HEAD and the branch itself left out, the default
+  first — origin's HEAD, else the main worktree's branch —, 200 at most),
+  a typed field when origin has none. Then `gh pr create`, and the pane
+  shows the pull request.
 
 ## Search (⌘F)
 

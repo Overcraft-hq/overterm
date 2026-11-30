@@ -9,18 +9,43 @@ package struct CreatePullRequestFacts: Equatable, Sendable {
     package var base: String
     /// The branch's commits the base hasn't, newest first.
     package var commits: [PullRequestDraft.Commit]
+    /// The branches a pull request may go into: origin's, the default first,
+    /// this branch left out (`baseChoices`). Empty: the base is typed.
+    package var bases: [String] = []
     /// No upstream: the branch is published (pushed, its upstream set) first.
     package var publishes: Bool
     /// Commits not pushed yet: pushed first.
     package var unpushed: Int
 
-    package init(repository: String, branch: String, base: String, commits: [PullRequestDraft.Commit], publishes: Bool, unpushed: Int) {
+    package init(
+        repository: String, branch: String, base: String, bases: [String] = [], commits: [PullRequestDraft.Commit], publishes: Bool, unpushed: Int
+    ) {
         self.repository = repository
         self.branch = branch
         self.base = base
+        self.bases = bases
         self.commits = commits
         self.publishes = publishes
         self.unpushed = unpushed
+    }
+
+    /// The most branches the picker lists.
+    package static let maxBases = 200
+
+    /// The picker's branches from `git for-each-ref --format=%(refname:short)
+    /// refs/remotes/origin`: `origin/` taken off, origin's HEAD and the
+    /// branch itself left out, the default first, the rest by name. Pure.
+    package static func baseChoices(remoteRefs: String, default base: String, branch: String) -> [String] {
+        var names = Set<String>()
+        for line in remoteRefs.split(whereSeparator: \.isNewline) {
+            let ref = line.trimmingCharacters(in: .whitespaces)
+            guard ref.hasPrefix("origin/") else { continue }
+            let name = String(ref.dropFirst("origin/".count))
+            guard !name.isEmpty, name != "HEAD", name != branch else { continue }
+            names.insert(name)
+        }
+        let rest = names.subtracting([base]).sorted()
+        return Array(([base] + rest).prefix(maxBases))
     }
 
     /// What happens before the pull request is opened, said. Pure.
@@ -75,7 +100,14 @@ package struct CreatePullRequestView: View {
 
             Form {
                 TextField("Title", text: $title).accessibilityIdentifier("createPR.title")
-                TextField("Base", text: $base).accessibilityIdentifier("createPR.base")
+                if facts.bases.count > 1 {
+                    Picker("Base", selection: $base) {
+                        ForEach(facts.bases, id: \.self) { Text(verbatim: $0).tag($0) }
+                    }
+                    .accessibilityIdentifier("createPR.base")
+                } else {
+                    TextField("Base", text: $base).accessibilityIdentifier("createPR.base")
+                }
                 Toggle("Draft", isOn: $draft)
             }
             TextEditor(text: $bodyText)
