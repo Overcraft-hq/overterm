@@ -32,6 +32,31 @@ final class AskingPaneTests: XCTestCase {
         XCTAssertTrue(tab.askingTerminal === first, "a pane no longer the tab's isn't read")
     }
 
+    // MARK: TERM-U8
+
+    /// The pane that raised the tab's mark says it, and going to the tab
+    /// goes to it; a mark set any other way since isn't that pane's.
+    func testTheMarkIsThePanesThatRaisedIt() {
+        let first = TerminalView()
+        let tab = Tab(terminal: first)
+        let second = TerminalView()
+        tab.setSplits(.split(axis: .horizontal, ratio: 0.5, first: .leaf(first), second: .leaf(second)))
+        tab.focus(first)
+        XCTAssertNil(tab.markedTerminal)
+        XCTAssertTrue(tab.statusTerminal === first, "no mark: the focused pane says the state")
+        XCTAssertTrue(tab.activity.handle(.notification(title: "Claude", body: "needs you"), visible: false))
+        tab.marked(by: second)
+        XCTAssertTrue(tab.markedTerminal === second)
+        XCTAssertTrue(tab.statusTerminal === second, "the asking pane's header says it, not the focused one's")
+        // Seen: no mark, nobody's.
+        tab.activity.seen()
+        XCTAssertNil(tab.markedTerminal)
+        // A mark raised another way since — a cluster's — isn't the pane's.
+        XCTAssertTrue(tab.activity.clusterFailed("pod web is failing", visible: false))
+        XCTAssertNil(tab.markedTerminal)
+        XCTAssertTrue(tab.statusTerminal === first)
+    }
+
     /// An answer is typed only while the card's question is still on the
     /// screen, the choice one of its own.
     func testAnAnswerStandsOnlyWhileItsQuestionDoes() throws {

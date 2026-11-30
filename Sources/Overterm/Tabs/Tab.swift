@@ -119,6 +119,31 @@ package final class Tab: ObservableObject, Identifiable {
     /// reads and answers into, whichever pane has the keyboard.
     package weak var askingPane: TerminalView?
 
+    /// The pane whose event raised the tab's mark (TERM-U8): its header
+    /// draws the mark, and going to the tab goes to it.
+    package private(set) weak var markedPane: TerminalView?
+    /// The mark it raised: a mark set any other way since (a cluster's, a
+    /// CI run's, cleared and raised again) isn't the pane's.
+    private var markedBy: (mark: TabActivity.Mark, note: String?)?
+
+    /// `pane` raised the tab's mark just now.
+    package func marked(by pane: TerminalView) {
+        markedPane = pane
+        markedBy = (activity.mark, activity.note)
+    }
+
+    /// `markedPane` while the mark it raised still stands and it is still
+    /// one of the tab's; nil else.
+    package var markedTerminal: TerminalView? {
+        guard activity.mark != .none, let markedPane, let markedBy, markedBy.mark == activity.mark, markedBy.note == activity.note,
+            terminals.contains(where: { $0 === markedPane })
+        else { return nil }
+        return markedPane
+    }
+
+    /// The pane whose header says the tab's state: the marked one, else the focused one.
+    package var statusTerminal: TerminalView { markedTerminal ?? terminal }
+
     /// `askingPane` while it is still one of the tab's, else the focused one.
     package var askingTerminal: TerminalView {
         if let askingPane, terminals.contains(where: { $0 === askingPane }) { return askingPane }
