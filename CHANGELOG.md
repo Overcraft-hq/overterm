@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- A Kubernetes health finding — a missing probe, requests or limits, `:latest`, an Ingress to a missing Service — on an object the bound checkout's committed manifests name has Fix in Checkout…: the finding, the object masked and the file as committed go to the checkout's agent, so the fix is a diff in Changes, never a write to the cluster
 - A namespace's History on the Kubernetes page: what changed there in the last hour, six or a day as one feed — rollouts, restarts, rollbacks, scaling, OOMKills and crashed containers, Helm revisions, Argo CD and Flux syncs, warnings — each row opening its object
 - Kubernetes follows a rollout after a restart, scale or apply (and Follow Rollout on a workload), and the rail's Follow Until Applied follows a Flux Kustomization or Argo CD Application until it applies this branch's commit: the tab you were in is marked when it ends — done, or failed with Ask Why — each follow taking one of the background watches' places
 - Saved layouts: File ▸ Save Tabs as Layout… keeps an island's tabs and panes by name — folders relative to the checkout, agents, startup commands, colours, Kubernetes pins — and Open Layout…, ⌘K or New Task's Layout opens them again in any checkout as a new group; a pane pinned to production gets its command typed, its Return left to you
