@@ -1265,16 +1265,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             self.blocks(of: pane).handle(event)
             self.noteAttentionSignal(event, from: pane)
             // The pane that asks is the one the Inbox reads and answers.
+            let settings = Settings.shared
             switch event {
-            case .bell, .notification: tab.askingPane = pane
+            case .bell where settings.bellMarks, .notification: tab.askingPane = pane
             default: break
             }
-            if tab.activity.handle(event, visible: self.isVisible(tab)) {
+            if tab.activity.handle(
+                event, visible: self.isVisible(tab), longCommand: settings.longCommandSeconds, bellMarks: settings.bellMarks)
+            {
                 // While focusing on one island, another group's notice waits
                 // — unless its agent is blocked on you.
                 self.notifyUnlessHeld(tab)  // T1 too, by any mark
             }
-            if event == .bell, self.isVisible(tab) { NSSound.beep() }
+            if event == .bell, self.isVisible(tab), settings.bellSounds { NSSound.beep() }
             self.updateAttentionBadge()
         }
         pane.onClose = { [weak self, weak tab, weak pane] _ in

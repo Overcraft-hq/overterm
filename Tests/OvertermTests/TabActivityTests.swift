@@ -115,4 +115,20 @@ final class TabActivityTests: XCTestCase {
         XCTAssertEqual(activity.mark, .done, "what it left isn't on the screen")
         XCTAssertTrue(activity.fromLeftBehind)
     }
+
+    func testTheLongCommandThresholdIsTheSettingsNotTen() {
+        var slow = TabActivity()
+        XCTAssertFalse(slow.handle(.commandFinished(exitCode: 0, seconds: 42), visible: false, longCommand: 60), "under a minute: not news")
+        XCTAssertTrue(slow.handle(.commandFinished(exitCode: 0, seconds: 61), visible: false, longCommand: 60))
+        var quick = TabActivity()
+        XCTAssertTrue(quick.handle(.commandFinished(exitCode: 1, seconds: 3), visible: false, longCommand: 2))
+        XCTAssertEqual(quick.mark, .failed)
+    }
+
+    func testABellThatDoesntMarkLeavesTheTabAlone() {
+        var activity = TabActivity()
+        XCTAssertFalse(activity.handle(.bell, visible: false, bellMarks: false))
+        XCTAssertEqual(activity.mark, .none, "terminal.bell sound or off: no waiting mark")
+        XCTAssertTrue(activity.handle(.notification(title: "Claude", body: "waits"), visible: false, bellMarks: false), "a notification still marks")
+    }
 }
