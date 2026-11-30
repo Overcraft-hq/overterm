@@ -421,6 +421,9 @@ package enum KeyCommands {
         .init("terminal.copyOutput", "Copy the Last Command's Output", group: "Terminal", key: "shift+cmd+c"),
         .init("terminal.rerun", "Run the Last Command Again", group: "Terminal", key: "cmd+r"),
         .init("terminal.commands", "Commands Run in This Pane…", group: "Terminal", key: "shift+cmd+h"),
+        // TERM-N5: the pane's whole output, read only in the editor or to a file. No keys by default.
+        .init("terminal.openOutput", "Open Output in Editor", group: "Terminal"),
+        .init("terminal.saveOutput", "Save Output As…", group: "Terminal"),
         .init("terminal.scrollTop", "Scroll to the Top", group: "Terminal", ghostty: "scroll_to_top", menu: false),
         .init("terminal.scrollBottom", "Scroll to the Bottom", group: "Terminal", ghostty: "scroll_to_bottom", menu: false),
         // Window

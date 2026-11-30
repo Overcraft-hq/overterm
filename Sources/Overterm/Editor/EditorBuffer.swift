@@ -90,6 +90,9 @@ package final class EditorBuffer {
     /// for its root, and the status bar asks on every caret move.
     package var server: LanguageServer?
 
+    /// Read only: a pane's output (TERM-N5) — nothing typed into it.
+    package var isReadOnly = false
+
     package var url: URL? { document.url }
     package var name: String { document.name }
 

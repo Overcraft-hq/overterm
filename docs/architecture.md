@@ -877,6 +877,17 @@ command wraps and a soft wrap leaves no space to trim — its output up to
 the next command's first row. A command whose line scrolled out of what
 libghostty keeps has none.
 
+**A pane's whole output** (TERM-N5: `PaneOutputExport` (pure),
+`TerminalWindowController+PaneOutput`): Edit ▸ Open Output in Editor and
+Save Output As…, and the pane's menu. What libghostty keeps of the pane
+(`scrollbackText`), the blank screen below the prompt dropped, a pod's or
+a pinned tab's scrubbed as ⌘L's selection is (`askSelection`). The
+editor's tab is in memory and read only (`EditorViewController.openReadOnly`:
+a virtual document, `EditorBuffer.isReadOnly`, a save refused), searched and
+asked about (⌘L) as a file is; Save Output As… writes the same text where
+the save panel says, said in the pane's header. A pane that printed
+Terraform's secrets (`terraformSensitive`) is refused both ways, said there.
+
 ## Overgit (⌥⌘G, sidebar)
 
 One git home: the sidebar panel beside Files, Sessions and Snippets, with

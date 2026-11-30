@@ -343,6 +343,24 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     // MARK: Opening and closing files
 
+    /// `text` in a tab of its own, in memory and read only, named `name` —
+    /// a pane's output (TERM-N5): searched and asked about as a file is,
+    /// never written anywhere.
+    @discardableResult
+    package func openReadOnly(_ text: String, name: String) -> EditorBuffer {
+        _ = view
+        let buffer = EditorBuffer()
+        buffer.isReadOnly = true
+        buffer.relay.editors.add(self)
+        let url = URL(fileURLWithPath: "/overterm-output/\(UUID().uuidString)/\(name)")
+        buffer.loadVirtual(url, text: text, attributes: baseAttributes)
+        buffer.document.unsaveable = "A pane's output, in memory only — Save Output As… writes it to a file"
+        let index = activeIndex >= 0 ? activeIndex + 1 : buffers.count
+        buffers.insert(buffer, at: index)
+        activate(index, recordHistory: true)
+        return buffer
+    }
+
     /// Opens `url` in a tab of its own, or shows the tab it has.
     package func open(_ url: URL, then done: @escaping (Bool) -> Void = { _ in }) {
         _ = view
@@ -528,6 +546,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updatePreview()
         textView.indentWidth = buffer.usesTabs ? Settings.shared.editorTabSize : buffer.indentWidth
         textView.tabWidth = Settings.shared.editorTabSize
+        textView.isEditable = !buffer.isReadOnly
         gutter.textDidChange()
         textView.minSize = scrollView.contentSize
         textView.sizeToFit()
