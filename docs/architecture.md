@@ -852,6 +852,12 @@ viewport's top and the block's (`CommandLedger.lines(toReach:)`).
 libghostty has no `scroll_lines` action: a binding it doesn't know does
 nothing, and for a while all three did nothing.
 
+⇧⌘C and ⌘R say what they did (TERM-U6): `PaneBlocks.say` puts a short
+word in the pane's header for `noticeLasts` — "Copied N lines of
+<command>", "<command> printed nothing to copy", "No command recorded
+here" — and the last command's output is read as every command's is,
+up to the next command's line.
+
 **A pane's commands** (TERM-N1: `PaneCommandList` (pure),
 `TerminalWindowController+PaneCommands`): ⇧⌘H, Edit ▸ Commands Run in
 This Pane…, the pane's menu and ⌘K list the whole ledger, newest first —

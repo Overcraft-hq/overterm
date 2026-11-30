@@ -20,6 +20,34 @@ package final class PaneBlocks: ObservableObject {
     /// Whether the map is drawn right now.
     @Published package private(set) var showMap = NSScroller.preferredScrollerStyle == .legacy
     private var hiding: Task<Void, Never>?
+    /// A short word in the pane's header about what was just done to its
+    /// commands (TERM-U6) — "Copied 12 lines of make test", "No command
+    /// recorded here" — gone after `noticeLasts`.
+    @Published package private(set) var notice: Notice?
+    private var noticeClearing: Task<Void, Never>?
+    package static let noticeLasts: Duration = .seconds(4)
+
+    package struct Notice: Equatable {
+        package var text: String
+        /// Done as asked, or nothing to do it on.
+        package var done: Bool
+
+        package init(text: String, done: Bool) {
+            self.text = text
+            self.done = done
+        }
+    }
+
+    package func say(_ text: String, done: Bool) {
+        notice = Notice(text: text, done: done)
+        noticeClearing?.cancel()
+        noticeClearing = Task { [weak self] in
+            try? await Task.sleep(for: Self.noticeLasts)
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
+        }
+    }
+
     /// Told when a command finishes, so the palette's history gets it.
     package var onCommandFinished: ((CommandBlock) -> Void)?
 

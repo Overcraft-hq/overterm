@@ -81,6 +81,16 @@ package struct PaneHeaderView: View {
                 }
                 .foregroundStyle(theme.accentText)
                 .layoutPriority(1)
+            } else if let notice = blocks.notice {
+                // What ⇧⌘C or ⌘R just did, or why they did nothing (TERM-U6).
+                HStack(spacing: 5) {
+                    Image(systemName: notice.done ? "checkmark" : "exclamationmark.circle").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text(verbatim: notice.text).font(.system(size: ChromeMetrics.text(11.5))).lineLimit(1).truncationMode(.middle)
+                }
+                .foregroundStyle(notice.done ? theme.greenText : theme.orangeText)
+                .layoutPriority(1)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pane.notice")
             } else if let failure = blocks.ledger.lastFinished, failure.failed, blocks.ledger.running == nil {
                 failed(failure)
             } else if isFocused {

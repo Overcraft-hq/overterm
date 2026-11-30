@@ -88,7 +88,12 @@ package enum PaneCommandList {
             let start = hit?.start
             let top = hit?.top ?? 0
             guard let start else { continue }
-            let output = lines[(start + 1)..<end].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            // The newest finished command's output ends before the prompt the
+            // shell printed after it — the last line with anything on it —
+            // as an earlier one's ends before the next command's line.
+            var stop = end
+            if newest, let prompt = (start + 1..<end).last(where: { !squeezed[$0].isEmpty }) { stop = prompt }
+            let output = lines[(start + 1)..<stop].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             // Blocks `distinct` folded into this one share it.
             for other in blocks where squeeze(other.command) == command && other.startRow >= block.startRow && other.endRow <= block.endRow {
                 found[other.id] = output
@@ -102,6 +107,18 @@ package enum PaneCommandList {
 
     private static func squeeze(_ text: String) -> String {
         String(text.unicodeScalars.filter { !CharacterSet.whitespaces.contains($0) && $0 != ";" })
+    }
+
+    /// What the header says once a command's output is copied (TERM-U6).
+    package static func copied(_ text: String, of block: CommandBlock) -> String {
+        let lines = text.isEmpty ? 0 : text.components(separatedBy: "\n").count
+        return "Copied \(lines) line\(lines == 1 ? "" : "s") of \(short(block.command))"
+    }
+
+    /// A command as the header names it: its first 40 characters.
+    package static func short(_ command: String) -> String {
+        let line = command.split(separator: "\n").first.map(String.init) ?? command
+        return line.count > 40 ? String(line.prefix(39)) + "…" : line
     }
 
     /// The question an agent is started with about `block`.
