@@ -295,6 +295,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// A scenario's: ⌘L's "nothing selected" said here, not on a sheet.
     package var askAgentHintRecorder: ((String) -> Void)?
+    /// A scenario's: the pane's commands list's rows, instead of the sheet (TERM-N1).
+    package var paneCommandsRecorder: (([CommandBlock]) -> Void)?
     /// A scenario's: Submit Review's question answered here — the decision
     /// and summary, nil for Cancel.
     package var reviewSubmitRecorder: (([ReviewDraftComment]) -> (ReviewComments.Event, String)?)?

@@ -84,6 +84,9 @@ package enum MainMenu {
         command(
             editMenu, "Run the Last Command Again", #selector(TerminalWindowController.rerunLastCommand(_:)),
             "terminal.rerun")
+        command(
+            editMenu, "Commands Run in This Pane…", #selector(TerminalWindowController.showPaneCommands(_:)),
+            "terminal.commands")
         editItem.submenu = editMenu
         main.addItem(editItem)
 

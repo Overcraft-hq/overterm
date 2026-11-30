@@ -2500,6 +2500,7 @@ package final class E2ERunner {
             "⌘R types the last command back", await eventually(5) { (pane.visibleText ?? "").contains("exit 3") },
             "")
         pane.pressControlC()
+        await paneCommandsChecks(pane, ok: ok, big: big, bad: bad)
         await paneAccessibilityChecks(pane)
     }
 

@@ -174,7 +174,7 @@ that says nothing (opencode) still marks its tab.
 |---|---|
 | **Inbox** <kbd>⌘I</kbd> | Every tab waiting on you — an agent's question, a failed command, CI or a cluster gone red, most urgent first, with its question and choices — answered from there. |
 | **Changes** <kbd>⌥⌘D</kbd> | The worktree's files live, Uncommitted or the whole Branch — and *why* each changed, from what Claude said as it edited it. |
-| **Command blocks** | A command's output, time and exit; ⇧⌘C copies it, ⌘R reruns it, ⌥⌘↓ jumps to the next failure. |
+| **Command blocks** | A command's output, time and exit; ⇧⌘C copies it, ⌘R reruns it, ⌥⌘↓ jumps to the next failure; ⇧⌘H lists every command the pane ran. |
 | **Palette** <kbd>⌘K</kbd> | Actions, tabs, worktrees, snippets — and what this machine has actually run, this folder's first. |
 | **Agent overview** <kbd>⇧⌘A</kbd> | Every agent tab as a card: what it is working on, what it last said, and whether it waits for you. |
 | **Agent sessions** | Every Claude Code and opencode conversation ever run in the repository, in the sidebar — one click resumes it where it ran. |
@@ -231,6 +231,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌃⌘N / ⌃⌘G | Group the selected tabs / the group switcher |
 | ⌃⌘1…9 | Go to a group · ⌃⌘F focus · ⌃⌘S stash · ⌃⌘B broadcast |
 | ⌘R / ⇧⌘C | Run the last command again / copy its output |
+| ⇧⌘H | Every command the pane ran: jump to one, rerun, copy its output, ask an agent |
 | ⌘L | Ask an agent about the selection |
 | ⌘F | Search the terminal and the files |
 | ⇧⌘R | Review the branch |

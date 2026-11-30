@@ -846,6 +846,30 @@ A failed command gets a ring over its rows (`Blocks/BlockFrameView`,
 AppKit and inert — it lies over live text), and the three things you then
 want are in the pane header, which does not scroll away.
 
+Scrolling to a block — ⌥⌘↓'s next failure, a press on the map, a row of
+the list below — is `scroll_page_lines:<n>`, the rows between the
+viewport's top and the block's (`CommandLedger.lines(toReach:)`).
+libghostty has no `scroll_lines` action: a binding it doesn't know does
+nothing, and for a while all three did nothing.
+
+**A pane's commands** (TERM-N1: `PaneCommandList` (pure),
+`TerminalWindowController+PaneCommands`): ⇧⌘H, Edit ▸ Commands Run in
+This Pane…, the pane's menu and ⌘K list the whole ledger, newest first —
+a filter, Failures only, each row its command and `detail` (exit, time).
+zsh titles a loop twice (`do echo` as typed, `do; echo` as expanded) and
+the ledger keeps both: the list folds a run of one command, `;` and
+spacing aside, into its newest (`distinct`). A row's Jump scrolls to it
+(only a located one), Rerun types it without Return (⌘R's rule), Copy
+Output, Ask an Agent… (its output through `AskSelection` — a pod's, a
+pinned tab's or a Terraform-sensitive pane's scrubbed — with "Why did …
+fail (exit n)?") and To Today's Note. A row's own output is read as the
+last one's is, generalised (`outputs`): walked from the newest, each
+command's line the last before the next one's that ends with it — up to
+`wrapRows` rows joined, compared without whitespace or `;`, since a long
+command wraps and a soft wrap leaves no space to trim — its output up to
+the next command's first row. A command whose line scrolled out of what
+libghostty keeps has none.
+
 ## Overgit (⌥⌘G, sidebar)
 
 One git home: the sidebar panel beside Files, Sessions and Snippets, with
