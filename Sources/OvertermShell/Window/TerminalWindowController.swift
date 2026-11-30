@@ -295,6 +295,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// A scenario's: ⌘L's "nothing selected" said here, not on a sheet.
     package var askAgentHintRecorder: ((String) -> Void)?
+    /// A scenario's: the pane's commands list's rows, instead of the sheet (TERM-N1).
+    package var paneCommandsRecorder: (([CommandBlock]) -> Void)?
     /// A scenario's: Submit Review's question answered here — the decision
     /// and summary, nil for Cancel.
     package var reviewSubmitRecorder: (([ReviewDraftComment]) -> (ReviewComments.Event, String)?)?
@@ -1158,7 +1160,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     blocks: self.blocks(of: pane), theme: theme,
                     scroll: { [weak pane] lines in
                         guard lines != 0 else { return }
-                        pane?.perform(binding: "scroll_lines:\(lines)")
+                        pane?.perform(binding: "scroll_page_lines:\(lines)")
                     }))
             return map
         }
@@ -3100,7 +3102,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             let ledger = blocks(of: pane).ledger
             if let failure = ledger.nextFailure(after: ledger.offset) {
                 let lines = ledger.lines(toReach: failure.startRow)
-                if lines != 0 { pane.perform(binding: "scroll_lines:\(lines)") }
+                if lines != 0 { pane.perform(binding: "scroll_page_lines:\(lines)") }
                 return
             }
         }

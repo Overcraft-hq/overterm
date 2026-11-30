@@ -223,7 +223,7 @@ package struct CommandLedger: Equatable {
     }
 
     /// How far to scroll to put `row` at the top of the viewport. Positive
-    /// is down, which is what `scroll_lines:` wants.
+    /// is down, which is what `scroll_page_lines:` wants.
     package func lines(toReach row: UInt64) -> Int {
         Int(clamping: Int64(bitPattern: row) - Int64(bitPattern: offset))
     }

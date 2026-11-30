@@ -420,6 +420,7 @@ package enum KeyCommands {
         .init("terminal.promptNext", "Next Prompt", group: "Terminal", key: "cmd+down", ghostty: "jump_to_prompt:1", menu: false),
         .init("terminal.copyOutput", "Copy the Last Command's Output", group: "Terminal", key: "shift+cmd+c"),
         .init("terminal.rerun", "Run the Last Command Again", group: "Terminal", key: "cmd+r"),
+        .init("terminal.commands", "Commands Run in This Pane…", group: "Terminal", key: "shift+cmd+h"),
         .init("terminal.scrollTop", "Scroll to the Top", group: "Terminal", ghostty: "scroll_to_top", menu: false),
         .init("terminal.scrollBottom", "Scroll to the Bottom", group: "Terminal", ghostty: "scroll_to_bottom", menu: false),
         // Window

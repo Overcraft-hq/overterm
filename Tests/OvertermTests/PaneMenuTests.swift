@@ -9,7 +9,7 @@ final class PaneMenuTests: XCTestCase {
             PaneMenu.titles(idle),
             [
                 "(Copy)", "Paste", "Select All", "—",
-                "(Ask an Agent About the Selection…)", "(Copy the Last Command's Output)", "(Run the Last Command Again)",
+                "(Ask an Agent About the Selection…)", "(Copy the Last Command's Output)", "(Run the Last Command Again)", "(Commands Run in This Pane…)",
                 "Search Terminal & Files…", "—",
                 "Split Right", "Split Down", "(Zoom Pane)", "Clear the Screen", "—",
                 "Suspend Tab", "Tab Info", "—",
