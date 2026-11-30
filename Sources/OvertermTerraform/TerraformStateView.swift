@@ -11,6 +11,8 @@ package struct TerraformStateActions {
     /// A file of the checkout at a line ("Open block").
     package var open: (URL, Int?) -> Void
     package var close: () -> Void
+    /// A refusal's line typed in a terminal in the root, never run (TF-U2).
+    package var typeInTerminal: (TerraformRootCard, String) -> Void = { _, _ in }
 
     package init(
         refresh: @escaping (TerraformStateRead) -> Void, offer: @escaping (TerraformOutputLinks.Offer, TerraformState.Output, TerraformStateRead) -> Void, open: @escaping (URL, Int?) -> Void,
@@ -44,6 +46,16 @@ package struct TerraformStateView: View {
             switch read.phase {
             case .refused(let why):
                 message(why, color: red).accessibilityIdentifier("terraform.state.refused")
+                if let line = TerraformTerminalLine.suggested(by: why) {
+                    Button {
+                        actions.typeInTerminal(read.card, line)
+                    } label: {
+                        Label(TerraformTerminalLine.title(line), systemImage: "terminal").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(theme.accentText).help(TerraformTerminalLine.help)
+                    .padding(.horizontal, 12).padding(.bottom, 6)
+                    .accessibilityIdentifier("terraform.state.typeInTerminal")
+                }
             case .failed(let why):
                 message(why, color: red).accessibilityIdentifier("terraform.state.failed")
             case .preparing:
