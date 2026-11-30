@@ -1270,6 +1270,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             default: break
             }
             if tab.activity.handle(event, visible: self.isVisible(tab)) {
+                // The pane that raised it: its header says it, going to the tab goes to it.
+                if let pane { tab.marked(by: pane) }
                 // While focusing on one island, another group's notice waits
                 // — unless its agent is blocked on you.
                 self.notifyUnlessHeld(tab)  // T1 too, by any mark
@@ -1642,6 +1644,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package func reveal(tabID: UUID) {
         guard let tab = store.tabs.first(where: { $0.id == tabID }) else { return }
         store.reveal(tab)
+        // To the pane that wants you, not only its tab (TERM-U8).
+        if let pane = tab.markedTerminal ?? tab.askingPane, tab.terminals.contains(where: { $0 === pane }) {
+            tab.focus(pane)
+            if store.selectedID == tab.id { window?.makeFirstResponder(pane) }
+            refreshHost(tab)
+        }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
