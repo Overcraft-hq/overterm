@@ -286,6 +286,12 @@ package enum AppEnvironment {
     /// support directory, an isolated run's own.
     package static var taskSetupsFile: URL { supportDirectory.appendingPathComponent("task-setups.json") }
 
+    /// `SavedLayouts`' file: the layouts saved from an island (TERM-N2) —
+    /// tabs, panes, folders relative to the checkout, agents, startup
+    /// commands. Never in a repository. In the support directory, an
+    /// isolated run's own.
+    package static var layoutsFile: URL { supportDirectory.appendingPathComponent("layouts.json") }
+
     /// Whether the user configures Terraform's CLI themselves, so the
     /// plugin cache isn't offered: `~/.terraformrc` checked for existence,
     /// never opened. A guarded run never looks.

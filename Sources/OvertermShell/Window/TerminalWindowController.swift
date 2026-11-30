@@ -215,6 +215,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// isolated run — recorded there, never typed: a session file of a
     /// scenario must not start the real `claude` or `codex` on this Mac.
     package var restoredAgentCommands: [ObjectIdentifier: String] = [:]
+    /// An isolated run's record of what each pane a layout opened types first (TERM-N2).
+    package var layoutStartInputs: [ObjectIdentifier: String] = [:]
     package var browserObservers: Set<AnyCancellable> = []
     /// The title bar's globe.
     package let browserButton = BrowserButtonState()
@@ -1130,7 +1132,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// (`NewTabGroup.Opening`). `in directory`: where the tab starts, for a
     /// group bound to that folder. `joining`: settled already (an island's
     /// own +, a restored session); nil leaves the island to `NewTabGroup`.
-    private func addTab(
+    package func addTab(
         _ terminal: TerminalView, _ opening: NewTabGroup.Opening = .here, agent: Agent? = nil, after anchor: Tab?,
         in directory: String? = nil, joining placement: NewTabGroup.Placement? = nil
     ) {
@@ -1201,7 +1203,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         return blocks
     }
 
-    private func wire(_ pane: TerminalView, in tab: Tab) {
+    package func wire(_ pane: TerminalView, in tab: Tab) {
         pane.onTitleChange = { [weak self, weak tab, weak pane] title in
             // Every pane's ledger, not only the focused one's: a build left
             // running in a split still wants its blocks recorded.
@@ -1298,7 +1300,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The view laying out `tab`'s panes.
     package func host(of tab: Tab) -> SplitHostView? { hosts[tab.id] }
 
-    private func refreshHost(_ tab: Tab) {
+    package func refreshHost(_ tab: Tab) {
         hosts[tab.id]?.update(tree: tab.splits, focused: tab.terminal, zoomed: tab.zoomed)
     }
 
@@ -2387,14 +2389,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 kubernetes: Settings.shared.kubernetesEnabled ? { await Self.kubernetesTaskOffer(for: repo) } : nil,
                 setup: TaskSetupStore.setup(for: repo),
                 agents: Dictionary(uniqueKeysWithValues: Agent.allCases.map { candidate in (candidate, findAgent(candidate)) }),
-                onCreate: { [weak self] branch, base, agent, startStack, pin, task, setup in
+                layouts: SavedLayouts.load(),
+                onCreate: { [weak self] branch, base, agent, startStack, pin, task, setup, layout in
                     guard let self else { return nil }
                     do {
                         if let problem = TaskSetup.commandProblem(setup.command) { return problem }
                         // Kept for the next task of this repository, in Overterm's folder.
                         if setup != TaskSetupStore.setup(for: repo) { try? TaskSetupStore.save(setup, for: repo) }
                         try await self.createTask(
-                            repo: repo, branch: branch, base: base, agent: agent, startStack: startStack, kubeContext: pin, task: task, setup: setup)
+                            repo: repo, branch: branch, base: base, agent: agent, startStack: startStack, kubeContext: pin, task: task, setup: setup,
+                            layout: layout)
                         close()
                         return nil
                     } catch {
@@ -3847,6 +3851,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
+        items += layoutPaletteItems()
         // Keys as bound now; then every menu command not offered yet, and
         // every setting (issue-tracker#22).
         items = PaletteCommands.withLiveKeys(items)
@@ -3950,7 +3955,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// do, typed into it once it is up (`sendTaskText`); nothing for a shell.
     package func createTask(
         repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, task: String = "",
-        setup: TaskSetup = TaskSetup()
+        setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil
     ) async throws {
         if let problem = TaskSetup.commandProblem(setup.command) { throw TaskSetupProblem(message: problem) }
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
@@ -3982,6 +3987,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             newTab(in: path, agent: agent, setup: setup.command)
         }
         store.selected?.customTitle = branch
+        // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).
+        if let layout, let tab = store.selected { openLayout(layout, in: path, island: branch, joining: tab) }
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: branch) }
         // Its text waits for the agent on its own: the sheet closes now. A
         // setup command (npm ci) may take a while before the agent starts.

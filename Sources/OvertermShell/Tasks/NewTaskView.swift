@@ -20,11 +20,15 @@ package struct NewTaskView: View {
     /// (`AgentFinder`), read as the sheet opens: one it wouldn't find is
     /// marked, and isn't what the sheet starts with.
     package var agents: [Agent: AgentFinder.Result] = [:]
+    /// The saved layouts (TERM-N2): one picked opens beside the task's tab,
+    /// in the worktree.
+    package var layouts: [SavedLayout] = []
     /// Called with (branch, base, agent, start the stack, the context to
-    /// pin the tab to, what the agent is to do, the repository's setup) —
+    /// pin the tab to, what the agent is to do, the repository's setup, the
+    /// layout to open beside it) —
     /// agent nil means a plain shell. Returns an error message to show, or
     /// nil when the task was created.
-    package let onCreate: (String, String, Agent?, Bool, String?, String, TaskSetup) async -> String?
+    package let onCreate: (String, String, Agent?, Bool, String?, String, TaskSetup, SavedLayout?) async -> String?
     package let onCancel: () -> Void
 
     @State private var branch = ""
@@ -36,6 +40,7 @@ package struct NewTaskView: View {
     @State private var offer: KubeTaskPin.Offer?
     @State private var pin: String?
     @State private var task = ""
+    @State private var layout: String?
     @State private var copyField = ""
     @State private var setupCommand = ""
     @State private var showsSetup = false
@@ -110,6 +115,17 @@ package struct NewTaskView: View {
                     if let note = offer.note {
                         Text(verbatim: note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
+                }
+            }
+
+            if !layouts.isEmpty {
+                Form {
+                    Picker("Layout", selection: $layout) {
+                        Text("Just the task’s tab").tag(String?.none)
+                        ForEach(layouts) { Text(verbatim: "\($0.name) — \($0.summary)").tag(String?.some($0.name)) }
+                    }
+                    .help("A saved layout’s tabs and panes, opened in the new worktree beside the task’s tab, all in one group")
+                    .accessibilityIdentifier("newTask.layout")
                 }
             }
 
@@ -205,7 +221,8 @@ package struct NewTaskView: View {
         let base = base.trimmingCharacters(in: .whitespaces)
         Task { @MainActor in
             let setup = TaskSetup(copy: TaskSetup.paths(copyField), command: setupCommand.trimmingCharacters(in: .whitespaces))
-            error = await onCreate(branch, base.isEmpty ? "HEAD" : base, agent, startStack, pin, agent == nil ? "" : task, setup)
+            let picked = layouts.first { $0.name == layout }
+            error = await onCreate(branch, base.isEmpty ? "HEAD" : base, agent, startStack, pin, agent == nil ? "" : task, setup, picked)
             working = false
         }
     }

@@ -34,6 +34,7 @@ extension E2ERunner {
         if app.store.showingOverlay == .kubernetes { app.toggleKubernetesPage(nil) }
         await kubernetesPaneWarning(kubeconfig: kubeconfig)
         await kubernetesNewTaskPinned()
+        await savedLayoutChecks()
         if app.store.showingOverlay != .kubernetes { app.toggleKubernetesPage(nil) }
         model.select("fake-dev")
         model.setScope(.namespace("shop"))
