@@ -4,7 +4,7 @@ import AppKit
 
 extension TerminalWindowController {
     package var terraformStateActions: TerraformStateActions {
-        TerraformStateActions(
+        var actions = TerraformStateActions(
             refresh: { [weak self] read in self?.showTerraformState(read.card, checkout: read.checkout) },
             offer: { [weak self] offer, output, read in self?.openTerraformOutput(offer, output: output, read: read) },
             open: { [weak self] url, line in self?.openInEditor(url, line: line) },
@@ -12,6 +12,8 @@ extension TerminalWindowController {
                 self?.terraformPlanPane.stopState()
                 self?.toggleDiff(nil)
             })
+        actions.typeInTerminal = { [weak self] card, line in self?.openTerraformTerminal(card, typing: line) }
+        return actions
     }
 
     /// A root's state in the right slot, which takes it (`RightSlot`):
