@@ -486,6 +486,8 @@ package final class Settings: ObservableObject {
     package var editorRelativeLineNumbers: Bool { bool("editor.relativeLineNumbers") }
     package var browserEnabled: Bool { bool("browser.enabled") }
     package var simulatorEnabled: Bool { bool("browser.simulator") }
+    /// Secure Keyboard Entry held for every pane, not only at a password prompt.
+    package var secureKeyboardEntry: Bool { bool("terminal.secureKeyboardEntry") }
     package var browserLinks: BrowserLinks.Policy { browserEnabled ? BrowserLinks.Policy(rawValue: string("browser.openLinks")) ?? .local : .none }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
     package var browserAgentControl: Bool { browserEnabled && bool("browser.agentControl") }

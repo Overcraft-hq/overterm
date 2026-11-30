@@ -101,6 +101,9 @@ package final class TerminalView: NSView {
     package var onOpenLink: ((String) -> Bool)?
     /// Bell, desktop notification, progress, long command finished.
     package var onEvent: ((TerminalEvent) -> Void)?
+    /// The terminal is asking for a password (libghostty's `SECURE_INPUT`):
+    /// typing here is protected while it does (`SecureKeyboardEntry`).
+    package var passwordPrompt = false
     /// Called when the surface asks to close — the process exited, or the user
     /// pressed a close binding. The argument is whether the process is alive.
     package var onClose: ((Bool) -> Void)?
@@ -410,12 +413,14 @@ package final class TerminalView: NSView {
             setFocused(true)
             onFocus?()
         }
+        DispatchQueue.main.async { SecureKeyboardEntry.shared.update() }
         return result
     }
 
     package override func resignFirstResponder() -> Bool {
         let result = super.resignFirstResponder()
         if result { setFocused(false) }
+        DispatchQueue.main.async { SecureKeyboardEntry.shared.update() }
         return result
     }
 

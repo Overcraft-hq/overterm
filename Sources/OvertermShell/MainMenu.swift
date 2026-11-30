@@ -22,6 +22,10 @@ package enum MainMenu {
         appMenu.addItem(.separator())
         command(appMenu, "Settings…", #selector(AppDelegate.showSettings(_:)), "app.settings")
         appMenu.addItem(.separator())
+        // TERM-N7: ticked while the switch is on (its own validateMenuItem).
+        command(appMenu, "Secure Keyboard Entry", #selector(SecureKeyboardEntry.toggleSecureKeyboardEntry(_:)), "app.secureKeyboardEntry")
+            .target = SecureKeyboardEntry.shared
+        appMenu.addItem(.separator())
         command(appMenu, "Hide Overterm", #selector(NSApplication.hide(_:)), "app.hide")
         command(appMenu, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "app.hideOthers")
         appMenu.addItem(.separator())

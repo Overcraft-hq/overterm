@@ -584,6 +584,11 @@ package enum SettingsSchema {
         SettingSpec(
             key: "terminal.pasteProtection", section: .terminal, group: "Clipboard", title: "Ask before pasting text that could run commands",
             kind: .toggle, defaultValue: nil, ghostty: "clipboard-paste-protection"),
+        SettingSpec(
+            key: "terminal.secureKeyboardEntry", section: .terminal, group: "Keyboard", title: "Secure Keyboard Entry",
+            help:
+                "Keeps other apps from reading what you type into a pane, while Overterm is in front. On at a password prompt whatever this says; a lock in the pane's header shows when.",
+            kind: .toggle, defaultValue: .bool(false)),
     ]
 
     /// What each agent's arguments field says: where they go, and what
