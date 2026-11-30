@@ -1556,6 +1556,7 @@ package final class KubernetesPageModel: ObservableObject {
         var verbs: [ResourceVerb] = copies
         if let terminal = terminalVerb(for: picked) { verbs.append(terminal) }
         verbs += askWhyVerbs(for: picked)
+        verbs += followVerbs(for: picked)
         verbs += podVerbs(for: picked)
         verbs += podFileVerbs(for: picked)
         verbs += dockerVerbs(for: picked)

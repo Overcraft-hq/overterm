@@ -16,6 +16,7 @@ import SwiftUI
 package struct KubePanelGitOpsView: View {
     @ObservedObject package var gitOps: KubePanelGitOps
     @ObservedObject package var theme: ChromeTheme
+    @ObservedObject package var follows = KubeFollows.shared
 
     package var body: some View {
         if gitOps.shows {
@@ -190,6 +191,18 @@ package struct KubePanelGitOpsView: View {
                     // No key: ⇧⌘R reviews against the base branch, not the deployed commit.
                     .help("A review tab: what the checkout has that isn't in the manifests' commit")
                     .accessibilityIdentifier("kubernetes.panel.gitops.diffDeployed")
+            }
+            if gitOps.canFollow(match) {
+                let going = gitOps.follow(of: match)
+                Button(going == nil ? "Follow Until Applied" : "Following — Stop") { gitOps.toggleFollow(match) }
+                    .buttonStyle(.link).font(.system(size: ChromeMetrics.text(11)))
+                    .help(
+                        going == nil
+                            ? "Read every few seconds until it applies this branch's commit (or fails, or 30 minutes pass); the tab you are in is marked then"
+                            : "Stop following it: nothing is marked"
+                    )
+                    .accessibilityIdentifier("kubernetes.panel.gitops.follow")
+                if let problem = gitOps.followProblem { small(problem, failed: true, id: "kubernetes.panel.gitops.followProblem") }
             }
             if !reach.pathspecs.isEmpty || reach.found != nil {
                 Text(verbatim: "as of the last fetch").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)

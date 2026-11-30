@@ -860,7 +860,10 @@ package final class KubeManifestSession: ObservableObject, Identifiable {
         case .applied(let done):
             applied = done
             conflict = nil
-            let said = KubeManifestRun.done(Array(done.keys).sorted { $0.description < $1.description }, context: now.name)
+            var said = KubeManifestRun.done(Array(done.keys).sorted { $0.description < $1.description }, context: now.name)
+            // The workloads it applied, their rollouts followed (K8S-N1).
+            let followed = done.keys.sorted { $0.description < $1.description }.filter { KubeFollows.shared.followAfterWrite($0) }
+            if !followed.isEmpty { said += followed.count == 1 ? " — following its rollout" : " — following \(followed.count) rollouts" }
             await runDiff(show: true)
             state = .done(said)
             onApplied?(said)

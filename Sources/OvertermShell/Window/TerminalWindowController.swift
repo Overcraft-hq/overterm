@@ -217,6 +217,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var restoredAgentCommands: [ObjectIdentifier: String] = [:]
     /// An isolated run's record of what each pane a layout opened types first (TERM-N2).
     package var layoutStartInputs: [ObjectIdentifier: String] = [:]
+    /// A scenario's record of each follow's end and the tab it marked (K8S-N1).
+    package var kubernetesFollowRecorder: ((KubeFollow, KubeFollowEnd, Tab) -> Void)?
     package var browserObservers: Set<AnyCancellable> = []
     /// The title bar's globe.
     package let browserButton = BrowserButtonState()

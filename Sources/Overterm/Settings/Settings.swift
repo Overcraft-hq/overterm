@@ -561,6 +561,7 @@ package final class Settings: ObservableObject {
     /// The attention watches (3.13): a bound checkout's tab marked when its pods or rollouts fail.
     package var kubernetesNotifyOnFailure: Bool { kubernetesEnabled && bool("kubernetes.notifyOnFailure") }
     /// How many bound namespaces the attention watches follow at once.
+    package var kubernetesFollowAfterWrite: Bool { kubernetesEnabled && bool("kubernetes.followAfterWrite") }
     package var kubernetesBackgroundWatches: Int { max(Int(number("kubernetes.backgroundWatches") ?? 4), 1) }
     /// The kubectl the proxies run, as written; empty: found (`KubectlLocator`).
     package var kubernetesKubectlPath: String { string("kubernetes.kubectlPath").trimmingCharacters(in: .whitespaces) }

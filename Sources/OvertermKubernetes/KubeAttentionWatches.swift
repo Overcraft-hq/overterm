@@ -52,7 +52,8 @@ package final class KubeAttentionWatches: ObservableObject {
     package let store: KubeBindingStore
     package let kubernetes: KubernetesModel
     package var enabled: () -> Bool = { Settings.shared.kubernetesNotifyOnFailure }
-    package var budget: () -> Int = { Settings.shared.kubernetesBackgroundWatches }
+    /// The places left once the follows going have theirs (K8S-N1): each takes one.
+    package var budget: () -> Int = { max(0, Settings.shared.kubernetesBackgroundWatches - KubeFollows.shared.follows.count) }
     /// The context's client: its proxy in a background slot (a test's connection instead).
     package var clientFor: ((KubeContext) -> KubeClient)?
     /// The kubeconfig's contexts (read locally — no cluster is asked).
