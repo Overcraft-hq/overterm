@@ -63,6 +63,8 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
     package let logs: KubePodLogSession?
     /// A workload's History tab (its change timeline); nil for any other kind.
     package let timeline: KubeTimelineSession?
+    /// A namespace's History tab: its changes as one feed (K8S-N5); nil for any other kind.
+    package let changes: KubeNamespaceChangesSession?
     /// The History tab showed before the object was read: read once it is.
     private var historyWanted = false
     /// The Overview's dependency tree (3.7); nil for a kind that has none.
@@ -91,6 +93,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
             ref.isSecret ? (secret ?? KubeSecretSession(ref: ref, client: client, consent: KubernetesModel.shared.secretConsent, isProduction: true)) : nil
         logs = ref.isPod ? KubePodLogSession(namespace: ref.namespace ?? "", pod: ref.name, client: client) : nil
         timeline = KubeTimeline.Source.of(ref).map { KubeTimelineSession(ref: ref, source: $0, client: client) }
+        changes = ref.isNamespace ? KubeNamespaceChangesSession(ref: ref, client: client) : nil
         tree = ref.isSecret ? nil : KubeTree.Root.of(ref.kind).map { KubeTreeSession(ref: ref, root: $0, client: client, discovery: discovery) }
         self.secret?.onRead = { [weak self] stripped in self?.secretRead(stripped) }
         self.secret?.onDrop = { [weak self] in self?.secretDropped() }
@@ -204,6 +207,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
     /// The History tab shows: the timeline read once, off the object —
     /// asked for once it is read.
     package func showHistory(again: Bool = false) {
+        if let changes { return changes.load(again: again) }
         guard let timeline else { return }
         if let object {
             timeline.load(object.json, again: again)
@@ -318,6 +322,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         logs?.cancel()
         merged?.cancel()
         timeline?.cancel()
+        changes?.cancel()
         tree?.cancel()
         secret?.drop(.navigation)
     }

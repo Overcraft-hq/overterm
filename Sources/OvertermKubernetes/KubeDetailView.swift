@@ -43,7 +43,13 @@ package struct KubeDetailView: View {
                 case .yaml: yaml
                 case .events: events
                 case .history:
-                    if let timeline = session.timeline { KubeTimelineView(page: page, timeline: timeline, theme: theme) } else { overview }
+                    if let timeline = session.timeline {
+                        KubeTimelineView(page: page, timeline: timeline, theme: theme)
+                    } else if let changes = session.changes {
+                        KubeNamespaceChangesView(page: page, changes: changes, theme: theme)
+                    } else {
+                        overview
+                    }
                 case .metrics:
                     if session.ref.hasMetrics { KubeMetricsTabView(page: page, metrics: page.model.metrics, prometheus: page.model.prometheus, session: session, theme: theme) } else { overview }
                 }

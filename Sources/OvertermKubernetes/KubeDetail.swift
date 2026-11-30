@@ -41,7 +41,9 @@ package struct KubeObjectRef: Hashable, Sendable, CustomStringConvertible {
 
     /// A Deployment, StatefulSet or DaemonSet: its detail has a History tab
     /// (its change timeline, 3.6).
-    package var hasHistory: Bool { KubeTimeline.Source.of(self) != nil }
+    package var hasHistory: Bool { KubeTimeline.Source.of(self) != nil || isNamespace }
+    /// A namespace: its History is its changes' feed (K8S-N5).
+    package var isNamespace: Bool { kind.group.isEmpty && kind.resource == "namespaces" && namespace == nil }
 
     /// What its Metrics tab charts (docs/design/kubernetes/metrics.md,
     /// 2.1): a pod (M3a), a workload, an HPA, a node, a namespace (M3b);

@@ -213,7 +213,8 @@ package enum KubernetesKey: String, ResourceKey {
         case .open: return "The detail: overview, YAML, events — a pod's logs (a click opens it too)"
         case .logs: return "Logs: the pod's, followed — its containers, previous, since; a workload's, its pods' merged"
         case .history:
-            return "History: a Deployment's, StatefulSet's or DaemonSet's changes, newest first — revisions, restarts, Helm, scaling, warnings; each opens its diff"
+            return
+                "History: a Deployment's, StatefulSet's or DaemonSet's changes, newest first — revisions, restarts, Helm, scaling, warnings; each opens its diff. A namespace's: all of its changes as one feed, each row opening its object"
         case .tree:
             return
                 "Dependency tree: what it owns down to containers, what it uses (ConfigMaps, Secrets by name, PVCs), the Services and routes to it — a missing one red; Argo CD's and Flux's, what they manage"
