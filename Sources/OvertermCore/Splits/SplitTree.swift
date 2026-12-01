@@ -198,4 +198,28 @@ package indirect enum SplitTree<Leaf: AnyObject> {
         }
         return walk(self).0
     }
+
+    /// `a` and `b` trade places (TERM-G7); every split keeps its shape.
+    package func swapping(_ a: Leaf, with b: Leaf) -> SplitTree {
+        switch self {
+        case .leaf(let leaf):
+            return leaf === a ? .leaf(b) : leaf === b ? .leaf(a) : self
+        case .split(let axis, let ratio, let first, let second):
+            return .split(axis: axis, ratio: ratio, first: first.swapping(a, with: b), second: second.swapping(a, with: b))
+        }
+    }
+
+    /// The split right around `leaf` turned (TERM-G7): side by side
+    /// becomes stacked, stacked side by side — its panes and ratio kept.
+    package func rotating(at leaf: Leaf) -> SplitTree {
+        guard case .split(let axis, let ratio, let first, let second) = self, contains(leaf) else { return self }
+        if case .leaf(let only) = first, only === leaf { return .split(axis: axis.turned, ratio: ratio, first: first, second: second) }
+        if case .leaf(let only) = second, only === leaf { return .split(axis: axis.turned, ratio: ratio, first: first, second: second) }
+        return .split(axis: axis, ratio: ratio, first: first.rotating(at: leaf), second: second.rotating(at: leaf))
+    }
+}
+
+extension SplitTree.Axis {
+    /// The other way.
+    package var turned: Self { self == .horizontal ? .vertical : .horizontal }
 }

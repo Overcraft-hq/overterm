@@ -10,6 +10,7 @@ version is tagged `v<version>`.
 
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
 - Reopen Closed Tab (⇧⌘T): the last ten tabs closed come back in their folders and island, split as they were, with each shell pane's text printed again — the processes don't come back, and the pane says so
+- Panes: Swap with Next Pane, Rotate Split and Move Pane to New Tab (View ▸ Panes; keys can be bound) — a split's layout changed after it is made, the panes' shells going with them
 - Settings: how long a command must run for its end to mark its tab (Notifications, 10 s by default), and what a bell does — marks the tab, sounds, both or nothing (Terminal)
 - A pane's whole output opens in the editor, read only and searchable, or saves to a file — Edit ▸ Open Output in Editor and Save Output As…, and the pane's menu
 - In a split tab, "waiting for you" and "finished" show on the pane that raised them, and going to the tab goes to that pane

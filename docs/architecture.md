@@ -241,6 +241,14 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
 - ⌘W closes the focused pane of a split tab (asking only if something runs in
   it), else the tab (always asking). `exit` closes just its pane.
 - Zoom shows one pane alone; the others are occluded, not closed.
+- The layout changes once made (TERM-G7, View ▸ Panes, no default keys —
+  `splits.swap`, `splits.rotate`, `splits.moveToNewTab`): Swap with Next Pane
+  trades the focused pane with the next in reading order (`swapping`, every
+  split keeps its shape; the keyboard stays with the pane), Rotate Split
+  turns the split right around it (`rotating(at:)`, its ratio kept), Move
+  Pane to New Tab takes it out of the tree into a tab of its own placed by
+  `NewTabGroup`, as any new tab — the view reparented, as `movePane` does, so
+  its shell and text go with it (`TerminalWindowController+PaneLayout`).
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.

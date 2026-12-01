@@ -5076,6 +5076,8 @@ extension TerminalWindowController: NSMenuItemValidation {
     /// View ▸ Changes is ticked while the pane shows. Everything else it
     /// handles stays enabled, as without validation.
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
+        if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
         let compose: [Selector] = [#selector(composeUp(_:)), #selector(composeDown(_:)), #selector(composeRestart(_:)), #selector(composeWatch(_:))]
         if let action = menuItem.action, compose.contains(action), !Settings.shared.dockerEnabled { return false }

@@ -4505,6 +4505,7 @@ package final class E2ERunner {
         // sheet, an exit noticed late) must not take the tab with it.
         app.removePane(right, from: tab)
         check("a late close of a gone pane leaves the tab", app.store.tabs.contains { $0.id == tab.id } && tab.terminals == [first])
+        await paneLayoutChecks()
     }
 
     /// A stand-in gh (fixtures in, posts logged) drives the real calls:

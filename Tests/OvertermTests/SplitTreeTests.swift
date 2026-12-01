@@ -110,4 +110,29 @@ final class SplitTreeTests: XCTestCase {
         XCTAssertEqual(outer, 0.5)
         XCTAssertEqual(inner, 0.3)
     }
+
+    func testTwoPanesTradePlacesAndTheShapeStays() {
+        let swapped = threePanes.swapping(a, with: c)
+        XCTAssertEqual(names(swapped), ["c", "b", "a"])
+        guard case .split(.horizontal, 0.5, .leaf, .split(.vertical, 0.5, _, _)) = swapped else { return XCTFail("shape changed") }
+        XCTAssertEqual(names(swapped.swapping(a, with: c)), ["a", "b", "c"], "twice is back")
+        XCTAssertEqual(names(threePanes.swapping(a, with: Pane("x"))), ["x", "b", "c"], "a pane not in the tree only takes a's place")
+    }
+
+    func testRotatingTurnsTheSplitRightAroundThePane() {
+        // c sits in b's split (stacked): that one turns side by side.
+        let turned = threePanes.settingRatio(0.3, at: [true]).rotating(at: c)
+        guard case .split(.horizontal, _, .leaf, .split(let inner, let ratio, _, _)) = turned else { return XCTFail("\(turned)") }
+        XCTAssertEqual(inner, .horizontal)
+        XCTAssertEqual(ratio, 0.3, "its ratio kept")
+        XCTAssertEqual(names(turned), ["a", "b", "c"])
+        // a's own split is the outer one: side by side becomes stacked.
+        guard case .split(.vertical, _, _, .split(.vertical, _, _, _)) = threePanes.rotating(at: a) else { return XCTFail("outer") }
+        XCTAssertEqual(names(threePanes.rotating(at: a).rotating(at: a)), ["a", "b", "c"])
+        guard case .split(.horizontal, _, _, .split(.vertical, _, _, _)) = threePanes.rotating(at: a).rotating(at: a) else { return XCTFail("twice is back") }
+    }
+
+    func testOnePaneHasNothingToRotate() {
+        guard case .leaf = Tree.leaf(a).rotating(at: a) else { return XCTFail() }
+    }
 }
