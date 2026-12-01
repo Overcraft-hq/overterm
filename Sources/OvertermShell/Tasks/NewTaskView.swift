@@ -1,5 +1,27 @@
 import SwiftUI
 
+/// What New Task's Create asks for.
+package struct NewTaskRequest {
+    package var branch: String
+    package var base: String
+    /// nil: a plain shell.
+    package var agent: Agent?
+    /// A preset's arguments, after Settings ▸ Agents' (GIT-N10).
+    package var arguments: String = ""
+    package var startStack: Bool = false
+    /// The context to pin the tab to.
+    package var kubeContext: String?
+    /// What the agent is to do.
+    package var task: String = ""
+    /// The repository's setup.
+    package var setup = TaskSetup()
+    /// The layout to open beside it.
+    package var layout: SavedLayout?
+    /// The preset the fields came from, if one was picked: its setup is
+    /// the preset's, not kept as the repository's.
+    package var preset: String?
+}
+
 /// The New Task sheet: branch, base, and what to start in it.
 package struct NewTaskView: View {
     package let repo: URL
@@ -23,12 +45,16 @@ package struct NewTaskView: View {
     /// The saved layouts (TERM-N2): one picked opens beside the task's tab,
     /// in the worktree.
     package var layouts: [SavedLayout] = []
-    /// Called with (branch, base, agent, start the stack, the context to
-    /// pin the tab to, what the agent is to do, the repository's setup, the
-    /// layout to open beside it) —
-    /// agent nil means a plain shell. Returns an error message to show, or
-    /// nil when the task was created.
-    package let onCreate: (String, String, Agent?, Bool, String?, String, TaskSetup, SavedLayout?) async -> String?
+    /// The repository's presets (GIT-N10), and the one the sheet opens
+    /// with (⌘K's New Task: <name>).
+    package var presets: [TaskPreset] = []
+    package var initialPreset: String?
+    /// Saves a preset; the repository's presets, or why it wasn't saved.
+    package var onSavePreset: (TaskPreset) -> Result<[TaskPreset], TaskPresetStore.Problem> = { _ in .success([]) }
+    /// Forgets a preset; the repository's presets.
+    package var onDeletePreset: (String) -> [TaskPreset] = { _ in [] }
+    /// Returns an error message to show, or nil when the task was created.
+    package let onCreate: (NewTaskRequest) async -> String?
     package let onCancel: () -> Void
 
     @State private var branch = ""
@@ -53,6 +79,14 @@ package struct NewTaskView: View {
     /// How far From is behind its upstream, as last fetched (GIT-G12).
     @State private var behind: TaskFields.Behind?
     @State private var fetching = false
+    @State private var presetList: [TaskPreset] = []
+    /// The preset the fields came from; nil: none.
+    @State private var preset: String?
+    @State private var presetNotes: [String] = []
+    @State private var arguments = ""
+    @State private var savingPreset = false
+    @State private var presetName = ""
+    @State private var presetError: String?
 
     private var branchNote: (text: String, isProblem: Bool)? { TaskFields.branchNote(branch, local: Set(localBranches)) }
     private var branchExists: Bool { localBranches.contains(branch.trimmingCharacters(in: .whitespaces)) }
@@ -67,6 +101,18 @@ package struct NewTaskView: View {
             Text("A worktree on its own branch, with a tab in it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+
+            if !presetList.isEmpty {
+                Form {
+                    Picker("Preset", selection: Binding(get: { preset }, set: { pick($0) })) {
+                        Text("None").tag(String?.none)
+                        ForEach(presetList) { Text(verbatim: $0.name).tag(String?.some($0.name)) }
+                    }
+                    .help("Your saved settings for a kind of task in this repository: picking one fills the fields below")
+                    .accessibilityIdentifier("newTask.preset")
+                    ForEach(presetNotes, id: \.self) { fieldNote(($0, false)) }
+                }
+            }
 
             Form {
                 TextField("Branch", text: $branch, prompt: Text("feat/something"))
@@ -107,6 +153,9 @@ package struct NewTaskView: View {
                     Text("Shell only").tag(Agent?.none)
                 }
                 if let agent {
+                    TextField("Arguments", text: $arguments, prompt: Text(agent.argumentsPlaceholder))
+                        .help("Added after Settings ▸ Agents’ arguments for \(agent.name), for this task only")
+                        .accessibilityIdentifier("newTask.arguments")
                     // GIT-G11: what it is to do, typed into it once it is up.
                     TextField("Task", text: $task, prompt: Text("What \(agent.name) should do — sent when it starts"), axis: .vertical)
                         .lineLimit(3...8)
@@ -154,6 +203,8 @@ package struct NewTaskView: View {
                 Text("Kept by Overterm for this repository, not in it.").font(.caption).foregroundStyle(.secondary)
             }
 
+            presetSaving
+
             Text(branch.isEmpty ? " " : TaskCreator.worktreePath(repo: repo, branch: branch, location: location).path)
                 .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -181,6 +232,8 @@ package struct NewTaskView: View {
             copyField = setup.copy.joined(separator: ", ")
             setupCommand = setup.command
             showsSetup = !setup.isEmpty
+            presetList = presets
+            if let initialPreset, presets.contains(where: { $0.name == initialPreset }) { pick(initialPreset) }
         }
         .task {
             let refs = await TaskFields.refs(in: repo)
@@ -204,6 +257,11 @@ package struct NewTaskView: View {
             let read = await kubernetes()
             offer = read
             pin = read.suggested
+            // A preset's context, now that the choices are known.
+            if let picked = presetList.first(where: { $0.name == preset }), picked.kubeContext != nil {
+                let applied = apply(picked)
+                pin = applied.kubeContext ?? read.suggested
+            }
         }
     }
 
@@ -242,6 +300,105 @@ package struct NewTaskView: View {
         }
     }
 
+    /// Save as Preset…: the name, and the fields as they are.
+    @ViewBuilder private var presetSaving: some View {
+        if savingPreset {
+            HStack(spacing: 8) {
+                TextField("Preset name", text: $presetName, prompt: Text("Bug fix with Claude"))
+                    .accessibilityIdentifier("newTask.presetName")
+                    .onSubmit(savePreset)
+                Button("Save") { savePreset() }.disabled(TaskPreset.nameProblem(presetName) != nil)
+                Button("Cancel") {
+                    savingPreset = false
+                    presetError = nil
+                }
+            }
+            Text(
+                verbatim: presetError
+                    ?? (presetList.contains { $0.name == presetName.trimmingCharacters(in: .whitespaces) }
+                        ? "Replaces the preset of that name." : "Kept by Overterm for \(repo.lastPathComponent), not in it. Branch isn’t kept.")
+            )
+            .font(.caption)
+            .foregroundStyle(presetError == nil ? Color.secondary : Color.red)
+        } else {
+            HStack(spacing: 8) {
+                Button("Save as Preset…") {
+                    presetName = preset ?? ""
+                    presetError = nil
+                    savingPreset = true
+                }
+                .help("Keeps these fields — all but Branch — under a name, for this repository; the command palette offers New Task: <name>")
+                if let preset {
+                    Button("Delete “\(preset)”") { deletePreset(preset) }
+                        .help("Forgets this preset")
+                }
+            }
+            .controlSize(.small)
+        }
+    }
+
+    /// The preset as the fields say now.
+    private func currentPreset(named name: String) -> TaskPreset {
+        TaskPreset(
+            name: name, base: base.trimmingCharacters(in: .whitespaces), agent: agent, arguments: TaskPreset.argumentsLine(arguments),
+            copy: TaskSetup.paths(copyField), setupCommand: setupCommand.trimmingCharacters(in: .whitespaces),
+            startStack: composeFile != nil && startStack, kubeContext: pin, task: agent == nil ? "" : task, layout: layout)
+    }
+
+    private func savePreset() {
+        let name = presetName.trimmingCharacters(in: .whitespaces)
+        if let problem = TaskPreset.nameProblem(name) {
+            presetError = problem
+            return
+        }
+        if let problem = TaskSetup.commandProblem(setupCommand) {
+            presetError = problem
+            return
+        }
+        switch onSavePreset(currentPreset(named: name)) {
+        case .success(let list):
+            presetList = list
+            preset = name
+            presetNotes = []
+            savingPreset = false
+            presetError = nil
+        case .failure(let problem):
+            presetError = problem.message
+        }
+    }
+
+    private func deletePreset(_ name: String) {
+        presetList = onDeletePreset(name)
+        preset = nil
+        presetNotes = []
+    }
+
+    /// A preset picked: its fields filled in; None leaves them as they are.
+    private func pick(_ name: String?) {
+        preset = name
+        presetNotes = []
+        guard let picked = presetList.first(where: { $0.name == name }) else { return }
+        let applied = apply(picked)
+        base = applied.base
+        agent = applied.agent
+        arguments = applied.arguments
+        copyField = applied.copyField
+        setupCommand = applied.setupCommand
+        startStack = applied.startStack
+        if offer != nil { pin = applied.kubeContext }
+        task = applied.task
+        layout = applied.layout
+        if !applied.copyField.isEmpty || !applied.setupCommand.isEmpty { showsSetup = true }
+    }
+
+    private func apply(_ picked: TaskPreset) -> TaskPreset.Applied {
+        let applied = picked.applied(
+            defaultBase: defaultBase, hasCompose: composeFile != nil, contexts: offer.map { $0.choices.map(\.context) },
+            layouts: layouts.map(\.name))
+        presetNotes = applied.notes
+        return applied
+    }
+
     private func create() {
         working = true
         error = nil
@@ -250,7 +407,13 @@ package struct NewTaskView: View {
         Task { @MainActor in
             let setup = TaskSetup(copy: TaskSetup.paths(copyField), command: setupCommand.trimmingCharacters(in: .whitespaces))
             let picked = layouts.first { $0.name == layout }
-            error = await onCreate(branch, base.isEmpty ? "HEAD" : base, agent, startStack, pin, agent == nil ? "" : task, setup, picked)
+            let from = base.isEmpty ? "HEAD" : base
+            // A preset's {{branch}} and {{base}}, filled as typed text's are.
+            let text = agent == nil ? "" : TaskPreset.fill(task, branch: branch, base: from)
+            error = await onCreate(
+                NewTaskRequest(
+                    branch: branch, base: from, agent: agent, arguments: agent == nil ? "" : TaskPreset.argumentsLine(arguments),
+                    startStack: startStack, kubeContext: pin, task: text, setup: setup, layout: picked, preset: preset))
             working = false
         }
     }

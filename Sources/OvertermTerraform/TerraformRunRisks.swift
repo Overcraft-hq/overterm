@@ -114,10 +114,12 @@ package enum TerraformPlanGate {
     /// on production; `newRisks` against the base branch, `allRisks` now.
     /// `reviewing`: what a review tab plans ("pull request #42") — code the
     /// person didn't write by its nature, so always asked, on every class,
-    /// with every risk (5.5).
+    /// with every risk (5.5). `drift`: an agent's `tf_drift` (TF-G11),
+    /// asked in its own words, behind the same rules as its `tf_plan`.
     package static func question(
         root: String, workspace: String, rootClass: TerraformClass, profile: String?, firstOnProduction: Bool, authoredByPerson: Bool?,
-        newRisks: [TerraformRunRisk], allRisks: [TerraformRunRisk], agent: String? = nil, reviewing: String? = nil, unreadModules: Int = 0
+        newRisks: [TerraformRunRisk], allRisks: [TerraformRunRisk], agent: String? = nil, reviewing: String? = nil, unreadModules: Int = 0,
+        drift: Bool = false
     ) -> Question? {
         var reasons: [String] = []
         let notTheirs = authoredByPerson != true || reviewing != nil
@@ -130,7 +132,9 @@ package enum TerraformPlanGate {
         if let agent {
             // 5.10: naming the root, the profile and the risk list.
             reasons.append(
-                "\(agent) asks to plan \(root) · workspace \(workspace). A plan runs the configuration's providers and data sources\(credentials), outside the agent's sandbox."
+                drift
+                    ? "\(agent) asks to check \(root)'s drift · workspace \(workspace) (a refresh-only plan; accepting it into the state stays yours). It runs the configuration's providers and data sources\(credentials), outside the agent's sandbox."
+                    : "\(agent) asks to plan \(root) · workspace \(workspace). A plan runs the configuration's providers and data sources\(credentials), outside the agent's sandbox."
             )
         }
         if firstOnProduction {
@@ -156,7 +160,8 @@ package enum TerraformPlanGate {
         }
         guard agent != nil || firstOnProduction || notTheirs || !newRisks.isEmpty else { return nil }
         return Question(
-            title: agent != nil ? "Let the agent plan \(root)?" : reviewing.map { "Plan \(root) of \($0)?" } ?? "Plan \(root)?", detail: reasons.joined(separator: "\n\n"), button: "Plan",
+            title: agent != nil ? (drift ? "Let the agent check \(root)'s drift?" : "Let the agent plan \(root)?") : reviewing.map { "Plan \(root) of \($0)?" } ?? "Plan \(root)?",
+            detail: reasons.joined(separator: "\n\n"), button: agent != nil && drift ? "Check Drift" : "Plan",
             production: rootClass == .production)
     }
 

@@ -1181,6 +1181,19 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   upstream as last fetched (`TaskFields.behind`: one `for-each-ref`, one
   `rev-list --count`), with Fetch (its remote alone, only when pressed)
   and Use <upstream>; nothing is fetched to find out.
+- New Task's presets (GIT-N10: `TaskPreset`, `TaskPresetStore`): named
+  per repository — From, the agent and arguments added after Settings ▸
+  Agents' (`agentCommand(arguments:)`), the files copied, the setup
+  command, the compose stack, the Kubernetes context, the task's text
+  (`{{branch}}` and `{{base}}` filled at Create) and the layout. Kept in
+  `AppEnvironment.taskPresetsFile` (0600) by the repository's path, never
+  read from the repository: a committed setup command would be someone
+  else's line run here. The sheet's Preset picker fills the fields
+  (`TaskPreset.applied`: a context not offered, a layout gone or a stack
+  without a compose file left out and said), Save as Preset… keeps them
+  all but Branch, and ⌘K has a "New Task: <name>" row each, opening the
+  sheet filled in. A task made from a preset leaves the repository's own
+  setup (`TaskSetupStore`) as it was.
 - Create Pull Request… (GIT-N1: `CreatePullRequestFacts`,
   `CreatePullRequestView`, `TerminalWindowController+PullRequestWrites`):
   from Overgit, the empty Pull Request pane, ⌘K and the View menu — the
@@ -10865,7 +10878,15 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   everything"; `TerraformDrift.nothingToAccept` greys it when nothing
   drifted) and its own sheet (`TerraformDrift.acceptSheet`: it writes the
   state only; the next plan proposes to change it back unless the code
-  changes too). Test (the card's) runs `terraform test -json -no-color`
+  changes too). Agents check drift with `tf_drift` (TF-G11): `tf_plan`'s
+  path with `.refreshOnly` (`TerraformMCP.plan(…, mode:)`, `agentPlan(…,
+  mode:)`; `TerraformPlanMode.agentMayRun` lets an agent's run be a whole
+  plan or a drift check, nothing else) — never production, asked under the
+  same once-per-root approval as its `tf_plan` (in its own words,
+  `TerraformPlanGate.question(…, drift: true)`) and again when its risks
+  grow, `-lock-timeout=0s`, no var file; `tf_run_status` says what it
+  found through `forAgents()`, and that accepting it is the person's: no
+  tool applies it. Test (the card's) runs `terraform test -json -no-color`
   (`TerraformCommands.test(file:)`, `-filter=` a test file inside the
   root; never `-verbose`, `-var`, `-cloud-run` — the only `test` line the
   refusal lets through). `TerraformTestFiles` (pure) reads the root's
