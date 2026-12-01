@@ -117,6 +117,23 @@ extension E2ERunner {
         let tagged = await app.overgit(.tag(at: sha), answer: "v1")
         let tagSHA = await out(["rev-parse", "v1^{commit}"])
         check("a tag", tagged && tagSHA == sha, tagSHA)
+        // GIT-U3: a tag's row opens its commit — an annotated one peeled — and
+        // a branch's compares with the checked-out one.
+        try? await git(["tag", "-a", "v1-notes", "-m", "an annotated tag", sha], in: repo)
+        app.overgitActions.showRef(OvergitRowTap.tagRef("v1-notes"))
+        check(
+            "a tag's row: its commit in the right-hand pane",
+            await eventually(5) { self.app.rightPane.mode == .commit && self.app.commitDetail.detail?.commit.sha == sha },
+            "\(app.rightPane.mode) \(app.commitDetail.detail?.commit.sha ?? String(describing: app.commitDetail.phase))")
+        try? await git(["tag", "-d", "v1-notes"], in: repo)
+        if let current = app.diff.branch {
+            try? await git(["branch", "u3-other", sha], in: repo)
+            if case .compare(let base, let head) = OvergitRowTap.branch(isFolder: false, branch: "u3-other", current: current) {
+                app.overgitActions.compare(base, head)
+            }
+            check("a branch's row: compared with \(current)", await eventually(5) { self.app.rightPane.mode == .compare }, "\(app.rightPane.mode)")
+            try? await git(["branch", "-D", "u3-other"], in: repo)
+        }
         await model.refresh()
         do {
             let tag = model.tags.first { $0.name == "v1" } ?? TagRef(name: "v1", sha: sha, date: Date(), subject: "")

@@ -34,6 +34,8 @@ package struct OvergitActions {
     package var createPullRequest: () -> Void
     /// A stash's changes in the right-hand pane, before it is applied (GIT-G9).
     package var showStash: (Stash) -> Void = { _ in }
+    /// A ref's commit in the right-hand pane — a tag's (GIT-U3).
+    package var showRef: (String) -> Void = { _ in }
 
     /// A conflicted file in the editor at its first conflict, and the
     /// conflicts to the checkout's agent — who that is, nil when several
@@ -55,6 +57,12 @@ package struct OvergitActions {
     package func with(showStash: @escaping (Stash) -> Void) -> OvergitActions {
         var actions = self
         actions.showStash = showStash
+        return actions
+    }
+
+    package func with(showRef: @escaping (String) -> Void) -> OvergitActions {
+        var actions = self
+        actions.showRef = showRef
         return actions
     }
 
@@ -413,7 +421,9 @@ package struct OvergitView: View {
             ForEach(model.tags) { tag in
                 OvergitPlainRow(
                     symbol: "tag", title: tag.name, detail: tag.subject, trailing: tag.sha, theme: theme,
-                    help: "\(tag.name) · \(tag.sha)"
+                    help: "\(tag.name) · \(tag.sha)",
+                    // Its commit in the right-hand pane (GIT-U3): the tag's ref, never a branch of its name.
+                    onTap: { actions.showRef(OvergitRowTap.tagRef(tag.name)) }
                 )
                 .contextMenu {
                     Button("Check Out (Detached)") { actions.git(.checkOutCommit(tag.name)) }

@@ -923,6 +923,12 @@ the readers it uses are in `Sources/Overterm/Git/`.
   Push and Force Push ask git for the upstream at the time
   (`upstream(in:)`): the panel's `tracking` is only its last read, and
   `setRoot` clears it.
+- **A press on a row (GIT-U3, `OvergitRowTap`, pure).** A branch compares
+  with the checked-out one in the right-hand pane (`compare`; the checked-out
+  one, or a detached HEAD, does nothing; a folder opens); a tag opens its
+  commit in the commit pane (`showRef`, `refs/tags/<name>^{commit}` — its
+  own ref, an annotated tag peeled, as `show`'s format would otherwise
+  start with the tag's header); a stash its changes (GIT-G9).
 - **Conflicts (GIT-U5).** A conflicted path keeps status's XY
   (`ChangedFile.unmerged`), which says which side has a version to take
   (`MergeConflict`: `checkout --ours/--theirs` and `add`, or `rm` where the
