@@ -85,7 +85,7 @@ package struct ContainerDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                DockerStatusDot(color: DockerStatusStyle.color(container, idle: theme.text3))
+                DockerStatusDot(DockerStatusStyle.status(container), idle: theme.text3)
                 Text(verbatim: container.name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                     .textSelection(.enabled)
                 DockerEmulationBadge(subject: .container(container), docker: docker)

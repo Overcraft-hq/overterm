@@ -112,7 +112,7 @@ package struct KubePanelGitOpsView: View {
         return VStack(alignment: .leading, spacing: 2) {
             // Its name whole, over two lines if it must: the part's line says it is Argo CD's.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Circle().fill(color(health.state)).frame(width: 7, height: 7)
+                dot(health.state)
                 Text(verbatim: marked.app.said + (marked.app.installation.map { " · installation \($0)" } ?? ""))
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(2).truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: true)
@@ -150,6 +150,10 @@ package struct KubePanelGitOpsView: View {
     private func line(_ text: String, failed: Bool) -> some View {
         Text(verbatim: text).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(failed ? TabStatusStyle.failed : theme.text3).lineLimit(3)
             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 2)
+    }
+
+    private func dot(_ state: KubeGitOpsState?) -> StatusDot {
+        StatusDot(state?.mark.dotKind ?? .idle, color: color(state), label: state?.word ?? "Not read")
     }
 
     private func color(_ state: KubeGitOpsState?) -> Color {
@@ -234,7 +238,7 @@ package struct KubePanelGitOpsView: View {
         let object = match.object
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Circle().fill(color(object?.state)).frame(width: 7, height: 7)
+                dot(object?.state)
                 Text(verbatim: match.said).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
             }

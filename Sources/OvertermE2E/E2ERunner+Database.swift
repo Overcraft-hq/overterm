@@ -100,6 +100,28 @@ extension E2ERunner {
             "a read-only connection refuses a write", await eventually(5) { console.current?.error?.contains("only reads") == true },
             console.current?.error ?? "-")
 
+        // A11Y-U5: the connection's dot in the panel says its state to
+        // VoiceOver, and keeps saying it as a shape, with Differentiate
+        // Without Colour.
+        if let sidebar = app.sidebarItem?.viewController.view {
+            Self.accessibilityTree(true)
+            func said() -> [String] { Self.accessibilityElementTexts(sidebar) }
+            func labelled() -> Bool {
+                let words = said()
+                guard let name = words.firstIndex(of: "Shop") else { return false }
+                return words[name...].prefix(3).contains("Connected")
+            }
+            check("the connection's dot is labelled with its state", await eventually(5) { labelled() }, said().prefix(30).joined(separator: " / "))
+            StatusShapes.shared.override = true
+            check(
+                "and still is as a shape, with Differentiate Without Colour",
+                await eventually(5) { StatusShapes.shared.differentiate && labelled() }, said().prefix(30).joined(separator: " / "))
+            StatusShapes.shared.override = nil
+            Self.accessibilityTree(false)
+        } else {
+            check("the sidebar", false)
+        }
+
         await duckdbChecks()
         await kafkaChecks()
     }
