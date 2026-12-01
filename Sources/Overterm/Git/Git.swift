@@ -57,9 +57,9 @@ package enum Git {
     /// by the next keystroke) and throws CancellationError.
     package static func run(
         _ arguments: [String], in directory: URL, success: Set<Int32> = [0], timeout: TimeInterval? = defaultTimeout,
-        outputLimit: Int? = nil
+        outputLimit: Int? = nil, environment extra: [String: String] = [:]
     ) async throws -> String {
-        try await run(executable, arguments, in: directory, success: success, timeout: timeout, outputLimit: outputLimit)
+        try await run(executable, arguments, in: directory, success: success, timeout: timeout, outputLimit: outputLimit, environment: extra)
     }
 
     /// Any tool, the same way: a GCD thread, output read as it comes, no prompts.
@@ -68,14 +68,15 @@ package enum Git {
     ///   the error.
     package static func run(
         _ tool: URL, _ arguments: [String], in directory: URL, success: Set<Int32> = [0],
-        timeout: TimeInterval? = defaultTimeout, outputLimit: Int? = nil, stderr: (@Sendable (Data) -> Void)? = nil
+        timeout: TimeInterval? = defaultTimeout, outputLimit: Int? = nil, stderr: (@Sendable (Data) -> Void)? = nil,
+        environment extra: [String: String] = [:]
     ) async throws -> String {
         let running = RunningProcess()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 enqueue(
-                    tool, arguments, in: directory, success: success, timeout: timeout, outputLimit: outputLimit, stderr: stderr, running: running,
-                    continuation)
+                    tool, arguments, in: directory, success: success, timeout: timeout, outputLimit: outputLimit, stderr: stderr, extra: extra,
+                    running: running, continuation)
             }
         } onCancel: {
             running.cancel()
@@ -90,14 +91,14 @@ package enum Git {
     /// call killed the app (dispatch_assert_queue — CLAUDE.md).
     private nonisolated static func enqueue(
         _ tool: URL, _ arguments: [String], in directory: URL, success: Set<Int32>, timeout: TimeInterval?, outputLimit: Int?,
-        stderr: (@Sendable (Data) -> Void)?, running: RunningProcess, _ continuation: CheckedContinuation<String, Error>
+        stderr: (@Sendable (Data) -> Void)?, extra: [String: String], running: RunningProcess, _ continuation: CheckedContinuation<String, Error>
     ) {
         let work: @Sendable () -> Void = {
             continuation.resume(
                 with: Result {
                     try runBlocking(
                         tool, arguments, in: directory, success: success, timeout: timeout, outputLimit: outputLimit, stderr: stderr,
-                        running: running)
+                        environment: extra, running: running)
                 })
         }
         queue.addOperation(work)
@@ -135,7 +136,8 @@ package enum Git {
 
     package static func runBlocking(
         _ tool: URL, _ arguments: [String], in directory: URL, success: Set<Int32>, timeout: TimeInterval?,
-        outputLimit: Int? = nil, stderr: (@Sendable (Data) -> Void)? = nil, running: RunningProcess = RunningProcess()
+        outputLimit: Int? = nil, stderr: (@Sendable (Data) -> Void)? = nil, environment extra: [String: String] = [:],
+        running: RunningProcess = RunningProcess()
     ) throws -> String {
         guard arguments.count <= maxArguments else {
             throw GitError(arguments: Array(arguments.prefix(4)), status: -1, stderr: "too many arguments (\(arguments.count))")
@@ -144,7 +146,8 @@ package enum Git {
         process.executableURL = tool
         process.arguments = arguments
         process.currentDirectoryURL = directory
-        process.environment = environment(from: ProcessInfo.processInfo.environment)
+        // `extra` last: a rebase's own sequence editor (GIT-G13) over anything inherited.
+        process.environment = environment(from: ProcessInfo.processInfo.environment).merging(extra) { _, new in new }
         let out = Pipe()
         let err = Pipe()
         process.standardOutput = out

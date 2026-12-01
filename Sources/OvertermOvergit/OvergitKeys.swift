@@ -145,6 +145,30 @@ package struct OvergitMenuEntries: View {
 
     package static func commit(_ commit: Commit, current: String?, model: OvergitModel, actions: OvergitActions) -> [OvergitMenuEntry] {
         review(commit, model: model, actions: actions) + compare(commit.shortSHA, model: model, actions: actions) + git(commit, current: current, actions: actions)
+            + history(commit, current: current, line: OvergitHistoryEdit.branchLine(model.commits), actions: actions)
+    }
+
+    /// An earlier commit of the current branch edited (GIT-G13): only a
+    /// plain commit on the branch's own line, each asked before it runs.
+    /// Fix Up offers the older commits of the line, the parent first.
+    package static func history(_ commit: Commit, current: String?, line: [Commit], actions: OvergitActions) -> [OvergitMenuEntry] {
+        guard current != nil, !commit.isMerge, let index = line.firstIndex(where: { $0.sha == commit.sha }) else { return [] }
+        let older = line[(index + 1)...].prefix(10).filter { !$0.isMerge }
+        var entries: [OvergitMenuEntry] = [.divider, .item("Reword…") { actions.git(.editHistory(commit, .reword)) }]
+        if let parent = older.first, parent.sha == commit.parents.first {
+            entries.append(.item("Squash into Parent…") { actions.git(.editHistory(commit, .squashIntoParent)) })
+        }
+        if !older.isEmpty {
+            entries.append(
+                .submenu(
+                    "Fix Up into",
+                    older.enumerated().map { offset, target in
+                        let name = offset == 0 ? "Parent — \(target.shortSHA) \(target.subject)" : "\(target.shortSHA) \(target.subject)"
+                        return .item(String(name.prefix(70))) { actions.git(.editHistory(commit, .fixup(into: target.sha))) }
+                    }))
+        }
+        entries.append(.item("Drop…", destructive: true) { actions.git(.editHistory(commit, .drop)) })
+        return entries
     }
 
     package static func review(_ commit: Commit, model: OvergitModel, actions: OvergitActions) -> [OvergitMenuEntry] {

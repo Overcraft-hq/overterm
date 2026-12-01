@@ -81,6 +81,8 @@ package enum OvergitCommand: Equatable {
     case pushTag(TagRef), deleteTag(TagRef)
     case fetchRemote(Remote)
     case continueOperation, abortOperation
+    /// An earlier commit of the current branch reworded, squashed, fixed up or dropped (GIT-G13).
+    case editHistory(Commit, OvergitHistoryEdit)
 
     /// What the overview says while it runs.
     package var progress: String {
@@ -92,6 +94,7 @@ package enum OvergitCommand: Equatable {
         case .rebase: "Rebasing…"
         case .cherryPick: "Cherry-picking…"
         case .revert: "Reverting…"
+        case .editHistory: "Rewriting…"
         default: "Working…"
         }
     }
