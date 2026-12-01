@@ -85,7 +85,93 @@ package final class WorktreeModel: ObservableObject {
             }
             guard !Task.isCancelled, let self else { return }
             self.statuses = read
+            await self.readConflicts(in: repo, base: base, worktrees: items, statuses: read)
         }
+    }
+
+    // MARK: Would they conflict (GIT-N7)
+
+    /// Each task branch's trial merges that would conflict — with the base,
+    /// or with another worktree's branch — by branch. Read with the
+    /// statuses, so only while Worktrees shows.
+    @Published package private(set) var conflicts: [String: [WorktreeConflict]] = [:]
+    /// Why nothing is checked: git older than 2.38.
+    @Published package private(set) var conflictCheckNote: String?
+    /// A trial merge's conflicted files (empty: clean), by the two tips —
+    /// it stands until either branch moves.
+    private var conflictCache: [String: [String]] = [:]
+    private static var gitVersion: String?
+    /// Branch pairs checked against each other at most (the base's are
+    /// one a branch, never capped beyond `maxStatusWorktrees`).
+    package static let maxConflictPairs = 15
+    private static let maxConflictCache = 500
+
+    /// Trial merges — `git merge-tree --write-tree`, in git's object store,
+    /// no checkout touched — of every branch with commits of its own
+    /// against the base, then of the first of them against each other
+    /// (`maxConflictPairs`), four at a time, 10 s each, cached by tips.
+    /// Uncommitted work isn't seen, and the row's tooltip says so.
+    private func readConflicts(in repo: URL, base: String?, worktrees: [Worktree], statuses: [URL: WorktreeStatus]) async {
+        if Self.gitVersion == nil {
+            Self.gitVersion = (try? await Git.run(["version"], in: repo, timeout: 10, outputLimit: 512)) ?? ""
+        }
+        if let version = Self.gitVersion, WorktreeConflicts.supported(version) == false {
+            conflictCheckNote = WorktreeConflicts.unsupported(version: version)
+            conflicts = [:]
+            return
+        }
+        conflictCheckNote = nil
+        let branches = worktrees.compactMap { worktree -> String? in
+            guard !worktree.isMain, !worktree.isDetached, let branch = worktree.branch, (statuses[worktree.path]?.ahead ?? 0) > 0 else { return nil }
+            return branch
+        }
+        guard let base, !branches.isEmpty else {
+            conflicts = [:]
+            return
+        }
+        var tips = await Self.branchTips(in: repo)
+        if let baseTip = try? await Git.run(["rev-parse", "--verify", "--quiet", "\(base)^{commit}"], in: repo, timeout: 10, outputLimit: 256) {
+            tips[base] = baseTip.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        struct Job: Sendable {
+            let ours: String, theirs: String, isBase: Bool, key: String, oursTip: String, theirsTip: String
+        }
+        var jobs: [Job] = []
+        let checked = branches.map { (base, $0, true) } + WorktreeConflicts.pairs(branches, limit: Self.maxConflictPairs).map { ($0.0, $0.1, false) }
+        for (ours, theirs, isBase) in checked {
+            guard let a = tips[ours], let b = tips[theirs], !a.isEmpty, !b.isEmpty else { continue }
+            jobs.append(Job(ours: ours, theirs: theirs, isBase: isBase, key: WorktreeConflicts.key(a, b), oursTip: a, theirsTip: b))
+        }
+        let toRun = jobs.filter { conflictCache[$0.key] == nil }
+        var answers: [String: [String]] = [:]
+        await withTaskGroup(of: (String, [String]?).self) { group in
+            var next = 0
+            func add() {
+                guard next < toRun.count else { return }
+                let job = toRun[next]
+                next += 1
+                group.addTask {
+                    let output = try? await Git.run(
+                        WorktreeConflicts.arguments(job.oursTip, job.theirsTip), in: repo, success: [0, 1], timeout: 10, outputLimit: 65_536)
+                    return (job.key, output.flatMap(WorktreeConflicts.parse))
+                }
+            }
+            for _ in 0..<4 { add() }
+            for await (key, files) in group {
+                if let files { answers[key] = files }
+                add()
+            }
+        }
+        guard !Task.isCancelled else { return }
+        if conflictCache.count + answers.count > Self.maxConflictCache { conflictCache = [:] }
+        conflictCache.merge(answers) { _, new in new }
+        var found: [String: [WorktreeConflict]] = [:]
+        for job in jobs {
+            guard let files = conflictCache[job.key], !files.isEmpty else { continue }
+            found[job.theirs, default: []].append(WorktreeConflict(other: job.ours, files: files, isBase: job.isBase))
+            if !job.isBase { found[job.ours, default: []].append(WorktreeConflict(other: job.theirs, files: files, isBase: false)) }
+        }
+        conflicts = found
     }
 
     /// One worktree's state, read with bounded git calls; what can't be
