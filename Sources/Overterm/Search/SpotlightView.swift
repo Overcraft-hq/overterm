@@ -129,6 +129,11 @@ package struct SpotlightView: View {
                 }
                 Spacer()
                 tag("In file")
+            case .pane(let match):
+                icon("rectangle.stack")
+                title(match.title, subtitle: match.context ?? "its lines aren't shown: it printed Terraform's secrets")
+                Spacer()
+                tag(match.lines == 1 ? "1 line" : "\(match.lines) lines")
             case .more(let scope, let count):
                 icon("ellipsis.circle")
                 title("All \(count) in \(scope.title)", subtitle: "")
