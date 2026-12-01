@@ -373,17 +373,10 @@ private struct TerraformRunView: View {
         return "Refreshed \(run.refreshed) · planned \(run.plannedChanges) · \(Int(Date().timeIntervalSince(run.started))) s"
     }
 
+    /// Every line kept, filterable, the dropped ones said (TF-U8).
     private var log: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 1) {
-                ForEach(Array(run.log.suffix(400).enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text2)
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 6)
-        }
-        .accessibilityIdentifier("terraform.plan.log")
+        TerraformLogView(lines: run.log, dropped: run.logDropped, theme: theme, identifier: "terraform.plan.log")
+            .padding(.vertical, 6)
     }
 
     private func message(_ text: String, color: Color) -> some View {

@@ -48,6 +48,8 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
     @Published package private(set) var phase: Phase = .preparing
     @Published package private(set) var report = TerraformTestReport()
     @Published package private(set) var log: [String] = []
+    /// Lines the cap let go, oldest first — said above the log (TF-U8).
+    @Published package private(set) var logDropped = 0
     /// The run row the keyboard is on (TF-U10), and a bump to take the keyboard.
     @Published package var selected: String?
     @Published package var keyboard = 0
@@ -113,8 +115,7 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
     }
 
     private func append(_ lines: [String]) {
-        log.append(contentsOf: lines.map(TerraformPlan.scrub))
-        if log.count > Self.maxLog { log.removeFirst(log.count - Self.maxLog) }
+        TerraformRunLog.append(lines.map(TerraformPlan.scrub), to: &log, dropped: &logDropped, max: Self.maxLog)
     }
 
     package func absorb(_ messages: [TerraformUIMessage]) {
@@ -129,8 +130,7 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
             lines.append(message.logLine)
         }
         if report != self.report { self.report = report }
-        log.append(contentsOf: lines)
-        if log.count > Self.maxLog { log.removeFirst(log.count - Self.maxLog) }
+        TerraformRunLog.append(lines, to: &log, dropped: &logDropped, max: Self.maxLog)
     }
 
     fileprivate func began(_ pid: pid_t) {

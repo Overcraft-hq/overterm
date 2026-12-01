@@ -161,6 +161,31 @@ extension E2ERunner {
             await eventually(5) { Self.accessibilityElement("terraform.apply.status", in: root)?.text.contains("Apply complete") == true },
             Self.accessibilityElement("terraform.apply.status", in: root)?.text ?? "none")
         check("not in a terminal: no apply typed anywhere", !recorder.calls().contains { $0.arguments.contains("-auto-approve") })
+        // TF-U8: the log is a log view — every line kept, filterable, none cut silently.
+        func logView() -> NSTextView? { Self.find(NSTextView.self, in: root) { $0.accessibilityIdentifier() == "terraform.apply.log" } }
+        check(
+            "the apply's log in a log view, every line kept",
+            await eventually(5) { logView()?.string.contains(apply.log.last ?? "\u{0}") == true && logView()?.string.contains(apply.log.first ?? "\u{0}") == true },
+            String(logView()?.string.suffix(200) ?? "none"))
+        check("nothing let go, nothing said", apply.logDropped == 0 && Self.accessibilityElement("terraform.apply.log.dropped", in: root) == nil)
+        check("never the sensitive variable there either", logView()?.string.contains(sentinel) == false)
+        if let field = Self.find(NSTextField.self, in: root, where: { $0.placeholderString == "Filter the log" && !$0.isHiddenOrHasHiddenAncestor }) {
+            // Typed as a person types: into the field's editor.
+            app.window?.makeFirstResponder(field)
+            let word = "terraform_data.globex"
+            let matching = apply.log.filter { $0.localizedCaseInsensitiveContains(word) }.count
+            (field.currentEditor() as? NSTextView)?.insertText(word, replacementRange: NSRange(location: NSNotFound, length: 0))
+            check(
+                "its filter keeps only the lines that match",
+                await eventually(3) {
+                    let lines = (Self.find(NSTextView.self, in: root) { $0.accessibilityIdentifier() == "terraform.apply.log" }?.string ?? "")
+                        .split(separator: "\n")
+                    return matching > 0 && matching < apply.log.count && lines.count == matching && lines.allSatisfy { $0.localizedCaseInsensitiveContains(word) }
+                },
+                "\(matching) of \(apply.log.count): " + String(logView()?.string.prefix(300) ?? "none"))
+        } else {
+            check("the log's filter field", false)
+        }
 
         // 2. A destroy plan: the root's name typed, on any class.
         // The plan it starts asks its own gate's question right after (the
