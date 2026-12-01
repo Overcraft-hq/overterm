@@ -11135,3 +11135,16 @@ saved: their conversation resumes (`claude --continue`) instead.
 The final save runs once, at whichever comes first of the window closing and
 the app quitting: after the window closes its terminals are gone, and a later
 save would drop the text.
+
+**Reopen Closed Tab** (⇧⌘T, File menu; TERM-G4) uses the same path. As a tab
+closes (`removeTab` → `rememberClosed`) the window keeps it as a `ClosedTab`
+(`Session/ClosedTabs.swift`, the last 10, memory only): the tab as the
+session saves it, its island and neighbour, and each pane's text by the
+session's rules — shell panes only, never an agent's, never one that printed
+Terraform's secrets. Nothing is written until it is reopened: then each text
+goes to a scrollback file for the launcher (`ClosedTab.resolved`), and the
+tab is rebuilt by `rebuildTab` — the restore's own, with `resumesAgents`
+off, so an agent pane comes back a shell. Its line under the text is
+`Scrollback.reopenedNote` (`OVERTERM_RESTORE_NOTE`): only the text came
+back, nothing that ran. Its island is joined again while it is open and
+showing; pinned Kubernetes panes are looked up again as at launch.

@@ -56,6 +56,7 @@ package enum MainMenu {
         // ⌘W: the focused pane when the tab is split, else the tab (or the
         // Settings tab, when that is the one showing).
         command(fileMenu, "Close", #selector(TerminalWindowController.closeSelectedTab(_:)), "tabs.close")
+        command(fileMenu, "Reopen Closed Tab", #selector(TerminalWindowController.reopenClosedTab(_:)), "tabs.reopenClosed")
         command(fileMenu, "Close Window", #selector(NSWindow.performClose(_:)), "window.close")
         fileItem.submenu = fileMenu
         main.addItem(fileItem)

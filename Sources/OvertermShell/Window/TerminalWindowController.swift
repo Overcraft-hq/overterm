@@ -193,6 +193,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Asks GitHub again every minute: CI moves while nothing local changes.
     private var pullRequestPoll: Timer?
     private var finalSaveDone = false
+    /// The tabs closed in this window, to reopen (TERM-G4): memory only.
+    package var closedTabs = ClosedTabs()
     package private(set) var editor: EditorViewController?
     /// The file the tree last followed the editor to (EDIT-U2): only a new
     /// one moves it, so a folder closed by hand stays closed while you type.
@@ -1867,15 +1869,6 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Rebuilds saved tabs: a fresh shell in each old directory (home if it
     /// is gone), agents resuming their last conversation there.
     package func restore(_ state: SessionState) {
-        func existing(_ path: String?) -> String? { path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } }
-        // A resumed agent is started as a new one is: Terraform's writes denied where they apply (3.4).
-        func resuming(_ resume: AgentResume?, in path: String?) -> (input: String?, launch: TerraformAgentGuard.Launch) {
-            guard let resume else { return (nil, .none) }
-            let agent = resume.agent
-            let folder = URL(fileURLWithPath: path ?? FileManager.default.homeDirectoryForCurrentUser.path, isDirectory: true)
-            let made = agentCommand(agent, base: resume.command(Settings.shared.launch(for: agent)), in: folder)
-            return (made.command + "\n", made.launch)
-        }
         // The islands first, so each tab can point at one as it is made.
         let groups: [TabGroup] = (state.groups ?? []).map {
             let group = TabGroup(
@@ -1892,79 +1885,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // read once, only when a saved pane was pinned.
         let kube = state.tabs.contains { $0.hasKubeContext } ? Self.kubernetesRestoreList() : nil
         var lost: [KubeTerminalLost] = []
-        // A pinned pane comes back pinned, looked up again with a new file —
-        // else marked lost with a KUBECONFIG that reaches nothing, never a
-        // plain shell to the current context.
-        func pinned(_ saved: KubeTerminalPin?) -> KubeTerminalRestore.Outcome? {
-            guard let saved, let kube else { return nil }
-            let outcome = KubeTerminalRestore.pane(saved, list: kube.list, kubeconfigs: kube.files)
-            if let gone = outcome.lost {
-                lost.append(gone)
-                GhosttyRuntime.logger.error("a pinned terminal couldn't be pinned again: \(gone.reason, privacy: .public)")
-            }
-            return outcome
-        }
         for saved in state.tabs {
             // Settings ▸ the group's own switch: an island marked not to
             // come back brings none of its tabs with it.
             if let i = saved.group, groups.indices.contains(i), !groups[i].restoresOnLaunch { continue }
-            // A split tab's panes, each resuming its own agent; else one terminal.
-            var made: [TerminalView] = []
-            let layout = saved.panes?.tree { directory, scrollback -> TerminalView in
-                let kube = pinned(saved.kubeContext(ofPane: made.count))
-                let start = resuming(saved.resume(ofPane: made.count), in: existing(directory))
-                let pane = TerminalView(
-                    workingDirectory: existing(directory), initialInput: AppEnvironment.isIsolated ? nil : start.input,
-                    restoring: Scrollback.file(named: scrollback), environment: kube?.environment ?? [:], kubePin: kube?.pin, kubePinLost: kube?.lost)
-                pane.terraformAgentGuard = start.launch
-                if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(pane)] = input }
-                made.append(pane)
-                return pane
-            }
-            let single = made.isEmpty ? pinned(saved.kubeContext) : nil
-            let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory)) : (nil, .none)
-            let terminal =
-                made.first
-                ?? TerminalView(
-                    workingDirectory: existing(saved.workingDirectory), initialInput: AppEnvironment.isIsolated ? nil : start.input,
-                    restoring: Scrollback.file(named: saved.scrollback), environment: single?.environment ?? [:], kubePin: single?.pin,
-                    kubePinLost: single?.lost)
-            if made.isEmpty {
-                terminal.terraformAgentGuard = start.launch
-                if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(terminal)] = input }
-            }
             // The island is the one the session saved — never a decision
             // taken again at launch (NewTabGroup would ask).
             let island = saved.group.flatMap { groups.indices.contains($0) ? groups[$0].id : nil }
-            addTab(
-                terminal, agent: saved.agent ?? saved.paneAgents?.lazy.compactMap({ $0?.agent }).first, after: store.tabs.last,
-                joining: island.map { NewTabGroup.Placement.join($0) } ?? .loose)
-            guard let tab = store.tabs.last else { continue }
-            if let layout, made.count > 1 {
-                made.dropFirst().forEach { wire($0, in: tab) }
-                tab.setSplits(layout)
-                refreshHost(tab)
-                if let i = saved.focusedPane, made.indices.contains(i) {
-                    tab.focus(made[i])
-                    refreshHost(tab)
-                    // The keyboard too (the pane is in the window now): the
-                    // first pane took it as the tab was added.
-                    if store.selectedID == tab.id { window?.makeFirstResponder(made[i]) }
-                }
-            }
-            // Until the light tick reads them running, each pane keeps what it resumes.
-            for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
-                if let resume = saved.resume(ofPane: index) { tab.paneResumes[ObjectIdentifier(pane)] = resume }
-            }
-            tab.customTitle = saved.customTitle
-            tab.color = saved.color.flatMap(TabColor.init(rawValue:))
-            tab.attachedCheckout = saved.attachedCheckout.flatMap {
-                FileManager.default.fileExists(atPath: $0) ? URL(fileURLWithPath: $0) : nil
-            }
-            if saved.isPinned { store.setPinned(tab, true) }
-            // Every page; a file from before the browser had tabs, its one.
-            let pages = (saved.browserPages ?? saved.browserURL.map { [$0] } ?? []).compactMap(URL.init(string:))
-            if !pages.isEmpty { pendingBrowserPages[tab.id] = (pages, min(saved.browserPage ?? 0, pages.count - 1)) }
+            rebuildTab(saved, island: island, after: store.tabs.last, resumesAgents: true, kube: kube, lost: &lost)
         }
         store.restoring = false
         store.normalize()
@@ -1977,6 +1905,102 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         {
             store.select(out)
         }
+    }
+
+    /// One saved tab built again at the end of `after`'s run: a fresh
+    /// shell in each old folder (home if it is gone), its text printed
+    /// again, its pins looked up again in `kube`. `resumesAgents`: at
+    /// launch, each pane's agent resumes; a reopened tab's never does.
+    /// `note`: the line under a pane's text, the launcher's own when nil.
+    @discardableResult
+    package func rebuildTab(
+        _ saved: SessionState.TabState, island: TabGroup.ID?, after anchor: Tab?, resumesAgents: Bool,
+        kube: (files: [URL], list: KubeContextList)?, lost: inout [KubeTerminalLost], note: String? = nil
+    ) -> Tab? {
+        func existing(_ path: String?) -> String? { path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } }
+        // A resumed agent is started as a new one is: Terraform's writes denied where they apply (3.4).
+        func resuming(_ resume: AgentResume?, in path: String?) -> (input: String?, launch: TerraformAgentGuard.Launch) {
+            guard resumesAgents, let resume else { return (nil, .none) }
+            let agent = resume.agent
+            let folder = URL(fileURLWithPath: path ?? FileManager.default.homeDirectoryForCurrentUser.path, isDirectory: true)
+            let made = agentCommand(agent, base: resume.command(Settings.shared.launch(for: agent)), in: folder)
+            return (made.command + "\n", made.launch)
+        }
+        // A pinned pane comes back pinned, looked up again with a new file —
+        // else marked lost with a KUBECONFIG that reaches nothing, never a
+        // plain shell to the current context.
+        func pinned(_ saved: KubeTerminalPin?) -> KubeTerminalRestore.Outcome? {
+            guard let saved, let kube else { return nil }
+            let outcome = KubeTerminalRestore.pane(saved, list: kube.list, kubeconfigs: kube.files)
+            if let gone = outcome.lost {
+                lost.append(gone)
+                GhosttyRuntime.logger.error("a pinned terminal couldn't be pinned again: \(gone.reason, privacy: .public)")
+            }
+            return outcome
+        }
+        func environment(_ kube: KubeTerminalRestore.Outcome?, restoring: URL?) -> [String: String] {
+            var environment = kube?.environment ?? [:]
+            if let note, restoring != nil { environment[Scrollback.noteVariable] = note }
+            return environment
+        }
+        // A split tab's panes, each resuming its own agent; else one terminal.
+        var made: [TerminalView] = []
+        let layout = saved.panes?.tree { directory, scrollback -> TerminalView in
+            let kube = pinned(saved.kubeContext(ofPane: made.count))
+            let start = resuming(saved.resume(ofPane: made.count), in: existing(directory))
+            let text = Scrollback.file(named: scrollback)
+            let pane = TerminalView(
+                workingDirectory: existing(directory), initialInput: AppEnvironment.isIsolated ? nil : start.input,
+                restoring: text, environment: environment(kube, restoring: text), kubePin: kube?.pin, kubePinLost: kube?.lost)
+            pane.terraformAgentGuard = start.launch
+            if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(pane)] = input }
+            made.append(pane)
+            return pane
+        }
+        let single = made.isEmpty ? pinned(saved.kubeContext) : nil
+        let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory)) : (nil, .none)
+        let singleText = made.isEmpty ? Scrollback.file(named: saved.scrollback) : nil
+        let terminal =
+            made.first
+            ?? TerminalView(
+                workingDirectory: existing(saved.workingDirectory), initialInput: AppEnvironment.isIsolated ? nil : start.input,
+                restoring: singleText, environment: environment(single, restoring: singleText), kubePin: single?.pin,
+                kubePinLost: single?.lost)
+        if made.isEmpty {
+            terminal.terraformAgentGuard = start.launch
+            if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(terminal)] = input }
+        }
+        let agent = resumesAgents ? saved.agent ?? saved.paneAgents?.lazy.compactMap({ $0?.agent }).first : nil
+        addTab(terminal, agent: agent, after: anchor, joining: island.map { NewTabGroup.Placement.join($0) } ?? .loose)
+        guard let tab = tab(containing: terminal) else { return nil }
+        if let layout, made.count > 1 {
+            made.dropFirst().forEach { wire($0, in: tab) }
+            tab.setSplits(layout)
+            refreshHost(tab)
+            if let i = saved.focusedPane, made.indices.contains(i) {
+                tab.focus(made[i])
+                refreshHost(tab)
+                // The keyboard too (the pane is in the window now): the
+                // first pane took it as the tab was added.
+                if store.selectedID == tab.id { window?.makeFirstResponder(made[i]) }
+            }
+        }
+        // Until the light tick reads them running, each pane keeps what it resumes.
+        if resumesAgents {
+            for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
+                if let resume = saved.resume(ofPane: index) { tab.paneResumes[ObjectIdentifier(pane)] = resume }
+            }
+        }
+        tab.customTitle = saved.customTitle
+        tab.color = saved.color.flatMap(TabColor.init(rawValue:))
+        tab.attachedCheckout = saved.attachedCheckout.flatMap {
+            FileManager.default.fileExists(atPath: $0) ? URL(fileURLWithPath: $0) : nil
+        }
+        if saved.isPinned { store.setPinned(tab, true) }
+        // Every page; a file from before the browser had tabs, its one.
+        let pages = (saved.browserPages ?? saved.browserURL.map { [$0] } ?? []).compactMap(URL.init(string:))
+        if !pages.isEmpty { pendingBrowserPages[tab.id] = (pages, min(saved.browserPage ?? 0, pages.count - 1)) }
+        return tab
     }
 
     /// Saves the session when anything about the tabs changes, at most once
@@ -4543,6 +4567,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     private func removeTab(_ tab: Tab) {
+        // Taken before its panes close: their text goes with them.
+        rememberClosed(tab)
         forgetBrowser(of: tab)
         AttentionNotifier.withdraw(tab: tab)
         focus.forget(tab.id)
@@ -5047,6 +5073,7 @@ extension TerminalWindowController: NSMenuItemValidation {
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
+        if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
         let compose: [Selector] = [#selector(composeUp(_:)), #selector(composeDown(_:)), #selector(composeRestart(_:)), #selector(composeWatch(_:))]
         if let action = menuItem.action, compose.contains(action), !Settings.shared.dockerEnabled { return false }
         if let action = menuItem.action, Self.gitCommandSelectors.contains(action) {

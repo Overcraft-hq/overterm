@@ -219,6 +219,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | | |
 |---|---|
 | ⌘T / ⌘W | New tab / close the pane, else the tab |
+| ⇧⌘T | Reopen the last closed tab: its folders, layout and shell text — not what ran in it |
 | ⇧⌘] / ⇧⌘[ | Next / previous tab |
 | ⌥⌘C / ⌥⌘X / ⌥⌘O | New Claude / Codex / opencode tab here |
 | ⇧⌘N | New Task — worktree, branch, agent |
