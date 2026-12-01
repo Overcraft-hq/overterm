@@ -327,6 +327,18 @@ Overgit resolves it), Push (its upstream, or published as `PushRemote`
 picks), its Pull Request (shown, or Create Pull Request… once its checkout
 is the tab's), Review Its Changes (a review tab against the base), Remove.
 
+Would worktrees conflict (GIT-N7): with the statuses, `readConflicts` runs a
+trial merge — `git merge-tree --write-tree --name-only --no-messages -z`, in
+git's object store, no checkout touched — of every branch with commits of
+its own against the base, then of the first of those branches against each
+other (`maxConflictPairs`, 15 pairs), four at a time, 10 s each, answers
+cached by the two tips until either moves. A conflict is said on the row's
+state line, base first ("conflicts with main in auth.swift +2"); its
+tooltip lists the files and says uncommitted work isn't compared. Git older
+than 2.38 has no `--write-tree`: nothing is checked and the section says so
+(`WorktreeConflicts`, pure, `OvertermCore`, reads the version and the answer —
+an exit of 1 with no tree id is an error, never "clean").
+
 ## Changes pane
 
 The fourth column (`Sources/Overterm/Diff/`): `DiffModel` for the selected
@@ -6839,6 +6851,25 @@ encoding (`KubeHelm.encode`) and the fake answers
 `as=PartialObjectMetadataList` lists; `KubeHelmTests` decodes members
 made by the system's gzip, and the `kubernetes` scenario checks a
 release's values masked and a forbidden Secret list degrading.
+
+**Two revisions compared** (K8S-G5; `KubeHelmSession.compare`,
+`KubernetesPageModel.compareHelm`/`diffHelmWithPrevious`): each History
+row has Diff with Previous (±: that revision against the one kept before
+it — `KubeHelmRelease.previous(of:)`, a pruned number passed over; the
+oldest kept against nothing) and, on a row not shown, Compare with Shown
+(⇄: that revision against the one open, the older first). Both records
+are read then, one GET each (`KubeClient.helmInputs`, decoded off the main
+thread), and diffed as a workload's History diffs two Helm revisions —
+`KubeTimeline.helmChange`, shared with it: the user's values masked
+together (a secret that changed `*** (before)` / `*** (after)`), then the
+manifest object by object (`KubeHelmUpgrade.diff`'s masking) — and only
+the masked `KubeChangeDiff` goes to the changes pane; the raw records go
+with the task. Another comparison, the release closing or the page hiding
+cancels one under way (`drop`). On production the release's own read was
+the session's ask (`KubeSecretConsent`); `compareHelm` asks again only if
+it wasn't. No "newer chart version" badge: it would rest on a repository
+cache whose age the app can't tell. `KubeHelmCompareTests`, and the
+`kubernetes` scenario's Helm part.
 
 **Helm writes** (`KubeHelmWrites.swift` (pure),
 `KubernetesPageModel+HelmWrites`; analysis 2.12, Section 5, decision 15):

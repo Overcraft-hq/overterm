@@ -492,6 +492,23 @@ package enum KubeTimeline {
         manifest.items.insert(valuesItem, at: 0)
         return manifest
     }
+
+    /// Two Helm revisions' diff as the changes pane shows it — the
+    /// workload's History and the Helm section's alike: titled, labelled
+    /// with what it compares, its values then its manifest masked.
+    package static func helmChange(
+        context: String, production: Bool, release: String, namespace: String, from old: KubeHelm.UpgradeInputs?, to new: KubeHelm.UpgradeInputs
+    ) -> KubeChangeDiff {
+        let diff = helmDiff(release: release, namespace: namespace, from: old, to: new)
+        let label =
+            old.map {
+                "Helm revision \(new.revision) of \(release) against revision \($0.revision): the user's values, then each object of its manifest — secret values and Secrets' data masked, *** (before) and *** (after) where one changed."
+            } ?? "Helm revision \(new.revision) of \(release): the oldest kept, so against nothing."
+        return KubeChangeDiff(
+            id: "\(context)/\(namespace)/helm/\(release)/\(old?.revision ?? 0)-\(new.revision)",
+            title: "Helm \(release): revision \(old.map { String($0.revision) } ?? "–") → \(new.revision)", context: context, production: production,
+            label: label, diff: diff)
+    }
 }
 
 /// A change's diff, as the changes pane shows it: what it compares, where,

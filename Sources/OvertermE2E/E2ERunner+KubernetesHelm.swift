@@ -81,6 +81,33 @@ extension E2ERunner {
             check("what isn't secret stays", detail?.userValues.contains("tag: \"1.27\"") == true && detail?.computedValues.contains("repository: nginx") == true)
             helm.tab = .values
             check("the values tab drawn, saying what it masked", await shownText(15) { $0.contains("masked") } != nil)
+
+            // History's Diff with Previous: both records read, the masked diff in the changes pane.
+            let diffWas = app.diffItem?.isCollapsed ?? true
+            helm.tab = .history
+            check("History drawn, offering the comparison", await shownText(15) { $0.contains("with the one before it") } != nil)
+            fake.forgetRequests()
+            if let shownRecord = helm.opened?.record { page.diffHelmWithPrevious(shownRecord) }
+            check(
+                "Diff with Previous in the changes pane",
+                await eventually(15) { app.rightPane.mode == .manifest && app.kubernetesManifest.change?.title == "Helm web: revision 1 → 2" },
+                helm.compareProblem ?? app.kubernetesManifest.change?.title ?? "none")
+            let compared = fake.requests.filter { $0.path.contains("/secrets/") }.map(\.path)
+            check(
+                "by one GET of each revision's record",
+                Set(compared) == ["/api/v1/namespaces/shop/secrets/sh.helm.release.v1.web.v1", "/api/v1/namespaces/shop/secrets/sh.helm.release.v1.web.v2"]
+                    && compared.count == 2, "\(compared)")
+            let diffText = app.kubernetesManifest.change?.diff.items.map(\.diff).joined() ?? ""
+            check("the values' change shown", diffText.contains("tag: \"1.25\"") && diffText.contains("tag: \"1.27\""), diffText)
+            check(
+                "and no secret of either revision",
+                !diffText.contains(password) && !diffText.contains(token) && !diffText.contains(Data(password.utf8).base64EncodedString()))
+            // The slot given back: the page's own width for what follows.
+            if app.rightPane.mode == .manifest { app.rightPane.mode = .changes }
+            if diffWas, app.diffItem?.isCollapsed == false { app.toggleDiff(nil) }
+            // Showing a diff steps the page aside, as a workload's History does: back to it.
+            check("the page steps aside for the diff", app.store.showingOverlay == nil)
+            if app.store.showingOverlay != .kubernetes { app.toggleKubernetesPage(nil) }
             page.showSection(.workloads)
             check("another section, the release goes", helm.opened == nil)
             check("8 again", page.press("8") && page.section == .helm)
