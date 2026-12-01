@@ -274,6 +274,8 @@ package enum KeyCommands {
         .init("layouts.save", "Save Tabs as Layout…", group: "Tabs"),
         .init("layouts.open", "Open Layout…", group: "Tabs"),
         .init("tabs.close", "Close (the pane, or the tab)", group: "Tabs", key: "cmd+w", ghostty: "close_surface"),
+        // The last tab closed in the window, its text printed again (TERM-G4).
+        .init("tabs.reopenClosed", "Reopen Closed Tab", group: "Tabs", key: "shift+cmd+t"),
         .init("tabs.next", "Show Next Tab", group: "Tabs", key: "shift+cmd+]", ghostty: "next_tab"),
         .init("tabs.previous", "Show Previous Tab", group: "Tabs", key: "shift+cmd+[", ghostty: "previous_tab"),
         // ⌘I is the inbox, as the designs have it; Tab Info moves to ⌃⌘I

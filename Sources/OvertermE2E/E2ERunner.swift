@@ -4807,6 +4807,7 @@ package final class E2ERunner {
         }
         check("and reports its directory", followed, restored.workingDirectory ?? "nil")
         await runAndExpect("echo $0 > \(out("shell").path)", file: out("shell"), content: "-zsh", "as a login zsh")
+        await reopenClosedTabChecks()
     }
 
     /// Finder's Open With and "New Overterm Tab Here": a folder becomes a

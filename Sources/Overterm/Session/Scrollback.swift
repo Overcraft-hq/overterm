@@ -14,6 +14,11 @@ package enum Scrollback {
     package static let maxLines = 2000
     /// The environment variable naming the file a launcher prints.
     package static let fileVariable = "OVERTERM_RESTORE"
+    /// The line printed under the text, when it isn't the last session's
+    /// (a reopened tab's says its processes didn't come back).
+    package static let noteVariable = "OVERTERM_RESTORE_NOTE"
+    /// A reopened tab's line (TERM-G4).
+    package static let reopenedNote = "reopened: the text only, nothing that ran in it came back"
 
     package static var directory: URL { AppEnvironment.supportDirectory.appendingPathComponent("scrollback", isDirectory: true) }
 
@@ -95,9 +100,9 @@ package enum Scrollback {
               printf '\\033[H\\033[2J\\033[3J'
               cat "$\(fileVariable)"
               rm -f "$\(fileVariable)"
-              printf '\\033[2m── restored from the last session ──\\033[0m\\n'
+              printf '\\033[2m── %s ──\\033[0m\\n' "${\(noteVariable):-restored from the last session}"
             fi
-            unset \(fileVariable)
+            unset \(fileVariable) \(noteVariable)
             exec -a "-\(name)" "\(shell)" "$@"
 
             """
