@@ -6,7 +6,7 @@ import Foundation
 /// worktrees, or under two folder names — and production follows the
 /// identity (5.1). Pure.
 package struct TerraformStateIdentity: Hashable, Codable, Sendable, CustomStringConvertible {
-    /// `terraform`; `tofu` later (stage 3).
+    /// `terraform`; `tofu` later (stage 3) — an OpenTofu root is refused its plan and init until then (`TerraformOpenTofu`).
     package var product: String
     package var backend: String
     /// The location, as one string per backend: `acme-tfstate/env:/acme-stage/net.tfstate`.

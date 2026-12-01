@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Terraform's panel tells an OpenTofu root (a tofu pin, its lock file's registry, `.tofu` files) and says Overterm's runs are terraform's: Plan and Init are off there
 - New Task presets: a repository's From, agent and arguments, copied files, setup command, stack, context, task text and layout saved under a name — kept by Overterm, never in the repository; ⌘K offers New Task: <name>
 - A Kubernetes CronJob's detail has a Runs tab: its Jobs with start, duration and outcome, its next run, ↩ a run's merged logs, and a health finding (K503) when its latest runs failed
 - Terraform's plan list groups its rows by module or resource type (`G`), filters by `type:` `module:` `provider:`, and has drift, moved and imported chips

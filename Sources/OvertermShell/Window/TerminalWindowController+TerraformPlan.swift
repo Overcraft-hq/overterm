@@ -164,7 +164,9 @@ extension TerminalWindowController {
         if card.isProduction {
             return .failure(TerraformReadFailure(message: "\(card.name) is production: the person plans it, from Overterm's Terraform panel."))
         }
-        if let why = TerraformProcessCheck.refused(.plan, backendType: card.facts.backend.type) { return .failure(TerraformReadFailure(message: why + ".")) }
+        if let why = TerraformProcessCheck.refused(.plan, backendType: card.facts.backend.type) ?? card.openTofuRefusal {
+            return .failure(TerraformReadFailure(message: why + "."))
+        }
         guard let run = await preparePlan(card, checkout: checkout, lock: .agent, agent: await MCPAsker.current() ?? "an agent") else {
             return .failure(
                 TerraformReadFailure(message: "The person declined the plan of \(card.name), or didn't answer in Overterm in time: nothing was run."))
@@ -184,6 +186,11 @@ extension TerminalWindowController {
             ?? TerraformProcessCheck.refused(.plan, backendType: card.facts.backend.type)
         {
             presentTerraformRefusal(why, hcp: why == TerraformProcessCheck.remoteExecutionRefusal ? TerraformHCPLink.url(for: card) : nil)
+            return nil
+        }
+        // An OpenTofu root: Overterm's plan is terraform's (TF-G8).
+        if let why = card.openTofuRefusal {
+            presentTerraformRefusal(why)
             return nil
         }
         let key = TerraformRootStore.key(checkout: checkout, root: card.path) + "\u{0}" + card.workspace
@@ -279,6 +286,8 @@ extension TerminalWindowController {
     /// repository have roots; `-lockfile=readonly`, always.
     package func initTerraformRoot(_ card: TerraformRootCard, checkout: URL? = nil) {
         guard let checkout = checkout ?? terraformPanel.checkout else { return NSSound.beep() }
+        // An OpenTofu root: Overterm's init is terraform's (TF-G8).
+        if let why = card.openTofuRefusal { return presentTerraformRefusal(why) }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let store = TerraformRootStore.shared

@@ -196,3 +196,16 @@ package struct TerraformInheritedEnvironment: Equatable, Sendable {
         return notes
     }
 }
+
+extension TerraformRootCard {
+    /// The binary Overterm's runs use, as far as the card can tell without
+    /// asking the shell: `terraform.path` when set — a guarded run's is
+    /// `OVERTERM_TERRAFORM`'s, never a tofu.
+    @MainActor package static var configuredBinary: String? {
+        AppEnvironment.guardsTerraform ? nil : Settings.shared.terraformPath
+    }
+
+    /// Why Overterm's plan or init doesn't start in this root because it
+    /// is OpenTofu's (TF-G8), or nil.
+    @MainActor package var openTofuRefusal: String? { TerraformOpenTofu.refusal(facts.openTofu, binary: Self.configuredBinary) }
+}

@@ -210,6 +210,9 @@ package struct TerraformRootFacts: Equatable, Sendable {
     package var unlocked: [String] = []
     /// No lock file and no `.terraform` either: never initialised here.
     package var neverInitialised = false
+    /// What says the root is OpenTofu's, or nil (TF-G8): Overterm's plan
+    /// and init, which run terraform, don't start there.
+    package var openTofu: TerraformOpenTofu.Sign?
 
     package init(
         config: TerraformConfigFacts = TerraformConfigFacts(), workspace: String = "default", workspaceFromFile: Bool = false, initRecord: TerraformConfigFacts.Backend? = nil,
@@ -295,7 +298,29 @@ package struct TerraformRootFacts: Equatable, Sendable {
             }
         }
         facts.pins = pins(from: root, checkout: checkout, required: facts.config.requiredVersion)
+        let names = Array(((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).prefix(TerraformRootGuess.maxFilesPerFolder))
+        facts.openTofu = TerraformOpenTofu.sign(
+            pinFile: openTofuPin(from: root, checkout: checkout), lockProviders: facts.lockProviders, fileNames: names)
         return facts
+    }
+
+    /// The nearest file pinning tofu, from the root up to the checkout —
+    /// bounded as `pins` is, never past `/` (CLAUDE.md) — or nil.
+    package static func openTofuPin(from root: URL, checkout: URL) -> String? {
+        let top = checkout.standardizedFileURL.path
+        var folder = root.standardizedFileURL
+        for _ in 0..<32 {
+            for name in TerraformOpenTofu.pinFiles {
+                if let text = smallFile(folder.appendingPathComponent(name), limit: 65536).map({ String(decoding: $0, as: UTF8.self) }),
+                    TerraformOpenTofu.pins(name, text)
+                {
+                    return name
+                }
+            }
+            guard folder.path != top, folder.pathComponents.count > 1, folder.path.hasPrefix(top) else { break }
+            folder = folder.deletingLastPathComponent().standardizedFileURL
+        }
+        return nil
     }
 
     /// The nearest version file, from the root up to the checkout.
