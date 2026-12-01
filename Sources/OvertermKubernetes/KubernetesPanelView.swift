@@ -244,7 +244,9 @@ package struct KubernetesPanelView: View {
 
     private func workloadRow(_ workload: KubernetesPanelModel.Workload) -> some View {
         HStack(spacing: 8) {
-            Circle().fill(workload.failing ? TabStatusStyle.failed : TabStatusStyle.done).frame(width: 7, height: 7)
+            StatusDot(
+                workload.failing ? .failed : .good, color: workload.failing ? TabStatusStyle.failed : TabStatusStyle.done,
+                label: workload.failing ? "Failing" : "Healthy")
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: workload.ref.said).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text).lineLimit(1)
                 HStack(spacing: 6) {
@@ -281,8 +283,8 @@ package struct KubernetesPanelView: View {
             panel.pick(pod.id)
         } label: {
             HStack(spacing: 8) {
-                Circle().fill(failing ? TabStatusStyle.failed : summary.isReady || summary.isCompleted ? TabStatusStyle.done : TabStatusStyle.waiting)
-                    .frame(width: 7, height: 7)
+                let kind: StatusDotKind = failing ? .failed : summary.isReady || summary.isCompleted ? .good : .pending
+                StatusDot(kind, color: DockerStatusStyle.color(kind, idle: theme.text3), label: summary.status)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: pod.id.name).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 6) {

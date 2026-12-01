@@ -65,7 +65,7 @@ package struct MCPServersSection: View {
         let state = inspector.states[server.id] ?? .idle
         let picked = inspector.selected?.id == server.id
         return HStack(spacing: 6) {
-            Circle().fill(Self.color(state, theme: theme)).frame(width: 6, height: 6)
+            StatusDot(Self.kind(state), color: Self.color(state, theme: theme), label: Self.word(state), size: 6)
             Image(systemName: server.transport.kind == "stdio" ? "terminal" : "network").font(.system(size: ChromeMetrics.text(10)))
                 .foregroundStyle(theme.text3)
             Text(verbatim: server.name).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1)
@@ -94,6 +94,26 @@ package struct MCPServersSection: View {
             }
         }
         .accessibilityIdentifier("mcpServer-\(server.name)")
+    }
+
+    /// A server's state as a dot's shape (Differentiate Without Colour).
+    package static func kind(_ state: MCPInspector.State) -> StatusDotKind {
+        switch state {
+        case .idle: .idle
+        case .connecting: .pending
+        case .connected: .good
+        case .failed: .failed
+        }
+    }
+
+    /// …and as VoiceOver says it.
+    package static func word(_ state: MCPInspector.State) -> String {
+        switch state {
+        case .idle: "Not connected"
+        case .connecting: "Connecting"
+        case .connected: "Connected"
+        case .failed: "Failed"
+        }
     }
 
     package static func color(_ state: MCPInspector.State, theme: ChromeTheme) -> Color {
@@ -251,7 +271,9 @@ package struct MCPPageView: View {
     private func header(_ server: MCPServerConfig) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Circle().fill(MCPServersSection.color(inspector.state, theme: theme)).frame(width: 7, height: 7)
+                StatusDot(
+                    MCPServersSection.kind(inspector.state), color: MCPServersSection.color(inspector.state, theme: theme),
+                    label: MCPServersSection.word(inspector.state))
                 Text(verbatim: server.name).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
                 if let name = inspector.serverInfo["name"].string {
                     Text(verbatim: "\(name) \(inspector.serverInfo["version"].string ?? "")").font(.system(size: ChromeMetrics.text(11)))
