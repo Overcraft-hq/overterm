@@ -24,13 +24,9 @@ package struct TerraformApplyView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(apply.rows) { row in rowView(row) }
                     if !apply.log.isEmpty {
-                        Text("LOG").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
-                            .padding(.horizontal, 12).padding(.top, 10)
-                        ForEach(Array(apply.log.suffix(300).enumerated()), id: \.offset) { _, line in
-                            Text(verbatim: line).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text2)
-                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12)
-                        }
-                        .accessibilityIdentifier("terraform.apply.log")
+                        // Its own scroller inside the list's: a fixed height.
+                        TerraformLogView(lines: apply.log, dropped: apply.logDropped, theme: theme, identifier: "terraform.apply.log")
+                            .frame(height: 280).padding(.top, 10)
                     }
                 }
                 .padding(.bottom, 10)
@@ -142,6 +138,11 @@ package struct TerraformApplyView: View {
                     }
                     .buttonStyle(.link).padding(.leading, 20)
                 }
+            }
+            if row.output.count > 8 {
+                // The rest is in the log below, never gone without a word (TF-U8).
+                Text(verbatim: "\(row.output.count - 8) earlier lines of its output in the log")
+                    .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).padding(.leading, 20)
             }
             ForEach(Array(row.output.suffix(8).enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line).font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(2)

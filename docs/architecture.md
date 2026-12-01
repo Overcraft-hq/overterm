@@ -10441,7 +10441,7 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   the local's line — "changed in this branch" from the diff), a row's
   `TerraformAttributeDiff` (pure: ••••••, "known after apply", forcing
   attributes, unchanged counted, a long string — JSON pretty-printed first
-  — by `LineDiff`); while running its progress and log; on
+  — by `LineDiff`); while running its progress and log — every line kept (2,000, the ones let go counted and said, `TerraformRunLog`), in a `LogTextView` with a filter (`TerraformLogView`, the apply's and the test's too; TF-U8); on
   failure the diagnostics, a held lock (`TerraformLockInfo`, pure, from
   Terraform's own words only — never `.lock.info` —, "no Terraform runs
   on this Mac" when the holder is this Mac's) with Wait for It (5 min),

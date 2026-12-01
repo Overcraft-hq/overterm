@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Terraform: a plan's, an apply's and a test's log shows every line it kept in a log view you can filter, select across and copy — the lines the cap let go are counted, never cut without a word
 - Reopen Closed Tab (⇧⌘T): the last ten tabs closed come back in their folders and island, split as they were, with each shell pane's text printed again — the processes don't come back, and the pane says so
 - Panes: Swap with Next Pane, Rotate Split and Move Pane to New Tab (View ▸ Panes; keys can be bound) — a split's layout changed after it is made, the panes' shells going with them
 - Settings: how long a command must run for its end to mark its tab (Notifications, 10 s by default), and what a bell does — marks the tab, sounds, both or nothing (Terminal)
