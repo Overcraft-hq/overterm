@@ -1006,6 +1006,18 @@ the readers it uses are in `Sources/Overterm/Git/`.
   and Abort above everything. The `overgitGit` scenario runs every command
   against a real remote.
 
+- **The way back** (GIT-N8): a command that moves HEAD (pull, merge,
+  rebase, cherry-pick, revert, a reset, a history edit, Reset Here…) reads
+  HEAD before and after; when it moved, the overview shows `Undo <what>`
+  (`OvergitUndo`, in `OvergitModel.undo`, memory only, one — the newest).
+  Undo is `git reset --keep <before>`, refused when the branch moved again
+  since (that move would be thrown away), and asked when there are
+  uncommitted changes. A local branch deleted keeps its commit
+  (`git branch <name> <sha>` brings it back); a stash dropped keeps its
+  commit (`git stash store`). The Reflog section (`ReflogEntry`, read only
+  while open) lists HEAD's last 50 places, each with Reset Here… (asked,
+  `reset --keep`) and Branch Here….
+
 - **An earlier commit edited** (GIT-G13): a plain commit on the current
   branch's own line (`OvergitHistoryEdit.branchLine`, first parents from
   HEAD's row) has Reword…, Squash into Parent…, Fix Up into (the older
@@ -7512,6 +7524,26 @@ another window is said from what was read, nothing asked again; the feed
 made off the main thread, at most 200 rows. A row opens its object, its
 Kind looked up in the context's discovery. Gone with the detail.
 
+**A CronJob's runs** (K8S-N12: `KubeCronSchedule`, `KubeCronJobRun`,
+`KubeCronJobRuns` (pure), `KubeCronJobRunsSession`, `KubeCronJobRunsView`,
+`KubernetesPageModel+CronJobRuns`): a CronJob's detail has a Runs tab (`h`
+on a CronJobs row) — its Jobs, by owner uid, newest first by their
+scheduled time, each with when it started, how long it ran and how it
+ended (Complete, Failed with its reason, running, suspended) and its pods'
+counts; over them the next run, from the schedule read as the controller's
+robfig/cron reads it (five fields, names, ranges, steps, descriptors, a
+`CRON_TZ=` prefix; day of month and of week either one when both are
+restricted) in `spec.timeZone`, else UTC said as assumed; what it keeps
+(its history limits). Read when the tab shows and on Refresh, never on a
+timer: one list of the namespace's Jobs, bounded at 500, decoded off the
+main thread; a list cut short is said, and gives no finding. A run's
+click, or Tab into the runs, ↑ ↓ and ↩, opens its Job on its Logs tab
+(its pods' merged); `[` is the CronJob's Runs again. K503 (`KubeHealth`,
+error) says its newest finished runs failed — how many in a row, the
+latest's reason — on the tab, in its Overview's health (the tree's Jobs
+list, whole) and in a namespace's report (`cronjobs.batch` and
+`jobs.batch` whole). Gone with the detail; GETs only.
+
 **Fix in Checkout** (K8S-N3: `KubeFixInCheckout` (pure),
 `KubernetesPageModel+FixInCheckout`): a health finding a manifest's edit
 fixes — no probe, no requests or limits, `:latest`, an Ingress to a
@@ -11073,6 +11105,23 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   file's one path the same way while the bar shows it; the bar shows its
   root's class, workspace and Plan — in a module, Plan a Caller, the roots
   that call it (`TerraformEditorHost.planFromEditor`).
+
+### OpenTofu roots (TF-G8)
+
+`tofu` in a pane is read like `terraform` everywhere — `TerraformCommandLine`,
+the agent guard, the pane warnings, the process checks — but Overterm's own
+plan and init run `terraform`. `TerraformOpenTofu` (pure) tells a root that is
+OpenTofu's by a tofu pin from the root up to the checkout (`.opentofu-version`,
+`.tool-versions`' `opentofu`, `mise.toml`'s `[tools]`), `registry.opentofu.org`
+in its lock file, or a `.tofu`/`.tofu.json` file terraform never reads
+(`TerraformRootFacts.openTofu`). Its card says so; Plan, Init, Check Drift and
+Plan Destroy are greyed, and every way in refuses with the same sentence —
+the panel and ⌘K (`preparePlan`, `initTerraformRoot`), an agent's `tf_plan`,
+New Task's init (`TerraformWorktreeRoot.preparation`), and the run itself,
+read again at its start (`TerraformPlanRun.start`). Unless `terraform.path`
+names a `tofu` (`TerraformRootCard.openTofuRefusal`; never in a guarded run):
+then the card says the runs are tofu's, untried. Real support waits for
+stage 3, after a look at the real binary.
 
 ## Simulator
 

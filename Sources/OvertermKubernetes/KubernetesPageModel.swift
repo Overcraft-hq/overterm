@@ -214,7 +214,7 @@ package enum KubernetesKey: String, ResourceKey {
         case .logs: return "Logs: the pod's, followed — its containers, previous, since; a workload's, its pods' merged"
         case .history:
             return
-                "History: a Deployment's, StatefulSet's or DaemonSet's changes, newest first — revisions, restarts, Helm, scaling, warnings; each opens its diff. A namespace's: all of its changes as one feed, each row opening its object"
+                "History: a Deployment's, StatefulSet's or DaemonSet's changes, newest first — revisions, restarts, Helm, scaling, warnings; each opens its diff. A namespace's: all of its changes as one feed, each row opening its object. A CronJob's Runs: its Jobs, when they ran, how long, how they ended, the next run; Tab into them, ↩ a run's logs"
         case .tree:
             return
                 "Dependency tree: what it owns down to containers, what it uses (ConfigMaps, Secrets by name, PVCs), the Services and routes to it — a missing one red; Argo CD's and Flux's, what they manage"
@@ -479,6 +479,11 @@ package final class KubernetesPageModel: ObservableObject {
     package var writeChecks = 0
     @Published package private(set) var detail: KubeDetailSession?
     @Published package var detailTab: KubeDetailTab = .overview
+    /// The run the keyboard is on in a CronJob's Runs tab (Tab into them);
+    /// nil: the list has the keyboard.
+    @Published package var runFocus: String?
+    /// The CronJob a run's logs were opened from: back to it is its Runs tab.
+    package var runOpenedFrom: KubeObjectRef?
     /// The Metrics tab's range: one a page, in memory, never saved (metrics.md 3.4).
     @Published package var metricsRange: KubeMetricsRange = .live
     /// Whether a range was picked on this page: until one is, the tab opens
@@ -806,6 +811,7 @@ package final class KubernetesPageModel: ObservableObject {
             guard KubeKeySheet.passesThrough(characters) else { return true }
             cheatSheet = false
         }
+        if let handled = runsPress(characters) { return handled }
         if section == .helm, let handled = helmPress(characters) { return handled }
         if section == .gitops, let handled = gitOpsPress(characters) { return handled }
         if section == .overview, let handled = overviewPress(characters) { return handled }
@@ -1066,7 +1072,9 @@ package final class KubernetesPageModel: ObservableObject {
             ref: ref, client: client, secret: ref.isSecret ? secretSession(for: ref, client: client) : nil, discovery: model.knownDiscovery(of: ref.context))
         detail = session
         // Logs are a pod's or a workload's: another kind's detail opens on its Overview.
-        if detailTab == .logs && !ref.hasLogs { detailTab = .overview }
+        if detailTab == .logs && !ref.hasLogs { detailTab = ref == runOpenedFrom ? .runs : .overview }
+        if detailTab == .runs && !ref.isCronJob { detailTab = .overview }
+        runFocus = nil
         if detailTab == .history && !ref.hasHistory { detailTab = .overview }
         if detailTab == .metrics && !ref.hasMetrics { detailTab = .overview }
         metricsWindow = nil
@@ -1084,6 +1092,7 @@ package final class KubernetesPageModel: ObservableObject {
         // Asked once the object is read, by its uid (the session waits).
         if detailTab == .events { session.loadEvents() }
         if detailTab == .history { session.showHistory() }
+        if detailTab == .runs { session.showRuns() }
         if detailTab == .overview { session.showTree() }
         updateLogsReading()
     }
@@ -1123,6 +1132,8 @@ package final class KubernetesPageModel: ObservableObject {
         detailTab = tab
         if tab == .events { detail?.loadEvents() }
         if tab == .history { detail?.showHistory() }
+        if tab == .runs { detail?.showRuns() }
+        if tab != .runs { runFocus = nil }
         if tab == .overview { detail?.showTree() }
         updateLogsReading()
     }

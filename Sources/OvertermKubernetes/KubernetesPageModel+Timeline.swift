@@ -4,10 +4,12 @@ import Foundation
 
 extension KubernetesPageModel {
     /// `h`: the selected Deployment's, StatefulSet's or DaemonSet's History
-    /// tab; nothing for another kind.
+    /// tab, a CronJob's Runs (its history of runs); nothing for another kind.
     @discardableResult
     package func openHistory() -> Bool {
-        guard let row = rows.first(where: { selection.contains($0.id) }), let ref = ref(for: row.id), ref.hasHistory else { return false }
+        guard let row = rows.first(where: { selection.contains($0.id) }), let ref = ref(for: row.id) else { return false }
+        if ref.isCronJob { return openRuns(ref) }
+        guard ref.hasHistory else { return false }
         detailTab = .history
         open(ref, from: .list)
         detail?.showHistory()

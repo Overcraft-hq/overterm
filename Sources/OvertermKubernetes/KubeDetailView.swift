@@ -29,6 +29,8 @@ package struct KubeDetailView: View {
             case .loaded, .withheld:
                 switch page.detailTab {
                 case .overview: overview
+                case .runs:
+                    if let runs = session.runs { KubeCronJobRunsView(page: page, runs: runs, theme: theme) } else { overview }
                 case .logs:
                     if let logs = session.logs {
                         KubePodLogsView(page: page, logs: logs, theme: theme)

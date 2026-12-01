@@ -67,6 +67,10 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
     package let changes: KubeNamespaceChangesSession?
     /// The History tab showed before the object was read: read once it is.
     private var historyWanted = false
+    /// A CronJob's Runs tab (K8S-N12); nil for any other kind.
+    package let runs: KubeCronJobRunsSession?
+    /// The Runs tab showed before the object was read: read once it is.
+    private var runsWanted = false
     /// The Overview's dependency tree (3.7); nil for a kind that has none.
     package let tree: KubeTreeSession?
     /// The Overview showed before the object was read: its tree read once it is.
@@ -94,6 +98,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         logs = ref.isPod ? KubePodLogSession(namespace: ref.namespace ?? "", pod: ref.name, client: client) : nil
         timeline = KubeTimeline.Source.of(ref).map { KubeTimelineSession(ref: ref, source: $0, client: client) }
         changes = ref.isNamespace ? KubeNamespaceChangesSession(ref: ref, client: client) : nil
+        runs = ref.isCronJob ? KubeCronJobRunsSession(ref: ref, client: client, discovery: discovery) : nil
         tree = ref.isSecret ? nil : KubeTree.Root.of(ref.kind).map { KubeTreeSession(ref: ref, root: $0, client: client, discovery: discovery) }
         self.secret?.onRead = { [weak self] stripped in self?.secretRead(stripped) }
         self.secret?.onDrop = { [weak self] in self?.secretDropped() }
@@ -151,6 +156,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
                     self.state = .failed(KubernetesModel.said(error))
                     self.logs?.podFailed(KubernetesModel.said(error))
                     self.timeline?.fail(KubernetesModel.said(error))
+                    self.runs?.fail(KubernetesModel.said(error))
                     self.tree?.fail(KubernetesModel.said(error))
                     self.askEventsIfWanted()
                 }
@@ -190,6 +196,21 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         if treeWanted {
             treeWanted = false
             tree?.load(object)
+        }
+        if runsWanted {
+            runsWanted = false
+            runs?.load(object)
+        }
+    }
+
+    /// The Runs tab shows: its Jobs read once, off the object — asked for
+    /// once it is read.
+    package func showRuns(again: Bool = false) {
+        guard let runs else { return }
+        if let object {
+            runs.load(object, again: again)
+        } else if state == .loading {
+            runsWanted = true
         }
     }
 
@@ -322,6 +343,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         logs?.cancel()
         merged?.cancel()
         timeline?.cancel()
+        runs?.cancel()
         changes?.cancel()
         tree?.cancel()
         secret?.drop(.navigation)

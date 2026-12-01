@@ -157,26 +157,36 @@ extension TerminalWindowController {
         run(["stash", "apply", stash.ref], failing: "Couldn’t apply \(stash.ref)")
     }
 
-    /// Dropping one is not undoable, so it asks.
-    package func dropStash(_ stash: Stash) {
+    /// Dropping one asks; the overview's Undo stores it again (GIT-N8).
+    /// `confirmed` stands in for the sheet (the scenarios).
+    package func dropStash(_ stash: Stash, confirmed: Bool = false) {
+        let drop: () -> Void = { [weak self] in
+            // Its commit kept for Undo (GIT-N8): `git stash store` brings it back.
+            self?.run(["stash", "drop", stash.ref], failing: "Couldn’t drop \(stash.ref)") {
+                self?.overgit.undo = OvergitUndo(.droppedStash(sha: stash.sha, message: stash.subject), what: "Drop of \(stash.ref)")
+            }
+        }
+        if confirmed {
+            drop()
+            return
+        }
         guard let window else { return }
         // The shared sheet: Return on Cancel, Drop takes a click (CON-U2).
         WriteConfirmation(
             title: "Drop \(stash.ref)?", scope: diff.root.map { Self.gitScope(root: $0, branch: nil) },
-            detail: "\(stash.subject)\n\nThe stashed changes are gone for good.", button: "Drop", destroys: true
-        ).present(on: window) { [weak self] _ in
-            self?.run(["stash", "drop", stash.ref], failing: "Couldn’t drop \(stash.ref)")
-        }
+            detail: "\(stash.subject)\n\nUndo in the overview brings it back until something else is done.", button: "Drop", destroys: true
+        ).present(on: window) { _ in drop() }
     }
 
     /// One git command in the current checkout, with everything that reads
     /// it refreshed after.
-    private func run(_ arguments: [String], failing title: String) {
+    private func run(_ arguments: [String], failing title: String, then done: (@MainActor () -> Void)? = nil) {
         guard let root = diff.root else { return }
         Task { [weak self] in
             guard let self else { return }
             do {
                 _ = try await Git.run(arguments, in: root)
+                done?()
                 await self.diff.refresh()
                 await self.overgit.refresh()
             } catch let error as GitError {

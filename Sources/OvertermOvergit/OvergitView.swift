@@ -214,6 +214,7 @@ package struct OvergitView: View {
         case .stashes: model.stashes.count
         case .tags: model.tags.count
         case .remotes: model.remotes.count
+        case .reflog: model.reflog.count
         }
     }
 
@@ -239,6 +240,7 @@ package struct OvergitView: View {
         case .stashes: stashes
         case .tags: tags
         case .remotes: remotes
+        case .reflog: reflog
         }
     }
 
@@ -248,7 +250,7 @@ package struct OvergitView: View {
         OvergitOverview(
             branch: diff.branch, ref: model.branch(named: diff.branch), badge: diff.badge,
             pullRequest: diff.branch.flatMap { worktrees.pullRequests[$0] }, tracking: model.tracking, inProgress: model.inProgress,
-            running: model.running, theme: theme, onChanges: actions.showChanges, onPullRequest: actions.showPullRequest,
+            running: model.running, undo: model.undo, theme: theme, onChanges: actions.showChanges, onPullRequest: actions.showPullRequest,
             onCommand: actions.git,
             onCommit: { if !model.isExpanded(.changes) { model.toggle(.changes) } }, onCreatePullRequest: actions.createPullRequest)
     }
@@ -419,6 +421,28 @@ package struct OvergitView: View {
         } else {
             ForEach(model.stashes) { stash in
                 StashRowView(stash: stash, theme: theme, actions: actions)
+            }
+        }
+    }
+
+    /// Where HEAD has been (GIT-N8): its commit on a press, Reset Here… and Branch Here… on its menu.
+    @ViewBuilder private var reflog: some View {
+        if model.reflog.isEmpty {
+            OvergitEmpty(text: "No reflog", theme: theme)
+        } else {
+            ForEach(model.reflog) { entry in
+                OvergitPlainRow(
+                    symbol: "clock.arrow.circlepath", title: entry.subject, detail: "\(entry.selector) · \(entry.relative)", trailing: entry.shortSHA,
+                    theme: theme, help: "\(entry.selector) · \(entry.shortSHA) · \(entry.subject)",
+                    onTap: { actions.showRef(entry.sha) }
+                )
+                .contextMenu {
+                    Button("Reset Here…") { actions.git(.resetHere(entry.sha)) }
+                        .help("git reset --keep: the branch to this commit, uncommitted changes kept — asked first")
+                    Button("Branch Here…") { actions.git(.newBranch(from: entry.sha)) }
+                    Divider()
+                    Button("Show Commit") { actions.showRef(entry.sha) }
+                }
             }
         }
     }
