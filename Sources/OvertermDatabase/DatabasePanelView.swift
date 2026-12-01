@@ -234,13 +234,8 @@ private struct ConnectionTree: View {
         }
     }
 
-    private var dot: Color? {
-        switch session.state {
-        case .open: TabStatusStyle.done
-        case .failed: DiffColors.removed
-        case .connecting: theme.orangeText
-        case .closed: nil
-        }
+    private var dot: StatusDot? {
+        DatabaseStatusDot.dot(session.state, theme: theme)
     }
 
     @ViewBuilder private func schemaTree(_ schema: String) -> some View {
@@ -359,7 +354,7 @@ package struct TreeRow: View {
     package let symbol: String
     package let title: String
     package let detail: String?
-    package let dot: Color?
+    package let dot: StatusDot?
     @ObservedObject package var theme: ChromeTheme
     /// Files from Finder held over it.
     package var targeted = false
@@ -373,7 +368,7 @@ package struct TreeRow: View {
             Image(systemName: symbol).font(.system(size: ChromeMetrics.text(10.5))).frame(width: 14)
             Text(verbatim: title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                 .layoutPriority(1)
-            if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
+            if let dot { dot }
             if let detail {
                 // A short one whole — "3…es" said nothing about 34 bytes; a long
                 // one (a column's type) gives way to the name.
@@ -458,13 +453,8 @@ private struct StorageTree: View {
         }
     }
 
-    private var dot: Color? {
-        switch session.state {
-        case .open: TabStatusStyle.done
-        case .failed: DiffColors.removed
-        case .connecting: theme.orangeText
-        case .closed: nil
-        }
+    private var dot: StatusDot? {
+        DatabaseStatusDot.dot(session.state, theme: theme)
     }
 
     private func note(_ text: String, depth: Int, error: Bool = false) -> some View {
@@ -697,5 +687,45 @@ private struct SavedQueriesTree: View {
                 }
             }
         }
+    }
+}
+
+/// A connection's state as its dot: colour, a shape with Differentiate
+/// Without Colour, and the state's name for VoiceOver. None while closed.
+package enum DatabaseStatusDot {
+    /// The kind and the word, pure.
+    package static func status(_ state: DatabaseSession.State) -> (kind: StatusDotKind, word: String)? {
+        switch state {
+        case .open: (.good, "Connected")
+        case .failed: (.failed, "Connection failed")
+        case .connecting: (.pending, "Connecting")
+        case .closed: nil
+        }
+    }
+
+    /// A bucket's connection says the same as a database's.
+    package static func same(_ state: StorageSession.State) -> DatabaseSession.State {
+        switch state {
+        case .closed: .closed
+        case .connecting: .connecting
+        case .open: .open
+        case .failed(let why): .failed(why)
+        }
+    }
+
+    @MainActor package static func dot(_ state: StorageSession.State, theme: ChromeTheme) -> StatusDot? {
+        dot(same(state), theme: theme)
+    }
+
+    @MainActor package static func dot(_ state: DatabaseSession.State, theme: ChromeTheme) -> StatusDot? {
+        guard let status = status(state) else { return nil }
+        let color: Color =
+            switch status.kind {
+            case .good: TabStatusStyle.done
+            case .failed: DiffColors.removed
+            case .pending: theme.orangeText
+            case .idle: theme.text3
+            }
+        return StatusDot(status.kind, color: color, label: status.word, size: 6)
     }
 }

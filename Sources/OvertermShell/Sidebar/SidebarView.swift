@@ -185,6 +185,7 @@ private struct FileRowView: View {
                 .foregroundStyle(nameColor)
             if row.entry.isDirectory, let mark {
                 Circle().fill(color(of: mark)).frame(width: 5, height: 5).help("Has changes")
+                    .accessibilityElement().accessibilityLabel(Text(verbatim: "Has changes"))
             }
             // A symbolic link says where it points, a missing target in orange.
             if let target = row.entry.linkTarget {
@@ -369,7 +370,7 @@ private struct SessionRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
                 if running {
-                    Circle().fill(TabStatusStyle.done).frame(width: 6, height: 6).help("Running in a tab")
+                    StatusDot(.good, color: TabStatusStyle.done, label: "Running in a tab", size: 6).help("Running in a tab")
                 }
                 if session.agent != .claude {
                     // Which agent's, where it isn't Claude Code's.

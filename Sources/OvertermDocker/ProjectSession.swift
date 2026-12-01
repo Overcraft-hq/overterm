@@ -103,7 +103,7 @@ package struct ProjectDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    DockerStatusDot(color: DockerStatusStyle.color(project, idle: theme.text3))
+                    DockerStatusDot(DockerStatusStyle.status(project), idle: theme.text3)
                     Text(verbatim: project.name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).textSelection(.enabled)
                     Spacer(minLength: 0)
                 }

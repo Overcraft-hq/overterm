@@ -130,7 +130,7 @@ package struct KubePickerView: View {
         HStack(spacing: 8) {
             if let checkbox { checkbox }
             if item.production {
-                DockerStatusDot(color: KubernetesPageView.production)
+                DockerStatusDot(kind: .idle, color: KubernetesPageView.production, label: "Production")
             } else if item.typed {
                 Image(systemName: "keyboard").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
             }

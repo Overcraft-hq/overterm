@@ -5,29 +5,50 @@ import SwiftUI
 /// restarting, created), red wrong (exited non-zero, unhealthy, dead),
 /// the theme's grey stopped.
 package enum DockerStatusStyle {
-    package static func color(_ container: ContainerSummary, idle: Color) -> Color {
-        if container.health == "unhealthy" || container.state == .dead || (container.exitCode ?? 0) != 0 { return TabStatusStyle.failed }
+    /// A container's state as a dot's kind and its words for VoiceOver.
+    package static func status(_ container: ContainerSummary) -> (kind: StatusDotKind, word: String) {
+        if container.health == "unhealthy" { return (.failed, "Unhealthy") }
+        if container.state == .dead { return (.failed, "Dead") }
+        if let code = container.exitCode, code != 0 { return (.failed, "Exited with code \(code)") }
         switch container.state {
-        case .running: return container.health == "starting" ? TabStatusStyle.waiting : TabStatusStyle.done
-        case .paused, .restarting, .created, .removing: return TabStatusStyle.waiting
-        default: return idle
+        case .running: return container.health == "starting" ? (.pending, "Starting") : (.good, "Running")
+        case .paused: return (.pending, "Paused")
+        case .restarting: return (.pending, "Restarting")
+        case .created: return (.pending, "Created")
+        case .removing: return (.pending, "Removing")
+        default: return (.idle, "Stopped")
         }
     }
 
-    package static func color(_ project: ComposeProject, idle: Color) -> Color {
-        if !project.failing.isEmpty { return TabStatusStyle.failed }
+    package static func status(_ project: ComposeProject) -> (kind: StatusDotKind, word: String) {
+        if !project.failing.isEmpty { return (.failed, "Failing") }
         switch project.status {
-        case .running: return TabStatusStyle.done
-        case .partial: return TabStatusStyle.waiting
-        case .stopped: return idle
+        case .running: return (.good, "Running")
+        case .partial: return (.pending, "Partly running")
+        case .stopped: return (.idle, "Stopped")
         }
     }
 
     /// A test run: green while anything of it runs. Never red — a test's
     /// containers end 143 or 137 when its run is done with them.
-    package static func color(_ session: TestcontainersSession, idle: Color) -> Color {
-        session.running > 0 ? TabStatusStyle.done : idle
+    package static func status(_ session: TestcontainersSession) -> (kind: StatusDotKind, word: String) {
+        session.running > 0 ? (.good, "Running") : (.idle, "Stopped")
     }
+
+    /// A kind in the tabs' status vocabulary: green running, orange on its
+    /// way, red wrong, the theme's grey stopped.
+    package static func color(_ kind: StatusDotKind, idle: Color) -> Color {
+        switch kind {
+        case .good: TabStatusStyle.done
+        case .pending: TabStatusStyle.waiting
+        case .failed: TabStatusStyle.failed
+        case .idle: idle
+        }
+    }
+
+    package static func color(_ container: ContainerSummary, idle: Color) -> Color { color(status(container).kind, idle: idle) }
+    package static func color(_ project: ComposeProject, idle: Color) -> Color { color(status(project).kind, idle: idle) }
+    package static func color(_ session: TestcontainersSession, idle: Color) -> Color { color(status(session).kind, idle: idle) }
 
     /// What the row says of it: Docker's own words, less what the dot and
     /// the health already say.
@@ -36,15 +57,25 @@ package enum DockerStatusStyle {
     }
 }
 
+/// A state's dot: its colour, a shape with Differentiate Without Colour,
+/// its word for VoiceOver.
 package struct DockerStatusDot: View {
+    package let kind: StatusDotKind
     package let color: Color
+    package let label: String
 
-    package init(color: Color) {
+    package init(_ status: (kind: StatusDotKind, word: String), idle: Color) {
+        self.init(kind: status.kind, color: DockerStatusStyle.color(status.kind, idle: idle), label: status.word)
+    }
+
+    package init(kind: StatusDotKind, color: Color, label: String) {
+        self.kind = kind
         self.color = color
+        self.label = label
     }
 
     package var body: some View {
-        Circle().fill(color).frame(width: 7, height: 7)
+        StatusDot(kind, color: color, label: label)
     }
 }
 
@@ -286,7 +317,7 @@ package struct DockerContainerRow: View {
 
     package var body: some View {
         HStack(spacing: 8) {
-            DockerStatusDot(color: DockerStatusStyle.color(container, idle: theme.text3))
+            DockerStatusDot(DockerStatusStyle.status(container), idle: theme.text3)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(verbatim: title).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(container.state.isUp ? theme.text : theme.text2).lineLimit(1)
@@ -354,7 +385,7 @@ package struct DockerProjectRow: View {
             }
             .buttonStyle(.plain)
             if let project = group.project {
-                DockerStatusDot(color: DockerStatusStyle.color(project, idle: theme.text3))
+                DockerStatusDot(DockerStatusStyle.status(project), idle: theme.text3)
                 Text(verbatim: project.name).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                 if !compact, let folder = project.workingDir {
                     Text(verbatim: (folder as NSString).abbreviatingWithTildeInPath)
@@ -374,7 +405,7 @@ package struct DockerProjectRow: View {
                     .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                     .help(project.planned ? "Not created yet" : "\(project.running) running")
             } else if let session = group.session {
-                DockerStatusDot(color: DockerStatusStyle.color(session, idle: theme.text3))
+                DockerStatusDot(DockerStatusStyle.status(session), idle: theme.text3)
                 Image(systemName: "testtube.2").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
                 Text("Testcontainers").font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Text(verbatim: session.subtitle).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)

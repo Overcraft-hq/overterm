@@ -119,12 +119,12 @@ package struct DockerPageView: View {
         }
     }
 
-    private var engineColor: Color {
+    private var engineStatus: (kind: StatusDotKind, word: String) {
         switch docker.connection {
-        case .running: TabStatusStyle.done
-        case .connecting: TabStatusStyle.waiting
-        case .down: TabStatusStyle.failed
-        case .off: theme.text3
+        case .running: (.good, "Engine running")
+        case .connecting: (.pending, "Connecting to the engine")
+        case .down: (.failed, "Engine not answering")
+        case .off: (.idle, "Engine off")
         }
     }
 
@@ -134,7 +134,7 @@ package struct DockerPageView: View {
             Text("MCP Toolkit").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             ForEach(clients) { client in
                 HStack(spacing: 6) {
-                    DockerStatusDot(color: client.connected ? TabStatusStyle.done : theme.text3)
+                    DockerStatusDot(client.connected ? (.good, "Connected") : (.idle, "Not connected"), idle: theme.text3)
                     Text(verbatim: client.name).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(client.installed ? theme.text2 : theme.text3).lineLimit(1)
                     Spacer(minLength: 4)
                     Button(client.connected ? "Disconnect" : "Connect") { page.toggleMCP(client) }
@@ -151,7 +151,7 @@ package struct DockerPageView: View {
     private var engine: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                DockerStatusDot(color: engineColor)
+                DockerStatusDot(engineStatus, idle: theme.text3)
                 Text(verbatim: docker.runtime.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
                 Spacer(minLength: 0)
                 Menu {

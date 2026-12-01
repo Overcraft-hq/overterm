@@ -255,7 +255,8 @@ package struct LogsPane: View {
                 .accessibilityIdentifier(identifier + ".logs.service")
             }
             HStack(spacing: 4) {
-                Circle().fill(feed.following ? TabStatusStyle.done : theme.text3).frame(width: 7, height: 7)
+                StatusDot(feed.following ? .good : .idle, color: feed.following ? TabStatusStyle.done : theme.text3)
+                    .accessibilityHidden(true)
                 Text(feed.following ? "Following" : "Stopped").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
             .help(feed.following ? "New lines appear as they are written" : stoppedHelp)
