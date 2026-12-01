@@ -31,6 +31,7 @@ package struct TerraformTestView: View {
                 .padding(.vertical, 6)
             }
             .accessibilityIdentifier("terraform.test.runs")
+            .background(TerraformPlanKeyCatcher(request: run.keyboard, press: press, copy: { selectedRow.map { "run \"\($0.name)\" in \($0.file)" } }))
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terraform.test")
@@ -115,6 +116,32 @@ package struct TerraformTestView: View {
         .accessibilityIdentifier("terraform.test.file.\(file.path)")
     }
 
+    /// Every run row, in the order shown: what ↑↓ walk (TF-U10).
+    private var runRows: [TerraformTestReport.RunRow] { run.report.files.flatMap(\.runs) }
+    private var selectedRow: TerraformTestReport.RunRow? { runRows.first { $0.id == run.selected } }
+
+    /// ↑↓ and j/k move between runs — a failure first when nothing is
+    /// picked —, ↩ opens its failure where it failed, else its run block.
+    private func press(_ code: UInt16, _ characters: String?) -> Bool {
+        guard let key = TerraformListKeys.key(code: code, characters: characters) else { return false }
+        let rows = runRows
+        switch key {
+        case .down, .up:
+            let firstFailure = rows.first { $0.status == .fail || $0.status == .error }
+            let next = run.selected == nil && firstFailure != nil ? firstFailure?.id : TerraformListKeys.step(rows.map(\.id), from: run.selected, by: key == .down ? 1 : -1)
+            guard let next else { return false }
+            run.selected = next
+        case .open, .block:
+            guard let row = selectedRow else { return false }
+            // A failure's own place first: the assertion that failed, not the run's block.
+            let failure = row.diagnostics.first { $0.file != nil && $0.start != nil }
+            actions.open(run.card.folder.appendingPathComponent(failure?.file ?? row.file), failure?.start?.line ?? row.line)
+        case .filter:
+            return false
+        }
+        return true
+    }
+
     private func runRow(_ row: TerraformTestReport.RunRow) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
@@ -137,6 +164,12 @@ package struct TerraformTestView: View {
             }
         }
         .padding(.leading, 20)
+        .background(run.selected == row.id ? theme.selected : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            run.selected = row.id
+            run.keyboard += 1
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             Text(verbatim: "run \(row.name) \(row.status.rawValue)" + row.diagnostics.map { " — " + TerraformTestReport.said($0) }.joined())

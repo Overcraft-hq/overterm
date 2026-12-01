@@ -10688,7 +10688,9 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   5.10). The card's State (and its menu's State and Outputs) shows a
   root's state in the plan's place in the slot (`TerraformPlanPaneModel
   .state`, `TerraformStateView`; a plan or an apply shown takes the place
-  back). `TerraformStateRead` (memory only) checks first, as a plan does:
+  back). Once a row is pressed it takes the plan's keys (TF-U10,
+  `TerraformListKeys`, pure, through `TerraformPlanKeyCatcher`): ↑↓ or
+  j/k, ↩ opens a resource, / the filter, o its block, ⌘C its address. `TerraformStateRead` (memory only) checks first, as a plan does:
   the backend unchanged since init, and the workspace it reads exists
   (`TerraformWorkspaceCheck`; `state pull` creates a missing one, spike
   13) — then runs two short reads, the only state lines
@@ -10789,7 +10791,8 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   `test_state` — dropped by type), folded by `TerraformTestReport` into
   runs listed before they start, their status, and failures at their
   lines (`TerraformTestView` in the plan's place,
-  `TerraformPlanPaneModel.test`). `TerraformTestResults` keeps each
+  `TerraformPlanPaneModel.test`; ↑↓ or j/k between runs, the failure
+  first, ↩ to where it failed — TF-U10). `TerraformTestResults` keeps each
   root's last failures by file and tells the editors
   (`.terraformTestDiagnostics`, `EditorViewController+TerraformTest`: over
   a saved buffer, beside validate's marks, dropped at the next edit).

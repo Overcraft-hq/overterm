@@ -50,6 +50,9 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
     @Published package private(set) var log: [String] = []
     /// Lines the cap let go, oldest first — said above the log (TF-U8).
     @Published package private(set) var logDropped = 0
+    /// The run row the keyboard is on (TF-U10), and a bump to take the keyboard.
+    @Published package var selected: String?
+    @Published package var keyboard = 0
     /// What the files said before it ran: mocked, or why not.
     @Published package private(set) var mocking: TerraformTestFiles.Mocking?
     package let started = Date()
