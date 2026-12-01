@@ -533,11 +533,73 @@ final class TerraformMCPTests: XCTestCase {
         } catch {}
     }
 
+    /// tf_drift (TF-G11): tf_plan's guards, `-refresh-only` its one
+    /// difference — never production, never another mode; what it found
+    /// said masked, its acceptance the person's.
+    func testDriftFollowsThePlansGuards() async throws {
+        var asked: [(String, TerraformPlanMode)] = []
+        let top = checkout!
+        TerraformMCP.startPlan = { card, checkout, _, mode in
+            asked.append((card.path, mode))
+            return .success(TerraformPlanRun(kind: .plan, checkout: checkout, card: card, agent: "claude", mode: mode))
+        }
+        defer { TerraformMCP.startPlan = nil }
+        let production = text(try await TerraformMCP.call("tf_drift", ["root": "envs/prod"], pane: "acme-pane"))
+        XCTAssertTrue(production.contains("is production") && production.contains("doesn't check its drift"), production)
+        XCTAssertTrue(asked.isEmpty, "production is never started")
+        let started = text(try await TerraformMCP.call("tf_drift", ["root": "envs/dev"], pane: "acme-pane"))
+        XCTAssertTrue(started.contains("Checking envs/dev's drift") && started.contains("tf_run_status"), started)
+        XCTAssertEqual(asked.map(\.0), ["envs/dev"])
+        XCTAssertEqual(asked.map(\.1), [.refreshOnly])
+        _ = try await TerraformMCP.call("tf_plan", ["root": "envs/dev"], pane: "acme-pane")
+        XCTAssertEqual(asked.last?.1, .normal)
+        let ambiguous = try? await TerraformMCP.call("tf_drift", [:], pane: "acme-pane")
+        XCTAssertNil(ambiguous, "two roots: “root” is asked for")
+        do {
+            _ = try await TerraformMCP.plan(["root": "envs/dev"], in: top, pane: "acme-pane", mode: .destroy)
+            XCTFail("an agent never destroys")
+        } catch {}
+        XCTAssertEqual(asked.count, 2)
+        XCTAssertTrue([TerraformPlanMode.normal, .refreshOnly].allSatisfy(\.agentMayRun))
+        XCTAssertFalse([TerraformPlanMode.destroy, .targets(["acme_x.a"]), .replace(["acme_x.a"])].contains(where: \.agentMayRun))
+    }
+
+    /// A finished drift check, as tf_run_status says it: what it found,
+    /// masked, and that accepting it is the person's.
+    func testADriftChecksStatusIsMaskedAndTheAcceptIsThePersons() async throws {
+        let card = TerraformRootCard(
+            path: "envs/dev", name: "envs/dev", folder: checkout.appendingPathComponent("envs/dev"), kind: .root, facts: TerraformRootFacts(),
+            backendSummary: "local", identity: nil, verdict: .init(rootClass: .local, reason: "a test's"))
+        let run = TerraformPlanRun(kind: .plan, checkout: checkout, card: card, agent: "claude", mode: .refreshOnly)
+        run.landed(try TerraformPlanReadingTests.record(try TerraformDriftTests.decoded()), at: Date())
+        let said = await TerraformMCP.status(of: run)
+        XCTAssertTrue(said.contains("drift checked — 2 objects changed outside Terraform, 1 output changed."), said)
+        XCTAssertTrue(said.contains("Accept into State") && said.contains("no tool does"), said)
+        XCTAssertTrue(said.contains("Changed outside Terraform (drift):"), said)
+        XCTAssertFalse(said.contains(TerraformDriftTests.sentinel), said)
+    }
+
+    func testAnAgentsDriftCheckIsAskedInItsOwnWords() throws {
+        let question = try XCTUnwrap(
+            TerraformPlanGate.question(
+                root: "envs/dev", workspace: "default", rootClass: .local, profile: nil, firstOnProduction: false, authoredByPerson: true, newRisks: [],
+                allRisks: [], agent: "claude", drift: true))
+        XCTAssertEqual(question.title, "Let the agent check envs/dev's drift?")
+        XCTAssertEqual(question.button, "Check Drift")
+        XCTAssertTrue(question.detail.contains("refresh-only") && question.detail.contains("stays yours"), question.detail)
+        let plan = try XCTUnwrap(
+            TerraformPlanGate.question(
+                root: "envs/dev", workspace: "default", rootClass: .local, profile: nil, firstOnProduction: false, authoredByPerson: true, newRisks: [],
+                allRisks: [], agent: "claude"))
+        XCTAssertEqual(plan.title, "Let the agent plan envs/dev?")
+    }
+
     func testListedOnlyWhenOn() {
         XCTAssertEqual(
             TerraformMCP.tools.compactMap { $0["name"] as? String },
             [
-                "tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_plan", "tf_run_status", "tf_plan_resource", "tf_why", "tf_plan_diff",
+                "tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_plan", "tf_drift", "tf_run_status", "tf_plan_resource", "tf_why",
+                "tf_plan_diff",
                 "tf_state_list", "tf_state_show", "tf_outputs", "tf_test",
             ])
         XCTAssertEqual(TerraformMCP.tools.compactMap { $0["name"] as? String }, TerraformMCP.names)
