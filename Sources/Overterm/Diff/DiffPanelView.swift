@@ -122,7 +122,7 @@ package struct DiffPanelView: View {
             cardList
                 .onChange(of: model.revealed?.ticket) { _ in
                     guard let path = model.revealed?.path else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(path, anchor: .top) }
+                    withMotion(.easeOut(duration: 0.2)) { proxy.scrollTo(path, anchor: .top) }
                 }
         }
     }

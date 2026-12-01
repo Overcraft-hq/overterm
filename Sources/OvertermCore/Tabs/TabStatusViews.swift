@@ -40,7 +40,7 @@ package enum TabStatusStyle {
 package struct WorkingGlyph: View {
     package let symbol: String
     package var size: CGFloat = 10
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = Motion.shared
 
     package init(symbol: String, size: CGFloat = 10) {
         self.symbol = symbol
@@ -48,7 +48,7 @@ package struct WorkingGlyph: View {
     }
 
     package var body: some View {
-        LoopingStatus(kind: .breathing(symbol: symbol, size: size), animated: !reduceMotion)
+        LoopingStatus(kind: .breathing(symbol: symbol, size: size), animated: !motion.reduced)
             .fixedSize()
             .help("Working")
     }
@@ -57,14 +57,14 @@ package struct WorkingGlyph: View {
 /// Waiting for you: a dot sending out a soft ring.
 package struct WaitingDot: View {
     package var size: CGFloat = 7
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = Motion.shared
 
     package init(size: CGFloat = 7) {
         self.size = size
     }
 
     package var body: some View {
-        LoopingStatus(kind: .ringing(size: size), animated: !reduceMotion)
+        LoopingStatus(kind: .ringing(size: size), animated: !motion.reduced)
             .frame(width: size * 2.4, height: size * 2.4)
     }
 }
@@ -90,14 +90,14 @@ package struct ResultMark: View {
 /// wears in the corner of its icon, where a breathing glyph would be lost.
 package struct WorkingSpinner: View {
     package var size: CGFloat = 12
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = Motion.shared
 
     package init(size: CGFloat = 12) {
         self.size = size
     }
 
     package var body: some View {
-        LoopingStatus(kind: .spinning(size: size), animated: !reduceMotion)
+        LoopingStatus(kind: .spinning(size: size), animated: !motion.reduced)
             .frame(width: size, height: size)
             .help("Working")
     }
@@ -163,13 +163,13 @@ package struct SuspendedBadge: View {
 /// A thin bar sliding along the bottom of a working tab, like a page
 /// loading in Chrome — visible even on a 38 pt pinned tab.
 package struct WorkingBar: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = Motion.shared
 
     package init() {
     }
 
     package var body: some View {
-        LoopingStatus(kind: .sweeping, animated: !reduceMotion).frame(height: 2)
+        LoopingStatus(kind: .sweeping, animated: !motion.reduced).frame(height: 2)
     }
 }
 
