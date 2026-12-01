@@ -2868,6 +2868,7 @@ package final class E2ERunner {
         await waitForPrompt()
         await runAndExpect("git branch --show-current > \(out("br").path)", file: out("br"), content: "feat/e2e-task", "its shell is on the new branch")
         await taskTextChecks()
+        await taskPresetChecks(repo: repo)
     }
 
     /// Snippets: a first run is empty; Run types and executes; placeholders ask.
@@ -4821,6 +4822,7 @@ package final class E2ERunner {
             isARepeat: false, keyCode: 53)!
         NSApp.sendEvent(escape)
         check("Esc closes it even when it lost the keyboard", await eventually(2) { self.app.peekView?.isHidden == true })
+        await reduceMotionChecks()
     }
 
     /// A shell pane's text is saved at quit and printed back into the pane

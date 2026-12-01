@@ -184,13 +184,13 @@ package struct ThemesSettings: View {
                         )
                 }
             }
-            .animation(.easeInOut(duration: 0.35), value: name)
+            .motionAnimation(.easeInOut(duration: 0.35), value: name)
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(theme.accent, lineWidth: isEditing && followsSystem ? 2 : 0)
                     .padding(-3)
             )
-            .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isEditing)
+            .motionAnimation(.spring(response: 0.3, dampingFraction: 0.75), value: isEditing)
             HStack(spacing: 6) {
                 if followsSystem {
                     Text(slot.title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text2)
@@ -253,7 +253,7 @@ package struct ThemesSettings: View {
                 .font(.system(size: ChromeMetrics.text(11))).monospacedDigit()
                 .foregroundStyle(theme.text3)
                 .contentTransition(.numericText())
-                .animation(.easeOut(duration: 0.2), value: shown.count)
+                .motionAnimation(.easeOut(duration: 0.2), value: shown.count)
         }
     }
 
@@ -280,7 +280,7 @@ package struct ThemesSettings: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: shown.count)
+        .motionAnimation(.easeInOut(duration: 0.2), value: shown.count)
         // A theme file dropped on the gallery is imported.
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for provider in providers {
@@ -301,7 +301,7 @@ package struct ThemesSettings: View {
                         .foregroundStyle(theme.text2)
                     if elsewhere > 0 {
                         Button("Search all \(catalog.entries.count) themes (\(elsewhere))") {
-                            withAnimation(.easeInOut(duration: 0.25)) { model.themeShowing = .all }
+                            withMotion(.easeInOut(duration: 0.25)) { model.themeShowing = .all }
                         }
                     }
                 }
@@ -360,15 +360,15 @@ private struct ThemeCard: View {
             }
         }
         .scaleEffect(hovering ? 1.03 : 1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.72), value: hovering)
-        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: isSelected)
+        .motionAnimation(.spring(response: 0.3, dampingFraction: 0.72), value: hovering)
+        .motionAnimation(.spring(response: 0.35, dampingFraction: 0.7), value: isSelected)
         // Up into place as the row scrolls in — a stagger across the row, not
         // across 473 cards, so scrolling back is as lively as the first look.
         .opacity(shown ? 1 : 0)
         .offset(y: shown ? 0 : 8)
         .onAppear {
             guard !shown else { return }
-            withAnimation(.easeOut(duration: 0.26).delay(Double(index % 9) * 0.03)) { shown = true }
+            withMotion(.easeOut(duration: 0.26).delay(Double(index % 9) * 0.03)) { shown = true }
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

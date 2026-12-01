@@ -97,6 +97,7 @@ keeps its lines as they were.
 - **The keyboard between columns** (`TerminalWindowController+Columns`, A11Y-U3): Focus the Sidebar, Terminal, Editor, Right Pane, Inbox (⌃⌥⌘1–5, left to right) and Next/Previous Column (F6, ⇧F6) — ⌃⌥⌘ and F6 are none of Ghostty v1.4.0's defaults. A closed column is a beep, never opened for it; which column has the keyboard is the one whose view holds the first responder (`focusedColumn`). Only these commands, or a click, move it: a column appearing or its content changing never takes it. The sidebar's keys (A11Y-U2) are `SidebarKeyView`'s, a view behind the panel that takes the keyboard only when given it (`sidebarKeyTarget`) and hands keys to `sidebarKey`: in Files ↑↓/jk move (`FileTreeModel.moveSelection`), →/← open and close a folder or go to its child or parent, ↩ opens; in Overgit they stand on the sections' titles, an open Changes' files (GIT-U1: `KeyItem.conflict`/`.change`, in `OvergitChangeList.keyItems`' order — the order drawn) and an open Commits' commits (`OvergitModel.keyFocus`), ↩ opens the commit, the file's diff or a conflict at its first marker, or toggles the section; Space stages, unstages or marks resolved — markers left asked as the box asks — and stands on the next file of the group (`OvergitChangeList.after`); `c` asks the commit message for the keyboard (`wantsCommitFocus`, taken by the field once drawn); `m` or ⇧F10 opens the row's menu at the row (`OvergitKeyAnchor`) — one `OvergitMenuEntry` list drawn by SwiftUI for the right click and as an `NSMenu` for the key, its questions (`discarding`, `taking`, `markingAnyway`) the model's; a click on a row stands there and gives the sidebar the keyboard (`OvergitModel.clicked`); an open Worktrees' worktrees are rows too (`KeyItem.worktree`, by path, from the window's `WorktreeModel`), ↩ opening one as a click does; in Sessions and Snippets ↑↓/jk move the row the keyboard stands on (`SidebarModel.sessionKey`/`snippetKey`, walked by `SidebarKeyList`, pure), ↩ resumes a session (⇧↩ in a new tab) or types a snippet in without running it, as a click, `r` runs it and `e` edits it; Esc gives the keyboard back to the terminal everywhere. The row moved to is scrolled into view.
 - **A pane's right-click menu** (`TerminalWindowController+PaneMenu`, TERM-U1): `TerminalView.menu(for:)` answers a right press — which AppKit asks only after `rightMouseDown` found libghostty didn't take it, so a program reading the mouse keeps it — and every ⌃-click, through the `TerminalView.contextMenu` hook each window's controller sets. Its entries are `PaneMenu.groups` (pure: the Edit, View and Panes menus' commands and the header's, greyed when they can't be done now, never left out); opening it gives the pane under the pointer the keyboard, so each acts on that pane.
 - **A pane read by VoiceOver** (`TerminalWindowController+PaneAccessibility`, A11Y-G1): `TerminalView` is a text area — its label "Terminal, <tab>" (a split's "pane N of M"), its value the viewport's text (`visibleText`), its selection libghostty's, and the line and range calls AppKit asks for over that value; `TerminalAccessibility` (pure) trims each row's padding and finds the selection in the value. Both texts go through the `TerminalView.accessibilityText` hook first, which the window sets to `askSelection`'s scrub: a pinned tab's, a pod's or a pane that printed Terraform's secrets is read as ⌘L hands it on. A selection changed by the mouse posts `selectedTextChanged`; the screen is read when VoiceOver asks, never pushed.
+- **Reduce Motion is asked in one place** (`Motion`, `Sources/OvertermCore/Motion.swift`, A11Y-U4): `NSWorkspace`'s `accessibilityDisplayShouldReduceMotion`, followed through `accessibilityDisplayOptionsDidChangeNotification`, with an `override` a test or a scenario sets — SwiftUI's own `accessibilityReduceMotion` can't be set from outside. Every animation asks it: the columns collapsing and opening (`setCollapsed`, never `animator()` directly), Tab Peek (opened and closed in one step, the cards not following the fingers), the tab status loops, and SwiftUI's through `withMotion` and `.motionAnimation`. With it on, a change lands at once.
 - **The chrome's text has a contrast floor** (`ChromeContrast`, A11Y-U1): the secondary and tertiary text start at 62% and 54% of the foreground and are raised — more opaque, then mixed toward white or black, whichever reads better by the grounds' luminance — until they read at 4.5:1 and 3:1 on the window, the cards and the terminal's background. `ChromeContrastTests` checks every bundled theme; on grounds where no colour reaches the floor (a saturated red), the best one does.
 - Each column is a **card** (`CardColumn`): rounded 10 pt, hairlined, clipping its content, and on a light ground casting a shadow. What shows between two cards is the window's own colour (`ChromeTheme.win`), and **each card keeps half the 10 pt gap on each side** (`CardColumn.gap`). The split view's divider measures and draws nothing (`GapSplitView`), and `WideDividerSplitViewController` widens it to a 10 pt grab band over that gap, so the columns can still be dragged.
 
@@ -1180,6 +1181,19 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   upstream as last fetched (`TaskFields.behind`: one `for-each-ref`, one
   `rev-list --count`), with Fetch (its remote alone, only when pressed)
   and Use <upstream>; nothing is fetched to find out.
+- New Task's presets (GIT-N10: `TaskPreset`, `TaskPresetStore`): named
+  per repository — From, the agent and arguments added after Settings ▸
+  Agents' (`agentCommand(arguments:)`), the files copied, the setup
+  command, the compose stack, the Kubernetes context, the task's text
+  (`{{branch}}` and `{{base}}` filled at Create) and the layout. Kept in
+  `AppEnvironment.taskPresetsFile` (0600) by the repository's path, never
+  read from the repository: a committed setup command would be someone
+  else's line run here. The sheet's Preset picker fills the fields
+  (`TaskPreset.applied`: a context not offered, a layout gone or a stack
+  without a compose file left out and said), Save as Preset… keeps them
+  all but Branch, and ⌘K has a "New Task: <name>" row each, opening the
+  sheet filled in. A task made from a preset leaves the repository's own
+  setup (`TaskSetupStore`) as it was.
 - Create Pull Request… (GIT-N1: `CreatePullRequestFacts`,
   `CreatePullRequestView`, `TerminalWindowController+PullRequestWrites`):
   from Overgit, the empty Pull Request pane, ⌘K and the View menu — the
@@ -10883,7 +10897,15 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   everything"; `TerraformDrift.nothingToAccept` greys it when nothing
   drifted) and its own sheet (`TerraformDrift.acceptSheet`: it writes the
   state only; the next plan proposes to change it back unless the code
-  changes too). Test (the card's) runs `terraform test -json -no-color`
+  changes too). Agents check drift with `tf_drift` (TF-G11): `tf_plan`'s
+  path with `.refreshOnly` (`TerraformMCP.plan(…, mode:)`, `agentPlan(…,
+  mode:)`; `TerraformPlanMode.agentMayRun` lets an agent's run be a whole
+  plan or a drift check, nothing else) — never production, asked under the
+  same once-per-root approval as its `tf_plan` (in its own words,
+  `TerraformPlanGate.question(…, drift: true)`) and again when its risks
+  grow, `-lock-timeout=0s`, no var file; `tf_run_status` says what it
+  found through `forAgents()`, and that accepting it is the person's: no
+  tool applies it. Test (the card's) runs `terraform test -json -no-color`
   (`TerraformCommands.test(file:)`, `-filter=` a test file inside the
   root; never `-verbose`, `-var`, `-cloud-run` — the only `test` line the
   refusal lets through). `TerraformTestFiles` (pure) reads the root's
