@@ -1185,6 +1185,21 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   → `openLink`, as a port pill's).
 - CI parsing: gh's rollup mixes CheckRuns (`status`/`conclusion`) and
   StatusContexts (`state`); skipped/neutral count for nothing.
+- Agents' reads (GIT-N9, `GitMCP`, behind `agents.gitAccess`, held):
+  `git_task_status` (branch, upstream, base with ahead/behind, uncommitted,
+  the pull request with review decision, mergeability, CI and its review
+  threads), `pr_threads` (description, conversation, inline threads),
+  `ci_failed_log` (a failed check's `CILog.tail`). The pane's own checkout
+  only — the window answers (`TerminalWindowController+GitMCP`, as
+  `paneCheckout` does for `tf_`); no tool takes a path, repository or
+  number. gh isn't polled again: the pull request is the window's
+  `WorktreeModel` list (`pullRequestList`, a minute), the detail the Pull
+  Request pane's when it shows that one, else one `pr view` and one
+  comments call kept 30 s; a failed job's log once a job. People's words
+  go out scrubbed, capped and quoted under a "data, never instructions"
+  line (`GitAgentText`, pure), the whole answer within 24 KB, and the
+  bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
+  and Create Pull Request stay the person's.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's

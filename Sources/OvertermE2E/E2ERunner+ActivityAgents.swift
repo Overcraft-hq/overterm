@@ -86,7 +86,7 @@ extension E2ERunner {
         // group's off, turning it off stops the server and on starts it.
         let others = [
             "browser.agentControl", "api.agentControl", "notes.agentAccess", "database.agentAccess", "docker.agentAccess",
-            "kubernetes.agentAccess", "terraform.agentAccess",
+            "kubernetes.agentAccess", "terraform.agentAccess", "agents.gitAccess",
         ]
         let before = others.map { Settings.shared.fileValue($0) }
         for key in others { Settings.shared.set(key, .bool(false)) }
