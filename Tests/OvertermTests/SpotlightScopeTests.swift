@@ -43,4 +43,13 @@ final class SpotlightScopeTests: XCTestCase {
         XCTAssertEqual(rows(.terminal), [.terminal(total: 4)])
         XCTAssertTrue(SpotlightModel.rows(scope: .all, query: "", terminalTotal: nil, names: [], contents: [], notes: []).isEmpty)
     }
+
+    func testOtherPanesComeAfterTheTerminalAndInFullUnderTabs() {
+        let panes = (0..<7).map { PaneMatch(tabID: UUID(), paneIndex: 0, tabTitle: "t\($0)", paneCount: 1, lines: 1, context: "match") }
+        let all = SpotlightModel.rows(scope: .all, query: "match", terminalTotal: 4, names: [], contents: [], notes: [], panes: panes)
+        XCTAssertEqual(all.first, .terminal(total: 4))
+        XCTAssertEqual(all.dropFirst().prefix(5).map(\.id), panes.prefix(5).map { SpotlightModel.Row.pane($0).id }, "five of them next")
+        XCTAssertTrue(all.contains(.more(.tabs, count: 7)))
+        XCTAssertEqual(SpotlightModel.rows(scope: .tabs, query: "match", terminalTotal: 4, names: [], contents: [], notes: [], panes: panes).count, 7)
+    }
 }

@@ -673,6 +673,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         container.addSubview(selectionBar)
         self.selectionBar = selectionBar
 
+        spotlight.panes = { [weak self] searched in self?.spotlightPaneSources(besides: searched) ?? [] }
         let spotlightView = NSHostingView(
             rootView: SpotlightView(
                 model: spotlight, theme: theme,
@@ -2158,6 +2159,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         case .note(let match):
             hideSpotlight(keepTerminalSearch: false)
             openNote(notes.url(of: match.path), line: match.line > 0 ? match.line - 1 : nil)
+        case .pane(let match):
+            let needle = spotlight.query
+            hideSpotlight(keepTerminalSearch: false)
+            showSearchMatch(match, needle: needle)
         case .more(let scope, _):
             spotlight.scope = scope
         }

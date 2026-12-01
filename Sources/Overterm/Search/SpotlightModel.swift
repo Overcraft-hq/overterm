@@ -14,6 +14,8 @@ package final class SpotlightModel: ObservableObject {
         case content(ContentMatch)
         /// A note: line 0 for its name matching, else the line that does.
         case note(ContentMatch)
+        /// Another pane of the window that printed the query (TERM-N4).
+        case pane(PaneMatch)
         /// All: the rest of a group, behind its tab.
         case more(Scope, count: Int)
 
@@ -23,6 +25,7 @@ package final class SpotlightModel: ObservableObject {
             case .file(let path): "f:" + path
             case .content(let m): "c:\(m.path):\(m.line)"
             case .note(let m): "n:\(m.path):\(m.line)"
+            case .pane(let m): "p:\(m.tabID.uuidString):\(m.paneIndex)"
             case .more(let scope, _): "more:\(scope.rawValue)"
             }
         }
@@ -32,7 +35,7 @@ package final class SpotlightModel: ObservableObject {
     /// over a checkout found hundreds of lines, and the notes were under
     /// all of them.
     package enum Scope: String, CaseIterable, Identifiable {
-        case all, files, notes, terminal
+        case all, files, notes, terminal, tabs
 
         package var id: String { rawValue }
         package var title: String {
@@ -41,6 +44,7 @@ package final class SpotlightModel: ObservableObject {
             case .files: "Files"
             case .notes: "Notes"
             case .terminal: "Terminal"
+            case .tabs: "Tabs"
             }
         }
     }
@@ -63,6 +67,7 @@ package final class SpotlightModel: ObservableObject {
         case .files: root == nil ? nil : names.count + contents.count
         case .notes: notes == nil ? nil : noteRows.count
         case .terminal: query.isEmpty ? nil : terminal?.search.total
+        case .tabs: paneSources == nil || query.count < 2 ? nil : paneRows.count
         }
     }
 
@@ -85,6 +90,13 @@ package final class SpotlightModel: ObservableObject {
     private var names: [String] = []
     private var contents: [ContentMatch] = []
     private var noteRows: [ContentMatch] = []
+    private var paneRows: [PaneMatch] = []
+    /// The window's other panes, their text read once an open — on the
+    /// first query long enough to look for (`panes`).
+    private var paneSources: [PaneTextSearch.Source]?
+    /// Every pane of the window but the one searched, read on the main
+    /// thread (the window's).
+    package var panes: ((TerminalView) -> [PaneTextSearch.Source])?
     /// The vault's search, when notes are on (the window's).
     package var notes: (() -> (any SpotlightNotes)?)?
     private var pending: Task<Void, Never>?
@@ -98,6 +110,8 @@ package final class SpotlightModel: ObservableObject {
         names = []
         contents = []
         noteRows = []
+        paneRows = []
+        paneSources = nil
         // The terminal search runs behind the overlay (no bar), so matches
         // highlight as you type; its count feeds the first row.
         terminal.search.begin(needle: nil)
@@ -149,6 +163,9 @@ package final class SpotlightModel: ObservableObject {
             notes.names(matching: query, limit: wide ? 30 : 5).map { ContentMatch(path: $0, line: 0, text: "") }
         }
         noteRows = query.isEmpty ? [] : noteNames ?? []
+        if query.count < 2 { paneRows = [] }
+        if query.count >= 2, paneSources == nil, let terminal { paneSources = panes?(terminal) }
+        let sources = paneSources ?? []
         pending = Task { [weak self] in
             // Off the main thread: every file of the checkout, per keystroke.
             let ranked = await Task.detached(priority: .userInitiated) { CheckoutSearch.rank(files, query: query) }.value
@@ -158,6 +175,12 @@ package final class SpotlightModel: ObservableObject {
             guard query.count >= 2 else { return }
             try? await Task.sleep(nanoseconds: 150_000_000)  // settle typing
             guard !Task.isCancelled else { return }
+            if !sources.isEmpty {
+                let found = await Task.detached(priority: .userInitiated) { PaneTextSearch.matches(query, in: sources) }.value
+                guard !Task.isCancelled, self.query == query else { return }
+                self.paneRows = found
+                self.rebuild()
+            }
             if let root {
                 let found = await CheckoutSearch.grep(query, in: root)
                 guard !Task.isCancelled, self.query == query else { return }
@@ -176,25 +199,29 @@ package final class SpotlightModel: ObservableObject {
     private func rebuild() {
         let before = selected?.id
         rows = Self.rows(
-            scope: scope, query: query, terminalTotal: terminal?.search.total, names: names, contents: contents, notes: noteRows)
+            scope: scope, query: query, terminalTotal: terminal?.search.total, names: names, contents: contents, notes: noteRows,
+            panes: paneRows)
         selectedIndex = rows.firstIndex { $0.id == before } ?? 0
     }
 
     /// The rows a tab shows. Pure: the tabs are tested without a terminal.
     package nonisolated static func rows(
-        scope: Scope, query: String, terminalTotal: Int?, names: [String], contents: [ContentMatch], notes: [ContentMatch]
+        scope: Scope, query: String, terminalTotal: Int?, names: [String], contents: [ContentMatch], notes: [ContentMatch],
+        panes: [PaneMatch] = []
     ) -> [Row] {
         var rows: [Row] = []
         let terminal: [Row] = query.isEmpty ? [] : [.terminal(total: terminalTotal)]
         let files = names.map(Row.file) + contents.map(Row.content)
         let noteRows = notes.map(Row.note)
+        let paneRows = panes.map(Row.pane)
         switch scope {
         case .terminal: rows = terminal
         case .files: rows = files
         case .notes: rows = noteRows
+        case .tabs: rows = paneRows
         case .all:
             rows = terminal
-            for (kind, group) in [(Scope.files, files), (Scope.notes, noteRows)] {
+            for (kind, group) in [(Scope.tabs, paneRows), (Scope.files, files), (Scope.notes, noteRows)] {
                 rows += group.prefix(allLimit)
                 if group.count > allLimit { rows.append(.more(kind, count: group.count)) }
             }
