@@ -516,6 +516,9 @@ package struct KubernetesPageView: View {
                     .padding(.horizontal, 20).padding(.top, 34)
                     .allowsHitTesting(false)
             }
+            if let quickLook = page.quickLook {
+                KubeQuickLookView(page: page, session: quickLook, theme: theme).id(ObjectIdentifier(quickLook))
+            }
         }
     }
 

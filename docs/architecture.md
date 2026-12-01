@@ -7531,6 +7531,24 @@ latest's reason — on the tab, in its Overview's health (the tree's Jobs
 list, whole) and in a namespace's report (`cronjobs.batch` and
 `jobs.batch` whole). Gone with the detail; GETs only.
 
+**Quick look** (K8S-N10: `KubeQuickLook` (pure), `KubeQuickLookSession`,
+`KubeQuickLookView`, `KubernetesPageModel+QuickLook`): Space on a list's
+row opens a card over the list without opening the detail — the row's
+cells (`kubectl get`'s, not wide's), why it fails from its object
+(`KubeTrouble`, each container waiting or ended with its exit code's
+meaning, a scheduling or rollout condition held false; at most six), a
+pod's last 15 log lines (the troubled container's, its instance before the
+last restart when it restarted — Ask Why's choice, `KubeAgentText.logTargets`
+— else its first started one; none while every container waits, said), and
+its five newest events, a warning marked. Only a pod's or a Deployment's
+object is read, never a Secret's; the events are the detail's request and
+the log one GET (`tailLines`, `limitBytes` 64 KB, its last 16 KB taken
+apart), so production asks nothing new; nothing is followed or kept. ↑ ↓
+go on to the list and the card follows the selection, read after 150 ms so
+a row passed over is never asked for; ↩ closes it and opens the detail;
+any other key, a click outside, a section, kind or detail opened, or the
+page hidden closes it and drops what it was reading.
+
 **Fix in Checkout** (K8S-N3: `KubeFixInCheckout` (pure),
 `KubernetesPageModel+FixInCheckout`): a health finding a manifest's edit
 fixes — no probe, no requests or limits, `:latest`, an Ingress to a

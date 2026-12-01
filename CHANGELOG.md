@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Space on a Kubernetes list's row opens a quick look over the list: its status and why it fails, a pod's last log lines and its newest events; ↑ ↓ follow the selection, any other key closes it
 - A Kubernetes CronJob's detail has a Runs tab: its Jobs with start, duration and outcome, its next run, ↩ a run's merged logs, and a health finding (K503) when its latest runs failed
 - Terraform's plan list groups its rows by module or resource type (`G`), filters by `type:` `module:` `provider:`, and has drift, moved and imported chips
 - Overgit edits an earlier commit of the branch: Reword…, Squash into Parent…, Fix Up into and Drop… on its row — always asked, saying how many commits a remote already has
