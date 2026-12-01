@@ -291,6 +291,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             createPullRequest: { [weak self] in self?.createPullRequest(nil) }
         ).with(showStash: { [weak self] in self?.showStash($0) })
             .with(showRef: { [weak self] in self?.showRef($0) })
+            .with(newTaskFromPullRequest: { [weak self] pr in
+                self?.checkOutPullRequest(number: pr.number, branch: pr.branch, fork: pr.crossRepository)
+            })
             .with(
                 openConflict: { [weak self] in self?.openConflict($0) }, askToResolve: { [weak self] in self?.askToResolveConflicts() },
                 conflictAgent: { [weak self] in self?.conflictAgentName() })

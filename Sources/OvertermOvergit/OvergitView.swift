@@ -36,6 +36,8 @@ package struct OvergitActions {
     package var showStash: (Stash) -> Void = { _ in }
     /// A ref's commit in the right-hand pane — a tag's (GIT-U3).
     package var showRef: (String) -> Void = { _ in }
+    /// A pull request's head in a worktree of its own, a tab there (GIT-G12).
+    package var newTaskFromPullRequest: (PullRequestSummary) -> Void = { _ in }
 
     /// A conflicted file in the editor at its first conflict, and the
     /// conflicts to the checkout's agent — who that is, nil when several
@@ -57,6 +59,12 @@ package struct OvergitActions {
     package func with(showStash: @escaping (Stash) -> Void) -> OvergitActions {
         var actions = self
         actions.showStash = showStash
+        return actions
+    }
+
+    package func with(newTaskFromPullRequest: @escaping (PullRequestSummary) -> Void) -> OvergitActions {
+        var actions = self
+        actions.newTaskFromPullRequest = newTaskFromPullRequest
         return actions
     }
 
@@ -344,7 +352,8 @@ package struct OvergitView: View {
                         // In the right-hand pane, whichever it is; ↗ for GitHub.
                         onOpen: { actions.showPullRequestNumber(pr) },
                         onOpenExternally: { actions.openPullRequest(pr) },
-                        onReview: { actions.reviewPullRequest(pr.number) }, me: worktrees.viewerLogin)
+                        onReview: { actions.reviewPullRequest(pr.number) }, onNewTask: { actions.newTaskFromPullRequest(pr) },
+                        me: worktrees.viewerLogin)
                 }
             }
         }

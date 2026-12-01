@@ -195,6 +195,29 @@ extension E2ERunner {
         _ = await eventually(5) { checkouts.count == 2 }
         check("a fork's, declined: nothing made", checkouts.last == TerminalWindowController.PullRequestCheckout.fork(path: forkPath) && !FileManager.default.fileExists(atPath: forkPath.path))
         app.pullRequestCheckoutRecorder = nil
+
+        // GIT-G12: New Task from This Pull Request, Overgit's row — the list
+        // says it isn't a fork, so its own branch's worktree, its tab.
+        app.store.select(featureTab)
+        var found: PullRequestSummary?
+        _ = await eventually(5) {
+            found = self.app.worktrees.pullRequests.values.first { $0.number == 7 }
+            return found != nil
+        }
+        if let listed = found {
+            check("the list says #7 is this repository's", !listed.crossRepository)
+            // From the repository's own tab, as Overgit's panel is about the checkout shown.
+            if let other = app.store.tabs.first(where: { $0.id != featureTab.id && $0.workingDirectory == repo.path }) { app.store.select(other) }
+            _ = await eventually(5) { self.app.worktrees.main != nil }
+            app.overgitActions.newTaskFromPullRequest(listed)
+            check(
+                "New Task from This Pull Request goes to its worktree's tab",
+                await eventually(10) { self.app.store.selected?.workingDirectory == feature.path },
+                "selected \(app.store.selected?.workingDirectory ?? "none") · tabs \(app.store.tabs.map { $0.workingDirectory ?? "-" }) · worktrees \(app.worktrees.worktrees.map { "\($0.branch ?? "-")@\($0.path.path)" })"
+            )
+        } else {
+            check("#7 in the list", false, "\(app.worktrees.pullRequests.keys)")
+        }
     }
 }
 #endif

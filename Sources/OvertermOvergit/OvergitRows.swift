@@ -407,6 +407,8 @@ package struct PullRequestRowView: View {
     package let onOpen: () -> Void
     package let onOpenExternally: () -> Void
     package var onReview: () -> Void = {}
+    /// New Task from This Pull Request (GIT-G12): its head in a worktree of its own.
+    package var onNewTask: () -> Void = {}
     /// gh's login, for "your review is requested".
     package var me: String?
     @State private var hovering = false
@@ -442,6 +444,7 @@ package struct PullRequestRowView: View {
         .help(([("#\(pullRequest.number) \(pullRequest.title)")] + Self.marks(pullRequest, me: me).map(\.help)).joined(separator: "\n"))
         .contextMenu {
             Button("Review Changes", action: onReview)
+            Button("New Task from This Pull Request…", action: onNewTask)
             Button("Open on GitHub", action: onOpenExternally)
         }
     }
