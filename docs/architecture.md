@@ -1005,6 +1005,22 @@ the readers it uses are in `Sources/Overterm/Git/`.
   and Abort above everything. The `overgitGit` scenario runs every command
   against a real remote.
 
+- **An earlier commit edited** (GIT-G13): a plain commit on the current
+  branch's own line (`OvergitHistoryEdit.branchLine`, first parents from
+  HEAD's row) has Reword…, Squash into Parent…, Fix Up into (the older
+  commits of the line, the parent first) and Drop…. Each is
+  `git rebase -i --autostash` from the oldest changed commit's parent
+  (`--root` for a root) over a todo `OvergitHistoryEdit.todo` writes —
+  picks, a `fixup` moved under its target, a `drop`, and for a reword or a
+  squash an `exec git commit --amend -F` right after, before anything can
+  conflict. The todo reaches git as its sequence editor
+  (`GIT_SEQUENCE_EDITOR=cp <todo>`, `GIT_EDITOR=true`), passed by `Git.run`'s
+  `environment`, in a 0700 folder removed after the run. A merge in the
+  range is refused (a todo of picks would flatten it). Every edit asks
+  first (`historyEditPlan`): the commits made again, and how many of them a
+  remote has — then pushing needs force. A rebase that stops on a conflict
+  leaves the strip above.
+
 ## Claude sessions (sidebar)
 
 `ClaudeSessions.list` finds transcripts in `~/.claude/projects` for the

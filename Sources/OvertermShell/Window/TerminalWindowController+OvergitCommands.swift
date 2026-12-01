@@ -154,6 +154,12 @@ extension TerminalWindowController {
                 await sure("Abort \(state.title.lowercased())?", "The branch goes back to where it was before.", button: "Abort")
             else { return false }
             return await run(state.abortArguments, "Couldn’t abort")
+        case .editHistory(let commit, let edit):
+            guard let current else {
+                alert("Not on a branch", "Check out a branch first: only a branch's own commits are edited here.")
+                return false
+            }
+            return await editHistory(commit, edit, root: root, branch: current, answer: answer, confirmed: confirmed)
         }
     }
 
@@ -161,12 +167,16 @@ extension TerminalWindowController {
     /// again after — success or not: a merge that stopped on a conflict
     /// changed the working tree all the same. `failure` nil: no alert.
     @discardableResult
-    private func runGit(_ arguments: [String], in root: URL, command: OvergitCommand, failure: String?) async -> Bool {
+    func runGit(
+        _ arguments: [String], in root: URL, command: OvergitCommand, failure: String?, environment: [String: String] = [:]
+    ) async -> Bool {
         overgit.running = command.progress
         defer { overgit.running = nil }
         var problem: GitError?
         do {
-            _ = try await Git.run(arguments, in: root, timeout: command.isNetwork ? nil : Git.defaultTimeout)
+            // A rewrite runs the repository's hooks at each amend: no timeout, as a commit.
+            let timeout = command.isNetwork || !environment.isEmpty ? nil : Git.defaultTimeout
+            _ = try await Git.run(arguments, in: root, timeout: timeout, environment: environment)
         } catch let error as GitError {
             problem = error
         } catch {}
@@ -314,7 +324,7 @@ extension TerminalWindowController {
     }
 
     /// A name, in a sheet; nil when cancelled.
-    private func promptForName(_ title: String, _ detail: String, initial: String, button: String) async -> String? {
+    func promptForName(_ title: String, _ detail: String, initial: String, button: String) async -> String? {
         guard let window else { return nil }
         let alert = NSAlert()
         alert.messageText = title
@@ -331,7 +341,7 @@ extension TerminalWindowController {
 
     /// What loses work: the shared sheet, the repository and the branch
     /// checked out as its scope, Return on Cancel (D-1).
-    private func confirmGit(_ title: String, _ detail: String, button: String, in root: URL, on branch: String?) async -> Bool {
+    func confirmGit(_ title: String, _ detail: String, button: String, in root: URL, on branch: String?) async -> Bool {
         guard let window else { return false }
         let asked = WriteConfirmation(
             title: title, scope: Self.gitScope(root: root, branch: branch), detail: detail, button: button, destroys: true)

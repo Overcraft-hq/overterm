@@ -241,7 +241,105 @@ extension E2ERunner {
         check("nothing left running", model.running == nil)
         try? await git(["checkout", "-q", "main"], in: repo)
         await blameAndHistoryChecks(repo: repo)
+        await historyEditChecks(repo: repo)
         await worktreeStatusChecks(repo: repo, remotes: [remote, fork])
+    }
+
+    /// GIT-G13: an earlier commit of the branch reworded, squashed, fixed
+    /// up and dropped — asked, pushed ones counted — and a drop that
+    /// conflicts stopping on the strip, aborted.
+    private func historyEditChecks(repo: URL) async {
+        func out(_ arguments: [String]) async -> String {
+            ((try? await Git.run(arguments, in: repo)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func write(_ name: String, _ text: String) { try? text.write(to: repo.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        func commit(_ message: String) async {
+            try? await git(["add", "-A"], in: repo)
+            try? await git(["commit", "-q", "-m", message], in: repo)
+        }
+        func head(_ ref: String) async -> Commit? { CommitLog.parse((try? await Git.run(CommitShow.headerArguments(ref), in: repo)) ?? "").first }
+        func subjects() async -> [String] { await out(["log", "--format=%s", "main..HEAD"]).split(separator: "\n").map(String.init) }
+        func dismissSheet() {
+            if let window = app.window, let sheet = window.attachedSheet { window.endSheet(sheet) }
+        }
+        let model = app.overgit
+        try? await git(["checkout", "-q", "-b", "rewrite"], in: repo)
+        for (file, subject) in [("alpha", "Alpha"), ("beta", "Beta"), ("gamma", "Gamma")] {
+            write("\(file).swift", "let \(file) = 1\n")
+            await commit(subject)
+        }
+        await app.diff.refresh()
+        await model.refresh([.commits])
+        guard let beta = await head("HEAD~1"), let alpha = await head("HEAD~2") else { return check("the branch's commits", false) }
+        let line = OvergitHistoryEdit.branchLine(model.commits)
+        let menu = OvergitMenus.history(
+            beta, current: "rewrite", line: line,
+            actions: OvergitActions(
+                showCommit: { _ in }, checkOut: { _ in }, newWorktree: { _ in }, showPullRequest: {}, openPullRequest: { _ in }, applyStash: { _ in },
+                dropStash: { _ in }, showChanges: {}))
+        let titles = menu.compactMap { entry -> String? in
+            switch entry {
+            case .item(let title, _, _), .submenu(let title, _): title
+            case .divider: nil
+            }
+        }
+        check("a branch commit's menu edits history", titles == ["Reword…", "Squash into Parent…", "Fix Up into", "Drop…"], "\(titles)")
+
+        if case .success(let plan) = await app.historyEditPlan(beta, .drop, root: repo, branch: "rewrite") {
+            check(
+                "a drop of this checkout's own asks, counting",
+                plan.asked.title == "Drop \(beta.shortSHA) from rewrite?" && plan.asked.detail.contains("2 commits are made again") && !plan.asked.detail.contains("remote"), plan.asked.detail)
+        } else {
+            check("a drop's plan", false)
+        }
+        let root = await out(["rev-list", "--max-parents=0", "HEAD"])
+        if let first = await head(root), case .success(let plan) = await app.historyEditPlan(first, .reword, root: repo, branch: "rewrite") {
+            check("rewording the pushed root says how many a remote has", plan.base == nil && plan.asked.detail.contains("already on a remote"), plan.asked.detail)
+        } else {
+            check("the root's plan", false)
+        }
+
+        // Changes in the files ride along.
+        write("dirty.txt", "not committed\n")
+        let reworded = await app.overgit(.editHistory(beta, .reword), answer: "Beta, said better")
+        var said = await subjects()
+        check("Reword… changes only that message", reworded && said == ["Gamma", "Beta, said better", "Alpha"], "\(said)")
+        guard let gamma = await head("HEAD") else { return check("Gamma", false) }
+        let squashed = await app.overgit(.editHistory(gamma, .squashIntoParent), confirmed: true)
+        said = await subjects()
+        let body = await out(["log", "-1", "--format=%b", "HEAD"])
+        check("Squash into Parent makes one, both messages", squashed && said == ["Beta, said better", "Alpha"] && body == "Gamma", "\(said) \(body)")
+        write("delta.swift", "let delta = 1\n")
+        await commit("Delta")
+        guard let delta = await head("HEAD") else { return check("Delta", false) }
+        let fixed = await app.overgit(.editHistory(delta, .fixup(into: alpha.sha)), confirmed: true)
+        said = await subjects()
+        let alphaFiles = await out(["show", "--name-only", "--format=", "HEAD~1"])
+        check("Fix Up into moves its change into that commit", fixed && said == ["Beta, said better", "Alpha"] && alphaFiles.contains("delta.swift"), "\(said) \(alphaFiles)")
+        guard let newest = await head("HEAD") else { return check("the newest", false) }
+        let dropped = await app.overgit(.editHistory(newest, .drop), confirmed: true)
+        said = await subjects()
+        check("Drop takes it off the branch", dropped && said == ["Alpha"] && !FileManager.default.fileExists(atPath: repo.appendingPathComponent("beta.swift").path), "\(said)")
+        check("the change in the files is back", (try? String(contentsOf: repo.appendingPathComponent("dirty.txt"), encoding: .utf8)) == "not committed\n")
+        try? FileManager.default.removeItem(at: repo.appendingPathComponent("dirty.txt"))
+
+        // A drop the later commit depends on stops on the conflict strip.
+        write("alpha.swift", "let alpha = 2\n")
+        await commit("Epsilon")
+        write("alpha.swift", "let alpha = 3\n")
+        await commit("Zeta")
+        guard let epsilon = await head("HEAD~1") else { return check("Epsilon", false) }
+        let clash = await app.overgit(.editHistory(epsilon, .drop), confirmed: true)
+        check("a drop that conflicts stops, with the strip", !clash && model.inProgress != nil, "\(String(describing: model.inProgress))")
+        dismissSheet()
+        check("Abort puts the branch back", await app.overgit(.abortOperation, confirmed: true) && model.inProgress == nil)
+        said = await subjects()
+        check("as it was", said == ["Zeta", "Epsilon", "Alpha"], "\(said)")
+        check("nothing left running", model.running == nil)
+        try? await git(["checkout", "-q", "main"], in: repo)
+        try? await git(["branch", "-q", "-D", "rewrite"], in: repo)
+        await app.diff.refresh()
+        await model.refresh()
     }
 
     /// GIT-G7: the caret line's blame in the editor's status bar, its
