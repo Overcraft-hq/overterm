@@ -180,6 +180,39 @@ extension E2ERunner {
                 return drawn.contains("State · envs/dev") && drawn.contains("db_password") && drawn.contains("sensitive") && drawn.contains("acme-api")
                     && drawn.contains(TerraformPlan.redaction)
             }, drawn)
+        // TF-U10: the list's keys, as the plan's: ↓/j ↑/k move, ↩ opens, / filters.
+        read.expanded = []
+        if let keys = Self.find(TerraformPlanKeyView.self, in: root, where: { _ in true }) {
+            func press(_ code: UInt16, _ characters: String) {
+                guard
+                    let event = NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: app.window?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                        isARepeat: false, keyCode: code)
+                else { return }
+                keys.keyDown(with: event)
+            }
+            let order = TerraformStateRows.groups(read.addresses).flatMap(\.addresses)
+            press(125, "\u{F701}")
+            check("state: ↓ picks the first row", read.selected == order.first, "\(read.selected ?? "none") of \(order)")
+            press(36, "\r")
+            check("state: ↩ opens it", read.selected.map { read.expanded.contains($0) } == true)
+            press(38, "j")
+            check("state: j the next", order.count > 1 && read.selected == order[1], "\(read.selected ?? "none")")
+            press(40, "k")
+            check("state: k back", read.selected == order.first)
+            press(36, "\r")
+            check("state: ↩ again folds it", read.expanded.isEmpty)
+            press(44, "/")
+            check(
+                "state: / to the filter",
+                await eventually(2) { (self.app.window?.firstResponder as? NSTextView)?.isFieldEditor == true },
+                String(describing: app.window?.firstResponder))
+            app.window?.makeFirstResponder(nil)
+        } else {
+            check("state: its list takes keys", false)
+        }
+        read.expanded = Set(read.addresses)
         check("state: Open in Browser is offered", Self.accessibilityPress("terraform.state.offer.api_url.browser", in: root))
         check(
             "state: it opens the URL",
