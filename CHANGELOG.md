@@ -9,8 +9,10 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Space on a Kubernetes list's row opens a quick look over the list: its status and why it fails, a pod's last log lines and its newest events; ↑ ↓ follow the selection, any other key closes it
+- Terraform's panel tells an OpenTofu root (a tofu pin, its lock file's registry, `.tofu` files) and says Overterm's runs are terraform's: Plan and Init are off there
 - A Kubernetes CronJob's detail has a Runs tab: its Jobs with start, duration and outcome, its next run, ↩ a run's merged logs, and a health finding (K503) when its latest runs failed
 - Terraform's plan list groups its rows by module or resource type (`G`), filters by `type:` `module:` `provider:`, and has drift, moved and imported chips
+- Overgit's overview offers Undo after a reset, pull, merge, rebase, cherry-pick, revert or history edit, a deleted branch or a dropped stash; a Reflog section lists where HEAD has been, with Reset Here… and Branch Here…
 - Overgit edits an earlier commit of the branch: Reword…, Squash into Parent…, Fix Up into and Drop… on its row — always asked, saying how many commits a remote already has
 - The editor's status bar shows who last changed the caret's line, when and in which commit — a press opens the commit; File History (Files and the editor's menu) searches Overgit for the file's commits
 - New Task from This Pull Request (Overgit's pull request row), and New Task says when From is behind its upstream, with Fetch and Use origin/… — nothing fetched unasked

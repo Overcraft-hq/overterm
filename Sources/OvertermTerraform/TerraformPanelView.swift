@@ -398,6 +398,11 @@ private struct RootRow: View {
             TerraformValidateLineView(folder: folder, theme: theme, open: actions.openFileAt)
                 .accessibilityIdentifier("terraform.panel.validated.\(card.path)")
         }
+        if let sign = card.facts.openTofu {
+            // Overterm's runs are terraform's: said, Plan and Init off (TF-G8).
+            line(TerraformOpenTofu.line(sign, binary: TerraformRootCard.configuredBinary), theme.orangeText)
+                .accessibilityIdentifier("terraform.panel.openTofu.\(card.path)")
+        }
         if card.backendChanged {
             line("The backend changed since init: init it in a terminal, with -migrate-state or -reconfigure as you mean it.", theme.orangeText)
             typeButton(TerraformTerminalLine.migrateState).accessibilityIdentifier("terraform.panel.typeMigrate.\(card.path)")
@@ -461,11 +466,13 @@ private struct RootRow: View {
             }
             HStack(spacing: 6) {
                 button("Plan", "play.circle") { actions.plan(card) }
+                    .disabled(openTofu != nil)
+                    .help(openTofu ?? "Plan: shown in the right slot")
                     .accessibilityIdentifier("terraform.panel.plan")
                 button("Init…", "arrow.down.circle") { actions.initialize(card) }
                     // Its init keeps the lock file (-lockfile=readonly): a provider not in it is refused (TF-U3).
-                    .disabled(card.facts.needsInit)
-                    .help(card.facts.needsInit ? Self.initRefusal(card) : "Init: what it fetches shown first")
+                    .disabled(card.facts.needsInit || openTofu != nil)
+                    .help(openTofu ?? (card.facts.needsInit ? Self.initRefusal(card) : "Init: what it fetches shown first"))
                     .accessibilityIdentifier("terraform.panel.init")
                 button("State", "list.bullet.rectangle") { actions.showState(card) }
                     .accessibilityIdentifier("terraform.panel.state")
@@ -486,11 +493,13 @@ private struct RootRow: View {
             }
             HStack(spacing: 6) {
                 button("Check Drift", "arrow.triangle.2.circlepath") { actions.checkDrift(card) }
+                    .disabled(openTofu != nil)
                     .accessibilityIdentifier("terraform.panel.drift")
                 button("Test", "checkmark.circle") { actions.test(card) }
                     .accessibilityIdentifier("terraform.panel.test")
                 // As the context menu has it: a destroy is planned (and asked) like any plan.
                 button("Plan Destroy…", "trash.circle") { actions.planDestroy(card) }
+                    .disabled(openTofu != nil)
                     .accessibilityIdentifier("terraform.panel.planDestroy")
             }
             .disabled(setup.isInitializing(card.folder))
@@ -507,6 +516,9 @@ private struct RootRow: View {
         }
         .padding(.top, 3)
     }
+
+    /// Why Plan and Init are off: an OpenTofu root (TF-G8), or nil.
+    private var openTofu: String? { card.openTofuRefusal }
 
     private func button(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -527,12 +539,12 @@ private struct RootRow: View {
             Button("Plan Destroy…") { actions.planDestroy(card) }
             Button("Init…") { actions.initialize(card) }
         }
-        .disabled(initializing)
+        .disabled(initializing || openTofu != nil)
         Button("Select Workspace…") { actions.chooseWorkspace(card) }
         Button("Var Files…") { actions.chooseVarFiles(card) }
         Group {
             Button("State and Outputs") { actions.showState(card) }
-            Button("Check Drift") { actions.checkDrift(card) }
+            Button("Check Drift") { actions.checkDrift(card) }.disabled(openTofu != nil)
             Button("Test") { actions.test(card) }
         }
         .disabled(initializing)

@@ -1005,6 +1005,18 @@ the readers it uses are in `Sources/Overterm/Git/`.
   and Abort above everything. The `overgitGit` scenario runs every command
   against a real remote.
 
+- **The way back** (GIT-N8): a command that moves HEAD (pull, merge,
+  rebase, cherry-pick, revert, a reset, a history edit, Reset Here…) reads
+  HEAD before and after; when it moved, the overview shows `Undo <what>`
+  (`OvergitUndo`, in `OvergitModel.undo`, memory only, one — the newest).
+  Undo is `git reset --keep <before>`, refused when the branch moved again
+  since (that move would be thrown away), and asked when there are
+  uncommitted changes. A local branch deleted keeps its commit
+  (`git branch <name> <sha>` brings it back); a stash dropped keeps its
+  commit (`git stash store`). The Reflog section (`ReflogEntry`, read only
+  while open) lists HEAD's last 50 places, each with Reset Here… (asked,
+  `reset --keep`) and Branch Here….
+
 - **An earlier commit edited** (GIT-G13): a plain commit on the current
   branch's own line (`OvergitHistoryEdit.branchLine`, first parents from
   HEAD's row) has Reword…, Squash into Parent…, Fix Up into (the older
@@ -11110,6 +11122,23 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   file's one path the same way while the bar shows it; the bar shows its
   root's class, workspace and Plan — in a module, Plan a Caller, the roots
   that call it (`TerraformEditorHost.planFromEditor`).
+
+### OpenTofu roots (TF-G8)
+
+`tofu` in a pane is read like `terraform` everywhere — `TerraformCommandLine`,
+the agent guard, the pane warnings, the process checks — but Overterm's own
+plan and init run `terraform`. `TerraformOpenTofu` (pure) tells a root that is
+OpenTofu's by a tofu pin from the root up to the checkout (`.opentofu-version`,
+`.tool-versions`' `opentofu`, `mise.toml`'s `[tools]`), `registry.opentofu.org`
+in its lock file, or a `.tofu`/`.tofu.json` file terraform never reads
+(`TerraformRootFacts.openTofu`). Its card says so; Plan, Init, Check Drift and
+Plan Destroy are greyed, and every way in refuses with the same sentence —
+the panel and ⌘K (`preparePlan`, `initTerraformRoot`), an agent's `tf_plan`,
+New Task's init (`TerraformWorktreeRoot.preparation`), and the run itself,
+read again at its start (`TerraformPlanRun.start`). Unless `terraform.path`
+names a `tofu` (`TerraformRootCard.openTofuRefusal`; never in a guarded run):
+then the card says the runs are tofu's, untried. Real support waits for
+stage 3, after a look at the real binary.
 
 ## Simulator
 

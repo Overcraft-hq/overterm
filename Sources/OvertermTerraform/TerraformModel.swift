@@ -472,6 +472,8 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
         // What is planned is what the root says now: its workspace, its
         // backend and its class decided again, never the card's alone.
         if let why = changedSinceCard(facts, varFiles: folder.autoVarFiles, profile: prepared.base?["AWS_PROFILE"], classing: classing) { return refuse(why) }
+        // An OpenTofu root, read now: terraform's plan or init is of another configuration (TF-G8).
+        if let why = TerraformOpenTofu.refusal(facts.openTofu, binary: prepared.binary?.path) { return refuse(why) }
         guard let binary = prepared.binary else { return refuse("No terraform found: set Settings ▸ Terraform ▸ terraform, or install it.") }
         guard let base = prepared.base, let scratch = prepared.scratch else { return refuse("The environment for terraform couldn't be read.") }
         workspace = facts.workspace

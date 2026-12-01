@@ -10,9 +10,41 @@ import AppKit
 /// everything that reads git is refreshed after it.
 extension TerminalWindowController {
     /// `answer` and `confirmed` stand in for the sheets (the scenarios).
+    ///
+    /// A command that moves HEAD, or deletes a branch, leaves the way back
+    /// as the overview's Undo row (GIT-N8): where HEAD was, read before.
     @discardableResult
     package func overgit(_ command: OvergitCommand, answer: String? = nil, confirmed: Bool = false) async -> Bool {
         guard let root = overgit.root ?? diff.root, overgit.running == nil else { return false }
+        let branch = diff.branch
+        let what = OvergitUndo.what(command)
+        let before = what == nil ? nil : await Self.head(in: root)
+        var deleted: OvergitUndo?
+        if case .deleteBranch(let ref) = command, !ref.isRemote,
+            let sha = (try? await Git.run(["rev-parse", "--verify", "-q", "refs/heads/\(ref.name)"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !sha.isEmpty
+        {
+            deleted = OvergitUndo(.deletedBranch(name: ref.name, sha: sha), what: "Delete of \(ref.name)")
+        }
+        let done = await perform(command, root: root, answer: answer, confirmed: confirmed)
+        guard done else { return false }
+        if case .undo = command {
+            overgit.undo = nil
+        } else if let what, let before, let after = await Self.head(in: root), after != before {
+            overgit.undo = OvergitUndo(.moved(branch: branch, from: before, to: after), what: what)
+        } else if let deleted {
+            overgit.undo = deleted
+        }
+        return true
+    }
+
+    /// HEAD's commit now, nil when there is none.
+    package nonisolated static func head(in root: URL) async -> String? {
+        let sha = (try? await Git.run(OvergitUndo.headArguments, in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sha?.isEmpty == false ? sha : nil
+    }
+
+    private func perform(_ command: OvergitCommand, root: URL, answer: String?, confirmed: Bool) async -> Bool {
         let current = diff.branch
         func ask(_ title: String, _ detail: String, initial: String = "", button: String) async -> String? {
             if let answer { return answer }
@@ -160,6 +192,31 @@ extension TerminalWindowController {
                 return false
             }
             return await editHistory(commit, edit, root: root, branch: current, answer: answer, confirmed: confirmed)
+
+        case .resetHere(let sha):
+            let short = String(sha.prefix(7))
+            guard
+                await sure(
+                    "Reset \(current ?? "HEAD") to \(short)?",
+                    "\(current ?? "HEAD") moves to \(short); uncommitted changes are kept, and git refuses if one of them would be lost. Undo puts it back.\n\nEquals: git reset --keep \(short)",
+                    button: "Reset")
+            else { return false }
+            return await run(["reset", "--keep", sha], "Couldn’t reset to \(short)")
+        case .undo(let undo):
+            if case .moved = undo.kind {
+                guard undo.stillApplies(branch: current, head: await Self.head(in: root)) else {
+                    overgit.undo = nil
+                    alert("Nothing to undo", "\(current ?? "HEAD") has moved since: undoing now would throw that away. The Reflog section has every place it has been.")
+                    return false
+                }
+                // Undo is a reset too: over uncommitted changes, asked.
+                let dirty = !((try? await Git.run(["status", "--porcelain", "--untracked-files=no"], in: root)) ?? "").isEmpty
+                if dirty {
+                    let asked = undo.question(branch: current)
+                    guard await sure(asked.title, asked.detail, button: "Undo") else { return false }
+                }
+            }
+            return await run(undo.arguments, "Couldn’t \(undo.title.prefix(1).lowercased() + undo.title.dropFirst())")
         }
     }
 
