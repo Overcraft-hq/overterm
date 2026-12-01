@@ -10669,6 +10669,24 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   listing; capped said). Nothing found is said as nothing found in what
   the files say, never "nothing uses it". `tf_plan_resource` gives agents
   the same lines.
+- **A changed line and its rows** (TF-G2, analysis 3.1's "and back").
+  The pane keeps every risky change's chain over the whole plan by
+  address (`causesByAddress`, `TerraformCauseChain.chains`), and from it
+  each line this branch changed that a chain ends at, by file and line
+  (`causedByLine`, `causedByChangedLines`, pure). The filter's `line:`
+  word (`TerraformCauseChain.LineQuery`, pure: `line:<file>`,
+  `:<n>` or `:<n>-<m>`, the file a part of the path) keeps the rows whose
+  chain goes through such a line — `TerraformPlanRows.Query` reads it, the
+  pane decides, since only it holds the chains. The changes pane knows
+  nothing of Terraform: `DiffHunkMarks` (in `Overterm/Diff`) holds a
+  file's new-side lines and what each leads to, the window fills it from
+  `causedByLine` only while the changes pane shows the plan's own
+  checkout (`TerminalWindowController.hunkMarks`), and each hunk whose
+  added lines lead somewhere gets a chip under its `@@` line —
+  `plan: replace terraform_data.acme`, `plan: 1 replace · 1 delete`
+  (`DiffHunkMarks.marks`, pure). Pressed, the plan takes the slot again
+  filtered by that hunk's `line:` word, its first row selected
+  (`showPlanRows(causedBy:lines:)`). Rows come from the masked plan only.
 - **The apply** (stage 2a, analysis 2.3, 4.7, 4.8, 5.3, 5.4, 6.4, D-1,
   D-3, D-18, D-21). The only apply is `TerraformCommands.apply` —
   `apply -input=false -json -lock=true -lock-timeout=60s /dev/fd/3` —
