@@ -17,6 +17,8 @@ package struct FileTreeActions {
     package var relativePath: (URL) -> String
     /// A new file or folder in this folder, asking for its name.
     package var newFile: (URL) -> Void = { _ in }
+    /// The file's commits in Overgit (GIT-G7).
+    package var fileHistory: (URL) -> Void = { _ in }
     package var newFolder: (URL) -> Void = { _ in }
     /// Asks for a new name.
     package var rename: (URL) -> Void = { _ in }
@@ -25,8 +27,10 @@ package struct FileTreeActions {
 
     package init(
         insertPath: @escaping (URL) -> Void, openInEditor: @escaping (URL) -> Void, openExternally: @escaping (URL) -> Void, newTab: @escaping (URL) -> Void, relativePath: @escaping (URL) -> String,
-        newFile: @escaping (URL) -> Void = { _ in }, newFolder: @escaping (URL) -> Void = { _ in }, rename: @escaping (URL) -> Void = { _ in }, trash: @escaping (URL) -> Void = { _ in }
+        newFile: @escaping (URL) -> Void = { _ in }, newFolder: @escaping (URL) -> Void = { _ in }, rename: @escaping (URL) -> Void = { _ in }, trash: @escaping (URL) -> Void = { _ in },
+        fileHistory: @escaping (URL) -> Void = { _ in }
     ) {
+        self.fileHistory = fileHistory
         self.insertPath = insertPath
         self.openInEditor = openInEditor
         self.openExternally = openExternally

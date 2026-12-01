@@ -426,9 +426,12 @@ package final class EditorStatusBar: NSView {
     private let indent = NSTextField(labelWithString: "")
     private let language = NSTextField(labelWithString: "")
     private let server = NSTextField(labelWithString: "")
+    /// The caret line's blame (GIT-G7): who, when, what — a press opens the commit.
+    private let blame = NSButton()
     private var background: NSColor
     private var text: NSColor
     package var onProblems: (() -> Void)?
+    package var onBlame: (() -> Void)?
 
     package init(background: NSColor, text: NSColor) {
         self.background = background
@@ -442,6 +445,15 @@ package final class EditorStatusBar: NSView {
         problems.action = #selector(showProblems)
         problems.toolTip = "Next Problem — F8"
         problems.identifier = NSUserInterfaceItemIdentifier("editorProblems")
+        blame.isBordered = false
+        blame.target = self
+        blame.action = #selector(showBlame)
+        blame.font = .systemFont(ofSize: 11)
+        blame.lineBreakMode = .byTruncatingTail
+        blame.isHidden = true
+        blame.identifier = NSUserInterfaceItemIdentifier("editorBlame")
+        blame.setAccessibilityIdentifier("editorBlame")
+        blame.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
         for label in [mode, position, indent, language, server] {
             label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
             label.textColor = text.withAlphaComponent(0.6)
@@ -451,7 +463,7 @@ package final class EditorStatusBar: NSView {
         mode.font = .monospacedSystemFont(ofSize: 11, weight: .semibold)
         position.identifier = NSUserInterfaceItemIdentifier("editorPosition")
         mode.identifier = NSUserInterfaceItemIdentifier("editorMode")
-        let left = NSStackView(views: [problems, mode])
+        let left = NSStackView(views: [problems, mode, blame])
         left.spacing = 14
         let right = NSStackView(views: [position, indent, language, server])
         right.spacing = 16
@@ -487,7 +499,25 @@ package final class EditorStatusBar: NSView {
             label.textColor = text.withAlphaComponent(0.6)
         }
         problems.contentTintColor = text.withAlphaComponent(0.7)
+        blame.contentTintColor = text.withAlphaComponent(0.6)
+        blame.attributedTitle = NSAttributedString(
+            string: blame.title, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: text.withAlphaComponent(0.6)])
     }
+
+    /// The caret line's blame, or nothing (no repository, an edited or new file).
+    package func update(blame said: String?, help: String?) {
+        guard said != (blame.isHidden ? nil : blame.title) || help != blame.toolTip else { return }
+        blame.isHidden = said == nil
+        blame.title = said ?? ""
+        blame.attributedTitle = NSAttributedString(
+            string: said ?? "", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: text.withAlphaComponent(0.6)])
+        blame.toolTip = help
+    }
+
+    /// What the bar says of the caret line's blame now — the tests' read.
+    package var blameShown: String? { blame.isHidden ? nil : blame.title }
+
+    @objc private func showBlame() { onBlame?() }
 
     package override func draw(_ dirtyRect: NSRect) {
         background.setFill()

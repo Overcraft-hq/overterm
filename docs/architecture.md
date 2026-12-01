@@ -929,6 +929,17 @@ the readers it uses are in `Sources/Overterm/Git/`.
   commit in the commit pane (`showRef`, `refs/tags/<name>^{commit}` — its
   own ref, an annotated tag peeled, as `show`'s format would otherwise
   start with the tag's header); a stash its changes (GIT-G9).
+- **Blame and a file's history (GIT-G7).** The editor's status bar says
+  who last changed the caret's line, when and in which commit
+  (`LineBlame`, pure: `git blame --porcelain -L n,n -- <file>` in the
+  file's folder, read once the caret rests 250 ms, only while the editor
+  is on screen and its file is saved; a line not committed says so, a
+  file git doesn't know says nothing — `EditorViewController+Blame`); a
+  press opens that commit in the commit pane (`showCommit(sha:in:)`).
+  File History — the Files panel's menu, the editor's ↗ menu — opens
+  Overgit on its commits searched by the file's path from the top
+  (`showFileHistory`, `LineBlame.historyQuery`: `path:`, quoted with a
+  space).
 - **Conflicts (GIT-U5).** A conflicted path keeps status's XY
   (`ChangedFile.unmerged`), which says which side has a version to take
   (`MergeConflict`: `checkout --ours/--theirs` and `add`, or `rm` where the
