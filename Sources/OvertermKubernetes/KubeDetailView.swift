@@ -208,7 +208,7 @@ package struct KubeDetailView: View {
                 overviewContent
             }
             .onChange(of: page.revealTree) { _ in
-                withAnimation { proxy.scrollTo("kubernetes.detail.tree", anchor: .top) }
+                withMotion { proxy.scrollTo("kubernetes.detail.tree", anchor: .top) }
             }
         }
         .onAppear {

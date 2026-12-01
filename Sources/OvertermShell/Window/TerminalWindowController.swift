@@ -2487,7 +2487,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         guard let editor, let editorItem else { return }
         editor.open(url) { [weak self] opened in
             guard opened else { return }
-            if editorItem.isCollapsed { editorItem.animator().isCollapsed = false }
+            if editorItem.isCollapsed { Motion.shared.setCollapsed(editorItem, false) }
             // As asked for: a file opens filling the window (⇧⎋ gives it back).
             if Settings.shared.editorOpenZoomed { self?.setEditorZoomed(true) }
             if let line { editor.go(toLine: line) }
@@ -2497,7 +2497,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     private func closeEditor() {
         setEditorZoomed(false)
-        editorItem?.animator().isCollapsed = true
+        editorItem.map { Motion.shared.setCollapsed($0, true) }
         focusSelectedTerminal()
     }
 
@@ -2884,7 +2884,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             if let island = pressedGroup {
                 guard islandDragged || abs(point.x - island.x) > 4 else { return }
                 islandDragged = true
-                withAnimation(.easeOut(duration: 0.12)) { store.dragMove(island.group, toPointerX: point.x) }
+                withMotion(.easeOut(duration: 0.12)) { store.dragMove(island.group, toPointerX: point.x) }
                 return
             }
             guard let pressed = pressedTab else { return }
@@ -2906,7 +2906,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             // The drop decides the island too: dragging a tab into one joins
             // it, dragging it out between two leaves.
             let before = store.tabs.map(\.id)
-            withAnimation(.easeOut(duration: 0.12)) {
+            withMotion(.easeOut(duration: 0.12)) {
                 store.drop(pressed.tab, atPointerX: point.x)
                 store.dropGroupID = TabStore.island(at: point.x, spans: store.islandSpans)
             }
@@ -3493,7 +3493,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func toggleInbox(_ sender: Any?) {
         guard let item = inboxItem else { return }
         let show = item.isCollapsed
-        item.animator().isCollapsed = !show
+        Motion.shared.setCollapsed(item, !show)
         if show {
             Start.shared.note(.inboxOpened(waiting: store.tabs.contains { $0.activity.needsAttention }))
             refreshInbox()
@@ -4761,7 +4761,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         guard let diffItem else { return }
         // First: closing, the content goes before the pane animates shut.
         diff.panelVisible = show
-        diffItem.animator().isCollapsed = !show
+        Motion.shared.setCollapsed(diffItem, !show)
         if remember { AppEnvironment.defaults.set(show, forKey: Self.diffVisibleKey) }
         updateRightPaneVisibility()
     }
@@ -4854,7 +4854,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func toggleFileTree(_ sender: Any?) {
         guard let sidebarItem else { return }
         let show = sidebarItem.isCollapsed
-        sidebarItem.animator().isCollapsed = !show
+        Motion.shared.setCollapsed(sidebarItem, !show)
         AppEnvironment.defaults.set(show, forKey: Self.sidebarVisibleKey)
         // Overgit reads git only while it is on screen; the API panel the disk.
         updateOvergitVisibility()
