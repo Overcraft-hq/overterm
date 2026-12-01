@@ -581,6 +581,13 @@ extension TerminalWindowController {
                     PaletteItem(
                         id: "tf.upgradeProviders.\(card.path)", group: .action, title: "Upgrade Providers of \(card.name)…", subtitle: subtitle, symbol: "arrow.up.circle"
                     ) { [weak self] _, _ in self?.writeTerraformLockFile(card, write: .upgrade) })
+                if card.facts.needsInit {
+                    items.append(
+                        PaletteItem(
+                            id: "tf.addMissingProviders.\(card.path)", group: .action, title: "Add Missing Providers of \(card.name)…", subtitle: subtitle,
+                            symbol: "lock.rotation"
+                        ) { [weak self] _, _ in self?.writeTerraformLockFile(card, write: .addMissing) })
+                }
             }
             // TF-U1: the card's other verbs, a row each.
             items.append(

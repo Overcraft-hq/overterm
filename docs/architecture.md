@@ -11194,7 +11194,10 @@ and refused for an agent's run and in any OpenTofu root, whatever binary
 runs (`TerraformProviderUpgrade.refusal`, checked again in
 `TerraformPlanRun.start`). The run is an init (`TerraformPlanRun.lockFileWrite`)
 that takes its state's turn, and the plugin cache's as well when one is
-shared, so no plan reads the file it rewrites; the lock file is read before
+shared, and never runs beside another run of the root, any workspace's —
+nor another beside it (`rootBusy`) — so no plan reads the file it rewrites;
+the fetch list is read again at the run and a change since the question
+refuses it; the lock file is read before
 and after (`lockVersions`, bounded) and each provider's change said in the
 slot and the run's notice ("aws 5.80.0 → 6.2.0",
 `TerraformProviderUpgrade.changes`). The file itself shows in the changes

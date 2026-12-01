@@ -162,6 +162,46 @@ final class TerraformProviderUpgradeTests: XCTestCase {
         XCTAssertNil(TerraformPlanRun(kind: .plan, checkout: folder, card: card, lockFileWrite: .upgrade).lockFileWrite)
     }
 
+    @MainActor private func devCard() throws -> TerraformRootCard {
+        let root = folder.appendingPathComponent("envs/dev", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: root.appendingPathComponent("main.tf").path) {
+            try "resource \"terraform_data\" \"acme\" {}\n".write(to: root.appendingPathComponent("main.tf"), atomically: true, encoding: .utf8)
+        }
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        return TerraformRootCard.make(
+            folder: TerraformRootFolder(path: "envs/dev", kind: .root, files: names), at: root, facts: TerraformRootFacts.read(root: root, checkout: folder),
+            awsProfile: nil, terragruntTree: false, settings: TerraformClassSettings(), productionIdentities: [])
+    }
+
+    /// What was asked is what runs: a provider added after the question refuses the run.
+    @MainActor func testAFetchListChangedSinceTheQuestionIsRefused() async throws {
+        let card = try devCard()
+        try "terraform {\n  required_providers {\n    aws = {\n      source = \"hashicorp/aws\"\n    }\n  }\n}\n".write(
+            to: folder.appendingPathComponent("envs/dev/versions.tf"), atomically: true, encoding: .utf8)
+        let run = TerraformPlanRun(kind: .initialize, checkout: folder, card: card, lockFileWrite: .upgrade)
+        await run.start(registry: TerraformRunRegistry(), settingPath: "/nonexistent/terraform", classing: .init(settings: .init(), identities: []))
+        guard case .refused(let why) = run.phase else { return XCTFail("\(run.phase)") }
+        XCTAssertTrue(why.contains("changed since you were asked"), why)
+    }
+
+    /// The lock file is the root's: a write never beside another run of it, any workspace's.
+    @MainActor func testALockFileWriteNeverRunsBesideAnotherRunOfTheRoot() throws {
+        let card = try devCard()
+        let registry = TerraformRunRegistry()
+        let plan = TerraformPlanRun(kind: .plan, checkout: folder, card: card)
+        let upgrade = TerraformPlanRun(kind: .initialize, checkout: folder, card: card, lockFileWrite: .upgrade)
+        let otherPlan = TerraformPlanRun(kind: .plan, checkout: folder, card: card)
+        registry.add(plan)
+        XCTAssertTrue(plan.isGoing)
+        XCTAssertTrue(upgrade.rootBusy(registry, root: card.folder)?.contains("A plan of envs/dev is going") == true)
+        XCTAssertNil(otherPlan.rootBusy(registry, root: card.folder), "plans beside plans are the state turn's business")
+        registry.discard(plan)
+        registry.add(upgrade)
+        XCTAssertTrue(otherPlan.rootBusy(registry, root: card.folder)?.contains("lock file is being written") == true)
+        XCTAssertNil(upgrade.rootBusy(registry, root: card.folder), "never itself")
+    }
+
     // MARK: Said at the end
 
     func testTheRunsEndSaysTheChanges() {
@@ -175,6 +215,9 @@ final class TerraformProviderUpgradeTests: XCTestCase {
         XCTAssertEqual(
             TerraformRunEnd.plan(.planned, root: "envs/dev", workspace: "default", kind: .initialize, refreshOnly: false, counts: nil),
             TerraformRunEnd(text: "Init of envs/dev @default done", failed: false))
+        XCTAssertEqual(
+            TerraformRunEnd.plan(.failed("x"), root: "envs/dev", workspace: "default", kind: .initialize, refreshOnly: false, counts: nil, lockFile: true),
+            TerraformRunEnd(text: "Provider update of envs/dev @default failed", failed: true))
     }
 
     // MARK: The stand-in

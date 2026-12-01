@@ -13,9 +13,9 @@ package struct TerraformRunEnd: Equatable, Sendable {
     /// `lockChanges`: what a lock-file write changed (TF-G5), each provider's versions.
     package static func plan(
         _ phase: TerraformPlanRun.Phase, root: String, workspace: String, kind: TerraformPlanRun.Kind, refreshOnly: Bool, counts: String?,
-        lockChanges: [TerraformProviderUpgrade.Change]? = nil
+        lockChanges: [TerraformProviderUpgrade.Change]? = nil, lockFile: Bool = false
     ) -> TerraformRunEnd? {
-        let what = kind == .initialize ? (lockChanges != nil ? "Provider update of \(root)" : "Init of \(root)") : refreshOnly ? "Drift check of \(root)" : "Plan of \(root)"
+        let what = kind == .initialize ? (lockChanges != nil || lockFile ? "Provider update of \(root)" : "Init of \(root)") : refreshOnly ? "Drift check of \(root)" : "Plan of \(root)"
         let place = "\(what) @\(workspace)"
         switch phase {
         case .planned:

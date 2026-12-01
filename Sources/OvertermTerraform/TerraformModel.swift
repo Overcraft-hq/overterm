@@ -483,6 +483,13 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
         if let why = TerraformOpenTofu.refusal(facts.openTofu, binary: prepared.binary?.path) { return refuse(why) }
         // The lock file is the person's alone, and never tofu's (TF-G5).
         if lockFileWrite != nil, let why = TerraformProviderUpgrade.refusal(agent: agent, openTofu: facts.openTofu) { return refuse(why) }
+        // What was asked is what runs: the fetch list read again now (TF-G5).
+        if lockFileWrite != nil,
+            TerraformInitPlan.items(config: facts.config, lockProviders: facts.lockProviders)
+                != TerraformInitPlan.items(config: card.facts.config, lockProviders: card.facts.lockProviders)
+        {
+            return refuse("\(card.name)'s providers or modules changed since you were asked: look at them again, then upgrade.")
+        }
         guard let binary = prepared.binary else { return refuse("No terraform found: set Settings ▸ Terraform ▸ terraform, or install it.") }
         guard let base = prepared.base, let scratch = prepared.scratch else { return refuse("The environment for terraform couldn't be read.") }
         workspace = facts.workspace
@@ -526,10 +533,14 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
         defer { registry.release(key) }
         let cacheKey = lockFileWrite != nil ? pluginCache.map { "cache:" + $0 } : nil
         if let cacheKey {
+            guard !stopping else { return finish(.stopped) }
             guard await waitTurn(cacheKey, registry: registry) else { return }
         }
         defer { if let cacheKey { registry.release(cacheKey) } }
         guard !stopping else { return finish(.stopped) }
+        // The lock file is the root's, whatever the workspace: a lock-file write
+        // never runs beside another run of the root, nor one beside it (TF-G5).
+        if let why = rootBusy(registry, root: root) { return refuse(why) }
         phase = .running
         switch kind {
         case .initialize:
@@ -583,6 +594,20 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
                         status: result.status, mask: pair.mask))
             }
         }
+    }
+
+    /// Why this run can't go now: it writes the root's lock file while
+    /// another run of the root goes, or it is any run while the root's
+    /// lock file is being written. Nil otherwise.
+    package func rootBusy(_ registry: TerraformRunRegistry, root: URL) -> String? {
+        let folder = root.standardizedFileURL.path
+        guard
+            let other = registry.runs.first(where: {
+                $0 !== self && $0.isGoing && $0.card.folder.standardizedFileURL.path == folder && ($0.lockFileWrite != nil || lockFileWrite != nil)
+            })
+        else { return nil }
+        if other.lockFileWrite != nil { return "\(card.name)'s lock file is being written: run again once it ends." }
+        return "A \(other.kind == .plan ? "plan" : "init") of \(card.name) is going: upgrade once it ends, so it doesn't read the lock file being rewritten."
     }
 
     /// A lock file's providers and versions, nil without one. Blocking, bounded.
