@@ -14,6 +14,28 @@ package enum KubeTreeHealth: String, Equatable, Sendable {
 
     /// Red: what the tree is for.
     package var isProblem: Bool { self == .bad || self == .missing }
+
+    /// Its dot's shape with Differentiate Without Colour.
+    package var dotKind: StatusDotKind {
+        switch self {
+        case .good: .good
+        case .waiting: .pending
+        case .bad, .missing: .failed
+        case .unknown, .dim: .idle
+        }
+    }
+
+    /// Its dot's word for VoiceOver.
+    package var word: String {
+        switch self {
+        case .good: "Healthy"
+        case .waiting: "Progressing"
+        case .bad: "Failing"
+        case .missing: "Missing"
+        case .unknown: "Unknown"
+        case .dim: "Inactive"
+        }
+    }
 }
 
 /// One node of a dependency tree: an object (or a container), how it hangs

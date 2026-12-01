@@ -106,7 +106,7 @@ private struct KubeTreeRow: View {
     @ViewBuilder private var head: some View {
         Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
         Text(verbatim: relation).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).frame(width: 52, alignment: .leading)
-        Circle().fill(color).frame(width: 7, height: 7).help(node.health.rawValue)
+        StatusDot(node.health.dotKind, color: color, label: node.health.word).help(node.health.rawValue)
         Text(verbatim: node.kind).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1).fixedSize()
         if node.link != nil {
             Button {

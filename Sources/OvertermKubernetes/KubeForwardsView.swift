@@ -46,11 +46,12 @@ package struct KubeForwardsSection: View {
         .accessibilityIdentifier("kubernetes.forwards")
     }
 
-    private func color(_ forward: KubeForward) -> Color {
+    private func status(_ forward: KubeForward) -> (kind: StatusDotKind, word: String) {
         switch forward.state {
-        case .forwarding: TabStatusStyle.done
-        case .stopped: TabStatusStyle.failed
-        default: TabStatusStyle.waiting
+        case .forwarding: (.good, "Forwarding")
+        case .stopped: (.failed, "Stopped")
+        case .restarting: (.pending, "Restarting")
+        default: (.pending, "Starting")
         }
     }
 
@@ -58,7 +59,7 @@ package struct KubeForwardsSection: View {
         let spec = forward.spec
         let picked = page.forwardSelection == forward.id
         return HStack(spacing: 10) {
-            DockerStatusDot(color: color(forward))
+            DockerStatusDot(status(forward), idle: theme.text3)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(verbatim: spec.hostPort).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold, design: .monospaced))

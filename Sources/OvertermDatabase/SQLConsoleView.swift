@@ -146,14 +146,7 @@ package struct SQLConsoleView: View {
     }
 
     private func stateDot(_ state: DatabaseSession.State) -> some View {
-        let color: Color =
-            switch state {
-            case .open: TabStatusStyle.done
-            case .failed: DiffColors.removed
-            case .connecting: theme.orangeText
-            case .closed: theme.text3
-            }
-        return Circle().fill(color).frame(width: 6, height: 6)
+        DatabaseStatusDot.dot(state, theme: theme) ?? StatusDot(.idle, color: theme.text3, label: "Closed", size: 6)
     }
 
     // MARK: Results

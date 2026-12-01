@@ -76,6 +76,19 @@ package struct KubeClusterOverviewView: View {
     }
 
     /// A tone's fill: a bar's, a dot's.
+    /// A tone's dot: its colour, a shape with Differentiate Without Colour,
+    /// `label` for VoiceOver.
+    private func dot(_ tone: KubeOverviewCards.Tone, label: String) -> StatusDot {
+        let kind: StatusDotKind =
+            switch tone {
+            case .failed: .failed
+            case .waiting: .pending
+            case .done: .good
+            case .neutral: .idle
+            }
+        return StatusDot(kind, color: fill(tone), label: label)
+    }
+
     private func fill(_ tone: KubeOverviewCards.Tone) -> Color {
         switch tone {
         case .failed: TabStatusStyle.failed
@@ -139,7 +152,7 @@ package struct KubeClusterOverviewView: View {
             }
         case .live:
             HStack(spacing: 5) {
-                Circle().fill(TabStatusStyle.done).frame(width: 7, height: 7)
+                dot(.done, label: "Live").accessibilityHidden(true)
                 Text(verbatim: "Live").font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text2)
             }
             .help("Followed while the Overview shows")
@@ -180,7 +193,7 @@ package struct KubeClusterOverviewView: View {
                     Text(verbatim: kind.title).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text2)
                     Spacer(minLength: 0)
                     if worst == .failed || worst == .waiting {
-                        Circle().fill(fill(worst)).frame(width: 7, height: 7)
+                        dot(worst, label: worst == .failed ? "Failing" : "Progressing")
                     }
                 }
                 Text(verbatim: "\(kind.total)").font(.system(size: ChromeMetrics.text(26), weight: .semibold, design: .rounded)).foregroundStyle(theme.text)
@@ -201,7 +214,7 @@ package struct KubeClusterOverviewView: View {
             ForEach(KubeClusterOverview.phases, id: \.self) { phase in
                 if let count = overview.phases[phase] {
                     HStack(spacing: 5) {
-                        Circle().fill(color(phase)).frame(width: 7, height: 7)
+                        dot(tone(phase), label: phase).accessibilityHidden(true)
                         Text(verbatim: "\(phase) \(count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).monospacedDigit()
                     }
                 }
@@ -211,12 +224,12 @@ package struct KubeClusterOverviewView: View {
         .accessibilityIdentifier("kubernetes.overview.phases")
     }
 
-    private func color(_ phase: String) -> Color {
+    private func tone(_ phase: String) -> KubeOverviewCards.Tone {
         switch phase {
-        case "Running": TabStatusStyle.done
-        case "Pending": TabStatusStyle.waiting
-        case "Failed", "Unknown": TabStatusStyle.failed
-        default: theme.text3
+        case "Running": .done
+        case "Pending": .waiting
+        case "Failed", "Unknown": .failed
+        default: .neutral
         }
     }
 
@@ -414,7 +427,7 @@ package struct KubeClusterOverviewView: View {
         let members = application.members.map { "\($0.kind.resource.dropLast())/\($0.id.name)" }
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Circle().fill(fill(tone)).frame(width: 7, height: 7)
+                dot(tone, label: notReady > 0 ? "Not ready" : "Ready").accessibilityHidden(true)
                 Text(verbatim: application.name).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(verbatim: notReady > 0 ? "\(notReady) not ready" : "ready").font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(words(tone))
