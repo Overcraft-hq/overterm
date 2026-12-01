@@ -55,6 +55,30 @@ extension KubeClient {
         try Task.checkCancellation()
         return try await KubeHelm.decodeOffPool(response.body, storage: record.storage)
     }
+
+    /// One record's values and manifest, raw, decoded off the main thread —
+    /// held only while a diff of two revisions is made, then dropped.
+    package func helmInputs(_ record: KubeHelmRecord) async throws -> KubeHelm.UpgradeInputs {
+        let body = try await get(record.storage.kind.path(namespace: record.namespace, name: record.object)).body
+        try Task.checkCancellation()
+        let storage = record.storage
+        return try await KubeBlocking.run { Swift.Result { try KubeHelm.upgradeInputs(body, storage: storage) } }.get()
+    }
+}
+
+/// Two revisions of one release compared: `from` nil, against nothing.
+package struct KubeHelmComparison: Equatable, Sendable {
+    package var release: String
+    package var from: Int?
+    package var to: Int
+}
+
+extension KubeHelmRelease {
+    /// The revision kept just before `record`'s — Helm's history can skip
+    /// numbers (`--history-max` prunes the oldest) —, nil for the oldest kept.
+    package func previous(of record: KubeHelmRecord) -> KubeHelmRecord? {
+        history.filter { $0.revision < record.revision }.max { $0.revision < $1.revision }
+    }
 }
 
 extension KubeHelm {
@@ -164,6 +188,11 @@ package final class KubeHelmSession: ObservableObject {
     /// description, scrubbed — a failure's can quote the manifest), by
     /// record: History's, gone with the release (rule 9).
     @Published package private(set) var summaries: [String: String] = [:]
+    /// Two revisions of the open release being compared, while their
+    /// records are read (History's Diff with Previous, Compare with Shown).
+    @Published package private(set) var comparing: KubeHelmComparison?
+    /// Why the last comparison couldn't be made.
+    @Published package private(set) var compareProblem: String?
     /// The context and namespace the list is of.
     package private(set) var context: String?
     package private(set) var scope: KubeScope?
@@ -172,6 +201,7 @@ package final class KubeHelmSession: ObservableObject {
     private var client: KubeClient?
     private var listing: Task<Void, Never>?
     private var reading: Task<Void, Never>?
+    private var comparison: Task<Void, Never>?
     private var generation = 0
 
     package init(consent: KubeSecretConsent) {
@@ -367,6 +397,55 @@ package final class KubeHelmSession: ObservableObject {
         }
     }
 
+    /// Two revisions of the open release compared: both records read —
+    /// one GET each —, their values and manifests diffed masked off the
+    /// main thread, and only the masked diff handed to `show`; the raw
+    /// records go with the task. Another comparison, the release closing
+    /// or the page hiding cancels it. `old` nil: the oldest kept, against nothing.
+    package func compare(_ new: KubeHelmRecord, against old: KubeHelmRecord?, show: @escaping @MainActor (KubeChangeDiff) -> Void) {
+        guard let opened, opened.state != .confirming, opened.release.storage != .tiller, let client else { return }
+        comparison?.cancel()
+        compareProblem = nil
+        let pair = KubeHelmComparison(release: opened.release.id, from: old?.revision, to: new.revision)
+        comparing = pair
+        let release = opened.release.name
+        let namespace = opened.release.namespace
+        let context = opened.context
+        let production = opened.isProduction
+        comparison = Task { [weak self] in
+            let result: Result<KubeChangeDiff, Error>
+            do {
+                let after = try await client.helmInputs(new)
+                try Task.checkCancellation()
+                var before: KubeHelm.UpgradeInputs?
+                if let old { before = try await client.helmInputs(old) }
+                try Task.checkCancellation()
+                let previous = before
+                result = .success(
+                    await KubeBlocking.run {
+                        KubeTimeline.helmChange(context: context, production: production, release: release, namespace: namespace, from: previous, to: after)
+                    })
+            } catch {
+                result = .failure(error)
+            }
+            guard let self, !Task.isCancelled, self.comparing == pair else { return }
+            self.comparing = nil
+            self.comparison = nil
+            switch result {
+            case .success(let diff): show(diff)
+            case .failure(is CancellationError): break
+            case .failure(let error): self.compareProblem = "Couldn't read the revisions to compare: \(KubernetesModel.said(error))"
+            }
+        }
+    }
+
+    private func stopComparing() {
+        comparison?.cancel()
+        comparison = nil
+        comparing = nil
+        compareProblem = nil
+    }
+
     /// The release opened closes (Esc, another one).
     package func close() { drop(nil) }
 
@@ -375,6 +454,7 @@ package final class KubeHelmSession: ObservableObject {
     package func drop(_ reason: String?) {
         reading?.cancel()
         reading = nil
+        stopComparing()
         summaries = [:]
         guard let opened else { return }
         if let reason, opened.state != .confirming {
