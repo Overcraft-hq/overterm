@@ -4822,6 +4822,7 @@ package final class E2ERunner {
             isARepeat: false, keyCode: 53)!
         NSApp.sendEvent(escape)
         check("Esc closes it even when it lost the keyboard", await eventually(2) { self.app.peekView?.isHidden == true })
+        await reduceMotionChecks()
     }
 
     /// A shell pane's text is saved at quit and printed back into the pane

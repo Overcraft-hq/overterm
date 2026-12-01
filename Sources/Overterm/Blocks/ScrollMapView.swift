@@ -59,7 +59,7 @@ package struct ScrollMapView: View {
         }
         .frame(width: Self.width)
         .opacity(blocks.showMap ? 1 : 0)
-        .animation(.easeOut(duration: 0.18), value: blocks.showMap)
+        .motionAnimation(.easeOut(duration: 0.18), value: blocks.showMap)
         // It lies over the terminal's right edge, so while it is invisible
         // it must be as if it were not there — otherwise selecting text at
         // the edge of a pane would hit the map instead.

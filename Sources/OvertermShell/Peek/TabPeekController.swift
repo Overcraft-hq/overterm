@@ -72,17 +72,28 @@ package final class TabPeekController {
         model.query = ""
         owner?.installPeekKeys()
         // Let the hosts fly back before their occlusion is taken away: hiding
-        // them mid-animation would blink.
-        let generation = self.generation
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.stage == .closed, self.generation == generation else { return }
-                self.isSettling = false
-                self.resetLayers()
-                self.owner?.applyTabVisibility()
+        // them mid-animation would blink. With Reduce Motion they are back
+        // already.
+        if Motion.shared.reduced {
+            settled()
+        } else {
+            let generation = self.generation
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == generation else { return }
+                    self.settled()
+                }
             }
         }
         owner?.focusSelectedTerminal()
+    }
+
+    /// The hosts are back in place after a close.
+    private func settled() {
+        guard stage == .closed else { return }
+        isSettling = false
+        resetLayers()
+        owner?.applyTabVisibility()
     }
 
     /// Bumped on every open so a close that is undone before its animation
@@ -117,6 +128,9 @@ package final class TabPeekController {
         case .none:
             break
         case .update(let progress):
+            // With Reduce Motion the cards don't follow the fingers: the
+            // peek opens in one step when they lift.
+            guard !Motion.shared.reduced else { return }
             if !isOpen {
                 guard let owner, owner.store.drawnTabs.count > 1 else { return }
                 stage = .peek
@@ -126,6 +140,9 @@ package final class TabPeekController {
         case .settle(let stage):
             if stage == .closed {
                 close()
+            } else if !isOpen {
+                guard let owner, owner.store.drawnTabs.count > 1 else { return }
+                open(stage)
             } else {
                 self.stage = stage
                 apply(progress: stage.progress, animated: true)
@@ -264,6 +281,7 @@ package final class TabPeekController {
 
     private func applyGroupPeek(animated: Bool) {
         guard let ids = groupPeek else { return }
+        let animated = Motion.shared.animates(animated)
         let bounds = container.bounds
         let cards = TabPeek.row(tabs: ids, in: bounds)
         CATransaction.begin()
@@ -287,6 +305,7 @@ package final class TabPeekController {
     /// Puts every host where `progress` says, by transform only.
     package func apply(progress: Double, animated: Bool) {
         guard let owner else { return }
+        let animated = Motion.shared.animates(animated)
         let bounds = container.bounds
         let cards = TabPeek.placements(
             tabs: owner.store.drawnTabs.map(\.id), selected: owner.store.selectedID,
