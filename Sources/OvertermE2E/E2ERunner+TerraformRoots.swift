@@ -257,6 +257,50 @@ extension E2ERunner {
             "\(app.palette.results.map(\.title))")
         app.hidePalette()
         await hcpRootChecks(in: empty, panel: panel)
+        await openTofuRootChecks(in: empty, panel: panel)
+    }
+
+    /// TF-G8: an OpenTofu root — a `.tofu` file, `registry.opentofu.org` in
+    /// its lock file — is said so on its card, with Plan and Init off
+    /// because Overterm's runs are terraform's; both refused, nothing run.
+    private func openTofuRootChecks(in checkout: URL, panel: TerraformPanelModel) async {
+        try? "resource \"terraform_data\" \"acme\" {}\n".write(
+            to: checkout.appendingPathComponent("envs/tofu/main.tofu").creatingFolder(), atomically: true, encoding: .utf8)
+        try? "resource \"random_id\" \"acme\" {}\n".write(
+            to: checkout.appendingPathComponent("envs/tofulock/main.tf").creatingFolder(), atomically: true, encoding: .utf8)
+        try? "provider \"registry.opentofu.org/hashicorp/random\" {\n  version = \"3.6.3\"\n}\n".write(
+            to: checkout.appendingPathComponent("envs/tofulock/.terraform.lock.hcl"), atomically: true, encoding: .utf8)
+        app.showTerraformPanel(nil)
+        var tofu: TerraformRootCard? { panel.roots.first { $0.path == "envs/tofu" } }
+        var locked: TerraformRootCard? { panel.roots.first { $0.path == "envs/tofulock" } }
+        check(
+            "an OpenTofu root is told by its .tofu file and by its lock file's registry",
+            await eventually(15) { tofu?.facts.openTofu == .tofuFiles && locked?.facts.openTofu == .lockRegistry },
+            "\(panel.roots.map { "\($0.path): \(String(describing: $0.facts.openTofu))" })")
+        check("a Terraform root isn't", panel.roots.first { $0.path == "envs/hcp" }?.facts.openTofu == nil)
+        guard let tofu, let root = app.window?.contentView else { return }
+        check(
+            "its card says Overterm's runs are terraform's, Plan and Init off",
+            await eventually(5) {
+                Self.accessibilityElement("terraform.panel.openTofu.envs/tofu", in: root)?.text.contains("Overterm's runs use terraform") == true
+            }, Self.accessibilityElement("terraform.panel.openTofu.envs/tofu", in: root)?.text ?? "not drawn")
+        var refused: String?
+        app.terraformRefusalRecorder = { why, _ in refused = why }
+        defer { app.terraformRefusalRecorder = nil }
+        let runs = TerraformRunRegistry.shared.runs.count
+        app.planTerraformRoot(tofu, checkout: checkout)
+        check(
+            "its Plan is refused, said", await eventually(10) { refused?.contains("OpenTofu root") == true && refused?.contains("run tofu in a terminal") == true },
+            refused ?? "nothing said")
+        refused = nil
+        app.initTerraformRoot(tofu, checkout: checkout)
+        check("its Init too", await eventually(10) { refused?.contains("OpenTofu root") == true }, refused ?? "nothing said")
+        check("and nothing is run", TerraformRunRegistry.shared.runs.count == runs)
+        if case .failure(let failure) = await app.agentPlan(tofu, checkout: checkout) {
+            check("an agent's tf_plan is refused the same way", failure.message.contains("OpenTofu root"), failure.message)
+        } else {
+            check("an agent's tf_plan is refused the same way", false)
+        }
     }
 
     /// TF-G6: an HCP root's card and its plan's refusal open the workspace

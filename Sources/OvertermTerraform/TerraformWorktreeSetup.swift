@@ -179,6 +179,8 @@ package struct TerraformWorktreeRoot: Equatable, Sendable, Identifiable {
     package static func preparation(for card: TerraformRootCard, enabled: Bool, modules: [TerraformConfigFacts]? = []) -> Preparation {
         guard enabled else { return .off }
         if let why = TerraformProcessCheck.refused(.initialize, backendType: card.facts.backend.type) { return .skipped(why) }
+        // An OpenTofu root: its init would be terraform's (TF-G8).
+        if let why = TerraformOpenTofu.refusal(card.facts.openTofu, binary: nil) { return .skipped(why) }
         let lock = card.facts.lockProviders
         for config in [card.facts.config] + (modules ?? []) {
             if let why = refusal(config: config, lockProviders: lock) { return .skipped(why) }
