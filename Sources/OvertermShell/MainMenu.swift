@@ -168,6 +168,10 @@ package enum MainMenu {
         command(panes, "Previous Pane", #selector(TerminalWindowController.selectPreviousPane(_:)), "splits.previous")
         command(panes, "Zoom Pane", #selector(TerminalWindowController.togglePaneZoom(_:)), "splits.zoom")
         command(panes, "Equalize Panes", #selector(TerminalWindowController.equalizePanes(_:)), "splits.equalize")
+        // The layout once it is made (TERM-G7): no keys by default, any can be bound.
+        command(panes, "Swap with Next Pane", #selector(TerminalWindowController.swapPanes(_:)), "splits.swap")
+        command(panes, "Rotate Split", #selector(TerminalWindowController.rotatePanes(_:)), "splits.rotate")
+        command(panes, "Move Pane to New Tab", #selector(TerminalWindowController.movePaneToNewTab(_:)), "splits.moveToNewTab")
 
         let columns = submenu(viewMenu, "Columns")
         command(columns, "Focus the Sidebar", #selector(TerminalWindowController.focusSidebarColumn(_:)), "columns.sidebar")
