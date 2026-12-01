@@ -20,7 +20,7 @@ package final class OvergitModel: ObservableObject {
     /// The panel's collapsible parts, in the order they are drawn. The
     /// overview above them is not one: it is always there.
     package enum Section: String, CaseIterable, Identifiable {
-        case changes, commits, branches, pullRequests, worktrees, stashes, tags, remotes
+        case changes, commits, branches, pullRequests, worktrees, stashes, tags, remotes, reflog
 
         package var id: String { rawValue }
 
@@ -34,6 +34,7 @@ package final class OvergitModel: ObservableObject {
             case .stashes: "Stashes"
             case .tags: "Tags"
             case .remotes: "Remotes"
+            case .reflog: "Reflog"
             }
         }
 
@@ -47,6 +48,7 @@ package final class OvergitModel: ObservableObject {
             case .stashes: "tray.full"
             case .tags: "tag"
             case .remotes: "cloud"
+            case .reflog: "arrow.uturn.backward.circle"
             }
         }
 
@@ -64,6 +66,10 @@ package final class OvergitModel: ObservableObject {
     @Published package private(set) var stashes: [Stash] = []
     @Published package private(set) var tags: [TagRef] = []
     @Published package private(set) var remotes: [Remote] = []
+    /// Where HEAD has been (GIT-N8), newest first — read only while its section is open.
+    @Published package private(set) var reflog: [ReflogEntry] = []
+    /// The way back from the last move or deletion a command of the panel's made (GIT-N8).
+    @Published package var undo: OvergitUndo?
     /// The folder is not in a repository: the panel says so instead of
     /// showing seven empty sections.
     @Published package private(set) var isRepository = false
@@ -132,6 +138,9 @@ package final class OvergitModel: ObservableObject {
         stashes = []
         tags = []
         remotes = []
+        reflog = []
+        // Another checkout's undo would move the wrong branch.
+        undo = nil
         error = nil
         isRepository = false
         selected = nil
@@ -310,6 +319,7 @@ package final class OvergitModel: ObservableObject {
             case .stashes: read[.stashes] = await run(Stashes.arguments)
             case .tags: read[.tags] = await run(Refs.tagArguments())
             case .remotes: read[.remotes] = await run(Refs.remoteArguments)
+            case .reflog: read[.reflog] = await run(ReflogEntry.arguments())
             case .pullRequests, .worktrees, .changes: break
             }
         }
@@ -324,6 +334,7 @@ package final class OvergitModel: ObservableObject {
         if let output = read[.stashes] { stashes = Stashes.parse(output) }
         if let output = read[.tags] { tags = Refs.parse(tags: output) }
         if let output = read[.remotes] { remotes = Refs.parse(remotes: output) }
+        if let output = read[.reflog] { reflog = ReflogEntry.parse(output) }
         error = failure
     }
 

@@ -16,7 +16,8 @@ import Foundation
 ///   an Argo CD Application Failed (K602), or drifted or stuck (K603), by
 ///   the GitOps section's own ladder (`KubeGitOpsLadder`).
 /// - **What needs another object** (`related`): a Service selecting no pod;
-///   an Ingress sending to a Service that isn't there, or to a port it hasn't.
+///   an Ingress sending to a Service that isn't there, or to a port it hasn't;
+///   a CronJob whose newest finished runs (its Jobs) failed (K503).
 ///   Said only when the list it needs was read whole.
 package enum KubeHealth {
     /// A check: its code, how bad, what it is called.
@@ -33,6 +34,7 @@ package enum KubeHealth {
         case hpaAtMax = "K402"
         case recentRestarts = "K501"
         case pendingLong = "K502"
+        case cronJobFailing = "K503"
         case notReady = "K601"
         case argoDegraded = "K602"
         case argoOutOfSync = "K603"
@@ -41,7 +43,8 @@ package enum KubeHealth {
 
         package var severity: Severity {
             switch self {
-            case .serviceSelectsNone, .ingressMissingService, .ingressMissingPort, .recentRestarts, .pendingLong, .notReady, .argoDegraded: .error
+            case .serviceSelectsNone, .ingressMissingService, .ingressMissingPort, .recentRestarts, .pendingLong, .cronJobFailing, .notReady, .argoDegraded:
+                .error
             default: .warning
             }
         }
@@ -60,6 +63,7 @@ package enum KubeHealth {
             case .hpaAtMax: "Autoscaler at its maximum"
             case .recentRestarts: "Restarted in the last hour"
             case .pendingLong: "Pending for over a minute"
+            case .cronJobFailing: "Its last runs failed"
             case .notReady: "Not ready"
             case .argoDegraded: "Argo CD: failed"
             case .argoOutOfSync: "Argo CD: drifted or stuck"
@@ -422,6 +426,10 @@ package enum KubeHealth {
         case .ingress:
             guard let services = read.list(.services), services.complete else { return [] }
             return ingressBackends(object, services: services.items)
+        case .cronJob:
+            // A Job missing from a list cut short could be its newest run.
+            guard let jobs = read.list(.jobs), jobs.complete else { return [] }
+            return KubeCronJobRuns.finding(object, runs: KubeCronJobRuns.runs(of: object, jobs: jobs.items)).map { [$0] } ?? []
         default:
             return []
         }
@@ -658,6 +666,11 @@ package enum KubeHealth {
         } else if lists.list("pods") != nil, !(lists.list("services")?.items.isEmpty ?? true) {
             report.notes.append("Services' selections aren't checked: not every pod was read.")
         }
+        if let jobs = lists.list("jobs.batch"), lists.whole("jobs.batch") {
+            for cronJob in lists.list("cronjobs.batch")?.items ?? [] {
+                if let finding = KubeCronJobRuns.finding(cronJob, runs: KubeCronJobRuns.runs(of: cronJob, jobs: jobs.items)) { found.append(finding) }
+            }
+        }
         if let services = lists.list("services"), lists.whole("services") {
             for ingress in lists.list("ingresses.networking.k8s.io")?.items ?? [] { found += ingressBackends(ingress, services: services) }
         }
@@ -689,6 +702,7 @@ package enum KubeHealth {
         case .pdbNoDisruption: return Needs(whole: ["poddisruptionbudgets.policy"])
         case .hpaAtMax: return Needs(whole: ["horizontalpodautoscalers.autoscaling"])
         case .recentRestarts, .pendingLong: return Needs(whole: ["pods"])
+        case .cronJobFailing: return Needs(whole: ["cronjobs.batch", "jobs.batch"])
         case .notReady: return Needs(optional: gitOps, served: true)
         case .argoDegraded, .argoOutOfSync: return Needs(whole: ["applications.argoproj.io"])
         }

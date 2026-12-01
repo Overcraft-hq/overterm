@@ -81,6 +81,10 @@ package enum OvergitCommand: Equatable {
     case pushTag(TagRef), deleteTag(TagRef)
     case fetchRemote(Remote)
     case continueOperation, abortOperation
+    /// HEAD to a commit the reflog names, keeping uncommitted changes (GIT-N8).
+    case resetHere(String)
+    /// The last move or deletion put back (GIT-N8).
+    case undo(OvergitUndo)
     /// An earlier commit of the current branch reworded, squashed, fixed up or dropped (GIT-G13).
     case editHistory(Commit, OvergitHistoryEdit)
 
@@ -95,6 +99,7 @@ package enum OvergitCommand: Equatable {
         case .cherryPick: "Cherry-picking…"
         case .revert: "Reverting…"
         case .editHistory: "Rewriting…"
+        case .undo: "Undoing…"
         default: "Working…"
         }
     }
