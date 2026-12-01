@@ -295,6 +295,11 @@ extension E2ERunner {
         refused = nil
         app.initTerraformRoot(tofu, checkout: checkout)
         check("its Init too", await eventually(10) { refused?.contains("OpenTofu root") == true }, refused ?? "nothing said")
+        refused = nil
+        // TF-G5: its lock file is tofu's, whatever binary runs.
+        app.writeTerraformLockFile(locked ?? tofu, write: .upgrade, checkout: checkout)
+        check(
+            "its Upgrade Providers… too, nothing asked", await eventually(10) { refused?.contains("tofu init -upgrade") == true }, refused ?? "nothing said")
         check("and nothing is run", TerraformRunRegistry.shared.runs.count == runs)
         if case .failure(let failure) = await app.agentPlan(tofu, checkout: checkout) {
             check("an agent's tf_plan is refused the same way", failure.message.contains("OpenTofu root"), failure.message)

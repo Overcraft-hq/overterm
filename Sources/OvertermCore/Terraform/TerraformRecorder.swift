@@ -119,18 +119,25 @@ package struct TerraformRecorder: Sendable {
     /// A stand-in for terraform at `url` (0700): prints `stdout` and
     /// `stderr` (kept in files beside it, so any text goes) and exits
     /// with `exitCode`, whatever it is asked. For a unit test that needs
-    /// a process, not Terraform.
-    package static func writeStandIn(at url: URL, stdout: String = "", stderr: String = "", exitCode: Int32 = 0) throws {
+    /// a process, not Terraform. `writes`: files it writes in its folder
+    /// first, by name (no `/`) — an init's new lock file (TF-G5).
+    package static func writeStandIn(at url: URL, stdout: String = "", stderr: String = "", exitCode: Int32 = 0, writes: [String: String] = [:]) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let out = url.path + ".stdout"
         let err = url.path + ".stderr"
         try Data(stdout.utf8).write(to: URL(fileURLWithPath: out), options: .atomic)
         try Data(stderr.utf8).write(to: URL(fileURLWithPath: err), options: .atomic)
+        var copies = ""
+        for (index, name) in writes.keys.sorted().enumerated() where !name.isEmpty && !name.contains("/") && name != "." && name != ".." {
+            let source = url.path + ".write\(index)"
+            try Data((writes[name] ?? "").utf8).write(to: URL(fileURLWithPath: source), options: .atomic)
+            copies += "/bin/cp \(quoted(source)) ./\(quoted(name))\n"
+        }
         let script = """
             #!/bin/bash -p
             # A stand-in for terraform (TerraformRecorder.writeStandIn).
-            /bin/cat \(quoted(out))
+            \(copies)/bin/cat \(quoted(out))
             /bin/cat \(quoted(err)) >&2
             exit \(exitCode)
 

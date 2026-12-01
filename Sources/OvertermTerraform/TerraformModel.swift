@@ -244,6 +244,9 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
     package let pluginCache: String?
     /// Destroy, only some addresses, some replaced (2a): said in the header.
     package let mode: TerraformPlanMode
+    /// An init that writes the lock file (TF-G5): Upgrade Providers… or
+    /// Add Missing Providers…; nil for Init, which never does.
+    package let lockFileWrite: TerraformCommands.LockFileWrite?
     /// The checkout's branch @ commit, as the chip says it.
     package let branch: String?
     /// The checkout's HEAD when it was planned, and whether tracked files
@@ -285,6 +288,9 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
     @Published package private(set) var lockNote: String?
     /// The root's var files a failed plan offers (2.2), read off the main thread with the run.
     @Published package private(set) var offeredVarFiles: [String] = []
+    /// What a lock-file write changed, each provider's version (TF-G5):
+    /// nil until it ended well.
+    @Published package private(set) var lockChanges: [TerraformProviderUpgrade.Change]?
     /// `change_summary`'s counts from the stream: all a plan past `maxPlanBytes` shows.
     package private(set) var streamSummary: (add: Int, change: Int, remove: Int, importing: Int)?
     private var pid: pid_t?
@@ -293,10 +299,11 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
 
     package init(
         kind: Kind, checkout: URL, card: TerraformRootCard, agent: String? = nil, lockWait: TerraformCommands.LockWait = .person, varFiles: [String] = [],
-        pluginCache: String? = nil, branch: String? = nil, mode: TerraformPlanMode = .normal
+        pluginCache: String? = nil, branch: String? = nil, mode: TerraformPlanMode = .normal, lockFileWrite: TerraformCommands.LockFileWrite? = nil
     ) {
         self.id = "tf-" + UUID().uuidString.prefix(8).lowercased()
         self.mode = mode
+        self.lockFileWrite = kind == .initialize ? lockFileWrite : nil
         self.kind = kind
         self.checkout = checkout
         self.card = card
@@ -474,6 +481,8 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
         if let why = changedSinceCard(facts, varFiles: folder.autoVarFiles, profile: prepared.base?["AWS_PROFILE"], classing: classing) { return refuse(why) }
         // An OpenTofu root, read now: terraform's plan or init is of another configuration (TF-G8).
         if let why = TerraformOpenTofu.refusal(facts.openTofu, binary: prepared.binary?.path) { return refuse(why) }
+        // The lock file is the person's alone, and never tofu's (TF-G5).
+        if lockFileWrite != nil, let why = TerraformProviderUpgrade.refusal(agent: agent, openTofu: facts.openTofu) { return refuse(why) }
         guard let binary = prepared.binary else { return refuse("No terraform found: set Settings ▸ Terraform ▸ terraform, or install it.") }
         guard let base = prepared.base, let scratch = prepared.scratch else { return refuse("The environment for terraform couldn't be read.") }
         workspace = facts.workspace
@@ -510,20 +519,36 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
         let environment = TerraformEnvironment.build(
             base: base, purpose: .run(workspace: pinned, pluginCache: pluginCache), root: root, scratch: scratch)
         // One run per state at a time, app-wide; inits one at a time per plugin cache.
-        let key = kind == .initialize && pluginCache != nil ? "cache:" + (pluginCache ?? "") : (identity?.description ?? root.path)
+        // A lock-file write takes its state's turn too: no plan reads the file it rewrites.
+        let stateKey = identity?.description ?? root.path
+        let key = kind == .initialize && pluginCache != nil && lockFileWrite == nil ? "cache:" + (pluginCache ?? "") : stateKey
         guard await waitTurn(key, registry: registry) else { return }
         defer { registry.release(key) }
+        let cacheKey = lockFileWrite != nil ? pluginCache.map { "cache:" + $0 } : nil
+        if let cacheKey {
+            guard await waitTurn(cacheKey, registry: registry) else { return }
+        }
+        defer { if let cacheKey { registry.release(cacheKey) } }
         guard !stopping else { return finish(.stopped) }
         phase = .running
         switch kind {
         case .initialize:
-            let outcome = await Self.stream(binary, TerraformCommands.initialize, in: root, environment: environment, planFile: nil, run: self)
+            let lockURL = root.appendingPathComponent(".terraform.lock.hcl")
+            let before = lockFileWrite == nil ? nil : await TerraformPanelModel.blocking { Self.lockVersions(lockURL) }
+            let arguments = lockFileWrite?.arguments ?? TerraformCommands.initialize
+            let outcome = await Self.stream(binary, arguments, in: root, environment: environment, planFile: nil, run: self)
             switch outcome {
             case .failure(let error): return finish(.failed(TerraformPlan.scrub("\(error)")))
             case .success(let result):
                 if stopping { return finish(.stopped) }
                 if result.status != 0 { return finish(.failed(failureText(result.stderr))) }
                 TerraformWorktreeSetup.shared.forget(checkout: checkout, root: card.path)
+                if lockFileWrite != nil {
+                    let after = await TerraformPanelModel.blocking { Self.lockVersions(lockURL) }
+                    let changes = TerraformProviderUpgrade.changes(before: before, after: after)
+                    lockChanges = changes
+                    appendLog(TerraformProviderUpgrade.sentence(changes))
+                }
                 finish(.planned)
             }
         case .plan:
@@ -558,6 +583,14 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
                         status: result.status, mask: pair.mask))
             }
         }
+    }
+
+    /// A lock file's providers and versions, nil without one. Blocking, bounded.
+    package nonisolated static func lockVersions(_ url: URL) -> [String: String]? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: 1 << 20)) ?? Data()
+        return TerraformLockDrift.versions(in: String(decoding: data, as: UTF8.self))
     }
 
     /// Takes `key`'s turn in `registry`, saying whose run it waits for:

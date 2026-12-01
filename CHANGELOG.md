@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Terraform roots have Upgrade Providers… (and Add Missing Providers… where the lock file lacks one): asked every time with what will be fetched, then each provider's version change is said and the lock file's diff shows in the changes pane; never offered to agents or in OpenTofu roots
 - The changes pane marks a hunk whose changed line makes the Terraform plan replace or delete something, with a chip naming those rows; pressing it shows the plan filtered to them, and the plan's filter takes `line:<file>:<n>` to find the rows a line leads to
 - Reduce Motion is honoured everywhere: the columns open and close, Tab Peek opens and closes in one step, and the Settings and changes pane's transitions stay still while it is on
 - Agents can check a Terraform root's drift (`tf_drift`): a refresh-only plan behind `tf_plan`'s rules — never production, asked once per root, no lock wait, its answer masked; accepting the drift stays the person's
