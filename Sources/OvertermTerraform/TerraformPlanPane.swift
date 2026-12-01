@@ -34,6 +34,8 @@ package final class TerraformPlanPaneModel: ObservableObject {
     @Published package private(set) var showsRuns = false
     @Published package var filter = "" { didSet { if filter != oldValue { rebuild() } } }
     @Published package var chips: Set<TerraformPlanRows.Chip> = [] { didSet { if chips != oldValue { rebuild() } } }
+    /// How the rows are grouped (TF-G9): kept across plans, a choice of the list's.
+    @Published package var grouping: TerraformPlanRows.Grouping = .section { didSet { if grouping != oldValue { rebuild() } } }
     @Published package var expanded: Set<String> = []
     /// The row the keys act on (Section 7), by id.
     @Published package var selected: String?
@@ -43,8 +45,10 @@ package final class TerraformPlanPaneModel: ObservableObject {
     @Published package var changedLines: [String: Set<Int>] = [:] { didSet { if changedLines != oldValue { recause() } } }
     /// Where the root's variables and locals come from, read once a plan lands.
     @Published package private(set) var sources = TerraformCauseChain.Sources()
-    /// The rows as the filter and chips leave them.
+    /// The rows as the filter and chips leave them, in their groups' order.
     @Published package private(set) var rows: [TerraformPlanRow] = []
+    /// The rows under their headers (`grouping`); one headless group by section.
+    @Published package private(set) var groups: [TerraformPlanRows.Group] = []
     /// Each risky row's chain, by row id.
     @Published package private(set) var chains: [String: [TerraformCauseChain.Link]] = [:]
     /// Asks the view for the filter field's focus (`/`).
@@ -153,6 +157,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
         run = nil
         apply = nil
         rows = []
+        groups = []
         chains = [:]
         selected = nil
         watching = nil
@@ -232,10 +237,11 @@ package final class TerraformPlanPaneModel: ObservableObject {
     // MARK: Keys
 
     /// A key on the plan's list (Section 7): ↑ ↓ move, ↩ the detail, `o`
-    /// open the block, `a` Ask Why, `/` the filter, ⌫ discard the plan;
-    /// ⌘C copies the address (`copyAddress`). False: not the plan's.
+    /// open the block, `a` Ask Why, `/` the filter, `G` the next grouping,
+    /// ⌫ discard the plan; ⌘C copies the address (`copyAddress`). False:
+    /// not the plan's.
     package enum Key: Equatable, Sendable {
-        case up, down, detail, open, askWhy, filter, discard, escape, apply, stop
+        case up, down, detail, open, askWhy, filter, group, discard, escape, apply, stop
     }
 
     /// A key down as the list reads it: arrows, Return and Delete by
@@ -253,6 +259,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
         case "o": return .open
         case "a": return .askWhy
         case "/": return .filter
+        case "G": return .group
         case "A": return .apply
         case ".": return .stop
         case "j": return .down
@@ -289,6 +296,9 @@ package final class TerraformPlanPaneModel: ObservableObject {
             actions.askWhy(run)
         case .filter:
             filterFocus += 1
+        case .group:
+            let all = TerraformPlanRows.Grouping.allCases
+            grouping = all[((all.firstIndex(of: grouping) ?? 0) + 1) % all.count]
         case .discard:
             guard !run.isGoing, apply?.isGoing != true else { return false }
             actions.discard(run)
@@ -310,10 +320,12 @@ package final class TerraformPlanPaneModel: ObservableObject {
     private func rebuild() {
         guard let plan = run?.plan else {
             if !rows.isEmpty { rows = [] }
+            if !groups.isEmpty { groups = [] }
             chains = [:]
             return
         }
-        rows = TerraformPlanRows.build(plan, filter: filter, chips: chips)
+        groups = TerraformPlanRows.groups(plan, filter: filter, chips: chips, grouping: grouping)
+        rows = groups.count == 1 ? groups[0].rows : groups.flatMap(\.rows)
         if let selected, !rows.contains(where: { $0.id == selected }) { self.selected = nil }
         recause()
     }

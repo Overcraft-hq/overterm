@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Terraform's plan list groups its rows by module or resource type (`G`), filters by `type:` `module:` `provider:`, and has drift, moved and imported chips
 - Overgit's overview offers Undo after a reset, pull, merge, rebase, cherry-pick, revert or history edit, a deleted branch or a dropped stash; a Reflog section lists where HEAD has been, with Reset Here… and Branch Here…
 - Overgit edits an earlier commit of the branch: Reword…, Squash into Parent…, Fix Up into and Drop… on its row — always asked, saying how many commits a remote already has
 - The editor's status bar shows who last changed the caret's line, when and in which commit — a press opens the commit; File History (Files and the editor's menu) searches Overgit for the file's commits
