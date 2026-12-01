@@ -76,6 +76,14 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     private var diskBarHeight: NSLayoutConstraint!
     package private(set) var breadcrumb: EditorBreadcrumbView!
     package private(set) var statusBar: EditorStatusBar!
+    /// The caret line's blame (GIT-G7): the read going, and what it was for.
+    var blameTask: Task<Void, Never>?
+    var blameKey: String?
+    var shownBlame: (folder: URL, blame: LineBlame)?
+    /// A blame's commit in the right-hand pane: the folder git ran in, the hash.
+    package var onShowCommit: ((URL, String) -> Void)?
+    /// File History: the file's commits in Overgit (GIT-G7).
+    package var onFileHistory: ((URL) -> Void)?
     /// A `.sql` file's console, under its text (EditorViewController+Database).
     package private(set) var consoleHost: NSHostingView<AnyView>!
     package var consoleHeight: NSLayoutConstraint!
@@ -159,7 +167,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             let menu = self.opener.menu(for: url)
             if let reveal = self.onRevealInFiles, !buffer.document.isVirtual {
                 menu.insertItem(ClosureMenuItem("Reveal in Files") { reveal(url) }, at: 0)
-                menu.insertItem(.separator(), at: 1)
+                // Its commits in Overgit (GIT-G7).
+                if let history = self.onFileHistory { menu.insertItem(ClosureMenuItem("File History") { history(url) }, at: 1) }
+                menu.insertItem(.separator(), at: menu.items.firstIndex { $0.title == "File History" }.map { $0 + 1 } ?? 1)
             }
             return menu
         }
@@ -240,6 +250,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         breadcrumb.onClick = { [weak self] in self?.goToSymbol() }
         let statusBar = EditorStatusBar(background: chrome.stripNS, text: theme.text)
         statusBar.onProblems = { [weak self] in self?.goToProblem(forward: true) }
+        statusBar.onBlame = { [weak self] in self?.showBlamedCommit() }
 
         let preview = MarkdownPreviewView(theme: theme)
         preview.isHidden = true
@@ -1140,6 +1151,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let errors = buffer.diagnostics.filter { $0.severity == .error }.count
         let warnings = buffer.diagnostics.filter { $0.severity == .warning }.count
         statusBar.update(errors: errors, warnings: warnings)
+        readBlame(line: line, of: buffer)
     }
 
     package func updateProblemLines() {

@@ -579,7 +579,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     newFile: { [weak self] in self?.createItem(in: $0, folder: false) },
                     newFolder: { [weak self] in self?.createItem(in: $0, folder: true) },
                     rename: { [weak self] in self?.renameItem($0) },
-                    trash: { [weak self] in self?.trashItem($0) }
+                    trash: { [weak self] in self?.trashItem($0) },
+                    fileHistory: { [weak self] in self?.showFileHistory($0) }
                 ),
                 worktreeActions: WorktreeActions(
                     open: { [weak self] in self?.openWorktree($0) },
@@ -768,6 +769,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             self.setEditorZoomed(!self.isEditorZoomed)
         }
         editor.workspaceRoot = { [weak self] in self?.diff.root ?? self?.tree.root }
+        editor.onShowCommit = { [weak self] folder, sha in self?.showCommit(sha: sha, in: folder) }
+        editor.onFileHistory = { [weak self] in self?.showFileHistory($0) }
         editor.kubernetesHost = self
         editor.terraformHost = self
         self.editor = editor

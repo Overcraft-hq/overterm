@@ -98,6 +98,35 @@ extension TerminalWindowController {
 
     /// A ref's commit in the commit pane — a tag's (GIT-U3): `log -1`
     /// reads it, an annotated tag peeled to its commit.
+    /// A commit of the repository `folder` is in, in the commit pane — the
+    /// editor's blame (GIT-G7).
+    package func showCommit(sha: String, in folder: URL) {
+        overgit.selected = nil
+        commitDetail.show(root: folder, sha: sha)
+        rightPane.mode = .commit
+        if diffItem?.isCollapsed == true { toggleDiff(nil) }
+        updateRightPaneVisibility()
+    }
+
+    /// File History (GIT-G7): Overgit on its commits, searched by the
+    /// file's path from the repository's top — `path:`, quoted with a space.
+    package func showFileHistory(_ url: URL) {
+        guard let root = overgit.root ?? diff.root,
+            let relative = Self.pathInRepository(url, root: root)
+        else { return NSSound.beep() }
+        showOvergit(nil)
+        if !overgit.expanded.contains(.commits) { overgit.toggle(.commits) }
+        overgit.commitQuery = LineBlame.historyQuery(relative)
+    }
+
+    /// `url`'s path from `root`, symlinks resolved on both sides; nil outside it. Pure.
+    package nonisolated static func pathInRepository(_ url: URL, root: URL) -> String? {
+        let file = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let top = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        guard file.count > top.count, Array(file.prefix(top.count)) == top else { return nil }
+        return file.dropFirst(top.count).joined(separator: "/")
+    }
+
     package func showRef(_ ref: String) {
         overgit.selected = nil
         commitDetail.show(root: overgit.root ?? diff.root, sha: ref)

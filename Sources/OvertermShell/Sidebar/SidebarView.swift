@@ -248,6 +248,8 @@ private struct FileRowView: View {
             Button("Open in Editor") { actions.openInEditor(url) }
             Button(OpenWith.openTitle(opener.current)) { actions.openExternally(url) }
             Menu(OpenWith.submenuTitle) { OpenWithItems(file: url, opener: opener) }
+            // Its commits in Overgit (GIT-G7).
+            Button("File History") { actions.fileHistory(url) }
         }
         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         Divider()

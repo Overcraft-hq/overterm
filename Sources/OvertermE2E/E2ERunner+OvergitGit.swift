@@ -240,7 +240,39 @@ extension E2ERunner {
         check("remote.pushDefault decides without asking", await PushRemote.read(branch: "feat/other", in: repo) == .remote("fork"))
         check("nothing left running", model.running == nil)
         try? await git(["checkout", "-q", "main"], in: repo)
+        await blameAndHistoryChecks(repo: repo)
         await worktreeStatusChecks(repo: repo, remotes: [remote, fork])
+    }
+
+    /// GIT-G7: the caret line's blame in the editor's status bar, its
+    /// commit in the right-hand pane; File History in Overgit's search.
+    private func blameAndHistoryChecks(repo: URL) async {
+        let file = repo.appendingPathComponent("blamed file.txt")
+        try? "first line\nsecond line\n".write(to: file, atomically: true, encoding: .utf8)
+        try? await git(["add", "-A"], in: repo)
+        try? await git(["-c", "user.name=Blame Author", "-c", "user.email=b@example.test", "commit", "-q", "-m", "Lines to blame"], in: repo)
+        let sha = ((try? await Git.run(["rev-parse", "HEAD"], in: repo)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        app.openInEditor(file, line: 2)
+        guard let editor = app.editor else { return check("the editor", false) }
+        check(
+            "the caret line's blame in the status bar",
+            await eventually(5) { editor.statusBar.blameShown?.hasPrefix("Blame Author · ") == true && editor.statusBar.blameShown?.hasSuffix("Lines to blame") == true },
+            editor.statusBar.blameShown ?? "nothing")
+        editor.showBlamedCommit()
+        check(
+            "pressed: its commit in the right-hand pane",
+            await eventually(5) { self.app.rightPane.mode == .commit && self.app.commitDetail.detail?.commit.sha == sha },
+            "\(app.rightPane.mode) \(app.commitDetail.detail?.commit.sha ?? "none")")
+        app.showFileHistory(file)
+        check("File History: Overgit searched by its path", app.overgit.commitQuery == "path:\"blamed file.txt\"" && app.sidebarPanel.panel == .git, app.overgit.commitQuery)
+        check(
+            "finding that commit",
+            await eventually(8) { self.app.overgit.searchResults?.first?.sha == sha }, "\(app.overgit.searchResults?.map(\.subject) ?? [])")
+        app.overgit.commitQuery = ""
+        try? "first line\nsecond line\nedited\n".write(to: file, atomically: true, encoding: .utf8)
+        app.openInEditor(file, line: 3)
+        check("an uncommitted line says so", await eventually(5) { editor.statusBar.blameShown == "Not committed yet" }, editor.statusBar.blameShown ?? "nothing")
+        try? await git(["checkout", "--", "blamed file.txt"], in: repo)
     }
 }
 #endif
