@@ -386,6 +386,7 @@ package struct KubeHelmDetailView: View {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             Text(verbatim: record.updated.map { KubeAge.format(context.date.timeIntervalSince($0)) } ?? "—").foregroundStyle(theme.text3)
                         }
+                        compareButtons(record, current: current)
                         if record.revision != opened.release.revision { rollBack(to: record) }
                     }
                     .font(.system(size: ChromeMetrics.text(12)))
@@ -397,11 +398,61 @@ package struct KubeHelmDetailView: View {
                     .help(current ? "The revision shown" : "Read revision \(record.revision)")
                     .accessibilityIdentifier("kubernetes.helm.revision.\(record.revision)")
                 }
-                Text("A revision's description is read with it: press one to read it.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-                    .padding(14)
+                if let comparing = helm.comparing, comparing.release == opened.release.id {
+                    Text(verbatim: "Reading revision \(comparing.to)" + (comparing.from.map { " and revision \($0)" } ?? "") + " to compare them…")
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).padding(.horizontal, 14).padding(.top, 10)
+                        .accessibilityIdentifier("kubernetes.helm.comparing")
+                }
+                if let problem = helm.compareProblem {
+                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).padding(.horizontal, 14)
+                        .padding(.top, 10).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .accessibilityIdentifier("kubernetes.helm.compareProblem")
+                }
+                Text(
+                    "A revision's description is read with it: press one to read it. ± diffs a revision with the one before it, ⇄ with the one shown — values and manifest, masked, in the changes pane."
+                )
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(14)
             }
         }
         .accessibilityIdentifier("kubernetes.helm.history")
+    }
+
+    /// A History row's comparisons: Diff with Previous (against the
+    /// revision kept before it; the oldest, against nothing) and, on a row
+    /// not shown, Compare with Shown (that revision against the one open).
+    private func compareButtons(_ record: KubeHelmRecord, current: Bool) -> some View {
+        let previous = opened.release.previous(of: record)
+        return HStack(spacing: 2) {
+            if !current {
+                compareButton(
+                    symbol: "arrow.left.arrow.right",
+                    help: "Compare with the revision shown: revision \(max(record.revision, opened.record.revision)) against \(min(record.revision, opened.record.revision))",
+                    id: "kubernetes.helm.compareShown.\(record.revision)"
+                ) {
+                    let (old, new) = record.revision < opened.record.revision ? (record, opened.record) : (opened.record, record)
+                    page.compareHelm(new, against: old)
+                }
+            }
+            compareButton(
+                symbol: "plusminus",
+                help: previous.map { "Diff with Previous: revision \(record.revision) against \($0.revision)" }
+                    ?? "Diff with Previous: the oldest revision kept, against nothing",
+                id: "kubernetes.helm.diffPrevious.\(record.revision)"
+            ) { page.diffHelmWithPrevious(record) }
+        }
+    }
+
+    private func compareButton(symbol: String, help: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                .foregroundStyle(helm.comparing == nil ? theme.text2 : theme.text3.opacity(0.5)).frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(helm.comparing != nil)
+        .help(help)
+        .accessibilityIdentifier(id)
     }
 
     private func rollBack(to record: KubeHelmRecord) -> some View {

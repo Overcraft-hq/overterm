@@ -385,6 +385,7 @@ package struct OvergitView: View {
                     merged: worktree.branch.flatMap { worktrees.merged[$0] },
                     pullRequest: worktree.branch.flatMap { worktrees.pullRequests[$0] },
                     status: worktrees.statuses[worktree.path], attention: worktrees.attention(of: worktree, tabs: tabsOf(worktree)),
+                    conflicts: worktree.isMain ? [] : worktree.branch.flatMap { worktrees.conflicts[$0] } ?? [],
                     theme: theme, actions: worktreeActions
                 )
                 // Where the keyboard stands (A11Y-U2).
@@ -395,6 +396,9 @@ package struct OvergitView: View {
                 }
                 .background { if model.keyFocus == .worktree(worktree.path.path) { OvergitKeyAnchor(model: model) } }
                 .id(OvergitModel.KeyItem.worktree(worktree.path.path))
+            }
+            if let note = worktrees.conflictCheckNote {
+                OvergitEmpty(text: note, theme: theme)
             }
             if !worktrees.cleanable.isEmpty {
                 Button(action: worktreeActions.cleanUp) {

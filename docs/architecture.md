@@ -328,6 +328,18 @@ Overgit resolves it), Push (its upstream, or published as `PushRemote`
 picks), its Pull Request (shown, or Create Pull Request… once its checkout
 is the tab's), Review Its Changes (a review tab against the base), Remove.
 
+Would worktrees conflict (GIT-N7): with the statuses, `readConflicts` runs a
+trial merge — `git merge-tree --write-tree --name-only --no-messages -z`, in
+git's object store, no checkout touched — of every branch with commits of
+its own against the base, then of the first of those branches against each
+other (`maxConflictPairs`, 15 pairs), four at a time, 10 s each, answers
+cached by the two tips until either moves. A conflict is said on the row's
+state line, base first ("conflicts with main in auth.swift +2"); its
+tooltip lists the files and says uncommitted work isn't compared. Git older
+than 2.38 has no `--write-tree`: nothing is checked and the section says so
+(`WorktreeConflicts`, pure, `OvertermCore`, reads the version and the answer —
+an exit of 1 with no tree id is an error, never "clean").
+
 ## Changes pane
 
 The fourth column (`Sources/Overterm/Diff/`): `DiffModel` for the selected
@@ -6841,6 +6853,25 @@ encoding (`KubeHelm.encode`) and the fake answers
 made by the system's gzip, and the `kubernetes` scenario checks a
 release's values masked and a forbidden Secret list degrading.
 
+**Two revisions compared** (K8S-G5; `KubeHelmSession.compare`,
+`KubernetesPageModel.compareHelm`/`diffHelmWithPrevious`): each History
+row has Diff with Previous (±: that revision against the one kept before
+it — `KubeHelmRelease.previous(of:)`, a pruned number passed over; the
+oldest kept against nothing) and, on a row not shown, Compare with Shown
+(⇄: that revision against the one open, the older first). Both records
+are read then, one GET each (`KubeClient.helmInputs`, decoded off the main
+thread), and diffed as a workload's History diffs two Helm revisions —
+`KubeTimeline.helmChange`, shared with it: the user's values masked
+together (a secret that changed `*** (before)` / `*** (after)`), then the
+manifest object by object (`KubeHelmUpgrade.diff`'s masking) — and only
+the masked `KubeChangeDiff` goes to the changes pane; the raw records go
+with the task. Another comparison, the release closing or the page hiding
+cancels one under way (`drop`). On production the release's own read was
+the session's ask (`KubeSecretConsent`); `compareHelm` asks again only if
+it wasn't. No "newer chart version" badge: it would rest on a repository
+cache whose age the app can't tell. `KubeHelmCompareTests`, and the
+`kubernetes` scenario's Helm part.
+
 **Helm writes** (`KubeHelmWrites.swift` (pure),
 `KubernetesPageModel+HelmWrites`; analysis 2.12, Section 5, decision 15):
 a release rolled back to a revision of its history, or uninstalled, is
@@ -10651,6 +10682,24 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   listing; capped said). Nothing found is said as nothing found in what
   the files say, never "nothing uses it". `tf_plan_resource` gives agents
   the same lines.
+- **A changed line and its rows** (TF-G2, analysis 3.1's "and back").
+  The pane keeps every risky change's chain over the whole plan by
+  address (`causesByAddress`, `TerraformCauseChain.chains`), and from it
+  each line this branch changed that a chain ends at, by file and line
+  (`causedByLine`, `causedByChangedLines`, pure). The filter's `line:`
+  word (`TerraformCauseChain.LineQuery`, pure: `line:<file>`,
+  `:<n>` or `:<n>-<m>`, the file a part of the path) keeps the rows whose
+  chain goes through such a line — `TerraformPlanRows.Query` reads it, the
+  pane decides, since only it holds the chains. The changes pane knows
+  nothing of Terraform: `DiffHunkMarks` (in `Overterm/Diff`) holds a
+  file's new-side lines and what each leads to, the window fills it from
+  `causedByLine` only while the changes pane shows the plan's own
+  checkout (`TerminalWindowController.hunkMarks`), and each hunk whose
+  added lines lead somewhere gets a chip under its `@@` line —
+  `plan: replace terraform_data.acme`, `plan: 1 replace · 1 delete`
+  (`DiffHunkMarks.marks`, pure). Pressed, the plan takes the slot again
+  filtered by that hunk's `line:` word, its first row selected
+  (`showPlanRows(causedBy:lines:)`). Rows come from the masked plan only.
 - **The apply** (stage 2a, analysis 2.3, 4.7, 4.8, 5.3, 5.4, 6.4, D-1,
   D-3, D-18, D-21). The only apply is `TerraformCommands.apply` —
   `apply -input=false -json -lock=true -lock-timeout=60s /dev/fd/3` —

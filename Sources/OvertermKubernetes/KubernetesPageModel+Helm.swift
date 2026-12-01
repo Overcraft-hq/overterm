@@ -48,6 +48,43 @@ extension KubernetesPageModel {
         helm.open(release, revision: revision, isProduction: production)
     }
 
+    /// Two revisions of the release opened compared — History's Diff with
+    /// Previous (`old` the revision kept before `new`'s) or Compare with
+    /// Shown — in the changes pane, as a workload's History compares them:
+    /// the values, then the manifest object by object, masked. Both are
+    /// Secrets read: on production the session's first read asks, as the
+    /// release's own did. Only once the release is shown: while its own
+    /// read is asked, that question comes first.
+    package func compareHelm(_ new: KubeHelmRecord, against old: KubeHelmRecord?) {
+        guard let opened = helm.opened, opened.detail != nil else { return }
+        let context = opened.context
+        let run = { [weak self] in
+            guard let self else { return }
+            self.helm.compare(new, against: old) { [weak self] diff in
+                guard let self, self.helm.opened?.release.id == opened.release.id else { return }
+                self.actions?.showChange(diff)
+            }
+        }
+        if model.secretConsent.needsAsking(context, production: opened.isProduction) {
+            actions?.confirm(
+                "Read this release's revisions to compare them?",
+                "PRODUCTION · \(context)\nHelm keeps each revision in a Secret: the two are read once, compared masked, and dropped — never written or kept. Asked once a session.",
+                "Read and Compare"
+            ) { [weak self] in
+                self?.model.secretConsent.grant(context)
+                run()
+            }
+            return
+        }
+        run()
+    }
+
+    /// The revision shown against the one kept before it.
+    package func diffHelmWithPrevious(_ record: KubeHelmRecord) {
+        guard let release = helm.opened?.release else { return }
+        compareHelm(record, against: release.previous(of: record))
+    }
+
     /// A key while the Helm section shows: ↑ ↓ along the releases, ↩
     /// opens one, Esc closes it, `k` copies its helm command, ⌫ uninstalls
     /// it (asked, its name typed) — and the

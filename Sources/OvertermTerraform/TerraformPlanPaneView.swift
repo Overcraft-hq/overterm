@@ -522,7 +522,7 @@ private struct TerraformRunView: View {
     private var filterBar: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                TextField("Filter: address, type: module: provider:", text: $pane.filter).textFieldStyle(.roundedBorder)
+                TextField("Filter: address, type: module: provider: line:", text: $pane.filter).textFieldStyle(.roundedBorder)
                     .font(.system(size: ChromeMetrics.text(11)))
                     .frame(maxWidth: 300).accessibilityIdentifier("terraform.plan.filter")
                     .focused($filterFocused)
