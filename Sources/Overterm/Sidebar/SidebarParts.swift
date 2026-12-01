@@ -300,15 +300,19 @@ package struct WorktreeRowView: View {
     package let status: WorktreeStatus?
     /// What needs you in it, said first.
     package let attention: WorktreeAttention
+    /// Branches it would conflict with if merged (GIT-N7).
+    package let conflicts: [WorktreeConflict]
     @ObservedObject package var theme: ChromeTheme
     package let actions: WorktreeActions
     @State private var hovering = false
 
     package init(
         worktree: Worktree, isCurrent: Bool, tabs: [Tab], reason: CheckoutReason?, merged: MergedWorktrees.Reason?, pullRequest: PullRequestSummary?,
-        status: WorktreeStatus? = nil, attention: WorktreeAttention = .none, theme: ChromeTheme, actions: WorktreeActions
+        status: WorktreeStatus? = nil, attention: WorktreeAttention = .none, conflicts: [WorktreeConflict] = [], theme: ChromeTheme,
+        actions: WorktreeActions
     ) {
         self.status = status
+        self.conflicts = conflicts
         self.attention = attention
         self.worktree = worktree
         self.isCurrent = isCurrent
@@ -393,10 +397,14 @@ package struct WorktreeRowView: View {
             case nil: nil
             }
         let stack = actions.stack(worktree)
-        if status != nil || review != nil || stack != nil || attention != .none {
+        if status != nil || review != nil || stack != nil || attention != .none || !conflicts.isEmpty {
             HStack(spacing: 6) {
                 if let said = attention.said {
                     Text(verbatim: said).foregroundStyle(theme.orangeText)
+                }
+                if let conflict = WorktreeConflict.summary(conflicts) {
+                    Text(verbatim: conflict).foregroundStyle(theme.orangeText)
+                        .help(WorktreeConflict.help(conflicts))
                 }
                 if let status {
                     Text(verbatim: status.summary(now: now)).foregroundStyle(status.isDirty ? theme.text2 : theme.text3)
