@@ -241,6 +241,7 @@ extension E2ERunner {
         check("nothing left running", model.running == nil)
         try? await git(["checkout", "-q", "main"], in: repo)
         await blameAndHistoryChecks(repo: repo)
+        await undoChecks(repo: repo)
         await historyEditChecks(repo: repo)
         await worktreeStatusChecks(repo: repo, remotes: [remote, fork])
     }
@@ -338,6 +339,111 @@ extension E2ERunner {
         check("nothing left running", model.running == nil)
         try? await git(["checkout", "-q", "main"], in: repo)
         try? await git(["branch", "-q", "-D", "rewrite"], in: repo)
+        await app.diff.refresh()
+        await model.refresh()
+    }
+
+    /// GIT-N8: the overview's Undo after a move, a deleted branch and a
+    /// dropped stash; refused once the branch moved again; the Reflog
+    /// section and its Reset Here….
+    private func undoChecks(repo: URL) async {
+        func out(_ arguments: [String]) async -> String {
+            ((try? await Git.run(arguments, in: repo)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func write(_ name: String, _ text: String) { try? text.write(to: repo.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        func commit(_ message: String) async {
+            try? await git(["add", "-A"], in: repo)
+            try? await git(["commit", "-q", "-m", message], in: repo)
+        }
+        func head(_ ref: String) async -> Commit? { CommitLog.parse((try? await Git.run(CommitShow.headerArguments(ref), in: repo)) ?? "").first }
+        func dismissSheet() {
+            if let window = app.window, let sheet = window.attachedSheet { window.endSheet(sheet) }
+        }
+        let model = app.overgit
+        app.showOvergit(nil)
+        try? await git(["checkout", "-q", "-b", "undo-test"], in: repo)
+        for name in ["u1", "u2"] {
+            write("\(name).swift", "let \(name) = 1\n")
+            await commit(name)
+        }
+        await app.diff.refresh()
+        await model.refresh()
+        let tip = await out(["rev-parse", "HEAD"])
+        guard let back = await head("HEAD~1") else { return check("one back", false) }
+        model.undo = nil
+        check("a reset leaves an Undo", await app.overgit(.reset(back, .soft)) && model.undo?.title == "Undo Reset to \(back.shortSHA)", model.undo?.title ?? "none")
+        // The overview draws the row whenever nothing runs and nothing stopped half way.
+        check("with nothing in its way in the overview", model.running == nil && model.inProgress == nil)
+        if let undo = model.undo {
+            // The soft reset left u2's change staged: the undo is asked, then puts it back.
+            let undone = await app.overgit(.undo(undo), confirmed: true)
+            let now = await out(["rev-parse", "HEAD"])
+            check("Undo puts the branch back", undone && now == tip && model.undo == nil, "\(now) \(tip)")
+        }
+        // Moved again since: refused, never thrown away.
+        _ = await app.overgit(.reset(back, .mixed))
+        await commit("u2 again")
+        if let undo = model.undo {
+            let refused = await app.overgit(.undo(undo), confirmed: true)
+            dismissSheet()
+            let last = await out(["log", "-1", "--format=%s"])
+            check("an undo after the branch moved again is refused", !refused && model.undo == nil && last == "u2 again", last)
+        } else {
+            check("the reset's undo", false)
+        }
+
+        // A branch deleted comes back at its commit.
+        try? await git(["branch", "gone"], in: repo)
+        let goneSHA = await out(["rev-parse", "gone"])
+        if let gone = Refs.parse(branches: await out(Refs.branchArguments())).first(where: { $0.name == "gone" }) {
+            let deleted = await app.overgit(.deleteBranch(gone), confirmed: true)
+            check("deleting a branch leaves an Undo", deleted && model.undo?.title == "Undo Delete of gone", model.undo?.title ?? "none")
+            if let undo = model.undo {
+                let restored = await app.overgit(.undo(undo))
+                let again = await out(["rev-parse", "gone"])
+                check("which makes it again where it was", restored && again == goneSHA, again)
+            }
+            try? await git(["branch", "-q", "-D", "gone"], in: repo)
+        } else {
+            check("the branch to delete", false)
+        }
+
+        // A stash dropped is stored again.
+        write("u1.swift", "let u1 = 2\n")
+        try? await git(["stash", "push", "-q", "-m", "undo me"], in: repo)
+        if let stash = Stashes.parse(await out(Stashes.arguments)).first {
+            app.dropStash(stash, confirmed: true)
+            check("dropping a stash leaves an Undo", await eventually(5) { model.undo?.title == "Undo Drop of stash@{0}" }, model.undo?.title ?? "none")
+            let left = Stashes.parse(await out(Stashes.arguments))
+            check("and it is gone", left.isEmpty, "\(left.map(\.subject))")
+            if let undo = model.undo {
+                let stored = await app.overgit(.undo(undo))
+                let back = Stashes.parse(await out(Stashes.arguments))
+                check("Undo stores it again", stored && back.first?.sha == stash.sha && back.first?.subject.contains("undo me") == true, "\(back.map(\.subject))")
+            }
+            try? await git(["stash", "drop", "-q"], in: repo)
+        } else {
+            check("a stash to drop", false)
+        }
+
+        // The Reflog: where HEAD has been, Reset Here… to one of them.
+        if !model.isExpanded(.reflog) { model.toggle(.reflog) }
+        await model.refresh([.reflog])
+        check(
+            "the Reflog section reads HEAD's moves", model.reflog.contains { $0.subject == "commit: u2 again" } && model.reflog.contains { $0.subject.hasPrefix("reset: moving to") },
+            "\(model.reflog.prefix(4).map(\.subject))")
+        if let earlier = model.reflog.first(where: { $0.sha == tip }) {
+            let reset = await app.overgit(.resetHere(earlier.sha), confirmed: true)
+            let now = await out(["rev-parse", "HEAD"])
+            check("Reset Here… moves the branch there, with an Undo", reset && now == tip && model.undo?.title == "Undo Reset to \(earlier.shortSHA)", model.undo?.title ?? "none")
+        } else {
+            check("the first tip in the reflog", false)
+        }
+        model.toggle(.reflog)
+        check("nothing left running", model.running == nil)
+        try? await git(["checkout", "-q", "main"], in: repo)
+        try? await git(["branch", "-q", "-D", "undo-test"], in: repo)
+        model.undo = nil
         await app.diff.refresh()
         await model.refresh()
     }

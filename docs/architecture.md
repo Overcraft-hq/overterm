@@ -1005,6 +1005,18 @@ the readers it uses are in `Sources/Overterm/Git/`.
   and Abort above everything. The `overgitGit` scenario runs every command
   against a real remote.
 
+- **The way back** (GIT-N8): a command that moves HEAD (pull, merge,
+  rebase, cherry-pick, revert, a reset, a history edit, Reset Here…) reads
+  HEAD before and after; when it moved, the overview shows `Undo <what>`
+  (`OvergitUndo`, in `OvergitModel.undo`, memory only, one — the newest).
+  Undo is `git reset --keep <before>`, refused when the branch moved again
+  since (that move would be thrown away), and asked when there are
+  uncommitted changes. A local branch deleted keeps its commit
+  (`git branch <name> <sha>` brings it back); a stash dropped keeps its
+  commit (`git stash store`). The Reflog section (`ReflogEntry`, read only
+  while open) lists HEAD's last 50 places, each with Reset Here… (asked,
+  `reset --keep`) and Branch Here….
+
 - **An earlier commit edited** (GIT-G13): a plain commit on the current
   branch's own line (`OvergitHistoryEdit.branchLine`, first parents from
   HEAD's row) has Reword…, Squash into Parent…, Fix Up into (the older

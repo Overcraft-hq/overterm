@@ -15,6 +15,8 @@ package struct OvergitOverview: View {
     package var inProgress: GitInProgress?
     /// A command running ("Pulling…").
     package var running: String?
+    /// The way back from the last move or deletion (GIT-N8).
+    package var undo: OvergitUndo?
     @ObservedObject package var theme: ChromeTheme
     /// The keys it names, as bound now.
     @ObservedObject var keys = Keybindings.shared
@@ -38,6 +40,7 @@ package struct OvergitOverview: View {
                 Spacer(minLength: 0)
             }
             if let inProgress { banner(inProgress) }
+            if let undo, running == nil, inProgress == nil { undoRow(undo) }
             sync
             HStack(spacing: 8) {
                 Button(action: onChanges) {
@@ -88,6 +91,24 @@ package struct OvergitOverview: View {
     }
 
     /// Pull, Push, and the rest of what a checkout's branch does.
+    /// "Undo Reset to 1a2b3c4": the last move or deletion, put back on a press (GIT-N8).
+    private func undoRow(_ undo: OvergitUndo) -> some View {
+        Button {
+            onCommand(.undo(undo))
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.uturn.backward").font(.system(size: ChromeMetrics.text(10)))
+                Text(verbatim: undo.title).lineLimit(1).truncationMode(.middle)
+            }
+            .font(.system(size: ChromeMetrics.text(11)))
+            .foregroundStyle(theme.accentText)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Put it back as it was — asked first when there are uncommitted changes")
+        .accessibilityIdentifier("overgit.undo")
+    }
+
     private var sync: some View {
         HStack(spacing: 6) {
             if branch != nil, tracking.upstream != nil {
