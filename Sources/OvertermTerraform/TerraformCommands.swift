@@ -367,4 +367,7 @@ package enum TerraformPlanMode: Equatable, Hashable, Sendable {
 
     package var isDestroy: Bool { self == .destroy }
     package var isRefreshOnly: Bool { self == .refreshOnly }
+    /// What an agent's plan may be (TF-G11): a whole plan (`tf_plan`) or
+    /// a drift check (`tf_drift`) — never destroy, target or replace.
+    package var agentMayRun: Bool { self == .normal || self == .refreshOnly }
 }

@@ -416,8 +416,35 @@ extension E2ERunner {
         let why = await mcpText("tf_why", ["root": "envs/shared"], pane: tag)
         // The last plan the lock stopped is the force-unlock checks' (2e): its holder, ci@globex-runner-9.
         check("tf_why briefs the lock that stopped a plan", why.contains("ci@globex-runner-9"), why)
+        await terraformAgentDriftChecks(tag: tag, asked: asked, recorder: recorder, sentinels: sentinels)
         check("no apply by Overterm, ever", !recorder.calls().contains { $0.subcommand == "apply" })
         await terraformLinksChecks(checkout: checkout, devCard: devCard, prodCard: panel.roots.first { $0.path == "envs/prod" }, tab: mainTab)
+    }
+
+    /// TF-G11: an agent's tf_drift — tf_plan's guards, `-refresh-only`
+    /// its one difference, never production, its answer masked, and no
+    /// Accept into State for it.
+    private func terraformAgentDriftChecks(tag: String, asked: Answers, recorder: TerraformRecorder, sentinels: [String]) async {
+        let before = asked.questions.count
+        let started = await mcpText("tf_drift", ["root": "envs/globex-sandbox"], pane: tag)
+        guard let id = started.range(of: #"tf-[0-9a-f]{8}"#, options: .regularExpression).map({ String(started[$0]) }) else {
+            return check("tf_drift starts a run", false, started)
+        }
+        check("tf_drift: tf_plan's approval of the root covers it, asked once per root", asked.questions.count == before, "\(asked.questions.map(\.title))")
+        check(
+            "the agent's drift check runs", await eventually(40) { [.planned, .noChanges].contains(TerraformRunRegistry.shared.run(id: id)?.phase) },
+            "\(String(describing: TerraformRunRegistry.shared.run(id: id)?.phase))")
+        check("a drift check, refresh-only", TerraformRunRegistry.shared.run(id: id)?.mode == .refreshOnly)
+        let status = await mcpText("tf_run_status", ["id": id], pane: tag)
+        check("tf_run_status says what the drift check found", status.contains("drift checked —"), status)
+        let call = recorder.calls().last { $0.subcommand == "plan" && $0.cwd.hasSuffix("/envs/globex-sandbox") }
+        check(
+            "the agent's drift check: -refresh-only, -lock-timeout=0s, no var file",
+            call.map { $0.arguments.contains("-refresh-only") && $0.arguments.contains("-lock-timeout=0s") && !$0.arguments.contains { $0.hasPrefix("-var-file") } }
+                == true, "\(call?.arguments ?? [])")
+        for sentinel in sentinels { check("no \(sentinel.prefix(6))… in the drift check's answers", ![started, status].contains { $0.contains(sentinel) }) }
+        let production = await mcpText("tf_drift", ["root": "envs/prod"], pane: tag)
+        check("production's drift is the person's to check", production.contains("is production"), production)
     }
 
     /// A tool's text answer, as an agent reads it.

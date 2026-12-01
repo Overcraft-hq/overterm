@@ -17,10 +17,10 @@ extension TerminalWindowController {
         diff.changes
             .sink { [weak self] paths in self?.terraformFilesChanged(paths) }
             .store(in: &cancellables)
-        TerraformMCP.startPlan = { card, checkout, pane in
+        TerraformMCP.startPlan = { card, checkout, pane, mode in
             for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
                 guard controller.store.tabs.contains(where: { $0.terminals.contains { $0.processTag == pane } }) else { continue }
-                return await controller.agentPlan(card, checkout: checkout)
+                return await controller.agentPlan(card, checkout: checkout, mode: mode)
             }
             return .failure(TerraformReadFailure(message: "The pane that asked isn't in any window."))
         }
@@ -160,14 +160,21 @@ extension TerminalWindowController {
     /// An agent's `tf_plan` (D-12): never production — the person plans
     /// and applies there; the first per
     /// root and session asked; `-lock-timeout=0s`; no var file, no flag.
-    package func agentPlan(_ card: TerraformRootCard, checkout: URL) async -> Result<TerraformPlanRun, TerraformReadFailure> {
+    /// Its `tf_drift` (TF-G11) is the same run with `-refresh-only`, behind
+    /// the same guards and the same once-per-root approval: a drift check
+    /// runs the same providers with the same credentials. Its Accept into
+    /// State stays the person's.
+    package func agentPlan(_ card: TerraformRootCard, checkout: URL, mode: TerraformPlanMode = .normal) async -> Result<
+        TerraformPlanRun, TerraformReadFailure
+    > {
+        guard mode.agentMayRun else { return .failure(TerraformReadFailure(message: "Agents plan whole roots or check drift, nothing else.")) }
         if card.isProduction {
             return .failure(TerraformReadFailure(message: "\(card.name) is production: the person plans it, from Overterm's Terraform panel."))
         }
         if let why = TerraformProcessCheck.refused(.plan, backendType: card.facts.backend.type) ?? card.openTofuRefusal {
             return .failure(TerraformReadFailure(message: why + "."))
         }
-        guard let run = await preparePlan(card, checkout: checkout, lock: .agent, agent: await MCPAsker.current() ?? "an agent") else {
+        guard let run = await preparePlan(card, checkout: checkout, lock: .agent, agent: await MCPAsker.current() ?? "an agent", mode: mode) else {
             return .failure(
                 TerraformReadFailure(message: "The person declined the plan of \(card.name), or didn't answer in Overterm in time: nothing was run."))
         }
@@ -216,7 +223,7 @@ extension TerminalWindowController {
             let question = TerraformPlanGate.question(
                 root: card.name, workspace: card.workspace, rootClass: card.rootClass, profile: profile,
                 firstOnProduction: firstOnProduction, authoredByPerson: authored, newRisks: fresh, allRisks: all, agent: agent,
-                reviewing: review?.reviewing, unreadModules: review?.unreadModules ?? 0)
+                reviewing: review?.reviewing, unreadModules: review?.unreadModules ?? 0, drift: mode.isRefreshOnly)
         {
             let scope = "\(card.rootClass.title.uppercased()) · \(card.name) · workspace \(card.workspace) · \(card.backendSummary)"
             let confirmation = WriteConfirmation(
@@ -236,7 +243,7 @@ extension TerminalWindowController {
         let run = TerraformPlanRun(
             kind: .plan, checkout: checkout, card: card, agent: agent, lockWait: lock,
             varFiles: agent == nil ? TerraformRootStore.shared.varFiles(checkout: checkout, root: card.path) : [],
-            branch: review?.branch ?? terraformBranch(checkout), mode: agent == nil ? mode : .normal)
+            branch: review?.branch ?? terraformBranch(checkout), mode: agent == nil || mode.agentMayRun ? mode : .normal)
         run.risks = listed + (review?.moduleRisks ?? [])
         run.changedLines = changed
         // The commit it plans: what Post to Pull Request weighs it by (2f).

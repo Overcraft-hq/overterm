@@ -14,7 +14,9 @@ import Foundation
 /// which a person plans and applies). `tf_plan` (stage 1d, D-12) starts
 /// Overterm's own plan of a non-production root — asked in the window the
 /// first time per root and session, `-lock-timeout=0s`, no flag at all —
-/// and returns at once; `tf_run_status` follows it, `tf_plan_summary` and
+/// and returns at once; `tf_drift` (TF-G11) is the same behind the same
+/// guards with `-refresh-only`, its Accept into State never an agent's;
+/// `tf_run_status` follows either, `tf_plan_summary` and
 /// `tf_plan_resource` read it masked, `tf_why` briefs a failed one. The terraform a tool starts is only a
 /// line `TerraformCommands` builds — `fmt -check -diff`, `validate -json`,
 /// `show -json /dev/fd/3` — in the stripped environment
@@ -35,12 +37,15 @@ import Foundation
 @MainActor
 package enum TerraformMCP {
     package static let prefix = "tf_"
-    package static let names = ["tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_plan", "tf_run_status", "tf_plan_resource", "tf_why", "tf_plan_diff"] + stateNames + testNames
+    package static let names =
+        ["tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_plan", "tf_drift", "tf_run_status", "tf_plan_resource", "tf_why", "tf_plan_diff"] + stateNames + testNames
 
     /// Starts an agent's plan of a root in the window of the pane that
     /// asked (`TerminalWindowController.agentPlan`): asked there, never
-    /// production. The window answers; nil outside any window.
-    package static var startPlan: ((TerraformRootCard, URL, String) async -> Result<TerraformPlanRun, TerraformReadFailure>)?
+    /// production — a whole plan (`tf_plan`) or a drift check
+    /// (`tf_drift`, `.refreshOnly`), no other mode. The window answers;
+    /// nil outside any window.
+    package static var startPlan: ((TerraformRootCard, URL, String, TerraformPlanMode) async -> Result<TerraformPlanRun, TerraformReadFailure>)?
 
     /// The checkout a pane's tab works in — the window answers (nil
     /// outside any window's tabs, and in tests that set none), its agent's
@@ -53,7 +58,7 @@ package enum TerraformMCP {
     package static let maxAnswer = 48 << 10
 
     package static let instructions =
-        "Terraform in your checkout (Overterm's Terraform panel): tf_roots lists its roots with their workspace, backend and class (production is plan-only), tf_fmt_check and tf_validate check a root without credentials, tf_plan starts Overterm's plan of a non-production root (the person is asked the first time; follow it with tf_run_status), tf_plan_summary reads that plan — or one you saved with terraform plan -out=FILE — as a masked summary: counts, what is destroyed or replaced and why, the attributes that change; tf_plan_resource one resource's masked diff, tf_why the brief of a failed plan or a held lock; tf_state_list, tf_state_show and tf_outputs read a root's state, masked (a sensitive output's value is never given); tf_test runs terraform test (mocked providers at once, real ones only if the person agrees). Never run terraform apply, destroy, import or state commands yourself: the person does, after reading the plan."
+        "Terraform in your checkout (Overterm's Terraform panel): tf_roots lists its roots with their workspace, backend and class (production is plan-only), tf_fmt_check and tf_validate check a root without credentials, tf_plan starts Overterm's plan of a non-production root (the person is asked the first time; follow it with tf_run_status), tf_drift its drift check (a refresh-only plan: what changed outside Terraform — accepting it into the state is the person's), tf_plan_summary reads that plan — or one you saved with terraform plan -out=FILE — as a masked summary: counts, what is destroyed or replaced and why, the attributes that change; tf_plan_resource one resource's masked diff, tf_why the brief of a failed plan or a held lock; tf_state_list, tf_state_show and tf_outputs read a root's state, masked (a sensitive output's value is never given); tf_test runs terraform test (mocked providers at once, real ones only if the person agrees). Never run terraform apply, destroy, import or state commands yourself: the person does, after reading the plan."
 
     package static let tools: [[String: Any]] = [
         tool("tf_roots", "The Terraform roots of your checkout: path, class (production, remote, local), workspace, backend, modules and who calls them.", [:]),
@@ -78,7 +83,13 @@ package enum TerraformMCP {
                 "root": ["type": "string", "description": "The root's folder, relative to the checkout. Optional when there is one root."]
             ]),
         tool(
-            "tf_run_status", "A run tf_plan started: running, failed (and why), or planned — then its masked summary.",
+            "tf_drift",
+            "Starts Overterm's drift check of a non-production root (terraform plan -refresh-only, -lock-timeout=0s): what the providers read now against the state — objects changed outside Terraform, outputs that changed. Asked as tf_plan is, the first time per root. Returns a run ID at once — follow it with tf_run_status. Never writes the state: accepting the drift is the person's.",
+            [
+                "root": ["type": "string", "description": "The root's folder, relative to the checkout. Optional when there is one root."]
+            ]),
+        tool(
+            "tf_run_status", "A run tf_plan or tf_drift started: running, failed (and why), or planned — then its masked summary.",
             ["id": ["type": "string", "description": "The run ID tf_plan returned."]], required: ["id"]),
         tool(
             "tf_plan_resource",
@@ -137,6 +148,7 @@ package enum TerraformMCP {
         case "tf_plan_summary":
             text = argument(arguments, "path") == nil ? try await lastPlanSummary(arguments, in: checkout) : try await planSummary(arguments, in: checkout)
         case "tf_plan": text = try await plan(arguments, in: checkout, pane: pane)
+        case "tf_drift": text = try await plan(arguments, in: checkout, pane: pane, mode: .refreshOnly)
         case "tf_run_status": text = try await runStatus(arguments, in: checkout)
         case "tf_plan_resource": text = try await planResource(arguments, in: checkout)
         case "tf_why": text = try await why(arguments, in: checkout)
@@ -319,18 +331,28 @@ package enum TerraformMCP {
             ?? TerraformRunRegistry.shared.latest(checkout: checkout.resolvingSymlinksInPath(), root: card.path)
     }
 
-    package static func plan(_ arguments: [String: Any], in checkout: URL, pane: String) async throws -> String {
-        let card = try await card(arguments, in: checkout, tool: "tf_plan")
+    /// `tf_plan`, and `tf_drift` (TF-G11) — the same guards, only the
+    /// mode differs: never production, asked once per root, no flag but
+    /// `-refresh-only`, `-lock-timeout=0s`. Never an apply: a drift
+    /// check's Accept into State is the person's.
+    package static func plan(_ arguments: [String: Any], in checkout: URL, pane: String, mode: TerraformPlanMode = .normal) async throws -> String {
+        guard mode.agentMayRun else { throw BrowserMCP.ToolError(message: "Agents plan whole roots or check drift, nothing else.") }
+        let drift = mode.isRefreshOnly
+        let card = try await card(arguments, in: checkout, tool: drift ? "tf_drift" : "tf_plan")
         if let why = TerraformProcessCheck.refused(.plan, rootClass: card.rootClass) { return "\(card.name): \(why)." }
         if let why = card.openTofuRefusal { return "\(card.name): \(why)." }
         if card.isProduction {
-            return "\(card.name) is production: an agent doesn't plan it — the person does, from Overterm's Terraform panel."
+            return drift
+                ? "\(card.name) is production: an agent doesn't check its drift — the person does, from Overterm's Terraform panel."
+                : "\(card.name) is production: an agent doesn't plan it — the person does, from Overterm's Terraform panel."
         }
         guard let startPlan else { return "Overterm can't plan from here: no window has your pane." }
-        switch await startPlan(card, checkout, pane) {
+        switch await startPlan(card, checkout, pane, mode) {
         case .failure(let failure): return "\(card.name): \(failure.message)"
         case .success(let run):
-            return "Planning \(card.name) · workspace \(card.workspace): run \(run.id). A plan can take minutes: ask tf_run_status with id \(run.id)."
+            return drift
+                ? "Checking \(card.name)'s drift · workspace \(card.workspace): run \(run.id). A check can take minutes: ask tf_run_status with id \(run.id)."
+                : "Planning \(card.name) · workspace \(card.workspace): run \(run.id). A plan can take minutes: ask tf_run_status with id \(run.id)."
         }
     }
 
@@ -357,9 +379,18 @@ package enum TerraformMCP {
             return text
         case .planned, .noChanges:
             guard let plan = run.plan else { return "Run \(run.id) (\(name)): init done." }
-            var text = "Run \(run.id) (\(name)): " + (run.phase == .noChanges ? "no changes." : "planned.")
-            if let stale = run.staleReason(.shared) { text += " Stale: \(stale)." }
             let masked = plan.forAgents()
+            var text = "Run \(run.id) (\(name)): "
+            if run.mode.isRefreshOnly {
+                // A drift check (tf_drift): what it found, and whose its acceptance is.
+                text += "drift checked — \(TerraformDrift.said(masked))."
+            } else {
+                text += run.phase == .noChanges ? "no changes." : "planned."
+            }
+            if let stale = run.staleReason(.shared) { text += " Stale: \(stale)." }
+            if run.mode.isRefreshOnly, TerraformDrift.count(masked) > 0 {
+                text += " Accepting it into the state is the person's (Accept into State, in Overterm); no tool does. Or change the code to match."
+            }
             let causes = TerraformCauseChain.texts(plan: masked, sources: await sources(of: run), changed: changedLines(of: run))
             return text + "\n\n"
                 + TerraformPlanText.summary(
