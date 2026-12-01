@@ -214,6 +214,29 @@ extension E2ERunner {
             "read by show -json of its descriptor", recorder.calls().contains { $0.arguments == TerraformCommands.showPlanDescriptor && $0.cwd == realPath(dev) })
         check("no apply, no init by Overterm", !recorder.calls().contains { ["apply", "init", "destroy", "state"].contains($0.subcommand ?? "") })
 
+        // TF-G9: the filter's words, the new chips, the rows grouped.
+        pane.filter = "type:terraform_data"
+        check("type: keeps the replace", pane.rows.map(\.address) == ["terraform_data.acme"], "\(pane.rows.map(\.address))")
+        pane.filter = "provider:aws"
+        check("provider:aws: none of this plan's", pane.rows.isEmpty, "\(pane.rows.map(\.address))")
+        pane.filter = ""
+        pane.chips = [.drift]
+        check("the drift chip alone: no drift here, no rows", pane.rows.isEmpty, "\(pane.rows.map(\.address))")
+        pane.chips = []
+        if let key = TerraformPlanPaneModel.key(keyCode: 5, characters: "G") { _ = pane.press(key, actions: app.terraformPlanActions) }
+        check("G groups by module", pane.grouping == .module && pane.groups.map(\.title) == ["root module"], "\(pane.groups.map(\.title))")
+        pane.grouping = .type
+        check("by type: terraform_data", pane.groups.map(\.title) == ["terraform_data"] && pane.rows.count == 1, "\(pane.groups.map(\.title))")
+        var header = ""
+        check(
+            "the group's header is drawn",
+            await eventually(5) {
+                header = Self.accessibilityElement("terraform.plan.group", in: root)?.text ?? ""
+                return header.contains("terraform_data")
+            }, header)
+        pane.grouping = .section
+        check("by section again: one headless group", pane.groups.count == 1 && pane.groups.first?.title == nil && pane.rows.first?.address == "terraform_data.acme")
+
         // The list's keys: a pressed row gives the list the keyboard; ↓ and ↩ there.
         pane.selected = nil
         pane.takeKeyboard()
