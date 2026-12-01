@@ -481,19 +481,24 @@ private struct TerraformRunView: View {
         ScrollViewReader { scroller in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(pane.rows) { row in
-                        TerraformPlanRowView(
-                            row: row, causes: pane.causes(row), expanded: pane.expanded.contains(row.id), selected: pane.selected == row.id,
-                            usedBy: pane.expanded.contains(row.id) ? pane.usedBy(row) : nil,
-                            block: pane.block(of: row.address), checkout: run.checkout, theme: theme, actions: actions,
-                            plan: { mode in actions.planMode(run, mode) },
-                            press: {
-                                pane.toggle(row)
-                                pane.takeKeyboard()
-                            }
-                        )
-                        .equatable()
-                        .id(row.id)
+                    ForEach(pane.groups) { group in
+                        if let title = group.title {
+                            TerraformPlanGroupHeader(title: title, resources: group.resources, theme: theme).id("group." + group.id)
+                        }
+                        ForEach(group.rows) { row in
+                            TerraformPlanRowView(
+                                row: row, causes: pane.causes(row), expanded: pane.expanded.contains(row.id), selected: pane.selected == row.id,
+                                usedBy: pane.expanded.contains(row.id) ? pane.usedBy(row) : nil,
+                                block: pane.block(of: row.address), checkout: run.checkout, theme: theme, actions: actions,
+                                plan: { mode in actions.planMode(run, mode) },
+                                press: {
+                                    pane.toggle(row)
+                                    pane.takeKeyboard()
+                                }
+                            )
+                            .equatable()
+                            .id(row.id)
+                        }
                     }
                     outputs
                 }
@@ -515,23 +520,45 @@ private struct TerraformRunView: View {
     }
 
     private var filterBar: some View {
-        HStack(spacing: 6) {
-            TextField("Filter by address", text: $pane.filter).textFieldStyle(.roundedBorder).font(.system(size: ChromeMetrics.text(11)))
-                .frame(maxWidth: 220).accessibilityIdentifier("terraform.plan.filter")
-                .focused($filterFocused)
-                .onChange(of: pane.filterFocus) { _ in filterFocused = true }
-            ForEach(TerraformPlanRows.Chip.allCases, id: \.self) { chip in
-                Button {
-                    pane.toggle(chip)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                TextField("Filter: address, type: module: provider:", text: $pane.filter).textFieldStyle(.roundedBorder)
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .frame(maxWidth: 300).accessibilityIdentifier("terraform.plan.filter")
+                    .focused($filterFocused)
+                    .onChange(of: pane.filterFocus) { _ in filterFocused = true }
+                Spacer(minLength: 0)
+                Menu {
+                    ForEach(TerraformPlanRows.Grouping.allCases, id: \.self) { grouping in
+                        Button {
+                            pane.grouping = grouping
+                        } label: {
+                            if pane.grouping == grouping { Label(grouping.title, systemImage: "checkmark") } else { Text(verbatim: grouping.title) }
+                        }
+                    }
                 } label: {
-                    Text(verbatim: chip.rawValue).font(.system(size: ChromeMetrics.text(10.5)))
-                        .padding(.horizontal, 7).frame(height: 20)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(pane.chips.contains(chip) ? theme.selected : theme.iconBg))
-                        .contentShape(Rectangle())
+                    Text(verbatim: "Group: " + pane.grouping.title).font(.system(size: ChromeMetrics.text(10.5)))
                 }
-                .buttonStyle(.plain).foregroundStyle(theme.text)
+                .menuStyle(.borderlessButton).fixedSize()
+                .help("Group the rows by section, module or resource type")
+                .accessibilityIdentifier("terraform.plan.grouping")
             }
-            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                ForEach(TerraformPlanRows.Chip.allCases, id: \.self) { chip in
+                    if chip == .drift { Divider().frame(height: 14) }
+                    Button {
+                        pane.toggle(chip)
+                    } label: {
+                        Text(verbatim: chip.rawValue).font(.system(size: ChromeMetrics.text(10.5)))
+                            .padding(.horizontal, 7).frame(height: 20)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(pane.chips.contains(chip) ? theme.selected : theme.iconBg))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(theme.text)
+                    .accessibilityIdentifier("terraform.plan.chip.\(chip.rawValue)")
+                }
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
@@ -559,6 +586,25 @@ private struct TerraformRunView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(theme.text)
+    }
+}
+
+/// A group's header (TF-G9): the module or type, and how many resources.
+private struct TerraformPlanGroupHeader: View {
+    let title: String
+    let resources: Int
+    @ObservedObject var theme: ChromeTheme
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: TerraformPlanText.escaped(title)).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold, design: .monospaced))
+                .foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: "\(resources)").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("terraform.plan.group")
     }
 }
 
