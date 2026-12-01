@@ -84,6 +84,11 @@ package struct FileCard: View {
     /// A hunk's Stage, Unstage or Discard; nil, no buttons (a branch's
     /// diff, a commit's).
     package var onHunk: ((DiffModel.DiffHunk, DiffModel.HunkAction) -> Void)?
+    /// What its new-side lines lead to (`DiffHunkMarks`, TF-G2): a chip
+    /// under each hunk with any, pressed with its lines.
+    package var marks: [Int: [DiffHunkMarks.Item]] = [:]
+    package var markNoun = "plan"
+    package var onMark: (ClosedRange<Int>) -> Void = { _ in }
 
     package init(
         file: ChangedFile, diff: DiffModel.FileDiff?, collapsed: Bool, editable: Bool = false, theme: ChromeTheme, palette: DiffPalette, why: FileWhy = .none, onToggleWhy: @escaping () -> Void = {},
@@ -128,6 +133,7 @@ package struct FileCard: View {
             if !collapsed {
                 Divider().opacity(0.3)
                 if let diff, !diff.lines.isEmpty {
+                    let hunkMarks = DiffHunkMarks.marks(diff.lines, marked: marks)
                     // Lazy: a file at the cap (DiffModel.maxDiffLines) built
                     // every line's view at once and froze the window ~9 s.
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -138,6 +144,9 @@ package struct FileCard: View {
                                 HunkHeader(line: line, hunk: hunk, theme: theme, onHunk: onHunk)
                             } else {
                                 DiffLineView(line: line, style: diff.style(of: line), palette: palette, theme: theme).equatable()
+                            }
+                            if let mark = hunkMarks[line.id] {
+                                HunkMarkChip(mark: mark, noun: markNoun, theme: theme) { onMark(mark.lines) }
                             }
                         }
                         if diff.truncated {
@@ -329,6 +338,40 @@ package struct DiffLineView: View, Equatable {
     }
 }
 
+/// Under a hunk's `@@` line: what its added lines lead to elsewhere — the
+/// plan's rows a line causes (TF-G2) —, pressed to show them.
+private struct HunkMarkChip: View {
+    let mark: DiffHunkMarks.Mark
+    let noun: String
+    @ObservedObject var theme: ChromeTheme
+    let onPress: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onPress) {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.turn.down.right").font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                    Text(verbatim: mark.label(noun: noun)).lineLimit(1).truncationMode(.middle)
+                }
+                .font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                .foregroundStyle(DiffColors.removed)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(DiffColors.removed.opacity(0.14)))
+                .overlay(Capsule().strokeBorder(DiffColors.removed.opacity(0.45)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(mark.help + "\nShow in the plan")
+            .accessibilityLabel(Text(verbatim: mark.label(noun: noun)))
+            .accessibilityIdentifier("diff.hunkMark")
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 40)
+        .padding(.vertical, 3)
+    }
+}
+
 /// A hunk's `@@` line, and what can be done to that hunk alone: a staged
 /// one unstaged; one not staged staged, or discarded (asked first).
 private struct HunkHeader: View {
@@ -363,5 +406,16 @@ private struct HunkHeader: View {
             .buttonStyle(.borderless)
             .font(.system(size: ChromeMetrics.text(11), weight: .medium, design: .default))
             .help(help)
+    }
+}
+
+extension FileCard {
+    /// The card with its hunks' marks (`DiffHunkMarks`).
+    package func with(marks: [Int: [DiffHunkMarks.Item]], noun: String, onMark: @escaping (ClosedRange<Int>) -> Void) -> FileCard {
+        var card = self
+        card.marks = marks
+        card.markNoun = noun
+        card.onMark = onMark
+        return card
     }
 }

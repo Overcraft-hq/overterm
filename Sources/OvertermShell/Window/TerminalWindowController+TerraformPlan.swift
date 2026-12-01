@@ -17,6 +17,15 @@ extension TerminalWindowController {
         diff.changes
             .sink { [weak self] paths in self?.terraformFilesChanged(paths) }
             .store(in: &cancellables)
+        // TF-G2: the hunks that lead to the shown plan's risky rows, marked
+        // — only while the changes pane shows the plan's own checkout.
+        terraformPlanPane.$causedByLine
+            .combineLatest(diff.$root, terraformPlanPane.$run)
+            .map { lines, root, run in Self.hunkMarks(lines, root: root, checkout: run?.checkout) }
+            .removeDuplicates()
+            .sink { [weak self] lines in self?.changesHunkMarks.lines = lines }
+            .store(in: &cancellables)
+        changesHunkMarks.onPress = { [weak self] path, lines in self?.showPlanRows(causedBy: path, lines: lines) }
         TerraformMCP.startPlan = { card, checkout, pane, mode in
             for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
                 guard controller.store.tabs.contains(where: { $0.terminals.contains { $0.processTag == pane } }) else { continue }
@@ -81,6 +90,27 @@ extension TerminalWindowController {
         if zoomedColumn != nil { setZoomed(nil) }
         if diffItem?.isCollapsed == true { toggleDiff(nil) }
         updateRightPaneVisibility()
+    }
+
+    /// The plan's rows `path`'s lines `lines` lead to (TF-G2): the plan
+    /// shown in the slot, filtered to them.
+    package func showPlanRows(causedBy path: String, lines: ClosedRange<Int>) {
+        guard let run = terraformPlanPane.run else { return NSSound.beep() }
+        showTerraformPlan(run)
+        terraformPlanPane.showRows(causedBy: path, lines: lines)
+    }
+
+    /// The marks for the changes pane: the plan's lines when both are of
+    /// one checkout, else none.
+    package nonisolated static func hunkMarks(
+        _ lines: [String: [Int: [TerraformCauseChain.Caused]]], root: URL?, checkout: URL?
+    ) -> [String: [Int: [DiffHunkMarks.Item]]] {
+        guard let root, let checkout, root.standardizedFileURL.resolvingSymlinksInPath() == checkout.standardizedFileURL.resolvingSymlinksInPath() else {
+            return [:]
+        }
+        return lines.mapValues { byLine in
+            byLine.mapValues { caused in caused.map { DiffHunkMarks.Item(id: $0.address, verb: $0.action.rawValue) } }
+        }
     }
 
     /// Runs (TF-N3): the session's runs in the slot.

@@ -80,6 +80,10 @@ package enum TerraformPlanRows {
         package var types: [String] = []
         package var modules: [String] = []
         package var providers: [String] = []
+        /// `line:` words (TF-G2): rows whose cause chain goes through such
+        /// a line — decided by whoever holds the chains
+        /// (`TerraformPlanPaneModel`), not by `matches`.
+        package var lines: [TerraformCauseChain.LineQuery] = []
 
         package init(_ filter: String) {
             let trimmed = filter.trimmingCharacters(in: .whitespaces).lowercased()
@@ -92,6 +96,8 @@ package enum TerraformPlanRows {
                     modules.append(value)
                 } else if let value = Self.value(word, "provider:") {
                     providers.append(value)
+                } else if let value = Self.value(word, "line:"), let line = TerraformCauseChain.LineQuery(value) {
+                    lines.append(line)
                 } else {
                     rest.append(word)
                     continue
