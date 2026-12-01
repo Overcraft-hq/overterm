@@ -327,6 +327,18 @@ Overgit resolves it), Push (its upstream, or published as `PushRemote`
 picks), its Pull Request (shown, or Create Pull Request… once its checkout
 is the tab's), Review Its Changes (a review tab against the base), Remove.
 
+Would worktrees conflict (GIT-N7): with the statuses, `readConflicts` runs a
+trial merge — `git merge-tree --write-tree --name-only --no-messages -z`, in
+git's object store, no checkout touched — of every branch with commits of
+its own against the base, then of the first of those branches against each
+other (`maxConflictPairs`, 15 pairs), four at a time, 10 s each, answers
+cached by the two tips until either moves. A conflict is said on the row's
+state line, base first ("conflicts with main in auth.swift +2"); its
+tooltip lists the files and says uncommitted work isn't compared. Git older
+than 2.38 has no `--write-tree`: nothing is checked and the section says so
+(`WorktreeConflicts`, pure, `OvertermCore`, reads the version and the answer —
+an exit of 1 with no tree id is an error, never "clean").
+
 ## Changes pane
 
 The fourth column (`Sources/Overterm/Diff/`): `DiffModel` for the selected
