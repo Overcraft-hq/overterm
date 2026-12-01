@@ -64,4 +64,23 @@ final class ScrollbackTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("shell-ran\n"), "then the real shell, with the arguments")
         XCTAssertFalse(FileManager.default.fileExists(atPath: saved.path))
     }
+
+    func testAReopenedTabsLineSaysItsProcessesDidntComeBack() throws {
+        let launcher = try XCTUnwrap(Scrollback.launcher(for: "/bin/zsh"))
+        let saved = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-sb-\(UUID().uuidString).txt")
+        try "closed tab line\n".write(to: saved, atomically: true, encoding: .utf8)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: launcher)
+        process.arguments = ["-c", "echo \"[$OVERTERM_RESTORE_NOTE]\""]
+        process.environment = ["OVERTERM_RESTORE": saved.path, "OVERTERM_RESTORE_NOTE": Scrollback.reopenedNote, "PATH": "/usr/bin:/bin"]
+        let out = Pipe()
+        process.standardOutput = out
+        try process.run()
+        process.waitUntilExit()
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertTrue(text.contains("closed tab line\n"))
+        XCTAssertTrue(text.contains(Scrollback.reopenedNote))
+        XCTAssertFalse(text.contains("restored from the last session"))
+        XCTAssertTrue(text.hasSuffix("[]\n"), "the note isn't left in the shell's environment: \(text)")
+    }
 }
