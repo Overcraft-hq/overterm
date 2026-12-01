@@ -11073,6 +11073,23 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   root's class, workspace and Plan — in a module, Plan a Caller, the roots
   that call it (`TerraformEditorHost.planFromEditor`).
 
+### OpenTofu roots (TF-G8)
+
+`tofu` in a pane is read like `terraform` everywhere — `TerraformCommandLine`,
+the agent guard, the pane warnings, the process checks — but Overterm's own
+plan and init run `terraform`. `TerraformOpenTofu` (pure) tells a root that is
+OpenTofu's by a tofu pin from the root up to the checkout (`.opentofu-version`,
+`.tool-versions`' `opentofu`, `mise.toml`'s `[tools]`), `registry.opentofu.org`
+in its lock file, or a `.tofu`/`.tofu.json` file terraform never reads
+(`TerraformRootFacts.openTofu`). Its card says so; Plan, Init, Check Drift and
+Plan Destroy are greyed, and every way in refuses with the same sentence —
+the panel and ⌘K (`preparePlan`, `initTerraformRoot`), an agent's `tf_plan`,
+New Task's init (`TerraformWorktreeRoot.preparation`), and the run itself,
+read again at its start (`TerraformPlanRun.start`). Unless `terraform.path`
+names a `tofu` (`TerraformRootCard.openTofuRefusal`; never in a guarded run):
+then the card says the runs are tofu's, untried. Real support waits for
+stage 3, after a look at the real binary.
+
 ## Simulator
 
 The browser's column shows one of two things, and the title bar has a

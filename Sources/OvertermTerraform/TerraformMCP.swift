@@ -322,6 +322,7 @@ package enum TerraformMCP {
     package static func plan(_ arguments: [String: Any], in checkout: URL, pane: String) async throws -> String {
         let card = try await card(arguments, in: checkout, tool: "tf_plan")
         if let why = TerraformProcessCheck.refused(.plan, rootClass: card.rootClass) { return "\(card.name): \(why)." }
+        if let why = card.openTofuRefusal { return "\(card.name): \(why)." }
         if card.isProduction {
             return "\(card.name) is production: an agent doesn't plan it — the person does, from Overterm's Terraform panel."
         }
