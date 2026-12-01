@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- A Helm release's History compares two revisions: Diff with Previous, or a revision against the one shown — the values and the manifest, masked, in the changes pane
 - Space on a Kubernetes list's row opens a quick look over the list: its status and why it fails, a pod's last log lines and its newest events; ↑ ↓ follow the selection, any other key closes it
 - Terraform's panel tells an OpenTofu root (a tofu pin, its lock file's registry, `.tofu` files) and says Overterm's runs are terraform's: Plan and Init are off there
 - A Kubernetes CronJob's detail has a Runs tab: its Jobs with start, duration and outcome, its next run, ↩ a run's merged logs, and a health finding (K503) when its latest runs failed
