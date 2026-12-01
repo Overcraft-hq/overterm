@@ -96,6 +96,16 @@ extension TerminalWindowController {
         updateRightPaneVisibility()
     }
 
+    /// A ref's commit in the commit pane — a tag's (GIT-U3): `log -1`
+    /// reads it, an annotated tag peeled to its commit.
+    package func showRef(_ ref: String) {
+        overgit.selected = nil
+        commitDetail.show(root: overgit.root ?? diff.root, sha: ref)
+        rightPane.mode = .commit
+        if diffItem?.isCollapsed == true { toggleDiff(nil) }
+        updateRightPaneVisibility()
+    }
+
     /// Checks `branch` out in the checkout the panel is about. A remote
     /// branch is tracked, which is what clicking one means.
     package func checkOut(_ branch: BranchRef) {

@@ -346,7 +346,14 @@ package struct BranchRowView: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? theme.rowHover : .clear).padding(.horizontal, 4))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture { if node.isFolder { onToggle() } }
+        .onTapGesture {
+            // A folder opens; a branch compares with the checked-out one (GIT-U3).
+            switch OvergitRowTap.branch(isFolder: node.isFolder, branch: node.branch?.name, current: current) {
+            case .toggle: onToggle()
+            case .compare(let base, let head): actions.compare(base, head)
+            case .none: break
+            }
+        }
         .help(node.branch.map { "\($0.name)\n\($0.sha) · \($0.subject)" } ?? node.id)
         .contextMenu {
             if let branch = node.branch {
