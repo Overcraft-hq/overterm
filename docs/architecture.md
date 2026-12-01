@@ -1168,6 +1168,19 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   upstream as last fetched (`TaskFields.behind`: one `for-each-ref`, one
   `rev-list --count`), with Fetch (its remote alone, only when pressed)
   and Use <upstream>; nothing is fetched to find out.
+- New Task's presets (GIT-N10: `TaskPreset`, `TaskPresetStore`): named
+  per repository — From, the agent and arguments added after Settings ▸
+  Agents' (`agentCommand(arguments:)`), the files copied, the setup
+  command, the compose stack, the Kubernetes context, the task's text
+  (`{{branch}}` and `{{base}}` filled at Create) and the layout. Kept in
+  `AppEnvironment.taskPresetsFile` (0600) by the repository's path, never
+  read from the repository: a committed setup command would be someone
+  else's line run here. The sheet's Preset picker fills the fields
+  (`TaskPreset.applied`: a context not offered, a layout gone or a stack
+  without a compose file left out and said), Save as Preset… keeps them
+  all but Branch, and ⌘K has a "New Task: <name>" row each, opening the
+  sheet filled in. A task made from a preset leaves the repository's own
+  setup (`TaskSetupStore`) as it was.
 - Create Pull Request… (GIT-N1: `CreatePullRequestFacts`,
   `CreatePullRequestView`, `TerminalWindowController+PullRequestWrites`):
   from Overgit, the empty Pull Request pane, ⌘K and the View menu — the
