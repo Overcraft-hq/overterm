@@ -427,6 +427,8 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
     @Published package private(set) var phase: Phase = .running
     @Published package private(set) var rows: [Row] = []
     @Published package private(set) var log: [String] = []
+    /// Lines the cap let go, oldest first — said above the log (TF-U8).
+    @Published package private(set) var logDropped = 0
     @Published package private(set) var diagnostics: [TerraformDiagnostic] = []
     @Published package private(set) var lastHeard = Date()
     @Published package private(set) var finished: Date?
@@ -549,8 +551,7 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
             }
             lines.append(message.logLine)
         }
-        log.append(contentsOf: lines)
-        if log.count > Self.maxLog { log.removeFirst(log.count - Self.maxLog) }
+        TerraformRunLog.append(lines, to: &log, dropped: &logDropped, max: Self.maxLog)
     }
 
     /// A row of the plan's, or one the stream names that the plan didn't
@@ -626,8 +627,7 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         // another group may hold once this one is empty.
         for stray in TerraformApplyGroup.strays(TerraformApplyGroup.live(marker)) { kill(stray, SIGKILL) }
         if !stderr.isEmpty {
-            log.append(contentsOf: stderr.split(separator: "\n").suffix(40).map { mask.scrub(String($0)) })
-            if log.count > Self.maxLog { log.removeFirst(log.count - Self.maxLog) }
+            TerraformRunLog.append(stderr.split(separator: "\n").suffix(40).map { mask.scrub(String($0)) }, to: &log, dropped: &logDropped, max: Self.maxLog)
         }
         finished = Date()
         let done = rows.filter { $0.state == .done }.count

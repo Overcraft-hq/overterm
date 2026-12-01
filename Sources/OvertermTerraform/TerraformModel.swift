@@ -259,6 +259,8 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
 
     @Published package private(set) var phase: Phase = .preparing
     @Published package private(set) var log: [String] = []
+    /// Lines the cap let go, oldest first — said above the log (TF-U8).
+    @Published package private(set) var logDropped = 0
     @Published package private(set) var refreshed = 0
     @Published package private(set) var plannedChanges = 0
     @Published package private(set) var diagnostics: [TerraformDiagnostic] = []
@@ -398,8 +400,7 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
     }
 
     private func appendLog(_ line: String) {
-        log.append(TerraformPlan.scrub(line))
-        if log.count > Self.maxLog { log.removeFirst(log.count - Self.maxLog) }
+        TerraformRunLog.append([TerraformPlan.scrub(line)], to: &log, dropped: &logDropped, max: Self.maxLog)
     }
 
     package func absorb(_ messages: [TerraformUIMessage]) {
@@ -417,8 +418,7 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
             }
             lines.append(message.logLine)
         }
-        log.append(contentsOf: lines)
-        if log.count > Self.maxLog { log.removeFirst(log.count - Self.maxLog) }
+        TerraformRunLog.append(lines, to: &log, dropped: &logDropped, max: Self.maxLog)
     }
 
     fileprivate func began(_ pid: pid_t) {

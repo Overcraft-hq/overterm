@@ -24,12 +24,8 @@ package struct TerraformTestView: View {
                         diagnosticView(diagnostic).padding(.horizontal, 12)
                     }
                     if !run.log.isEmpty {
-                        Text("LOG").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
-                            .padding(.horizontal, 12).padding(.top, 10)
-                        ForEach(Array(run.log.suffix(200).enumerated()), id: \.offset) { _, line in
-                            Text(verbatim: line).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text2)
-                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12)
-                        }
+                        TerraformLogView(lines: run.log, dropped: run.logDropped, theme: theme, identifier: "terraform.test.log")
+                            .frame(height: 280).padding(.top, 10)
                     }
                 }
                 .padding(.vertical, 6)
