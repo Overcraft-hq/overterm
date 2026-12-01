@@ -331,6 +331,10 @@ package enum KeyCommands {
         .init("splits.previous", "Previous Pane", group: "Panes", key: "cmd+[", ghostty: "goto_split:previous"),
         .init("splits.zoom", "Zoom Pane", group: "Panes", key: "shift+cmd+enter", ghostty: "toggle_split_zoom"),
         .init("splits.equalize", "Equalize Panes", group: "Panes", key: "ctrl+cmd+=", ghostty: "equalize_splits"),
+        // A split's layout changed after it is made (TERM-G7): no default keys.
+        .init("splits.swap", "Swap with Next Pane", group: "Panes"),
+        .init("splits.rotate", "Rotate Split", group: "Panes"),
+        .init("splits.moveToNewTab", "Move Pane to New Tab", group: "Panes"),
         .init("splits.left", "Pane to the Left", group: "Panes", ghostty: "goto_split:left", menu: false),
         .init("splits.rightPane", "Pane to the Right", group: "Panes", ghostty: "goto_split:right", menu: false),
         .init("splits.up", "Pane Above", group: "Panes", ghostty: "goto_split:up", menu: false),
