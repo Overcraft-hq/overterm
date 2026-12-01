@@ -4134,6 +4134,56 @@ package final class E2ERunner {
         await eventually(2) { self.spotlightHasKeyboard }
         key(53, "\u{1b}")
         check("Escape closes the overlay", await eventually(2) { self.app.spotlightView?.isHidden == true })
+        await searchAllTabsChecks(from: tab)
+    }
+
+    /// ⌘F's Tabs (TERM-N4): another tab's split pane printed it — its row
+    /// says which, ↩ selects that tab, focuses that pane and starts the
+    /// search there with its bar.
+    private func searchAllTabsChecks(from tab: Tab) async {
+        app.newTab(from: nil)
+        guard let other = app.store.selected, other !== tab else { return check("another tab", false) }
+        _ = await eventually(10) { other.terminal.shellReported }
+        app.splitRight(nil)
+        guard other.terminals.count == 2 else { return check("split in two", false) }
+        let printer = other.terminals[1]
+        _ = await eventually(10) { printer.shellReported }
+        printer.insertText("echo tabs-needle-$((6*7)) failed here")
+        printer.pressReturn()
+        check("the other tab's second pane prints it", await eventually(8) { (printer.scrollbackText ?? "").contains("tabs-needle-42 failed") })
+        other.focus(other.terminals[0])
+        app.store.select(tab)
+
+        app.showSpotlight(for: tab.terminal, needle: "tabs-needle-42")
+        let found = await eventually(5) {
+            self.app.spotlight.rows.contains {
+                if case .pane(let m) = $0 { return m.tabID == other.id && m.paneIndex == 1 }; return false
+            }
+        }
+        check("All lists the pane that printed it", found, app.spotlight.rows.map(\.id).joined(separator: " | "))
+        let row = app.spotlight.rows.first {
+            if case .pane = $0 { return true }; return false
+        }
+        if case .pane(let match) = row {
+            check("named by its tab and pane, with the line", match.title.hasSuffix("pane 2 of 2") && match.context?.contains("tabs-needle-42 failed here") == true, "\(match)")
+        }
+        check(
+            "the searched tab's own pane isn't one of them",
+            !app.spotlight.rows.contains {
+                if case .pane(let m) = $0 { return m.tabID == tab.id }; return false
+            })
+        app.spotlight.scope = .tabs
+        check("Tabs shows them alone", app.spotlight.rows.allSatisfy { if case .pane = $0 { true } else { false } } && app.spotlight.count(of: .tabs) == 1)
+        app.spotlight.selectedIndex = 0
+        pressReturn()
+        check("↩ selects that tab", await eventually(3) { self.app.store.selectedID == other.id && self.app.spotlightView?.isHidden == true })
+        check("focuses that pane", await eventually(2) { other.terminal === printer })
+        check("and searches there, with the bar", await eventually(3) { printer.search.barVisible && (printer.search.total ?? 0) >= 1 }, "total \(printer.search.total ?? -1)")
+        check("the first tab's search ended", !tab.terminal.search.isActive)
+        printer.search.end()
+        app.spotlight.scope = .all
+        app.closeTabsWithoutAsking([other])
+        app.store.select(tab)
     }
 
     /// ⌘-click on a `path:line` the shell printed opens it in the editor.

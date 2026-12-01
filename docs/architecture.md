@@ -1140,6 +1140,7 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
 | Terminal | libghostty's own search (`search:<needle>` binding action; totals come back as `SEARCH_TOTAL`) — highlights live behind the overlay | keeps the search, shows `TerminalSearchBar` (Return / ⇧Return / Esc) |
 | File | `git ls-files --cached --others --exclude-standard` of the checkout (`diff.root ?? tree.root`), loaded once per open, fuzzy-ranked with the name weighted over the path | opens it in the editor |
 | In file | `git grep -F -i -I --untracked`, ≥ 2 characters, 150 ms debounce, capped per file and in total | opens it at that line (`EditorViewController.go(toLine:)`) |
+| Tabs | every other pane of the window (TERM-N4): its text read once an open, on the first query of two characters (`spotlightPaneSources`, hidden islands' too), searched off the main thread (`PaneTextSearch`, pure) — a row a pane, its tab and place named, its count of matching lines and the newest of them; a pane that printed Terraform's secrets counted, its lines never shown. All lists five after the terminal row; the searched pane is that row, never one of these | its tab revealed and selected (`store.reveal`, a stashed or collapsed island opened), the pane focused and the search started there with its bar (`showSearchMatch`) |
 
 Without a checkout only the terminal row is shown. Esc (or a click outside)
 ends the terminal search too; only choosing the terminal row keeps it.
