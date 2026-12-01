@@ -23,6 +23,9 @@ package struct PullRequestView: View {
     package var onCheckOut: () -> Void = {}
     /// Address This Thread: the thread to the checkout's agent (GIT-N2).
     package var onAddress: (ReviewThread) -> Void = { _ in }
+    /// A link in the description or a check's page: the browser column or
+    /// the system's browser, as Settings ▸ Browser says (GIT-U12).
+    package var onOpenLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
     @State private var draft = ""
     @State private var replies: [Int: String] = [:]
     @State private var checksOpen = false
@@ -30,8 +33,10 @@ package struct PullRequestView: View {
     package init(
         model: PullRequestModel, theme: ChromeTheme, onClose: @escaping () -> Void, onOpenFile: @escaping (String, Int?) -> Void,
         onReview: @escaping (Int) -> Void = { _ in }, onCreate: @escaping () -> Void = {}, onCheckOut: @escaping () -> Void = {},
-        onWrite: @escaping (PullRequestWrite) -> Void = { _ in }, onAddress: @escaping (ReviewThread) -> Void = { _ in }
+        onWrite: @escaping (PullRequestWrite) -> Void = { _ in }, onAddress: @escaping (ReviewThread) -> Void = { _ in },
+        onOpenLink: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
+        self.onOpenLink = onOpenLink
         self.onCheckOut = onCheckOut
         self.onAddress = onAddress
         self._model = ObservedObject(wrappedValue: model)
@@ -227,7 +232,7 @@ package struct PullRequestView: View {
         HStack(spacing: 6) {
             Button {
                 if job == nil {
-                    check.url.map { NSWorkspace.shared.open($0) }
+                    check.url.map(onOpenLink)
                 } else if log == nil {
                     Task { await model.loadLog(of: check) }
                 } else {
@@ -250,7 +255,7 @@ package struct PullRequestView: View {
             .accessibilityIdentifier("pullRequest.check.\(check.name)")
             if let job {
                 iconButton("arrow.counterclockwise", help: "Re-run Failed Jobs…") { onWrite(.rerunFailed(run: job.run)) }
-                if let url = check.url { iconButton("safari", help: "Open on GitHub") { NSWorkspace.shared.open(url) } }
+                if let url = check.url { iconButton("safari", help: "Open on GitHub") { onOpenLink(url) } }
             }
         }
         .padding(.leading, 16)
@@ -410,15 +415,67 @@ package struct PullRequestView: View {
         }
     }
 
-    /// GitHub-flavoured enough: inline markdown (bold, code, links) with
-    /// the line breaks kept.
+    /// GitHub-flavoured enough (GIT-U12): its blocks drawn here —
+    /// headings, lists and task boxes, fenced code, quotes, rules, tables as
+    /// their lines — inline markdown inside each, images as links: never a
+    /// web view over someone else's text, nothing fetched. A link goes
+    /// where Settings ▸ Browser says (`onOpenLink`).
     private func markdown(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
+                blockView(block)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(
+            \.openURL,
+            OpenURLAction { url in
+                onOpenLink(url)
+                return .handled
+            })
+    }
+
+    @ViewBuilder private func blockView(_ block: MarkdownBlock) -> some View {
+        switch block {
+        case .heading(let level, let text):
+            inline(text, size: [17, 15, 13.5, 12.5, 12, 12][min(max(level, 1), 6) - 1], weight: .semibold)
+                .padding(.top, level <= 2 ? 4 : 2)
+        case .paragraph(let text):
+            inline(text)
+        case .listItem(let depth, let ordinal, let checked, let text):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let checked {
+                    Image(systemName: checked ? "checkmark.square" : "square").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+                } else {
+                    Text(verbatim: ordinal.map { "\($0)." } ?? "•").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
+                }
+                inline(text)
+            }
+            .padding(.leading, CGFloat(depth) * 14)
+        case .code(_, let text):
+            Text(verbatim: text).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
+                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8).background(RoundedRectangle(cornerRadius: 5).fill(theme.iconBg))
+        case .quote(let text):
+            inline(text, color: theme.dimText)
+                .padding(.leading, 8).overlay(alignment: .leading) { Rectangle().fill(theme.dimText.opacity(0.4)).frame(width: 2) }
+        case .rule:
+            Divider().opacity(0.5)
+        case .table(let rows):
+            Text(verbatim: rows.joined(separator: "\n")).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                .foregroundStyle(theme.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// One block's text, its inline markdown (bold, code, links) read and the line breaks kept.
+    private func inline(_ text: String, size: CGFloat = 12, weight: Font.Weight = .regular, color: Color? = nil) -> some View {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         let attributed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
         return Text(attributed)
-            .font(.system(size: ChromeMetrics.text(12)))
-            .foregroundStyle(theme.text)
+            .font(.system(size: ChromeMetrics.text(size), weight: weight))
+            .foregroundStyle(color ?? theme.text)
             .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 

@@ -1123,6 +1123,14 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
 - Writing: `gh pr comment N --body …`, and a reply in a thread with
   `gh api …/pulls/N/comments/<root>/replies -f body=…` (`-f`, not `-F`: a
   body starting with `@` must not be read as a file).
+- The description and comments (GIT-U12): `MarkdownBlock.parse` (pure)
+  cuts them into GitHub's blocks — headings, list items and task boxes,
+  fenced code, quotes, rules, tables as their lines — each block's inline
+  markdown left to `AttributedString`; drawn natively, never in a web view:
+  the text is someone else's and its images would fetch, so an image is a
+  link to it and a template's HTML comment goes. Every link there, and a
+  check's page, opens by Settings ▸ Browser's rule (`openPullRequestLink`
+  → `openLink`, as a port pill's).
 - CI parsing: gh's rollup mixes CheckRuns (`status`/`conclusion`) and
   StatusContexts (`state`); skipped/neutral count for nothing.
 - Create Pull Request… (GIT-N1: `CreatePullRequestFacts`,

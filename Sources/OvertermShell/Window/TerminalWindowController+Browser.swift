@@ -191,6 +191,10 @@ extension TerminalWindowController {
         }
     }
 
+    /// A link in the Pull Request pane — its description, a check's page:
+    /// as a port pill's, the browser column or the system's (GIT-U12).
+    package func openPullRequestLink(_ url: URL) { openLink(url, for: store.selected) }
+
     /// What the session file keeps of a tab's browser.
     package func browserPages(of tab: Tab) -> (urls: [URL], active: Int)? {
         guard Settings.shared.browserEnabled else { return nil }
