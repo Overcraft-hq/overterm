@@ -36,6 +36,7 @@ package struct TerraformStateView: View {
     @ObservedObject package var theme: ChromeTheme
     package let actions: TerraformStateActions
     @State private var filter = ""
+    @FocusState private var filterFocused: Bool
 
     private var red: Color { TerraformPanelView.production }
 
@@ -94,6 +95,12 @@ package struct TerraformStateView: View {
                 }
                 TextField("Filter by address", text: $filter).textFieldStyle(.roundedBorder).font(.system(size: ChromeMetrics.text(11)))
                     .frame(maxWidth: 220).accessibilityIdentifier("terraform.state.filter")
+                    .focused($filterFocused)
+                    // ↩ in the field gives the list the keyboard back, on its first row.
+                    .onSubmit {
+                        read.selected = visibleAddresses.first
+                        read.keyboard += 1
+                    }
                 Spacer(minLength: 0)
             }
             if let elsewhere = read.card.stateElsewhere, read.isEmpty {
@@ -121,28 +128,60 @@ package struct TerraformStateView: View {
         }
     }
 
+    /// The rows ↑↓ walk: the filtered ones, folded groups' left out.
+    private var visibleAddresses: [String] {
+        TerraformStateRows.filtered(read.groups, filter: filter).filter { !read.folded.contains($0.id) }.flatMap(\.addresses)
+    }
+
+    /// A key the list takes (TF-U10): `TerraformListKeys`.
+    private func press(_ code: UInt16, _ characters: String?, scroll: ScrollViewProxy) -> Bool {
+        guard let key = TerraformListKeys.key(code: code, characters: characters) else { return false }
+        let rows = visibleAddresses
+        switch key {
+        case .down, .up:
+            guard let next = TerraformListKeys.step(rows, from: read.selected, by: key == .down ? 1 : -1) else { return false }
+            read.selected = next
+            scroll.scrollTo(next)
+        case .open:
+            guard let address = read.selected else { return false }
+            if read.expanded.contains(address) { read.expanded.remove(address) } else { read.expanded.insert(address) }
+        case .filter:
+            filterFocused = true
+        case .block:
+            guard let address = read.selected, let location = read.block(of: address) else { return false }
+            actions.open(read.checkout.appendingPathComponent(location.file), location.line)
+        }
+        return true
+    }
+
     private var list: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if read.phase == .listing {
-                    progress("Listing the state…")
-                } else if read.phase == .reading {
-                    progress("Reading its values…")
-                }
-                if read.isEmpty {
-                    message("No state in workspace \(read.workspace) yet.", color: theme.text2).accessibilityIdentifier("terraform.state.empty")
-                }
-                outputs
-                ForEach(TerraformStateRows.filtered(read.groups, filter: filter)) { group in
-                    groupHeader(group)
-                    if !read.folded.contains(group.id) {
-                        ForEach(group.addresses, id: \.self) { address in
-                            resourceRow(address)
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if read.phase == .listing {
+                        progress("Listing the state…")
+                    } else if read.phase == .reading {
+                        progress("Reading its values…")
+                    }
+                    if read.isEmpty {
+                        message("No state in workspace \(read.workspace) yet.", color: theme.text2).accessibilityIdentifier("terraform.state.empty")
+                    }
+                    outputs
+                    ForEach(TerraformStateRows.filtered(read.groups, filter: filter)) { group in
+                        groupHeader(group)
+                        if !read.folded.contains(group.id) {
+                            ForEach(group.addresses, id: \.self) { address in
+                                resourceRow(address).id(address)
+                            }
                         }
                     }
                 }
+                .padding(.bottom, 10)
             }
-            .padding(.bottom, 10)
+            .background(
+                TerraformPlanKeyCatcher(
+                    request: read.keyboard, press: { press($0, $1, scroll: scroll) },
+                    copy: { read.selected }))
         }
     }
 
@@ -209,6 +248,8 @@ package struct TerraformStateView: View {
         let open = read.expanded.contains(address)
         VStack(alignment: .leading, spacing: 2) {
             Button {
+                read.selected = address
+                read.keyboard += 1
                 if open { read.expanded.remove(address) } else { read.expanded.insert(address) }
             } label: {
                 HStack(spacing: 6) {
@@ -225,6 +266,7 @@ package struct TerraformStateView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 12).frame(minHeight: ChromeMetrics.row(20)).contentShape(Rectangle())
+                .background(read.selected == address ? theme.selected : Color.clear)
             }
             .buttonStyle(.plain)
             if open { detail(address, resource) }

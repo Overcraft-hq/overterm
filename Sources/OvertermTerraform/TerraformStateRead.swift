@@ -61,6 +61,9 @@ package final class TerraformStateRead: ObservableObject, Identifiable {
     /// The view's: the resources open on their attributes, the modules folded.
     @Published package var expanded: Set<String> = []
     @Published package var folded: Set<String> = []
+    /// The row the keyboard is on (TF-U10), and a bump to take the keyboard.
+    @Published package var selected: String?
+    @Published package var keyboard = 0
     /// The task `begin` started: cancelled by `stop`.
     package private(set) var task: Task<Void, Never>?
     /// Stopped: whatever is still on its way is dropped.

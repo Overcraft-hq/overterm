@@ -171,6 +171,30 @@ extension E2ERunner {
                 drawn = Self.accessibilityElement("terraform.test.run.tests/acme.tftest.hcl.acme_upper", in: root)?.text ?? ""
                 return drawn.contains("fail") && drawn.contains("tests/acme.tftest.hcl:\(failingLine)")
             }, drawn)
+        // TF-U10: ↓ goes to the failure first, ↩ opens its file at the failing line.
+        if let keys = Self.find(TerraformPlanKeyView.self, in: root, where: { _ in true }) {
+            func press(_ code: UInt16, _ characters: String) {
+                guard
+                    let event = NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: app.window?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                        isARepeat: false, keyCode: code)
+                else { return }
+                keys.keyDown(with: event)
+            }
+            press(125, "\u{F701}")
+            check("2d: ↓ goes to the failing run first", test.selected == test.report.runs.last?.id, test.selected ?? "none")
+            press(126, "\u{F700}")
+            check("2d: ↑ to the run before it", test.selected == test.report.runs.first?.id, test.selected ?? "none")
+            press(38, "j")
+            press(36, "\r")
+            check(
+                "2d: ↩ opens the failing run's file at its line",
+                await eventually(3) { self.app.editor?.document.url?.lastPathComponent == "acme.tftest.hcl" && self.app.editor?.selectedLine == failingLine },
+                "\(app.editor?.document.url?.lastPathComponent ?? "none"):\(app.editor?.selectedLine ?? 0)")
+        } else {
+            check("2d: the test view takes keys", false)
+        }
         // The window's own reads go on meanwhile (the version pill's, a format check): the tests' runs alone.
         let calls = recorder.calls().dropFirst(mark).filter { $0.subcommand == "test" }
         check("2d: run as test -json -no-color, at the root", calls.map(\.arguments) == [TerraformCommands.test()!] && calls.first?.cwd == realPath(dev), "\(calls.map(\.arguments))")
