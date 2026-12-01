@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// A workload's History tab: its changes newest first — template
-/// revisions (images, the template, restarts, rollbacks), its Helm
+/// An object's History tab: its changes newest first — a workload's
+/// template revisions (images, the template, restarts, rollbacks), its Helm
 /// release's revisions, scaling and warnings — each with Diff, which opens
-/// it in the changes pane; and two revisions picked to compare.
+/// it in the changes pane; and two revisions picked to compare. Any other
+/// kind's: its managers' last writes and its warnings.
 package struct KubeTimelineView: View {
     @ObservedObject package var page: KubernetesPageModel
     @ObservedObject package var timeline: KubeTimelineSession
@@ -38,7 +39,10 @@ package struct KubeTimelineView: View {
                             }
                             compare
                             if timeline.entries.isEmpty {
-                                Text("No changes kept: no revisions, Helm records or recent events.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+                                Text(
+                                    verbatim: timeline.source == .managedFields
+                                        ? "No changes kept: no managers' writes or recent events." : "No changes kept: no revisions, Helm records or recent events."
+                                ).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                             }
                             ForEach(timeline.entries) { entry in row(entry).id(entry.id) }
                         }
@@ -58,6 +62,9 @@ package struct KubeTimelineView: View {
     private var note: String {
         guard timeline.state == .loaded else { return "Its changes, newest first" }
         let count = timeline.entries.count
+        if timeline.source == .managedFields {
+            return "\(count) change\(count == 1 ? "" : "s"), newest first · each manager's last write: Kubernetes keeps no older ones"
+        }
         return "\(count) change\(count == 1 ? "" : "s"), newest first"
             + (timeline.release.map { " · Helm release \($0)" } ?? "") + " · \(timeline.templates.count) revision\(timeline.templates.count == 1 ? "" : "s") kept"
     }
@@ -156,6 +163,8 @@ package struct KubeTimelineView: View {
         case .helm: "helm"
         case .scale: "arrow.up.and.down"
         case .warning: "exclamationmark.triangle.fill"
+        case .update: "pencil"
+        case .created: "plus.circle"
         }
     }
 

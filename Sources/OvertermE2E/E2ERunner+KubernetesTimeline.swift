@@ -121,9 +121,51 @@ extension E2ERunner {
         check("reads only", fake.writes.isEmpty, "\(fake.writes)")
 
         if app.store.showingOverlay != .kubernetes { app.toggleKubernetesPage(nil) }
+        await kubernetesManagedHistory(model, page, fake)
         page.closeDetail()
         page.showKind(.pods)
         if !wasShowing { app.toggleKubernetesPage(nil) }
+    }
+
+    /// K8S-G6: a ConfigMap's History is its managers' last writes, read
+    /// off the object its detail already read — who, when, its fields by
+    /// name, never a value — and its own events; nothing listed.
+    private func kubernetesManagedHistory(_ model: KubernetesModel, _ page: KubernetesPageModel, _ fake: FakeKubeAPI) async {
+        let value = "acme-e2e-managed-value-T6m"
+        fake.add("configmaps", "hist-settings", namespace: "shop", fields: ["data": ["LOG_LEVEL": value]])
+        fake.setManagedFields(
+            "configmaps", "hist-settings", namespace: "shop",
+            [
+                [
+                    "manager": "kubectl-edit", "operation": "Update", "time": FakeKubeAPI.time(Date().addingTimeInterval(-900)), "fieldsType": "FieldsV1",
+                    "fieldsV1": ["f:data": ["f:LOG_LEVEL": [String: Any]()]],
+                ]
+            ])
+        guard let configMaps = model.discovery?.kind("configmaps") else { return check("fake-dev serves ConfigMaps", false) }
+        page.closeDetail()
+        page.showKind(configMaps)
+        check(
+            "the ConfigMaps of fake-dev's shop",
+            await eventually(15) { model.kind.fullName == "configmaps" && model.rows[KubeRowID(namespace: "shop", name: "hist-settings")] != nil })
+        fake.forgetRequests()
+        page.giveListTheKeyboard()
+        page.selection = ["shop/hist-settings"]
+        check(
+            "h on a ConfigMap is its History too",
+            await pressKubernetesKey("h", keyCode: 4) && page.detailTab == .history && page.detail?.ref.name == "hist-settings")
+        guard let timeline = page.detail?.timeline else { return check("its timeline", false) }
+        check("its managers' writes", timeline.source == .managedFields)
+        check("read", await eventually(15) { timeline.state == .loaded }, "\(timeline.state)")
+        let update = timeline.entries.first { $0.kind == .update }
+        check("who wrote it, and its fields by name", update?.title == "Updated by kubectl-edit" && update?.detail == "Its fields: data.LOG_LEVEL", "\(timeline.entries.map(\.title))")
+        check("never a value", !timeline.entries.compactMap(\.detail).joined().contains(value))
+        check(
+            "its events read, by its uid; no revisions listed, no Secret",
+            fake.requests.contains { $0.path == "/api/v1/namespaces/shop/events" && $0.query["fieldSelector"]?.contains("involvedObject.uid=") == true }
+                && !fake.requests.contains { $0.path.hasSuffix("/replicasets") || $0.path.hasSuffix("/controllerrevisions") || $0.path.contains("/secrets") },
+            "\(fake.requests.map(\.path))")
+        check("drawn", await shownText(15) { $0.contains("Updated by kubectl-edit") } != nil)
+        check("reads only", fake.writes.isEmpty, "\(fake.writes)")
     }
 }
 #endif

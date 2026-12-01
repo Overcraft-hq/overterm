@@ -7552,6 +7552,28 @@ the fake, `h` and production's ask) and the scenario's `kubernetesTimeline`
 metadata-only records, the timeline drawn, a revision's diff in the changes
 pane masked, a Helm revision's two records read for its diff.
 
+**Every other kind's History** (K8S-G6): an Argo Rollout's detail has
+the workload's timeline — its ReplicaSets are its revisions
+(`rollout.argoproj.io/revision`, `rollouts-pod-template-hash` left out),
+read and diffed as a Deployment's, its `ScalingReplicaSet` events read
+too. Any other kind (`KubeTimeline.Source.managedFields`: a ConfigMap, a
+Service, an Ingress, a ClusterRole, a custom resource…) has a History of
+its managers' last writes, from `metadata.managedFields` of the object the
+detail already read (`managedChanges`, pure): "Updated by kubectl-edit",
+"Applied by argocd-controller", "Status updated by …", when, and the fields
+it owns by name only (`managedPaths`, four levels deep: `data.LOG_LEVEL`,
+a list item by its `name`, any other key or set value `[…]`) — never a
+value; its creation; and its own events by its uid. Kubernetes keeps one
+entry a manager, operation and subresource, so an earlier write by the same
+one is gone, and the header says so; nothing to diff. Left out: a Secret
+(its detail never reads it), an Event, a namespace (its feed, below), a
+CronJob (its Jobs are its Runs, K8S-N12) and a kind whose detail charts it
+(a pod, a ReplicaSet, a Job, an HPA, a node: their chart markers are their
+events'). One GET of its events when the tab shows; nothing listed.
+Checked: `KubeTimelineTests` (which kinds, the writes said by name, a
+ConfigMap's and a Rollout's reads against the fake) and
+`kubernetesTimeline`'s ConfigMap part.
+
 **A namespace's changes** (K8S-N5: `KubeNamespaceChanges` (pure),
 `KubeNamespaceChangesSession`, `KubeNamespaceChangesView`): a namespace's
 detail has the History tab too (`h` on a Namespaces row), as one feed,

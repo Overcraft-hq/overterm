@@ -39,8 +39,10 @@ package struct KubeObjectRef: Hashable, Sendable, CustomStringConvertible {
     /// Its detail has a Logs tab: a pod's own, or the pods it picks, merged.
     package var hasLogs: Bool { isPod || selectsPods }
 
-    /// A Deployment, StatefulSet or DaemonSet: its detail has a History tab
-    /// (its change timeline, 3.6).
+    /// Its detail has a History tab: a Deployment's, an Argo Rollout's,
+    /// a StatefulSet's or a DaemonSet's change timeline (3.6), a
+    /// namespace's feed, any other kind's managers' writes (K8S-G6) — but
+    /// a Secret's, an Event's, a CronJob's or a charted kind's.
     package var hasHistory: Bool { KubeTimeline.Source.of(self) != nil || isNamespace }
     /// A CronJob: its detail has a Runs tab — its Jobs as runs (K8S-N12).
     package var isCronJob: Bool { kind.group == "batch" && kind.resource == "cronjobs" && namespace != nil }
@@ -244,8 +246,8 @@ package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// The tabs an object's detail has: Logs a pod's, and a workload's
-    /// (its pods', merged); History a Deployment's, StatefulSet's or
-    /// DaemonSet's; Metrics a pod's, a workload's, an HPA's, a node's, a namespace's;
+    /// (its pods', merged); History (`hasHistory`) a workload's, a
+    /// namespace's, most other kinds'; Metrics a pod's, a workload's, an HPA's, a node's, a namespace's;
     /// Runs a CronJob's.
     package static func tabs(for ref: KubeObjectRef) -> [KubeDetailTab] {
         allCases.filter { tab in

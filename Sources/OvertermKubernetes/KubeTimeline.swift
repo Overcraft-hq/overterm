@@ -45,6 +45,10 @@ package struct KubeTimelineEntry: Identifiable, Equatable, Sendable {
         /// A replica count changed (the controller's events).
         case scale
         case warning
+        /// A manager's last write (`metadata.managedFields`): who, when, which fields.
+        case update
+        /// The object made (`creationTimestamp`).
+        case created
     }
 
     package var id: String
@@ -70,6 +74,8 @@ package struct KubeTimelineEntry: Identifiable, Equatable, Sendable {
 /// against revision — stripped and masked together. Pure.
 package enum KubeTimeline {
     package static let revisionAnnotation = "deployment.kubernetes.io/revision"
+    /// An Argo Rollout's ReplicaSet's revision.
+    package static let rolloutRevisionAnnotation = "rollout.argoproj.io/revision"
     package static let historyAnnotation = "deployment.kubernetes.io/revision-history"
     package static let restartedAt = "kubectl.kubernetes.io/restartedAt"
     package static let helmRelease = "meta.helm.sh/release-name"
@@ -83,17 +89,41 @@ package enum KubeTimeline {
 
     /// Which kinds have a history, and where their revisions are kept.
     package enum Source: Equatable, Sendable {
+        /// A Deployment's, an Argo Rollout's.
         case replicaSets
+        /// A StatefulSet's, a DaemonSet's.
         case controllerRevisions
+        /// Any other kind's (a ConfigMap's, a Service's, a ClusterRole's…):
+        /// no revisions kept, so its changes are its managers' last writes,
+        /// from `metadata.managedFields` — who and when, fields by name —
+        /// and its own warnings (K8S-G6).
+        case managedFields
 
         package static func of(_ ref: KubeObjectRef) -> Source? {
-            guard ref.kind.group == "apps", ref.namespace != nil else { return nil }
-            switch ref.kind.resource {
-            case "deployments": return .replicaSets
-            case "statefulsets", "daemonsets": return .controllerRevisions
-            default: return nil
+            if ref.kind.group == "apps", ref.namespace != nil {
+                switch ref.kind.resource {
+                case "deployments": return .replicaSets
+                case "statefulsets", "daemonsets": return .controllerRevisions
+                default: break
+                }
             }
+            if ref.kind.group == "argoproj.io", ref.kind.resource == "rollouts", ref.namespace != nil { return .replicaSets }
+            return hasManagedHistory(ref) ? .managedFields : nil
         }
+
+        /// A kind whose History is its managers' writes: none of the
+        /// above, never a Secret (its detail never reads it), an Event,
+        /// a namespace (its History is its feed) or a CronJob (its Jobs
+        /// are its Runs, K8S-N12) — nor a kind whose detail charts it
+        /// (a pod, a workload, an HPA, a node): its markers are its events'.
+        private static func hasManagedHistory(_ ref: KubeObjectRef) -> Bool {
+            guard !ref.isSecret, !ref.isNamespace, !ref.isCronJob, ref.metricsSubject == nil else { return false }
+            if ref.kind.resource == "events", ref.kind.group.isEmpty || ref.kind.group == "events.k8s.io" { return false }
+            return true
+        }
+
+        /// Whether its revisions are a list to read (`path`).
+        package var listsRevisions: Bool { self != .managedFields }
 
         /// The collection's path: `apps/v1`, in the workload's namespace.
         package func path(namespace: String) -> String {
@@ -127,7 +157,11 @@ package enum KubeTimeline {
                 let owners = metadata["ownerReferences"] as? [[String: Any]] ?? []
                 guard owners.contains(where: { $0["uid"] as? String == owner }) else { return nil }
             }
-            return source == .replicaSets ? replicaSet(item) : controllerRevision(item)
+            switch source {
+            case .replicaSets: return replicaSet(item)
+            case .controllerRevisions: return controllerRevision(item)
+            case .managedFields: return nil
+            }
         }
         return out.sorted { $0.revision < $1.revision }
     }
@@ -135,7 +169,9 @@ package enum KubeTimeline {
     package static func replicaSet(_ item: [String: Any]) -> KubeTemplateRevision? {
         let metadata = item["metadata"] as? [String: Any] ?? [:]
         let annotations = metadata["annotations"] as? [String: Any] ?? [:]
-        guard let name = metadata["name"] as? String, let revision = (annotations[revisionAnnotation] as? String).flatMap({ Int($0) }) else { return nil }
+        // A Deployment's ReplicaSet, or an Argo Rollout's.
+        let number = (annotations[revisionAnnotation] as? String) ?? (annotations[rolloutRevisionAnnotation] as? String)
+        guard let name = metadata["name"] as? String, let revision = number.flatMap({ Int($0) }) else { return nil }
         let spec = item["spec"] as? [String: Any] ?? [:]
         let reused = (annotations[historyAnnotation] as? String ?? "").split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
         return makeRevision(
@@ -163,6 +199,7 @@ package enum KubeTimeline {
         if var labels = metadata["labels"] as? [String: Any] {
             labels["pod-template-hash"] = nil
             labels["controller-revision-hash"] = nil
+            labels["rollouts-pod-template-hash"] = nil
             metadata["labels"] = labels.isEmpty ? nil : labels
         }
         metadata["creationTimestamp"] = nil
@@ -214,9 +251,9 @@ package enum KubeTimeline {
         return (.revision, "Revision \(new.revision): template changed", paths.isEmpty ? nil : said(paths) + (restarted ? " · restarted" : ""))
     }
 
-    private static func said(_ paths: [String]) -> String {
-        let shown = paths.prefix(3).joined(separator: ", ")
-        return paths.count > 3 ? "\(shown) and \(paths.count - 3) more" : shown
+    private static func said(_ paths: [String], shown count: Int = 3) -> String {
+        let shown = paths.prefix(count).joined(separator: ", ")
+        return paths.count > count ? "\(shown) and \(paths.count - count) more" : shown
     }
 
     private static func imagesSaid(_ images: [KubeTemplateRevision.Image]) -> String {
@@ -273,7 +310,7 @@ package enum KubeTimeline {
     /// read by its name: never here.
     package static func owns(_ event: KubeEvent, kind: String, name: String, replicaSets: Set<String>) -> Bool {
         switch event.objectKind {
-        case "ReplicaSet": return kind == "Deployment" && replicaSets.contains(event.object)
+        case "ReplicaSet": return ["Deployment", "Rollout"].contains(kind) && replicaSets.contains(event.object)
         case "Pod":
             let pod = event.object
             guard let dash = pod.lastIndex(of: "-") else { return false }
@@ -282,7 +319,7 @@ package enum KubeTimeline {
             switch kind {
             case "StatefulSet": return stem == name && !suffix.isEmpty && suffix.allSatisfy({ $0.isASCII && $0.isNumber })
             case "DaemonSet": return stem == name && generated(suffix)
-            case "Deployment": return replicaSets.contains(stem) && generated(suffix)
+            case "Deployment", "Rollout": return replicaSets.contains(stem) && generated(suffix)
             default: return false
             }
         default: return false
@@ -295,9 +332,10 @@ package enum KubeTimeline {
     }
 
     /// The ReplicaSet a `ScalingReplicaSet` event names
-    /// (`Scaled up replica set web-7d9f8c from 1 to 2`).
+    /// (`Scaled up replica set web-7d9f8c from 1 to 2`; an Argo Rollout's
+    /// `Scaled up ReplicaSet web-7d9f8c (revision 2) from 0 to 1`).
     package static func scaledReplicaSet(_ message: String) -> String? {
-        guard let range = message.range(of: "replica set ") else { return nil }
+        guard let range = message.range(of: "replica set ") ?? message.range(of: "ReplicaSet ") else { return nil }
         let name = message[range.upperBound...].prefix { !$0.isWhitespace }
         return name.isEmpty ? nil : String(name)
     }
@@ -323,13 +361,80 @@ package enum KubeTimeline {
         }
     }
 
+    // MARK: Managers' writes
+
+    /// The fields named in a manager's entry, at most this deep.
+    package static let managedDepth = 4
+
+    /// An object's changes as its managers last wrote them
+    /// (`metadata.managedFields`) — Kubernetes keeps one entry a manager,
+    /// operation and subresource, so an earlier write by the same one is
+    /// gone — and its creation. Who (the manager's name), when, and the
+    /// fields it owns by name only: never a value (a list item named by
+    /// its `name`, any other key `[…]`). Pure.
+    package static func managedChanges(_ object: [String: Any]) -> [KubeTimelineEntry] {
+        let metadata = object["metadata"] as? [String: Any] ?? [:]
+        var out: [KubeTimelineEntry] = []
+        if let created = (metadata["creationTimestamp"] as? String).flatMap(KubeTime.date) {
+            let kind = (object["kind"] as? String).map { $0.lowercased() } ?? "object"
+            let name = metadata["name"] as? String ?? ""
+            out.append(KubeTimelineEntry(id: "created", kind: .created, time: created, title: "Created", detail: "\(kind)/\(name)"))
+        }
+        for (index, entry) in (metadata["managedFields"] as? [[String: Any]] ?? []).enumerated() {
+            let manager = (entry["manager"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "an unnamed manager"
+            let operation = entry["operation"] as? String ?? ""
+            let subresource = (entry["subresource"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let verb = operation == "Apply" ? "Applied" : "Updated"
+            let title = subresource.map { "\($0.prefix(1).uppercased() + $0.dropFirst()) \(verb.lowercased()) by \(manager)" } ?? "\(verb) by \(manager)"
+            let paths = managedPaths(entry["fieldsV1"])
+            out.append(
+                KubeTimelineEntry(
+                    id: "managed/\(index)/\(manager)/\(operation)/\(subresource ?? "")", kind: .update,
+                    time: (entry["time"] as? String).flatMap(KubeTime.date), title: title,
+                    detail: paths.isEmpty ? nil : "Its fields: " + said(paths, shown: 4)))
+        }
+        return out
+    }
+
+    /// A `fieldsV1` set's fields as paths (`data.LOG_LEVEL`,
+    /// `spec.ports[http].port`), at most `managedDepth` deep — names
+    /// only: `f:` a field's name, `k:` a list item by its `name` else
+    /// `[…]`, `v:` a set's value always `[…]`.
+    package static func managedPaths(_ fields: Any?) -> [String] {
+        var out: [String] = []
+        func walk(_ node: Any?, _ path: String, _ depth: Int) {
+            guard let map = node as? [String: Any] else { return }
+            let children = map.keys.filter { $0 != "." }.sorted()
+            if children.isEmpty || depth >= managedDepth {
+                if !path.isEmpty, !out.contains(path) { out.append(path) }
+                return
+            }
+            for key in children {
+                let step: String
+                if key.hasPrefix("f:") {
+                    let name = String(key.dropFirst(2))
+                    step = path.isEmpty ? name : "\(path).\(name)"
+                } else if key.hasPrefix("k:") {
+                    let item = (try? JSONSerialization.jsonObject(with: Data(key.dropFirst(2).utf8))) as? [String: Any]
+                    step = "\(path)[\((item?["name"] as? String) ?? "…")]"
+                } else {
+                    step = "\(path)[…]"
+                }
+                walk(map[key], step, depth + 1)
+            }
+        }
+        walk(fields, "", 0)
+        return out
+    }
+
     // MARK: The timeline
 
     /// Every change, newest first, at most `limit`, and how many were left out.
     package static func entries(
-        revisions: [KubeTemplateRevision], helm: [KubeHelmRecord], events: [KubeEvent], kind: String = "Deployment", limit: Int = entryLimit
+        revisions: [KubeTemplateRevision], helm: [KubeHelmRecord], events: [KubeEvent], kind: String = "Deployment", managed: [KubeTimelineEntry] = [],
+        limit: Int = entryLimit
     ) -> (entries: [KubeTimelineEntry], cut: Int) {
-        var out: [KubeTimelineEntry] = []
+        var out: [KubeTimelineEntry] = managed
         let sorted = revisions.sorted { $0.revision < $1.revision }
         var bound: Date?
         for (index, revision) in sorted.enumerated() {
@@ -368,7 +473,7 @@ package enum KubeTimeline {
                 let about = event.object.isEmpty || event.objectKind == kind ? "" : "\(event.objectKind.lowercased())/\(event.object): "
                 out.append(
                     KubeTimelineEntry(id: "event/\(event.id)", kind: .warning, time: time, title: event.reason, detail: about + event.message, count: event.count))
-            } else if kind == "Deployment", event.reason == "ScalingReplicaSet" {
+            } else if kind == "Deployment" || kind == "Rollout", event.reason == "ScalingReplicaSet" {
                 let step = isRolloutStep(event, among: scaling, newest: newestReplicaSet)
                 out.append(
                     KubeTimelineEntry(
@@ -380,7 +485,7 @@ package enum KubeTimeline {
                         detail: event.message, count: event.count))
             }
         }
-        let order: [KubeTimelineEntry.Kind] = [.helm, .rollback, .restart, .revision, .scale, .warning]
+        let order: [KubeTimelineEntry.Kind] = [.helm, .rollback, .restart, .revision, .update, .scale, .warning, .created]
         let newest = out.enumerated()
             .sorted { a, b in
                 switch (a.element.time, b.element.time) {

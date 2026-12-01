@@ -1,6 +1,11 @@
 import Foundation
 
-/// A workload's History tab (docs/design/kubernetes/analysis.md, 3.6): read
+/// An object's History tab (docs/design/kubernetes/analysis.md, 3.6). Any
+/// kind with no revisions of its own (`KubeTimeline.Source.managedFields`:
+/// a ConfigMap, a Service…) has its managers' last writes, read off the
+/// object the detail already holds, and its own events — one GET, once the
+/// tab shows (K8S-G6). A workload's (a Deployment's, an Argo Rollout's, a
+/// StatefulSet's, a DaemonSet's) is read
 /// once the tab shows — its template revisions (one list of its
 /// ReplicaSets or ControllerRevisions by its selector, at most
 /// `KubeTimeline.revisionLimit`, owned by its uid), its events, and, when
@@ -54,6 +59,7 @@ package final class KubeTimelineSession: ObservableObject {
     /// its selector, its Helm annotations.
     package func load(_ object: [String: Any], again: Bool = false) {
         guard state != .loading, again || state == .idle else { return }
+        if let client, source == .managedFields { return loadManaged(object, client: client) }
         guard let client, let namespace = ref.namespace else { return state = .failed("Kubernetes is off, or the context is gone.") }
         state = .loading
         let metadata = object["metadata"] as? [String: Any] ?? [:]
@@ -124,12 +130,44 @@ package final class KubeTimelineSession: ObservableObject {
             })
     }
 
-    private func loaded(revisions: [KubeTemplateRevision], events: [KubeEvent], records: [KubeHelmRecord], release: String?, notes: [String]) {
+    /// Any other kind's: its managers' writes, from the object read, and
+    /// its own events — by its uid.
+    private func loadManaged(_ object: [String: Any], client: KubeClient) {
+        state = .loading
+        let metadata = object["metadata"] as? [String: Any] ?? [:]
+        let uid = metadata["uid"] as? String ?? ""
+        let kind = (object["kind"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? ref.kind.kind
+        self.kind = kind
+        let managed = KubeTimeline.managedChanges(object)
+        var notes: [String] = []
+        if !managed.contains(where: { $0.kind == .update }) {
+            notes.append("It carries no managedFields: only its creation and its events are known.")
+        }
+        let ref = self.ref
+        tasks.append(
+            Task { [weak self] in
+                var events: [KubeEvent] = []
+                do {
+                    events = try await client.events(kind: kind, name: ref.name, namespace: ref.namespace, uid: uid.isEmpty ? nil : uid)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    notes.append("Its events couldn't be read: \(KubernetesModel.said(error))")
+                }
+                guard let self, !Task.isCancelled else { return }
+                self.loaded(revisions: [], events: events, records: [], release: nil, notes: notes, managed: managed)
+            })
+    }
+
+    private func loaded(
+        revisions: [KubeTemplateRevision], events: [KubeEvent], records: [KubeHelmRecord], release: String?, notes: [String],
+        managed: [KubeTimelineEntry] = []
+    ) {
         var notes = notes
         templates = revisions
         helmRecords = records.sorted { $0.revision < $1.revision }
         self.release = release
-        let (entries, cut) = KubeTimeline.entries(revisions: revisions, helm: records, events: events, kind: kind)
+        let (entries, cut) = KubeTimeline.entries(revisions: revisions, helm: records, events: events, kind: kind, managed: managed)
         if cut > 0 { notes.append("\(cut) older change\(cut == 1 ? "" : "s") left out: the newest \(entries.count) are shown.") }
         self.entries = entries
         self.notes = notes
