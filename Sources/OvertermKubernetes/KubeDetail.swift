@@ -42,6 +42,8 @@ package struct KubeObjectRef: Hashable, Sendable, CustomStringConvertible {
     /// A Deployment, StatefulSet or DaemonSet: its detail has a History tab
     /// (its change timeline, 3.6).
     package var hasHistory: Bool { KubeTimeline.Source.of(self) != nil || isNamespace }
+    /// A CronJob: its detail has a Runs tab — its Jobs as runs (K8S-N12).
+    package var isCronJob: Bool { kind.group == "batch" && kind.resource == "cronjobs" && namespace != nil }
     /// A namespace: its History is its changes' feed (K8S-N5).
     package var isNamespace: Bool { kind.group.isEmpty && kind.resource == "namespaces" && namespace == nil }
 
@@ -226,12 +228,13 @@ package struct KubeHistory: Equatable, Sendable {
 
 /// The detail's tabs.
 package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
-    case overview, logs, yaml, events, history, metrics
+    case overview, runs, logs, yaml, events, history, metrics
 
     package var id: String { rawValue }
     package var title: String {
         switch self {
         case .overview: "Overview"
+        case .runs: "Runs"
         case .logs: "Logs"
         case .yaml: "YAML"
         case .events: "Events"
@@ -242,11 +245,13 @@ package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
 
     /// The tabs an object's detail has: Logs a pod's, and a workload's
     /// (its pods', merged); History a Deployment's, StatefulSet's or
-    /// DaemonSet's; Metrics a pod's, a workload's, an HPA's, a node's, a namespace's.
+    /// DaemonSet's; Metrics a pod's, a workload's, an HPA's, a node's, a namespace's;
+    /// Runs a CronJob's.
     package static func tabs(for ref: KubeObjectRef) -> [KubeDetailTab] {
         allCases.filter { tab in
             switch tab {
             case .logs: ref.hasLogs
+            case .runs: ref.isCronJob
             case .history: ref.hasHistory
             case .metrics: ref.hasMetrics
             default: true
