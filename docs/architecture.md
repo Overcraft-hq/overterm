@@ -10476,7 +10476,7 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   `TerraformPlanPaneModel` (the run shown; the filter and chips; the rows
   and their chains kept, built again only when the plan, filter, chips or
   sources change; the selection and the list's keys — ↑↓, ↩, `o`, `a`,
-  `/`, ⌫, ⌘C — through `TerraformPlanKeyView`, which takes the keyboard
+  `/`, `G`, ⌫, ⌘C — through `TerraformPlanKeyView`, which takes the keyboard
   when a row is pressed; the diff's added lines, `addedLines`, joined to
   the run's `changedLines` — `TerraformChangedLines`, `git diff -U0 <merge
   base> -- <root>` read when the plan is asked, committed lines too —; the
@@ -10486,7 +10486,17 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   sentence on hover; stale, "creates everything: no state found", partly
   understood, the risk list, the var files and `TF_VAR_` names), then
   `TerraformPlanRows` (pure: drift, replace/delete/forget, actions,
-  creates and updates folded ×N, moves, imports, data sources), each
+  creates and updates folded ×N, moves, imports, data sources; TF-G9:
+  the `/` filter reads `type:` `module:` `provider:` words — `Query`, each
+  a substring of that field, `module:root` the root module's, the rest
+  the address as before —, the chips are the four actions and drift,
+  moved, imported, any ticked one showing its rows; `groups` lays the
+  rows by section — one headless group, the list as it was — or under a
+  header a module or resource type, each group's rows built from its own
+  changes so ×N folds inside it; `G` or the bar's Group menu picks, the
+  pane keeps `rows` flat in the groups' order for the keys, and the list
+  stays a `LazyVStack` of Equatable rows — `ResourceTable` waits on
+  `terraformPerf`), each
   risky row's `TerraformCauseChain` (pure: `replace_paths` →
   `references` → the var file line that sets it last, or its default, or
   the local's line — "changed in this branch" from the diff), a row's

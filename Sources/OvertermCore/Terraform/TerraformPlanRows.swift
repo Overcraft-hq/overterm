@@ -4,7 +4,9 @@ import Foundation
 /// delete, forget and actions, red; creates and updates folded ×N where
 /// the same change repeats; moves and imports, each a no-op with its
 /// marker; data sources read, folded at the bottom. Filtered by `/` text
-/// over the address and the action chips. Pure, from the masked model.
+/// over the address (and `type:` `module:` `provider:` words) and the
+/// chips; grouped by section, module or type (`groups`). Pure, from the
+/// masked model.
 package struct TerraformPlanRow: Equatable, Sendable, Identifiable {
     package enum Section: String, Sendable, CaseIterable {
         case drift, risky, actions, changes, moved, imported, reads
@@ -26,34 +28,203 @@ package struct TerraformPlanRow: Equatable, Sendable, Identifiable {
 }
 
 package enum TerraformPlanRows {
-    /// The chips (6.3): which actions show.
+    /// The chips (6.3): which rows show — an action's, or drift, moves and
+    /// imports (TF-G9). Several ticked show what any of them matches.
     package enum Chip: String, CaseIterable, Sendable {
-        case replace, delete, update, create
+        case replace, delete, update, create, drift, moved, imported
 
-        package func matches(_ action: TerraformPlan.Action) -> Bool {
+        /// A planned change (not drift) this chip shows.
+        package func matches(_ change: TerraformPlan.ResourceChange) -> Bool {
             switch self {
-            case .replace: action == .replace
-            case .delete: action == .delete || action == .forget
-            case .update: action == .update
-            case .create: action == .create
+            case .replace: change.action == .replace
+            case .delete: change.action == .delete || change.action == .forget
+            case .update: change.action == .update
+            case .create: change.action == .create
+            case .drift: false
+            case .moved: change.isMove
+            case .imported: change.isImport
             }
         }
     }
 
-    package static func build(_ plan: TerraformPlan, filter: String = "", chips: Set<Chip> = []) -> [TerraformPlanRow] {
-        let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
-        func shown(_ change: TerraformPlan.ResourceChange) -> Bool {
-            if !needle.isEmpty, !change.address.lowercased().contains(needle), !(change.previousAddress?.lowercased().contains(needle) ?? false) {
-                return false
+    /// How the list is grouped (TF-G9): by section as it always was, or
+    /// under a header a module or a resource type.
+    package enum Grouping: String, CaseIterable, Sendable {
+        case section, module, type
+
+        package var title: String {
+            switch self {
+            case .section: "Section"
+            case .module: "Module"
+            case .type: "Type"
             }
-            return chips.isEmpty || chips.contains { $0.matches(change.action) }
+        }
+    }
+
+    /// One group of rows under its header; the section grouping's one
+    /// group has none.
+    package struct Group: Equatable, Sendable, Identifiable {
+        package var id: String
+        package var title: String?
+        package var rows: [TerraformPlanRow]
+        /// The resources in it, folded ones counted.
+        package var resources: Int { rows.reduce(0) { $0 + $1.count } }
+    }
+
+    /// The `/` filter read (TF-G9): `type:` `module:` `provider:` words,
+    /// each a substring of that field (`module:root` the root module's),
+    /// all of them required; what is left a substring of the address or
+    /// the previous address, as before.
+    package struct Query: Equatable, Sendable {
+        package var text = ""
+        package var types: [String] = []
+        package var modules: [String] = []
+        package var providers: [String] = []
+
+        package init(_ filter: String) {
+            let trimmed = filter.trimmingCharacters(in: .whitespaces).lowercased()
+            var rest: [Substring] = []
+            var tokens = false
+            for word in trimmed.split(whereSeparator: { $0 == " " || $0 == "\t" }) {
+                if let value = Self.value(word, "type:") {
+                    types.append(value)
+                } else if let value = Self.value(word, "module:") {
+                    modules.append(value)
+                } else if let value = Self.value(word, "provider:") {
+                    providers.append(value)
+                } else {
+                    rest.append(word)
+                    continue
+                }
+                tokens = true
+            }
+            text = tokens ? rest.joined(separator: " ") : trimmed
+        }
+
+        private static func value(_ word: Substring, _ key: String) -> String? {
+            guard word.hasPrefix(key), word.count > key.count else { return nil }
+            return String(word.dropFirst(key.count))
+        }
+
+        package var isEmpty: Bool { text.isEmpty && types.isEmpty && modules.isEmpty && providers.isEmpty }
+
+        package func matches(_ change: TerraformPlan.ResourceChange) -> Bool {
+            matches(
+                address: change.address, previous: change.previousAddress, type: change.type, module: change.module,
+                provider: change.provider)
+        }
+
+        /// An action invocation: its module read from its address, its
+        /// provider the type's prefix (`aws_lambda_invoke` → aws).
+        package func matches(_ action: TerraformPlan.ActionInvocation) -> Bool {
+            matches(
+                address: action.address, previous: nil, type: action.type, module: TerraformPlanRows.module(of: action.address),
+                provider: action.type.split(separator: "_").first.map(String.init) ?? action.type)
+        }
+
+        func matches(address: String, previous: String?, type: String, module: String?, provider: String) -> Bool {
+            if !text.isEmpty, !address.lowercased().contains(text), !(previous?.lowercased().contains(text) ?? false) { return false }
+            let type = type.lowercased()
+            if !types.allSatisfy({ type.contains($0) }) { return false }
+            let module = module?.lowercased()
+            if !modules.allSatisfy({ $0 == "root" ? module == nil : module?.contains($0) == true }) { return false }
+            let provider = provider.lowercased()
+            return providers.allSatisfy { provider.contains($0) }
+        }
+    }
+
+    /// The rows grouped (TF-G9): by section, one group with no header —
+    /// the list as it always was; by module or type, each group's rows
+    /// built from its own changes (so ×N folds within it), the root
+    /// module first, then by name.
+    package static func groups(_ plan: TerraformPlan, filter: String = "", chips: Set<Chip> = [], grouping: Grouping = .section) -> [Group] {
+        guard grouping != .section else { return [Group(id: "all", title: nil, rows: build(plan, filter: filter, chips: chips))] }
+        func key(_ change: TerraformPlan.ResourceChange) -> String {
+            grouping == .module ? (change.module ?? "") : change.type
+        }
+        func key(_ action: TerraformPlan.ActionInvocation) -> String {
+            grouping == .module ? (module(of: action.address) ?? "") : action.type
+        }
+        var changes: [String: [TerraformPlan.ResourceChange]] = [:]
+        var drift: [String: [TerraformPlan.ResourceChange]] = [:]
+        var actions: [String: [TerraformPlan.ActionInvocation]] = [:]
+        for change in plan.resourceChanges { changes[key(change), default: []].append(change) }
+        for change in plan.drift { drift[key(change), default: []].append(change) }
+        for action in plan.actions { actions[key(action), default: []].append(action) }
+        let keys = Set(changes.keys).union(drift.keys).union(actions.keys).sorted()
+        var groups: [Group] = []
+        for name in keys {
+            var part = plan
+            part.resourceChanges = changes[name] ?? []
+            part.drift = drift[name] ?? []
+            part.actions = actions[name] ?? []
+            let id = grouping.rawValue + ":" + name
+            let rows = build(part, filter: filter, chips: chips).map { row in
+                var row = row
+                row.id = id + "/" + row.id
+                return row
+            }
+            guard !rows.isEmpty else { continue }
+            groups.append(Group(id: id, title: name.isEmpty ? "root module" : name, rows: rows))
+        }
+        return groups
+    }
+
+    /// A resource address's module (`module.a.module.b["k"]`), nil in the
+    /// root: its leading `module.<name>` steps, an index kept, dots inside
+    /// brackets not counted as steps.
+    package static func module(of address: String) -> String? {
+        var steps: [String] = []
+        var current = ""
+        var depth = 0
+        var inString = false
+        for character in address {
+            if inString {
+                current.append(character)
+                if character == "\"" { inString = false }
+                continue
+            }
+            switch character {
+            case "\"" where depth > 0:
+                inString = true
+                current.append(character)
+            case "[":
+                depth += 1
+                current.append(character)
+            case "]":
+                depth = max(0, depth - 1)
+                current.append(character)
+            case "." where depth == 0:
+                steps.append(current)
+                current = ""
+            default:
+                current.append(character)
+            }
+        }
+        steps.append(current)
+        var module: [String] = []
+        var index = 0
+        while index + 1 < steps.count - 1, steps[index] == "module" {
+            module += [steps[index], steps[index + 1]]
+            index += 2
+        }
+        return module.isEmpty ? nil : module.joined(separator: ".")
+    }
+
+    package static func build(_ plan: TerraformPlan, filter: String = "", chips: Set<Chip> = []) -> [TerraformPlanRow] {
+        let query = Query(filter)
+        func shown(_ change: TerraformPlan.ResourceChange) -> Bool {
+            if !query.isEmpty, !query.matches(change) { return false }
+            return chips.isEmpty || chips.contains { $0.matches(change) }
         }
         var rows: [TerraformPlanRow] = []
-        for (index, change) in plan.drift.enumerated() where needle.isEmpty || change.address.lowercased().contains(needle) {
-            rows.append(
-                TerraformPlanRow(
-                    id: "drift.\(index).\(change.address)", section: .drift, symbol: "⚠", address: change.address,
-                    what: driftWords(change), members: [change]))
+        if chips.isEmpty || chips.contains(.drift) {
+            for (index, change) in plan.drift.enumerated() where query.isEmpty || query.matches(change) {
+                rows.append(
+                    TerraformPlanRow(
+                        id: "drift.\(index).\(change.address)", section: .drift, symbol: "⚠", address: change.address,
+                        what: driftWords(change), members: [change]))
+            }
         }
         let risky = plan.resourceChanges.filter { $0.isRisky && shown($0) }.sorted { rank($0) < rank($1) }
         for change in risky {
@@ -63,7 +234,7 @@ package enum TerraformPlanRows {
                     members: [change]))
         }
         if chips.isEmpty || chips.contains(.delete) || chips.contains(.replace) {
-            for action in plan.actions where needle.isEmpty || action.address.lowercased().contains(needle) {
+            for action in plan.actions where query.isEmpty || query.matches(action) {
                 rows.append(
                     TerraformPlanRow(
                         id: "action.\(action.address)", section: .actions, symbol: "⚡", address: action.address,
@@ -84,19 +255,25 @@ package enum TerraformPlanRows {
                     address: first.address, what: what, members: group))
         }
         let quiet = plan.resourceChanges.filter { $0.action == .noop && shown($0) }
-        if chips.isEmpty {
+        if chips.isEmpty || chips.contains(.moved) {
             for change in quiet where change.isMove {
                 rows.append(
                     TerraformPlanRow(
                         id: "moved.\(change.address)", section: .moved, symbol: "→", address: change.address,
                         what: "moved from \(change.previousAddress ?? "?")", members: [change]))
             }
-            for change in quiet where change.isImport && !change.isMove {
+        }
+        if chips.isEmpty || chips.contains(.imported) {
+            // One both moved and imported is the moved row's, when that shows.
+            let movesShown = chips.isEmpty || chips.contains(.moved)
+            for change in quiet where change.isImport && !(change.isMove && movesShown) {
                 rows.append(
                     TerraformPlanRow(
                         id: "imported.\(change.address)", section: .imported, symbol: "⇣", address: change.address,
                         what: "import ← \(change.importingID ?? "?")", members: [change]))
             }
+        }
+        if chips.isEmpty {
             let reads = plan.resourceChanges.filter { $0.action == .read && shown($0) }
             if !reads.isEmpty {
                 rows.append(
