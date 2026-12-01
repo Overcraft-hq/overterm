@@ -237,7 +237,7 @@ private struct AppleContainerDetail: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    DockerStatusDot(color: container.state == .running ? TabStatusStyle.done : theme.text3)
+                    DockerStatusDot(container.state == .running ? (.good, "Running") : (.idle, "Stopped"), idle: theme.text3)
                     Text(verbatim: container.id).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).textSelection(.enabled)
                         .lineLimit(1).truncationMode(.middle)
                 }

@@ -654,7 +654,7 @@ package struct TestcontainersSessionView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        DockerStatusDot(color: DockerStatusStyle.color(session, idle: theme.text3))
+                        DockerStatusDot(DockerStatusStyle.status(session), idle: theme.text3)
                         Text("Testcontainers").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
                     }
                     // Its age once a minute, only while it shows.

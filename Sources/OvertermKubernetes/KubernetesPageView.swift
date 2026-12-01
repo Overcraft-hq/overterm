@@ -199,6 +199,14 @@ package struct KubernetesPageView: View {
             .padding(.bottom, 2)
     }
 
+    private func classWord(_ context: KubeContext) -> String {
+        switch context.contextClass {
+        case .production: "Production"
+        case .remote: "Remote"
+        case .local: "Local"
+        }
+    }
+
     private func classColor(_ context: KubeContext) -> Color {
         switch context.contextClass {
         case .production: Self.production
@@ -214,7 +222,7 @@ package struct KubernetesPageView: View {
             page.giveListTheKeyboard()
         } label: {
             HStack(spacing: 8) {
-                DockerStatusDot(color: classColor(context))
+                DockerStatusDot(kind: .idle, color: classColor(context), label: classWord(context))
                 Text(verbatim: context.displayName).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 if context.name == model.contexts.current {
@@ -268,7 +276,7 @@ package struct KubernetesPageView: View {
     private func contextCard(_ context: KubeContext) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                DockerStatusDot(color: classColor(context))
+                DockerStatusDot(kind: .idle, color: classColor(context), label: classWord(context))
                 Text(verbatim: page.classLabel ?? "").font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
             }
             Text(verbatim: context.name).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(2)
@@ -704,12 +712,13 @@ package struct KubernetesPageView: View {
 
     // MARK: The bottom
 
-    private var proxyColor: Color {
+    private var proxyStatus: (kind: StatusDotKind, word: String) {
         switch model.proxyStatus {
-        case .open: TabStatusStyle.done
-        case .signingIn, .waitingForSignIn, .signInNeeded: TabStatusStyle.waiting
-        case .stopped: TabStatusStyle.failed
-        case .closed: theme.text3
+        case .open: (.good, "Connected")
+        case .signingIn, .waitingForSignIn: (.pending, "Signing in")
+        case .signInNeeded: (.pending, "Sign-in needed")
+        case .stopped: (.failed, "Proxy stopped")
+        case .closed: (.idle, "Not connected")
         }
     }
 
@@ -726,7 +735,7 @@ package struct KubernetesPageView: View {
 
     private var contextBar: some View {
         HStack(spacing: 8) {
-            DockerStatusDot(color: proxyColor)
+            DockerStatusDot(proxyStatus, idle: theme.text3)
             Text(verbatim: proxyText).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
             if case .signInNeeded(let context) = model.proxyStatus {

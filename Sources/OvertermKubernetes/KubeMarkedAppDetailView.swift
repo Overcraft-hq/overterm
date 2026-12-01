@@ -297,7 +297,7 @@ private struct KubeMarkedNodeRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
-            Circle().fill(colour).frame(width: 7, height: 7).help(node.status?.word ?? node.word)
+            StatusDot(kind, color: colour, label: node.status?.word ?? node.word).help(node.status?.word ?? node.word)
             Text(verbatim: node.kind).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1).fixedSize()
             Button {
                 page.openMarkedNode(node)
@@ -332,6 +332,17 @@ private struct KubeMarkedNodeRow: View {
     private var dim: Bool { [.hook, .ignored, .copy].contains(node.role) }
 
     private var problem: Bool { !dim && node.status == .degraded }
+
+    /// The dot's shape with Differentiate Without Colour.
+    private var kind: StatusDotKind {
+        if dim { return .idle }
+        switch node.status {
+        case .healthy?: return .good
+        case .progressing?, .suspended?: return .pending
+        case .degraded?, .missing?: return .failed
+        case .unknown?, nil: return .idle
+        }
+    }
 
     private var colour: Color {
         if dim { return theme.text3.opacity(0.6) }

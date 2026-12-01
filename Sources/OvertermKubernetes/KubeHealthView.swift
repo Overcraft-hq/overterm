@@ -242,7 +242,7 @@ package struct KubePinnedHealthView: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
-                    Circle().fill(dot(card)).frame(width: 7, height: 7)
+                    StatusDot(kind(card), color: dot(card), label: word(card))
                     Text(verbatim: card.displayName).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(card.production ? KubernetesPageView.production : theme.text)
                 }
@@ -282,6 +282,21 @@ package struct KubePinnedHealthView: View {
         HStack(spacing: 4) {
             Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
             Text(verbatim: bad > 0 ? "\(bad) \(word)" : "fine").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(bad > 0 ? TabStatusStyle.failed : theme.text3)
+        }
+    }
+
+    private func kind(_ card: KubePinnedHealth.Card) -> StatusDotKind {
+        switch card.state {
+        case .waiting, .notRead: .idle
+        case .read(let summary, _): summary.isFine ? .good : .failed
+        }
+    }
+
+    private func word(_ card: KubePinnedHealth.Card) -> String {
+        switch card.state {
+        case .waiting: "Reading"
+        case .notRead: "Not read"
+        case .read(let summary, _): summary.isFine ? "Healthy" : "Problems found"
         }
     }
 
