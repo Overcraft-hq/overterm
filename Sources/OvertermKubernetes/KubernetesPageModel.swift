@@ -157,7 +157,7 @@ package struct KubernetesActions {
 /// rule 4 says. Pure.
 package enum KubernetesKey: String, ResourceKey {
     case overview, workloads, network, config, storage, cluster, custom, helm, gitops, forwards
-    case open, back, forward, close, logs, history, tree, metrics, earlierRange, laterRange, followInTab, shell, attach, portForward, openForward, database,
+    case open, quickLook, back, forward, close, logs, history, tree, metrics, earlierRange, laterRange, followInTab, shell, attach, portForward, openForward, database,
         askWhy
     case restart, scaleUp, scaleDown, scaleTo, pause, trigger, cordon, newNamespace, debug, delete, edit
     case command, namespace, context, wide, allNamespaces, copyKubectl, groupBy, filter, help
@@ -168,6 +168,7 @@ package enum KubernetesKey: String, ResourceKey {
         if let section { return section.key }
         switch self {
         case .open: return "↩"
+        case .quickLook: return "Space"
         case .back: return "["
         case .forward: return "]"
         case .close: return "Esc"
@@ -211,6 +212,8 @@ package enum KubernetesKey: String, ResourceKey {
         if let section { return section.title }
         switch self {
         case .open: return "The detail: overview, YAML, events — a pod's logs (a click opens it too)"
+        case .quickLook:
+            return "Quick look: a card over the list — the row, why it fails, a pod's last log lines, the newest events; ↑ ↓ follow the selection, any other key closes it"
         case .logs: return "Logs: the pod's, followed — its containers, previous, since; a workload's, its pods' merged"
         case .history:
             return
@@ -287,6 +290,7 @@ package final class KubernetesPageModel: ObservableObject {
     @Published package private(set) var section: KubeSection = .workloads {
         didSet {
             guard section != oldValue else { return }
+            closeQuickLook()
             updateHelmReading()
             updateGitOpsReading()
             updateOverviewReading()
@@ -306,7 +310,11 @@ package final class KubernetesPageModel: ObservableObject {
         didSet { if filter != oldValue { selectorChanged() } }
     }
     /// Rows by `namespace/name` (`KubeRowID.description`).
-    @Published package var selection: Set<String> = []
+    @Published package var selection: Set<String> = [] {
+        didSet { if quickLook != nil, selection != oldValue { followQuickLook() } }
+    }
+    /// Space's card over the list (K8S-N10): the selected row's glance, while it shows.
+    @Published package internal(set) var quickLook: KubeQuickLookSession?
     /// Nil: by namespace, then name.
     @Published package var sort: ResourceSort?
     /// Every column, `-o wide`'s too (`w`).
@@ -334,6 +342,7 @@ package final class KubernetesPageModel: ObservableObject {
                 selecting?.cancel()
                 selecting = nil
                 model.releaseSelectors(for: self)
+                closeQuickLook()
                 // A Secret's values never outlive the page on screen.
                 detail?.secret?.drop(.pageHidden)
                 endCompare()
@@ -349,6 +358,7 @@ package final class KubernetesPageModel: ObservableObject {
     @Published package var windowVisible = true {
         didSet {
             if !windowVisible {
+                closeQuickLook()
                 detail?.secret?.drop(.pageHidden)
                 endCompare()
             }
@@ -745,6 +755,7 @@ package final class KubernetesPageModel: ObservableObject {
     /// The list on `kind`, its section with it.
     package func showKind(_ kind: KubeResourceKind) {
         waitingForSection = false
+        closeQuickLook()
         if let shown = model.catalog.section(of: kind) {
             section = shown
             lastKind[shown] = kind.fullName
@@ -811,6 +822,7 @@ package final class KubernetesPageModel: ObservableObject {
             guard KubeKeySheet.passesThrough(characters) else { return true }
             cheatSheet = false
         }
+        if let handled = quickLookPress(characters) { return handled }
         if let handled = runsPress(characters) { return handled }
         if section == .helm, let handled = helmPress(characters) { return handled }
         if section == .gitops, let handled = gitOpsPress(characters) { return handled }
@@ -824,6 +836,7 @@ package final class KubernetesPageModel: ObservableObject {
         case .key(let key):
             switch key {
             case .open: return openSelected()
+            case .quickLook: return toggleQuickLook()
             case .back: goBack()
             case .forward: goForward()
             case .close:
@@ -1058,6 +1071,7 @@ package final class KubernetesPageModel: ObservableObject {
     }
 
     private func show(_ ref: KubeObjectRef) {
+        closeQuickLook()
         linkProblem = nil
         guard detail?.ref != ref else { return }
         commandProblem = nil
