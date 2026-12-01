@@ -4628,7 +4628,7 @@ package final class E2ERunner {
             print("me")
         elif args[:2] == ["pr", "list"]:
             print(json.dumps([
-                {"number": 7, "title": "Add the thing", "headRefName": "feat/pr", "headRefOid": "x", "state": "OPEN", "isDraft": False,
+                {"number": 7, "title": "Add the thing", "headRefName": "feat/pr", "headRefOid": "x", "isCrossRepository": False, "state": "OPEN", "isDraft": False,
                  "url": "https://github.com/o/r/pull/7", "statusCheckRollup": CHECKS, "author": {"login": "me"},
                  "reviewDecision": "CHANGES_REQUESTED", "mergeable": "CONFLICTING", "reviewRequests": []},
                 {"number": 9, "title": "Theirs", "headRefName": "fix/theirs", "headRefOid": "y", "state": "OPEN", "isDraft": False,

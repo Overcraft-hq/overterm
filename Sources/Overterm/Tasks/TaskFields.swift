@@ -64,4 +64,52 @@ package enum TaskFields {
         let branches = Refs.parse(branches: (try? await Git.run(Refs.branchArguments(), in: repo)) ?? "")
         return (branches.filter { !$0.isRemote }.map(\.name), branches.filter(\.isRemote).map(\.name))
     }
+
+    /// How far From is behind its upstream as git last fetched it (GIT-G12):
+    /// a local branch only, nothing fetched to find out.
+    package struct Behind: Equatable, Sendable {
+        /// `origin/main`, say.
+        package let upstream: String
+        /// The upstream's remote, what Fetch fetches.
+        package let remote: String
+        package let count: Int
+    }
+
+    /// From's upstream and its remote, one `for-each-ref` of the branch.
+    package static func upstreamArguments(_ base: String) -> [String] {
+        ["for-each-ref", "--format=%(upstream:short)%00%(upstream:remotename)", "refs/heads/" + base]
+    }
+
+    package static func behindArguments(_ base: String, upstream: String) -> [String] {
+        ["rev-list", "--count", "refs/heads/\(base)..refs/remotes/\(upstream)"]
+    }
+
+    /// What Fetch runs: the upstream's remote alone, and nothing else.
+    package static func fetchArguments(_ behind: Behind) -> [String] { ["fetch", "--quiet", "--", behind.remote] }
+
+    /// The line under From when it is behind: said, never fetched for.
+    package static func behindNote(_ behind: Behind?) -> String? {
+        guard let behind, behind.count > 0 else { return nil }
+        let commits = behind.count == 1 ? "1 commit" : "\(behind.count) commits"
+        return "\(commits) behind \(behind.upstream), as of the last fetch."
+    }
+
+    /// The upstream's line parsed: nil without one.
+    package static func upstream(_ output: String) -> (upstream: String, remote: String)? {
+        let parts = output.trimmingCharacters(in: .newlines).split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty, !parts[1].hasPrefix("-") else { return nil }
+        return (parts[0], parts[1])
+    }
+
+    /// How far a local From is behind its upstream, from what is here.
+    package static func behind(_ base: String, in repo: URL) async -> Behind? {
+        let base = base.trimmingCharacters(in: .whitespaces)
+        guard !base.isEmpty, !base.hasPrefix("-"),
+            let output = try? await Git.run(upstreamArguments(base), in: repo), let found = upstream(output),
+            let count = (try? await Git.run(behindArguments(base, upstream: found.upstream), in: repo)).flatMap({
+                Int($0.trimmingCharacters(in: .whitespacesAndNewlines))
+            })
+        else { return nil }
+        return Behind(upstream: found.upstream, remote: found.remote, count: count)
+    }
 }

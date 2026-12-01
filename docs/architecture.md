@@ -1133,6 +1133,14 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   → `openLink`, as a port pill's).
 - CI parsing: gh's rollup mixes CheckRuns (`status`/`conclusion`) and
   StatusContexts (`state`); skipped/neutral count for nothing.
+- New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
+  the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
+  row — its branch's worktree if there is one, else a new one, a fork's
+  detached through `gh` (`gh pr list` reads `isCrossRepository`, unknown a
+  fork). New Task's From says how far a local branch is behind its
+  upstream as last fetched (`TaskFields.behind`: one `for-each-ref`, one
+  `rev-list --count`), with Fetch (its remote alone, only when pressed)
+  and Use <upstream>; nothing is fetched to find out.
 - Create Pull Request… (GIT-N1: `CreatePullRequestFacts`,
   `CreatePullRequestView`, `TerminalWindowController+PullRequestWrites`):
   from Overgit, the empty Pull Request pane, ⌘K and the View menu — the

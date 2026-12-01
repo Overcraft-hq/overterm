@@ -50,6 +50,9 @@ package struct NewTaskView: View {
     @State private var remoteBranches: [String] = []
     /// Whether From names a commit; nil while it is read.
     @State private var baseResolves: Bool?
+    /// How far From is behind its upstream, as last fetched (GIT-G12).
+    @State private var behind: TaskFields.Behind?
+    @State private var fetching = false
 
     private var branchNote: (text: String, isProblem: Bool)? { TaskFields.branchNote(branch, local: Set(localBranches)) }
     private var branchExists: Bool { localBranches.contains(branch.trimmingCharacters(in: .whitespaces)) }
@@ -91,6 +94,14 @@ package struct NewTaskView: View {
                 }
                 .disabled(branchExists)
                 if let note = baseNote { fieldNote(note) }
+                if !branchExists, let behind, let note = TaskFields.behindNote(behind) {
+                    // Said, never fetched for: Fetch is a press, or start from the upstream.
+                    HStack(spacing: 8) {
+                        fieldNote((note, false)).accessibilityIdentifier("newTask.behind")
+                        Button(fetching ? "Fetching…" : "Fetch") { fetch(behind) }.controlSize(.small).disabled(fetching)
+                        Button("Use \(behind.upstream)") { base = behind.upstream }.controlSize(.small)
+                    }
+                }
                 Picker("Start", selection: $agent) {
                     ForEach(Agent.allCases) { Text(verbatim: Self.pickerTitle($0, agents[$0])).tag(Agent?.some($0)) }
                     Text("Shell only").tag(Agent?.none)
@@ -184,6 +195,9 @@ package struct NewTaskView: View {
             let resolved = await TaskFields.resolves(base, in: repo)
             guard !Task.isCancelled else { return }
             baseResolves = resolved
+            let read = await TaskFields.behind(base, in: repo)
+            guard !Task.isCancelled else { return }
+            behind = read
         }
         .task {
             guard let kubernetes else { return }
@@ -212,6 +226,20 @@ package struct NewTaskView: View {
             .font(.caption)
             .foregroundStyle(note.isProblem ? Color.red : Color.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The upstream's remote fetched, as asked, then From read again.
+    private func fetch(_ behind: TaskFields.Behind) {
+        fetching = true
+        Task { @MainActor in
+            do {
+                _ = try await Git.run(TaskFields.fetchArguments(behind), in: repo)
+                self.behind = await TaskFields.behind(base, in: repo)
+            } catch {
+                self.error = "Couldn’t fetch \(behind.remote): \(error.localizedDescription)"
+            }
+            fetching = false
+        }
     }
 
     private func create() {
