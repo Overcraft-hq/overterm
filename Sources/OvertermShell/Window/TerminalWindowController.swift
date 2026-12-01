@@ -796,7 +796,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     onCreate: { [weak self] in self?.createPullRequest(nil) },
                     onCheckOut: { [weak self] in self?.checkOutShownPullRequest() },
                     onWrite: { [weak self] write in Task { @MainActor in await self?.performPullRequestWrite(write) } },
-                    onAddress: { [weak self] thread in self?.addressShownPullRequestThread(thread) }),
+                    onAddress: { [weak self] thread in self?.addressShownPullRequestThread(thread) },
+                    // As a port pill's link: the browser column or the system's, by Settings ▸ Browser (GIT-U12).
+                    onOpenLink: { [weak self] url in self?.openPullRequestLink(url) }),
                 usage: UsageView(
                     model: usage, theme: theme, settings: .shared, onClose: { [weak self] in self?.toggleDiff(nil) }),
                 commit: CommitDetailView(

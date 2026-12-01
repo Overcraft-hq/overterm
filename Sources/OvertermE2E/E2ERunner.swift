@@ -4645,7 +4645,7 @@ package final class E2ERunner {
                          for i, p in enumerate(posted()) if p[0] == "comment"]
             print(json.dumps({"number": 7, "title": "Add the thing", "headRefName": "feat/pr", "baseRefName": "main", "state": "OPEN",
                 "isDraft": False, "url": "https://github.com/o/r/pull/7", "statusCheckRollup": CHECKS,
-                "body": "Adds **the thing**.", "author": {"login": "me"}, "additions": 3, "deletions": 1, "changedFiles": 1, "comments": comments,
+                "body": "<!-- template note -->\n## Summary\n\nAdds **the thing**.\n\n- [x] tests\n\n![shot](https://example.test/s.png)", "author": {"login": "me"}, "additions": 3, "deletions": 1, "changedFiles": 1, "comments": comments,
                 "reviews": [{"id": "R_1", "author": {"login": "rev"}, "body": "Needs a test", "state": "CHANGES_REQUESTED",
                              "submittedAt": "2026-09-20T10:00:00Z"}]}))
         elif args[:2] == ["pr", "comment"]:

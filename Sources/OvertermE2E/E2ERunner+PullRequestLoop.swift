@@ -35,6 +35,33 @@ extension E2ERunner {
         check("without timestamps or escapes", !text.contains("2026-11-27T") && !text.contains("\u{1b}"), text)
         check("and never the token it printed", !text.contains("ghp_e2eFakeTokenValue"), text)
 
+        // GIT-U12: the description's blocks drawn — a heading, a task box, an
+        // image as a link, the template's comment gone — and a check's page
+        // through Settings ▸ Browser's rule, as a port pill's link.
+        if let root = app.window?.contentView {
+            var drawn = ""
+            check(
+                "the description's blocks, drawn",
+                await eventually(5) {
+                    drawn = Self.accessibilityElementTexts(root).joined(separator: " | ")
+                    return drawn.contains("Summary") && drawn.contains("tests") && drawn.contains("🖼 shot")
+                },
+                String(drawn.prefix(600)))
+            check("never the markup or the template's comment", !drawn.contains("## Summary") && !drawn.contains("template note") && !drawn.contains("![shot]"))
+            var opened: [(URL, Bool)] = []
+            app.linkRecorder = { opened.append(($0, $1)) }
+            defer { app.linkRecorder = nil }
+            // The pane's link path, as its rows and the description call it
+            // (a press can't be made here: the window is never key in a run).
+            app.openPullRequestLink(URL(string: "https://ci/Go")!)
+            check(
+                "its page goes where Settings ▸ Browser says, not straight to the system's",
+                await eventually(3) { opened.first?.0.absoluteString == "https://ci/Go" }, "\(opened)")
+            check("and for any other page, by the same rule", opened.first.map { $0.1 == BrowserLinks.opensInside($0.0, policy: Settings.shared.browserLinks) } == true)
+        } else {
+            check("the window", false)
+        }
+
         // The writes: asked (the recorder answers), then sent as gh's words.
         var asked: [PullRequestWrite] = []
         var refused: [String] = []
