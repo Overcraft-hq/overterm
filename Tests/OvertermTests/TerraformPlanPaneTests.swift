@@ -124,6 +124,36 @@ final class TerraformPlanPaneTests: XCTestCase {
         XCTAssertEqual(pane.causes(pane.rows[1]).last?.changed, true, "the changes pane's lines join the run's")
     }
 
+    /// TF-G2: the chains by file and line — a changed line's rows for
+    /// the changes pane, `line:` in the filter.
+    func testAChangedLineLeadsToItsRows() async throws {
+        let pane = TerraformPlanPaneModel()
+        let run = try planned()
+        pane.show(run)
+        for _ in 0..<200 where pane.causesByAddress["terraform_data.acme"]?.contains(where: { $0.location != nil }) != true { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(pane.causedByLine.isEmpty, "nothing changed in this branch yet: no line leads anywhere")
+        pane.changedLines = ["envs/dev/dev.tfvars": [2]]
+        XCTAssertEqual(pane.causedByLine["envs/dev/dev.tfvars"]?[2], [.init(address: "terraform_data.acme", action: .replace)])
+        let all = pane.rows.count
+        pane.showRows(causedBy: "envs/dev/dev.tfvars", lines: 1...3)
+        XCTAssertEqual(pane.filter, "line:envs/dev/dev.tfvars:1-3")
+        XCTAssertEqual(pane.rows.map(\.address), ["terraform_data.acme"], "only the rows its chain goes through")
+        XCTAssertEqual(pane.selectedRow?.address, "terraform_data.acme")
+        XCTAssertFalse(pane.causes(pane.rows[0]).isEmpty, "the row keeps its chain")
+        pane.filter = "line:dev.tfvars:5"
+        XCTAssertTrue(pane.rows.isEmpty, "a line no chain goes through")
+        pane.filter = "line:main.tf"
+        XCTAssertTrue(pane.rows.isEmpty, "main.tf is in no chain's lines")
+        pane.filter = ""
+        XCTAssertEqual(pane.rows.count, all)
+
+        let marks = TerminalWindowController.hunkMarks(pane.causedByLine, root: folder, checkout: run.checkout)
+        XCTAssertEqual(marks["envs/dev/dev.tfvars"]?[2], [.init(id: "terraform_data.acme", verb: "replace")])
+        XCTAssertTrue(
+            TerminalWindowController.hunkMarks(pane.causedByLine, root: folder.appendingPathComponent("other"), checkout: run.checkout).isEmpty,
+            "another checkout's changes: no marks")
+    }
+
     func testAnAgentsSummaryHasTheCauseChains() async throws {
         let run = try planned()
         run.changedLines = ["envs/dev/dev.tfvars": [2]]

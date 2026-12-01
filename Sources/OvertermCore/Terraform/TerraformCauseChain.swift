@@ -143,15 +143,92 @@ package enum TerraformCauseChain {
         links.map { "← " + $0.text + ($0.changed ? "  changed in this branch" : "") }.joined(separator: " ")
     }
 
+    /// Every replace's, delete's and forget's chain over the whole plan,
+    /// by address — whatever the list's filter leaves.
+    package static func chains(plan: TerraformPlan, sources: Sources, changed: [String: Set<Int>]) -> [String: [Link]] {
+        var chains: [String: [Link]] = [:]
+        for change in plan.resourceChanges where change.isRisky {
+            let links = chain(for: change, plan: plan, sources: sources, changed: changed)
+            if !links.isEmpty { chains[change.address] = links }
+        }
+        return chains
+    }
+
+    // MARK: By file and line (TF-G2)
+
+    /// A plan row a line leads to: the resource and what happens to it.
+    package struct Caused: Equatable, Hashable, Sendable {
+        package var address: String
+        package var action: TerraformPlan.Action
+    }
+
+    /// The other way round: each line this branch changed that a chain
+    /// ends at, by file and line, and the rows it leads to — what the
+    /// changes pane marks its hunks with. Addresses in the plan's order.
+    package static func causedByChangedLines(plan: TerraformPlan, chains: [String: [Link]]) -> [String: [Int: [Caused]]] {
+        var lines: [String: [Int: [Caused]]] = [:]
+        for change in plan.resourceChanges where change.isRisky {
+            for link in chains[change.address] ?? [] where link.changed {
+                guard let location = link.location else { continue }
+                let caused = Caused(address: change.address, action: change.action)
+                if lines[location.file]?[location.line]?.contains(caused) != true {
+                    lines[location.file, default: [:]][location.line, default: []].append(caused)
+                }
+            }
+        }
+        return lines
+    }
+
+    /// The filter's `line:` word: `line:<file>`, `line:<file>:<n>` or
+    /// `line:<file>:<n>-<m>` — the rows whose chain goes through such a
+    /// line, the file a part of the path as the other words are.
+    package struct LineQuery: Equatable, Sendable {
+        package var file: String
+        package var lines: ClosedRange<Int>?
+
+        package init(file: String, lines: ClosedRange<Int>? = nil) {
+            self.file = file.lowercased()
+            self.lines = lines
+        }
+
+        /// From the word's value (after `line:`); nil when there is no file.
+        package init?(_ value: String) {
+            var file = value
+            var lines: ClosedRange<Int>?
+            if let colon = value.lastIndex(of: ":") {
+                let tail = value[value.index(after: colon)...]
+                let ends = tail.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+                if ends.count == 1, let line = ends[0] {
+                    lines = line...line
+                } else if ends.count == 2, let low = ends[0], let high = ends[1], low <= high {
+                    lines = low...high
+                }
+                if lines != nil { file = String(value[..<colon]) }
+            }
+            guard !file.isEmpty else { return nil }
+            self.init(file: file, lines: lines)
+        }
+
+        /// What the changes pane's mark puts in the filter.
+        package static func word(file: String, lines: ClosedRange<Int>) -> String {
+            "line:" + file + ":" + (lines.count == 1 ? "\(lines.lowerBound)" : "\(lines.lowerBound)-\(lines.upperBound)")
+        }
+
+        package func matches(_ location: Location) -> Bool {
+            guard location.file.lowercased().contains(file) else { return false }
+            return lines?.contains(location.line) ?? true
+        }
+
+        /// A chain goes through such a line.
+        package func matches(_ links: [Link]) -> Bool {
+            links.contains { link in link.location.map(matches) ?? false }
+        }
+    }
+
     /// Every replace's and delete's chain, said, by address: Copy
     /// summary's, the plan view's and an agent's (`tf_plan_summary`,
     /// `tf_run_status`) alike — over the whole plan, whatever is filtered.
     package static func texts(plan: TerraformPlan, sources: Sources, changed: [String: Set<Int>]) -> [String: String] {
-        var texts: [String: String] = [:]
-        for change in plan.resourceChanges where change.isRisky {
-            let links = chain(for: change, plan: plan, sources: sources, changed: changed)
-            if !links.isEmpty { texts[change.address] = said(links) }
-        }
-        return texts
+        chains(plan: plan, sources: sources, changed: changed).mapValues(said)
     }
 }

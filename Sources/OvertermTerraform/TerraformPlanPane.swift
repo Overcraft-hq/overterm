@@ -32,10 +32,10 @@ package final class TerraformPlanPaneModel: ObservableObject {
     /// The session's Runs in the slot (TF-N3), over whatever it showed:
     /// until a run is shown again.
     @Published package private(set) var showsRuns = false
-    @Published package var filter = "" { didSet { if filter != oldValue { rebuild() } } }
-    @Published package var chips: Set<TerraformPlanRows.Chip> = [] { didSet { if chips != oldValue { rebuild() } } }
+    @Published package var filter = "" { didSet { if filter != oldValue { regroup() } } }
+    @Published package var chips: Set<TerraformPlanRows.Chip> = [] { didSet { if chips != oldValue { regroup() } } }
     /// How the rows are grouped (TF-G9): kept across plans, a choice of the list's.
-    @Published package var grouping: TerraformPlanRows.Grouping = .section { didSet { if grouping != oldValue { rebuild() } } }
+    @Published package var grouping: TerraformPlanRows.Grouping = .section { didSet { if grouping != oldValue { regroup() } } }
     @Published package var expanded: Set<String> = []
     /// The row the keys act on (Section 7), by id.
     @Published package var selected: String?
@@ -51,6 +51,13 @@ package final class TerraformPlanPaneModel: ObservableObject {
     @Published package private(set) var groups: [TerraformPlanRows.Group] = []
     /// Each risky row's chain, by row id.
     @Published package private(set) var chains: [String: [TerraformCauseChain.Link]] = [:]
+    /// Every risky change's chain over the whole plan, by address: what
+    /// the filter's `line:` words and the changes pane's marks read (TF-G2).
+    @Published package private(set) var causesByAddress: [String: [TerraformCauseChain.Link]] = [:]
+    /// The other way (TF-G2): each line this branch changed that a chain
+    /// ends at, by file and line, and the rows it leads to — the changes
+    /// pane marks its hunks with them.
+    @Published package private(set) var causedByLine: [String: [Int: [TerraformCauseChain.Caused]]] = [:]
     /// Asks the view for the filter field's focus (`/`).
     @Published package private(set) var filterFocus = 0
     /// Asks the list's key view for the keyboard: a row was pressed.
@@ -159,6 +166,8 @@ package final class TerraformPlanPaneModel: ObservableObject {
         rows = []
         groups = []
         chains = [:]
+        causesByAddress = [:]
+        causedByLine = [:]
         selected = nil
         watching = nil
         reading?.cancel()
@@ -175,6 +184,15 @@ package final class TerraformPlanPaneModel: ObservableObject {
     package func causeTexts() -> [String: String] {
         guard let plan = run?.plan else { return [:] }
         return TerraformCauseChain.texts(plan: plan, sources: sources, changed: effectiveChangedLines)
+    }
+
+    /// The rows the lines `lines` of `file` lead to (TF-G2): the filter
+    /// set to that `line:` word — seen and cleared as any filter is —, the
+    /// chips off, the first row selected.
+    package func showRows(causedBy file: String, lines: ClosedRange<Int>) {
+        chips = []
+        filter = TerraformCauseChain.LineQuery.word(file: file, lines: lines)
+        selected = rows.first?.id
     }
 
     /// The block of `address` in the root's files: "Open block" (`o`).
@@ -317,27 +335,66 @@ package final class TerraformPlanPaneModel: ObservableObject {
 
     // MARK: Rows and chains
 
+    /// The plan shown changed: its chains, then its rows.
     private func rebuild() {
+        computeCauses()
+        regroup()
+    }
+
+    /// The filter, the chips or the grouping changed: the rows again, the
+    /// chains kept.
+    private func regroup() {
         guard let plan = run?.plan else {
             if !rows.isEmpty { rows = [] }
             if !groups.isEmpty { groups = [] }
-            chains = [:]
+            if !chains.isEmpty { chains = [:] }
             return
         }
-        groups = TerraformPlanRows.groups(plan, filter: filter, chips: chips, grouping: grouping)
+        var groups = TerraformPlanRows.groups(plan, filter: filter, chips: chips, grouping: grouping)
+        let lines = TerraformPlanRows.Query(filter).lines
+        if !lines.isEmpty {
+            let causes = causesByAddress
+            groups = groups.compactMap { group in
+                var group = group
+                group.rows = group.rows.filter { row in
+                    row.members.contains { change in
+                        guard let links = causes[change.address] else { return false }
+                        return lines.allSatisfy { $0.matches(links) }
+                    }
+                }
+                return group.rows.isEmpty ? nil : group
+            }
+        }
+        self.groups = groups
         rows = groups.count == 1 ? groups[0].rows : groups.flatMap(\.rows)
         if let selected, !rows.contains(where: { $0.id == selected }) { self.selected = nil }
-        recause()
+        rowChains()
     }
 
+    /// The sources or the changed lines moved: the chains again, and the
+    /// rows too when a `line:` word picks them by their chains.
     private func recause() {
-        guard let plan = run?.plan else { return }
-        let changed = effectiveChangedLines
+        computeCauses()
+        if TerraformPlanRows.Query(filter).lines.isEmpty { rowChains() } else { regroup() }
+    }
+
+    private func computeCauses() {
+        guard let plan = run?.plan else {
+            if !causesByAddress.isEmpty { causesByAddress = [:] }
+            if !causedByLine.isEmpty { causedByLine = [:] }
+            return
+        }
+        let causes = TerraformCauseChain.chains(plan: plan, sources: sources, changed: effectiveChangedLines)
+        if causes != causesByAddress { causesByAddress = causes }
+        let byLine = TerraformCauseChain.causedByChangedLines(plan: plan, chains: causes)
+        if byLine != causedByLine { causedByLine = byLine }
+    }
+
+    private func rowChains() {
         var chains: [String: [TerraformCauseChain.Link]] = [:]
         for row in rows where row.section == .risky {
-            guard let change = row.first else { continue }
-            let links = TerraformCauseChain.chain(for: change, plan: plan, sources: sources, changed: changed)
-            if !links.isEmpty { chains[row.id] = links }
+            guard let change = row.first, let links = causesByAddress[change.address] else { continue }
+            chains[row.id] = links
         }
         if chains != self.chains { self.chains = chains }
     }

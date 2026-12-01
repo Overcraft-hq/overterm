@@ -22,6 +22,8 @@ package struct DiffPanelView: View {
     /// Under the scope bar: what a feature above says of the changes —
     /// Terraform's roots they touch, with Plan (TF-G1).
     package var accessory: AnyView = AnyView(EmptyView())
+    /// What a feature says changed lines lead to, on the hunks (TF-G2).
+    @ObservedObject package var marks: DiffHunkMarks
     /// The file whose Discard is awaiting confirmation.
     @State private var discarding: ChangedFile?
     /// A hunk's Discard, asked first: its file's name, the hunk.
@@ -32,9 +34,10 @@ package struct DiffPanelView: View {
 
     package init(
         model: DiffModel, theme: ChromeTheme, onClose: @escaping () -> Void, onDetach: @escaping () -> Void, onOpen: @escaping (URL) -> Void, onReview: @escaping (DiffModel.Scope) -> Void = { _ in },
-        accessory: AnyView = AnyView(EmptyView())
+        accessory: AnyView = AnyView(EmptyView()), marks: DiffHunkMarks = DiffHunkMarks()
     ) {
         self.accessory = accessory
+        self._marks = ObservedObject(wrappedValue: marks)
         self._model = ObservedObject(wrappedValue: model)
         self._theme = ObservedObject(wrappedValue: theme)
         self.onClose = onClose
@@ -156,6 +159,7 @@ package struct DiffPanelView: View {
                                 }
                             } : nil
                     )
+                    .with(marks: marks.lines[file.path] ?? [:], noun: marks.noun) { lines in marks.onPress(file.path, lines) }
                     .id(file.path)
                 }
             }

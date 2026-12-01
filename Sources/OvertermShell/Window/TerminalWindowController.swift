@@ -154,6 +154,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let terraformPanel = TerraformPanelModel()
     /// The right slot's Terraform tab: the plan shown (analysis 6.3).
     package let terraformPlanPane = TerraformPlanPaneModel()
+    /// The changes pane's hunks marked with the plan rows they lead to (TF-G2).
+    package let changesHunkMarks = DiffHunkMarks()
     /// Whether this window holds `KubernetesModel.show()` for its page.
     package var kubernetesPageHeld = false
     /// The Activity page's own state; its view is made the first time it opens.
@@ -790,7 +792,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         if scope == .uncommitted { self?.reviewUncommitted(nil) } else { self?.reviewBranch(nil) }
                     },
                     accessory: AnyView(
-                        TerraformChangesLine(model: changesTerraform, theme: theme) { [weak self] root in self?.planChangedTerraformRoot(root) })),
+                        TerraformChangesLine(model: changesTerraform, theme: theme) { [weak self] root in self?.planChangedTerraformRoot(root) }),
+                    marks: changesHunkMarks),
                 pullRequest: PullRequestView(
                     model: pullRequest, theme: theme,
                     onClose: { [weak self] in self?.toggleDiff(nil) },
