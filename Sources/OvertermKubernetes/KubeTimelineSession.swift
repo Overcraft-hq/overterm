@@ -187,21 +187,17 @@ package final class KubeTimelineSession: ObservableObject {
             }
             let oldRecord = from.flatMap { number in helmRecords.first { $0.revision == number } }
             do {
-                let new = try await Self.inputs(newRecord, client)
+                let new = try await client.helmInputs(newRecord)
                 var old: KubeHelm.UpgradeInputs?
                 try Task.checkCancellation()
-                if let oldRecord { old = try await Self.inputs(oldRecord, client) }
+                if let oldRecord { old = try await client.helmInputs(oldRecord) }
                 guard !Task.isCancelled else { return nil }
                 let place = newRecord.namespace
                 let previous = old
-                let diff = await KubeBlocking.run { KubeTimeline.helmDiff(release: release, namespace: place, from: previous, to: new) }
-                let label =
-                    oldRecord.map {
-                        "Helm revision \(to) of \(release) against revision \($0.revision): the user's values, then each object of its manifest — secret values and Secrets' data masked, *** (before) and *** (after) where one changed."
-                    } ?? "Helm revision \(to) of \(release): the oldest kept, so against nothing."
-                return KubeChangeDiff(
-                    id: "\(ref.context)/\(place)/helm/\(release)/\(from ?? 0)-\(to)", title: "Helm \(release): revision \(from.map(String.init) ?? "–") → \(to)",
-                    context: ref.context, production: production, label: label, diff: diff)
+                let context = ref.context
+                return await KubeBlocking.run {
+                    KubeTimeline.helmChange(context: context, production: production, release: release, namespace: place, from: previous, to: new)
+                }
             } catch is CancellationError {
                 return nil
             } catch {
@@ -209,15 +205,6 @@ package final class KubeTimelineSession: ObservableObject {
                 return nil
             }
         }
-    }
-
-    /// One record's values and manifest, raw, decoded off the main thread —
-    /// held only while its diff is made.
-    private static func inputs(_ record: KubeHelmRecord, _ client: KubeClient) async throws -> KubeHelm.UpgradeInputs {
-        let body = try await client.get(record.storage.kind.path(namespace: record.namespace, name: record.object)).body
-        try Task.checkCancellation()
-        let storage = record.storage
-        return try await KubeBlocking.run { Swift.Result { try KubeHelm.upgradeInputs(body, storage: storage) } }.get()
     }
 
     /// Navigated away: whatever is being read is dropped, and what was read with it.

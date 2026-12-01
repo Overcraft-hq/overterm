@@ -6867,6 +6867,25 @@ encoding (`KubeHelm.encode`) and the fake answers
 made by the system's gzip, and the `kubernetes` scenario checks a
 release's values masked and a forbidden Secret list degrading.
 
+**Two revisions compared** (K8S-G5; `KubeHelmSession.compare`,
+`KubernetesPageModel.compareHelm`/`diffHelmWithPrevious`): each History
+row has Diff with Previous (±: that revision against the one kept before
+it — `KubeHelmRelease.previous(of:)`, a pruned number passed over; the
+oldest kept against nothing) and, on a row not shown, Compare with Shown
+(⇄: that revision against the one open, the older first). Both records
+are read then, one GET each (`KubeClient.helmInputs`, decoded off the main
+thread), and diffed as a workload's History diffs two Helm revisions —
+`KubeTimeline.helmChange`, shared with it: the user's values masked
+together (a secret that changed `*** (before)` / `*** (after)`), then the
+manifest object by object (`KubeHelmUpgrade.diff`'s masking) — and only
+the masked `KubeChangeDiff` goes to the changes pane; the raw records go
+with the task. Another comparison, the release closing or the page hiding
+cancels one under way (`drop`). On production the release's own read was
+the session's ask (`KubeSecretConsent`); `compareHelm` asks again only if
+it wasn't. No "newer chart version" badge: it would rest on a repository
+cache whose age the app can't tell. `KubeHelmCompareTests`, and the
+`kubernetes` scenario's Helm part.
+
 **Helm writes** (`KubeHelmWrites.swift` (pure),
 `KubernetesPageModel+HelmWrites`; analysis 2.12, Section 5, decision 15):
 a release rolled back to a revision of its history, or uninstalled, is

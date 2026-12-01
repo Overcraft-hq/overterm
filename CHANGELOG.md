@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Agents can ask Overterm where their task stands — branch, base, ahead/behind, the pull request with its CI and review threads — and read its conversation and a failed check's log (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked; Settings ▸ Agents turns them off
+- A Helm release's History compares two revisions: Diff with Previous, or a revision against the one shown — the values and the manifest, masked, in the changes pane
 - Overgit's Worktrees says which task branches would conflict before anyone merges — with main, or with another worktree's branch, and in which file — from a trial merge that touches no checkout (git 2.38+; committed work only)
 - The changes pane marks a hunk whose changed line makes the Terraform plan replace or delete something, with a chip naming those rows; pressing it shows the plan filtered to them, and the plan's filter takes `line:<file>:<n>` to find the rows a line leads to
 - Reduce Motion is honoured everywhere: the columns open and close, Tab Peek opens and closes in one step, and the Settings and changes pane's transitions stay still while it is on
