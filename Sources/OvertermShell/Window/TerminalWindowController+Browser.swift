@@ -112,7 +112,7 @@ extension TerminalWindowController {
     private func showBrowserColumn() {
         guard let browserItem else { return }
         takeRightSlot(.browser)
-        if browserItem.isCollapsed { browserItem.animator().isCollapsed = false }
+        if browserItem.isCollapsed { Motion.shared.setCollapsed(browserItem, false) }
         browserButton.isOpen = true
         browserButton.isSimulator = browserColumn?.mode == .simulator
         browserColumn?.setColumnOpen(true)
@@ -129,7 +129,7 @@ extension TerminalWindowController {
     /// The column goes, without saying what takes its place.
     private func hideBrowserColumn() {
         if zoomedColumn == .browser { setZoomed(nil) }
-        browserItem?.animator().isCollapsed = true
+        browserItem.map { Motion.shared.setCollapsed($0, true) }
         browserButton.isOpen = false
         browserButton.isSimulator = false
         browserColumn?.setColumnOpen(false)

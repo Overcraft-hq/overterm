@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Reduce Motion is honoured everywhere: the columns open and close, Tab Peek opens and closes in one step, and the Settings and changes pane's transitions stay still while it is on
 - Agents can check a Terraform root's drift (`tf_drift`): a refresh-only plan behind `tf_plan`'s rules — never production, asked once per root, no lock wait, its answer masked; accepting the drift stays the person's
 - Space on a Kubernetes list's row opens a quick look over the list: its status and why it fails, a pod's last log lines and its newest events; ↑ ↓ follow the selection, any other key closes it
 - Terraform's panel tells an OpenTofu root (a tofu pin, its lock file's registry, `.tofu` files) and says Overterm's runs are terraform's: Plan and Init are off there

@@ -1,0 +1,118 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// Reduce Motion, asked in one place.
+///
+/// System Settings ▸ Accessibility ▸ Display ▸ Reduce Motion is read from
+/// `NSWorkspace` and followed as it changes; every animation in the app asks
+/// here — the columns opening and closing, Tab Peek, the status loops, the
+/// SwiftUI transitions — rather than each reading the system on its own (only
+/// the status loops ever did). With it on, a change lands in one step.
+///
+/// `override` stands in for the system in a test or a scenario: SwiftUI's
+/// own `accessibilityReduceMotion` can't be set from outside, which is why
+/// the status loops read this too.
+@MainActor
+package final class Motion: NSObject, ObservableObject {
+    package static let shared = Motion()
+
+    /// Whether motion is reduced now: the override, else the system.
+    @Published package private(set) var reduced: Bool
+
+    /// A test's or a scenario's answer in place of the system's; nil follows
+    /// the system again.
+    package var override: Bool? {
+        didSet { refresh() }
+    }
+
+    private let system: () -> Bool
+
+    package init(
+        system: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
+        center: NotificationCenter = NSWorkspace.shared.notificationCenter
+    ) {
+        self.system = system
+        reduced = system()
+        super.init()
+        center.addObserver(
+            self, selector: #selector(displayOptionsChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+
+    @objc private func displayOptionsChanged(_ note: Notification) {
+        refresh()
+    }
+
+    /// Reads the system (or the override) again; publishes only a change.
+    package func refresh() {
+        let now = Self.decide(override: override, system: system())
+        if now != reduced { reduced = now }
+    }
+
+    // MARK: The decisions
+
+    /// The override wins; without one, the system.
+    package nonisolated static func decide(override: Bool?, system: Bool) -> Bool {
+        override ?? system
+    }
+
+    /// A SwiftUI animation, or none when motion is reduced.
+    package nonisolated static func animation(_ animation: Animation?, reduced: Bool) -> Animation? {
+        reduced ? nil : animation
+    }
+
+    /// How long a transition takes: none when motion is reduced.
+    package nonisolated static func duration(_ seconds: TimeInterval, reduced: Bool) -> TimeInterval {
+        reduced ? 0 : seconds
+    }
+
+    /// `animation`, decided now.
+    package func animation(_ animation: Animation?) -> Animation? {
+        Self.animation(animation, reduced: reduced)
+    }
+
+    /// Whether something asked to animate still should.
+    package func animates(_ asked: Bool = true) -> Bool {
+        asked && !reduced
+    }
+
+    /// `duration`, decided now.
+    package func duration(_ seconds: TimeInterval) -> TimeInterval {
+        Self.duration(seconds, reduced: reduced)
+    }
+
+    /// A column collapsed or expanded: through the split view's animator, or
+    /// at once when motion is reduced.
+    package func setCollapsed(_ item: NSSplitViewItem, _ collapsed: Bool) {
+        if reduced {
+            item.isCollapsed = collapsed
+        } else {
+            item.animator().isCollapsed = collapsed
+        }
+    }
+}
+
+/// `withAnimation`, asking `Motion` first: with Reduce Motion on, the change
+/// is made without one.
+@MainActor
+package func withMotion<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
+    try withAnimation(Motion.shared.animation(animation), body)
+}
+
+extension View {
+    /// `.animation(_:value:)`, asking `Motion` first.
+    package func motionAnimation<V: Equatable>(_ animation: Animation?, value: V) -> some View {
+        modifier(MotionAnimation(animation: animation, value: value))
+    }
+}
+
+private struct MotionAnimation<V: Equatable>: ViewModifier {
+    let animation: Animation?
+    let value: V
+    @ObservedObject private var motion = Motion.shared
+
+    func body(content: Content) -> some View {
+        content.animation(motion.animation(animation), value: value)
+    }
+}

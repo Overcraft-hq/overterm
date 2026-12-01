@@ -40,7 +40,7 @@ extension TerminalWindowController {
         case .text(let text):
             guard let editor, let editorItem else { return nil }
             let buffer = editor.openReadOnly(text, name: paneOutputName(of: pane))
-            if editorItem.isCollapsed { editorItem.animator().isCollapsed = false }
+            if editorItem.isCollapsed { Motion.shared.setCollapsed(editorItem, false) }
             if Settings.shared.editorOpenZoomed { setEditorZoomed(true) }
             editor.focus()
             return buffer
