@@ -1499,14 +1499,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// `command`: what starts the agent, when not its plain command (a resume).
     /// `setup`: New Task's setup command, typed first — the agent only once
     /// it succeeded (`TaskSetup.firstLine`).
-    package func newTab(in directory: URL, agent: Agent? = nil, startAgent: Bool = true, command: String? = nil, setup: String = "") {
-        _ = openTab(in: directory, agent: agent, startAgent: startAgent, command: command, setup: setup)
+    package func newTab(in directory: URL, agent: Agent? = nil, startAgent: Bool = true, command: String? = nil, setup: String = "", arguments: String = "") {
+        _ = openTab(in: directory, agent: agent, startAgent: startAgent, command: command, setup: setup, arguments: arguments)
     }
 
     /// `newTab(in:agent:…)`, saying which tab it opened.
-    private func openTab(in directory: URL, agent: Agent?, startAgent: Bool = true, command: String? = nil, setup: String = "") -> Tab? {
+    private func openTab(in directory: URL, agent: Agent?, startAgent: Bool = true, command: String? = nil, setup: String = "", arguments: String = "") -> Tab? {
         let fontSize = store.selected?.terminal.inheritedSettings().fontSize
-        let start = agent.map { agentCommand($0, base: command, in: directory) }
+        let start = agent.map { agentCommand($0, base: command, in: directory, arguments: arguments) }
         let input = TaskSetup.firstLine(setup: setup, agent: startAgent ? start?.command : nil).map { $0 + "\n" }
         let terminal = TerminalView(workingDirectory: directory.path, initialInput: input, fontSize: fontSize)
         terminal.terraformAgentGuard = start?.launch ?? .none
@@ -1518,19 +1518,25 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// What starts `agent` in `directory`: its command (`base`, else its
     /// plain one) with Settings ▸ Agents' arguments, and — in a checkout
     /// with a production root — Terraform's writes denied for this launch
-    /// (`TerraformAgentGuard`, analysis 3.4).
-    package func agentCommand(_ agent: Agent, base: String? = nil, in directory: URL) -> (command: String, launch: TerraformAgentGuard.Launch) {
+    /// (`TerraformAgentGuard`, analysis 3.4). `arguments`: a New Task
+    /// preset's, after Settings ▸ Agents' (GIT-N10).
+    package func agentCommand(_ agent: Agent, base: String? = nil, in directory: URL, arguments: String = "") -> (
+        command: String, launch: TerraformAgentGuard.Launch
+    ) {
         let launch = TerraformAgentGuards.shared.launch(for: agent, in: directory)
-        let command = base ?? agent.command(Settings.shared.launch(for: agent))
+        var agentLaunch = Settings.shared.launch(for: agent)
+        let extra = TaskPreset.argumentsLine(arguments)
+        if !extra.isEmpty { agentLaunch.arguments = (agentLaunch.arguments + " " + extra).trimmingCharacters(in: .whitespaces) }
+        let command = base ?? agent.command(agentLaunch)
         let policy = agent == .gemini && launch == .denied ? AgentLaunchFiles.geminiPolicy() : nil
         return (TerraformAgentGuard.command(command, launch: launch, agent: agent, geminiPolicy: policy), launch)
     }
 
     /// An agent's tab (or a shell's), pinned as Terminal in this context
     /// pins one: New Task's, its agent's kubectl going to `kubePin`'s context.
-    package func newTab(in directory: URL, agent: Agent?, environment: [String: String], kubePin: KubeTerminalPin, setup: String = "") {
+    package func newTab(in directory: URL, agent: Agent?, environment: [String: String], kubePin: KubeTerminalPin, setup: String = "", arguments: String = "") {
         let fontSize = store.selected?.terminal.inheritedSettings().fontSize
-        let start = agent.map { agentCommand($0, in: directory) }
+        let start = agent.map { agentCommand($0, in: directory, arguments: arguments) }
         let terminal = TerminalView(
             workingDirectory: directory.path, initialInput: TaskSetup.firstLine(setup: setup, agent: start?.command).map { $0 + "\n" }, fontSize: fontSize,
             environment: environment, kubePin: kubePin)
@@ -2423,8 +2429,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func newTask(_ sender: Any?) { newTask(base: nil) }
 
     /// `base` is the branch to start from — Overgit's branch rows pass one,
-    /// the menu item passes nothing and the setting decides.
-    package func newTask(base: String?) {
+    /// the menu item passes nothing and the setting decides. `preset`: the
+    /// repository's preset the sheet opens with (⌘K's New Task: <name>).
+    package func newTask(base: String?, preset: String? = nil) {
         guard let repo = worktrees.main?.path else {
             // The next step offered: a folder picked, a tab opened there (onboarding 7.4).
             showAlert(
@@ -2443,15 +2450,27 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 setup: TaskSetupStore.setup(for: repo),
                 agents: Dictionary(uniqueKeysWithValues: Agent.allCases.map { candidate in (candidate, findAgent(candidate)) }),
                 layouts: SavedLayouts.load(),
-                onCreate: { [weak self] branch, base, agent, startStack, pin, task, setup, layout in
+                presets: TaskPresetStore.presets(for: repo),
+                initialPreset: preset,
+                onSavePreset: { preset in
+                    do { return .success(try TaskPresetStore.save(preset, for: repo)) } catch let problem as TaskPresetStore.Problem {
+                        return .failure(problem)
+                    } catch {
+                        return .failure(TaskPresetStore.Problem(message: "The preset couldn’t be saved: \(error.localizedDescription)"))
+                    }
+                },
+                onDeletePreset: { name in (try? TaskPresetStore.delete(name, for: repo)) ?? TaskPresetStore.presets(for: repo) },
+                onCreate: { [weak self] request in
                     guard let self else { return nil }
                     do {
+                        let setup = request.setup
                         if let problem = TaskSetup.commandProblem(setup.command) { return problem }
-                        // Kept for the next task of this repository, in Overterm's folder.
-                        if setup != TaskSetupStore.setup(for: repo) { try? TaskSetupStore.save(setup, for: repo) }
+                        // Kept for the next task of this repository, in Overterm's folder —
+                        // unless it came from a preset, which keeps its own.
+                        if request.preset == nil, setup != TaskSetupStore.setup(for: repo) { try? TaskSetupStore.save(setup, for: repo) }
                         try await self.createTask(
-                            repo: repo, branch: branch, base: base, agent: agent, startStack: startStack, kubeContext: pin, task: task, setup: setup,
-                            layout: layout)
+                            repo: repo, branch: request.branch, base: request.base, agent: request.agent, startStack: request.startStack,
+                            kubeContext: request.kubeContext, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments)
                         close()
                         return nil
                     } catch {
@@ -3676,6 +3695,18 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             PaletteItem(id: "a.newTask", group: .action, title: "New Task…", subtitle: "Worktree + branch + agent", symbol: "arrow.triangle.branch", command: "tasks.new") {
                 [weak self] _, _ in self?.newTask(nil)
             },
+        ]
+        // A repository's New Task presets (GIT-N10): a row each, the sheet opened filled in.
+        if let repo = worktrees.main?.path {
+            for preset in TaskPresetStore.presets(for: repo) {
+                items.append(
+                    PaletteItem(
+                        id: "a.newTask.preset.\(preset.name)", group: .action, title: preset.paletteTitle, subtitle: preset.summary,
+                        symbol: "arrow.triangle.branch", command: nil
+                    ) { [weak self] _, _ in self?.newTask(base: nil, preset: preset.name) })
+            }
+        }
+        items += [
             PaletteItem(id: "a.openFolder", group: .action, title: "Open Folder…", subtitle: "A tab in a folder you pick", symbol: "folder", command: "file.openFolder") {
                 [weak self] _, _ in self?.openFolder(nil)
             },
@@ -4002,7 +4033,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// do, typed into it once it is up (`sendTaskText`); nothing for a shell.
     package func createTask(
         repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, task: String = "",
-        setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil
+        setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = ""
     ) async throws {
         if let problem = TaskSetup.commandProblem(setup.command) { throw TaskSetupProblem(message: problem) }
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
@@ -4029,9 +4060,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
         }
         if let pinned {
-            newTab(in: path, agent: agent, environment: pinned.environment, kubePin: pinned.pin, setup: setup.command)
+            newTab(in: path, agent: agent, environment: pinned.environment, kubePin: pinned.pin, setup: setup.command, arguments: arguments)
         } else {
-            newTab(in: path, agent: agent, setup: setup.command)
+            newTab(in: path, agent: agent, setup: setup.command, arguments: arguments)
         }
         store.selected?.customTitle = branch
         // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).

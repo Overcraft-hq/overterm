@@ -286,6 +286,12 @@ package enum AppEnvironment {
     /// support directory, an isolated run's own.
     package static var taskSetupsFile: URL { supportDirectory.appendingPathComponent("task-setups.json") }
 
+    /// `TaskPresetStore`'s file: each repository's named New Task presets
+    /// (GIT-N10) — From, agent and arguments, copies, setup command, stack,
+    /// context, the task's text, layout. Never in the repository. In the
+    /// support directory, an isolated run's own.
+    package static var taskPresetsFile: URL { supportDirectory.appendingPathComponent("task-presets.json") }
+
     /// `SavedLayouts`' file: the layouts saved from an island (TERM-N2) —
     /// tabs, panes, folders relative to the checkout, agents, startup
     /// commands. Never in a repository. In the support directory, an
