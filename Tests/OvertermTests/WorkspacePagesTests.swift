@@ -119,7 +119,7 @@ final class WorkspacePagesTests: XCTestCase {
     }
 
     func testEveryOverlayIsListed() {
-        XCTAssertEqual(WorkspaceOverlay.allCases, [.settings, .docker, .kubernetes, .activity, .setup])
+        XCTAssertEqual(WorkspaceOverlay.allCases, [.settings, .docker, .kubernetes, .terraform, .activity, .setup])
     }
 }
 

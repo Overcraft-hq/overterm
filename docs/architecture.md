@@ -11373,6 +11373,34 @@ pane like any edit — no Keep or Revert of Overterm's — and a held plan of
 the root goes stale, as for any edit to it. Checked in the `terraformPlan`
 scenario with a stand-in that rewrites the file (`writeStandIn`'s `writes`).
 
+### Every open checkout's roots (TF-N9)
+
+The panel says one checkout; with an agent in every worktree, "which apply
+is going where, which plans are stale" needs one place. View ▸ Terraform ▸
+Every Checkout's Roots (`terraform.page`, no key by default; ⌘K's row) is a
+page over the body, `WorkspaceOverlay.terraform`, declared like Docker's
+(`TerminalWindowController+TerraformRootsPage`). Its checkouts are the open
+windows' tabs' (`checkoutSource`), the window's own first — never a walk of
+the disk — at most `TerraformRootsPage.maxCheckouts`, the rest said. Each is
+read as the panel reads one (`TerraformRootScan.list`, then
+`TerraformPanelModel.assemble` off the main thread; `TerraformCheckouts`,
+`TerraformAgentGuards` and the sticky production identities told what it
+found), only while the page is on screen in a visible window
+(`TerraformRootsPageModel.visible`): hidden, a tab opened or moved marks it
+and nothing is read until it shows. The list is a `ResourceTable`, one row a
+root (`TerraformRootsPageRow`, pure `TerraformRootsPage.rows`): checkout,
+root, class, workspace, backend, the last plan's counts and age (orange when
+stale, `staleReason`), the last drift check, an apply going — all from
+`TerraformRunRegistry`, in memory, redrawn on a 15 s clock — and the other
+open checkouts whose root has the same state identity
+(`TerraformRootsPage.sharedState`; a local state is its folder's, never
+shared). A row's verbs are the panel's on its own checkout — Show in Panel
+(↩: the checkout's tab selected, the rail on the root), Plan (p), Check
+Drift (d), Init… (i), State (s), Terminal (t), Show Last Plan, Show Apply —
+those that show in the right slot stepping the page aside. Checked in the
+`terraformRoots` scenario (`E2ERunner+TerraformRootsPage`) and
+`TerraformRootsPageTests`.
+
 ## Simulator
 
 The browser's column shows one of two things, and the title bar has a
