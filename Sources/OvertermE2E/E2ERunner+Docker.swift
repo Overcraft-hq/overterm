@@ -3515,6 +3515,14 @@ extension E2ERunner {
             "and lists a compose project, then the rest",
             await eventually(5) { page.groups.map(\.id) == ["project:ot-shop", "loose"] }, "\(page.groups.map(\.id))")
         check("its services by name", page.groups.first?.containers.map(\.composeService) == ["db", "web"])
+        // VoiceOver hears each row (A11Y-G3): what it is, its state, what it runs.
+        check(
+            "the list's rows say what they are",
+            await eventually(5) {
+                let labels = self.resourceRowLabels("docker.list")
+                return labels.contains { $0.hasPrefix("ot-shop, Compose project, ") }
+                    && labels.contains { $0.hasPrefix("web, container, Running, ") && $0.hasSuffix("in project ot-shop") }
+            }, resourceRowLabels("docker.list").joined(separator: " | "))
         await dockerPressChecks()
         check("the list has the keyboard", await eventually(3) { self.app.dockerListHasKeyboard() }, "\(String(describing: window.firstResponder))")
 
