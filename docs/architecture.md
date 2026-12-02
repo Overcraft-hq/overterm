@@ -7779,6 +7779,19 @@ the checkout and says never to apply it — no kubectl, helm, argocd or
 flux — so it is a diff in the changes pane; nothing is written to the
 cluster or the checkout.
 
+**Save Snapshot…** (K8S-N8: `KubeBriefSnapshot` (pure),
+`KubernetesPageModel+AskWhy`, `TerminalWindowController+KubernetesSnapshot`):
+beside Ask an Agent Why… on whatever it asks about — greyed with the same
+why — the same brief is read the same way (GETs, no Secret) and made into
+a Markdown note's text: the subject, the context (PRODUCTION said), the
+namespace and when, the question, the brief and each part fenced longer
+than any backtick run inside, every word through `Secrets` once more. It
+is shown whole in a sheet first; nothing is written until Save as Note
+(a new note where Obsidian's settings put new notes — `NotesModel.newNote(base:text:)`,
+numbered past one of the same name, never over it, through `NoteFiles`)
+or Copy (the clipboard, for a pull request's comment) is pressed. Nothing
+of Overterm's is kept in the vault but the note itself.
+
 **The dependency tree** (`KubeTree.swift` (pure: `KubeTree`,
 `KubeTreeNode`, `KubeTreeHealth`, `KubeTreeRead`), `KubeGitOpsTree` (pure),
 `KubeTreeSession`, `KubeTreeView`, `KubernetesPageModel+Tree`; analysis 3.7,
