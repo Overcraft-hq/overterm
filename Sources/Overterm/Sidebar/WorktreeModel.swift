@@ -264,6 +264,14 @@ package final class WorktreeModel: ObservableObject {
         await refresh()
     }
 
+    /// `repo`'s pull requests by branch as this list reads them — what a
+    /// list under a minute old said, else gh asked once — and why there are
+    /// none: an agent's `git_task_status` (GitMCP) polls nothing of its own.
+    package func pullRequestList(in repo: URL) async -> (byBranch: [String: PullRequestSummary], error: String?) {
+        let list = await pullRequests(in: repo, force: false)
+        return (list, pullRequestErrors[repo])
+    }
+
     /// Open pull requests asked for at most — more than a repository has open.
     package static let maxOpenPullRequests = 500
 
