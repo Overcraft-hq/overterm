@@ -440,6 +440,10 @@ package final class KubernetesPageModel: ObservableObject {
     private var allPinnedWatch: AnyCancellable?
     /// "Compare with…": the object its picker is for, and the comparison being read.
     package var compareRef: KubeObjectRef?
+    /// Compare Namespace with…'s first side while its picker shows (K8S-N6).
+    package var compareNamespaceFrom: (context: String, namespace: String)?
+    /// Its comparison, while its sheet shows.
+    @Published package var namespaceCompare: KubeNamespaceCompareSession?
     package var comparing: Task<Void, Never>?
     /// How the last comparison stands, said for the object it is of —
     /// in its detail, or on the list's bar with no detail open.
@@ -845,6 +849,12 @@ package final class KubernetesPageModel: ObservableObject {
         if myAccess != nil {
             guard characters == "\u{1B}" else { return false }
             closeMyAccess()
+            return true
+        }
+        // And a namespace comparison's.
+        if namespaceCompare != nil {
+            guard characters == "\u{1B}" else { return false }
+            closeNamespaceCompare()
             return true
         }
         // And the new namespace's.
@@ -1353,6 +1363,11 @@ package final class KubernetesPageModel: ObservableObject {
         case .scope(let scope): model.setScope(scope)
         case .context(let name): model.select(name)
         case .compare(let context, let namespace):
+            if let from = compareNamespaceFrom {
+                compareNamespaceFrom = nil
+                compareNamespace(context: from.context, namespace: from.namespace, with: context, otherNamespace: namespace ?? from.namespace)
+                break
+            }
             guard let ref = compareRef else { break }
             compareRef = nil
             compare(ref, with: context, namespace: namespace)
@@ -1375,6 +1390,11 @@ package final class KubernetesPageModel: ObservableObject {
             guard !model.contexts.contexts.isEmpty else { return nil }
             return KubePicker.contexts(model.contexts, selected: model.selectedName)
         case .compare:
+            if let from = compareNamespaceFrom {
+                return KubePicker.compare(
+                    context: from.context, namespace: from.namespace, contexts: model.contexts,
+                    namespaces: from.context == model.selectedName ? model.namespaces : [])
+            }
             guard let ref = compareRef else { return nil }
             return comparePicker(ref)
         }

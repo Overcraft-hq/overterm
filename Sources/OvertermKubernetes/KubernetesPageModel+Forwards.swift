@@ -25,7 +25,7 @@ extension KubernetesPageModel {
     package func detailVerbs(for ref: KubeObjectRef) -> [ResourceVerb] {
         [askWhyVerb(for: ref), saveSnapshotVerb(for: ref)].compactMap { $0 } + podVerbs(for: ref) + podFileVerbs(for: ref) + dockerVerbs(for: ref) + forwardVerbs(for: ref) + [
             editVerb(for: ref), compareVerb(for: ref),
-        ]
+        ] + [compareNamespaceVerb(for: ref)].compactMap { $0 }
             + writeVerbs(for: ref)
             + tabWriteVerbs(for: ref)
             + [databaseVerb(for: ref), ingressVerb(for: ref)].compactMap { $0 } + snippetVerbs(for: ref)
