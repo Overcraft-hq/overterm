@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- VoiceOver is told when a tab needs you or fails, and how a Kubernetes write ended — short, masked, repeats and bursts held back
 - A Terraform root's Find Resources to Import… runs `terraform query` over its list blocks (asked first) and lists what it finds, what the state already has marked; tick some and Write import Blocks puts their import and resource blocks into the root's imports.tf in the editor — masked, undoable, on your press only — so the next plan shows them as imports
 - VoiceOver reads the rows of Docker's and Kubernetes' lists: name, kind, namespace, state, age and why one fails, secrets masked
 - A Terraform plan that deletes one resource and creates another of the same type says when it is a rename — paired only when the known values match, "probably" otherwise — and offers to write the moved block (or, for a deleted block, a removed block that keeps it in the cloud) into the file in the editor, undoable, on your press only

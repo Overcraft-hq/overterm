@@ -992,6 +992,17 @@ package enum KubeWriteStatus: Equatable {
 
     package var isFailure: Bool { if case .failed = self { true } else { false } }
     package var isWorking: Bool { if case .working = self { true } else { false } }
+
+    /// What VoiceOver is told once a write ends: its outcome as the page
+    /// says it — names and counts the app wrote, never a value —, a
+    /// failure first in line. Nothing while it works.
+    package var announcement: (String, Announcer.Priority)? {
+        switch self {
+        case .working: nil
+        case .done(let text): (text, .medium)
+        case .failed(let text): (text, .high)
+        }
+    }
 }
 
 /// A new namespace's name, checked as the API server checks it: an RFC

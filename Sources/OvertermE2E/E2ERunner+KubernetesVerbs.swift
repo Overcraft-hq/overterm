@@ -27,6 +27,7 @@ extension E2ERunner {
                 ]
             ])
         page.jobSuffix = { "e2e01" }
+        Announcer.shared.reset()
         model.select("kind-fake")
         model.setScope(.namespace("shop"))
 
@@ -57,6 +58,12 @@ extension E2ERunner {
             await eventually(10) { page.writeStatus == .done("Triggered cronjob shop/nightly in kind-fake: job shop/nightly-manual-e2e01 made.") },
             "\(String(describing: page.writeStatus))")
         check("the outcome drawn", await shownText(15) { $0.contains("Triggered cronjob shop/nightly") } != nil)
+        // A11Y-G4: and said to VoiceOver, recorded here in place of posting.
+        check(
+            "the outcome is told to VoiceOver",
+            Announcer.shared.recorded.contains { $0.text.hasPrefix("Triggered cronjob shop/nightly") && $0.priority == .medium },
+            Announcer.shared.recorded.map(\.text).joined(separator: " / "))
+        check("not while it works", !Announcer.shared.recorded.contains { $0.text.hasPrefix("Trigger Now…") || $0.text.hasSuffix("…") })
         if await showKubernetesKind(model, page, "jobs", row: KubeRowID(namespace: "shop", name: "nightly-manual-e2e01")) {
             check("the Job is listed", true)
             check("and drawn", await shownText(15) { $0.contains("nightly-manual-e2e01") } != nil)

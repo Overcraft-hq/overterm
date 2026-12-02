@@ -2899,6 +2899,7 @@ package final class E2ERunner {
         app.newTab(nil)
         await settledPrompt()
         let second = app.store.selected!
+        Announcer.shared.reset()
 
         emit("9;4;3;0", from: first)
         check("working: progress starts", await eventually { first.activity.isWorking })
@@ -2908,6 +2909,15 @@ package final class E2ERunner {
         emit("777;notify;Claude Code;needs your permission", from: first)
         check("waiting: the agent's notification raises the mark", await eventually { first.activity.mark == .waiting })
         check("with the agent's text", first.activity.note == "Claude Code — needs your permission", first.activity.note ?? "nil")
+        // A11Y-G4: VoiceOver is told, recorded here in place of posting.
+        let announced = { Announcer.shared.recorded.map(\.text) }
+        check(
+            "VoiceOver is told the tab needs you",
+            await eventually(5) { announced().contains { $0.hasSuffix("needs you") } && Announcer.shared.recorded.last?.priority == .high },
+            announced().joined(separator: " / "))
+        check("finishing is not said", !announced().contains { $0.contains("finished") || $0.contains("Finished") }, announced().joined(separator: " / "))
+        check(
+            "never the agent's own words", !announced().contains { $0.contains("needs your permission") }, announced().joined(separator: " / "))
         emit("9;4;0;0", from: first)
         await pause(0.5)
         check("a lesser signal doesn't hide that it wants you", first.activity.mark == .waiting)
@@ -2918,6 +2928,8 @@ package final class E2ERunner {
         await waitForPrompt()
         emit("9;4;2;0", from: second)
         check("failed: error progress", await eventually { second.activity.mark == .failed })
+        check(
+            "and that it failed", await eventually(5) { announced().contains { $0.hasSuffix(" failed") } }, announced().joined(separator: " / "))
         check("the Dock badge counts marked tabs", app.store.tabs.filter(\.activity.needsAttention).count == 2)
         // An inactive app would notify; an isolated run suppresses (counts) it.
         // (Under load the run's app can end up active — then there is nothing to notify.)
