@@ -243,6 +243,8 @@ package struct KubeDetailView: View {
                     KubeObjectHealthList(page: page, findings: session.health, theme: theme)
                 }
                 if session.ref.isPod { KubePodUsageView(page: page, metrics: page.model.metrics, session: session, theme: theme) }
+                // Which version runs in each pinned context (K8S-N11).
+                if page.versionMapOffered(session.ref) { KubeVersionMapView(page: page, map: page.versionMap, detail: session, theme: theme) }
                 if overview.pods != nil { podsSection }
                 ForEach(overview.sections) { section in
                     if !section.items.isEmpty {

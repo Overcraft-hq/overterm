@@ -78,6 +78,7 @@ extension E2ERunner {
         check("remote, read-only by its entry", model.contexts.context(named: "fake-stage")?.isWritable == false)
         await kubernetesPinnedHealth(model, page, stage)
         await kubernetesAllPinned(model, page, stage)
+        await kubernetesVersionMap(model, page, fake, stage)
         await kubernetesCompare(model, page, fake, stage, devPassword: devPassword, stagePassword: stagePassword)
 
         Settings.shared.set("kubernetes.pinnedContexts", nil)
@@ -258,6 +259,52 @@ extension E2ERunner {
             "\(String(describing: model.selectedName)) \(String(describing: page.detail?.ref))")
         check("and reads nothing more", await eventually(5) { !page.allPinnedRead.isReading && page.allPinnedRead.sources.isEmpty })
         page.closeDetail()
+        model.select("fake-dev")
+        model.setScope(.namespace("shop"))
+        _ = await eventually(10) { model.selectedName == "fake-dev" && model.listState == .live }
+    }
+
+    /// Which version runs where (K8S-N11): drift's detail on fake-dev
+    /// says what runs in fake-stage (read, one GET — differs) and in
+    /// fake-prod (held until its Read is pressed, then the same); a cell
+    /// pressed shows drift in its context.
+    private func kubernetesVersionMap(_ model: KubernetesModel, _ page: KubernetesPageModel, _ fake: FakeKubeAPI, _ stage: FakeKubeAPI) async {
+        page.closeDetail()
+        Settings.shared.set("kubernetes.pinnedContexts", .list(["fake-stage", "fake-prod"]))
+        _ = await eventually(5) { model.pinnedContexts == ["fake-stage", "fake-prod"] }
+        guard let deployments = model.discovery?.kind("deployments") else { return check("fake-dev serves Deployments", false) }
+        page.showKind(deployments)
+        stage.forgetRequests()
+        let ref = KubeObjectRef(context: "fake-dev", kind: deployments, namespace: "shop", name: "drift")
+        page.open(ref, from: .list)
+        page.detailTab = .overview
+        check("drift's detail", await eventually(15) { page.detail?.ref == ref && page.detail?.state == .loaded })
+        check("offers the map", page.versionMapOffered(ref))
+        let map = page.versionMap
+        func cell(_ name: String) -> KubeVersionMap.Cell? { map.cells.first { $0.context == name } }
+        check(
+            "fake-dev's own, fake-stage's read", await eventually(15) { cell("fake-dev")?.running != nil && cell("fake-stage")?.running != nil },
+            "\(map.cells.map { "\($0.context) \($0.state)" })")
+        check("fake-dev runs nginx:1.25", cell("fake-dev")?.running?.said == "nginx:1.25", cell("fake-dev")?.running?.said ?? "")
+        check(
+            "fake-stage nginx:1.27, said to differ",
+            cell("fake-stage")?.running?.said == "nginx:1.27" && cell("fake-stage").map { KubeVersionMap.match($0, against: cell("fake-dev")?.running) } == .differs)
+        check(
+            "fake-stage asked only drift's object, by GET",
+            !stage.requests.isEmpty && stage.requests.allSatisfy { $0.path == "/apis/apps/v1/namespaces/shop/deployments/drift" && $0.method == "GET" },
+            "\(stage.requests.map(\.path))")
+        check("fake-prod held, production", cell("fake-prod")?.state == .held && cell("fake-prod")?.production == true)
+        check("the map drawn", await shownText(15) { $0.contains("nginx:1.27") } != nil)
+        check("production's Read drawn", await shownText(15) { $0.contains("PRODUCTION") && $0.contains("Read") } != nil)
+        if let prod = cell("fake-prod") { page.pressVersionCell(prod) }
+        check("its Read pressed: read, the same as here", await eventually(15) { cell("fake-prod")?.running?.said == "nginx:1.25" }, "\(String(describing: cell("fake-prod")?.state))")
+        if let other = cell("fake-stage") { page.pressVersionCell(other) }
+        check(
+            "a cell pressed shows drift in its context",
+            await eventually(15) { model.selectedName == "fake-stage" && page.detail?.ref.context == "fake-stage" && page.detail?.ref.name == "drift" },
+            "\(String(describing: page.detail?.ref))")
+        page.closeDetail()
+        check("closed, nothing kept", map.cells.isEmpty)
         model.select("fake-dev")
         model.setScope(.namespace("shop"))
         _ = await eventually(10) { model.selectedName == "fake-dev" && model.listState == .live }

@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- A Kubernetes workload's detail says which version runs in each pinned context — image tag or commit, how long ago, same or differs — production read only when you press its Read; a row opens the workload there
 - Kubernetes' All Pinned shows a kind in every pinned context in one read-only list with a Context column; ↩ opens a row in its own context
 - A checkout bound in Kubernetes keeps a named set of port-forwards and starts them from the rail with one press: a port another worktree holds opens on a free one, said; each address goes to the checkout's API environment or the Database form
 - Every menu item can be given a shortcut in Settings ▸ Keyboard Shortcuts, Pin / Unpin Tab, Pull Request, Clean Up Merged Worktrees… and the Docker and Kubernetes panels among them (none has a key by default)

@@ -8022,6 +8022,25 @@ row's namespace, and opens the row's detail there, putting the merged list
 away (`openAllPinned`). Every page's own: the page's filter's words narrow
 it, the header's sort orders it.
 
+**Which version runs where** (K8S-N11; `KubeVersionMap.swift` — the
+cells, pure, and `KubeVersionMapSession` — `KubernetesPageModel+VersionMap`,
+`KubeVersionMapView`): a workload's detail (a Deployment, StatefulSet,
+DaemonSet or Argo Rollout) has "Across pinned contexts" on its Overview
+while a pinned context other than its own exists — a row a context: the
+images running (`KubeVersionMap.running`: its template's init containers
+and containers' `image`, nothing else of the object kept), a commit where a
+tag is shaped like one (`KubeDeployedCommit.candidates`), how long ago the
+version changed (a Deployment's `Progressing` once its new ReplicaSet is
+available, else its managers' newest write), and same or differs against
+the detail's own. The detail's own cell is its object, never read again;
+each other context is one GET of the same kind, namespace and name through
+a spare slot (`spareClient`), once as the Overview shows and again on
+Refresh — never a timer; a 404 says "not there". A production context's
+cell is held (`KubeVersionMap.State.held`) until its Read is pressed —
+Refresh passes it by. A cell pressed shows the object in its context, its
+detail open (`openVersionCell`). Closing the detail or hiding the page
+drops it all.
+
 **Compare with…** (`KubeCompare.swift` (pure),
 `KubernetesPageModel+Compare`; analysis 3.10, Aptakube's diff): on any
 object — the detail's ⋯ and the row's menu (`compareVerb`) — a picker of

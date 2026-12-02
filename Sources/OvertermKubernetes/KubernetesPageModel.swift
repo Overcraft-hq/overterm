@@ -349,6 +349,7 @@ package final class KubernetesPageModel: ObservableObject {
                 // A Secret's values never outlive the page on screen.
                 detail?.secret?.drop(.pageHidden)
                 endCompare()
+                versionMap.hide()
             }
             updateLogsReading()
             updateHelmReading()
@@ -364,6 +365,7 @@ package final class KubernetesPageModel: ObservableObject {
                 closeQuickLook()
                 detail?.secret?.drop(.pageHidden)
                 endCompare()
+                versionMap.hide()
             }
             updateLogsReading()
             if windowVisible != oldValue {
@@ -425,6 +427,8 @@ package final class KubernetesPageModel: ObservableObject {
     /// The pinned contexts' cards on the Overview, read only while one shows:
     /// the app's, every window's Overview the same.
     package var pinnedHealth: KubePinnedHealthSession { model.pinnedHealth }
+    /// Which version runs where (K8S-N11): a workload detail's map across the pinned contexts.
+    package let versionMap = KubeVersionMapSession()
     /// "All Pinned" (K8S-G9): the kind shown, in every pinned context at
     /// once, read-only — its reads, its selection and its order.
     @Published package var allPinned = false
@@ -1084,6 +1088,7 @@ package final class KubernetesPageModel: ObservableObject {
         sayKeptEdits()
         detail?.cancel()
         detail = nil
+        versionMap.hide()
         podStatesTask?.cancel()
         podStatesTask = nil
         podStates = nil
