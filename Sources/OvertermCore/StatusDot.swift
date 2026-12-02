@@ -65,6 +65,12 @@ package final class StatusShapes: NSObject, ObservableObject {
         didSet { refresh() }
     }
 
+    /// Settings ▸ Accessibility ▸ Status shapes set to Always: shapes
+    /// whatever the system says. Off, the system decides.
+    package var always = false {
+        didSet { refresh() }
+    }
+
     private let system: () -> Bool
 
     package init(
@@ -84,8 +90,13 @@ package final class StatusShapes: NSObject, ObservableObject {
     }
 
     package func refresh() {
-        let now = override ?? system()
+        let now = Self.decide(override: override, always: always, system: system())
         if now != differentiate { differentiate = now }
+    }
+
+    /// The override wins; without one, Always, else the system.
+    package nonisolated static func decide(override: Bool?, always: Bool, system: Bool) -> Bool {
+        override ?? (always || system)
     }
 }
 

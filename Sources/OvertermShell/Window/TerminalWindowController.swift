@@ -4447,6 +4447,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyTerminalColors() }
         }
+        // Settings ▸ Accessibility ▸ Interface contrast, or macOS's Increase
+        // Contrast: the chrome drawn again. `@Published` sends before the
+        // value is in, so the repaint waits a turn of the run loop.
+        IncreaseContrast.shared.$high
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyTerminalColors() }
+            .store(in: &cancellables)
         settings.changes
             .sink { [weak self] keys in
                 guard let self else { return }
@@ -4509,7 +4518,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let foreground = own?.foreground.nsColor ?? runtime.foregroundColor
         theme.apply(
             background: background, foreground: foreground, opacity: windowOpacity,
-            accent: accent.color(isDark: background.brightnessComponent < 0.5))
+            accent: accent.color(isDark: background.brightnessComponent < 0.5), highContrast: IncreaseContrast.shared.high)
         window?.isOpaque = !theme.isTranslucent
         window?.backgroundColor = theme.isTranslucent ? .clear : theme.winNS
         installGround()

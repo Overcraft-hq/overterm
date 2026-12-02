@@ -17,12 +17,19 @@ import SwiftUI
 package final class Motion: NSObject, ObservableObject {
     package static let shared = Motion()
 
-    /// Whether motion is reduced now: the override, else the system.
+    /// Whether motion is reduced now: the override, else the setting
+    /// (Settings ▸ Accessibility ▸ Motion), else the system.
     @Published package private(set) var reduced: Bool
 
     /// A test's or a scenario's answer in place of the system's; nil follows
     /// the system again.
     package var override: Bool? {
+        didSet { refresh() }
+    }
+
+    /// The person's own answer for this app (`accessibility.motion`):
+    /// reduced or full whatever the system says; nil follows the system.
+    package var preference: Bool? {
         didSet { refresh() }
     }
 
@@ -46,15 +53,15 @@ package final class Motion: NSObject, ObservableObject {
 
     /// Reads the system (or the override) again; publishes only a change.
     package func refresh() {
-        let now = Self.decide(override: override, system: system())
+        let now = Self.decide(override: override, preference: preference, system: system())
         if now != reduced { reduced = now }
     }
 
     // MARK: The decisions
 
-    /// The override wins; without one, the system.
-    package nonisolated static func decide(override: Bool?, system: Bool) -> Bool {
-        override ?? system
+    /// The override wins; without one, the setting; without that, the system.
+    package nonisolated static func decide(override: Bool?, preference: Bool? = nil, system: Bool) -> Bool {
+        override ?? preference ?? system
     }
 
     /// A SwiftUI animation, or none when motion is reduced.
