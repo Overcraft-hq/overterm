@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Settings ▸ Accessibility: motion, interface contrast, status shapes and VoiceOver announcements of agents, each following macOS until set — so motion can be off in Overterm alone, or the labels around a faint terminal drawn at high contrast
+- Kubernetes: agents read what the page already worked out — k8s_health (the Overview's health findings), k8s_tree (an object's dependency tree, Secrets by name only) and k8s_helm (Helm's releases, a revision's values masked) — from the page when it has them, else in one bounded read
 - Docker's, Kubernetes' and Activity's lists share their structural keys: ↩ opens the detail, Space shows or hides it, Esc closes it, ⌫ is the page's destructive verb (asked as before), `y` the raw view (Docker's Inspect; `i` still works). On Activity, going to a process's tab moved from ↩ to `g` — ↩ with the detail already showing still goes there in this version — and ⌫ is `k`'s Stop
 - Kubernetes: My Access… on a context shows what you may do there, kind by kind in the namespaces shown, and who holds which role — read from the cluster's RBAC while it shows
 - VoiceOver finds every tab and island chip in the strip: each says its name, island and state, whether it is selected or folded, and can be pressed or closed from VoiceOver; the strip's chips say their counts
