@@ -74,6 +74,10 @@ package struct AttentionChip: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            // A11Y-G2: a chip says what it counts, and how many.
+            .accessibilityLabel(Text(verbatim: StripElement.chip("Tabs that need you", count: waiting.count).label))
+            .accessibilityValue(Text(verbatim: StripElement.chip("Tabs that need you", count: waiting.count).value))
+            .accessibilityIdentifier("strip.attention")
             .help(KeyHints.text("Tabs that need you — %@ for the next one", command: "tabs.nextAttention", keys: keys) ?? "Tabs that need you")
             .popover(isPresented: $showing, arrowEdge: .bottom) {
                 AttentionList(
