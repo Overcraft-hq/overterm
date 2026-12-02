@@ -3777,7 +3777,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             PaletteItem(id: "a.peek", group: .action, title: "Tab Peek", subtitle: "Every tab's terminal, live", symbol: "rectangle.on.rectangle", command: "tabs.peek") {
                 [weak self] _, _ in self?.toggleTabPeek(nil)
             },
-            PaletteItem(id: "a.pullRequest", group: .action, title: "Show Pull Request", subtitle: "Checks, comments, review threads", symbol: "arrow.triangle.pull") {
+            PaletteItem(id: "a.pullRequest", group: .action, title: "Show Pull Request", subtitle: "Checks, comments, review threads", symbol: "arrow.triangle.pull", command: "pullRequest.show") {
                 [weak self] _, _ in self?.showPullRequest(nil)
             },
             PaletteItem(
@@ -3798,7 +3798,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             ) { [weak self] _, _ in self?.reviewCurrentPullRequest() },
             PaletteItem(
                 id: "a.cleanUp", group: .action, title: "Clean Up Merged Worktrees…", subtitle: "Fetch, then remove merged worktrees",
-                symbol: "sparkles"
+                symbol: "sparkles", command: "worktrees.cleanUp"
             ) { [weak self] _, _ in self?.cleanUpMergedWorktrees(nil) },
         ]
         if store.selected?.isSplit == true {
@@ -5165,7 +5165,10 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = sidebarItem?.isCollapsed == false && sidebarPanel.panel == .database ? .on : .off
             return Settings.shared.databaseEnabled
         }
-        let panels: [Selector: SidebarPanel] = [#selector(showFiles(_:)): .files, #selector(showSessions(_:)): .sessions, #selector(showSnippets(_:)): .snippets]
+        let panels: [Selector: SidebarPanel] = [
+            #selector(showFiles(_:)): .files, #selector(showSessions(_:)): .sessions, #selector(showSnippets(_:)): .snippets,
+            #selector(showDockerPanel(_:)): .docker, #selector(showKubernetesPanel(_:)): .kubernetes,
+        ]
         if let action = menuItem.action, let panel = panels[action] {
             menuItem.state = sidebarItem?.isCollapsed == false && sidebarPanel.panel == panel ? .on : .off
             return panel.isEnabled

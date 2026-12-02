@@ -579,6 +579,14 @@ new key bound to the action. Keys are written by position on a US layout
 (`KeyCombo(event:)` reads key codes): AppKit shows ⌘, as ⌘Ö on a Turkish
 Q, and it is still `cmd+,`.
 
+Every menu item with an action is a command (CON-G6), most with no
+default key — Pin / Unpin Tab, Pull Request, Clean Up Merged
+Worktrees…, the rail's Docker and Kubernetes panels, About — so any of
+them can be bound. `MainMenuTests.testEveryMenuItemWithAnActionIsACommand`
+walks the built menu; its two exceptions are named there (Search
+Terminal & Files, whose key is Ghostty's, and Help's mirror of View
+Latest Changelog).
+
 About: `UpdateChecker` asks `gh api repos/Overcraft-hq/overterm/releases/latest`
 (private: the user's gh login), compares SemVer with CFBundleShortVersionString,
 downloads the DMG with `gh release download`; once a day at launch when

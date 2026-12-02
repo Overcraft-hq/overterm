@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Every menu item can be given a shortcut in Settings ▸ Keyboard Shortcuts, Pin / Unpin Tab, Pull Request, Clean Up Merged Worktrees… and the Docker and Kubernetes panels among them (none has a key by default)
 - A Terragrunt unit in the Terraform panel has Terminal in This Unit: a shell tab in the unit's folder
 - Filters read alike on every page: `a|b` means either on Docker, Kubernetes (GitOps too), Activity and the Terraform plan; `status:` is the lifecycle and `is:` the flags everywhere, with `name:` beside them (Kubernetes also takes `is:failing` and `restarts:>3`); no old word was removed. Each page's `?` lists its filter words, and the field's tooltip names them
 - Terraform's Lint runs tflint, trivy and checkov — whichever are installed, only on a press, with no credential and nothing fetched — and shows their findings on the plan's rows, in a Lint section beside the plan, on the root's card and in the editor

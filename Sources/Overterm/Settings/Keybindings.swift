@@ -241,6 +241,11 @@ package enum KeyCommands {
         .init("app.settings", "Settings", group: "Overterm", key: "cmd+,", ghostty: "open_config"),
         // No default key since D-21 gave ⌥⌘O to opencode's tab.
         .init("app.changelog", "View Latest Changelog", group: "Overterm"),
+        // CON-G6: every menu item with an action is a command, bindable;
+        // none of these has a key by default.
+        .init("app.about", "About Overterm", group: "Overterm"),
+        .init("app.checkForUpdates", "Check for Updates…", group: "Overterm"),
+        .init("help.github", "Overterm on GitHub", group: "Overterm"),
         // No key by default (DISC-N1): ⌘/ is the editor's Toggle Line Comment.
         .init("help.keysHere", "Keys Here", group: "Overterm"),
         // Help ▸ Keyboard Shortcuts: Settings, on this page. No key by default.
@@ -273,6 +278,9 @@ package enum KeyCommands {
         // Saved layouts (TERM-N2): no key by default.
         .init("layouts.save", "Save Tabs as Layout…", group: "Tabs"),
         .init("layouts.open", "Open Layout…", group: "Tabs"),
+        // CON-G6: in the menu and ⌘K, bindable; no key by default.
+        .init("tabs.pin", "Pin / Unpin Tab", group: "Tabs"),
+        .init("worktrees.cleanUp", "Clean Up Merged Worktrees…", group: "Tabs"),
         .init("tabs.close", "Close (the pane, or the tab)", group: "Tabs", key: "cmd+w", ghostty: "close_surface"),
         // The last tab closed in the window, its text printed again (TERM-G4).
         .init("tabs.reopenClosed", "Reopen Closed Tab", group: "Tabs", key: "shift+cmd+t"),
@@ -365,6 +373,11 @@ package enum KeyCommands {
         .init("sessions.show", "Sessions", group: "Panels"),
         .init("snippets.show", "Snippets", group: "Panels"),
         .init("simulator.toggle", "Simulator", group: "Panels"),
+        // CON-G6: the rail's Docker and Kubernetes panels, and the pull
+        // request in the right slot. No key by default.
+        .init("docker.panel", "Docker Panel", group: "Panels"),
+        .init("kubernetes.panel", "Kubernetes Panel", group: "Panels"),
+        .init("pullRequest.show", "Pull Request", group: "Panels"),
         .init("docker.page", "Docker", group: "Panels", key: "alt+cmd+p"),
         .init("docker.switch", "Docker Switcher", group: "Panels", key: "ctrl+cmd+p"),
         .init("docker.composeUp", "Compose Up (the checkout's stack)", group: "Panels"),
