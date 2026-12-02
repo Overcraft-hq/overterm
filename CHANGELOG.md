@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - A pod's or a Service's Network tab says what may reach it and where it may reach by the namespace's NetworkPolicies, naming the policy that allows each or saying none does — and that only standard NetworkPolicy is read, not Cilium's, Calico's or whether the plugin enforces it
+- A Kubernetes workload's detail says which version runs in each pinned context — image tag or commit, how long ago, same or differs — production read only when you press its Read; a row opens the workload there
 - Kubernetes: Context Settings can name a Loki and a Tempo connection; a pod's or workload's Logs then offer Older in Loki — the LogQL shown before it runs, the older lines put in front — and a trace id in a line opens its waterfall in Tempo
 - Kubernetes' All Pinned shows a kind in every pinned context in one read-only list with a Context column; ↩ opens a row in its own context
 - A checkout bound in Kubernetes keeps a named set of port-forwards and starts them from the rail with one press: a port another worktree holds opens on a free one, said; each address goes to the checkout's API environment or the Database form
@@ -97,6 +98,7 @@ version is tagged `v<version>`.
 - After an update, the strip's "What's new in …" chip — there, launch after launch, until you open it or put it away — opens Settings ▸ About, which lists every version since the one you ran before; Help ▸ What's New (and ⌘K) opens it any time, and Settings ▸ About ▸ Updates can turn the chip off
 - A new install's sidebar has a Getting Started card: what Overterm is, and five steps — open a repository, pick what New Task starts, start a task, answer a tab that needs you, see what it changed — that tick themselves as you do them, in any order
 - Once they are done, the card offers the optional panels to keep; × puts it away, Turn Off Tips (Settings ▸ General) ends it and the tips, and Help ▸ Getting Started (and ⌘K) brings it back
+- Kubernetes' Sizing card copies its suggestion as `resources:` YAML, and on a pod opens Resize in Place with it typed in (asked before it is sent); a health finding can be ignored for its object or namespace on a context, counted as "N ignored" and brought back with Stop Ignoring
 - Four one-time tips: the first tab that needs you says what the Inbox is, the first production pane what its header means, ⌘K's first showings where Clear the Screen went, the first agent tab what its tools are; Help ▸ Reset Tips shows them again
 - On a new install, macOS asks about notifications when you press Allow Notifications… on the first "needs you" tip, not by itself in the background
 - Help ▸ Check Setup… (and ⌘K, the Getting Started card, the "isn't on your PATH" warning) opens a Setup page: git, the GitHub CLI, each agent, notifications and the agents' tools — found or not, where Overterm looked, a command to copy or put in a new tab; no tool is run
