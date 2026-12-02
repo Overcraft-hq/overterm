@@ -400,20 +400,25 @@ final class KubeMarkedAppsSessionTests: XCTestCase {
         guard let target = spoke.deployments.first(where: { session.store?.settled[KubeMarkedMember.ID(kind: .deployment, namespace: $0.namespace, name: $0.name)] != nil })
         else { return XCTFail("one settled") }
         let (namespace, name) = (target.namespace, target.name)
+        let targetID = KubeMarkedMember.ID(kind: .deployment, namespace: namespace, name: name)
         api.modify("deployments.apps", name, namespace: namespace) { body in
             var metadata = body["metadata"] as? [String: Any] ?? [:]
             metadata["generation"] = 5
             body["metadata"] = metadata
         }
-        let moved = await eventually { session.rowsChanged > 0 }
-        XCTAssertTrue(moved)
+        // Its row's move seen, its GET waiting as M2's.
+        let moved = await eventually { session.waiting(targetID) == .moved }
+        XCTAssertTrue(moved, "\(String(describing: session.waiting(targetID)))")
+        var takes: [[KubeMarkedMember.ID]] = []
+        session.took = { takes.append($0) }
         api.forgetRequests()
         now = now.addingTimeInterval(61)
-        let next = await eventually { self.objectGETs(api).count >= KubeMarkedAppsSession.inFlight }
+        let next = await eventually { !takes.isEmpty && self.objectGETs(api).contains { $0.path.hasSuffix("/deployments/\(name)") } }
         XCTAssertTrue(next)
-        // Taken first, so among the first in flight (4 at once, in any order).
-        let firstIn = objectGETs(api).prefix(KubeMarkedAppsSession.inFlight).map(\.path)
-        XCTAssertTrue(firstIn.contains("/apis/apps/v1/namespaces/\(namespace)/deployments/\(name)"), "M2 first: \(firstIn)")
+        // Taken first, so sent first: the queue is the order taken (the
+        // server may see the 4 in flight in any order).
+        XCTAssertEqual(takes.first?.first, targetID, "M2 first: \(takes.first?.prefix(4).map(\.name) ?? [])")
+        session.took = nil
         let all = await settled(session)
         XCTAssertTrue(all, "\(session.reading)")
         XCTAssertLessThanOrEqual(session.mostTaken, 20)
@@ -821,7 +826,11 @@ final class KubeMarkedAppsSessionTests: XCTestCase {
         let read = await eventually { gitOps.marksMode == .only(.notServed) && gitOps.marked.state == .live && !gitOps.marked.apps.isEmpty }
         XCTAssertTrue(read, "\(gitOps.marksMode) \(gitOps.marked.state)")
         XCTAssertTrue(Set(gitOps.marked.apps.map(\.app.key.instance)).isSuperset(of: spoke.apps))
-        XCTAssertEqual(api.requests.filter { $0.isWatch && $0.path == "/apis/apps/v1/deployments" }.count, 1, "followed once")
+        // Live once the lists are in; the follow's watch is opened after its list.
+        let deploymentWatches = { api.requests.filter { $0.isWatch && $0.path == "/apis/apps/v1/deployments" }.count }
+        let watched = await eventually { deploymentWatches() > 0 }
+        XCTAssertTrue(watched)
+        XCTAssertEqual(deploymentWatches(), 1, "followed once")
         gitOps.drop()
     }
 
