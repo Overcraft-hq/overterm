@@ -99,6 +99,7 @@ keeps its lines as they were.
 - **A pane read by VoiceOver** (`TerminalWindowController+PaneAccessibility`, A11Y-G1): `TerminalView` is a text area — its label "Terminal, <tab>" (a split's "pane N of M"), its value the viewport's text (`visibleText`), its selection libghostty's, and the line and range calls AppKit asks for over that value; `TerminalAccessibility` (pure) trims each row's padding and finds the selection in the value. Both texts go through the `TerminalView.accessibilityText` hook first, which the window sets to `askSelection`'s scrub: a pinned tab's, a pod's or a pane that printed Terraform's secrets is read as ⌘L hands it on. A selection changed by the mouse posts `selectedTextChanged`; the screen is read when VoiceOver asks, never pushed.
 - **Reduce Motion is asked in one place** (`Motion`, `Sources/OvertermCore/Motion.swift`, A11Y-U4): `NSWorkspace`'s `accessibilityDisplayShouldReduceMotion`, followed through `accessibilityDisplayOptionsDidChangeNotification`, with an `override` a test or a scenario sets — SwiftUI's own `accessibilityReduceMotion` can't be set from outside. Every animation asks it: the columns collapsing and opening (`setCollapsed`, never `animator()` directly), Tab Peek (opened and closed in one step, the cards not following the fingers), the tab status loops, and SwiftUI's through `withMotion` and `.motionAnimation`. With it on, a change lands at once.
 - **A status dot never says its state by colour alone** (`StatusDot`, `Sources/OvertermCore/StatusDot.swift`, A11Y-U5): every dot that shows a state — a database or bucket connection, the SQL console's, an MCP server's, Docker's containers, projects, test runs, engine and toolkit clients, Kubernetes' proxy, contexts, forwards, the rail's workloads and pods, its GitOps owners, the resource tree, a marked app's members, the Overview's cards and phases, the pinned health cards, the Sessions panel's running mark, a log's Following — is a `StatusDot` of a `StatusDotKind` (good, failed, pending, idle) with a word VoiceOver reads. With Differentiate Without Colour on (`StatusShapes`, asked in one place as `Motion` is, its `override` for tests and scenarios) each kind takes a shape: a check, a cross, a ring, the plain dot; without it the dots look as they always did. The mapping is pure (`StatusDotKind.shape`), and each feature's states map to a kind and a word beside their colour (`DatabaseStatusDot.status`, `DockerStatusStyle.status`, `MCPServersSection.kind`/`word`, `KubeTreeHealth.dotKind`/`word`). Colour that names a thing rather than a state — a group's colour, a chart's series — is left as it is.
+- **What VoiceOver is told, said in one place** (`Announcer`, `Sources/Overterm/Window/Announcer.swift`, A11Y-G4): `NSAccessibility.post(.announcementRequested)` with a priority, only while VoiceOver runs (`NSWorkspace.isVoiceOverEnabled`), app in front or not. A tab whose mark goes up to "needs you" (high) or "failed" (medium) is said from `notifyUnlessHeld`, after the focused island's hold — a finish is not; a Kubernetes write's end is said as the page shows it (`KubernetesPageModel.writeStatus`, `KubeWriteStatus.announcement`, a failure high). The words are short and masked (`spoken`: one line, no URL's password, 120 characters; a tab by its given name or its title's words through `Secrets.maskArguments`, `tabName`) — never a mark's note, which is the pane's or the agent's own text. The same words within 10 s are said once and medium ones at most three in 10 s (`admits`, pure); a high one is not held back by a burst. An isolated run or a unit test records instead of posting (`records`, `recorded` — `Motion`'s override in its place), which the `attention` scenario and `kubernetesVerbs` read.
 - **The chrome's text has a contrast floor** (`ChromeContrast`, A11Y-U1): the secondary and tertiary text start at 62% and 54% of the foreground and are raised — more opaque, then mixed toward white or black, whichever reads better by the grounds' luminance — until they read at 4.5:1 and 3:1 on the window, the cards and the terminal's background. `ChromeContrastTests` checks every bundled theme; on grounds where no colour reaches the floor (a saturated red), the best one does.
 - Each column is a **card** (`CardColumn`): rounded 10 pt, hairlined, clipping its content, and on a light ground casting a shadow. What shows between two cards is the window's own colour (`ChromeTheme.win`), and **each card keeps half the 10 pt gap on each side** (`CardColumn.gap`). The split view's divider measures and draws nothing (`GapSplitView`), and `WideDividerSplitViewController` widens it to a 10 pt grab band over that gap, so the columns can still be dragged.
 
@@ -7611,6 +7612,28 @@ the fake, `h` and production's ask) and the scenario's `kubernetesTimeline`
 (`E2ERunner+KubernetesTimeline`): `h` on fake-dev, the bounded list and the
 metadata-only records, the timeline drawn, a revision's diff in the changes
 pane masked, a Helm revision's two records read for its diff.
+
+**Every other kind's History** (K8S-G6): an Argo Rollout's detail has
+the workload's timeline — its ReplicaSets are its revisions
+(`rollout.argoproj.io/revision`, `rollouts-pod-template-hash` left out),
+read and diffed as a Deployment's, its `ScalingReplicaSet` events read
+too. Any other kind (`KubeTimeline.Source.managedFields`: a ConfigMap, a
+Service, an Ingress, a ClusterRole, a custom resource…) has a History of
+its managers' last writes, from `metadata.managedFields` of the object the
+detail already read (`managedChanges`, pure): "Updated by kubectl-edit",
+"Applied by argocd-controller", "Status updated by …", when, and the fields
+it owns by name only (`managedPaths`, four levels deep: `data.LOG_LEVEL`,
+a list item by its `name`, any other key or set value `[…]`) — never a
+value; its creation; and its own events by its uid. Kubernetes keeps one
+entry a manager, operation and subresource, so an earlier write by the same
+one is gone, and the header says so; nothing to diff. Left out: a Secret
+(its detail never reads it), an Event, a namespace (its feed, below), a
+CronJob (its Jobs are its Runs, K8S-N12) and a kind whose detail charts it
+(a pod, a ReplicaSet, a Job, an HPA, a node: their chart markers are their
+events'). One GET of its events when the tab shows; nothing listed.
+Checked: `KubeTimelineTests` (which kinds, the writes said by name, a
+ConfigMap's and a Rollout's reads against the fake) and
+`kubernetesTimeline`'s ConfigMap part.
 
 **A namespace's changes** (K8S-N5: `KubeNamespaceChanges` (pure),
 `KubeNamespaceChangesSession`, `KubeNamespaceChangesView`): a namespace's

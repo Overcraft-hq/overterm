@@ -77,7 +77,7 @@ package enum KubeNamespaceChanges {
                 case .restart: mapped = .restart
                 case .rollback: mapped = .rollback
                 case .scale: mapped = .scale
-                case .helm, .warning: continue
+                case .helm, .warning, .update, .created: continue
                 }
                 out.append(
                     KubeNamespaceChange(
