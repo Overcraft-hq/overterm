@@ -376,6 +376,23 @@ package struct TabItemView: View {
 
     private var symbol: String { tab.agent?.symbol ?? "terminal" }
 
+    /// Its name as VoiceOver says it: `Announcer`'s, masked and short.
+    private var spokenName: String { Announcer.tabName(custom: tab.customTitle, shellTitle: tab.shellTitle) }
+
+    /// The tab as a screen reader finds it (A11Y-G2): its press view is the
+    /// element, the drawn content hidden behind it so nothing is said twice.
+    private var element: StripElement {
+        let badge = tab.kubeBadge
+        return .tab(
+            id: tab.id, name: spokenName, group: store.group(of: tab)?.name, agent: tab.agent?.name, kind: tab.kind,
+            working: tab.activity.isWorking, mark: tab.activity.mark, suspended: tab.isSuspended, pinned: tab.isPinned,
+            kubeContext: badge?.text, production: badge?.alert == true, selected: isSelected)
+    }
+
+    private var elementActions: [StripAction] {
+        tab.isPinned ? [] : [StripAction("Close Tab") { actions.close(tab) }]
+    }
+
     /// Done / failed / waiting — the mark in front of the name.
     @ViewBuilder private var mark: some View {
         switch tab.activity.mark {
@@ -512,7 +529,7 @@ package struct TabItemView: View {
     /// under it never got its click.
     @ViewBuilder private var closeButton: some View {
         if !tab.isPinned && !ghost {
-            CloseTabButton(color: theme.text3, visible: isSelected || hovering || ChromeMetrics.tabCloseAlways) { actions.close(tab) }
+            CloseTabButton(color: theme.text3, visible: isSelected || hovering || ChromeMetrics.tabCloseAlways, label: "Close \(spokenName)") { actions.close(tab) }
                 .frame(width: 16, height: 16)
                 .padding(.trailing, 6)
         }
@@ -525,6 +542,9 @@ package struct TabItemView: View {
         Group {
             if tab.isPinned { pinnedContent } else { fullContent }
         }
+        // Said by the press view in front instead; the name field, while
+        // renaming, is the one thing here to reach.
+        .accessibilityHidden(!isRenaming)
         // Pinned: a fixed icon-sized square, as in Chrome. The rest as wide
         // as their name, between the least and the most Settings ▸
         // Appearance ▸ Tab width allows: given one ideal width, every tab
@@ -569,7 +589,9 @@ package struct TabItemView: View {
         // field takes the clicks then.
         .overlay {
             if !ghost && !isRenaming {
-                StripPressView(help: tab.title) { event, phase in actions.press(.tab(tab), event, phase) }
+                StripPressView(help: tab.title, element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions) { event, phase in
+                    actions.press(.tab(tab), event, phase)
+                }
             }
         }
         .overlay(alignment: .trailing) { closeButton }

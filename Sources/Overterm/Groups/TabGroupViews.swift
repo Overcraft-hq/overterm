@@ -162,6 +162,14 @@ private struct GroupChip: View {
         }
     }
 
+    /// The chip as a screen reader finds it (A11Y-G2): a button that folds
+    /// the island, its value whether it is folded.
+    private var element: StripElement {
+        .group(
+            id: group.id, name: group.name, tabs: tabs.count, needing: needing, working: working, collapsed: group.isCollapsed,
+            current: holdsSelection)
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             if isRenaming {
@@ -181,6 +189,8 @@ private struct GroupChip: View {
                 }
             }
         }
+        // Said by the press view in front instead, but the name field.
+        .accessibilityHidden(!isRenaming)
         .padding(.horizontal, 10)
         // The chip is a card inside the island, like the tabs beside it.
         .frame(height: TabCard.nested)
@@ -192,7 +202,10 @@ private struct GroupChip: View {
         // window (StripPressView). Under the name field while renaming.
         .overlay {
             if !isRenaming {
-                StripPressView(help: nil) { event, phase in actions.press(.group(group), event, phase) }
+                StripPressView(
+                    help: nil, element: element, onAccessibilityPress: { actions.toggleCollapsed(group) },
+                    actions: [StripAction("Go to Group") { actions.select(group) }, StripAction("Rename Group") { actions.rename(group) }]
+                ) { event, phase in actions.press(.group(group), event, phase) }
             }
         }
         .onHover { inside in

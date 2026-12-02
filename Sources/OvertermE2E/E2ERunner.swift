@@ -2586,6 +2586,7 @@ package final class E2ERunner {
         // Dragging: the island takes the tab dropped inside it, and lets it
         // go when it is dropped past the end.
         await eventually(3) { self.app.store.tabFrames.count == 3 && self.app.store.groupChipFrames.count == 1 }
+        await stripAccessibilityChecks(group: group, inside: [second, first], loose: loose)
         guard let span = app.store.islandSpans.first?.span else { return check("the island is drawn", false) }
         app.store.drop(loose, atPointerX: span.upperBound - 2)
         check("a tab dropped inside an island joins it", loose.groupID == group.id, "\(loose.groupID == nil ? "none" : "joined")")
@@ -2916,6 +2917,7 @@ package final class E2ERunner {
             "VoiceOver is told the tab needs you",
             await eventually(5) { announced().contains { $0.hasSuffix("needs you") } && Announcer.shared.recorded.last?.priority == .high },
             announced().joined(separator: " / "))
+        await stripSaysMark(of: first, "needs you")
         check("finishing is not said", !announced().contains { $0.contains("finished") || $0.contains("Finished") }, announced().joined(separator: " / "))
         check(
             "never the agent's own words", !announced().contains { $0.contains("needs your permission") }, announced().joined(separator: " / "))
@@ -2931,6 +2933,7 @@ package final class E2ERunner {
         check("failed: error progress", await eventually { second.activity.mark == .failed })
         check(
             "and that it failed", await eventually(5) { announced().contains { $0.hasSuffix(" failed") } }, announced().joined(separator: " / "))
+        await stripSaysMark(of: second, "failed")
         check("the Dock badge counts marked tabs", app.store.tabs.filter(\.activity.needsAttention).count == 2)
         // An inactive app would notify; an isolated run suppresses (counts) it.
         // (Under load the run's app can end up active — then there is nothing to notify.)
