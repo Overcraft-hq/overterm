@@ -75,6 +75,11 @@ package final class TerraformPlanPaneModel: ObservableObject {
         didSet { usedByCache = [:] }
     }
     private var readingRoots: Task<Void, Never>?
+    /// The plan's deletes taken with a create for a rename (TF-N6), by
+    /// both addresses; and the deletes a `removed` block could keep in
+    /// the cloud, by address. Suggestions only: written on a press.
+    @Published package private(set) var renames: [String: TerraformMovedBlocks.Pairing] = [:]
+    @Published package private(set) var removable: [String: String] = [:]
     private var usedByCache: [String: TerraformUsedBy.Answer] = [:]
 
     package func show(_ run: TerraformPlanRun) {
@@ -338,7 +343,43 @@ package final class TerraformPlanPaneModel: ObservableObject {
     /// The plan shown changed: its chains, then its rows.
     private func rebuild() {
         computeCauses()
+        computeRenames()
         regroup()
+    }
+
+    private func computeRenames() {
+        guard let plan = run?.plan else {
+            if !renames.isEmpty { renames = [:] }
+            if !removable.isEmpty { removable = [:] }
+            return
+        }
+        let pairs = TerraformMovedBlocks.pairs(plan)
+        var renames: [String: TerraformMovedBlocks.Pairing] = [:]
+        for pair in pairs {
+            renames[pair.from] = pair
+            renames[pair.to] = pair
+        }
+        if renames != self.renames { self.renames = renames }
+        let removable = TerraformMovedBlocks.removable(plan, paired: pairs)
+        if removable != self.removable { self.removable = removable }
+    }
+
+    /// A row's rename, when it is one side of a pairing (one resource, not ×N).
+    package func rename(_ row: TerraformPlanRow) -> TerraformMovedBlocks.Pairing? {
+        guard row.count == 1, row.section == .risky || row.section == .changes else { return nil }
+        return renames[row.address]
+    }
+
+    /// Where Write a moved Block puts it: nil when the new block isn't
+    /// found among the root's files (or its module's, through init).
+    package func movedInsertion(_ row: TerraformPlanRow) -> TerraformMovedBlocks.Insertion? {
+        rename(row).flatMap { TerraformMovedBlocks.movedInsertion($0, blocks: sources.blocks) }
+    }
+
+    /// Where Keep in the Cloud's `removed` block goes: a delete row whose block is gone.
+    package func removedInsertion(_ row: TerraformPlanRow) -> TerraformMovedBlocks.Insertion? {
+        guard row.count == 1, row.section == .risky, let run, let bare = removable[row.address] else { return nil }
+        return TerraformMovedBlocks.removedInsertion(bare, root: run.card.path, blocks: sources.blocks)
     }
 
     /// The filter, the chips or the grouping changed: the rows again, the
