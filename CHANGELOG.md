@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Terraform's Lint runs tflint, trivy and checkov — whichever are installed, only on a press, with no credential and nothing fetched — and shows their findings on the plan's rows, in a Lint section beside the plan, on the root's card and in the editor
+- Kubernetes: My Access… on a context shows what you may do there, kind by kind in the namespaces shown, and who holds which role — read from the cluster's RBAC while it shows
 - VoiceOver finds every tab and island chip in the strip: each says its name, island and state, whether it is selected or folded, and can be pressed or closed from VoiceOver; the strip's chips say their counts
 - View ▸ Terraform ▸ Every Checkout's Roots lists the Terraform roots of every open checkout on one page — class, workspace, backend, the last plan's and drift check's age, applies going, and which worktrees share a state — with the panel's Plan, Check Drift, Init, State and Terminal on each row; it reads only while it shows
 - VoiceOver is told when a tab needs you or fails, and how a Kubernetes write ended — short, masked, repeats and bursts held back

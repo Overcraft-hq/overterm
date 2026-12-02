@@ -384,6 +384,9 @@ package final class FakeKubeAPI: @unchecked Sendable {
         var endFollowsAtOnce = false
         var ignoresTables: Set<String> = []
         var deniedAccess: Set<String> = []
+        /// SelfSubjectRulesReview's resource rules by namespace, encoded; none: everything.
+        var accessRules: [String: Data] = [:]
+        var userName: String?
         var evictionBlock: String?
         var nextWriteFailure: (status: Int, reason: String, message: String)?
         var servesOpenAPI = true
@@ -443,6 +446,38 @@ package final class FakeKubeAPI: @unchecked Sendable {
     package var deniedAccess: Set<String> {
         get { locked { settings.deniedAccess } }
         set { locked { settings.deniedAccess = newValue } }
+    }
+
+    /// The rules a SelfSubjectRulesReview answers for `namespace` (each
+    /// `verbs`, `apiGroups`, `resources`, `resourceNames`); a namespace
+    /// with none set answers one rule allowing everything.
+    package func setAccessRules(_ rules: [[String: Any]], namespace: String) {
+        let data = Self.encode(rules)
+        locked { settings.accessRules[namespace] = data }
+    }
+
+    /// Who a SelfSubjectReview says the user is; nil: not served (a 404).
+    package var userName: String? {
+        get { locked { settings.userName } }
+        set { locked { settings.userName = newValue } }
+    }
+
+    /// RBAC's other kinds served too: ClusterRoles, RoleBindings, ClusterRoleBindings.
+    package func serveRBAC() {
+        let group = "rbac.authorization.k8s.io"
+        locked {
+            for (resource, kind, namespaced) in [("clusterroles", "ClusterRole", false), ("rolebindings", "RoleBinding", true), ("clusterrolebindings", "ClusterRoleBinding", false)]
+            where !kinds.contains(where: { $0.group == group && $0.resource == resource }) {
+                kinds.append(Kind(group: group, version: "v1", resource: resource, kind: kind, namespaced: namespaced))
+            }
+        }
+    }
+
+    /// A binding of `role` (`ClusterRole` or `Role`) to `subjects` (`kind`, `name`, `namespace`).
+    package func addBinding(_ name: String, namespace: String? = nil, roleKind: String, role: String, subjects: [[String: String]]) {
+        add(
+            namespace == nil ? "clusterrolebindings.rbac.authorization.k8s.io" : "rolebindings.rbac.authorization.k8s.io", name, namespace: namespace,
+            fields: ["roleRef": ["apiGroup": "rbac.authorization.k8s.io", "kind": roleKind, "name": role], "subjects": subjects])
     }
 
     /// A PodDisruptionBudget that allows no eviction now: every eviction is
@@ -2153,6 +2188,8 @@ package final class FakeKubeAPI: @unchecked Sendable {
     /// namespace); a namespace's DELETE taking what it holds.
     private func write(_ method: HTTPMethod, path: String, query: [String: String], body: Data, contentType: String) -> Answer {
         if method == .POST, path == Self.accessReviewPath { return review(body) }
+        if method == .POST, path == Self.rulesReviewPath { return rulesReview(body) }
+        if method == .POST, path == Self.whoAmIPath { return whoAmI() }
         if let failure = locked({ () -> (status: Int, reason: String, message: String)? in
             defer { settings.nextWriteFailure = nil }
             return settings.nextWriteFailure
@@ -2199,6 +2236,39 @@ package final class FakeKubeAPI: @unchecked Sendable {
             Self.encode([
                 "kind": "SelfSubjectAccessReview", "apiVersion": "authorization.k8s.io/v1", "metadata": [String: Any](), "spec": object["spec"] ?? [:],
                 "status": status,
+            ]))
+    }
+
+    package static let rulesReviewPath = "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews"
+    package static let whoAmIPath = "/apis/authentication.k8s.io/v1/selfsubjectreviews"
+
+    /// A SelfSubjectRulesReview, answered from `setAccessRules`.
+    private func rulesReview(_ body: Data) -> Answer {
+        let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+        let namespace = (object["spec"] as? [String: Any])?["namespace"] as? String ?? ""
+        let rules =
+            locked { settings.accessRules[namespace] }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] }
+            ?? [["verbs": ["*"], "apiGroups": ["*"], "resources": ["*"]]]
+        return .json(
+            201,
+            Self.encode([
+                "kind": "SelfSubjectRulesReview", "apiVersion": "authorization.k8s.io/v1", "metadata": [String: Any](), "spec": ["namespace": namespace],
+                "status": [
+                    "resourceRules": rules, "nonResourceRules": [["verbs": ["get"], "nonResourceURLs": ["/healthz"]]], "incomplete": false,
+                ],
+            ]))
+    }
+
+    /// A SelfSubjectReview: `userName`, or a 404 as before 1.28.
+    private func whoAmI() -> Answer {
+        guard let name = locked({ settings.userName }) else {
+            return .json(404, Self.status(404, "NotFound", "the server could not find the requested resource"))
+        }
+        return .json(
+            201,
+            Self.encode([
+                "kind": "SelfSubjectReview", "apiVersion": "authentication.k8s.io/v1", "metadata": [String: Any](),
+                "status": ["userInfo": ["username": name, "groups": ["system:authenticated"]]],
             ]))
     }
 

@@ -232,6 +232,49 @@ package enum KubeCanIRunner {
         guard case .failed = answer else { return (answer, nil) }
         return (answer, KubeCanI.credentialProblem(stderr: result.stderr, signIn: KubeSignIn(context.auth)))
     }
+
+    /// `kubectl auth can-i --list -n NS` (My Access on a read-only
+    /// context, whose socket takes no review): under the same credential
+    /// rules, the same kubectl and environment, 20 seconds.
+    package static func list(
+        _ context: KubeContext, namespace: String, configuration: KubeProxies.Configuration, planner: KubeProxyPlanner = KubeProxyPlanner(),
+        proxies: KubeProxies? = nil
+    ) async -> KubeRulesAnswer {
+        let holds: Bool
+        do {
+            holds = try await proxies?.beginShortLived(context) ?? false
+        } catch let problem as KubeProxyProblem {
+            return .failed(problem.reason)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+        var answer = KubeRulesAnswer.failed("Not asked.")
+        var problem: KubeProxyProblem?
+        do {
+            let tool = try await planner.tool(context, configuration: configuration, serverMinor: nil)
+            let arguments = KubeRulesReview.kubectlArguments(context: context.name, namespace: namespace, cacheDirectory: tool.cacheDirectory)
+            let result = await KubeBlocking.run { KubeProcessRun.run(tool.kubectl, arguments, environment: tool.environment, timeout: timeout) }
+            if let result {
+                if result.status == 0, let rules = KubeAccessRules.kubectlList(result.stdout) {
+                    answer = .rules(rules)
+                } else {
+                    let said = KubeProxyProblem.lastLine(of: result.stderr) ?? "kubectl auth can-i --list exited (\(result.status))."
+                    answer = .failed(said.hasPrefix("error: ") ? String(said.dropFirst("error: ".count)) : said)
+                    problem = KubeCanI.credentialProblem(stderr: result.stderr, signIn: KubeSignIn(context.auth))
+                }
+            } else {
+                answer = .failed("kubectl auth can-i --list didn't answer in \(Int(timeout)) seconds.")
+            }
+        } catch let failure as KubeProxyProblem {
+            answer = .failed(failure.reason)
+            problem = failure
+        } catch {
+            answer = .failed(error.localizedDescription)
+        }
+        let answered = if case .rules = answer { true } else { false }
+        await proxies?.endShortLived(context.name, holds: holds, problem: problem, answered: answered)
+        return answer
+    }
 }
 
 extension KubeCanI {

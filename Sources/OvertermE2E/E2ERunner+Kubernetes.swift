@@ -369,6 +369,7 @@ extension E2ERunner {
         await kubernetesPart("kubernetesAPIDocs") { await kubernetesAPIDocs(model, page, fake) }
         await kubernetesPart("kubernetesPodFiles") { await kubernetesPodFiles(model, page, fake) }
         await kubernetesPart("kubernetesDocker") { await kubernetesDocker(model, page, fake) }
+        await kubernetesPart("kubernetesMyAccess") { await kubernetesMyAccess(model, page, fake, canI: standIn.log) }
 
         // Off: the page says so, and no proxy is left.
         Settings.shared.set("kubernetes.enabled", .bool(false))
@@ -769,6 +770,8 @@ extension E2ERunner {
             #!/bin/sh
             if [ "$1" = auth ] && [ "$2" = can-i ]; then
               printf '%s|%s\\n' "$KUBECONFIG" "$*" >> '\(log.path)'
+              # My Access on a read-only context: kubectl's table.
+              if [ "$3" = --list ]; then printf '%s\\n' 'Resources           Non-Resource URLs   Resource Names   Verbs' 'pods                []                  []               [get list watch]' 'deployments.apps    []                  []               [get]'; exit 0; fi
               case "$4" in pods/attach) echo no; exit 1;; *) echo yes; exit 0;; esac
             fi
             if [ "$1" = port-forward ]; then exec '\(forward.path)' "$@"; fi
