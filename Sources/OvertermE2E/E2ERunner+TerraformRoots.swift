@@ -214,6 +214,8 @@ extension E2ERunner {
             panel.roots.first { $0.path == "envs/shared" }?.sharedWith == ["main"], "\(panel.roots.map { "\($0.path): \($0.sharedWith)" })")
         check("a local root's state is its own", panel.roots.first { $0.path == "envs/prod" }?.sharedWith == [])
         check("the branch and version said once, above the cards", panel.branchLabel?.isEmpty == false)
+        // TF-N9: both checkouts' roots on one page.
+        await terraformRootsPageChecks(main: checkout, worktree: worktree)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty {
             await pause(0.6)
             app.captureWindow(to: (png as NSString).deletingPathExtension + "-terraform-panel.png")

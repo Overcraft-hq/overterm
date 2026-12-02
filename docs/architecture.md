@@ -475,6 +475,22 @@ every one in full — and in Branch the commits that touched it
   one too. `ClaudeEdits.byFile` keys them by path in the checkout (symlinks
   resolved, a file's own name kept), newest first, one per reason, three per
   file.
+- **By Reason** (GIT-N3; `ReasonGroups`, pure, and `DiffModel+Reasons`):
+  Uncommitted's By Reason toggle (and Overgit's Changes ▸ By Reason) lists
+  what is not staged as a card per reason instead of per file. One `git diff`
+  of the checkout (index to files, `core.quotePath=false`) is cut into its
+  files by their `diff --git` lines; each hunk goes to the newest edit whose
+  lines it touches — an edit's `structuredPatch` lines, moved by the later
+  edits of the same file (`currentLines`), every edit kept
+  (`byFile(distinct: false)`) — a file whose edits carry no patch (a
+  subagent's) and an untracked file go whole to the newest; what nothing
+  covers is its own card, never guessed. Approximate once lines are edited
+  again by hand, said under the list. Stage applies the reason's hunks as one
+  patch with `git apply --cached` (the files never touched) and adds its
+  untracked files; Commit Alone… unstages what else was staged (kept in the
+  files), reads the groups again against the new index, stages the reason,
+  counts again and opens the composer, its message the reason's first
+  sentence (`ReasonGroups.message`; a message typed by hand is kept).
 
 ## Settings (⌘,)
 
@@ -11349,6 +11365,34 @@ slot and the run's notice ("aws 5.80.0 → 6.2.0",
 pane like any edit — no Keep or Revert of Overterm's — and a held plan of
 the root goes stale, as for any edit to it. Checked in the `terraformPlan`
 scenario with a stand-in that rewrites the file (`writeStandIn`'s `writes`).
+
+### Every open checkout's roots (TF-N9)
+
+The panel says one checkout; with an agent in every worktree, "which apply
+is going where, which plans are stale" needs one place. View ▸ Terraform ▸
+Every Checkout's Roots (`terraform.page`, no key by default; ⌘K's row) is a
+page over the body, `WorkspaceOverlay.terraform`, declared like Docker's
+(`TerminalWindowController+TerraformRootsPage`). Its checkouts are the open
+windows' tabs' (`checkoutSource`), the window's own first — never a walk of
+the disk — at most `TerraformRootsPage.maxCheckouts`, the rest said. Each is
+read as the panel reads one (`TerraformRootScan.list`, then
+`TerraformPanelModel.assemble` off the main thread; `TerraformCheckouts`,
+`TerraformAgentGuards` and the sticky production identities told what it
+found), only while the page is on screen in a visible window
+(`TerraformRootsPageModel.visible`): hidden, a tab opened or moved marks it
+and nothing is read until it shows. The list is a `ResourceTable`, one row a
+root (`TerraformRootsPageRow`, pure `TerraformRootsPage.rows`): checkout,
+root, class, workspace, backend, the last plan's counts and age (orange when
+stale, `staleReason`), the last drift check, an apply going — all from
+`TerraformRunRegistry`, in memory, redrawn on a 15 s clock — and the other
+open checkouts whose root has the same state identity
+(`TerraformRootsPage.sharedState`; a local state is its folder's, never
+shared). A row's verbs are the panel's on its own checkout — Show in Panel
+(↩: the checkout's tab selected, the rail on the root), Plan (p), Check
+Drift (d), Init… (i), State (s), Terminal (t), Show Last Plan, Show Apply —
+those that show in the right slot stepping the page aside. Checked in the
+`terraformRoots` scenario (`E2ERunner+TerraformRootsPage`) and
+`TerraformRootsPageTests`.
 
 ## Simulator
 

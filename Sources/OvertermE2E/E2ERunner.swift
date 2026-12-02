@@ -1699,6 +1699,7 @@ package final class E2ERunner {
         check("b.txt no commit touched", diff.why(for: "b.txt").isEmpty)
         diff.toggleWhy("a.txt")
         check("a second click shows the newest again", said("a.txt") == [reason])
+        await reasonGroupChecks(worktree, reason: reason)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             await pause(0.8)
             app.captureWindow(to: png)

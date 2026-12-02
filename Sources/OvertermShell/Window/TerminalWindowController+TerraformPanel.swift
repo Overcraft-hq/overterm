@@ -166,7 +166,12 @@ extension TerminalWindowController {
             PaletteItem(
                 id: "a.terraform", group: .action, title: "Terraform", subtitle: "The checkout's roots, workspaces and backends",
                 symbol: "square.stack.3d.up", command: "terraform.show"
-            ) { [weak self] _, _ in self?.showTerraformPanel(nil) }
+            ) { [weak self] _, _ in self?.showTerraformPanel(nil) },
+            PaletteItem(
+                id: "a.terraform.page", group: .action, title: "Terraform: Every Checkout's Roots",
+                subtitle: "Every open checkout's roots: plans, drift, applies going, shared state", symbol: "square.stack.3d.up",
+                command: "terraform.page"
+            ) { [weak self] _, _ in self?.showTerraformPage() },
         ]
         for card in terraformPanel.roots {
             let subtitle = "\(card.rootClass.title) · workspace \(card.workspace) · \(card.backendSummary)"

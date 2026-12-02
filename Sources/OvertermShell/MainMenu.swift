@@ -213,6 +213,7 @@ package enum MainMenu {
         let terraform = submenu(viewMenu, "Terraform")
         command(terraform, "Show Terraform", #selector(TerminalWindowController.showTerraformPanel(_:)), "terraform.show")
         command(terraform, "Terraform Switcher", #selector(TerminalWindowController.showTerraformSwitcher(_:)), "terraform.switch")
+        command(terraform, "Every Checkout's Roots", #selector(TerminalWindowController.toggleTerraformPage(_:)), "terraform.page")
         command(
             terraform, "Terminal in Terraform Root…", #selector(TerminalWindowController.openTerraformTerminalPicker(_:)), "terraform.terminal")
         command(terraform, "Plan Terraform Root", #selector(TerminalWindowController.planSelectedTerraformRoot(_:)), "terraform.plan")

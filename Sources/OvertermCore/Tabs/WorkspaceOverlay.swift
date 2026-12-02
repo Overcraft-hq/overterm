@@ -5,13 +5,14 @@ import Foundation
 /// (`TabStore.openOverlays`). Not a `Tab`: no terminal, no group, no ⌘1–9.
 /// The window wires each from its declaration (`WorkspacePage`).
 package enum WorkspaceOverlay: String, Equatable, CaseIterable {
-    case settings, docker, kubernetes, activity, setup
+    case settings, docker, kubernetes, terraform, activity, setup
 
     package var title: String {
         switch self {
         case .settings: "Settings"
         case .docker: "Docker"
         case .kubernetes: "Kubernetes"
+        case .terraform: "Terraform"
         case .activity: "Activity"
         case .setup: "Setup"
         }
@@ -23,6 +24,7 @@ package enum WorkspaceOverlay: String, Equatable, CaseIterable {
         case .settings: "gearshape"
         case .docker: "shippingbox"
         case .kubernetes: "steeringwheel"
+        case .terraform: "square.stack.3d.up"
         case .activity: "cpu"
         case .setup: "wrench.and.screwdriver"
         }
