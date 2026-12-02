@@ -60,17 +60,39 @@ package final class KubeTreeSession: ObservableObject {
         let width = Self.readWidth
         task?.cancel()
         task = Task { [weak self] in
-            var read = KubeTreeRead(root: data)
-            guard await Self.read(reads, into: &read, client: client, discovery: discovery, width: width) else { return }
-            let followUps = KubeTree.followUps(root, object: json, read: read)
-            guard await Self.read(followUps, into: &read, client: client, discovery: discovery, width: width) else { return }
-            let done = read
-            let (tree, findings) = await KubeBlocking.run { (KubeTree.build(root, read: done), KubeHealth.related(root, read: done)) }
+            guard let (tree, findings) = await Self.build(root, json: json, data: data, reads: reads, client: client, discovery: discovery, width: width)
+            else { return }
             guard let self, !Task.isCancelled else { return }
             self.tree = tree
             self.findings = findings
             self.state = .loaded
+            self.loaded?(tree, findings)
         }
+    }
+
+    /// Told each tree built, with its findings: the page keeps it for agents (`KubePageFacts`).
+    package var loaded: ((KubeTree, [KubeHealth.Finding]) -> Void)?
+
+    /// A root object's tree read and built: its lists, then the ones they
+    /// lead to, then the tree and its relations' findings off the main
+    /// thread. Nil when cancelled. The detail's, and an agent's (`k8s_tree`).
+    package static func build(
+        _ root: KubeTree.Root, object: KubeObject, client: KubeClient, discovery: KubeDiscovery?, width: Int = 4
+    ) async -> (KubeTree, [KubeHealth.Finding])? {
+        let json = object.json
+        return await build(root, json: json, data: object.data, reads: KubeTree.reads(root, object: json), client: client, discovery: discovery, width: width)
+    }
+
+    private static func build(
+        _ root: KubeTree.Root, json: [String: Any], data: Data, reads: [KubeTree.Read], client: KubeClient, discovery: KubeDiscovery?, width: Int
+    ) async -> (KubeTree, [KubeHealth.Finding])? {
+        var read = KubeTreeRead(root: data)
+        guard await Self.read(reads, into: &read, client: client, discovery: discovery, width: width) else { return nil }
+        let followUps = KubeTree.followUps(root, object: json, read: read)
+        guard await Self.read(followUps, into: &read, client: client, discovery: discovery, width: width) else { return nil }
+        let done = read
+        let built = await KubeBlocking.run { (KubeTree.build(root, read: done), KubeHealth.related(root, read: done)) }
+        return Task.isCancelled ? nil : built
     }
 
     /// Where a list is: as the context serves its kind, else — before

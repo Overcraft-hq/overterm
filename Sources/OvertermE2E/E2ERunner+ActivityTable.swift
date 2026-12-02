@@ -74,6 +74,23 @@ extension E2ERunner {
         let detailed = await eventually(5) { said("activity.detail.command")?.isEmpty == false }
         check("the selected process's detail, its masked command", page.detail?.row.id == server.id && detailed, "pid \(server.identity.pid)")
         check("its tree reaches up to the tab's shell", page.detail?.ancestors.isEmpty == false)
+        // The structural keys, as on Docker's and Kubernetes' pages (CON-U1):
+        // Esc closes the detail, ↩ opens it — the page stays —, Space toggles.
+        check("Esc closes the detail", page.press("\u{1B}") && !page.showsDetail)
+        let closed = await eventually(5) { said("activity.detail.command") == nil }
+        check("and it is gone from the page", closed)
+        check("Esc again is the list's", !page.press("\u{1B}"))
+        check("↩ opens it, staying on the page", page.press("\r") && page.showsDetail && app.store.showingOverlay == .activity)
+        let reopened = await eventually(5) { said("activity.detail.command")?.isEmpty == false }
+        check("drawn again", reopened)
+        check("Space hides and shows it", page.press(" ") && !page.showsDetail && page.press(" ") && page.showsDetail)
+        page.cheatSheet = true
+        let sheet = await eventually(5) {
+            let texts = Self.accessibilityElementTexts(view)
+            return texts.contains("k ⌫") && texts.contains("g") && texts.contains("Esc")
+        }
+        check("? lists g, Esc and ⌫ beside k", sheet)
+        page.cheatSheet = false
         // The run's rows are its own tabs' (9.9): the tree stops there, never
         // naming what launched the run.
         let rows = Set(page.content.identities.map(\.id))

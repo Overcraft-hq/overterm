@@ -570,9 +570,11 @@ final class DockerPageTests: XCTestCase {
         XCTAssertTrue(page.showDetail)
         XCTAssertEqual(page.imageTab, .vulnerabilities)
         XCTAssertTrue(page.scans.scans.isEmpty, "a key scans nothing")
-        // ↩, out of habit (Logs, in Containers): not the list's here, and
-        // nothing on the tab is the window's default button (the scenario).
-        XCTAssertFalse(page.press("\r"))
+        // ↩ (CON-U1): the image's detail, as it shows — nothing on the tab
+        // is the window's default button (the scenario).
+        XCTAssertTrue(page.press("\r"))
+        XCTAssertTrue(page.showDetail)
+        XCTAssertEqual(page.imageTab, .vulnerabilities)
         XCTAssertTrue(page.scans.scans.isEmpty, "nor does Return")
         scout.children.first?.perform()
         XCTAssertEqual(page.imageSelection, [image.Id])

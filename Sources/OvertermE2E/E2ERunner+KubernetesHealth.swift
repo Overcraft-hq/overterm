@@ -167,12 +167,15 @@ extension E2ERunner {
             "read once", fake.requests.filter { $0.path == "/apis/networking.k8s.io/v1/namespaces/shop/ingresses" && !$0.isWatch }.count == 1,
             "\(fake.requests.filter { $0.path.hasSuffix("/ingresses") })")
 
+        await kubernetesAgentHealth(model, fake)
+
         // A finding opens its object's detail, which says its own.
         guard let finding = findings.first(where: { $0.check.code == "K105" }) else { return }
         page.openFinding(finding.subject)
         check(
             "a finding opens its object", await eventually(15) { page.detail?.ref.name == "lint" && page.detail?.state == .loaded },
             "\(String(describing: page.detail?.ref))")
+        await kubernetesAgentTree(model, page, fake)
         check("whose detail says its findings", page.detail?.health.contains { $0.check == .latestImage } == true, "\(page.detail?.health ?? [])")
         check("its findings drawn in the detail", await shownText(15) { $0.localizedCaseInsensitiveContains("health checks") } != nil)
         check("2 is Workloads", page.section == .workloads && page.health.state == .idle, "\(page.section)")
@@ -280,6 +283,35 @@ extension E2ERunner {
             "one GET a side", fake.requests.filter { $0.path == "/api/v1/namespaces/shop/secrets/web-db" }.count == 2,
             "\(fake.requests.map(\.path))")
         check("production said in the pane", app.kubernetesManifest.change?.production == true)
+    }
+
+    /// K8S-G10: an agent's `k8s_health` answers from the Overview's
+    /// report, asking the cluster nothing for it.
+    private func kubernetesAgentHealth(_ model: KubernetesModel, _ fake: FakeKubeAPI) async {
+        fake.forgetRequests()
+        let result = try? await KubeMCP.call("k8s_health", ["context": "fake-dev", "namespace": "shop"], kubernetes: model)
+        let text = Self.mcpText(result)
+        check("k8s_health answers from the Overview's checks", text.contains("From the Kubernetes page's Overview"), text)
+        check("with its findings", text.contains("K201 problem service/lonely in shop"), text)
+        check("asking the cluster nothing for it", !fake.requests.contains { $0.query["limit"] == String(KubeHealth.podLimit) }, "\(fake.requests)")
+    }
+
+    /// K8S-G10: an agent's `k8s_tree` answers from the open detail's tree.
+    private func kubernetesAgentTree(_ model: KubernetesModel, _ page: KubernetesPageModel, _ fake: FakeKubeAPI) async {
+        guard let ref = page.detail?.ref, let context = model.contexts.context(named: ref.context) else { return check("a detail open", false) }
+        check(
+            "the detail's tree kept for agents",
+            await eventually(15) { model.pageFacts.tree(of: context, kind: ref.kind, namespace: ref.namespace, name: ref.name) != nil })
+        fake.forgetRequests()
+        let result = try? await KubeMCP.call("k8s_tree", ["kind": "deployment", "name": ref.name, "namespace": "shop", "context": "fake-dev"], kubernetes: model)
+        let text = Self.mcpText(result)
+        check("k8s_tree answers from the detail's tree", text.contains("From the object's detail on the Kubernetes page"), text)
+        check("its root first", text.contains("- deployment/\(ref.name)"), text)
+        check("and asks nothing for it", !fake.requests.contains { $0.path.hasSuffix("/deployments/\(ref.name)") }, "\(fake.requests)")
+    }
+
+    private static func mcpText(_ result: [String: Any]?) -> String {
+        ((result?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? "\(result ?? [:])"
     }
 }
 #endif
