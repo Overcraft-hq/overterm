@@ -282,9 +282,10 @@ extension DockerPageModel {
         case .toggleDetail:
             showDetail.toggle()
             return true
-        case .details where appleTab == .containers:
+        case .details:
+            // ↩: the detail; a container's on its logs.
             showDetail = true
-            appleDetailTab = .logs
+            if appleTab == .containers { appleDetailTab = .logs }
             return true
         case .startStop where appleTab == .containers:
             startOrStopApple(appleSelected)

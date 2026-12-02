@@ -11,10 +11,13 @@ import Foundation
 /// or its holder's own (`ActivityPortHolder`); `l` the detail's Files tab:
 /// its open files and sockets, read when asked. `e` opens a terminal in the
 /// selection's folder, read at the focus level. ⌥o and ⌥r are
-/// `ActivityPageModel.pressOption`'s. Pure.
+/// `ActivityPageModel.pressOption`'s. The structural keys are every page's
+/// (CON-U1): ↩ the detail, Space shows or hides it, Esc closes it, ⌫ is
+/// `k`'s; going to the tab moved to `g` — ↩ with the detail already
+/// showing still goes there for 1.6.9 (`ActivityPageModel.press`). Pure.
 package enum ActivityKey: String, ResourceKey {
     case processes, listening, leftBehind
-    case goTo, detail, filter, help
+    case showDetail, detail, closeDetail, goTo, filter, help
     case open, reveal, tabInfo, sample, terminal, files
     case tree, group, narrower, wider
     case follow, pause, mine, connections, free
@@ -34,7 +37,7 @@ package enum ActivityKey: String, ResourceKey {
     package var sheetGroup: String? {
         switch self {
         case .processes, .listening, .leftBehind: "Sections"
-        case .goTo, .detail, .filter, .help: "Navigation"
+        case .showDetail, .detail, .closeDetail, .goTo, .filter, .help: "Navigation"
         case .open, .reveal, .tabInfo, .sample, .terminal, .files, .ask: "The selection"
         case .tree, .group, .narrower, .wider, .follow, .pause, .mine, .connections, .sortCPU, .sortMemory, .sortTime, .sortPID, .invert: "The list"
         case .stop, .forceQuit, .signal, .suspend, .background, .lower, .free: "Verbs — each asked first"
@@ -46,8 +49,10 @@ package enum ActivityKey: String, ResourceKey {
         case .processes: "1"
         case .listening: "2"
         case .leftBehind: "3"
-        case .goTo: "↩"
+        case .showDetail: "↩"
         case .detail: "Space"
+        case .closeDetail: "Esc"
+        case .goTo: "g"
         case .filter: "/"
         case .help: "?"
         case .open: "o"
@@ -80,13 +85,18 @@ package enum ActivityKey: String, ResourceKey {
         }
     }
 
+    /// ⌫, every page's destructive key: here `k`'s Stop, asked as it is.
+    package var aliases: [String] { self == .stop ? ["⌫"] : [] }
+
     package var title: String {
         switch self {
         case .processes: "Processes"
         case .listening: "Listening"
         case .leftBehind: "Left Behind: what outlived its tab, its agent or an earlier Overterm"
-        case .goTo: "Go to its tab and pane — a port: its process's row"
+        case .showDetail: "The detail of the selection — when it already shows, still its tab (now g), as before, this version only"
         case .detail: "Show or hide the detail"
+        case .closeDetail: "Close the detail"
+        case .goTo: "Go to its tab and pane — a port: its process's row"
         case .filter: "Filter — name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root"
         case .help: "These keys"
         case .open: "Open its port in its tab's browser column — ⌥o the default browser"
@@ -104,7 +114,7 @@ package enum ActivityKey: String, ResourceKey {
         case .mine: "Yours only, or everyone's"
         case .connections: "Listening: your established connections too, paired end to end"
         case .free: "Listening: free the port through its owner — Stop Container, Stop Forward, Disconnect, Stop the Service, AirPlay's switch — or your process's own verb (Interrupt, Stop, Quit)"
-        case .stop: "Stop it as its class asks: Interrupt a pane's foreground job (⌃C typed), Stop Agent, an app's Quit, Stop — asked"
+        case .stop: "Stop it as its class asks: Interrupt a pane's foreground job (⌃C typed), Stop Agent, an app's Quit, Stop — asked (⌫ too)"
         case .forceQuit: "Force Quit: SIGKILL to it alone — asked, and \"Stop it first?\" unless a Stop didn't end it"
         case .signal: "Send a signal: HUP, INT, QUIT, TERM, USR1, USR2, KILL, STOP or CONT — asked"
         case .suspend: "Suspend it — a pane's job with its pane, else with its tree — or Resume what Activity stopped"

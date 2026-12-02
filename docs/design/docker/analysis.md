@@ -337,6 +337,7 @@ opens the port in the browser.
 |---|---|
 | ↑ ↓, ← → | Move; open/close a project |
 | ↩ | Detail (logs) |
+| Esc | Close the detail |
 | Space | Quick look (as Finder's Quick Look): status, ports, the last log lines |
 | `s` | Start / stop |
 | `r` | Restart |
@@ -345,7 +346,7 @@ opens the port in the browser.
 | `t` | Logs in the terminal (`docker logs -f`) |
 | `e` | Shell (`exec` in a new tab) |
 | `f` | Files |
-| `i` | Inspect |
+| `y` `i` | Inspect (`y`, every page's raw view — CON-U1; `i` as before) |
 | `o` | Open the port in the browser |
 | `d` | Connect in the Database client (database containers) |
 | `u` / `D` | Compose up / down (on a project or a service) |

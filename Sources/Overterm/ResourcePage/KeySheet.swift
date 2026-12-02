@@ -40,7 +40,7 @@ package enum KeySheet {
         var groups: [KeySheetGroup] = []
         for key in Key.allCases {
             let title = key.sheetGroup ?? listGroup
-            let row = KeySheetRow(key: key.key, title: key.title)
+            let row = KeySheetRow(key: key.sheetKey, title: key.title)
             if let at = groups.firstIndex(where: { $0.title == title }) {
                 groups[at].rows.append(row)
             } else {

@@ -696,9 +696,9 @@ extension E2ERunner {
         check(
             "v opens an image's Vulnerabilities, scanning nothing",
             page.showDetail && page.imageTab == .vulnerabilities && scans.scan(for: scanned) == nil && calls().isEmpty, described(scanned))
-        // Return, out of habit (↩ is Logs in Containers), as AppKit routes
-        // it: the page's key monitor, then the window's key equivalents. A
-        // scan takes its button — nothing there is the default one.
+        // Return as AppKit routes it: the page's key monitor (the detail, in
+        // every section), then the window's key equivalents. A scan takes
+        // its button — nothing there is the default one.
         let intro = await shownText { $0.contains("In a Tab") }
         _ = await eventually(5) {
             if !self.app.dockerListHasKeyboard() { self.app.focusDockerList() }
@@ -714,6 +714,11 @@ extension E2ERunner {
         check(
             "and Return there scans nothing", intro != nil && app.dockerListHasKeyboard() && scans.scan(for: scanned) == nil && calls().isEmpty,
             "\(intro?.text ?? "no intro drawn") \(described(scanned)) \(calls())")
+        // ↩ is the detail in every section, Esc closes it (CON-U1).
+        check("Return keeps the image's detail", page.showDetail && page.imageTab == .vulnerabilities)
+        check("Esc closes the detail", page.press("\u{1B}") && !page.showDetail)
+        check("and is the list's with none", !page.press("\u{1B}"))
+        check("↩ opens it again", page.press("\r") && page.showDetail)
         scans.forget(scanned)
         // A container's `v`: its image's tab.
         let user = fake.add(name: "ot-scanned-user", image: "ot/scanned:1", imageID: scanned)
@@ -3597,8 +3602,10 @@ extension E2ERunner {
             "\(String(describing: page.session?.processes))")
         await capture("stats")
         check("CPU as docker stats works it out", abs((page.session?.usage?.cpuPercent ?? 0) - 8) < 0.01, "\(page.session?.usage?.cpuPercent ?? -1)")
-        page.press("i")
-        check("i opens Inspect, the engine's JSON", await eventually(5) { page.session?.json?.contains("\"Config\"") == true })
+        page.press("y")
+        check("y opens Inspect, the engine's JSON — every page's raw view", await eventually(5) { page.session?.json?.contains("\"Config\"") == true })
+        page.detailTab = .overview
+        check("i, its key before, still does", page.press("i") && page.detailTab == .inspect)
         check("with its secrets hidden", page.session?.json?.contains("s3cr3t-value") == false && page.session?.json?.contains("API_TOKEN") == true)
         page.detailTab = .overview
         check(
