@@ -36,6 +36,10 @@ package final class Announcer {
     package private(set) var recorded: [Announcement] = []
     /// Announcements held back by `admits`.
     package private(set) var dropped = 0
+    /// Whether a tab's agent coming to need you, or a tab failing, is said
+    /// (Settings ▸ Accessibility ▸ Announce agents). Off, only what answers
+    /// the person's own action (a write's outcome) is.
+    package var announcesMarks = true
 
     private let voiceOver: () -> Bool
     private let clock: () -> Date
@@ -155,6 +159,7 @@ extension Announcer {
     /// A tab's mark went up (`notifyUnlessHeld`): said when it is one worth
     /// saying.
     package func announceMark(on tab: Tab, mark: TabActivity.Mark? = nil) {
+        guard announcesMarks else { return }
         let name = Self.tabName(custom: tab.customTitle, shellTitle: tab.shellTitle)
         guard let (text, priority) = Self.markText(tab: name, agent: tab.agent?.name, mark: mark ?? tab.activity.mark) else { return }
         announce(text, priority: priority)

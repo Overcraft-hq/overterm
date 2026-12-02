@@ -274,6 +274,8 @@ extension E2ERunner {
         settings.set("appearance.folderThemes", nil)
         check("a rule gone, so is the theme", await eventually(5) { self.app.store.selected?.terminal.themeName == nil })
         check("all back to the user's Ghostty config", await eventually(3) { !written().contains("background-image") && !written().contains("font-feature") })
+        // Settings ▸ Accessibility's effects (A11Y-N1).
+        await accessibilityEffectChecks()
     }
 }
 #endif
