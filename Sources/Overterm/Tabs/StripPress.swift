@@ -30,22 +30,96 @@ package final class StripPressNSView: NSView {
     package override func mouseDown(with event: NSEvent) { onEvent?(event, .down) }
     package override func mouseDragged(with event: NSEvent) { onEvent?(event, .drag) }
     package override func mouseUp(with event: NSEvent) { onEvent?(event, .up) }
+
+    // MARK: Accessibility (A11Y-G2)
+    //
+    // The element a screen reader finds for the tab or chip: this view,
+    // since it is the one in front. None of it is asked by `hitTest` or by
+    // AppKit's press handling — what a click reaches is unchanged.
+
+    /// What it is said to be; nil leaves it out of the accessibility tree.
+    package var element: StripElement? {
+        didSet {
+            guard element != oldValue else { return }
+            setAccessibilityIdentifier(element?.identifier)
+            guard window != nil, oldValue != nil else { return }
+            if element?.label != oldValue?.label { NSAccessibility.post(element: self, notification: .titleChanged) }
+            if element?.selected != oldValue?.selected || element?.value != oldValue?.value {
+                NSAccessibility.post(element: self, notification: .valueChanged)
+            }
+        }
+    }
+    /// VoiceOver's press (VO-Space): what a click does — a tab selected, a
+    /// chip folded or opened.
+    package var onAccessibilityPress: (() -> Void)?
+    /// The rest, by name: a tab's Close, a chip's Go to Group.
+    package var actions: [StripAction] = [] {
+        didSet {
+            setAccessibilityCustomActions(
+                actions.isEmpty
+                    ? nil
+                    : actions.map { action in
+                        NSAccessibilityCustomAction(name: action.name) {
+                            action.perform(); return true
+                        }
+                    })
+        }
+    }
+
+    package override func isAccessibilityElement() -> Bool { element != nil }
+    package override func accessibilityRole() -> NSAccessibility.Role? {
+        guard let element else { return super.accessibilityRole() }
+        return element.kind == .tab ? .radioButton : .button
+    }
+    package override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+        element?.kind == .tab ? NSAccessibility.Subrole(rawValue: "AXTabButton") : super.accessibilitySubrole()
+    }
+    package override func accessibilityLabel() -> String? { element?.label ?? super.accessibilityLabel() }
+    package override func accessibilityValue() -> Any? {
+        guard let element else { return super.accessibilityValue() }
+        return element.kind == .tab ? NSNumber(value: element.selected) : element.value
+    }
+    package override func isAccessibilitySelected() -> Bool { element?.selected ?? false }
+    package override func accessibilityPerformPress() -> Bool {
+        guard let onAccessibilityPress else { return false }
+        onAccessibilityPress()
+        return true
+    }
 }
 
 package struct StripPressView: NSViewRepresentable {
     package let help: String?
+    /// What a screen reader is told it is, its press and its actions.
+    package var element: StripElement? = nil
+    package var onAccessibilityPress: (() -> Void)? = nil
+    package var actions: [StripAction] = []
     package let onEvent: (NSEvent, StripPressPhase) -> Void
+
+    package init(
+        help: String?, element: StripElement? = nil, onAccessibilityPress: (() -> Void)? = nil, actions: [StripAction] = [],
+        onEvent: @escaping (NSEvent, StripPressPhase) -> Void
+    ) {
+        self.help = help
+        self.element = element
+        self.onAccessibilityPress = onAccessibilityPress
+        self.actions = actions
+        self.onEvent = onEvent
+    }
 
     package func makeNSView(context: Context) -> StripPressNSView {
         let view = StripPressNSView()
-        view.onEvent = onEvent
-        view.toolTip = help
+        update(view)
         return view
     }
 
-    package func updateNSView(_ view: StripPressNSView, context: Context) {
+    package func updateNSView(_ view: StripPressNSView, context: Context) { update(view) }
+
+    private func update(_ view: StripPressNSView) {
         view.onEvent = onEvent
         view.toolTip = help
+        view.element = element
+        view.onAccessibilityPress = onAccessibilityPress
+        view.actions = actions
     }
 }
 
@@ -54,6 +128,8 @@ package struct StripPressView: NSViewRepresentable {
 package struct CloseTabButton: NSViewRepresentable {
     package let color: Color
     package let visible: Bool
+    /// What VoiceOver calls it: "Close <the tab's name>".
+    package var label = "Close Tab"
     package let action: () -> Void
     /// Its tooltip names Close's key as bound now.
     @ObservedObject var keys = Keybindings.shared
@@ -75,6 +151,7 @@ package struct CloseTabButton: NSViewRepresentable {
         button.imagePosition = .imageOnly
         button.toolTip = KeyHints.help("Close Tab", command: "tabs.close", keys: keys)
         button.setAccessibilityIdentifier("tabClose")
+        button.setAccessibilityLabel(label)
         return button
     }
 
@@ -82,6 +159,7 @@ package struct CloseTabButton: NSViewRepresentable {
         context.coordinator.action = action
         button.toolTip = KeyHints.help("Close Tab", command: "tabs.close", keys: keys)
         button.contentTintColor = NSColor(color)
+        button.setAccessibilityLabel(label)
         button.alphaValue = visible ? 1 : 0
     }
 }
