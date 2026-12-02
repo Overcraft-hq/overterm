@@ -183,6 +183,7 @@ package struct DockerPageView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .accessibilityLabel("Engine Actions")
                 .accessibilityIdentifier("docker.engineMenu")
             }
             Text(verbatim: engineDetail).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2)

@@ -356,7 +356,8 @@ private struct SettingRow: View {
         HStack(alignment: .center, spacing: 16) {
             description
             Spacer(minLength: 12)
-            control.disabled(!enabled)
+            // Its title says it to VoiceOver: the control's own label is hidden (A11Y-N2).
+            control.disabled(!enabled).accessibilityLabel(Text(spec.title))
             reset
         }
         .padding(.vertical, 10)

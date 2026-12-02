@@ -121,6 +121,7 @@ package struct DatabasePanelView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("New Connection")
+            .accessibilityLabel("New Connection")
             .accessibilityIdentifier("databaseNew")
             PanelHeaderButton(
                 symbol: "arrow.clockwise", help: "Read the catalogs and buckets again",

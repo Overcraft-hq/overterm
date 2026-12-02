@@ -393,6 +393,7 @@ package struct CommitSearchField: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Filters: author:, path:, code:, since:, branch: — words search the message, a hash finds its commit")
+            .accessibilityLabel("Filter Commits")
         }
         .padding(.horizontal, 8)
         .frame(height: ChromeMetrics.row(24))

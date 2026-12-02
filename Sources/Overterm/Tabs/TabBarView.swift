@@ -250,6 +250,7 @@ package struct TabBarView: View {
             .fixedSize()
             .foregroundStyle(theme.dimText)
             .help(KeyHints.help("New Tab", command: "tabs.new", keys: keys) + " — arrow for an agent: " + Agent.allCases.map(\.name).joined(separator: ", "))
+            .accessibilityLabel("New Tab")
             .padding(.leading, 6)
             if let release = updates.available {
                 Button(action: actions.showUpdate) {
