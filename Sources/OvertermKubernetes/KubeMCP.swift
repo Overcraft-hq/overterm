@@ -551,8 +551,16 @@ package enum KubeMCP {
         let scrub = KubeAgentBriefing.scrubber(env: KubeLogScrub.env(of: json), names: KubeAgentText.names(of: json))
         // Scrubbed before `grep` looks: matched against the raw text, it
         // would say whether a secret starts with "a", "ab"… a character at a time.
+        // It looks at what the container wrote, never the time the server put
+        // in front: "500" found in a timestamp's nanoseconds isn't an error.
         let grep = call.string("grep")
-        let lines = read.lines.map { scrub(KubeAgentText.bounded($0.plain)) }.filter { grep == nil || $0.localizedCaseInsensitiveContains(grep!) }
+        let lines = read.lines.compactMap { line -> String? in
+            var written = line
+            written.timestamp = nil
+            let said = scrub(KubeAgentText.bounded(written.plain))
+            if let grep, !said.localizedCaseInsensitiveContains(grep) { return nil }
+            return [line.timestamp, said].compactMap { $0 }.joined(separator: " ")
+        }
         var head = "Log of pod \(namespace)/\(pod), container \(container)"
         if previous { head += ", its previous instance" }
         head += ": the last \(tail) lines"

@@ -403,6 +403,12 @@ final class KubeMCPTests: XCTestCase {
         let errors = try await text("k8s_logs", ["pod": "web-1", "grep": "500", "tail": 50])
         XCTAssertTrue(errors.contains("GET /orders 500") && !errors.contains("healthz"), errors)
         XCTAssertTrue(api.requests.contains { $0.isLog && $0.query["tailLines"] == "50" && $0.query["follow"] == nil && $0.query["limitBytes"] != nil })
+        // grep looks at what the container wrote, never the server's stamp:
+        // every line here is stamped `….500000000Z`.
+        api.addPod("web-2", namespace: "shop")
+        api.setLog("web-2", namespace: "shop", ["GET /healthz 200", "GET /orders 500"], until: Date(timeIntervalSince1970: 1_764_500_000.5))
+        let stamped = try await text("k8s_logs", ["pod": "web-2", "grep": "500"])
+        XCTAssertTrue(stamped.contains(".500000000Z GET /orders 500") && !stamped.contains("healthz"), stamped)
         let previous = try await text("k8s_logs", ["pod": "worker-1", "previous": true])
         XCTAssertTrue(previous.contains("its previous instance") && previous.contains("panic: boom"), previous)
         assertClean(previous)
