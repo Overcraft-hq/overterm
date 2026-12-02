@@ -90,6 +90,42 @@ extension E2ERunner {
         check("never refreshed", sized().count == asked && page.sizingWant == nil)
         note("kubernetes sizing: \(sized().first?.query["query"] ?? "none")")
 
+        // K8S-N4: the namespace's table — its workloads against their requests, from the rules.
+        let owners = "max by (namespace,pod,workload,workload_type)(max_over_time(("
+        let tableFixtures: [(String, [FakePromFixture.Line])] = [
+            (owners, [FakePromFixture.Line(["namespace": namespace, "pod": "api-1", "workload": "api", "workload_type": "deployment"]) { _ in 1 }]),
+            ("max by (namespace,pod,container)(quantile_over_time(0.95, \(KubePromProfile.containerCPURate5m){", [FakePromFixture.Line(["pod": "api-1", "container": "app"]) { _ in 0.06 }]),
+            ("max by (namespace,pod,container)(max_over_time(\(KubePromProfile.containerMemoryRule){", [FakePromFixture.Line(["pod": "api-1", "container": "app"]) { _ in 40 * mi }]),
+            (#"resource="cpu"}[168h]"#, [FakePromFixture.Line(["pod": "api-1", "container": "app"]) { _ in 0.5 }]),
+            (#"resource="memory"}[168h]"#, [FakePromFixture.Line(["pod": "api-1", "container": "app"]) { _ in 512 * mi }]),
+        ]
+        for (fragment, lines) in tableFixtures { fake.setPrometheusMatrix(fragment, lines) }
+        if let namespaces = model.discovery?.kind("namespaces") {
+            page.open(KubeObjectRef(context: ref.context, kind: namespaces, namespace: nil, name: namespace), from: .link)
+            page.showTab(.metrics)
+            if let nsRef = page.detail?.ref, page.sizingSubject(of: nsRef) == .namespace(namespace) {
+                check("Sizing offered on a namespace", page.offersSizing(nsRef))
+                fake.forgetRequests()
+                page.sizeUsage()
+                check("the namespace ranked once pressed", await eventually(20) { page.sizingReading(of: nsRef)?.done == true })
+                let table = page.sizingReading(of: nsRef)
+                check(
+                    "a row a workload and container, against its request", table?.table.first?.id == "Deployment/api/app" && table?.table.first?.cpuRequest == 0.5,
+                    "\(table?.table.map(\.id) ?? []) \(table?.refused ?? table?.problem ?? "")")
+                check("four queries after the list, no subquery with the rules", sized().count == 5 && !sized().contains { ($0.query["query"] ?? "").contains(":5m]") })
+                check("the table drawn, its order and CSV offered", await shownText(15) { $0.contains("CPU over need") } != nil)
+                check("its row drawn", await shownText(15) { $0.contains("deployment/api") } != nil)
+                let csv = table.map { KubeSizingTable.csv($0.table, order: .cpu) } ?? ""
+                check("its CSV", csv.hasPrefix(KubeSizingTable.columns.joined(separator: ",")) && csv.contains("api,Deployment,app,1,0.500,0.060,0.070,0.430"), csv)
+                page.hideSizing()
+            } else {
+                check("the namespace's detail", false, "\(page.detail?.ref.name ?? "none")")
+            }
+            page.open(ref, from: .link)
+            page.showTab(.metrics)
+        }
+        for (fragment, _) in tableFixtures { fake.clearPrometheusMatrix(fragment) }
+
         // No rules, sixty pods counted: refused, said; no subquery sent.
         page.hideSizing()
         fake.setPrometheusProfile(.prometheusChart)

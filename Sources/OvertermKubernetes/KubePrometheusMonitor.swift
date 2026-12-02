@@ -1293,6 +1293,9 @@ package final class KubePrometheusMonitor: ObservableObject {
             return reading
         }
         let now = clock()
+        if case .namespace(let namespace) = request.subject {
+            return await readSizingTable(request, namespace: namespace, profile: profile, now: now, transport, service: service, context: context, agent: agent)
+        }
         var plan = KubeSizing.plan(request.subject, profile: profile, now: now)
         if let count = plan.count {
             reading.queries = [count]
@@ -1354,6 +1357,94 @@ package final class KubePrometheusMonitor: ObservableObject {
         var seen = Set<String>()
         reading.notes = Array(reading.notes.filter { seen.insert($0).inserted }.prefix(KubePrometheusReader.maxNotes))
         reading.figures = KubeSizing.figures(answers)
+        reading.read = now
+        reading.done = true
+        return reading
+    }
+
+    /// A namespace's table (K8S-N4): its pods and their workloads listed
+    /// over the window first — the count the bounds read —, then CPU's p95,
+    /// memory's max and the requests, each one instant query through the
+    /// queue at sizing's priority. Refused (no owners to tell, too many
+    /// pods), said and nothing more sent.
+    private func readSizingTable(
+        _ request: KubeSizingRequest, namespace: String, profile: KubePromProfile, now: Date, _ transport: any KubePrometheusTransport,
+        service: KubePrometheusService, context: String, agent: AgentRead?
+    ) async -> KubeSizingReading {
+        var reading = KubeSizingReading(request: request)
+        reading.tier = profile.hasContainerRules ? .rules : .raw
+        guard let window = KubeSizing.window(profile, now: now) else {
+            reading.refused = "Prometheus keeps less than an hour here: there is nothing to size from yet."
+            reading.done = true
+            return reading
+        }
+        reading.window = window
+        guard let owners = KubeSizingTable.owners(namespace: namespace, window: window, profile: profile) else {
+            reading.refused = KubeSizingTable.noOwners
+            reading.done = true
+            return reading
+        }
+        let count = KubeChartQuery(id: "pods", promql: owners, instant: true)
+        reading.queries = [count]
+        let listed: [KubeSeries]
+        do {
+            let answer = try await send(agent, transport, KubePromQL.instantPath(service, owners), context: context, service: service, priority: .sizing)
+            listed = answer.series
+            reading.notes += answer.notes
+        } catch {
+            if error is CancellationError || Task.isCancelled { return KubeSizingReading(request: request) }
+            reading.problem = "Its pods couldn't be listed: " + say(error, service: service, agent: agent)
+            reading.done = true
+            return reading
+        }
+        let pods = Set(listed.compactMap { $0.labels["pod"] }.filter { !$0.isEmpty }).sorted()
+        reading.pods = pods.count
+        if pods.isEmpty {
+            reading.refused = "None of \(namespace)'s pods were found in Prometheus over \(KubeSizing.said(window: window)): nothing is ranked."
+            reading.done = true
+            return reading
+        }
+        if let why = KubeSizingTable.refusal(pods: pods.count, namespace: namespace, window: window, profile: profile) {
+            reading.refused = why
+            reading.done = true
+            return reading
+        }
+        let queries = KubeSizingTable.queries(namespace: namespace, pods: pods, window: window, profile: profile)
+        reading.queries = [count] + queries
+        let tasks = queries.enumerated().map { order, query in
+            (
+                query.id,
+                Task { @MainActor [weak self] () throws -> KubePrometheusReader.Answer in
+                    guard let self else { throw CancellationError() }
+                    return try await self.send(
+                        agent, transport, KubePromQL.instantPath(service, query.promql), context: context, service: service, order: order, priority: .sizing)
+                }
+            )
+        }
+        let running = tasks.map(\.1)
+        var answers: [String: [KubeSeries]] = [:]
+        var cancelled = false
+        await withTaskCancellationHandler {
+            for (id, task) in tasks {
+                do {
+                    let answer = try await task.value
+                    answers[id] = answer.series
+                    reading.notes += answer.notes
+                } catch {
+                    if error is CancellationError || Task.isCancelled {
+                        cancelled = true
+                        continue
+                    }
+                    if reading.problem == nil { reading.problem = say(error, service: service, agent: agent) }
+                }
+            }
+        } onCancel: {
+            for task in running { task.cancel() }
+        }
+        if cancelled { return KubeSizingReading(request: request) }
+        var seen = Set<String>()
+        reading.notes = Array(reading.notes.filter { seen.insert($0).inserted }.prefix(KubePrometheusReader.maxNotes))
+        reading.table = KubeSizingTable.rows(owners: listed, answers: answers)
         reading.read = now
         reading.done = true
         return reading

@@ -86,7 +86,12 @@ package struct KubeMetricsTabView: View {
                 again: { [weak page] in page?.sizeUsage() }, hide: { [weak page] in page?.hideSizing() },
                 copyYAML: page.sizingYAML(of: session) == nil ? nil : { [weak page, session] in page?.copySizingYAML(of: session) },
                 resize: page.sizingSuggestions(of: session).isEmpty ? nil : { [weak page, session] in page?.resizeFromSizing(session) },
-                resizeUnavailable: page.sizingResizeUnavailable(of: session))
+                resizeUnavailable: page.sizingResizeUnavailable(of: session),
+                writeToCheckout: page.sizingCheckoutBinding(session) == nil ? nil : { [weak page, session] in page?.writeSizingToCheckout(session) },
+                checkoutName: page.sizingCheckoutBinding(session).map { URL(fileURLWithPath: $0.checkout).lastPathComponent },
+                handingOff: page.fixingInCheckout?.hasPrefix("sizing:") == true,
+                saveTable: reading.table.isEmpty ? nil : { [weak page] order in page?.saveSizingTable(reading, order: order) },
+                openRow: { [weak page, session] row in page?.openSizingRow(row, namespace: session.ref.name) })
             Rectangle().fill(theme.border).frame(height: 1)
         }
     }

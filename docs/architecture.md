@@ -9058,6 +9058,34 @@ in place changes this pod alone and the template still needs the change;
 then the sheet's own checks and the write's guard path, unchanged.
 `KubeSizingActionsTests`, `KubeResizePageTests`.
 
+**Write to Checkout** (K8S-N4; `KubeSizing.checkoutBrief`,
+`KubernetesPageModel+Sizing`'s `writeSizingToCheckout`): on a workload's
+card where a checkout is bound to its namespace, the suggestion handed to
+that checkout's agent as Fix in Checkout hands a finding — one path,
+`handToCheckout` (`KubernetesPageModel+FixInCheckout`): the committed files
+that name the workload (`KubeFixInCheckout.files`), the object masked, the
+YAML, the rules that keep it off the cluster — shown whole in the Ask Agent
+sheet first; the edit is a diff in the changes pane, never a cluster write.
+
+**A namespace's table** (K8S-N4; `KubeSizingTable` (pure),
+`KubeSizingSubject.namespace`, `KubePrometheusMonitor.readSizingTable`,
+`KubeSizingTableView`): Sizing on a namespace's Metrics tab ranks its
+workloads' containers by what they request over the week's need — CPU's
+request less p95 × 1.15, memory's less the max × 1.15, by CPU or memory —
+the highest pod's figure a workload and container, as a workload's card
+says it. Its pods and their workloads are listed over the window first
+(`KubeSizingTable.owners`: the workload rule's or kube-state-metrics'
+owners, the highest over the window in steps of an hour — one series a
+pod), and that list is what Sizing's bounds read: raw cAdvisor only for at
+most 50 pods, a subquery each measure and those pods by name; with the
+mixin's rules at most 2,000 (`KubeQueryCost.rawNamespaceSeries`); neither
+owners source, nothing ranked. Then CPU's p95, memory's max and the
+requests kube-state-metrics says over the window — four instant queries at
+sizing's priority, once. Fifty rows drawn, a row opening its workload;
+Save as CSV… every row in the order shown (`KubeSizingTable.csv`, through
+`ResultExport`). `KubeSizingTableTests`, `KubeSizingPageTests`; the
+`kubernetesCharts` scenario's `sizingPart`, `fixInCheckoutChecks`.
+
 **Agents' usage** (`KubeMCP+Metrics.swift`, `KubeMetricsText.swift`;
 metrics.md 7, stage M11). `k8s_metrics` gives a pod's, a container's, a
 workload's, a namespace's, a node's, a claim's, an HPA's or the cluster's

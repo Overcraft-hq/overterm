@@ -23,17 +23,20 @@ import Foundation
 package enum KubeSizingSubject: Hashable, Sendable {
     case pod(namespace: String, name: String)
     case workload(namespace: String, kind: String, name: String)
+    /// A namespace's workloads, ranked against their requests (K8S-N4; `KubeSizingTable`).
+    case namespace(String)
 
     package var object: String {
         switch self {
         case .pod(let namespace, let name): "pod/\(namespace)/\(name)"
         case .workload(let namespace, let kind, let name): "\(kind)/\(namespace)/\(name)"
+        case .namespace(let namespace): "namespace/\(namespace)"
         }
     }
 
     package var namespace: String {
         switch self {
-        case .pod(let namespace, _), .workload(let namespace, _, _): namespace
+        case .pod(let namespace, _), .workload(let namespace, _, _), .namespace(let namespace): namespace
         }
     }
 }
@@ -126,6 +129,8 @@ package struct KubeSizingReading: Equatable, Sendable {
     package var unavailable: String?
     /// Prometheus' warnings beside its answers.
     package var notes: [String] = []
+    /// A namespace's: its workloads' containers against their requests (K8S-N4).
+    package var table: [KubeSizingTableRow] = []
     package var read: Date?
     /// Finished, whatever it found: never asked again for this press.
     package var done = false
@@ -194,6 +199,10 @@ package enum KubeSizing {
         var scope: String
         var owners: String?
         switch subject {
+        case .namespace:
+            // A namespace's is `KubeSizingTable`'s, its pods listed first.
+            plan.refused = "A namespace is ranked by its table."
+            return plan
         case .pod(let namespace, let name):
             scope = KubePromQL.matchers([("namespace", namespace), ("pod", name)])
             owners = nil
@@ -529,4 +538,43 @@ extension KubeSizing {
     /// What Resize… from Sizing says over the sheet: in place is this pod alone.
     package static let resizeNote =
         "From Sizing: resizing in place changes this pod alone — its workload's template still needs the change (Copy as YAML), or the next pod it makes has the old values."
+}
+
+// MARK: Write to Checkout (K8S-N4): the suggestion handed to the bound checkout's agent
+
+extension KubeSizing {
+    /// The brief for `subject`'s suggestion, for the agent of `checkout`:
+    /// set these requests and limits in the committed manifests that name
+    /// it — a diff in the changes pane, never the cluster. Every word
+    /// through `scrub`.
+    package static func checkoutBrief(
+        _ subject: KubeHealth.Subject, yaml: String, context: KubeBriefContext, checkout: String, checkoutName: String, files: [(path: String, text: String?)],
+        moreFiles: Int, object: (title: String, text: String)?, scrub: (String) -> String
+    ) -> KubeAgentBrief {
+        let said = "\(subject.kind.lowercased())/\(subject.name)"
+        let place = subject.namespace.map { "namespace \($0), " } ?? ""
+        let message = "Set the requests and limits Sizing suggests on \(said) in this checkout's manifests — not in the cluster."
+        var lines = [
+            "Sizing's suggestion for \(said) — \(place)context \(context.name)\(context.production ? " (PRODUCTION)" : ""), from Prometheus' seven days of usage, per pod:",
+            "",
+            yaml.trimmingCharacters(in: .newlines),
+            "",
+            "Set each container's resources to these values in the committed manifest\(files.count == 1 ? "" : "s") named below, keeping the file's style and anything else in its resources; a value templated from elsewhere (Helm values, a kustomize patch) is changed where it is set. Leave the change uncommitted for review.",
+            "Never apply it to the cluster: no kubectl apply, edit, patch, set resources or scale, no helm install or upgrade, no argocd or flux sync. It reaches the cluster the way this repository deploys, after review.",
+            "",
+            "Files in \(checkoutName) that name it: " + files.map(\.path).joined(separator: ", ") + (moreFiles > 0 ? " (and \(moreFiles) more)" : ""),
+        ]
+        if files.count > 1 { lines.append("Several files name it (a base and its overlays, perhaps): change the one that should carry the values.") }
+        var parts: [AskAgentModel.Part] = []
+        if let object { parts.append(.init(title: "\(said) — \(object.title)", text: scrub(object.text))) }
+        for file in files {
+            parts.append(
+                .init(
+                    title: "\(file.path) at HEAD",
+                    text: file.text.map(scrub) ?? "Not included: it holds a Secret, or couldn't be read at HEAD. It is in the checkout."))
+        }
+        return KubeAgentBrief(
+            message: scrub(message), subject: scrub("\(said) sizing"), text: scrub(lines.joined(separator: "\n")), parts: parts, production: context.production,
+            context: context.name, namespace: subject.namespace, checkout: checkout)
+    }
 }
