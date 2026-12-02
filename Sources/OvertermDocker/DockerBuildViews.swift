@@ -247,12 +247,12 @@ package struct DockerBuildStepsView: View {
         VStack(spacing: 8) {
             if case .failed(let why) = session.state {
                 Text(verbatim: session.shown(why)).foregroundStyle(theme.text2).multilineTextAlignment(.center).textSelection(.enabled)
-                Text("Log in a Tab (t) shows what buildx says.").foregroundStyle(theme.text3)
+                Text("Follow Logs in a Tab (t) shows what buildx says.").foregroundStyle(theme.text3)
                 readAgain
             } else if hasSteps, session.detailFailed {
                 Text("Its steps stay hidden: buildx didn't say this build's args, and a step's name can hold a secret one's value.")
                     .foregroundStyle(theme.text2).multilineTextAlignment(.center)
-                Text("Log in a Tab (t) shows buildx's own log.").foregroundStyle(theme.text3)
+                Text("Follow Logs in a Tab (t) shows buildx's own log.").foregroundStyle(theme.text3)
                 readAgain
             } else if session.state == .ended, !hasSteps {
                 Text("This build's record kept no log.").foregroundStyle(theme.text3)
@@ -279,7 +279,7 @@ package struct DockerBuildStepsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "Stopped following: " + session.shown(why)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(3)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                Text("Log in a Tab (t) shows what buildx says.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                Text("Follow Logs in a Tab (t) shows what buildx says.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
             Spacer(minLength: 6)
             readAgain
@@ -420,7 +420,7 @@ private struct DockerBuildStepPane: View {
                 output
             }
             if step.clipped {
-                Text("Output clipped at 2 MB: Log in a Tab (t) has all of it.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                Text("Output clipped at 2 MB: Follow Logs in a Tab (t) has all of it.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     .padding(.horizontal, 12).padding(.vertical, 4)
             }
         }

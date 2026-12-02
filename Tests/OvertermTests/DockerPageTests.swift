@@ -1576,7 +1576,7 @@ final class DockerBuildsTests: XCTestCase {
             ref: "default/default/run789", name: "shop/worker", status: "Running", createdAt: "2026-10-28T10:00:00Z", completedAt: nil, totalSteps: 4,
             cachedSteps: 0, completedSteps: 1)
         let verbs = page.verbs(for: running)
-        XCTAssertEqual(verbs.filter { $0.place == .button }.map(\.title), ["Log in a Tab", "Copy Ref"])
+        XCTAssertEqual(verbs.filter { $0.place == .button }.map(\.title), ["Follow Logs in a Tab", "Copy Ref"])
         XCTAssertEqual(verbs.first { $0.place == .remove }?.unavailable, "It's still running.")
         XCTAssertNil(verbs.first { $0.title == "Copy Log" }, "nothing read yet to copy")
         page.builds = [running]
