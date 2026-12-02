@@ -108,7 +108,7 @@ extension KubernetesPageModel {
     /// be read is said over the list (or under the detail's buttons).
     /// `extra`: what the rail adds about a GitOps object's matched checkout
     /// (gitops.md 6.2) — scrubbed again here, after the brief's own parts.
-    package func askWhy(_ ref: KubeObjectRef, extra: [AskAgentModel.Part] = []) {
+    package func askWhy(_ ref: KubeObjectRef, extra: [AskAgentModel.Part] = [], snapshot: Bool = false) {
         commandProblem = nil
         guard askingWhy == nil else { return }
         guard let client = model.client(for: ref.context) else {
@@ -128,7 +128,7 @@ extension KubernetesPageModel {
                     brief.parts += extra.map { AskAgentModel.Part(title: $0.title, text: KubeMCPText.scrubbed($0.text)) }
                     guard let self else { return }
                     self.askingWhy = nil
-                    self.actions?.askWhy(brief)
+                    self.deliverBrief(brief, snapshot: snapshot)
                 } catch {
                     guard let self else { return }
                     self.askingWhy = nil
@@ -153,7 +153,7 @@ extension KubernetesPageModel {
                 if let model = self?.model, let usage = await KubeMCP.usagePart(for: ref, reads: read.reads, kubernetes: model) { brief.parts.append(usage) }
                 guard let self else { return }
                 self.askingWhy = nil
-                self.actions?.askWhy(brief)
+                self.deliverBrief(brief, snapshot: snapshot)
             } catch {
                 guard let self else { return }
                 self.askingWhy = nil
@@ -161,6 +161,46 @@ extension KubernetesPageModel {
                     (error as? KubeBriefProblem)?.description ?? "Couldn't read \(ref.kind.singular) \(ref.namespace.map { "\($0)/" } ?? "")\(ref.name): \(KubernetesModel.said(error))"
             }
         }
+    }
+}
+
+// MARK: Save Snapshot… (K8S-N8)
+
+extension KubernetesPageModel {
+    /// The brief read for Ask Why: to the Ask Agent sheet, or — Save
+    /// Snapshot… — as a snapshot shown whole first, kept only on a press
+    /// (a new note in the vault, or copied).
+    private func deliverBrief(_ brief: KubeAgentBrief, snapshot: Bool) {
+        if snapshot {
+            actions?.saveSnapshot(KubeBriefSnapshot(brief: brief))
+        } else {
+            actions?.askWhy(brief)
+        }
+    }
+
+    /// Save Snapshot… on what Ask Why asks about: the same brief, read the
+    /// same way, every word scrubbed again (`KubeBriefSnapshot`), shown
+    /// before anything is written or copied. Greyed with why as Ask Why is.
+    package func saveSnapshotVerb(for ref: KubeObjectRef) -> ResourceVerb? {
+        guard Self.asksWhy(ref) else { return nil }
+        return ResourceVerb(title: "Save Snapshot…", symbol: "square.and.arrow.down", unavailable: askWhyUnavailable(ref), group: 3) { [weak self] in
+            self?.saveSnapshot(ref)
+        }
+    }
+
+    /// The one row picked: its Save Snapshot….
+    package func saveSnapshotVerbs(for picked: [KubeRow]) -> [ResourceVerb] {
+        guard picked.count == 1, let row = picked.first, let ref = ref(for: row.id.description) else { return [] }
+        return [saveSnapshotVerb(for: ref)].compactMap { $0 }
+    }
+
+    /// Reads the brief for a snapshot; one that isn't failing says why over the list.
+    package func saveSnapshot(_ ref: KubeObjectRef) {
+        if let why = askWhyUnavailable(ref) {
+            commandProblem = why
+            return
+        }
+        askWhy(ref, snapshot: true)
     }
 }
 

@@ -1546,7 +1546,11 @@ extension E2ERunner {
         _ = await eventually(10) { page.detail?.object != nil }
         let button = page.detail.map { page.detailVerbs(for: $0.ref) }?.first { $0.title == "Ask an Agent Why…" }
         check("the detail has an Ask Why button", button?.place == .button && button?.unavailable == nil)
+        check(
+            "and Save Snapshot…",
+            page.detail.map { page.detailVerbs(for: $0.ref) }?.contains { $0.title == "Save Snapshot…" && $0.unavailable == nil } == true)
         page.closeDetail()
+        await kubernetesSnapshotChecks(page, fake)
 
         // fake-prod: reads only, and it says production.
         fake.addPod("ledger-0", namespace: "payments", crashing)
