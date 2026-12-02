@@ -237,6 +237,21 @@ package final class NotesModel: ObservableObject {
         return url
     }
 
+    /// A new note holding `text`, named `base` — numbered past a note of
+    /// that name, never over one (here or in iCloud) — where Obsidian's
+    /// settings put new notes. Created empty first, then written, both
+    /// through `NoteFiles`.
+    package func newNote(base: String, text: String, beside current: URL? = nil) throws -> URL {
+        let folder = newNoteFolder(in: nil, beside: current)
+        let url = NotesVault.freeName(base, extension: "md", in: folder)
+        guard vault.contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        try NoteFiles.create(url)
+        try NoteFiles.write(text, to: url)
+        expandFolders(of: url)
+        reload()
+        return url
+    }
+
     /// A new Excalidraw drawing — in `folder`, else in Obsidian Excalidraw's
     /// folder — named and started as the plugin would (its template, if
     /// there is one).

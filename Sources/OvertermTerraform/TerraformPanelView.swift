@@ -43,6 +43,9 @@ package struct TerraformPanelActions {
     package var lint: (TerraformRootCard) -> Void = { _ in }
     /// File ▸ Open Folder…, offered with no checkout here (onboarding 7.5).
     package var openFolder: () -> Void = {}
+    /// Terminal in This Unit (TF-G7): a shell tab in a Terragrunt unit's
+    /// folder, named by its path. Nothing of Overterm's runs terragrunt.
+    package var openUnitTerminal: (URL, String) -> Void = { _, _ in }
 
     package init(
         openTerminal: @escaping (TerraformRootCard) -> Void, openFile: @escaping (URL) -> Void, validate: @escaping (TerraformRootCard) -> Void, plan: @escaping (TerraformRootCard) -> Void,
@@ -129,6 +132,43 @@ package struct TerraformPanelView: View {
         .accessibilityIdentifier("terraform.panel")
     }
 
+    /// A Terragrunt folder: its path and what it is; a unit's one verb,
+    /// Terminal in This Unit (TF-G7) — Overterm runs no terragrunt, so
+    /// the rest is typed there (units as roots: stage 3).
+    private func terragruntRow(_ folder: TerraformRootFolder) -> some View {
+        let unit = panel.checkout.flatMap { folder.unitFolder(in: $0) }
+        let name = folder.path.isEmpty ? "." : folder.path
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: name).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                .foregroundStyle(theme.text)
+            Text(unit != nil ? "Terragrunt unit: run it with terragrunt in a terminal" : "Terragrunt's configuration")
+                .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+            if let unit {
+                Button {
+                    actions.openUnitTerminal(unit, name)
+                } label: {
+                    Label("Terminal in This Unit", systemImage: "terminal").font(.system(size: ChromeMetrics.text(11)))
+                        .padding(.horizontal, 7).frame(height: ChromeMetrics.row(22))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(theme.iconBg))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text)
+                .help("A shell tab in \(name): terragrunt there is your own, with your credentials")
+                .accessibilityIdentifier("terraform.panel.unitTerminal.\(folder.path)")
+                .padding(.top, 3)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 3)
+        .contextMenu {
+            if let unit { Button("Terminal in This Unit") { actions.openUnitTerminal(unit, name) } }
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString((panel.checkout.map { folder.path.isEmpty ? $0 : $0.appendingPathComponent(folder.path) })?.path ?? folder.path, forType: .string)
+            }
+        }
+    }
+
     /// The version every root (that says one) runs, when they agree.
     package static func commonVersion(_ roots: [TerraformRootCard]) -> String? {
         let versions = Set(roots.compactMap(\.version))
@@ -169,15 +209,7 @@ package struct TerraformPanelView: View {
                 }
                 if !panel.terragrunt.isEmpty {
                     section("Terragrunt")
-                    ForEach(panel.terragrunt) { folder in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: folder.path.isEmpty ? "." : folder.path).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
-                                .foregroundStyle(theme.text)
-                            Text(folder.kind == .terragruntUnit ? "Terragrunt unit: run it with terragrunt in a terminal" : "Terragrunt's configuration")
-                                .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 3)
-                    }
+                    ForEach(panel.terragrunt) { folder in terragruntRow(folder) }
                 }
                 if !panel.examples.isEmpty {
                     fold("Examples and tests", count: panel.examples.count, open: $showExamples)
