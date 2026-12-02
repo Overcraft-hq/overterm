@@ -942,6 +942,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         wireChangesTerraform()
         wireMCPApprovals()
         wireActivityMCP()
+        wireGitMCP()
         wireTerraformPlan()
         watchDockerPalette().store(in: &cancellables)
         watchKubernetesPalette().store(in: &cancellables)

@@ -34,6 +34,7 @@ package enum AgentToolsSummary {
             Row(feature: "Kubernetes", state: kubernetes, section: "Kubernetes"),
             Row(feature: "Activity", state: access("activity.agentAccess"), section: "Activity"),
             Row(feature: "Terraform", state: access("terraform.agentAccess"), section: "Terraform"),
+            Row(feature: "Git and GitHub", state: access("agents.gitAccess"), section: "Agents"),
         ]
     }
 }

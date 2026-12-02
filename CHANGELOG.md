@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Terraform roots have Upgrade Providers… (and Add Missing Providers… where the lock file lacks one): asked every time with what will be fetched, then each provider's version change is said and the lock file's diff shows in the changes pane; never offered to agents or in OpenTofu roots
+- Agents can ask Overterm where their task stands — branch, base, ahead/behind, the pull request with its CI and review threads — and read its conversation and a failed check's log (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked; Settings ▸ Agents turns them off
 - Status dots say their state beyond colour: VoiceOver reads it, and with Differentiate Without Colour on they take a shape — a check, a cross, a ring
 - A Helm release's History compares two revisions: Diff with Previous, or a revision against the one shown — the values and the manifest, masked, in the changes pane
 - Overgit's Worktrees says which task branches would conflict before anyone merges — with main, or with another worktree's branch, and in which file — from a trial merge that touches no checkout (git 2.38+; committed work only)
