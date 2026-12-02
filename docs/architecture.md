@@ -7818,6 +7818,33 @@ latest's reason — on the tab, in its Overview's health (the tree's Jobs
 list, whole) and in a namespace's report (`cronjobs.batch` and
 `jobs.batch` whole). Gone with the detail; GETs only.
 
+**Reachability** (K8S-N9: `KubeNetworkPolicy.swift` — `KubePolicySelector`,
+`KubeNetworkPolicy`, `KubeReachPod`, `KubeReachWorld`, `KubeReachability`,
+`KubeCIDR`, all pure — `KubeNetworkSession`, `KubeNetworkView`): a pod's
+and a Service's detail has a Network tab — what may reach it and where it
+may reach by the namespace's standard NetworkPolicies, each answer naming
+the policy that allows it or saying none does. Every answer starts with
+`KubeReachability.scope`: only `networking.k8s.io/v1` NetworkPolicy is read
+— Cilium's, Calico's and other plugins' policies, a mesh's, and whether the
+cluster's network plugin enforces NetworkPolicy at all are not — so it is
+never confidently wrong. The rules are the API's: a policy selects pods of
+its own namespace by `podSelector` for each of its `policyTypes` (absent:
+Ingress, Egress too when it has egress rules); a pod selected for a
+direction is isolated there and allowed only the union of the selecting
+policies' rules; a rule's absent peers or ports mean all; a `podSelector`
+peer is the policy's namespace, a `namespaceSelector` (with its
+`podSelector`) by the namespaces' labels — the namespaces unlisted (a 403),
+undecided and said, never allowed —; an `ipBlock` by IPv4 CIDR with its
+exceptions; ports by number, name (the destination's container port),
+`endPort` and protocol; an operator or peer it can't read allows nothing,
+said. A connection needs the source's egress and the destination's
+ingress (`reach`). Read when the tab shows and on Refresh: the namespace's
+policies, its pods (500) and the namespaces (500) — three GETs, no watch —
+answered off the main thread; the listed pods that may and may not reach
+it are named (20 each). A Service answers for the pods its selector picks,
+one answer a distinct set of labels (three). Checked by
+`KubeReachabilityTests` and the `kubernetes` scenario's `kubernetesNetwork`.
+
 **Quick look** (K8S-N10: `KubeQuickLook` (pure), `KubeQuickLookSession`,
 `KubeQuickLookView`, `KubernetesPageModel+QuickLook`): Space on a list's
 row opens a card over the list without opening the detail — the row's

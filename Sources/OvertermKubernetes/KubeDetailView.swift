@@ -31,6 +31,12 @@ package struct KubeDetailView: View {
                 case .overview: overview
                 case .runs:
                     if let runs = session.runs { KubeCronJobRunsView(page: page, runs: runs, theme: theme) } else { overview }
+                case .network:
+                    if let network = session.network {
+                        KubeNetworkView(session: network, theme: theme) { session.showNetwork(again: true) }
+                    } else {
+                        overview
+                    }
                 case .logs:
                     if let logs = session.logs {
                         KubePodLogsView(page: page, logs: logs, theme: theme)

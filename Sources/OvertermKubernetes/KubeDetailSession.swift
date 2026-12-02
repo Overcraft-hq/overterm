@@ -71,6 +71,10 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
     package let runs: KubeCronJobRunsSession?
     /// The Runs tab showed before the object was read: read once it is.
     private var runsWanted = false
+    /// A pod's or a Service's Network tab (K8S-N9); nil for any other kind.
+    package let network: KubeNetworkSession?
+    /// The Network tab showed before the object was read: read once it is.
+    private var networkWanted = false
     /// The Overview's dependency tree (3.7); nil for a kind that has none.
     package let tree: KubeTreeSession?
     /// The Overview showed before the object was read: its tree read once it is.
@@ -99,6 +103,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         timeline = KubeTimeline.Source.of(ref).map { KubeTimelineSession(ref: ref, source: $0, client: client) }
         changes = ref.isNamespace ? KubeNamespaceChangesSession(ref: ref, client: client) : nil
         runs = ref.isCronJob ? KubeCronJobRunsSession(ref: ref, client: client, discovery: discovery) : nil
+        network = ref.hasNetwork ? KubeNetworkSession(ref: ref, client: client) : nil
         tree = ref.isSecret ? nil : KubeTree.Root.of(ref.kind).map { KubeTreeSession(ref: ref, root: $0, client: client, discovery: discovery) }
         self.secret?.onRead = { [weak self] stripped in self?.secretRead(stripped) }
         self.secret?.onDrop = { [weak self] in self?.secretDropped() }
@@ -157,6 +162,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
                     self.logs?.podFailed(KubernetesModel.said(error))
                     self.timeline?.fail(KubernetesModel.said(error))
                     self.runs?.fail(KubernetesModel.said(error))
+                    self.network?.fail(KubernetesModel.said(error))
                     self.tree?.fail(KubernetesModel.said(error))
                     self.askEventsIfWanted()
                 }
@@ -200,6 +206,21 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         if runsWanted {
             runsWanted = false
             runs?.load(object)
+        }
+        if networkWanted {
+            networkWanted = false
+            network?.load(object)
+        }
+    }
+
+    /// The Network tab shows: the namespace's policies and pods read once,
+    /// off the object — asked for once it is read.
+    package func showNetwork(again: Bool = false) {
+        guard let network else { return }
+        if let object {
+            network.load(object, again: again)
+        } else if state == .loading {
+            networkWanted = true
         }
     }
 
@@ -344,6 +365,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         merged?.cancel()
         timeline?.cancel()
         runs?.cancel()
+        network?.cancel()
         changes?.cancel()
         tree?.cancel()
         secret?.drop(.navigation)

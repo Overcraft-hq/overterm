@@ -365,6 +365,7 @@ extension E2ERunner {
         await kubernetesPart("kubernetesMergedLogs") { await kubernetesMergedLogs(model, page, fake) }
         await kubernetesPart("kubernetesTimeline") { await kubernetesTimeline(model, page, fake) }
         await kubernetesPart("kubernetesCronJobRuns") { await kubernetesCronJobRuns(model, page, fake) }
+        await kubernetesPart("kubernetesNetwork") { await kubernetesNetwork(model, page, fake) }
         await kubernetesPart("kubernetesQuickLook") { await kubernetesQuickLook(model, page, fake) }
         await kubernetesPart("kubernetesNamespaceChanges") { await kubernetesNamespaceChanges(model, page, fake) }
         await kubernetesPart("kubernetesTree") { await kubernetesTree(model, page, fake) }
