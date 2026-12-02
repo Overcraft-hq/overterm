@@ -52,7 +52,9 @@ import Foundation
 package enum KubeMCP {
     package static let prefix = "k8s_"
     /// The reads, always offered.
-    package static let reads: [String] = ["k8s_contexts", "k8s_get", "k8s_describe", "k8s_logs", "k8s_events", "k8s_why", "k8s_rollout", "k8s_top", "k8s_metrics", "k8s_gitops"]
+    package static let reads: [String] = [
+        "k8s_contexts", "k8s_get", "k8s_describe", "k8s_logs", "k8s_events", "k8s_why", "k8s_rollout", "k8s_top", "k8s_metrics", "k8s_gitops", "k8s_health", "k8s_tree", "k8s_helm",
+    ]
     /// The writes, listed only while `kubernetes.agentWrites` names a context (`KubeAgentWrites`).
     package static let writes: [String] = KubeAgentWrites.tools
 
@@ -107,6 +109,9 @@ package enum KubeMCP {
         case "k8s_top": text = try await top(call, target, kubernetes: kubernetes, now: now)
         case "k8s_metrics": text = try await metrics(call, target, kubernetes: kubernetes, now: now)
         case "k8s_gitops": text = try await gitops(call, target, kubernetes: kubernetes, pane: pane, list: list, now: now)
+        case "k8s_health": text = try await health(call, target, kubernetes: kubernetes, now: now)
+        case "k8s_tree": text = try await tree(call, target, kubernetes: kubernetes, now: now)
+        case "k8s_helm": text = try await helm(call, target, kubernetes: kubernetes, now: now)
         case "k8s_restart", "k8s_scale", "k8s_delete_pod": text = try await write(call, target, kubernetes: kubernetes, pane: pane)
         case "k8s_apply": text = try await apply(call, target, kubernetes: kubernetes, pane: pane)
         default: throw BrowserMCP.ToolError(message: "Unknown tool: \(name)")
@@ -297,7 +302,7 @@ package enum KubeMCP {
         return read
     }
 
-    private static func kind(_ call: Call, _ target: Target, kubernetes: KubernetesModel, default fallback: String? = nil) async throws -> KubeResourceKind {
+    static func kind(_ call: Call, _ target: Target, kubernetes: KubernetesModel, default fallback: String? = nil) async throws -> KubeResourceKind {
         guard let wanted = call.string("kind") ?? fallback else {
             throw BrowserMCP.ToolError(message: "\(call.name) needs “kind” — pods, deploy, svc, a CRD's plural…")
         }
@@ -996,11 +1001,40 @@ package enum KubeMCP {
                     ],
                     "namespace": namespace, "context": context,
                 ]),
+            tool(
+                "k8s_health",
+                "The Kubernetes page's health checks over the namespace (or several, or all): each finding a code, an object and a plain sentence, problems first — no probes, requests or limits, an image on :latest, restarts in the last hour, Pending over a minute, a Service selecting no pod, an Ingress to a missing Service or port, a budget allowing no disruption, an autoscaler at its maximum, a CronJob whose last runs failed, a custom resource or Argo CD Application not ready. Says which checks passed over lists read whole and which couldn't run. From the page's Overview when it has the same scope from the last five minutes, else read once, bounded (no Secret or ConfigMap).",
+                [
+                    "errors_only": ["type": "boolean", "description": "Only problems, not warnings."],
+                    "check": ["type": "string", "description": "Only this check's code: K101…K603."],
+                    "limit": ["type": "integer", "description": "Findings (default 100, at most 500)."],
+                    "namespace": namespace, "context": context,
+                ]),
+            tool(
+                "k8s_tree",
+                "An object's dependency tree, as its detail on the Kubernetes page draws it: down what it owns (ReplicaSets, pods, containers), across what it uses (ConfigMaps, Secrets by name only, claims, its ServiceAccount), and the Services and routes that reach it — each node's health, red for what is failing or referenced and missing. Argo CD Applications and Flux Kustomizations and HelmReleases: what they manage. From the page's open detail when it is the same object from the last five minutes, else read once, bounded.",
+                [
+                    "kind": [
+                        "type": "string", "description": "pod, deployment, statefulset, daemonset, replicaset, job, cronjob, service, ingress, httproute, application, kustomization or helmrelease.",
+                    ],
+                    "name": ["type": "string", "description": "Its name."],
+                    "namespace": namespace, "context": context,
+                ], required: ["kind", "name"]),
+            tool(
+                "k8s_helm",
+                "Helm's releases, from Helm's own records' labels (metadata only): each one's revision, status and when, failing first. With release: its history, and one revision (the latest unless revision) decoded — its chart, Helm's word, and its values with what looks secret masked; never the record itself, never on a production context unless the user opened a release there this session.",
+                [
+                    "release": ["type": "string", "description": "One release's name: its history and a revision's values."],
+                    "revision": ["type": "integer", "description": "Which revision (default the latest)."],
+                    "computed": ["type": "boolean", "description": "The computed values (chart defaults with the user's over them) rather than the user-supplied ones."],
+                    "limit": ["type": "integer", "description": "Releases listed (default 100, at most 500)."],
+                    "namespace": namespace, "context": context,
+                ]),
         ]
     }
 
     package static let instructions =
-        "Kubernetes as the user's kubeconfig reaches it (Overterm's Kubernetes page): k8s_contexts lists the contexts — production ones are said so —, k8s_get lists a kind, k8s_describe and k8s_events say what an object is doing, k8s_logs reads a pod's last lines (previous: the crashed instance), k8s_why gathers why a pod fails or a rollout is stuck, k8s_rollout gives a rollout's status and history, k8s_top what pods and nodes use now (metrics-server's), k8s_metrics an object's usage over a range against its requests and limits, k8s_gitops Argo CD's and Flux's objects and why they fail — where Argo CD runs in another cluster, its apps read from the marks on their objects (checkout: what deploys this checkout, and whether this branch has reached the cluster); k8s_why takes those objects too. They use the context and namespace selected on the Kubernetes page unless you name others; with none selected, name a context (k8s_contexts). Where k8s_contexts says agents may write, k8s_restart, k8s_scale, k8s_delete_pod and k8s_apply change it — each call is asked of the user in Overterm first, and a declined or unanswered one changes nothing; elsewhere tell the user what to run. No tool reads a Secret's values."
+        "Kubernetes as the user's kubeconfig reaches it (Overterm's Kubernetes page): k8s_contexts lists the contexts — production ones are said so —, k8s_get lists a kind, k8s_describe and k8s_events say what an object is doing, k8s_logs reads a pod's last lines (previous: the crashed instance), k8s_why gathers why a pod fails or a rollout is stuck, k8s_rollout gives a rollout's status and history, k8s_top what pods and nodes use now (metrics-server's), k8s_metrics an object's usage over a range against its requests and limits, k8s_gitops Argo CD's and Flux's objects and why they fail — where Argo CD runs in another cluster, its apps read from the marks on their objects (checkout: what deploys this checkout, and whether this branch has reached the cluster); k8s_why takes those objects too; k8s_health gives the page's health findings, k8s_tree an object's dependency tree (what it owns, uses, and what reaches it), k8s_helm Helm's releases and a revision's masked values. They use the context and namespace selected on the Kubernetes page unless you name others; with none selected, name a context (k8s_contexts). Where k8s_contexts says agents may write, k8s_restart, k8s_scale, k8s_delete_pod and k8s_apply change it — each call is asked of the user in Overterm first, and a declined or unanswered one changes nothing; elsewhere tell the user what to run. No tool reads a Secret's values (k8s_helm decodes a release's record and gives only its masked values)."
 
     private static func tool(_ name: String, _ description: String, _ properties: [String: Any], required: [String] = []) -> [String: Any] {
         [

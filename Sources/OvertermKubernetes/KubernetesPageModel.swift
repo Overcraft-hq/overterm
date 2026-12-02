@@ -410,6 +410,8 @@ package final class KubernetesPageModel: ObservableObject {
     /// What the marks' reads could say, and the section's mode, kept with
     /// its apps for the rail and `k8s_gitops` as they change.
     private var markedKeepWatch: AnyCancellable?
+    /// The checks', Helm's and the trees' answers kept for agents as they come (`watchAgentFacts`).
+    private var agentFactsWatch: [AnyCancellable] = []
     private var gitOpsWatch: AnyCancellable?
     /// The section a detail opened from a section's row goes back to (`[`).
     package var detailOpenedFrom: KubeSection = .overview
@@ -648,6 +650,7 @@ package final class KubernetesPageModel: ObservableObject {
         markedKeepWatch = gitOps.marked.$reading.dropFirst().map { _ in () }
             .merge(with: gitOps.$marksMode.removeDuplicates().dropFirst().map { _ in () })
             .sink { [weak self] in DispatchQueue.main.async { self?.keepMarkedApps() } }
+        agentFactsWatch = watchAgentFacts()
         // What the detail reads, the section keeps: it settles nothing twice (gitops.md 14.4.2).
         markedRead.settled = { [weak self] id, wire, at in self?.gitOps.marked.settled(byDetail: id, wire, at: at) }
         // The context's marks mode, for an apply's warning there.
@@ -1099,6 +1102,7 @@ package final class KubernetesPageModel: ObservableObject {
         let session = KubeDetailSession(
             ref: ref, client: client, secret: ref.isSecret ? secretSession(for: ref, client: client) : nil, discovery: model.knownDiscovery(of: ref.context))
         detail = session
+        keepTreeFacts(of: session)
         // Logs are a pod's or a workload's: another kind's detail opens on its Overview.
         if detailTab == .logs && !ref.hasLogs { detailTab = ref == runOpenedFrom ? .runs : .overview }
         if detailTab == .runs && !ref.isCronJob { detailTab = .overview }

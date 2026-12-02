@@ -6416,6 +6416,22 @@ where a context is writable for agents (Agents' writes, below):
   kind, app.k8s.io's, is served first). No GitOps write tool. `k8s_apply`
   is a write (Manifests in the editor, below). A name that isn't one of
   these is an unknown tool.
+- `k8s_health`, `k8s_tree`, `k8s_helm` (`KubeMCP+PageFacts`, K8S-G10):
+  what the page already worked out. Pages keep it in
+  `KubernetesModel.pageFacts` (`KubePageFacts`, memory only) as they
+  read it — the Overview's report (`KubeHealthSession`), each detail's
+  tree (`KubeTreeSession.loaded`), Helm's live list with the charts
+  opened revisions said — and the tools answer from it first, with its
+  age and nothing read: only under five minutes old and of the same
+  cluster and user (`sameCluster`), a report of exactly the scope asked,
+  a Helm list of a scope covering it. Else one read of their own through
+  the agent's proxy, the page's own code: `KubeHealthSession.read`,
+  `KubeTreeSession.build` (Secrets by name from a Table), Helm's records'
+  metadata. `k8s_helm` with `release` decodes one revision's record
+  (`helmRelease`) and gives its values masked (`KubeHelmMask`, then
+  `Secrets`) — never on production unless the person opened a release or
+  a Secret there this session (`secretConsent`; an agent never grants it),
+  never Tiller's. Text by `KubeMCPFactsText`, pure.
 
 **Where**: the context the call names — one the kubeconfig doesn't have
 is an error, never a fallback — else the page's selected one

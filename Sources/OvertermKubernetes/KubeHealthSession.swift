@@ -55,31 +55,41 @@ package final class KubeHealthSession: ObservableObject {
         let generation = self.generation
         let width = Self.readWidth
         task = Task { [weak self] in
-            // The lists at once (bounded), then decoded in their order:
-            // a namespace's pods are megabytes of JSON, decoded off the
-            // main thread. Several namespaces: a list each (past the cap,
-            // across the cluster, kept to them).
-            let requests = kinds.flatMap { read, kind in scope.reads(for: kind).map { (read, kind, $0) } }
-            let answers = await client.getAll(
-                requests.map { read, kind, namespace in (Self.path(read, kind: kind, namespace: namespace), "application/json") }, width: width)
-            guard !Task.isCancelled else { return }
-            if answers.contains(where: { if case .failure(let error) = $0 { error is CancellationError } else { false } }) { return }
-            let report = await KubeBlocking.run {
-                var lists = KubeHealth.Lists()
-                for ((read, kind, namespace), answer) in zip(requests, answers) {
-                    let place = namespace.map { "namespace \($0)" } ?? (kind.namespaced ? scope.said : "every namespace")
-                    switch answer {
-                    case .success(let body): lists.add(read, kind: kind.kind, apiVersion: kind.groupVersion, body: body, place: place, scope: scope)
-                    case .failure(let error): lists.failed(read, KubernetesModel.said(error), place: place)
-                    }
-                }
-                return KubeHealth.report(lists)
-            }
+            guard let report = await Self.read(kinds, scope: scope, client: client, width: width) else { return }
             guard let self, self.generation == generation, !Task.isCancelled else { return }
             self.report = report
             self.state = .loaded
         }
     }
+
+    /// The checks' lists of `scope` read and checked: the lists at once
+    /// (bounded), then decoded in their order — a namespace's pods are
+    /// megabytes of JSON, decoded off the main thread. Several namespaces:
+    /// a list each (past the cap, across the cluster, kept to them). Nil
+    /// when cancelled. The page's read, and an agent's (`k8s_health`).
+    package nonisolated static func read(
+        _ kinds: [(KubeHealth.Read, KubeResourceKind)], scope: KubeScope, client: KubeClient, width: Int = readWidthDefault
+    ) async -> KubeHealth.Report? {
+        let requests = kinds.flatMap { read, kind in scope.reads(for: kind).map { (read, kind, $0) } }
+        let answers = await client.getAll(
+            requests.map { read, kind, namespace in (Self.path(read, kind: kind, namespace: namespace), "application/json") }, width: width)
+        guard !Task.isCancelled else { return nil }
+        if answers.contains(where: { if case .failure(let error) = $0 { error is CancellationError } else { false } }) { return nil }
+        let report = await KubeBlocking.run {
+            var lists = KubeHealth.Lists()
+            for ((read, kind, namespace), answer) in zip(requests, answers) {
+                let place = namespace.map { "namespace \($0)" } ?? (kind.namespaced ? scope.said : "every namespace")
+                switch answer {
+                case .success(let body): lists.add(read, kind: kind.kind, apiVersion: kind.groupVersion, body: body, place: place, scope: scope)
+                case .failure(let error): lists.failed(read, KubernetesModel.said(error), place: place)
+                }
+            }
+            return KubeHealth.report(lists)
+        }
+        return Task.isCancelled ? nil : report
+    }
+
+    package nonisolated static let readWidthDefault = 4
 
     /// Refresh: the same place read again.
     package func refresh(discovery: KubeDiscovery?, client: KubeClient?) {
