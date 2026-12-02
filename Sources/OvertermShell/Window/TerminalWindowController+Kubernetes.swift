@@ -9,7 +9,7 @@ extension TerminalWindowController {
     package var kubernetesView: NSView? { pages.view(.kubernetes) }
 
     package var kubernetesActions: KubernetesActions {
-        KubernetesActions(
+        var actions = KubernetesActions(
             run: { [weak self] command in self?.runDockerCommand(command, in: nil) },
             settings: { [weak self] in self?.openSettings(.kubernetes) },
             copy: { text in
@@ -88,6 +88,8 @@ extension TerminalWindowController {
                 return ([store.selected] + store.tabs).compactMap { $0?.checkoutSource?.root }
             },
             openReview: { [weak self] source, root in self?.openReview(source, in: root) })
+        actions.saveSnapshot = { [weak self] snapshot in self?.presentKubernetesSnapshot(snapshot) }
+        return actions
     }
 
     /// A Metrics tab's chart alone in the right-hand pane (metrics.md 2.1,

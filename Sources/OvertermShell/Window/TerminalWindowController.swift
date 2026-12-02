@@ -357,6 +357,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var terraformInterrupted: [TerraformCloseGuard.Running] = []
     /// What Ask Why on a mark couldn't do, said (the scenario reads it).
     package var kubernetesAttentionProblem: String?
+    /// Save Snapshot…'s text as last shown (K8S-N8): an isolated run shows
+    /// no sheet, its scenario reads this and presses for it.
+    package var kubernetesSnapshotShown: KubeBriefSnapshot?
     /// Cluster failures told under another mark (an agent waiting): the scenario's count.
     package var clusterNotices = 0
     /// Follows the selected tab's cwd into the file tree.
