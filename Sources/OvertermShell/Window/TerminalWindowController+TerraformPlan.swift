@@ -80,7 +80,9 @@ extension TerminalWindowController {
             editVarFiles: { [weak self] run in self?.chooseTerraformVarFiles(run.card, checkout: run.checkout) },
             typeInTerminal: { [weak self] run, line in self?.openTerraformTerminal(run.card, typing: line) },
             openURL: { [weak self] url in self?.openInBrowser(url, for: self?.store.selected) },
-            writeBlock: { [weak self] run, insertion in self?.writeTerraformBlock(insertion, checkout: run.checkout) })
+            writeBlock: { [weak self] run, insertion in self?.writeTerraformBlock(insertion, checkout: run.checkout) },
+            writeImports: { [weak self] run in self?.writeTerraformImports(run) },
+            queryAgain: { [weak self] run in self?.queryTerraformRoot(run.card, checkout: run.checkout) })
     }
 
     /// A suggested `moved` or `removed` block (TF-N6), on the person's
@@ -88,11 +90,26 @@ extension TerminalWindowController {
     /// as one ordinary edit — undoable, unsaved until the person saves; then
     /// Plan Again shows the rename as a move. Never from an agent, never by
     /// itself. A path that leaves the checkout is refused.
-    package func writeTerraformBlock(_ insertion: TerraformMovedBlocks.Insertion, checkout: URL) {
+    /// `create`: a new file (TF-N5's `imports.tf`) is made empty first —
+    /// never over one that is there, never through a link, its folder
+    /// inside the checkout — so the blocks are still an unsaved edit.
+    package func writeTerraformBlock(_ insertion: TerraformMovedBlocks.Insertion, checkout: URL, create: Bool = false) {
         let parts = insertion.file.split(separator: "/").map(String.init)
         guard !insertion.file.hasPrefix("/"), !parts.isEmpty, !parts.contains(".."), !parts.contains("."), insertion.file.hasSuffix(".tf") else { return }
         let url = checkout.appendingPathComponent(insertion.file)
         guard let editor, let editorItem else { return }
+        if create, !FileManager.default.fileExists(atPath: url.path) {
+            func real(_ path: String) -> String? {
+                guard let resolved = realpath(path, nil) else { return nil }
+                defer { free(resolved) }
+                return String(cString: resolved)
+            }
+            guard let folder = real(url.deletingLastPathComponent().path), let top = real(checkout.path), folder == top || folder.hasPrefix(top + "/")
+            else { return }
+            let fd = Darwin.open(url.path, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o644)
+            guard fd >= 0 else { return }
+            Darwin.close(fd)
+        }
         let target = url.standardizedFileURL.resolvingSymlinksInPath()
         editor.open(url) { [weak self] opened in
             guard opened, let buffer = editor.buffers.first(where: { $0.url?.standardizedFileURL.resolvingSymlinksInPath() == target }) else { return }
