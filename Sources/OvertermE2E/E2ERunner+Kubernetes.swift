@@ -197,6 +197,14 @@ extension E2ERunner {
         check("its restarts too", worker?.restarts == 5 && worker?.lastRestart == "30s ago", "\(String(describing: worker))")
         // Whole, beside the Why button: the Status column is the last the table narrows (minWidth).
         check("and drawn whole", await shownText(15) { $0.contains("CrashLoopBackOff") } != nil)
+        // VoiceOver hears each row (A11Y-G3): name, kind, namespace, why it fails.
+        check(
+            "the list's rows say what they are, and why one fails",
+            await eventually(5) {
+                let labels = self.resourceRowLabels("kubernetes.list")
+                return labels.contains { $0.hasPrefix("worker-5c, Pod, in namespace shop, failing: CrashLoopBackOff, ") && $0.contains("5 restarts") }
+                    && labels.contains { $0.hasPrefix("web-7d9, Pod, in namespace shop, ") && $0.contains("age ") }
+            }, resourceRowLabels("kubernetes.list").joined(separator: " | "))
         check("ages are counted on from the row", model.anchors[KubeRowID(namespace: "shop", name: "web-7d9")]?.said != nil)
         check("nothing marks fake-dev as production", page.band == nil)
 
