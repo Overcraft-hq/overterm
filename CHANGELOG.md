@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Docker's, Kubernetes' and Activity's lists share their structural keys: ↩ opens the detail, Space shows or hides it, Esc closes it, ⌫ is the page's destructive verb (asked as before), `y` the raw view (Docker's Inspect; `i` still works). On Activity, going to a process's tab moved from ↩ to `g` — ↩ with the detail already showing still goes there in this version — and ⌫ is `k`'s Stop
+- Kubernetes: My Access… on a context shows what you may do there, kind by kind in the namespaces shown, and who holds which role — read from the cluster's RBAC while it shows
 - VoiceOver finds every tab and island chip in the strip: each says its name, island and state, whether it is selected or folded, and can be pressed or closed from VoiceOver; the strip's chips say their counts
 - View ▸ Terraform ▸ Every Checkout's Roots lists the Terraform roots of every open checkout on one page — class, workspace, backend, the last plan's and drift check's age, applies going, and which worktrees share a state — with the panel's Plan, Check Drift, Init, State and Terminal on each row; it reads only while it shows
 - VoiceOver is told when a tab needs you or fails, and how a Kubernetes write ended — short, masked, repeats and bursts held back
