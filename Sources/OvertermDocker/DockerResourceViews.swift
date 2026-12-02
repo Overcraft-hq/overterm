@@ -145,7 +145,7 @@ package struct DockerImagesView: View {
             ForEach(page.pulls.keys.sorted(), id: \.self) { name in
                 if let pull = page.pulls[name] { pullRow(pull) }
             }
-            ResourceDetailSplit {
+            ResourceDetailSplit(page: "docker") {
                 List(selection: $page.imageSelection) {
                     ForEach(shown) { image in
                         let users = docker.containers(using: image)
@@ -432,7 +432,7 @@ package struct DockerVolumesView: View {
     }
 
     package var body: some View {
-        ResourceDetailSplit {
+        ResourceDetailSplit(page: "docker") {
             List(selection: $page.volumeSelection) {
                 ForEach(shown) { volume in
                     let users = docker.containers(mounting: volume)
@@ -562,7 +562,7 @@ package struct DockerNetworksView: View {
     }
 
     package var body: some View {
-        ResourceDetailSplit {
+        ResourceDetailSplit(page: "docker") {
             List(selection: $page.networkSelection) {
                 ForEach(shown) { network in
                     let members = docker.containers(on: network)
@@ -912,7 +912,7 @@ package struct DockerModelsView: View {
             header.padding(.horizontal, 16).padding(.vertical, 10)
             Rectangle().fill(theme.border).frame(height: 1)
             if let contents = page.models {
-                ResourceDetailSplit {
+                ResourceDetailSplit(page: "docker") {
                     list(contents)
                     if page.showDetail, page.modelSelection.count == 1, let model = contents.models.first(where: { page.modelSelection.contains($0.id) }) {
                         ResourceDetailPane(theme: theme) {

@@ -14,7 +14,7 @@ package struct DockerBuildsView: View {
     package let actions: DockerActions
 
     package var body: some View {
-        ResourceDetailSplit {
+        ResourceDetailSplit(page: "docker") {
             if let error = page.buildsError {
                 VStack(spacing: 10) {
                     Text(verbatim: error).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).textSelection(.enabled)
