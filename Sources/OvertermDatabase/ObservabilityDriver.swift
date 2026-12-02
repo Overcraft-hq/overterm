@@ -184,6 +184,19 @@ package actor ObservabilityDriver: DatabaseDriver {
         return ObservabilityRows.result(try ObservabilityParse.loki(data), limit: limit)
     }
 
+    /// A log query's lines between two times, newest first — Kubernetes'
+    /// Older in Loki, whose window ends at the oldest line a tab shows.
+    package func logs(_ text: String, start: Date, end: Date, limit: Int) async throws -> [LokiLine] {
+        let query = ObservabilityText.clean(text)
+        let data = try await get(
+            "/loki/api/v1/query_range",
+            ["query": query, "start": nanos(start), "end": nanos(end), "limit": "\(limit)", "direction": "backward"])
+        guard case .logs(let lines) = try ObservabilityParse.loki(data) else {
+            throw DatabaseError.failed("A log query reads lines — a metric query isn't one.")
+        }
+        return lines
+    }
+
     /// Lines after `after` (nanoseconds), oldest first — the live tail, polled.
     package func tail(_ text: String, after: Int64, limit: Int) async throws -> [LokiLine] {
         let query = ObservabilityText.clean(text)
