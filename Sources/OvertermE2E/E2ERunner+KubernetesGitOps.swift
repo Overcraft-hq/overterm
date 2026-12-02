@@ -299,6 +299,8 @@ extension E2ERunner {
         page.writeStatus = nil
         // G0d: an apply moving a Kustomization's path, and Resume on production.
         await kubernetesGitOpsChanges(model, page, fake)
+        // K8S-G3: Argo CD's Hard Refresh, auto-sync, Terminate Operation and rollback.
+        await kubernetesGitOpsArgoVerbs(model, page, fake)
         page.writeStatus = nil
         page.showKind(model.discovery?.kind("po") ?? .pods)
     }
