@@ -51,6 +51,10 @@ package enum MainMenu {
         command(fileMenu, "Pin / Unpin Tab", #selector(TerminalWindowController.togglePinTab(_:)), "tabs.pin")
         fileMenu.addItem(.separator())
         command(fileMenu, "Save", #selector(EditorViewController.saveDocument(_:)), "file.save")
+        // The list of the page on screen — Docker's, Kubernetes', Activity's
+        // (CON-G2); enabled while it lists something (validateMenuItem). Its
+        // id is the one Kubernetes' own item had, so a key bound to it stays.
+        command(fileMenu, "Export List as CSV…", #selector(TerminalWindowController.exportShownList(_:)), "kubernetes.exportCSV")
         fileMenu.addItem(.separator())
         // ⌘W: the focused pane when the tab is split, else the tab (or the
         // Settings tab, when that is the one showing).
@@ -204,9 +208,6 @@ package enum MainMenu {
         command(
             kubernetes, "Terminal in Kubernetes Context…", #selector(TerminalWindowController.openKubernetesTerminalPicker(_:)),
             "kubernetes.terminal")
-        // Enabled while the page shows a list (TerminalWindowController.validateMenuItem).
-        command(
-            kubernetes, "Export Kubernetes List as CSV…", #selector(TerminalWindowController.exportKubernetesList(_:)), "kubernetes.exportCSV")
         // Docker's way: ⌥⌘A again goes back to the terminal.
         let activity = submenu(viewMenu, "Activity")
         command(activity, "Show Activity", #selector(TerminalWindowController.toggleActivityPage(_:)), "activity.page")

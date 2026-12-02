@@ -68,6 +68,7 @@ package struct ActivityListView: View, Equatable {
                 // A row holds all its cells draw but the theme, the text size
                 // and the minute its chips count to (6.11).
                 table.skipsEqualRows = true
+                table.export = page.listExport
                 table.fillsProposal = true
                 table.look = Self.look(theme: theme, now: Date())
             }

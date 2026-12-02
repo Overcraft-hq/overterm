@@ -4052,6 +4052,24 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   hears the edge as "Detail width" and adjusts it 40 pt a step.
   Activity's header now spans the page, the detail beside the list
   under it.
+  Copy Rows and Export List (CON-G2) are the table's too: a page hands
+  its `ResourceTable` a `ResourceListExport` (`export`), and the rows'
+  menu ends with Copy Row(s) as TSV, Copy Row(s) as CSV and Export List
+  as CSV… — the right-clicked rows, else every shown one; the whole list
+  to a file. What they copy is a `ResourceListText`, pure: the shown
+  columns' titles, then each shown row's cells as drawn, every cell inert
+  (`ListExport`). Kubernetes' is its columns (`listText`, `cellText`);
+  Docker's containers list a row's own columns (`DockerPageModel.cells`:
+  name, project, image, state, status, ports, CPU, memory — never its
+  command, environment or labels); Activity's the cells `ActivityCells`
+  draws (`ActivityListExport`: the command only ever as masked when it
+  was read — no row holds the raw argv —, the 15-minute strip left out,
+  a checkout's or tab's own row no line). File ▸ Export List as CSV…
+  (`exportShownList`, its id still `kubernetes.exportCSV` so a key bound
+  to it stays) is the page on screen's; every page writes through
+  `TerminalWindowController.saveListFile` — a save panel, or an isolated
+  run's own `Exports` folder, where the `docker`, `kubernetes` and
+  `activity` scenarios read it.
 - **Verbs** (`ResourceVerb`, shared in `ResourcePage/`;
   `DockerPageModel+Verbs`): what can be done to a container, a project,
   an image, a volume, a network, a build or a model is one list, drawn twice — as the buttons under its detail's title
@@ -5559,7 +5577,7 @@ ever on a typed line, and a chart folder holding one is refused. A command never
 Secret's is `kubectl describe secrets NAME`, which prints its keys' sizes
 as the masked detail does, never `-o yaml`.
 
-**CSV** (View ▸ Export Kubernetes List as CSV…, `kubernetes.exportCSV`,
+**CSV** (File ▸ Export List as CSV…, `kubernetes.exportCSV`,
 no key by default — ⇧⌘E is Tab Peek's; the header's button, the
 right-click menu, the palette; `KubeListExport`, pure): the columns the
 list shows, the rows its filter lets through in its order, each cell as

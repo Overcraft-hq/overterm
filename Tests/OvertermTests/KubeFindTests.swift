@@ -280,7 +280,7 @@ final class KubeFindTests: XCTestCase {
         XCTAssertEqual(
             verbs.map(\.title),
             [
-                "Copy Name", "Copy Namespace/Name", "Copy as kubectl", "Copy List as kubectl", "Copy Row as TSV", "Copy Row as CSV", "Export List as CSV…",
+                "Copy Name", "Copy Namespace/Name", "Copy as kubectl", "Copy List as kubectl",
                 "Terminal in This Context", "Ask an Agent Why…", "Save Snapshot…", "Shell in a Tab", "Attach in a Tab", "Follow Logs in a Tab", "Copy from Container in a Tab…",
                 "Copy into Container in a Tab…",
                 "Run Locally on Docker…", "Scan Image on Docker",
@@ -384,7 +384,9 @@ final class KubeFindTests: XCTestCase {
         XCTAssertTrue(selected[1].hasPrefix("web-1,"), "\(selected)")
         page.selection = ["shop/db-0"]
         XCTAssertEqual(page.copyRows(.csv)?.split(separator: "\n").count, 3, "a selection the filter hides: the visible rows")
-        page.verbs(for: ["shop/migrate-1"]).first { $0.title == "Copy Row as TSV" }?.perform()
+        // The shared table's verbs (CON-G2): the menu's end, not the detail's.
+        XCTAssertNil(page.verbs(for: ["shop/migrate-1"]).first { $0.title == "Copy Row as TSV" })
+        page.listExport.verbs(for: ["shop/migrate-1"]).first { $0.title == "Copy Row as TSV" }?.perform()
         XCTAssertEqual(copied.last?.split(separator: "\n").last.map { String($0.prefix { $0 != "\t" }) }, "migrate-1", "the right-clicked row")
         XCTAssertEqual(KubeListExport.text(.tsv, columns: ["Name"], rows: [["=cmd"], ["a\tb"]]), "Name\n'=cmd\na b")
     }

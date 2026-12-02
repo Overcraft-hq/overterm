@@ -50,6 +50,14 @@ package struct ActivityPendingPort: Equatable, Sendable {
 
 /// What the page asks of the window (6.3): the verbs that don't signal.
 package struct ActivityPageActions {
+    /// Copy Rows' words, to the clipboard.
+    package var copyText: @MainActor (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+    /// Export List as CSV…'s write: the window's save panel, or a test
+    /// run's own folder (`TerminalWindowController.saveListFile`).
+    package var save: @MainActor (String, String) -> Void = { _, _ in }
     /// Its tab brought forward in whichever window holds it, and the pane
     /// whose tag is given focused.
     package var goTo: @MainActor (UUID, String?) -> Void = { _, _ in }
@@ -167,6 +175,8 @@ package final class ActivityPageModel: ObservableObject {
 
     /// What the list draws, published apart (7.7): `syncList` keeps it.
     package let list = ActivityListState()
+    /// Why the last Export List wrote no file; nil once one is written.
+    package var exportProblem: String?
 
     @Published package var section: Section = .processes {
         didSet {

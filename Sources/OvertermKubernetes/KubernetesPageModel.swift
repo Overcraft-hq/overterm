@@ -1651,13 +1651,6 @@ package final class KubernetesPageModel: ObservableObject {
             ResourceVerb(title: "Copy List as kubectl", symbol: "terminal", unavailable: list == nil ? "No context" : nil, group: 1) { [weak self] in
                 if let list { self?.actions?.copy(list) }
             },
-            ResourceVerb(title: picked.count == 1 ? "Copy Row as TSV" : "Copy Rows as TSV", symbol: "tablecells", group: 2) { [weak self] in
-                self?.copyRows(.tsv, ids: ids)
-            },
-            ResourceVerb(title: picked.count == 1 ? "Copy Row as CSV" : "Copy Rows as CSV", symbol: "tablecells", group: 2) { [weak self] in
-                self?.copyRows(.csv, ids: ids)
-            },
-            ResourceVerb(title: "Export List as CSV…", symbol: "square.and.arrow.up", group: 2) { [weak self] in self?.exportCSV() },
         ]
         var verbs: [ResourceVerb] = copies
         if let terminal = terminalVerb(for: picked) { verbs.append(terminal) }
@@ -1753,6 +1746,26 @@ package final class KubernetesPageModel: ObservableObject {
         let picked = ids.map { ids in rows.filter { ids.contains($0.id) } } ?? rows
         let lines = picked.map { row in columns.map { cellText(row, $0, now: now) } }
         return KubeListExport.text(format, columns: columns.map(\.title), rows: lines)
+    }
+
+    /// The list as the shared table's Copy Rows and Export List read it
+    /// (CON-G2): the shown columns, every shown row by its id.
+    package func listText(now: Date = Date()) -> ResourceListText {
+        let columns = self.columns
+        let rows = self.rows
+        return ResourceListText(
+            columns: columns.map(\.title), ids: rows.map(\.id), rows: rows.map { row in columns.map { cellText(row, $0, now: now) } })
+    }
+
+    /// Copy Rows as TSV and CSV and Export List as CSV…, for the list's
+    /// table: the right-clicked rows, else every one shown.
+    package var listExport: ResourceListExport {
+        ResourceListExport(
+            list: { [weak self] in self?.listText() ?? ResourceListText(columns: [], rows: []) },
+            fileName: { [weak self] in self?.csvFileName ?? "kubernetes.csv" },
+            copy: { [weak self] text in self?.actions?.copy(text) },
+            save: { [weak self] name, text in self?.actions?.save(name, text) },
+            unavailable: { [weak self] in self?.canExport == true ? nil : "No list shown" })
     }
 
     /// Copy Rows as TSV or CSV: these rows, else the selected ones, else

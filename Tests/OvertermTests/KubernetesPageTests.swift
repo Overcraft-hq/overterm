@@ -354,7 +354,7 @@ final class KubernetesPageTests: XCTestCase {
         XCTAssertEqual(
             verbs.map(\.title),
             [
-                "Copy Name", "Copy Namespace/Name", "Copy as kubectl", "Copy List as kubectl", "Copy Row as TSV", "Copy Row as CSV", "Export List as CSV…",
+                "Copy Name", "Copy Namespace/Name", "Copy as kubectl", "Copy List as kubectl",
                 "Terminal in This Context", "Ask an Agent Why…", "Save Snapshot…", "Shell in a Tab", "Attach in a Tab", "Follow Logs in a Tab", "Copy from Container in a Tab…",
                 "Copy into Container in a Tab…",
                 "Run Locally on Docker…", "Scan Image on Docker",
