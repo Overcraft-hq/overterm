@@ -28,6 +28,8 @@ package struct KubeWriteFacts {
     package var gitOpsHeld: KubeNamespaceGitOps?
     /// What a Flux object's resume on production applies (gitops.md, G0d).
     package var resume: KubeFluxResume?
+    /// An Argo CD Application's auto-sync, as read for its own verbs (K8S-G3).
+    package var autoSync: KubeGitOps.ArgoAutoSync?
     /// A resize's changes, against the pod as read after the review.
     package var resize: [KubeResize.Change] = []
     /// The context the access review and the reads were made on: the
@@ -60,7 +62,7 @@ extension KubernetesPageModel {
     /// The verbs in the order a menu shows them.
     package static let writeVerbOrder: [KubeWriteVerb] = [
         .restart, .scale, .resize, .pause, .resume, .trigger, .suspend, .unsuspend, .cordon, .uncordon, .reconcile, .fluxSuspend, .fluxResume, .refresh,
-        .recreate, .evict, .removeFinalizers, .forceDelete, .delete,
+        .hardRefresh, .autoSyncOff, .autoSyncOn, .terminateOperation, .fluxForce, .recreate, .evict, .removeFinalizers, .forceDelete, .delete,
     ]
 
     /// What a write key means: the object the detail shows, while it
@@ -125,6 +127,7 @@ extension KubernetesPageModel {
         if let (toggle, on) = verb.toggle, let state = knownState(toggle, of: ref), state == on {
             return toggle.already(on, KubeWriteOutcome.spoken(ref))
         }
+        if let why = argoKnownUnavailable(verb, ref) { return why }
         guard let access = rule.access else { return nil }
         let namespace = ref.namespace ?? ""
         let state = model.writeAccess.state(context.name, namespace: namespace, access)
@@ -217,6 +220,27 @@ extension KubernetesPageModel {
         guard let (toggle, on) = verb.toggle, let opposite = verb.opposite else { return write(verb, on: ref) }
         let state = knownState(toggle, of: ref)
         write(state == on ? opposite : verb, on: ref, toggles: true)
+    }
+
+    /// What the detail's own read of an Argo CD Application already says
+    /// (K8S-G3): auto-sync on or off, an operation running or not. Nil
+    /// while the detail shows another object, or hasn't read it; the write
+    /// reads it again either way.
+    package func argoKnownUnavailable(_ verb: KubeWriteVerb, _ ref: KubeObjectRef) -> String? {
+        guard [.autoSyncOff, .autoSyncOn, .terminateOperation].contains(verb), let shown = detail, Self.sameObject(shown.ref, ref),
+            let object = shown.gitOps?.object, object.role == .application
+        else { return nil }
+        return Self.argoUnavailable(verb, autoSync: object.autoSync?.enabled == true, operation: object.operation?.phase)
+    }
+
+    /// Why an Application's verb has nothing to do, by what was read. Pure.
+    package static func argoUnavailable(_ verb: KubeWriteVerb, autoSync: Bool, operation: String?) -> String? {
+        switch verb {
+        case .autoSyncOff where !autoSync: "Auto-sync is off already."
+        case .autoSyncOn where autoSync: "Auto-sync is on already."
+        case .terminateOperation where operation != "Running": "No operation is running."
+        default: nil
+        }
     }
 
     /// What the page already knows of a state: the row's cells, where the
@@ -477,7 +501,26 @@ extension KubernetesPageModel {
                 case .delete where KubeGitOpsDelete.tool(ref.kind) != nil:
                     // Read after the review, bounded; a failed read is the worst case, not a refusal.
                     facts.gitOps = await client.gitOpsDelete(ref)
-                case .reconcile:
+                case .terminateOperation:
+                    // Only a running operation: one ended meanwhile is refused here, and by the patch's test.
+                    let read = try await client.specRead(ref)
+                    guard KubeGitOps.operationGoing(read.object) == "Running" else {
+                        self?.writeStatus = .failed(
+                            KubeGitOps.operationGoing(read.object) == "Terminating"
+                                ? "\(object)'s operation is being terminated already." : "No operation is running on \(object): nothing to terminate.")
+                        return
+                    }
+                case .autoSyncOff, .autoSyncOn:
+                    let read = KubeGitOps.ArgoAutoSync(try await client.specRead(ref).object)
+                    facts.autoSync = read
+                    if read.enabled == (verb == .autoSyncOn) {
+                        guard toggles else {
+                            self?.writeStatus = .failed("Auto-sync of \(object) is \(read.enabled ? "on" : "off") already.")
+                            return
+                        }
+                        facts.verb = verb == .autoSyncOn ? .autoSyncOff : .autoSyncOn
+                    }
+                case .reconcile, .fluxForce:
                     // flux reconcile refuses a suspended one: its controller would ignore the ask.
                     let read = try await client.specRead(ref)
                     if KubeWriteToggle.suspended.state(of: read.object) {
@@ -526,7 +569,8 @@ extension KubernetesPageModel {
             writeStatus = .failed(Self.writeContextChanged)
             return
         }
-        let rule = KubeWriteCheck.rule(facts.verb, for: context, kind: ref.kind, replicas: facts.to, gitOps: facts.gitOps, held: facts.gitOpsHeld, resume: facts.resume)
+        let rule = KubeWriteCheck.rule(
+            facts.verb, for: context, kind: ref.kind, replicas: facts.to, gitOps: facts.gitOps, held: facts.gitOpsHeld, resume: facts.resume, autoSync: facts.autoSync)
         if let refused = rule.refused {
             writeStatus = .failed(refused)
             return
@@ -535,7 +579,7 @@ extension KubernetesPageModel {
         // One of an Argo CD app's objects opened from its detail read from marks: Argo CD may undo it (gitops.md 14.2.3).
         let confirmation = KubeWriteConfirmation.make(
             facts.verb, ref, context: context, rule: rule, from: facts.from, to: facts.to, meta: facts.meta, job: facts.job, contents: facts.contents,
-            resize: facts.resize, discovery: model.knownDiscovery(of: ref.context), note: markedUndone(facts.verb, on: ref))
+            resize: facts.resize, discovery: model.knownDiscovery(of: ref.context), note: markedUndone(facts.verb, on: ref), autoSync: facts.autoSync)
         actions?.confirmWrite(confirmation) { [weak self] answer in
             guard let self else { return }
             guard confirmation.accepts(answer.typed) else {
@@ -584,6 +628,10 @@ extension KubernetesPageModel {
         case .fluxSuspend: request = KubeGitOps.suspend(ref)
         case .fluxResume: request = KubeGitOps.resume(ref, at: clock())
         case .refresh: request = KubeGitOps.refresh(ref)
+        case .hardRefresh: request = KubeGitOps.hardRefresh(ref)
+        case .terminateOperation: request = KubeGitOps.terminate(ref)
+        case .autoSyncOff, .autoSyncOn: request = KubeGitOps.autoSync(ref, on: verb == .autoSyncOn, read: facts.autoSync ?? KubeGitOps.ArgoAutoSync())
+        case .fluxForce: request = KubeGitOps.force(ref, at: clock())
         }
         writeStatus = .working("\(verb.label)… \(KubeWriteOutcome.spoken(ref))")
         Task { [weak self] in

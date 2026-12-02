@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Kubernetes: an Argo CD Application takes Hard Refresh, Terminate Operation, Turn Off/On Auto-Sync (saying what goes with it) and Roll Back to a history entry (argocd in a tab, auto-sync off first); a Flux HelmRelease takes Force Upgrade — each through the page's guard, the name typed on production where it applies from git
 - Filters read alike on every page: `a|b` means either on Docker, Kubernetes (GitOps too), Activity and the Terraform plan; `status:` is the lifecycle and `is:` the flags everywhere, with `name:` beside them (Kubernetes also takes `is:failing` and `restarts:>3`); no old word was removed. Each page's `?` lists its filter words, and the field's tooltip names them
 - Terraform's Lint runs tflint, trivy and checkov — whichever are installed, only on a press, with no credential and nothing fetched — and shows their findings on the plan's rows, in a Lint section beside the plan, on the root's card and in the editor
 - Settings ▸ Accessibility: motion, interface contrast, status shapes and VoiceOver announcements of agents, each following macOS until set — so motion can be off in Overterm alone, or the labels around a faint terminal drawn at high contrast

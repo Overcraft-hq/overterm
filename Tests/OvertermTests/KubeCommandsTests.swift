@@ -127,7 +127,7 @@ final class KubeCommandsTests: XCTestCase {
                         } else {
                             XCTAssertEqual(rule.refused, readOnly(kind), "\(label): it writes the container's files")
                         }
-                    case .debug, .drain, .rolloutUndo, .helmRollback, .helmUpgrade, .helmUninstall, .argoSync, .fluxReconcile:
+                    case .debug, .drain, .rolloutUndo, .helmRollback, .helmUpgrade, .helmUninstall, .argoSync, .fluxReconcile, .argoRollback:
                         if writable {
                             XCTAssertNil(rule.refused, label)
                             XCTAssertTrue(rule.confirm, label)
