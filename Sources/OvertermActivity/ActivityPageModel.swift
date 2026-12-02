@@ -1020,7 +1020,15 @@ package final class ActivityPageModel: ObservableObject {
     private func press(_ key: ActivityKey) -> Bool {
         switch key {
         case .goTo: goToSelection()
+        case .showDetail:
+            // ↩ went to the tab until 1.6.9 (now `g`): with the detail
+            // already showing it still does, for that version only (D-21).
+            if showsDetail { goToSelection() } else { showsDetail = true }
         case .detail: showsDetail.toggle()
+        case .closeDetail:
+            // Esc: the detail goes; with none, the key is the list's.
+            guard showsDetail else { return false }
+            showsDetail = false
         case .open, .reveal, .tabInfo, .sample, .terminal, .free, .ask: return pressVerb(key.key)
         case .files: return pressFiles()
         case .tree, .group:
@@ -1121,7 +1129,7 @@ package final class ActivityPageModel: ObservableObject {
     /// The selected process's working folder, once the focus level read it.
     package var selectedFolder: String? { selectedProcess == nil ? nil : detail?.folderPath }
 
-    /// ↩: a process to its tab and pane; a listener to its process's row;
+    /// `g`: a process to its tab and pane; a listener to its process's row;
     /// one outside every tab to its detail.
     private func goToSelection() {
         guard let id = selection.first else { return }
@@ -1199,13 +1207,13 @@ package final class ActivityPageModel: ObservableObject {
         if let port, let holder = port.holder {
             verbs.append(
                 ResourceVerb(
-                    title: "Show Its Process", label: "Process", symbol: "list.bullet.indent", key: "↩",
+                    title: "Show Its Process", label: "Process", symbol: "list.bullet.indent", key: ActivityKey.goTo.key,
                     perform: { [weak self] in self?.reveal(holder.id, in: .processes) }))
         }
         if let row {
             verbs.append(
                 ResourceVerb(
-                    title: "Go to Tab", symbol: "arrow.right.square", place: .button, key: port == nil ? "↩" : nil,
+                    title: "Go to Tab", symbol: "arrow.right.square", place: .button, key: port == nil ? ActivityKey.goTo.key : nil,
                     unavailable: row.tab == nil ? "It runs outside every tab" : nil, perform: { [weak self] in self?.goTo(row) }))
         }
         let opens = openable(id)
