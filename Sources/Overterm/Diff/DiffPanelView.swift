@@ -86,6 +86,13 @@ package struct DiffPanelView: View {
                 }
                 if model.shownFiles.isEmpty, editable || model.commits.isEmpty {
                     placeholder(editable ? "No uncommitted changes" : "No changes on this branch", hint: editable)
+                } else if editable, model.groupByReason {
+                    ReasonGroupList(
+                        model: model, theme: theme,
+                        onReveal: { path in
+                            model.groupByReason = false
+                            model.reveal(path)
+                        })
                 } else {
                     cards
                 }
@@ -249,6 +256,13 @@ package struct DiffPanelView: View {
                 .accessibilityIdentifier("changes.review")
             }
             if editable, !model.files.isEmpty {
+                Toggle(isOn: $model.groupByReason) {
+                    Label("By Reason", systemImage: "text.bubble")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help("The changes not staged, under what Claude said making them — stage or commit one reason alone")
+                .accessibilityIdentifier("changes.byReason")
                 Button {
                     model.composing.toggle()
                 } label: {
@@ -536,6 +550,105 @@ private struct CommitComposer: View {
             let ok = await model.commitDraftNow()
             committing = false
             if ok { onDone() }
+        }
+    }
+}
+
+/// By Reason (GIT-N3): the changes not staged, a card per reason Claude
+/// gave making them — its words, when, its hunks by file and lines — with
+/// Stage and Commit Alone…; what no edit covers last, to stage by hand.
+private struct ReasonGroupList: View {
+    @ObservedObject var model: DiffModel
+    @ObservedObject var theme: ChromeTheme
+    /// A hunk's row: the file's card, By Reason left.
+    let onReveal: (String) -> Void
+    @State private var busy: String?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                if model.stagedCount > 0 {
+                    note("\(model.stagedCount) staged already: Commit Alone puts them back with the unstaged changes first, kept.")
+                }
+                if model.reasonGroups.isEmpty {
+                    note("Nothing left unstaged.")
+                } else if model.reasonGroups.allSatisfy({ $0.reason == nil }) {
+                    note("No Claude session's edits cover these changes.")
+                }
+                ForEach(Array(model.reasonGroups.enumerated()), id: \.element.id) { index, group in
+                    card(group).accessibilityIdentifier("changes.reason.\(index)")
+                }
+                note("Hunks go to the newest edit whose lines they touch — approximate once lines are edited again.")
+            }
+            .padding(12)
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: ChromeMetrics.text(11)))
+            .foregroundStyle(theme.dimText)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func card(_ group: ReasonGroups.Group) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: symbol(group)).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText).frame(width: 12)
+                Text(verbatim: group.reason?.text ?? "No reason found")
+                    .font(.system(size: ChromeMetrics.text(12), weight: .medium))
+                    .foregroundStyle(group.reason == nil ? theme.dimText : theme.text)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(group.reason?.text ?? "Changes no edit of a Claude session covers")
+                if let time = group.time {
+                    Text(verbatim: ClaudeEdits.ago(time)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText).fixedSize()
+                }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(group.items) { item in
+                    Text(verbatim: item.label)
+                        .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                        .foregroundStyle(theme.dimText)
+                        .lineLimit(1).truncationMode(.head)
+                        .contentShape(Rectangle())
+                        .onTapGesture { onReveal(item.path) }
+                        .help("Show \(item.path)'s diff")
+                }
+            }
+            .padding(.leading, 18)
+            HStack(spacing: 8) {
+                Text(verbatim: group.summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+                Spacer(minLength: 0)
+                Button("Stage") { run(group) { await model.stage(group) } }
+                    .help("These changes into the index; the files stay as they are")
+                if group.reason != nil {
+                    Button("Commit Alone…") { run(group) { await model.commitAlone(group) } }
+                        .help("Only these changes staged, the composer opened with a message from the reason")
+                }
+            }
+            .controlSize(.small)
+            .disabled(busy != nil)
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(theme.selected.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.dimText.opacity(0.2)))
+    }
+
+    private func symbol(_ group: ReasonGroups.Group) -> String {
+        switch group.reason?.source {
+        case .said?: Agent.claude.symbol
+        case .asked?: "person"
+        case .title?: "text.bubble"
+        case nil: "questionmark.circle"
+        }
+    }
+
+    private func run(_ group: ReasonGroups.Group, _ action: @escaping @MainActor () async -> Bool) {
+        busy = group.id
+        Task { @MainActor in
+            _ = await action()
+            busy = nil
         }
     }
 }

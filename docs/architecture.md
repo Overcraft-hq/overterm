@@ -473,6 +473,22 @@ every one in full — and in Branch the commits that touched it
   one too. `ClaudeEdits.byFile` keys them by path in the checkout (symlinks
   resolved, a file's own name kept), newest first, one per reason, three per
   file.
+- **By Reason** (GIT-N3; `ReasonGroups`, pure, and `DiffModel+Reasons`):
+  Uncommitted's By Reason toggle (and Overgit's Changes ▸ By Reason) lists
+  what is not staged as a card per reason instead of per file. One `git diff`
+  of the checkout (index to files, `core.quotePath=false`) is cut into its
+  files by their `diff --git` lines; each hunk goes to the newest edit whose
+  lines it touches — an edit's `structuredPatch` lines, moved by the later
+  edits of the same file (`currentLines`), every edit kept
+  (`byFile(distinct: false)`) — a file whose edits carry no patch (a
+  subagent's) and an untracked file go whole to the newest; what nothing
+  covers is its own card, never guessed. Approximate once lines are edited
+  again by hand, said under the list. Stage applies the reason's hunks as one
+  patch with `git apply --cached` (the files never touched) and adds its
+  untracked files; Commit Alone… unstages what else was staged (kept in the
+  files), reads the groups again against the new index, stages the reason,
+  counts again and opens the composer, its message the reason's first
+  sentence (`ReasonGroups.message`; a message typed by hand is kept).
 
 ## Settings (⌘,)
 

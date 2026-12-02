@@ -227,7 +227,11 @@ package struct OvergitView: View {
                 onOpen: { actions.showChangedFile($0) },
                 onCommitted: { Task { await model.refresh([.commits, .branches]) } }, onPush: { actions.git(.push) },
                 onOpenConflict: actions.openConflict, onAskToResolve: actions.askToResolve,
-                agentName: diff.conflicts == nil ? nil : actions.conflictAgent())
+                agentName: diff.conflicts == nil ? nil : actions.conflictAgent(),
+                onByReason: {
+                    diff.showByReason()
+                    actions.showChanges()
+                })
         case .commits: commits
         case .branches: branches
         case .pullRequests: pullRequests
