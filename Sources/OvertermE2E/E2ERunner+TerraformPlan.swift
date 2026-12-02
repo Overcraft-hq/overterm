@@ -69,6 +69,8 @@ extension E2ERunner {
             "envs/dev/dev.tfvars": "# acme dev\nacme_name = \"acme-one\"\n",
             "envs/ghost/main.tf": "resource \"terraform_data\" \"acme\" {\n  input = \"acme-ghost\"\n}\n",
             "envs/prod/main.tf": "resource \"terraform_data\" \"acme\" {\n  input = \"acme-prod\"\n}\n",
+            // A rename (TF-N6): acme_old renamed and acme_kept's block taken out, at the end.
+            "envs/rename/main.tf": "resource \"terraform_data\" \"acme_old\" {\n  input = \"acme-rename\"\n}\n\nresource \"terraform_data\" \"acme_kept\" {\n  input = \"acme-kept\"\n}\n",
             // A root that reads envs/dev's state (TF-N4's "Used by"): never planned here.
             "envs/reader/main.tf": "data \"terraform_remote_state\" \"dev\" {\n  backend = \"local\"\n  config = {\n    path = \"../dev/terraform.tfstate\"\n  }\n}\n",
             "envs/globex-sandbox/main.tf": """
@@ -146,7 +148,7 @@ extension E2ERunner {
         app.showTerraformPanel(nil)
         check(
             "the roots are listed",
-            await eventually(15) { panel.roots.map(\.path) == ["envs/dev", "envs/ghost", "envs/globex-sandbox", "envs/prod", "envs/reader", "envs/shared"] },
+            await eventually(15) { panel.roots.map(\.path) == ["envs/dev", "envs/ghost", "envs/globex-sandbox", "envs/prod", "envs/reader", "envs/rename", "envs/shared"] },
             "\(panel.roots.map(\.path)) \(panel.state)")
         guard let devCard = panel.roots.first(where: { $0.path == "envs/dev" }) else { return check("envs/dev", false) }
         check(
@@ -421,6 +423,7 @@ extension E2ERunner {
         check("no apply by Overterm, ever", !recorder.calls().contains { $0.subcommand == "apply" })
         await terraformLinksChecks(checkout: checkout, devCard: devCard, prodCard: panel.roots.first { $0.path == "envs/prod" }, tab: mainTab)
         await terraformProviderUpgradeChecks()
+        await terraformMovedBlockChecks(checkout: checkout, binary: binary, environment: environment, tab: mainTab, root: root)
     }
 
     /// TF-G11: an agent's tf_drift — tf_plan's guards, `-refresh-only`
