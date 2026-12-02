@@ -93,7 +93,7 @@ extension E2ERunner {
                     if case .loaded(let rows) = page.detail?.pods { return rows.map(\.row.id.name) == ["net-db-0"] }
                     return false
                 })
-            check("drawn: its rules", await shownText(15) { $0.contains("Ingress: who may reach them") } != nil)
+            check("drawn: its rules", await shownText(15) { $0.localizedCaseInsensitiveContains("Ingress: who may reach them") } != nil)
         } else {
             check("fake-dev serves NetworkPolicies", false)
         }
