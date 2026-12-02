@@ -56,7 +56,7 @@ package enum TerraformGuards {
     /// hashes), GCP's key file, OpenTofu's state encryption keys, the pg
     /// backend's connection and password.
     package static let credentialNames: Set<String> = [
-        "KUBECONFIG", "TF_REATTACH_PROVIDERS", "GOOGLE_APPLICATION_CREDENTIALS", "TF_ENCRYPTION", "PG_CONN_STR", "PGPASSWORD", "PGPASSFILE",
+        "KUBECONFIG", "DOCKER_AUTH_CONFIG", "TF_REATTACH_PROVIDERS", "GOOGLE_APPLICATION_CREDENTIALS", "TF_ENCRYPTION", "PG_CONN_STR", "PGPASSWORD", "PGPASSFILE",
         "PGSERVICEFILE",
     ]
     /// Name endings that say a credential whatever the tool

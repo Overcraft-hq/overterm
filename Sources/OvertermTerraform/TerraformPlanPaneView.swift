@@ -41,6 +41,8 @@ package struct TerraformPlanActions {
     /// `imports.tf` (TF-N5): one undoable edit, unsaved; and a query again.
     package var writeImports: (TerraformQueryRun) -> Void = { _ in }
     package var queryAgain: (TerraformQueryRun) -> Void = { _ in }
+    /// Lint (TF-N2): the installed scanners over the run's root, on a press.
+    package var lint: (TerraformPlanRun) -> Void = { _ in }
 
     package init(
         planAgain: @escaping (TerraformPlanRun, TerraformCommands.LockWait) -> Void, discard: @escaping (TerraformPlanRun) -> Void, copySummary: @escaping (TerraformPlanRun) -> Void,
@@ -518,7 +520,8 @@ private struct TerraformRunView: View {
                                 row: row, causes: pane.causes(row), expanded: pane.expanded.contains(row.id), selected: pane.selected == row.id,
                                 usedBy: pane.expanded.contains(row.id) ? pane.usedBy(row) : nil,
                                 block: pane.block(of: row.address), checkout: run.checkout,
-                                rename: pane.rename(row), moved: pane.movedInsertion(row), removed: pane.removedInsertion(row), theme: theme, actions: actions,
+                                rename: pane.rename(row), moved: pane.movedInsertion(row), removed: pane.removedInsertion(row), findings: pane.findings(row),
+                                theme: theme, actions: actions,
                                 plan: { mode in actions.planMode(run, mode) },
                                 write: { insertion in actions.writeBlock(run, insertion) },
                                 press: {
@@ -529,6 +532,9 @@ private struct TerraformRunView: View {
                             .equatable()
                             .id(row.id)
                         }
+                    }
+                    if let scan = pane.lint {
+                        TerraformLintSection(scan: scan, pane: pane, checkout: run.checkout, theme: theme, open: actions.open)
                     }
                     outputs
                 }
@@ -573,6 +579,15 @@ private struct TerraformRunView: View {
                 .menuStyle(.borderlessButton).fixedSize()
                 .help("Group the rows by section, module or resource type")
                 .accessibilityIdentifier("terraform.plan.grouping")
+                Button {
+                    actions.lint(run)
+                } label: {
+                    Label("Lint", systemImage: "checklist").font(.system(size: ChromeMetrics.text(10.5)))
+                }
+                .buttonStyle(.plain).foregroundStyle(theme.accentText)
+                .disabled(pane.lintGoing)
+                .help(TerraformLintSection.help)
+                .accessibilityIdentifier("terraform.plan.lint")
             }
             HStack(spacing: 6) {
                 ForEach(TerraformPlanRows.Chip.allCases, id: \.self) { chip in
@@ -656,6 +671,8 @@ private struct TerraformPlanRowView: View, Equatable {
     let rename: TerraformMovedBlocks.Pairing?
     let moved: TerraformMovedBlocks.Insertion?
     let removed: TerraformMovedBlocks.Insertion?
+    /// What the root's last Lint found in this resource (TF-N2).
+    let findings: [TerraformFinding]
     @ObservedObject var theme: ChromeTheme
     let actions: TerraformPlanActions
     /// Plan again with a mode: only this address, or replacing it (2a).
@@ -666,7 +683,7 @@ private struct TerraformPlanRowView: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.row == b.row && a.causes == b.causes && a.expanded == b.expanded && a.selected == b.selected && a.usedBy == b.usedBy && a.block == b.block && a.checkout == b.checkout
-            && a.rename == b.rename && a.moved == b.moved && a.removed == b.removed
+            && a.rename == b.rename && a.moved == b.moved && a.removed == b.removed && a.findings == b.findings
     }
 
     private var color: Color {
@@ -726,6 +743,7 @@ private struct TerraformPlanRowView: View, Equatable {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("terraform.plan.rename.\(row.address)")
             }
+            if !findings.isEmpty { lintLines }
             if expanded { detail }
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
@@ -759,6 +777,30 @@ private struct TerraformPlanRowView: View, Equatable {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terraform.plan.row.\(row.address)")
+    }
+
+    /// The resource's lint findings (TF-N2): the worst two, then how many more.
+    private var lintLines: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(findings.prefix(expanded ? 20 : 2), id: \.id) { finding in
+                Button {
+                    if let file = finding.file { actions.open(checkout.appendingPathComponent(file), finding.line) }
+                } label: {
+                    Text(verbatim: "⚑ \(finding.tool.rawValue) \(finding.rule): \(finding.message)")
+                        .font(.system(size: ChromeMetrics.text(10.5))).lineLimit(expanded ? 3 : 1).truncationMode(.tail)
+                        .foregroundStyle(finding.severity == .error ? TerraformPanelView.production : finding.severity == .warning ? theme.orangeText : theme.text2)
+                }
+                .buttonStyle(.plain)
+                .help(finding.place.map { "Open \($0)" } ?? finding.message)
+            }
+            if findings.count > (expanded ? 20 : 2) {
+                Text(verbatim: "+\(findings.count - (expanded ? 20 : 2)) more lint findings").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+            }
+        }
+        .padding(.leading, 20)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: "\(findings.count) lint finding\(findings.count == 1 ? "" : "s")"))
+        .accessibilityIdentifier("terraform.plan.lint.\(row.address)")
     }
 
     @ViewBuilder private var detail: some View {
@@ -1079,5 +1121,77 @@ struct TerraformRunsView: View {
         case .failed: TerraformPanelView.production
         case .stopped: theme.orangeText
         }
+    }
+}
+
+/// The plan root's last Lint (TF-N2): what each scanner came to, then
+/// every finding — its scanner, rule and words, its place to open, and the
+/// plan's resource it belongs to, pressed to select that row.
+struct TerraformLintSection: View {
+    @ObservedObject var scan: TerraformScan
+    @ObservedObject var pane: TerraformPlanPaneModel
+    let checkout: URL
+    @ObservedObject var theme: ChromeTheme
+    let open: (URL, Int?) -> Void
+    /// Past the first 200, on a press.
+    @State private var showsAll = false
+
+    static let help =
+        "Lint: tflint, trivy and checkov — each only if it is installed — over this root's files, on a press: no credential, a scratch HOME, nothing fetched. Their findings show here, on the plan's rows and in the editor."
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text("LINT").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
+                Text(verbatim: scan.line + (scan.isGoing ? "" : " · " + TerraformPlanPaneModel.age(since: scan.finished ?? scan.started)))
+                    .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text2).lineLimit(2)
+                    .accessibilityIdentifier("terraform.plan.lintSummary")
+            }
+            ForEach(scan.failures, id: \.self) { failure in
+                Text(verbatim: failure).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.orangeText).fixedSize(horizontal: false, vertical: true)
+            }
+            let findings = scan.findings
+            ForEach(findings.prefix(showsAll ? findings.count : 200), id: \.id) { finding in
+                row(finding)
+            }
+            if findings.count > 200, !showsAll {
+                Button("Show \(findings.count - 200) More") { showsAll = true }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
+                    .accessibilityIdentifier("terraform.plan.lintShowAll")
+            }
+        }
+        .padding(.horizontal, 12).padding(.top, 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("terraform.plan.lintSection")
+    }
+
+    private func row(_ finding: TerraformFinding) -> some View {
+        let color = finding.severity == .error ? TerraformPanelView.production : finding.severity == .warning ? theme.orangeText : theme.text2
+        let rows = pane.rows(of: finding)
+        return VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: finding.level).font(.system(size: ChromeMetrics.text(9.5), weight: .bold)).foregroundStyle(color).frame(minWidth: 52, alignment: .leading)
+                Text(verbatim: "\(finding.tool.rawValue) \(finding.rule)").font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text)
+                    .lineLimit(1)
+                if let place = finding.place, let file = finding.file {
+                    Button(place) { open(checkout.appendingPathComponent(file), finding.line) }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
+                }
+                Spacer(minLength: 0)
+            }
+            Text(verbatim: finding.message).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            if let first = rows.first {
+                Button {
+                    pane.showRow(of: finding)
+                    pane.takeKeyboard()
+                } label: {
+                    Text(verbatim: "→ " + TerraformPlanText.escaped(first.address) + (rows.count > 1 ? " +\(rows.count - 1)" : "") + " · " + first.what)
+                        .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                }
+                .buttonStyle(.link)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("terraform.plan.finding.\(finding.tool.rawValue).\(finding.rule)")
     }
 }

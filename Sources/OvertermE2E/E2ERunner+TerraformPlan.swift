@@ -190,6 +190,7 @@ extension E2ERunner {
             }, "\(pane.rows.first.map { pane.causes($0).map { "\($0.text)\($0.changed ? "*" : "")" } } ?? [])")
         await terraformUsedByChecks(pane, root: root)
         await terraformLineRowsChecks(pane, root: root)
+        await terraformLintChecks(pane, root: root, card: devCard, checkout: checkout, sentinel: sentinels[1])
         check("the inputs named: the var file", run.varFiles == ["dev.tfvars"])
         check("the plan file was 0600, held by its descriptor", record.file.mode == 0o600 && record.file.sha256.count == 64, String(record.file.mode, radix: 8))
         check("the prior state's lineage and serial read from the plan", record.zip?.lineage?.isEmpty == false && record.zip?.serial != nil)

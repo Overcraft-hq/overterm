@@ -39,6 +39,8 @@ package struct TerraformPanelActions {
     package var writeLockFile: (TerraformRootCard, TerraformCommands.LockFileWrite) -> Void = { _, _ in }
     /// Find Resources to Import…: `terraform query`, asked every time (TF-N5).
     package var query: (TerraformRootCard) -> Void = { _ in }
+    /// Lint (TF-N2): tflint, trivy and checkov where installed, over the root's files, on a press.
+    package var lint: (TerraformRootCard) -> Void = { _ in }
     /// File ▸ Open Folder…, offered with no checkout here (onboarding 7.5).
     package var openFolder: () -> Void = {}
 
@@ -275,6 +277,7 @@ private struct RootRow: View {
     @ObservedObject var panel: TerraformPanelModel
     @ObservedObject var registry = TerraformRunRegistry.shared
     @ObservedObject var setup = TerraformWorktreeSetup.shared
+    @ObservedObject var scans = TerraformScanResults.shared
     @ObservedObject var theme: ChromeTheme
     let actions: TerraformPanelActions
     /// The version most roots run: shown in the panel's top line, not on each card.
@@ -398,6 +401,9 @@ private struct RootRow: View {
             .help("Var Files…: change or clear what its plans use")
             .accessibilityIdentifier("terraform.panel.varFiles.\(card.path)")
         }
+        if let scan = scans.latest(checkout: panel.checkout ?? card.folder, root: card.path) {
+            TerraformLintLineView(scan: scan, theme: theme).accessibilityIdentifier("terraform.panel.lint.\(card.path)")
+        }
         if let folder = TerraformEditorModel.shared.existingFolder(at: card.folder) {
             TerraformValidateLineView(folder: folder, theme: theme, open: actions.openFileAt)
                 .accessibilityIdentifier("terraform.panel.validated.\(card.path)")
@@ -519,6 +525,10 @@ private struct RootRow: View {
                     .accessibilityIdentifier("terraform.panel.terminal")
                 button("Validate", "checkmark.seal") { actions.validate(card) }
                     .accessibilityIdentifier("terraform.panel.validate")
+                button("Lint", "checklist") { actions.lint(card) }
+                    .disabled(scans.latest(checkout: panel.checkout ?? card.folder, root: card.path)?.isGoing == true)
+                    .help(TerraformLintSection.help)
+                    .accessibilityIdentifier("terraform.panel.lintButton")
             }
             HStack(spacing: 6) {
                 button("Check Drift", "arrow.triangle.2.circlepath") { actions.checkDrift(card) }
@@ -585,6 +595,7 @@ private struct RootRow: View {
         Divider()
         Button("Terminal in This Root") { actions.openTerminal(card) }
         Button("Validate") { actions.validate(card) }
+        Button("Lint") { actions.lint(card) }
         if let file = mainFile { Button("Open \(file.lastPathComponent)") { actions.openFile(file) } }
         Button("Copy Path") {
             NSPasteboard.general.clearContents()
@@ -625,5 +636,25 @@ package struct TerraformGoingApplyButton: View {
             .buttonStyle(.plain)
             .help("Show this apply's progress, with Stop")
         }
+    }
+}
+
+/// A root's last Lint on its card (TF-N2): what it found, each scanner's
+/// word, a failure said.
+struct TerraformLintLineView: View {
+    @ObservedObject var scan: TerraformScan
+    @ObservedObject var theme: ChromeTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: "lint: " + scan.line + (scan.isGoing ? "" : " · " + TerraformPlanPaneModel.age(since: scan.finished ?? scan.started)))
+                .font(.system(size: ChromeMetrics.text(10.5)))
+                .foregroundStyle(scan.findings.contains { $0.severity == .error } ? theme.orangeText : theme.text2)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(scan.failures, id: \.self) { failure in
+                Text(verbatim: failure).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.orangeText).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

@@ -27,6 +27,7 @@ package enum TerraformEditor {
         EditorViewController.hooksStorage.didLoad.append { editor in
             editor.observeTerraformDiagnostics()
             editor.observeTerraformTestDiagnostics()
+            editor.observeTerraformLintDiagnostics()
         }
         EditorViewController.hooksStorage.attach.append { editor, buffer in editor.attachTerraform(buffer) }
         EditorViewController.hooksStorage.panel.append { editor, buffer in
@@ -72,4 +73,6 @@ package protocol TerraformEditorHost: AnyObject {
     func typeInTerminal(_ line: String, in folder: URL)
     /// One test file's run (TF-G4), through the panel's Test gate.
     func testFromEditor(_ card: TerraformRootCard, checkout: URL, file: String)
+    /// Lint the file's root (TF-N2), as the panel's Lint does.
+    func lintFromEditor(_ card: TerraformRootCard, checkout: URL)
 }

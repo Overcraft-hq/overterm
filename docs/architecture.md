@@ -10879,6 +10879,35 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   saved, Plan Again shows a move or a forget. Only plain addresses are
   written (`isWritable`: names, numbers, quoted keys with no escape or
   template).
+- **Lint beside the plan** (TF-N2: `TerraformScanner`, `TerraformFinding`,
+  `TerraformScanParse`, `TerraformScanMask`, `TerraformScanJoin` — pure;
+  `TerraformScanBinaries`, `TerraformScan`/`TerraformScanResults`,
+  `TerminalWindowController.lintTerraformRoot`). Lint — on the root's
+  card, its menu, the editor's bar and the plan's filter bar — runs
+  tflint, trivy and checkov over the root's folder, each only if it is
+  already installed (`terraform.<tool>Path`, else `mise which`, else the
+  shell's PATH and Homebrew's places; a guarded run only the stand-ins it
+  was given), only on a press, never by itself; Overterm never bundles,
+  installs or downloads one. Each runs one fixed line
+  (`TerraformScanner.arguments`, anything else refused before spawning —
+  `TerraformRun.short`'s `scanner:`) as a `TerraformRun` child: its own
+  process group, 120 s, 8 MB, swept and stopped at quit. Its environment
+  has no credential, no ssh agent, none of the scanners' own variables, a
+  scratch HOME and every proxy at a dead port; tflint keeps its installed
+  plugins, trivy is told to update nothing and scan offline, checkov
+  `--skip-download`; trivy and checkov read Overterm's own configuration
+  (`configFile`, in the scratch folder), never the checkout's. A path set
+  in the setting is used or said unusable, never swapped for another copy.
+  Their JSON is read by an allow-list — only the tool's report envelope,
+  rule ids, files relative to the checkout (nothing walking out, no
+  absolute path outside the root), lines, addresses by their shape and
+  kept bare (an instance key may hold anything); trivy's code lines
+  never — 500 a scanner, the rest counted, every message masked; an exit
+  that says the run failed (tflint's 1) is a failure, whatever it printed. A finding belongs to a plan resource by the address it names or
+  by its line inside the resource's block (`Sources.blockEnds`); the row
+  shows it, the plan's Lint section lists every finding with its place and
+  row, the card says the last scan, and the editor marks the lines under
+  each scanner's name — never from a scan older than the file. Memory only.
 - **A changed line and its rows** (TF-G2, analysis 3.1's "and back").
   The pane keeps every risky change's chain over the whole plan by
   address (`causesByAddress`, `TerraformCauseChain.chains`), and from it

@@ -32,12 +32,19 @@ package enum TerraformCauseChain {
         package var locals: [String: Location] = [:]
         /// Resources and modules by address: their block's first line.
         package var blocks: [String: Location] = [:]
+        /// The same blocks' last lines (their closing brace's): what a lint
+        /// finding's line is joined to a resource by (TF-N2).
+        package var blockEnds: [String: Int] = [:]
 
-        package init(defaults: [String: Location] = [:], assignments: [String: Location] = [:], locals: [String: Location] = [:], blocks: [String: Location] = [:]) {
+        package init(
+            defaults: [String: Location] = [:], assignments: [String: Location] = [:], locals: [String: Location] = [:], blocks: [String: Location] = [:],
+            blockEnds: [String: Int] = [:]
+        ) {
             self.defaults = defaults
             self.assignments = assignments
             self.locals = locals
             self.blocks = blocks
+            self.blockEnds = blockEnds
         }
 
         /// From the root's `.tf` files and the var files the run loads, in
@@ -60,6 +67,7 @@ package enum TerraformCauseChain {
                     default:
                         if let address = TerraformConfigIndex.address(of: block), block.type == "resource" || block.type == "module" || block.type == "data" {
                             sources.blocks[address] = Location(file: file.path, line: line(of: block.range.location, in: text))
+                            sources.blockEnds[address] = line(of: max(block.range.location, NSMaxRange(block.range) - 1), in: text)
                         }
                     }
                 }

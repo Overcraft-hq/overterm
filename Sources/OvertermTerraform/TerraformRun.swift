@@ -58,7 +58,7 @@ package enum TerraformRun {
     /// never half done.
     package static func short(
         _ binary: URL, _ arguments: [String], in folder: URL, environment: [String: String], input: Data? = nil, timeout: TimeInterval = timeout,
-        file: Int32? = nil, limit: Int = outputLimit, interruptible: Bool = true
+        file: Int32? = nil, limit: Int = outputLimit, interruptible: Bool = true, scanner: TerraformScanner? = nil
     ) async throws -> Result {
         guard interruptible else {
             return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Result, Error>) in
@@ -67,7 +67,7 @@ package enum TerraformRun {
                         with: Swift.Result {
                             try runBlocking(
                                 binary, arguments, in: folder, environment: environment, input: input, timeout: timeout, file: file, limit: limit,
-                                interruptible: false)
+                                interruptible: false, scanner: scanner)
                         })
                 }
                 DispatchQueue.global(qos: .userInitiated).async(execute: work)
@@ -81,7 +81,7 @@ package enum TerraformRun {
                         with: Swift.Result {
                             try runBlocking(
                                 binary, arguments, in: folder, environment: environment, input: input, timeout: timeout, file: file, limit: limit,
-                                stopper: stopper)
+                                stopper: stopper, scanner: scanner)
                         })
                 }
                 DispatchQueue.global(qos: .userInitiated).async(execute: work)
@@ -99,12 +99,15 @@ package enum TerraformRun {
 
     /// The same, blocking the calling thread (a GCD one). `stopper`: what
     /// stops it from elsewhere (a cancelled task); `interruptible`: whether
-    /// quitting interrupts it at once (`stopAll`).
+    /// quitting interrupts it at once (`stopAll`). `scanner`: the binary
+    /// is that static scanner (TF-N2), and only its own line runs
+    /// (`TerraformScanner.refusal`) in place of terraform's.
     package static func runBlocking(
         _ binary: URL, _ arguments: [String], in folder: URL, environment: [String: String], input: Data?, timeout: TimeInterval,
-        file: Int32? = nil, limit: Int = outputLimit, stopper: Stopper? = nil, interruptible: Bool = true
+        file: Int32? = nil, limit: Int = outputLimit, stopper: Stopper? = nil, interruptible: Bool = true, scanner: TerraformScanner? = nil
     ) throws -> Result {
-        if let why = TerraformCommands.refusal(arguments) { throw Failure.refused(why) }
+        let refusal = if let scanner { scanner.refusal(arguments) } else { TerraformCommands.refusal(arguments) }
+        if let why = refusal { throw Failure.refused(why) }
         if stopper?.isStopped == true { throw CancellationError() }
         let out = Pipe()
         let err = Pipe()

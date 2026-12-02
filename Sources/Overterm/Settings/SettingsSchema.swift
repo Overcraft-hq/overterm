@@ -1026,6 +1026,24 @@ package enum SettingsSchema {
             kind: .text(placeholder: "/opt/homebrew/bin/terraform", monospaced: true), defaultValue: .string(""), requires: "terraform.enabled",
             heldWhenEditedOutside: true),
         SettingSpec(
+            key: "terraform.tflintPath", section: .terraform, group: "Lint", title: "tflint",
+            help:
+                "The tflint a root's Lint runs, as an absolute path. Empty: mise's where the root's version files name it, else the first on your shell's PATH. Overterm never installs or downloads it; Lint runs it only on a press, with no credential, a scratch HOME and nothing fetched.",
+            kind: .text(placeholder: "/opt/homebrew/bin/tflint", monospaced: true), defaultValue: .string(""), requires: "terraform.enabled",
+            heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "terraform.trivyPath", section: .terraform, group: "Lint", title: "trivy",
+            help:
+                "The trivy a root's Lint runs, as an absolute path. Empty: mise's where the root's version files name it, else the first on your shell's PATH. Overterm never installs or downloads it; Lint runs it only on a press, with no credential, a scratch HOME and nothing fetched.",
+            kind: .text(placeholder: "/opt/homebrew/bin/trivy", monospaced: true), defaultValue: .string(""), requires: "terraform.enabled",
+            heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "terraform.checkovPath", section: .terraform, group: "Lint", title: "checkov",
+            help:
+                "The checkov a root's Lint runs, as an absolute path. Empty: mise's where the root's version files name it, else the first on your shell's PATH. Overterm never installs or downloads it; Lint runs it only on a press, with no credential, a scratch HOME and nothing fetched.",
+            kind: .text(placeholder: "/opt/homebrew/bin/checkov", monospaced: true), defaultValue: .string(""), requires: "terraform.enabled",
+            heldWhenEditedOutside: true),
+        SettingSpec(
             key: "terraform.productionPattern", section: .terraform, group: "Production", title: "Production names",
             help:
                 "A regular expression matched against a root's workspace, path, backend bucket, key and organisation, var files, AWS_PROFILE and its providers' profile or project. Empty: prod, prd, production or live as a word, a number allowed after it. A state once production stays production.",
