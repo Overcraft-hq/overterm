@@ -142,6 +142,7 @@ package struct OvergitOverview: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("More: commit, fetch, a new branch, stash all or only what is staged")
+            .accessibilityLabel("More Git Actions")
             if let running {
                 ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 14, height: 14)
                 Text(verbatim: running).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)

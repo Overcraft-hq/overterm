@@ -276,7 +276,10 @@ extension E2ERunner {
         if let row = at(id) {
             await pressListRow(table, row: row, column: "pid")
             _ = await eventually(2) { page.selection == [id] }
-            let expected = ResourceVerbMenuItem.items(page.verbs(for: [id], copy: { _ in })).filter { !$0.isSeparatorItem }.map(\.title)
+            // The row's verbs, then the shared table's Copy Rows and Export List (CON-G2).
+            let expected = ResourceVerbMenuItem.items(page.verbs(for: [id], copy: { _ in }) + page.listExport.verbs(for: [id])).filter {
+                !$0.isSeparatorItem
+            }.map(\.title)
             let click = await rightClickListRow(table, row: row, column: "pid")
             let hit = click.hit.map { String(describing: type(of: $0)) } ?? "nothing"
             check("a right-click on a text cell reaches the cell", click.hit is ResourceTextCell, "hit \(hit)")

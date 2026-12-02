@@ -79,6 +79,9 @@ package struct KubernetesPageView: View {
         .overlay(alignment: .top) {
             if page.myAccess != nil { KubeMyAccessView(page: page, theme: theme).padding(.top, 70) }
         }
+        .overlay(alignment: .top) {
+            if page.namespaceCompare != nil { KubeNamespaceCompareView(page: page, theme: theme).padding(.top, 70) }
+        }
         .onChange(of: page.focusFilter) { _ in focus = .filter }
         // A table with no columns refuses the keyboard: given it while the
         // pods are asked for (the page opened, a namespace or a context
@@ -86,7 +89,7 @@ package struct KubernetesPageView: View {
         // list takes it — if nothing else has it.
         .onChange(of: model.rows.columns.isEmpty) { empty in
             guard !empty, focus != .filter, page.picker == nil, page.command == nil, page.scaleDraft == nil, page.namespaceDraft == nil,
-                page.forwardDraft == nil, page.resizeDraft == nil, page.contextSettingsDraft == nil, page.myAccess == nil
+                page.forwardDraft == nil, page.resizeDraft == nil, page.contextSettingsDraft == nil, page.myAccess == nil, page.namespaceCompare == nil
             else { return }
             DispatchQueue.main.async { page.offerListTheKeyboard() }
         }
@@ -483,7 +486,7 @@ package struct KubernetesPageView: View {
             selectorLine
             // The list keeps its place whether or not the detail is beside
             // it (the Docker page's lesson): first in the stack, always.
-            ResourceDetailSplit {
+            ResourceDetailSplit(page: "kubernetes") {
                 if page.section == .gitops {
                     // Its table stands in for the list's: the page's first, the one given the keyboard.
                     KubeGitOpsSectionView(page: page, gitOps: page.gitOps, marked: page.gitOps.marked, model: model, theme: theme)
@@ -521,7 +524,9 @@ package struct KubernetesPageView: View {
                 }, accessibilityIdentifier: "kubernetes.list", pressed: { page.pressed($0) },
                 accessibilityLabel: { [kind = model.kind.kind, columns = model.rows.columns, anchors = model.anchors] row in
                     KubeRowLabel.said(row, kind: kind, columns: columns, age: anchors[row.row.id]?.age(at: Date()))
-                })
+                }
+            )
+            .with { $0.export = page.listExport }
             if page.section == .overview {
                 KubeClusterOverviewView(page: page, session: page.clusterOverview, model: model, theme: theme)
             } else if page.section == .helm {

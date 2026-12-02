@@ -440,6 +440,10 @@ package final class KubernetesPageModel: ObservableObject {
     private var allPinnedWatch: AnyCancellable?
     /// "Compare with…": the object its picker is for, and the comparison being read.
     package var compareRef: KubeObjectRef?
+    /// Compare Namespace with…'s first side while its picker shows (K8S-N6).
+    package var compareNamespaceFrom: (context: String, namespace: String)?
+    /// Its comparison, while its sheet shows.
+    @Published package var namespaceCompare: KubeNamespaceCompareSession?
     package var comparing: Task<Void, Never>?
     /// How the last comparison stands, said for the object it is of —
     /// in its detail, or on the list's bar with no detail open.
@@ -845,6 +849,12 @@ package final class KubernetesPageModel: ObservableObject {
         if myAccess != nil {
             guard characters == "\u{1B}" else { return false }
             closeMyAccess()
+            return true
+        }
+        // And a namespace comparison's.
+        if namespaceCompare != nil {
+            guard characters == "\u{1B}" else { return false }
+            closeNamespaceCompare()
             return true
         }
         // And the new namespace's.
@@ -1356,6 +1366,11 @@ package final class KubernetesPageModel: ObservableObject {
         case .scope(let scope): model.setScope(scope)
         case .context(let name): model.select(name)
         case .compare(let context, let namespace):
+            if let from = compareNamespaceFrom {
+                compareNamespaceFrom = nil
+                compareNamespace(context: from.context, namespace: from.namespace, with: context, otherNamespace: namespace ?? from.namespace)
+                break
+            }
             guard let ref = compareRef else { break }
             compareRef = nil
             compare(ref, with: context, namespace: namespace)
@@ -1378,6 +1393,11 @@ package final class KubernetesPageModel: ObservableObject {
             guard !model.contexts.contexts.isEmpty else { return nil }
             return KubePicker.contexts(model.contexts, selected: model.selectedName)
         case .compare:
+            if let from = compareNamespaceFrom {
+                return KubePicker.compare(
+                    context: from.context, namespace: from.namespace, contexts: model.contexts,
+                    namespaces: from.context == model.selectedName ? model.namespaces : [])
+            }
             guard let ref = compareRef else { return nil }
             return comparePicker(ref)
         }
@@ -1634,13 +1654,6 @@ package final class KubernetesPageModel: ObservableObject {
             ResourceVerb(title: "Copy List as kubectl", symbol: "terminal", unavailable: list == nil ? "No context" : nil, group: 1) { [weak self] in
                 if let list { self?.actions?.copy(list) }
             },
-            ResourceVerb(title: picked.count == 1 ? "Copy Row as TSV" : "Copy Rows as TSV", symbol: "tablecells", group: 2) { [weak self] in
-                self?.copyRows(.tsv, ids: ids)
-            },
-            ResourceVerb(title: picked.count == 1 ? "Copy Row as CSV" : "Copy Rows as CSV", symbol: "tablecells", group: 2) { [weak self] in
-                self?.copyRows(.csv, ids: ids)
-            },
-            ResourceVerb(title: "Export List as CSV…", symbol: "square.and.arrow.up", group: 2) { [weak self] in self?.exportCSV() },
         ]
         var verbs: [ResourceVerb] = copies
         if let terminal = terminalVerb(for: picked) { verbs.append(terminal) }
@@ -1736,6 +1749,26 @@ package final class KubernetesPageModel: ObservableObject {
         let picked = ids.map { ids in rows.filter { ids.contains($0.id) } } ?? rows
         let lines = picked.map { row in columns.map { cellText(row, $0, now: now) } }
         return KubeListExport.text(format, columns: columns.map(\.title), rows: lines)
+    }
+
+    /// The list as the shared table's Copy Rows and Export List read it
+    /// (CON-G2): the shown columns, every shown row by its id.
+    package func listText(now: Date = Date()) -> ResourceListText {
+        let columns = self.columns
+        let rows = self.rows
+        return ResourceListText(
+            columns: columns.map(\.title), ids: rows.map(\.id), rows: rows.map { row in columns.map { cellText(row, $0, now: now) } })
+    }
+
+    /// Copy Rows as TSV and CSV and Export List as CSV…, for the list's
+    /// table: the right-clicked rows, else every one shown.
+    package var listExport: ResourceListExport {
+        ResourceListExport(
+            list: { [weak self] in self?.listText() ?? ResourceListText(columns: [], rows: []) },
+            fileName: { [weak self] in self?.csvFileName ?? "kubernetes.csv" },
+            copy: { [weak self] text in self?.actions?.copy(text) },
+            save: { [weak self] name, text in self?.actions?.save(name, text) },
+            unavailable: { [weak self] in self?.canExport == true ? nil : "No list shown" })
     }
 
     /// Copy Rows as TSV or CSV: these rows, else the selected ones, else

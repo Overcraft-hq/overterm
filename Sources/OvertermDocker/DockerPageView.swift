@@ -183,6 +183,7 @@ package struct DockerPageView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .accessibilityLabel("Engine Actions")
                 .accessibilityIdentifier("docker.engineMenu")
             }
             Text(verbatim: engineDetail).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2)
@@ -263,7 +264,7 @@ package struct DockerPageView: View {
                 // beside it: moved into another container, SwiftUI made
                 // it again, and its table took the keyboard and the
                 // scroll position with it on the first click.
-                ResourceDetailSplit {
+                ResourceDetailSplit(page: "docker") {
                     list
                     if page.showDetail, let container = page.detailed {
                         ResourceDetailPane(theme: theme) {
@@ -416,7 +417,9 @@ package struct DockerPageView: View {
                         guard !names.isEmpty else { return }
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
-                    }, accessibilityIdentifier: "docker.list", accessibilityLabel: { $0.accessibilityLabel })
+                    }, accessibilityIdentifier: "docker.list", accessibilityLabel: { $0.accessibilityLabel }
+                )
+                .with { $0.export = page.listExport }
             }
         }
     }

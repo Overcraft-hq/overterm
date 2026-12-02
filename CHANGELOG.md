@@ -9,6 +9,8 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - A pod's or a Service's Network tab says what may reach it and where it may reach by the namespace's NetworkPolicies, naming the policy that allows each or saying none does — and that only standard NetworkPolicy is read, not Cilium's, Calico's or whether the plugin enforces it
+- VoiceOver: the image-only menus in the sidebar's panels, Docker's engine menu and the strip's + say what they are, and Settings' switches and pickers say their setting's name
+- Kubernetes' Compare Namespace with… lists a namespace against another context's or namespace's — workloads, Services and HPAs the same, differing, only here or only there, ConfigMaps by their keys, Secrets by name only — asked first on production; a row opens its masked diff
 - A Kubernetes workload's detail says which version runs in each pinned context — image tag or commit, how long ago, same or differs — production read only when you press its Read; a row opens the workload there
 - Kubernetes: Context Settings can name a Loki and a Tempo connection; a pod's or workload's Logs then offer Older in Loki — the LogQL shown before it runs, the older lines put in front — and a trace id in a line opens its waterfall in Tempo
 - Kubernetes' All Pinned shows a kind in every pinned context in one read-only list with a Context column; ↩ opens a row in its own context
@@ -115,6 +117,8 @@ version is tagged `v<version>`.
 - View ▸ Git: Fetch, Pull, Push, Commit…, Stash and New Branch from the menu, ⌘K and ⌃⌥⌘ keys without opening Overgit, and ⌘K's Check Out rows for the checkout's branches, remote ones too, with Overgit never opened; Push asks git for the branch's upstream rather than the panel's last read
 - A merge, rebase or cherry-pick stopped on conflicts: Overgit's Changes lists them as Conflicts, "N of M resolved", each saying what both sides did and how many conflicts are left — a click opens it at the first, Keep or Take a side's version, Mark Resolved, or Ask the checkout's agent to resolve them
 - Docker's, Kubernetes' and Activity's pages share one detail pane with the same width limits everywhere (Activity's is no longer a fixed 300 pt), and one empty and error view: an error line offers Copy beside Dismiss or Try Again, and Docker says what it is connecting to
+- The detail beside Docker's, Kubernetes' and Activity's lists can be resized by dragging its edge (or with VoiceOver); each page remembers its width, and a double-click on the edge gives back the usual one
+- Docker's and Activity's lists have Kubernetes' Copy Rows as TSV/CSV and Export List as CSV… at the end of the rows' menu, built from the columns shown (Activity's commands masked as on screen); File ▸ Export List as CSV… exports whichever of the three pages is showing
 
 ## 1.6.8 — 2026-11-26
 

@@ -149,6 +149,7 @@ package struct NotesPanelView: View {
             // The vault's name before the buttons: they fold into ⋯ first.
             .layoutPriority(1)
             .help(model.vault.root.path)
+            .accessibilityLabel(Text(verbatim: "Vault: \(model.vault.name)"))
             .accessibilityIdentifier("notesVault")
             Spacer(minLength: 4)
             if model.isLoading && model.tree != nil { ProgressView().controlSize(.mini) }
@@ -164,6 +165,7 @@ package struct NotesPanelView: View {
             .fixedSize()
             .foregroundStyle(theme.text2)
             .help("New Note or Drawing")
+            .accessibilityLabel("New Note or Drawing")
             .accessibilityIdentifier("notesNew")
             PanelHeaderButton(symbol: "calendar", help: "Today’s Note", action: actions.dailyNote, theme: theme)
             Menu {
@@ -179,6 +181,7 @@ package struct NotesPanelView: View {
             .fixedSize()
             .foregroundStyle(theme.text2)
             .help("More")
+            .accessibilityLabel("More Notes Actions")
         }
         .padding(.leading, 12)
         .padding(.trailing, 8)

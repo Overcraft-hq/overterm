@@ -102,6 +102,7 @@ keeps its lines as they were.
 - **The strip's tabs and chips are elements** (`StripElement`, `Sources/Overterm/Tabs/StripAccessibility.swift`, A11Y-G2): the press view in front of each tab and island chip (`StripPressNSView`) is the one element a screen reader finds — a tab a radio button with the `AXTabButton` subrole, selected as the strip draws it; a chip a button whose value is "collapsed" or "expanded". The label comes from what the strip shows, pure: a tab's name as `Announcer.tabName` says it (masked, short), its agent or kind, "in <island>", pinned, suspended or its state's words (`GroupFocus.describe`; never a mark's note), its Kubernetes context ("production context …"); a chip's name, "group of N tabs", how many need you or work, "current". VoiceOver's press does what a click does (a tab selected, an island folded), and the rest are named actions — a tab's Close Tab, a chip's Go to Group and Rename Group; the × says "Close <name>". The drawn content behind is hidden from accessibility but for the name field while renaming, so nothing is said twice. None of it is asked by `hitTest` or AppKit's press handling, so what a click reaches is unchanged (`layout`). The attention, suspended and stashed chips carry a label and their count as the value. The `groups` and `attention` scenarios read the elements off the views (`E2ERunner+StripAccessibility`): SwiftUI builds the toolbar's accessibility tree lazily.
 - **What VoiceOver is told, said in one place** (`Announcer`, `Sources/Overterm/Window/Announcer.swift`, A11Y-G4): `NSAccessibility.post(.announcementRequested)` with a priority, only while VoiceOver runs (`NSWorkspace.isVoiceOverEnabled`), app in front or not. A tab whose mark goes up to "needs you" (high) or "failed" (medium) is said from `notifyUnlessHeld`, after the focused island's hold — a finish is not; a Kubernetes write's end is said as the page shows it (`KubernetesPageModel.writeStatus`, `KubeWriteStatus.announcement`, a failure high). The words are short and masked (`spoken`: one line, no URL's password, 120 characters; a tab by its given name or its title's words through `Secrets.maskArguments`, `tabName`) — never a mark's note, which is the pane's or the agent's own text. The same words within 10 s are said once and medium ones at most three in 10 s (`admits`, pure); a high one is not held back by a burst. An isolated run or a unit test records instead of posting (`records`, `recorded` — `Motion`'s override in its place), which the `attention` scenario and `kubernetesVerbs` read.
 - **Settings ▸ Accessibility** (`AccessibilityOptions`, `Sources/Overterm/Settings/AccessibilityOptions.swift`, A11Y-N1): four `SettingsSchema` entries, each following macOS until set — `accessibility.motion` (system, reduced, full) is `Motion.preference`; `accessibility.contrast` (system, standard, high) is `IncreaseContrast.preference` (`Sources/OvertermCore/IncreaseContrast.swift`, `Motion`'s pattern over the system's Increase Contrast), which the window hands to `ChromeTheme.apply(highContrast:)` — the secondary and tertiary text floored at 7:1 and 4.5:1 (`ChromeContrast.floors(high:)`), the hairlines, edges and selected row heavier — and repaints on a change; `accessibility.statusShapes` (system, always) is `StatusShapes.always`; `accessibility.announceAgents` is `Announcer.announcesMarks` (a tab's mark said or not; a write's outcome always is). `AccessibilityOptions.start()` applies them at launch and on each change (`Settings.changes`); a test's or a scenario's `override` still wins. Nothing changes for anyone who leaves them, but that Increase Contrast, followed by default, now raises the chrome's too. The `settings` scenario finds and draws the section, `appearance` shows each effect (`E2ERunner+AccessibilitySettings`).
+- **An accessibility audit as a scenario** (`AccessibilityAudit`, `Sources/OvertermCore/AccessibilityAudit.swift`, pure; scenario `accessibilityAudit`, A11Y-N2): the isolated app's window walked through each element's own accessibility methods — `accessibilityChildren` and visible subviews, a table's shown row views — on the terminal, each sidebar panel, Settings and the Docker, Kubernetes, Activity and Terraform pages; nothing pressed, posted or typed. It fails on a pressable element (button, checkbox, popup, menu button, link) that says nothing — a window's own buttons by their subrole, a stepper's arrows and a scroll bar's parts by their control —, a list row with no label, and something taking a click (`AXPress`) as a group, text or picture. Labels first: whether the app is a full VoiceOver target is decision D-16 (#38), and contrast has its own floor. What it can't judge, it says: a window that is never key — an E2E run's — builds no SwiftUI accessibility nodes, so SwiftUI's own content is out of reach, and the AppKit controls SwiftUI draws (a Toggle's switch, a Menu's popup cell, a split button's segment) carry their label on such a node: counted as not judged (`Report.unverified`), never passed as labelled. The image-only menus it found (Overgit's filter and More, the API, Notes and Database panels' headers, Docker's engine menu, the strip's +) and Settings' controls, whose own label is hidden, got `accessibilityLabel`s.
 - **The chrome's text has a contrast floor** (`ChromeContrast`, A11Y-U1): the secondary and tertiary text start at 62% and 54% of the foreground and are raised — more opaque, then mixed toward white or black, whichever reads better by the grounds' luminance — until they read at 4.5:1 and 3:1 on the window, the cards and the terminal's background. `ChromeContrastTests` checks every bundled theme; on grounds where no colour reaches the floor (a saturated red), the best one does.
 - Each column is a **card** (`CardColumn`): rounded 10 pt, hairlined, clipping its content, and on a light ground casting a shadow. What shows between two cards is the window's own colour (`ChromeTheme.win`), and **each card keeps half the 10 pt gap on each side** (`CardColumn.gap`). The split view's divider measures and draws nothing (`GapSplitView`), and `WideDividerSplitViewController` widens it to a 10 pt grab band over that gap, so the columns can still be dragged.
 
@@ -4041,6 +4042,34 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   `ResourceLoadingView` (Docker's "Connecting to Docker…"); a short wait
   keeps its bare spinner. The `docker`, `kubernetes` and `activity`
   scenarios check the pane (`resource.detail`) and Docker's banner.
+  The pane's edge is a 7 pt band over the hairline (CON-U6, A11Y-U6):
+  dragged, the detail follows it within the same limits on every page
+  (`ResourceDetailWidth.dragged`); let go, the width is kept for that
+  page — `ResourceDetailSplit(page:)` names it, `docker`, `kubernetes`
+  (Helm's too) or `activity` — in `ResourceDetailWidths`, under
+  `AppEnvironment.defaults` so an isolated run keeps its own; a
+  double-click forgets it and the page's share comes back. VoiceOver
+  hears the edge as "Detail width" and adjusts it 40 pt a step.
+  Activity's header now spans the page, the detail beside the list
+  under it.
+  Copy Rows and Export List (CON-G2) are the table's too: a page hands
+  its `ResourceTable` a `ResourceListExport` (`export`), and the rows'
+  menu ends with Copy Row(s) as TSV, Copy Row(s) as CSV and Export List
+  as CSV… — the right-clicked rows, else every shown one; the whole list
+  to a file. What they copy is a `ResourceListText`, pure: the shown
+  columns' titles, then each shown row's cells as drawn, every cell inert
+  (`ListExport`). Kubernetes' is its columns (`listText`, `cellText`);
+  Docker's containers list a row's own columns (`DockerPageModel.cells`:
+  name, project, image, state, status, ports, CPU, memory — never its
+  command, environment or labels); Activity's the cells `ActivityCells`
+  draws (`ActivityListExport`: the command only ever as masked when it
+  was read — no row holds the raw argv —, the 15-minute strip left out,
+  a checkout's or tab's own row no line). File ▸ Export List as CSV…
+  (`exportShownList`, its id still `kubernetes.exportCSV` so a key bound
+  to it stays) is the page on screen's; every page writes through
+  `TerminalWindowController.saveListFile` — a save panel, or an isolated
+  run's own `Exports` folder, where the `docker`, `kubernetes` and
+  `activity` scenarios read it.
 - **Verbs** (`ResourceVerb`, shared in `ResourcePage/`;
   `DockerPageModel+Verbs`): what can be done to a container, a project,
   an image, a volume, a network, a build or a model is one list, drawn twice — as the buttons under its detail's title
@@ -5548,7 +5577,7 @@ ever on a typed line, and a chart folder holding one is refused. A command never
 Secret's is `kubectl describe secrets NAME`, which prints its keys' sizes
 as the masked detail does, never `-o yaml`.
 
-**CSV** (View ▸ Export Kubernetes List as CSV…, `kubernetes.exportCSV`,
+**CSV** (File ▸ Export List as CSV…, `kubernetes.exportCSV`,
 no key by default — ⇧⌘E is Tab Peek's; the header's button, the
 right-click menu, the palette; `KubeListExport`, pure): the columns the
 list shows, the rows its filter lets through in its order, each cell as
@@ -8105,6 +8134,30 @@ cell is held (`KubeVersionMap.State.held`) until its Read is pressed —
 Refresh passes it by. A cell pressed shows the object in its context, its
 detail open (`openVersionCell`). Closing the detail or hiding the page
 drops it all.
+
+**Compare Namespace with…** (K8S-N6; `KubeNamespaceCompare.swift` — the
+reduction and the verdicts, pure, and `KubeNamespaceCompareSession` —
+`KubernetesPageModel+NamespaceCompare`, `KubeNamespaceCompareView`): on a
+namespace's row or detail, the other side picked as Compare with… picks it
+(`KubePicker.compare`: another context in this namespace, or this
+context's other namespaces), then seven kinds compared — Deployments,
+StatefulSets, DaemonSets, Services, HPAs, ConfigMaps, Secrets — as the
+same, differs, only here or only there (a Secret on both, "both, by name
+only"). Each kind is one bounded list a side (500), both sides together,
+through each context's proxy (a background slot but the page's own),
+reduced off the main thread as it is read (`prints`): an object kind to a
+hash of what `KubeCompare` compares, without what each cluster assigns (a
+Service's cluster IPs, node ports, health check port; a Deployment's
+revision annotation; the name); a ConfigMap to its keys — the answer
+carries the values, as any read of a ConfigMap does, and they are dropped
+there, never compared, shown or kept; a Secret is never read as an object,
+only its Table rows' names. A side that couldn't list a kind says so and
+nothing of that kind is "only" anywhere; a cut list is said. Where either
+side is production the reads are asked first (`actions.confirm`), nothing
+listed before the button. The sheet shows the differences first, the rest
+on Show the same too; an object kind's row opens its masked diff through
+Compare with… (`compare`) — a ConfigMap's or a Secret's has none. Esc or
+Close drops it all.
 
 **Compare with…** (`KubeCompare.swift` (pure),
 `KubernetesPageModel+Compare`; analysis 3.10, Aptakube's diff): on any

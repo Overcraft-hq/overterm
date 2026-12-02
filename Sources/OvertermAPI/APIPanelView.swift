@@ -89,6 +89,7 @@ package struct APIPanelView: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("New request or folder")
+                    .accessibilityLabel("New Request or Folder")
                     .accessibilityIdentifier("apiNew")
                 }
                 if let collection = workspace.collection {
@@ -160,6 +161,7 @@ package struct APIPanelView: View {
             // pushed out of the window.
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .frame(height: ChromeMetrics.row(24))
+            .accessibilityLabel(Text(verbatim: "Collection: \(collection.name)"))
             .accessibilityIdentifier("apiCollection")
             Menu {
                 Button("No Environment") { workspace.environmentName = nil }
@@ -186,6 +188,7 @@ package struct APIPanelView: View {
             .menuStyle(.borderlessButton)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .frame(height: ChromeMetrics.row(24))
+            .accessibilityLabel(Text(verbatim: "Environment: \(workspace.environmentName ?? "None")"))
             .accessibilityIdentifier("apiEnvironment")
         }
         .padding(.horizontal, 10)
