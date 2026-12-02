@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Kubernetes' All Pinned shows a kind in every pinned context in one read-only list with a Context column; ↩ opens a row in its own context
 - Filters read alike on every page: `a|b` means either on Docker, Kubernetes (GitOps too), Activity and the Terraform plan; `status:` is the lifecycle and `is:` the flags everywhere, with `name:` beside them (Kubernetes also takes `is:failing` and `restarts:>3`); no old word was removed. Each page's `?` lists its filter words, and the field's tooltip names them
 - Terraform's Lint runs tflint, trivy and checkov — whichever are installed, only on a press, with no credential and nothing fetched — and shows their findings on the plan's rows, in a Lint section beside the plan, on the root's card and in the editor
 - Settings ▸ Accessibility: motion, interface contrast, status shapes and VoiceOver announcements of agents, each following macOS until set — so motion can be off in Overterm alone, or the labels around a faint terminal drawn at high contrast
