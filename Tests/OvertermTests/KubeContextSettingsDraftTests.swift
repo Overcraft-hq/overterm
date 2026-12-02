@@ -31,6 +31,21 @@ final class KubeContextSettingsDraftTests: XCTestCase {
 
     private func text() -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
 
+    /// Older in Loki (K8S-N7): the Loki and Tempo connections' names, read and written back; the rest kept.
+    func testLokiAndTempoRoundTrip() throws {
+        let contexts = SettingValue.entries(["kind-fake": ["loki": .string("Shop Logs"), "displayName": .string("Kind")]])
+        var draft = KubeContextSettingsDraft(context: context("kind-fake", KubeContextSettings(), false), contexts: contexts, agentWrites: [])
+        XCTAssertEqual(draft.loki, "Shop Logs")
+        XCTAssertEqual(draft.tempo, "")
+        draft.tempo = "Shop Traces"
+        draft.loki = ""
+        let applied = try draft.applied(contexts: contexts, agentWrites: []).get()
+        let entry = try XCTUnwrap(applied.contexts.entries?["kind-fake"])
+        XCTAssertEqual(entry["tempo"]?.string, "Shop Traces")
+        XCTAssertNil(entry["loki"])
+        XCTAssertEqual(entry["displayName"]?.string, "Kind")
+    }
+
     func testItReadsTheEntryAndTheAgentsList() {
         let contexts = SettingValue.entries([
             "kind-fake": [
