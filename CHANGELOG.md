@@ -9,6 +9,8 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Kubernetes' All Pinned shows a kind in every pinned context in one read-only list with a Context column; ↩ opens a row in its own context
+- A checkout bound in Kubernetes keeps a named set of port-forwards and starts them from the rail with one press: a port another worktree holds opens on a free one, said; each address goes to the checkout's API environment or the Database form
+- Every menu item can be given a shortcut in Settings ▸ Keyboard Shortcuts, Pin / Unpin Tab, Pull Request, Clean Up Merged Worktrees… and the Docker and Kubernetes panels among them (none has a key by default)
 - Kubernetes: an Argo CD Application takes Hard Refresh, Terminate Operation, Turn Off/On Auto-Sync (saying what goes with it) and Roll Back to a history entry (argocd in a tab, auto-sync off first); a Flux HelmRelease takes Force Upgrade — each through the page's guard, the name typed on production where it applies from git
 - Kubernetes: Save Snapshot… beside Ask Why keeps a failing object's brief — scrubbed, shown first, then written as a new note in the notes vault or copied for a pull request comment, only on your press
 - A Terragrunt unit in the Terraform panel has Terminal in This Unit: a shell tab in the unit's folder
