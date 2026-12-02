@@ -306,7 +306,11 @@ package struct DockerContainerRow: View {
         self.indented = indented
     }
 
-    package var title: String {
+    package var title: String { Self.title(container, inProject: inProject) }
+
+    /// What the row calls a container: its service (and replica) inside a
+    /// project, Ryuk in a test run, else its name. Pure.
+    package static func title(_ container: ContainerSummary, inProject: Bool) -> String {
         // A test run's reaper, among the run's containers.
         if inProject, Testcontainers.isReaper(container) { return "Ryuk" }
         guard inProject, let service = container.composeService else { return container.name }
