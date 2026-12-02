@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
 - Kubernetes: the page's follows take their longest wait between retries from the model (`maxBackoff`), as tests set it
 - An agent's `k8s_logs` grep looks at what the container wrote, not the timestamp in front of it: "500" no longer finds lines whose time happens to contain it
 - A pod's or a Service's Network tab says what may reach it and where it may reach by the namespace's NetworkPolicies, naming the policy that allows each or saying none does — and that only standard NetworkPolicy is read, not Cilium's, Calico's or whether the plugin enforces it
