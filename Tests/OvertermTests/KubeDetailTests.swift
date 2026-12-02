@@ -574,6 +574,11 @@ final class KubeDetailTests: XCTestCase {
         model.show()
         defer { model.hide() }
         try await until(5, "pods listed") { model.rows.count == 2 && model.discovery != nil }
+        // The page's own reads after discovery — the CRDs' watch, the
+        // namespaces' list — settled before the detail's are counted.
+        try await until(5, "the page settled") {
+            self.api.watched == ["customresourcedefinitions.apiextensions.k8s.io", "pods"] && !model.namespaces.isEmpty
+        }
 
         // ↩ on the selected row: one GET of the object.
         XCTAssertFalse(page.press("\r"), "nothing selected: ↩ is the list's")
