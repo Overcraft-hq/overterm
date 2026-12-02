@@ -145,6 +145,9 @@ package struct StashedGroupsChip: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.dimText)
+            .accessibilityLabel(Text(verbatim: StripElement.chip("Stashed groups", count: stashed.count).label))
+            .accessibilityValue(Text(verbatim: StripElement.chip("Stashed groups", count: stashed.count).value))
+            .accessibilityIdentifier("strip.stashed")
             .help("Stashed groups — their processes keep running")
             .popover(isPresented: $showing, arrowEdge: .bottom) {
                 StashedGroupsList(store: store, theme: theme, restore: restore)
