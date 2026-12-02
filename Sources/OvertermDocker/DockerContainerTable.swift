@@ -50,3 +50,47 @@ package enum DockerTableRow: ResourceTableRow {
 /// The containers list: a resource table of one column, each row drawing
 /// its own cells under the page's SwiftUI header (`DockerListColumns`).
 package typealias DockerContainerTable = ResourceTable<DockerTableRow>
+
+extension DockerTableRow {
+    /// What VoiceOver says of the row (A11Y-G3): what it is called and
+    /// what it is, its state in the status dot's word, then Docker's own
+    /// words — age, image, how much of a project runs. The table puts it
+    /// through the secrets filter. Pure.
+    package var accessibilityLabel: String {
+        switch self {
+        case .group(let group):
+            if let project = group.project {
+                let status = DockerStatusStyle.status(project)
+                return ResourceRowLabel.said([
+                    project.name, "Compose project", status.word,
+                    project.planned ? "not created yet" : "\(project.running) of \(project.expected) running",
+                    project.failing.isEmpty ? nil : "\(project.failing.count) failing",
+                    project.workingDir.map { "in " + ($0 as NSString).abbreviatingWithTildeInPath },
+                ])
+            }
+            if let session = group.session {
+                return ResourceRowLabel.said([
+                    "Testcontainers run", session.subtitle, DockerStatusStyle.status(session).word,
+                    "\(session.running) of \(session.members.count) running", "started " + UsageFormat.age(session.startedDate),
+                ])
+            }
+            let count = group.containers.count
+            return ResourceRowLabel.said(["Other containers", count == 1 ? "1 container" : "\(count) containers"])
+        case .container(let container, let group):
+            let inProject = group.project != nil || group.session != nil
+            let status: String = DockerStatusStyle.status(container)
+            return ResourceRowLabel.said([
+                DockerContainerRow.title(container, inProject: inProject), "container", DockerStatusStyle.status(container).word,
+                status, container.Image,
+                group.project.map { "in project " + $0.name },
+            ])
+        case .service(let service, _):
+            let spec = service.spec
+            return ResourceRowLabel.said([
+                service.name, "service", "not created yet",
+                spec?.image ?? spec?.buildContext.map { "built from " + ($0 as NSString).abbreviatingWithTildeInPath },
+                "in project " + service.project,
+            ])
+        }
+    }
+}

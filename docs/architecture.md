@@ -3939,6 +3939,20 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   `ResourceColumn`s the table draws their header and sets a
   `ResourceSort`, a group's row laid across them — Kubernetes' lists, with
   the server's columns.
+- **What VoiceOver hears of a row** (A11Y-G3): the page hands the table a
+  label for each row (`accessibilityLabel`, either initialiser), set on the
+  row's view as it comes on screen and whenever it is shown again, always
+  through `ResourceRowLabel.masked` (`Secrets.scrubCredentials`, then a
+  URL's password) — the table masks, so a page can't forget to. Docker's
+  is `DockerTableRow.accessibilityLabel` (pure): a container's name as the
+  row titles it, "container", the status dot's word, Docker's status (its
+  age), the image, the project; a project's state and how much of it runs;
+  a test run's; a planned service's. Kubernetes' is `KubeRowLabel` (pure):
+  a row's name, the kind listed, its namespace, its status — "failing:"
+  and the reason where `KubePodSummary` finds one, else Status, else a
+  Deployment's hint —, Ready as "1 of 3 ready", restarts, the age the page
+  counts; a GitOps row's name, kind said whole, state, where it deploys
+  and why. Activity's rows give their own (`ActivityListRow.accessibilityLabel`).
 - **Verbs** (`ResourceVerb`, shared in `ResourcePage/`;
   `DockerPageModel+Verbs`): what can be done to a container, a project,
   an image, a volume, a network, a build or a model is one list, drawn twice — as the buttons under its detail's title

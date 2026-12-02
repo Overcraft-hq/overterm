@@ -496,7 +496,10 @@ package struct KubernetesPageView: View {
                 copy: {
                     let names = page.selectedNames
                     if !names.isEmpty { page.actions?.copy(names.joined(separator: "\n")) }
-                }, accessibilityIdentifier: "kubernetes.list", pressed: { page.pressed($0) })
+                }, accessibilityIdentifier: "kubernetes.list", pressed: { page.pressed($0) },
+                accessibilityLabel: { [kind = model.kind.kind, columns = model.rows.columns, anchors = model.anchors] row in
+                    KubeRowLabel.said(row, kind: kind, columns: columns, age: anchors[row.row.id]?.age(at: Date()))
+                })
             if page.section == .overview {
                 KubeClusterOverviewView(page: page, session: page.clusterOverview, model: model, theme: theme)
             } else if page.section == .helm {
