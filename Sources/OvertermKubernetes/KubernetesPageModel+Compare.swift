@@ -24,13 +24,14 @@ extension KubernetesPageModel {
 
     package func compareVerbs(for picked: [KubeRow]) -> [ResourceVerb] {
         guard picked.count == 1, let row = picked.first, let ref = ref(for: row.id.description) else { return [] }
-        return [compareVerb(for: ref)]
+        return [compareVerb(for: ref)] + [compareNamespaceVerb(for: ref)].compactMap { $0 }
     }
 
     /// The picker of the other side: every other context in the object's
     /// namespace, then the context's other namespaces; one typed.
     package func openCompare(_ ref: KubeObjectRef) {
         endCompare()
+        compareNamespaceFrom = nil
         compareRef = ref
         openPicker(.compare(context: ref.context, namespace: ref.namespace))
     }

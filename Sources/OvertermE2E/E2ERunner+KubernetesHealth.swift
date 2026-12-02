@@ -80,6 +80,7 @@ extension E2ERunner {
         await kubernetesAllPinned(model, page, stage)
         await kubernetesVersionMap(model, page, fake, stage)
         await kubernetesCompare(model, page, fake, stage, devPassword: devPassword, stagePassword: stagePassword)
+        await kubernetesNamespaceCompare(model, page, fake, stage)
 
         Settings.shared.set("kubernetes.pinnedContexts", nil)
         try? Self.fakeKubeconfig(port: port, kind: true).write(to: kubeconfig, atomically: true, encoding: .utf8)
@@ -323,9 +324,75 @@ extension E2ERunner {
             "\(String(describing: page.detail?.ref))")
         page.closeDetail()
         check("closed, nothing kept", map.cells.isEmpty)
+        // Pinned production alone again: a detail opened later reads no other context for its map.
+        Settings.shared.set("kubernetes.pinnedContexts", .list(["fake-prod"]))
+        _ = await eventually(5) { model.pinnedContexts == ["fake-prod"] }
         model.select("fake-dev")
         model.setScope(.namespace("shop"))
         _ = await eventually(10) { model.selectedName == "fake-dev" && model.listState == .live }
+    }
+
+    /// Compare Namespace with… (K8S-N6): fake-dev's shop against
+    /// fake-stage's — drift differs, one of its own only there —, Secrets as Table
+    /// rows only and no ConfigMap value kept; a row opens drift's masked
+    /// diff; against fake-prod it is asked first, nothing read before.
+    private func kubernetesNamespaceCompare(_ model: KubernetesModel, _ page: KubernetesPageModel, _ fake: FakeKubeAPI, _ stage: FakeKubeAPI) async {
+        let diffWas = app.diffItem?.isCollapsed ?? true
+        defer {
+            if app.rightPane.mode == .manifest { app.rightPane.mode = .changes }
+            if diffWas, app.diffItem?.isCollapsed == false { app.toggleDiff(nil) }
+            if app.store.showingOverlay != .kubernetes { app.toggleKubernetesPage(nil) }
+        }
+        if app.store.showingOverlay != .kubernetes { app.toggleKubernetesPage(nil) }
+        if model.selectedName != "fake-dev" { model.select("fake-dev") }
+        page.closeDetail()
+        stage.add("deployments.apps", "nsc-only-stage", namespace: "shop", values: ["Ready": "1/1"])
+        guard let namespaces = model.discovery?.kind("namespaces") else { return check("fake-dev serves namespaces", false) }
+        let ns = KubeObjectRef(context: "fake-dev", kind: namespaces, namespace: nil, name: "shop")
+        check("a namespace offers Compare Namespace with…", page.detailVerbs(for: ns).contains { $0.title == KubernetesPageModel.compareNamespaceTitle })
+        stage.forgetRequests()
+        page.openCompareNamespace(context: "fake-dev", namespace: "shop")
+        check("its picker: the other contexts", page.picker?.items.map(\.title).contains("fake-stage") == true, "\(page.picker?.items.map(\.title) ?? [])")
+        page.picker?.query = "stage"
+        page.choosePicked()
+        guard let session = page.namespaceCompare else { return check("the comparison starts", false, page.commandProblem ?? "") }
+        check("read", await eventually(20) { !session.reading }, "\(session.sections.count)")
+        func verdict(_ resource: String, _ name: String) -> String? {
+            session.sections.first { $0.kind.kind.resource == resource }?.items.first { $0.name == name }?.verdict.rawValue
+        }
+        check("drift differs", verdict("deployments", "drift") == "differs", "\(session.sections.map { $0.items.map(\.id) })")
+        check("one of stage's alone is only there", verdict("deployments", "nsc-only-stage") == "only there")
+        check("every kind said", session.sections.count == KubeNamespaceCompare.kinds.count)
+        let secrets = stage.requests.filter { $0.path.contains("/secrets") }
+        check(
+            "Secrets as Table rows only", !secrets.isEmpty && secrets.allSatisfy { $0.query["includeObject"] == "None" && $0.accept.contains("as=Table") },
+            "\(secrets.map { "\($0.path) \($0.accept)" })")
+        check("lists only, GETs only", !stage.requests.contains(where: \.isWatch) && stage.requests.allSatisfy { $0.method == "GET" })
+        check("the sheet drawn", await shownText(15) { $0.contains("Compare Namespace") } != nil)
+        if let drift = session.sections.first(where: { $0.kind.kind.resource == "deployments" })?.items.first(where: { $0.name == "drift" }) {
+            page.openNamespaceItem(drift)
+        }
+        check(
+            "a row opens its masked diff",
+            await eventually(15) { app.kubernetesManifest.change?.title == "deployment/drift: fake-dev/shop ↔ fake-stage/shop" },
+            page.compareStatus?.text ?? app.kubernetesManifest.change?.title ?? "none")
+        if app.store.showingOverlay != .kubernetes { app.toggleKubernetesPage(nil) }
+        check("Esc closes the sheet", page.press("\u{1B}") && page.namespaceCompare == nil)
+
+        // Production: asked first, nothing listed before the button.
+        fake.forgetRequests()
+        page.compareNamespace(context: "fake-dev", namespace: "shop", with: "fake-prod", otherNamespace: "shop")
+        check("production is asked first", await eventually(5) { self.window.attachedSheet != nil })
+        check("naming it", sheetTexts().contains { $0.contains("fake-prod") }, "\(sheetTexts())")
+        check("nothing listed before the button", page.namespaceCompare == nil && !fake.requests.contains { $0.path.hasSuffix("/configmaps") })
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
+        check("then read", await eventually(20) { page.namespaceCompare?.reading == false }, "\(String(describing: page.namespaceCompare?.sections.count))")
+        check(
+            "the same fake on both sides: drift the same",
+            page.namespaceCompare.map { s in
+                s.sections.first { $0.kind.kind.resource == "deployments" }?.items.first { $0.name == "drift" }?.verdict == .same
+            } == true)
+        page.closeNamespaceCompare()
     }
 
     private func kubernetesCompare(

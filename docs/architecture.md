@@ -8090,6 +8090,30 @@ Refresh passes it by. A cell pressed shows the object in its context, its
 detail open (`openVersionCell`). Closing the detail or hiding the page
 drops it all.
 
+**Compare Namespace with…** (K8S-N6; `KubeNamespaceCompare.swift` — the
+reduction and the verdicts, pure, and `KubeNamespaceCompareSession` —
+`KubernetesPageModel+NamespaceCompare`, `KubeNamespaceCompareView`): on a
+namespace's row or detail, the other side picked as Compare with… picks it
+(`KubePicker.compare`: another context in this namespace, or this
+context's other namespaces), then seven kinds compared — Deployments,
+StatefulSets, DaemonSets, Services, HPAs, ConfigMaps, Secrets — as the
+same, differs, only here or only there (a Secret on both, "both, by name
+only"). Each kind is one bounded list a side (500), both sides together,
+through each context's proxy (a background slot but the page's own),
+reduced off the main thread as it is read (`prints`): an object kind to a
+hash of what `KubeCompare` compares, without what each cluster assigns (a
+Service's cluster IPs, node ports, health check port; a Deployment's
+revision annotation; the name); a ConfigMap to its keys — the answer
+carries the values, as any read of a ConfigMap does, and they are dropped
+there, never compared, shown or kept; a Secret is never read as an object,
+only its Table rows' names. A side that couldn't list a kind says so and
+nothing of that kind is "only" anywhere; a cut list is said. Where either
+side is production the reads are asked first (`actions.confirm`), nothing
+listed before the button. The sheet shows the differences first, the rest
+on Show the same too; an object kind's row opens its masked diff through
+Compare with… (`compare`) — a ConfigMap's or a Secret's has none. Esc or
+Close drops it all.
+
 **Compare with…** (`KubeCompare.swift` (pure),
 `KubernetesPageModel+Compare`; analysis 3.10, Aptakube's diff): on any
 object — the detail's ⋯ and the row's menu (`compareVerb`) — a picker of
