@@ -78,17 +78,21 @@ package struct ActivityPageView: View {
         HStack(spacing: 0) {
             sidebar.frame(width: 210).background(theme.panelGround)
             Rectangle().fill(theme.border).frame(width: 1)
+            // The header across the whole page, its controls never pushed
+            // aside by the detail; the detail beside the list under it.
             VStack(spacing: 0) {
                 header
                 Rectangle().fill(theme.border).frame(height: 1)
-                list
-            }
-            // After the list, so the list keeps its place in the view tree
-            // — the keyboard and the scroll with it — as it comes and goes.
-            if page.showsDetail, let detail = page.detail {
-                Rectangle().fill(theme.border).frame(width: 1)
-                ActivityDetailView(detail: detail, theme: theme, page: page, verbs: page.verbs(for: page.selection, copy: copy), copy: { copy([$0]) })
-                    .frame(width: 300)
+                ResourceDetailSplit(page: "activity") {
+                    list
+                    // After the list, so the list keeps its place in the view tree
+                    // — the keyboard and the scroll with it — as it comes and goes.
+                    if page.showsDetail, let detail = page.detail {
+                        ResourceDetailPane(theme: theme) {
+                            ActivityDetailView(detail: detail, theme: theme, page: page, verbs: page.verbs(for: page.selection, copy: copy), copy: { copy([$0]) })
+                        }
+                    }
+                }
             }
         }
         .background(Color(nsColor: GhosttyRuntime.shared.backgroundColor))

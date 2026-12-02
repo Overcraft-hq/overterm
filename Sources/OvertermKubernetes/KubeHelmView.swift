@@ -15,19 +15,17 @@ package struct KubeHelmSection: View {
     @ObservedObject package var theme: ChromeTheme
 
     package var body: some View {
-        GeometryReader { geometry in
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    if let refused = helm.secretsRefused { refusal(refused) }
-                    if let unlisted = helm.unlisted { unlistedNote(unlisted) }
-                    content
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if let opened = helm.opened {
-                    Rectangle().fill(theme.border).frame(width: 1)
+        ResourceDetailSplit(page: "kubernetes") {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                if let refused = helm.secretsRefused { refusal(refused) }
+                if let unlisted = helm.unlisted { unlistedNote(unlisted) }
+                content
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if let opened = helm.opened {
+                ResourceDetailPane(theme: theme) {
                     KubeHelmDetailView(page: page, helm: helm, opened: opened, theme: theme)
-                        .frame(width: min(600, max(360, geometry.size.width * 0.5)))
                 }
             }
         }

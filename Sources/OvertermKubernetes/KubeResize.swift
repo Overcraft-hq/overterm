@@ -302,4 +302,7 @@ package struct KubeResizeDraft: Equatable {
     package var others: [KubeContainerResources] = []
     /// Why what is typed won't do, or why the pod couldn't be read.
     package var problem: String?
+    /// Sizing's suggestion (K8S-G11), typed over the pod's values once
+    /// read (`KubeSizing.prefilled`); nil, opened from the verb.
+    package var suggested: [KubeContainerResources]?
 }

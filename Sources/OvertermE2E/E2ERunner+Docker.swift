@@ -3544,6 +3544,13 @@ extension E2ERunner {
         check(
             "and the list keeps the keyboard as the detail comes in", app.dockerListHasKeyboard(), "\(String(describing: window.firstResponder))")
         check("its inspect data is read", await eventually(5) { page.session?.detail?.name == "ot-shop-web-1" })
+        // The shared kit (CON-N3): the detail's pane, a failure's banner with Copy.
+        Self.accessibilityTree(true)
+        await resourceDetailPaneCheck("Docker", page: "docker", in: app.dockerView)
+        page.error = "e2e: the engine said no"
+        await resourceBannerCheck("Docker", identifier: "docker.error", button: "Dismiss", in: app.dockerView)
+        page.error = nil
+        Self.accessibilityTree(false)
         check("a port listed once, not per address family", PublishedPort.of(page.detailed?.Ports ?? []).map(\.label) == ["58080→80"])
         await portPillChecks(page, web: web, db: db)
 

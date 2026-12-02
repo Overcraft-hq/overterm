@@ -264,36 +264,34 @@ package struct DockerPageView: View {
                 // beside it: moved into another container, SwiftUI made
                 // it again, and its table took the keyboard and the
                 // scroll position with it on the first click.
-                GeometryReader { geometry in
-                    HStack(spacing: 0) {
-                        list
-                        if page.showDetail, let container = page.detailed {
-                            Rectangle().fill(theme.border).frame(width: 1)
+                ResourceDetailSplit(page: "docker") {
+                    list
+                    if page.showDetail, let container = page.detailed {
+                        ResourceDetailPane(theme: theme) {
                             ContainerDetailView(
                                 container: container, session: page.session(for: container.Id), tab: $page.detailTab,
                                 docker: docker, theme: theme, actions: actions, verbs: { page.verbs(for: container) }
                             )
                             .id(container.Id)
-                            .frame(width: min(480, max(320, geometry.size.width * 0.42)))
-                        } else if page.showDetail, let project = page.detailedProject {
-                            Rectangle().fill(theme.border).frame(width: 1)
+                        }
+                    } else if page.showDetail, let project = page.detailedProject {
+                        ResourceDetailPane(theme: theme) {
                             ProjectDetailView(
                                 project: project, session: page.projectSession(for: project.name), page: page, ports: page.ports,
                                 updates: updates, theme: theme, actions: actions, planError: project.planned ? checkoutCompose.error : nil
                             )
                             .id(project.name)
-                            .frame(width: min(520, max(340, geometry.size.width * 0.45)))
-                        } else if page.showDetail, let session = page.detailedSession {
-                            Rectangle().fill(theme.border).frame(width: 1)
+                        }
+                    } else if page.showDetail, let session = page.detailedSession {
+                        ResourceDetailPane(theme: theme) {
                             TestcontainersSessionView(session: session, page: page, theme: theme, actions: actions)
                                 .id(DockerPageModel.sessionTag(session.id))
-                                .frame(width: min(480, max(320, geometry.size.width * 0.42)))
                         }
                     }
                 }
             }
         case .connecting:
-            VStack { ProgressView().controlSize(.small) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            ResourceLoadingView("Connecting to \(docker.runtime.name)…", identifier: "docker.connecting", theme: theme)
         case .down(let reason):
             down(reason)
         case .off:
@@ -391,29 +389,12 @@ package struct DockerPageView: View {
 
     /// What went well, said once.
     private func note(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(TabStatusStyle.done)
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text)
-            Spacer()
-            Button("Dismiss") { page.cleaned = nil }.buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(12)))
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .background(TabStatusStyle.done.opacity(0.1))
-        .accessibilityIdentifier("docker.cleaned")
+        ResourceBanner(text, tone: .done, actions: [ResourceStateAction("Dismiss") { page.cleaned = nil }], identifier: "docker.cleaned", theme: theme)
     }
 
     private func banner(_ error: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(TabStatusStyle.failed)
-            Text(verbatim: error).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(3).textSelection(.enabled)
-            Spacer()
-            Button("Dismiss") { page.error = nil }.buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(12)))
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .background(TabStatusStyle.failed.opacity(0.1))
-        .accessibilityIdentifier("docker.error")
+        ResourceBanner(
+            error, actions: [ResourceStateAction("Dismiss") { page.error = nil }], identifier: "docker.error", copy: { actions.copy($0) }, theme: theme)
     }
 
     private var list: some View {
@@ -483,34 +464,22 @@ package struct DockerPageView: View {
     }
 
     private func empty(_ title: String, _ detail: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "shippingbox").font(.system(size: ChromeMetrics.text(34), weight: .light)).foregroundStyle(theme.text3)
-            Text(title).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
-            Text(.init(detail)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 380)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ResourceStateView(symbol: "shippingbox", title: title, detail: detail, markdown: true, identifier: "docker.empty", theme: theme)
     }
 
     private func down(_ reason: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "shippingbox").font(.system(size: ChromeMetrics.text(34), weight: .light)).foregroundStyle(theme.text3)
-            Text(docker.runtimeStatus == .starting ? "\(docker.runtime.name) is starting…" : "\(docker.runtime.name) isn't running")
-                .font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
-            Text(verbatim: reason).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 420)
-            HStack(spacing: 10) {
-                if let start = docker.runtime.command(.start, context: docker.endpoint?.context) {
-                    Button("Start \(docker.runtime.name)") {
-                        actions.run(start, nil)
-                        docker.reconnect()
-                    }
-                    .keyboardShortcut(.defaultAction)
-                }
-                Button("Try Again") { docker.reconnect() }
-            }
-            .controlSize(.regular)
+        var buttons: [ResourceStateAction] = []
+        if let start = docker.runtime.command(.start, context: docker.endpoint?.context) {
+            buttons.append(
+                ResourceStateAction("Start \(docker.runtime.name)", isDefault: true) {
+                    actions.run(start, nil)
+                    docker.reconnect()
+                })
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityIdentifier("docker.down")
+        buttons.append(ResourceStateAction("Try Again") { docker.reconnect() })
+        return ResourceStateView(
+            symbol: "shippingbox", title: docker.runtimeStatus == .starting ? "\(docker.runtime.name) is starting…" : "\(docker.runtime.name) isn't running",
+            detail: reason, selectable: true, actions: buttons, identifier: "docker.down", theme: theme)
     }
 
     /// What `?` lists under the keys (CON-U5).

@@ -14,7 +14,7 @@ package struct DockerBuildsView: View {
     package let actions: DockerActions
 
     package var body: some View {
-        HStack(spacing: 0) {
+        ResourceDetailSplit(page: "docker") {
             if let error = page.buildsError {
                 VStack(spacing: 10) {
                     Text(verbatim: error).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).textSelection(.enabled)
@@ -35,17 +35,17 @@ package struct DockerBuildsView: View {
                 .scrollContentBackground(.hidden)
                 .accessibilityIdentifier("docker.builds")
                 if page.showDetail, let build = page.detailedBuild {
-                    Rectangle().fill(theme.border).frame(width: 1)
-                    Group {
-                        if let session = page.buildSession, session.ref == build.shortRef {
-                            DockerBuildDetailView(build: build, session: session, page: page, theme: theme, actions: actions)
-                        } else {
-                            // A turn of the run loop, until the page has made it.
-                            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ResourceDetailPane(theme: theme) {
+                        Group {
+                            if let session = page.buildSession, session.ref == build.shortRef {
+                                DockerBuildDetailView(build: build, session: session, page: page, theme: theme, actions: actions)
+                            } else {
+                                // A turn of the run loop, until the page has made it.
+                                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
                         }
+                        .id(build.id)
                     }
-                    .id(build.id)
-                    .frame(width: 520)
                 }
             }
         }

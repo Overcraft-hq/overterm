@@ -86,6 +86,7 @@ extension E2ERunner {
         check("↩ opens it, staying on the page", page.press("\r") && page.showsDetail && app.store.showingOverlay == .activity)
         let reopened = await eventually(5) { said("activity.detail.command")?.isEmpty == false }
         check("drawn again", reopened)
+        await resourceDetailPaneCheck("Activity", page: "activity", in: view)
         check("Space hides and shows it", page.press(" ") && !page.showsDetail && page.press(" ") && page.showsDetail)
         page.cheatSheet = true
         let sheet = await eventually(5) {

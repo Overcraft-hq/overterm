@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// The Overview's health checks (`1`; docs/design/kubernetes/analysis.md,
@@ -17,7 +18,16 @@ package final class KubeHealthSession: ObservableObject {
     }
 
     @Published package private(set) var state: State = .idle
+    /// What is shown: the checks' report, the findings a person ignored
+    /// on this context left out (`KubeHealthIgnores`) — the counts follow.
     @Published package private(set) var report = KubeHealth.Report()
+    /// The findings ignored, said "N ignored" (K8S-G11).
+    @Published package private(set) var ignored: [KubeHealth.Finding] = []
+    /// The report as read, before any ignore.
+    package private(set) var whole = KubeHealth.Report()
+    /// The ignores applied, the app's.
+    package let ignores: KubeHealthIgnoreStore
+    private var ignoring: AnyCancellable?
     package private(set) var context: String?
     package private(set) var scope: KubeScope?
 
@@ -40,6 +50,19 @@ package final class KubeHealthSession: ObservableObject {
     }
     private var shown: Key?
 
+    package init(ignores: KubeHealthIgnoreStore = .shared) {
+        self.ignores = ignores
+        // Emitted before the store changes: the emitted rules are used.
+        ignoring = ignores.$rules.dropFirst().sink { [weak self] rules in self?.apply(rules) }
+    }
+
+    /// `whole` as shown under `rules`.
+    private func apply(_ rules: [KubeHealthIgnore]) {
+        let (shown, ignored) = KubeHealthIgnores.apply(whole, rules: rules, context: context)
+        if report != shown { report = shown }
+        if self.ignored != ignored { self.ignored = ignored }
+    }
+
     /// Shown on `context` in `scope`: read once there — again only when
     /// the context, the namespace or what it serves changed (or `again`).
     package func show(context: String, scope: KubeScope, discovery: KubeDiscovery?, client: KubeClient?, again: Bool = false) {
@@ -57,7 +80,8 @@ package final class KubeHealthSession: ObservableObject {
         task = Task { [weak self] in
             guard let report = await Self.read(kinds, scope: scope, client: client, width: width) else { return }
             guard let self, self.generation == generation, !Task.isCancelled else { return }
-            self.report = report
+            self.whole = report
+            self.apply(self.ignores.rules)
             self.state = .loaded
         }
     }
@@ -106,7 +130,9 @@ package final class KubeHealthSession: ObservableObject {
         context = nil
         scope = nil
         if state != .idle { state = .idle }
+        whole = KubeHealth.Report()
         if report != KubeHealth.Report() { report = KubeHealth.Report() }
+        if !ignored.isEmpty { ignored = [] }
     }
 
     /// What it reads of a cluster that serves `discovery`: each of

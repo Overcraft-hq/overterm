@@ -344,6 +344,25 @@ final class KubeResizePageTests: XCTestCase {
         }
     }
 
+    /// K8S-G11: Sizing's Resize… opens the same sheet, its suggestion typed
+    /// over the pod's values, said as this pod's alone; then the one guard path.
+    func testSizingsSuggestionIsTypedIntoTheSheetThenConfirmed() async throws {
+        let (page, box) = try await page(current: "kind-fake")
+        defer { page.model.hide() }
+        let ref = KubeObjectRef(context: "kind-fake", kind: try pods(page), namespace: "shop", name: "web-1")
+        page.openResizeSheet(ref, suggested: [KubeContainerResources(name: "app", cpuRequest: "70m", memoryRequest: "46Mi", memoryLimit: "46Mi")])
+        XCTAssertNotNil(page.resizeDraft?.suggested, "the sheet says it came from Sizing")
+        try await until("read") { page.resizeDraft?.current != nil }
+        XCTAssertEqual(page.resizeDraft?.typed.first, KubeContainerResources(name: "app", cpuRequest: "70m", memoryRequest: "46Mi", memoryLimit: "46Mi"))
+        XCTAssertEqual(page.resizeDraft?.typed.dropFirst().first, page.resizeDraft?.current?.dropFirst().first, "a container with no suggestion as it is")
+        XCTAssertEqual(written(), [], "nothing sent by the sheet")
+        page.confirmResize()
+        try await until("asked") { box.confirmations.count == 1 }
+        let detail = box.confirmations[0].0.detail
+        XCTAssertTrue(detail.contains("app: cpu request 100m → 70m\napp: memory request 128Mi → 46Mi\napp: memory limit 256Mi → 46Mi"), detail)
+        XCTAssertEqual(written(), [], "nothing sent before the button")
+    }
+
     func testAPodChangedMeanwhileIsRefusedBeforeTheConfirmation() async throws {
         let (page, box) = try await page(current: "kind-fake")
         defer { page.model.hide() }

@@ -78,6 +78,7 @@ extension E2ERunner {
         check("remote, read-only by its entry", model.contexts.context(named: "fake-stage")?.isWritable == false)
         await kubernetesPinnedHealth(model, page, stage)
         await kubernetesAllPinned(model, page, stage)
+        await kubernetesVersionMap(model, page, fake, stage)
         await kubernetesCompare(model, page, fake, stage, devPassword: devPassword, stagePassword: stagePassword)
 
         Settings.shared.set("kubernetes.pinnedContexts", nil)
@@ -167,6 +168,24 @@ extension E2ERunner {
         check(
             "read once", fake.requests.filter { $0.path == "/apis/networking.k8s.io/v1/namespaces/shop/ingresses" && !$0.isWatch }.count == 1,
             "\(fake.requests.filter { $0.path.hasSuffix("/ingresses") })")
+
+        // K8S-G11: an accepted finding ignored on this context — out of the
+        // rows and the counts, "1 ignored" drawn; Stop Ignoring brings it back.
+        if let lonely = findings.first(where: { $0.check.code == "K201" && $0.subject.said == "service/lonely" }), let context = health.context {
+            let before = health.report.findings.count
+            page.ignoreFinding(lonely, context: context)
+            check(
+                "an ignored finding leaves the rows and the count", await eventually(5) { health.report.findings.count == before - 1 && health.ignored == [lonely] },
+                "\(health.report.findings.count) of \(before), \(health.ignored.count) ignored")
+            check("its file kept under the support folder", FileManager.default.fileExists(atPath: KubeHealthIgnoreStore.defaultFile.path))
+            check("“1 ignored” drawn on the card", await shownText(15) { $0.contains("1 ignored") } != nil)
+            check("the header's count follows", await shownText(15) { $0.contains("Health: \(health.report.said)") } != nil, health.report.said)
+            if let rule = health.ignores.rules.first { page.stopIgnoring(rule) }
+            check("Stop Ignoring brings it back", await eventually(5) { health.report.findings.count == before && health.ignored.isEmpty })
+            check("ignoring wrote nothing to the cluster", fake.writes.isEmpty)
+        } else {
+            check("a finding to ignore", false)
+        }
 
         await kubernetesAgentHealth(model, fake)
 
@@ -258,6 +277,52 @@ extension E2ERunner {
             "\(String(describing: model.selectedName)) \(String(describing: page.detail?.ref))")
         check("and reads nothing more", await eventually(5) { !page.allPinnedRead.isReading && page.allPinnedRead.sources.isEmpty })
         page.closeDetail()
+        model.select("fake-dev")
+        model.setScope(.namespace("shop"))
+        _ = await eventually(10) { model.selectedName == "fake-dev" && model.listState == .live }
+    }
+
+    /// Which version runs where (K8S-N11): drift's detail on fake-dev
+    /// says what runs in fake-stage (read, one GET — differs) and in
+    /// fake-prod (held until its Read is pressed, then the same); a cell
+    /// pressed shows drift in its context.
+    private func kubernetesVersionMap(_ model: KubernetesModel, _ page: KubernetesPageModel, _ fake: FakeKubeAPI, _ stage: FakeKubeAPI) async {
+        page.closeDetail()
+        Settings.shared.set("kubernetes.pinnedContexts", .list(["fake-stage", "fake-prod"]))
+        _ = await eventually(5) { model.pinnedContexts == ["fake-stage", "fake-prod"] }
+        guard let deployments = model.discovery?.kind("deployments") else { return check("fake-dev serves Deployments", false) }
+        page.showKind(deployments)
+        stage.forgetRequests()
+        let ref = KubeObjectRef(context: "fake-dev", kind: deployments, namespace: "shop", name: "drift")
+        page.open(ref, from: .list)
+        page.detailTab = .overview
+        check("drift's detail", await eventually(15) { page.detail?.ref == ref && page.detail?.state == .loaded })
+        check("offers the map", page.versionMapOffered(ref))
+        let map = page.versionMap
+        func cell(_ name: String) -> KubeVersionMap.Cell? { map.cells.first { $0.context == name } }
+        check(
+            "fake-dev's own, fake-stage's read", await eventually(15) { cell("fake-dev")?.running != nil && cell("fake-stage")?.running != nil },
+            "\(map.cells.map { "\($0.context) \($0.state)" })")
+        check("fake-dev runs nginx:1.25", cell("fake-dev")?.running?.said == "nginx:1.25", cell("fake-dev")?.running?.said ?? "")
+        check(
+            "fake-stage nginx:1.27, said to differ",
+            cell("fake-stage")?.running?.said == "nginx:1.27" && cell("fake-stage").map { KubeVersionMap.match($0, against: cell("fake-dev")?.running) } == .differs)
+        check(
+            "fake-stage asked only drift's object, by GET",
+            !stage.requests.isEmpty && stage.requests.allSatisfy { $0.path == "/apis/apps/v1/namespaces/shop/deployments/drift" && $0.method == "GET" },
+            "\(stage.requests.map(\.path))")
+        check("fake-prod held, production", cell("fake-prod")?.state == .held && cell("fake-prod")?.production == true)
+        check("the map drawn", await shownText(15) { $0.contains("nginx:1.27") } != nil)
+        check("production's Read drawn", await shownText(15) { $0.contains("PRODUCTION") && $0.contains("Read") } != nil)
+        if let prod = cell("fake-prod") { page.pressVersionCell(prod) }
+        check("its Read pressed: read, the same as here", await eventually(15) { cell("fake-prod")?.running?.said == "nginx:1.25" }, "\(String(describing: cell("fake-prod")?.state))")
+        if let other = cell("fake-stage") { page.pressVersionCell(other) }
+        check(
+            "a cell pressed shows drift in its context",
+            await eventually(15) { model.selectedName == "fake-stage" && page.detail?.ref.context == "fake-stage" && page.detail?.ref.name == "drift" },
+            "\(String(describing: page.detail?.ref))")
+        page.closeDetail()
+        check("closed, nothing kept", map.cells.isEmpty)
         model.select("fake-dev")
         model.setScope(.namespace("shop"))
         _ = await eventually(10) { model.selectedName == "fake-dev" && model.listState == .live }

@@ -76,6 +76,15 @@ extension E2ERunner {
         let titled = await shownText(15) { $0.lowercased().contains("7 days") }
         let suggested = await shownText(15) { $0.contains("70m") }
         check("the card's title and suggestion on screen", titled != nil && suggested != nil, "\(titled?.text ?? "no title"); \(suggested?.text ?? "no suggestion")")
+        // K8S-G11: Copy as YAML; Resize… greyed on a workload, with why.
+        if let session = page.detail {
+            let yaml = page.sizingYAML(of: session) ?? ""
+            check("Copy as YAML: the app's resources", yaml.contains("- name: app") && yaml.contains("cpu: 70m") && yaml.contains("memory: 46Mi"), yaml)
+            check("its button drawn", await shownText(15) { $0.trimmingCharacters(in: .whitespaces) == "Copy as YAML" } != nil)
+            check("Resize… on a workload is greyed, and why", page.sizingResizeUnavailable(of: session)?.contains("one pod") == true, page.sizingResizeUnavailable(of: session) ?? "offered")
+            page.resizeFromSizing(session)
+            check("a workload's press opens no sheet", page.resizeDraft == nil)
+        }
         let asked = sized().count
         await pause(1.5)
         check("never refreshed", sized().count == asked && page.sizingWant == nil)
