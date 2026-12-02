@@ -4596,6 +4596,7 @@ package final class E2ERunner {
         check("outside a repository, no pull request error", app.worktrees.pullRequestError == nil, app.worktrees.pullRequestError ?? "")
         app.worktrees.setAnchor(repo)
         check("and the repository's list is back", await eventually(5) { self.app.worktrees.pullRequests["feat/pr"] != nil })
+        await gitAgentReadChecks(feature: feature)
         await pullRequestLoopChecks(repo: repo, feature: feature, log: log)
         GitHub.executableOverride = nil
     }
