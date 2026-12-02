@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Kubernetes: agents read what the page already worked out — k8s_health (the Overview's health findings), k8s_tree (an object's dependency tree, Secrets by name only) and k8s_helm (Helm's releases, a revision's values masked) — from the page when it has them, else in one bounded read
 - Kubernetes: My Access… on a context shows what you may do there, kind by kind in the namespaces shown, and who holds which role — read from the cluster's RBAC while it shows
 - VoiceOver finds every tab and island chip in the strip: each says its name, island and state, whether it is selected or folded, and can be pressed or closed from VoiceOver; the strip's chips say their counts
 - View ▸ Terraform ▸ Every Checkout's Roots lists the Terraform roots of every open checkout on one page — class, workspace, backend, the last plan's and drift check's age, applies going, and which worktrees share a state — with the panel's Plan, Check Drift, Init, State and Terminal on each row; it reads only while it shows
