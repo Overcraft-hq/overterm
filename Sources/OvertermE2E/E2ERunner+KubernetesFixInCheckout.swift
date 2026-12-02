@@ -51,6 +51,29 @@ extension E2ERunner {
             page.commandProblem ?? "none")
         check("and nothing handed over", asked == nil)
         page.commandProblem = nil
+
+        // Sizing's Write to Checkout (K8S-N4): the same hand-off, its brief the suggestion's.
+        asked = nil
+        fake.forgetRequests()
+        let subject = probe.subject
+        let yaml = KubeSizing.resourcesYAML(
+            [KubeContainerResources(name: "api", cpuRequest: "70m", memoryRequest: "46Mi", memoryLimit: "46Mi")], containers: [], window: KubeSizing.span)
+        if let binding = page.fixInCheckoutBinding(probe) {
+            page.handToCheckout(subject, context: "fake-dev", binding: binding, busy: "sizing:\(subject.said)") { context, files, more, shown, scrub in
+                KubeSizing.checkoutBrief(
+                    subject, yaml: yaml, context: context, checkout: binding.checkout, checkoutName: "ot-kube-shop", files: files, moreFiles: more, object: shown,
+                    scrub: scrub)
+            }
+        }
+        check("Write to Checkout's brief is read", await eventually(15) { asked != nil && page.fixingInCheckout == nil }, page.commandProblem ?? "")
+        if let brief = asked {
+            check("it asks for the suggested values in the checkout", brief.message.hasPrefix("Set the requests and limits Sizing suggests on deployment/shop-api"), brief.message)
+            check("with the values and the committed file", brief.text.contains("cpu: 70m") && brief.parts.contains { $0.title == "k8s/api.yaml at HEAD" }, brief.text)
+            check("for the checkout's agent first", brief.checkout == real && app.kubernetesBriefTargets(brief).first === agentTab)
+        }
+        check("still nothing but GETs", fake.requests.allSatisfy { $0.method == "GET" })
+        let after = ((try? await Git.run(["status", "--porcelain"], in: repo)) ?? "?").trimmingCharacters(in: .whitespacesAndNewlines)
+        check("and the checkout untouched", after.isEmpty, after)
     }
 }
 #endif

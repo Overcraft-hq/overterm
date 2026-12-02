@@ -65,6 +65,7 @@ version is tagged `v<version>`.
 - Terraform's Runs: the slot's Runs menu and list show this session's plans, drift checks, inits, tests, applies, force-unlocks and terraform seen in panes — who started each, counts, result — and open any still held
 - ⇧⌘C and ⌘R say what they did in the pane's header — "Copied 12 lines of make test", or "No command recorded here" — instead of nothing
 - Create Pull Request's base is picked from origin's branches, the default first, instead of typed
+- Kubernetes' Sizing hands a workload's suggestion to the bound checkout's agent (Write to Checkout…, a diff for review, never the cluster), and on a namespace ranks its workloads by requests over the week's need, saved as CSV
 - Every command a pane ran, not just the last: ⇧⌘H (or the pane's menu) lists them newest first, failures filterable — jump to one, type it again, copy its output, ask an agent why it failed, put it in today's note; ⌥⌘↓ and the scroll map's press scroll to a command again
 - A Terraform plan's replace or delete says what uses the resource: the resources and outputs reading it, what depends on it in a state read of the last 15 minutes, and the other roots reading this root's state — agents' `tf_plan_resource` too
 - A Terraform plan can be compared with another plan of the same root and workspace — the last one here or another worktree's: what appeared, went, changed action (riskier first) or values, masked — and agents get `tf_plan_diff` for what their last edit changed in the plan
