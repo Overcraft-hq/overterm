@@ -313,15 +313,16 @@ extension KubernetesPageModel {
 
     /// Resize in Place…: the pod's containers' values read into the sheet
     /// — on a server that resizes in place and a writable context; refused
-    /// with why elsewhere.
-    package func openResizeSheet(_ ref: KubeObjectRef) {
+    /// with why elsewhere. `suggested`: Sizing's values, typed over the
+    /// pod's once read (K8S-G11) — checked and confirmed as any others.
+    package func openResizeSheet(_ ref: KubeObjectRef, suggested: [KubeContainerResources]? = nil) {
         writeStatus = nil
         guard let context = model.contexts.context(named: ref.context) else { return }
         if let refused = KubeWriteCheck.rule(.resize, for: context, kind: ref.kind).refused {
             writeStatus = .failed(refused)
             return
         }
-        resizeDraft = KubeResizeDraft(ref: ref)
+        resizeDraft = KubeResizeDraft(ref: ref, suggested: suggested)
         guard let client = model.client(for: ref.context) else { return }
         Task { [weak self] in
             let read: Result<([KubeContainerResources], [KubeContainerResources]), Error>
@@ -338,7 +339,9 @@ extension KubernetesPageModel {
             case .success(let (containers, others)):
                 self.resizeDraft?.others = others
                 self.resizeDraft?.current = containers
-                if self.resizeDraft?.typed.isEmpty == true { self.resizeDraft?.typed = containers }
+                if self.resizeDraft?.typed.isEmpty == true {
+                    self.resizeDraft?.typed = self.resizeDraft?.suggested.map { KubeSizing.prefilled(containers, with: $0) } ?? containers
+                }
             case .failure(let error):
                 self.resizeDraft?.problem = "Couldn't read \(KubeWriteOutcome.spoken(ref)): \(KubernetesModel.said(error))"
             }

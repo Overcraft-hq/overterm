@@ -11,6 +11,8 @@ package struct KubeHealthFindingRows: View {
     /// Fix in Checkout… (K8S-N3): the page, where a finding's object lives
     /// in a bound checkout; nil where it isn't offered.
     package var page: KubernetesPageModel? = nil
+    /// The context the findings are of: Ignore This Check's (K8S-G11); nil, not offered.
+    package var context: String? = nil
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -45,14 +47,60 @@ package struct KubeHealthFindingRows: View {
                                 .accessibilityIdentifier("kubernetes.health.fix.\(finding.check.code).\(finding.subject.name)")
                         }
                     }
+                    if let page, let context { ignoreMenu(finding, page: page, context: context) }
                 }
                 .help(finding.check.title)
             }
         }
     }
 
+    /// Ignore This Check: for its object, or for its namespace — kept for the context.
+    private func ignoreMenu(_ finding: KubeHealth.Finding, page: KubernetesPageModel, context: String) -> some View {
+        Menu {
+            Button("Ignore \(finding.check.code) for \(finding.subject.said)") { page.ignoreFinding(finding, context: context) }
+            if let namespace = finding.subject.namespace {
+                Button("Ignore \(finding.check.code) in Namespace \(namespace)") { page.ignoreFinding(finding, context: context, namespaceWide: true) }
+            }
+        } label: {
+            Image(systemName: "eye.slash").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Ignore This Check: an accepted finding, kept for \(context) and counted as ignored")
+        .accessibilityLabel("Ignore This Check")
+        .accessibilityIdentifier("kubernetes.health.ignore.\(finding.check.code).\(finding.subject.name)")
+    }
+
     private func color(_ finding: KubeHealth.Finding) -> Color {
         finding.severity == .error ? TabStatusStyle.failed : TabStatusStyle.waiting
+    }
+}
+
+/// "N ignored": the findings a person ignored, a menu of the rules that
+/// hide them — Stop Ignoring each (K8S-G11).
+package struct KubeHealthIgnoredMenu: View {
+    package let ignored: [KubeHealth.Finding]
+    @ObservedObject package var ignores: KubeHealthIgnoreStore
+    package let context: String?
+    @ObservedObject package var theme: ChromeTheme
+    package let stop: (KubeHealthIgnore) -> Void
+
+    package var body: some View {
+        if !ignored.isEmpty {
+            let rules = KubeHealthIgnores.matching(ignored, rules: ignores.rules, context: context)
+            Menu {
+                ForEach(rules) { rule in
+                    Button("Stop Ignoring \(rule.said)") { stop(rule) }
+                }
+            } label: {
+                Text(verbatim: KubeHealthIgnores.said(ignored.count)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Findings of checks accepted on this context: Stop Ignoring shows them again")
+            .accessibilityIdentifier("kubernetes.health.ignored")
+        }
     }
 }
 
@@ -115,6 +163,7 @@ package struct KubeOverviewHealthView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("kubernetes.health.count")
                 }
+                KubeHealthIgnoredMenu(ignored: session.ignored, ignores: session.ignores, context: session.context, theme: theme) { page.stopIgnoring($0) }
                 let passing = KubeOverviewCards.passingChecks(session.report)
                 if passing > 0 {
                     ResourcePill(text: "\(passing) pass", colour: theme.greenText, symbol: "checkmark")
@@ -154,7 +203,8 @@ package struct KubeOverviewHealthView: View {
             .padding(.horizontal, -8)
             if open {
                 VStack(alignment: .leading, spacing: 3) {
-                    KubeHealthFindingRows(findings: Array(findings.prefix(Self.shown)), theme: theme, open: { page.openFinding($0) }, page: page)
+                    KubeHealthFindingRows(
+                        findings: Array(findings.prefix(Self.shown)), theme: theme, open: { page.openFinding($0) }, page: page, context: session.context)
                     if findings.count > Self.shown {
                         Text(verbatim: "and \(findings.count - Self.shown) more").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
@@ -204,11 +254,28 @@ package struct KubeObjectHealthList: View {
     package let findings: [KubeHealth.Finding]
     @ObservedObject package var theme: ChromeTheme
 
-    package var body: some View {
+    package var body: some View { KubeObjectHealthRules(page: page, findings: findings, ignores: page.health.ignores, theme: theme) }
+}
+
+/// A detail's findings, those ignored on its context left out and counted.
+private struct KubeObjectHealthRules: View {
+    @ObservedObject var page: KubernetesPageModel
+    let findings: [KubeHealth.Finding]
+    @ObservedObject var ignores: KubeHealthIgnoreStore
+    @ObservedObject var theme: ChromeTheme
+
+    var body: some View {
+        let context = page.detail?.ref.context
+        let (shown, ignored) = KubeHealthIgnores.split(findings, rules: ignores.rules, context: context)
         if !findings.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: "Health checks").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-                KubeHealthFindingRows(findings: findings.sorted(by: KubeHealth.Finding.ordered), showsObject: false, theme: theme, open: { page.openFinding($0) }, page: page)
+                HStack(spacing: 8) {
+                    Text(verbatim: "Health checks").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                    KubeHealthIgnoredMenu(ignored: ignored, ignores: ignores, context: context, theme: theme) { page.stopIgnoring($0) }
+                }
+                KubeHealthFindingRows(
+                    findings: shown.sorted(by: KubeHealth.Finding.ordered), showsObject: false, theme: theme, open: { page.openFinding($0) }, page: page,
+                    context: context)
             }
             .accessibilityIdentifier("kubernetes.detail.health")
         }
