@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- VoiceOver finds every tab and island chip in the strip: each says its name, island and state, whether it is selected or folded, and can be pressed or closed from VoiceOver; the strip's chips say their counts
 - VoiceOver is told when a tab needs you or fails, and how a Kubernetes write ended — short, masked, repeats and bursts held back
 - A Terraform root's Find Resources to Import… runs `terraform query` over its list blocks (asked first) and lists what it finds, what the state already has marked; tick some and Write import Blocks puts their import and resource blocks into the root's imports.tf in the editor — masked, undoable, on your press only — so the next plan shows them as imports
 - VoiceOver reads the rows of Docker's and Kubernetes' lists: name, kind, namespace, state, age and why one fails, secrets masked

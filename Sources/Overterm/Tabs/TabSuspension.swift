@@ -157,6 +157,9 @@ package struct SuspendedChip: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: StripElement.chip("Suspended tabs", count: tabs.count).label))
+            .accessibilityValue(Text(verbatim: StripElement.chip("Suspended tabs", count: tabs.count).value))
+            .accessibilityIdentifier("strip.suspended")
             .help("Suspended tabs — their processes stopped until resumed")
             .popover(isPresented: $showing, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
