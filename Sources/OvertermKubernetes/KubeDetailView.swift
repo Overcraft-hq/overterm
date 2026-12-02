@@ -685,7 +685,8 @@ package struct KubePodLogsView: View {
                 feed: logs.feed, theme: theme, identifier: "kubernetes.logs", runInTerminal: { page.actions?.run($0) },
                 ask: { [weak page] in page?.askAboutLogLines($0) }, options: $page.logOptions, save: { [weak page] in page?.saveLogs($0) },
                 older: logs.reachedStart || logs.from != nil ? nil : { [weak logs] in logs?.loadOlder() },
-                stoppedHelp: "Not followed now: shown again, it is read from its last line", focusFilter: page.focusLogFilter)
+                stoppedHelp: "Not followed now: shown again, it is read from its last line", focusFilter: page.focusLogFilter,
+                lineActions: { [weak page] in page?.traceActions($0) ?? [] })
         }
         .accessibilityIdentifier("kubernetes.logs")
     }
@@ -727,6 +728,7 @@ package struct KubePodLogsView: View {
                     .accessibilityIdentifier("kubernetes.logs.clearFrom")
             }
             Spacer(minLength: 4)
+            KubeOlderInLokiButton(page: page, theme: theme)
             if logs.loadingOlder { ProgressView().controlSize(.mini) }
             // kubelet keeps one terminated instance: of several restarts, the last.
             if logs.previous, (logs.shown?.restarts ?? 0) > 1 {
@@ -869,4 +871,30 @@ private struct KubeObserving<Object: ObservableObject, Content: View>: View {
     }
 
     var body: some View { content() }
+}
+
+/// Older in Loki… (K8S-N7) over a Logs tab, where the context names a Loki
+/// connection: the LogQL shown first, then Loki's lines put in front; what
+/// it couldn't do said beside it.
+package struct KubeOlderInLokiButton: View {
+    @ObservedObject package var page: KubernetesPageModel
+    @ObservedObject package var theme: ChromeTheme
+
+    package var body: some View {
+        if let context = page.detail?.ref.context, page.lokiConnection(context: context) != nil {
+            HStack(spacing: 6) {
+                if let problem = page.lokiProblem {
+                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.waiting).lineLimit(1).truncationMode(.tail)
+                        .help(problem)
+                } else if page.lokiCount > 0 {
+                    Text(verbatim: "\(page.lokiCount) from Loki").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize()
+                }
+                if page.lokiReading { ProgressView().controlSize(.mini) }
+                Button("Older in Loki…") { page.olderInLoki() }
+                    .controlSize(.small).disabled(page.lokiReading)
+                    .help("Lines from before the oldest shown, from Loki — the query shown before it runs")
+                    .accessibilityIdentifier("kubernetes.logs.olderInLoki")
+            }
+        }
+    }
 }

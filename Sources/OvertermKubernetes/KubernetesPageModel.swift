@@ -67,6 +67,8 @@ package struct KubernetesActions {
     /// Save Snapshot… (K8S-N8): the brief scrubbed, shown whole; written
     /// as a new note in the vault, or copied, only on the person's press.
     package var saveSnapshot: (KubeBriefSnapshot) -> Void = { _ in }
+    /// A log line's trace (K8S-N7): the Tempo connection's console, its waterfall.
+    package var openTrace: (_ tempo: DatabaseConnection, _ id: String) -> Void = { _, _ in }
     /// The selected tab's checkout's binding: the one Ask Why's brief
     /// speaks for when it is bound to the namespace (several checkouts
     /// often are).
@@ -1080,6 +1082,8 @@ package final class KubernetesPageModel: ObservableObject {
     /// has the keyboard. Back (`[`) shows it again.
     package func closeDetail() {
         guard detail != nil else { return }
+        lokiProblem = nil
+        lokiCount = 0
         markedOrigin = nil
         sayKeptEdits()
         detail?.cancel()
@@ -1779,6 +1783,10 @@ package final class KubernetesPageModel: ObservableObject {
     /// Why the last shell, attach or followed log didn't open (a refused
     /// `kubectl auth can-i`, the pod unread); nil once one did.
     @Published package var commandProblem: String?
+    /// Older in Loki (K8S-N7): a read going, what it couldn't do, how many lines it put in front.
+    @Published package var lokiReading = false
+    @Published package var lokiProblem: String?
+    @Published package var lokiCount = 0
 
     /// What a pod offers, in this order.
     package static let podCommands: [KubeProcessVerb] = [.shell, .attach, .followLogs]

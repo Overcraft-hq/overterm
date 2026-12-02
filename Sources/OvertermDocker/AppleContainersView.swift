@@ -109,7 +109,7 @@ package struct AppleContainersView: View {
 
     private var containers: some View {
         let shown = page.appleContainers
-        return HStack(spacing: 0) {
+        return ResourceDetailSplit {
             List(selection: $page.appleSelection) {
                 ForEach(shown) { container in
                     DockerResourceRow(
@@ -128,10 +128,10 @@ package struct AppleContainersView: View {
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("docker.apple.containers")
             if page.showDetail, let container = page.appleDetailed {
-                Rectangle().fill(theme.border).frame(width: 1)
-                AppleContainerDetail(container: container, session: page.appleSession(for: container), page: page, theme: theme, actions: actions)
-                    .id(container.id)
-                    .frame(width: 440)
+                ResourceDetailPane(theme: theme) {
+                    AppleContainerDetail(container: container, session: page.appleSession(for: container), page: page, theme: theme, actions: actions)
+                        .id(container.id)
+                }
             }
         }
     }

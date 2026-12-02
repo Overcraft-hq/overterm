@@ -4027,6 +4027,20 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   Deployment's hint —, Ready as "1 of 3 ready", restarts, the age the page
   counts; a GitOps row's name, kind said whole, state, where it deploys
   and why. Activity's rows give their own (`ActivityListRow.accessibilityLabel`).
+- **The page kit** (`ResourcePage/`, CON-N3): what Docker's, Kubernetes'
+  and Activity's pages build alike lives once. A list with its detail is a
+  `ResourceDetailSplit` (the list first in it, always, so it keeps its place
+  in the view tree) and the detail a `ResourceDetailPane` — the hairline
+  and one width rule, `ResourceDetailWidth` (45% of the room (at most 560 pt unasked) between
+  320 and 640 pt, the list keeping 320), on every section of the three
+  pages and Helm's. What a page shows instead of its list is a
+  `ResourceStateView` (the page's symbol, title, own sentence, buttons —
+  Docker's empty and down states, Kubernetes' failed and empty ones), a
+  line over it a `ResourceBanner` (a failure's with Copy beside the page's
+  own Dismiss or Try Again; a success's), and a wait worth naming a
+  `ResourceLoadingView` (Docker's "Connecting to Docker…"); a short wait
+  keeps its bare spinner. The `docker`, `kubernetes` and `activity`
+  scenarios check the pane (`resource.detail`) and Docker's banner.
 - **Verbs** (`ResourceVerb`, shared in `ResourcePage/`;
   `DockerPageModel+Verbs`): what can be done to a container, a project,
   an image, a volume, a network, a build or a model is one list, drawn twice — as the buttons under its detail's title
@@ -7853,6 +7867,22 @@ is shown whole in a sheet first; nothing is written until Save as Note
 numbered past one of the same name, never over it, through `NoteFiles`)
 or Copy (the clipboard, for a pull request's comment) is pressed. Nothing
 of Overterm's is kept in the vault but the note itself.
+
+**Older in Loki** (K8S-N7: `KubeLokiLogs` (pure), `KubernetesPageModel+Loki`):
+a context's `kubernetes.contexts` entry names a saved Loki connection
+(`loki`) and a Tempo one (`tempo`) — Context Settings' two pickers over the
+Database client's connections, by name. Where Loki is named, a pod's and a
+workload's Logs tab has Older in Loki…: the LogQL — `{namespace, pod,
+container}`, a workload's pods one escaped `pod=~` — over the six hours
+before the oldest line shown, 500 lines at most, is shown in a sheet first
+and run only on its Run (`ObservabilityDriver.logs`, through the Database
+client's session for the connection, its secret in the keychain). Loki's
+lines before that line go in front of the tab's feed, oldest first, their
+source `loki` (a workload's `loki · <pod>`). A line picked — or the one
+right-clicked — whose text carries a trace id (`LokiLine.traceID(inLine:)`)
+offers Open Trace in Tempo (`LogLineAction`, the log text view's menu): the
+named Tempo connection's console, else the only Tempo one, the trace's
+waterfall. Nothing is asked of Loki or Tempo without a press.
 
 **The dependency tree** (`KubeTree.swift` (pure: `KubeTree`,
 `KubeTreeNode`, `KubeTreeHealth`, `KubeTreeRead`), `KubeGitOpsTree` (pure),
