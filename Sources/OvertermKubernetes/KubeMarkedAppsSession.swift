@@ -741,6 +741,7 @@ package final class KubeMarkedAppsSession: ObservableObject {
         let taken = refetch.take(now: clock(), busy: busy, through: firstListsIn ? .settle : .periodic, minute: &ledger[context])
         mostTaken = max(mostTaken, taken.count)
         if firstTaken.isEmpty { firstTaken = taken }
+        if !taken.isEmpty { took?(taken) }
         queue += taken
         pump()
         if !refetch.isEmpty { scheduleFlush(now: false) }
@@ -869,6 +870,9 @@ package final class KubeMarkedAppsSession: ObservableObject {
     /// The first flush's GETs since shown that took any, in the order taken:
     /// what may be a problem first, across every kind.
     package private(set) var firstTaken: [KubeMarkedMember.ID] = []
+    /// Each flush's GETs that took any, in the order taken — the order
+    /// they are sent in; the server's arrivals may differ.
+    package var took: (([KubeMarkedMember.ID]) -> Void)?
     /// How many GETs were taken as `priority` since made (M2's moves: `.moved`).
     package func taken(as priority: KubeMarkedRefetch.Priority) -> Int { refetch.takenBy[priority] ?? 0 }
     /// Every GET asked since made.
