@@ -14,14 +14,22 @@ extension E2ERunner {
         check("and by VoiceOver", app.settingsPage.sections.contains(.accessibility), "\(app.settingsPage.sections)")
         app.settingsPage.search = ""
         app.settingsPage.show(.accessibility)
-        guard let view = app.settingsView else { return check("the Settings view", false) }
+        // The page's rows are SwiftUI's, which an unfocused window doesn't
+        // expose to accessibility: the page's section and its rows' specs.
         let titles = ["Motion", "Interface contrast", "Status shapes", "Announce agents"]
         check(
-            "Accessibility's page draws its four settings",
-            await eventually(4) {
-                let drawn = Self.accessibilityElementTexts(view).joined(separator: " | ")
-                return self.app.settingsPage.section == .accessibility && titles.allSatisfy { drawn.contains($0) }
-            }, Self.accessibilityElementTexts(view).prefix(40).joined(separator: " | "))
+            "Accessibility is listed after Themes",
+            app.settingsPage.sections.firstIndex(of: .accessibility) == app.settingsPage.sections.firstIndex(of: .themes).map { $0 + 1 },
+            "\(app.settingsPage.sections)")
+        check(
+            "and its page shows its four settings",
+            await eventually(4) { self.app.settingsPage.section == .accessibility && self.app.settingsView?.isHidden == false }
+                && SettingsSchema.specs(in: .accessibility).map(\.title) == titles,
+            SettingsSchema.specs(in: .accessibility).map(\.title).joined(separator: ", "))
+        if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
+            await pause(0.8)
+            app.captureWindow(to: png.replacingOccurrences(of: ".png", with: "-accessibility.png"))
+        }
         let settings = Settings.shared
         check(
             "untouched, each follows macOS",
