@@ -4041,6 +4041,16 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   `ResourceLoadingView` (Docker's "Connecting to Docker…"); a short wait
   keeps its bare spinner. The `docker`, `kubernetes` and `activity`
   scenarios check the pane (`resource.detail`) and Docker's banner.
+  The pane's edge is a 7 pt band over the hairline (CON-U6, A11Y-U6):
+  dragged, the detail follows it within the same limits on every page
+  (`ResourceDetailWidth.dragged`); let go, the width is kept for that
+  page — `ResourceDetailSplit(page:)` names it, `docker`, `kubernetes`
+  (Helm's too) or `activity` — in `ResourceDetailWidths`, under
+  `AppEnvironment.defaults` so an isolated run keeps its own; a
+  double-click forgets it and the page's share comes back. VoiceOver
+  hears the edge as "Detail width" and adjusts it 40 pt a step.
+  Activity's header now spans the page, the detail beside the list
+  under it.
 - **Verbs** (`ResourceVerb`, shared in `ResourcePage/`;
   `DockerPageModel+Verbs`): what can be done to a container, a project,
   an image, a volume, a network, a build or a model is one list, drawn twice — as the buttons under its detail's title

@@ -15,7 +15,7 @@ package struct KubeHelmSection: View {
     @ObservedObject package var theme: ChromeTheme
 
     package var body: some View {
-        ResourceDetailSplit {
+        ResourceDetailSplit(page: "kubernetes") {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 if let refused = helm.secretsRefused { refusal(refused) }
