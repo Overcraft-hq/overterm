@@ -35,6 +35,8 @@ package struct TerraformPanelActions {
     package var openFileAt: (URL, Int?) -> Void = { _, _ in }
     /// A page in the browser column: an HCP root's workspace (TF-G6).
     package var openURL: (URL) -> Void = { _ in }
+    /// Upgrade Providers… / Add Missing Providers…: the lock file written, asked every time (TF-G5).
+    package var writeLockFile: (TerraformRootCard, TerraformCommands.LockFileWrite) -> Void = { _, _ in }
     /// File ▸ Open Folder…, offered with no checkout here (onboarding 7.5).
     package var openFolder: () -> Void = {}
 
@@ -409,11 +411,25 @@ private struct RootRow: View {
         }
         if card.facts.needsInit {
             line(
-                "Needs init: \(card.facts.unlocked.joined(separator: ", ")) \(card.facts.unlocked.count == 1 ? "isn't" : "aren't") in its lock file — Overterm's Init leaves the lock file as it is, so init it in a terminal, then review the lock file.",
+                "Needs init: \(card.facts.unlocked.joined(separator: ", ")) \(card.facts.unlocked.count == 1 ? "isn't" : "aren't") in its lock file — Overterm's Init leaves the lock file as it is: Add Missing Providers… locks \(card.facts.unlocked.count == 1 ? "it" : "them"), asked first, or init it in a terminal.",
                 theme.orangeText
             )
             .accessibilityIdentifier("terraform.panel.needsInit.\(card.path)")
-            typeButton(TerraformTerminalLine.initialize).accessibilityIdentifier("terraform.panel.typeInit.\(card.path)")
+            HStack(spacing: 10) {
+                if card.facts.openTofu == nil {
+                    Button {
+                        actions.writeLockFile(card, .addMissing)
+                    } label: {
+                        Label("Add Missing Providers…", systemImage: "lock.rotation").font(.system(size: ChromeMetrics.text(10.5)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.accentText)
+                    .disabled(setup.isInitializing(card.folder))
+                    .help("terraform init without -lockfile=readonly: what it fetches shown first; the lock file's diff in the changes pane")
+                    .accessibilityIdentifier("terraform.panel.addMissing.\(card.path)")
+                }
+                typeButton(TerraformTerminalLine.initialize).accessibilityIdentifier("terraform.panel.typeInit.\(card.path)")
+            }
         } else if card.facts.neverInitialised {
             line("Not initialised here yet: Init… fetches its providers.", theme.text3).accessibilityIdentifier("terraform.panel.notInitialised.\(card.path)")
         }
@@ -477,6 +493,17 @@ private struct RootRow: View {
                 button("State", "list.bullet.rectangle") { actions.showState(card) }
                     .accessibilityIdentifier("terraform.panel.state")
             }
+            .disabled(setup.isInitializing(card.folder))
+            HStack(spacing: 6) {
+                // The lock file written (TF-G5): asked every time, what is fetched shown first.
+                button("Upgrade Providers…", "arrow.up.circle") { actions.writeLockFile(card, .upgrade) }
+                    .disabled(card.facts.openTofu != nil)
+                    .help(
+                        card.facts.openTofu.map { TerraformProviderUpgrade.refusal(agent: nil, openTofu: $0) ?? "" }
+                            ?? "terraform init -upgrade: rewrites .terraform.lock.hcl, asked first; each provider's change said, the diff in the changes pane"
+                    )
+                    .accessibilityIdentifier("terraform.panel.upgradeProviders")
+            }
             // New Task's init writes this root's .terraform now.
             .disabled(setup.isInitializing(card.folder))
             if let hcp = TerraformHCPLink.url(for: card) {
@@ -538,6 +565,9 @@ private struct RootRow: View {
             Button("Plan") { actions.plan(card) }
             Button("Plan Destroy…") { actions.planDestroy(card) }
             Button("Init…") { actions.initialize(card) }
+            // The lock file written, asked every time (TF-G5).
+            Button("Upgrade Providers…") { actions.writeLockFile(card, .upgrade) }.disabled(card.facts.openTofu != nil)
+            if card.facts.needsInit { Button("Add Missing Providers…") { actions.writeLockFile(card, .addMissing) }.disabled(card.facts.openTofu != nil) }
         }
         .disabled(initializing || openTofu != nil)
         Button("Select Workspace…") { actions.chooseWorkspace(card) }

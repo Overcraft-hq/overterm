@@ -6,7 +6,8 @@ import Foundation
 /// stage 1b `version -json`, the version pill's; stage 1c the agents'
 /// reads — `fmt -check -diff`, and `show -json` of a saved plan by its
 /// descriptor; stage 1d Overterm's plan (`plan`, with its fixed flags),
-/// `init` (`-lockfile=readonly`, never `-upgrade`), and the workspace
+/// `init` (`-lockfile=readonly`, never `-upgrade` — but for TF-G5's
+/// lock-file writes, `LockFileWrite`), and the workspace
 /// chip's `workspace list` and `workspace select`; stage 2a the apply —
 /// one line, of a plan Overterm holds by its descriptor — and the plan's
 /// modes: destroy, only some addresses (`-target`), some replaced; stage
@@ -70,6 +71,25 @@ package enum TerraformCommands {
     /// rewritten (`-lockfile=readonly`); no `-upgrade`, `-reconfigure`,
     /// `-migrate-state`, `-force-copy`, ever. JSON (1.9+).
     package static let initialize = ["init", "-input=false", "-json", "-lockfile=readonly"]
+
+    /// The lock file written (TF-G5): the only two inits without
+    /// `-lockfile=readonly`, each the person's click on "Add Missing
+    /// Providers…" or "Upgrade Providers…", asked every time with what
+    /// will be fetched, never an agent's, never in an OpenTofu root
+    /// (`TerraformProviderUpgrade`). `addMissing` locks the providers the
+    /// file lacks and keeps the rest; `upgrade` (`-upgrade`, its one line)
+    /// takes each provider and module to the newest its constraints allow.
+    package enum LockFileWrite: String, Sendable, CaseIterable {
+        case addMissing
+        case upgrade
+
+        package var arguments: [String] {
+            switch self {
+            case .addMissing: ["init", "-input=false", "-json"]
+            case .upgrade: ["init", "-input=false", "-json", "-upgrade"]
+            }
+        }
+    }
 
     /// New Task's init of a new worktree's root (stage 2b, 2.1): providers
     /// and modules for validate and the editor, the backend left alone —
@@ -244,6 +264,7 @@ package enum TerraformCommands {
     /// Whether a builder of this file made `arguments`.
     package static func isBuilt(_ arguments: [String]) -> Bool {
         if all.contains(arguments) || isPlan(arguments) { return true }
+        if LockFileWrite.allCases.contains(where: { $0.arguments == arguments }) { return true }
         if isTest(arguments) { return true }
         if arguments.count == 3, arguments[0] == "workspace", arguments[1] == "select" { return workspaceSelect(arguments[2]) == arguments }
         if arguments.count == 4, arguments[0] == "force-unlock" { return forceUnlock(id: arguments[3]) == arguments }
@@ -275,7 +296,9 @@ package enum TerraformCommands {
         // `state` and `force-unlock` only exactly as built: `state list` (2c),
         // the lock probe and the force-unlock of one ID (2e).
         if refusedSubcommands.contains(subcommand), !isBuilt(arguments) { return "terraform \(subcommand) is not run by Overterm" }
-        for argument in arguments {
+        // `-upgrade` only as the one line `LockFileWrite.upgrade` builds, whole.
+        let upgrade = arguments == LockFileWrite.upgrade.arguments
+        for argument in arguments where !(upgrade && argument == "-upgrade") {
             let forbidden = forbiddenFlags.first { flag in
                 flag.hasSuffix("=") ? argument.hasPrefix(flag) : argument == flag || argument.hasPrefix(flag + "=")
             }

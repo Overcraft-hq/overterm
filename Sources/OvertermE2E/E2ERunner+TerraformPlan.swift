@@ -420,6 +420,7 @@ extension E2ERunner {
         await terraformAgentDriftChecks(tag: tag, asked: asked, recorder: recorder, sentinels: sentinels)
         check("no apply by Overterm, ever", !recorder.calls().contains { $0.subcommand == "apply" })
         await terraformLinksChecks(checkout: checkout, devCard: devCard, prodCard: panel.roots.first { $0.path == "envs/prod" }, tab: mainTab)
+        await terraformProviderUpgradeChecks()
     }
 
     /// TF-G11: an agent's tf_drift — tf_plan's guards, `-refresh-only`
