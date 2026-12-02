@@ -10,13 +10,19 @@ package struct TerraformRunEnd: Equatable, Sendable {
 
     /// A plan's, a drift check's or an init's end; nil while it runs, and
     /// for one stopped or refused — the person did that, or was told.
-    package static func plan(_ phase: TerraformPlanRun.Phase, root: String, workspace: String, kind: TerraformPlanRun.Kind, refreshOnly: Bool, counts: String?)
-        -> TerraformRunEnd?
-    {
-        let what = kind == .initialize ? "Init of \(root)" : refreshOnly ? "Drift check of \(root)" : "Plan of \(root)"
+    /// `lockChanges`: what a lock-file write changed (TF-G5), each provider's versions.
+    package static func plan(
+        _ phase: TerraformPlanRun.Phase, root: String, workspace: String, kind: TerraformPlanRun.Kind, refreshOnly: Bool, counts: String?,
+        lockChanges: [TerraformProviderUpgrade.Change]? = nil, lockFile: Bool = false
+    ) -> TerraformRunEnd? {
+        let what = kind == .initialize ? (lockChanges != nil || lockFile ? "Provider update of \(root)" : "Init of \(root)") : refreshOnly ? "Drift check of \(root)" : "Plan of \(root)"
         let place = "\(what) @\(workspace)"
         switch phase {
         case .planned:
+            if let lockChanges {
+                let said = lockChanges.prefix(3).map(\.said).joined(separator: ", ") + (lockChanges.count > 3 ? ", \(lockChanges.count - 3) more" : "")
+                return TerraformRunEnd(text: "\(place): " + (lockChanges.isEmpty ? "no version changed" : said), failed: false)
+            }
             if kind == .initialize { return TerraformRunEnd(text: "\(place) done", failed: false) }
             return TerraformRunEnd(text: "\(place): " + (counts ?? "planned"), failed: false)
         case .noChanges: return TerraformRunEnd(text: refreshOnly ? "\(place): no drift" : "\(place): no changes", failed: false)
