@@ -109,7 +109,7 @@ package struct AppleContainersView: View {
 
     private var containers: some View {
         let shown = page.appleContainers
-        return ResourceDetailSplit {
+        return ResourceDetailSplit(page: "docker") {
             List(selection: $page.appleSelection) {
                 ForEach(shown) { container in
                     DockerResourceRow(

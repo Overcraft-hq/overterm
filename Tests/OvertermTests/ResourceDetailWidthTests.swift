@@ -34,4 +34,38 @@ final class ResourceDetailWidthTests: XCTestCase {
             }
         }
     }
+
+    func testADragFromTheWidthItBeganAt() {
+        // Leftwards widens, rightwards narrows, within the limits.
+        XCTAssertEqual(ResourceDetailWidth.dragged(from: 450, by: -50, available: 1200), 500)
+        XCTAssertEqual(ResourceDetailWidth.dragged(from: 450, by: 80, available: 1200), 370)
+        XCTAssertEqual(ResourceDetailWidth.dragged(from: 450, by: 400, available: 1200), ResourceDetailWidth.minimum)
+        XCTAssertEqual(ResourceDetailWidth.dragged(from: 450, by: -900, available: 1200), ResourceDetailWidth.maximum)
+        XCTAssertEqual(ResourceDetailWidth.dragged(from: 450, by: -900, available: 900), 900 - ResourceDetailWidth.listMinimum)
+        XCTAssertEqual(ResourceDetailWidth.stepped(from: 450, wider: true, available: 1200), 450 + ResourceDetailWidth.step)
+        XCTAssertEqual(ResourceDetailWidth.stepped(from: 450, wider: false, available: 1200), 450 - ResourceDetailWidth.step)
+    }
+
+    @MainActor
+    func testEachPageKeepsItsOwnWidth() throws {
+        let suite = "ResourceDetailWidthTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let widths = ResourceDetailWidths(defaults: defaults)
+        XCTAssertNil(widths.width(of: "docker"), "none until dragged")
+        widths.set(480.4, for: "docker")
+        widths.set(9000, for: "kubernetes")
+        XCTAssertEqual(widths.width(of: "docker"), 480)
+        XCTAssertEqual(widths.width(of: "kubernetes"), ResourceDetailWidth.maximum, "kept within the limits")
+        XCTAssertNil(widths.width(of: "activity"))
+        // Read again by the next launch.
+        let again = ResourceDetailWidths(defaults: defaults)
+        XCTAssertEqual(again.width(of: "docker"), 480)
+        XCTAssertEqual(again.width(of: "kubernetes"), ResourceDetailWidth.maximum)
+        // A double-click forgets it: the page's share again.
+        again.set(nil, for: "docker")
+        XCTAssertNil(again.width(of: "docker"))
+        XCTAssertNil(defaults.object(forKey: ResourceDetailWidths.key("docker")))
+        XCTAssertEqual(ResourceDetailWidths(defaults: defaults).widths, ["kubernetes": ResourceDetailWidth.maximum])
+    }
 }

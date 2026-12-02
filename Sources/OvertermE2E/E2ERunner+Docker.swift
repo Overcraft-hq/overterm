@@ -3546,7 +3546,7 @@ extension E2ERunner {
         check("its inspect data is read", await eventually(5) { page.session?.detail?.name == "ot-shop-web-1" })
         // The shared kit (CON-N3): the detail's pane, a failure's banner with Copy.
         Self.accessibilityTree(true)
-        await resourceDetailPaneCheck("Docker", in: app.dockerView)
+        await resourceDetailPaneCheck("Docker", page: "docker", in: app.dockerView)
         page.error = "e2e: the engine said no"
         await resourceBannerCheck("Docker", identifier: "docker.error", button: "Dismiss", in: app.dockerView)
         page.error = nil
