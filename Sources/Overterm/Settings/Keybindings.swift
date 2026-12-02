@@ -397,6 +397,8 @@ package enum KeyCommands {
         // No keys by default either (Section 7): bindable.
         .init("terraform.plan", "Plan Terraform Root", group: "Panels"),
         .init("terraform.copySummary", "Copy Terraform Plan Summary", group: "Panels"),
+        // TF-N9: no key by default either; bindable.
+        .init("terraform.page", "Terraform: Every Checkout's Roots", group: "Panels"),
         .init("notes.daily", "Today’s Note", group: "Panels", key: "alt+cmd+t"),
         .init("notes.graph", "Graph View", group: "Panels", key: "alt+cmd+k"),
         .init("changes.toggle", "Changes", group: "Panels", key: "alt+cmd+d"),

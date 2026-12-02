@@ -152,6 +152,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let kubernetesPanel = KubernetesPanelModel()
     /// The rail's Terraform panel (analysis 6.1): the selected tab's checkout's roots.
     package let terraformPanel = TerraformPanelModel()
+    /// The Terraform page (TF-N9): every open checkout's roots.
+    package let terraformPage = TerraformRootsPageModel()
     /// The right slot's Terraform tab: the plan shown (analysis 6.3).
     package let terraformPlanPane = TerraformPlanPaneModel()
     /// The changes pane's hunks marked with the plan rows they lead to (TF-G2).
@@ -935,6 +937,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         wireDockerPanel()
         wireKubernetesPanel()
         wireTerraformPanel()
+        wireTerraformPage()
         wireDockerPorts()
         wireDockerAttention()
         wireKubernetesAttention()
@@ -4466,7 +4469,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     BrowserBridge.shared.update()
                     self.kubernetesPanelSettingsChanged()
                 }
-                if keys.contains(where: { $0.hasPrefix("terraform.") }) { self.terraformPanelSettingsChanged() }
+                if keys.contains(where: { $0.hasPrefix("terraform.") }) {
+                    self.terraformPanelSettingsChanged()
+                    self.terraformPageSettingsChanged()
+                }
                 if keys.contains("activity.interval") { self.activityIntervalChanged() }
                 if keys.contains(where: { $0.hasPrefix("activity.") }) { self.activitySettingsChanged() }
                 if !keys.isDisjoint(with: Self.sidebarPanelKeys) { self.sidebarPanelsChanged() }
