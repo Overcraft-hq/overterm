@@ -387,7 +387,9 @@ package struct KubernetesPageView: View {
         HStack(spacing: 10) {
             Text(verbatim: page.title).font(.system(size: ChromeMetrics.text(20), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1).fixedSize()
                 .accessibilityIdentifier("kubernetes.title")
-            if page.showsSection, model.listState == .live || model.rows.count > 0 {
+            if page.allPinnedShows {
+                KubeAllPinnedCount(page: page, read: page.allPinnedRead, theme: theme)
+            } else if page.showsSection, model.listState == .live || model.rows.count > 0 {
                 let failing = page.failing.count
                 Text(verbatim: "\(model.rows.count) · \(model.kind.namespaced ? page.scopeLabel : "cluster-wide")" + (failing > 0 ? " · \(failing) failing" : ""))
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(failing > 0 ? TabStatusStyle.failed : theme.text3)
@@ -406,6 +408,11 @@ package struct KubernetesPageView: View {
                     .lineLimit(1).truncationMode(.tail).help(status.text).accessibilityIdentifier("kubernetes.compareStatus")
             }
             Spacer(minLength: 12)
+            if page.allPinnedOffered {
+                Toggle("All Pinned", isOn: $page.allPinned).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize()
+                    .help("This kind in every pinned context at once, a Context column first — read-only; ↩ shows a row in its context")
+                    .accessibilityIdentifier("kubernetes.allPinned.toggle")
+            }
             Toggle("Wide", isOn: $page.wide).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize()
                 .help("What kubectl get -o wide adds (\(KubernetesKey.wide.key))")
             namespaceChip
@@ -481,6 +488,9 @@ package struct KubernetesPageView: View {
                     if page.section == .gitops {
                         // Its table stands in for the list's: the page's first, the one given the keyboard.
                         KubeGitOpsSectionView(page: page, gitOps: page.gitOps, marked: page.gitOps.marked, model: model, theme: theme)
+                    } else if page.allPinnedShows {
+                        // One kind across the pinned contexts (K8S-G9): its table the page's first, the one given the keyboard.
+                        KubeAllPinnedView(page: page, read: page.allPinnedRead, theme: theme)
                     } else {
                         list(rows, failedOutright: failedOutright)
                     }
