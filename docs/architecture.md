@@ -8012,6 +8012,24 @@ a context the kubeconfig lacks is the card's "Not read: …"). A press shows
 its context on the page (`showPinned`). Hidden everywhere, nothing is read
 and the cards go.
 
+**All Pinned** (K8S-G9; `KubeAllPinned.swift` — the rows, pure, and
+`KubeAllPinnedSession` — `KubernetesPageModel+AllPinned`, `KubeAllPinnedView`):
+the header's All Pinned box on a kind's list puts that kind in every pinned
+context into one list, a Context column first (production's in red), the
+Namespace, then the server's columns as the first context read sent them,
+the others' lined up by name. Each context is read as the cards are — one
+page of Table rows a namespace (500, `includeObject=None`), in the namespace
+the page would show it in, through a spare slot, one after another, again
+every 30 s, never a watch — and only while the merged list shows on a page
+on screen; its kind as that context serves it (`KubeAllPinned.kind`), a
+context that serves none, has no slot or isn't in the kubeconfig said in the
+line over the list. It is read-only: its table stands in for the list's (the
+page's keys reach it), the list's verbs are refused (`allPinnedPress`), its
+menu has only Show in <context>; ↩ selects that context, the kind in the
+row's namespace, and opens the row's detail there, putting the merged list
+away (`openAllPinned`). Every page's own: the page's filter's words narrow
+it, the header's sort orders it.
+
 **Compare with…** (`KubeCompare.swift` (pure),
 `KubernetesPageModel+Compare`; analysis 3.10, Aptakube's diff): on any
 object — the detail's ⋯ and the row's menu (`compareVerb`) — a picker of

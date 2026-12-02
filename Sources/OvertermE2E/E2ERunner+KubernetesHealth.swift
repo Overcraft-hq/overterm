@@ -77,6 +77,7 @@ extension E2ERunner {
             "fake-stage is read", await eventually(10) { model.contexts.context(named: "fake-stage") != nil }, "\(model.contexts.contexts.map(\.name))")
         check("remote, read-only by its entry", model.contexts.context(named: "fake-stage")?.isWritable == false)
         await kubernetesPinnedHealth(model, page, stage)
+        await kubernetesAllPinned(model, page, stage)
         await kubernetesCompare(model, page, fake, stage, devPassword: devPassword, stagePassword: stagePassword)
 
         Settings.shared.set("kubernetes.pinnedContexts", nil)
@@ -235,6 +236,49 @@ extension E2ERunner {
         stage.forgetRequests()
         await pause(1.5)
         check("and asks fake-stage nothing", stage.requests.isEmpty, "\(stage.requests)")
+    }
+
+    /// All Pinned (K8S-G9): Deployments in fake-dev and fake-stage in one
+    /// list, a Context column first, each read as rows through its own
+    /// proxy; nothing written from it; ↩ shows a row in its context.
+    private func kubernetesAllPinned(_ model: KubernetesModel, _ page: KubernetesPageModel, _ stage: FakeKubeAPI) async {
+        page.closeDetail()
+        Settings.shared.set("kubernetes.pinnedContexts", .list(["fake-dev", "fake-stage"]))
+        _ = await eventually(5) { model.pinnedContexts == ["fake-dev", "fake-stage"] }
+        guard let deployments = model.discovery?.kind("deployments") else { return check("fake-dev serves Deployments", false) }
+        page.showKind(deployments)
+        check("All Pinned is offered on a kind's list", await eventually(5) { page.allPinnedOffered })
+        stage.forgetRequests()
+        page.allPinned = true
+        check("All Pinned shows", await eventually(5) { page.allPinnedShows })
+        func row(_ context: String, _ name: String) -> KubeAllPinned.Row? { page.allPinnedRows.first { $0.context == context && $0.row.id.name == name } }
+        check(
+            "fake-dev's and fake-stage's Deployments in one list", await eventually(20) { row("fake-stage", "api") != nil && row("fake-dev", "drift") != nil },
+            "\(page.allPinnedRows.map(\.id)) \(page.allPinnedRead.sources.map(\.said))")
+        check("drift twice, once a context", row("fake-stage", "drift") != nil)
+        check("a Context column first", page.allPinnedColumns.first?.name == KubeAllPinned.contextColumn, "\(page.allPinnedColumns.map(\.name))")
+        check("the merged list's count drawn", await shownText(15) { $0.contains("across 2 pinned contexts") } != nil)
+        check("each context's part drawn", await shownText(15) { $0.contains("fake-stage:") } != nil)
+        check(
+            "fake-stage read through its own proxy, one page of rows",
+            stage.requests.contains {
+                $0.path == "/apis/apps/v1/namespaces/shop/deployments" && $0.query["limit"] == String(KubeAllPinned.limit) && $0.query["includeObject"] == "None"
+            }, "\(stage.requests.map(\.path))")
+        check("no watch, GETs only", !stage.requests.contains(where: \.isWatch) && stage.requests.allSatisfy { $0.method == "GET" })
+        guard let api = row("fake-stage", "api") else { return }
+        page.allPinnedSelection = [api.id]
+        check("its menu only shows it in its context", page.allPinnedVerbs(for: [api.id]).map(\.title) == ["Show in fake-stage"])
+        check("a write's key is refused", page.press("r") == false)
+        check("↩ shows it", page.press("\r"))
+        check(
+            "in fake-stage, its detail open, the merged list put away",
+            await eventually(15) { model.selectedName == "fake-stage" && page.detail?.ref.context == "fake-stage" && page.detail?.ref.name == "api" && !page.allPinned },
+            "\(String(describing: model.selectedName)) \(String(describing: page.detail?.ref))")
+        check("and reads nothing more", await eventually(5) { !page.allPinnedRead.isReading && page.allPinnedRead.sources.isEmpty })
+        page.closeDetail()
+        model.select("fake-dev")
+        model.setScope(.namespace("shop"))
+        _ = await eventually(10) { model.selectedName == "fake-dev" && model.listState == .live }
     }
 
     private func kubernetesCompare(
