@@ -81,8 +81,12 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     labels, three symbols — CON-U4 (#60). *Not tested yet.*
 11. **A command that reaches a real system** is typed into a visible tab
     and the person presses Return. Titles: "Follow Logs in a Tab", "Shell
-    in a Tab", "Terminal in This Root". *Today:* the behaviour holds, the
-    titles vary — CON-U8 (#60). *Not tested yet.*
+    in a Tab", "Terminal in This Root"; a button's short label is
+    "Follow" or "Shell". A help's longer sentence may say more ("Follow its
+    logs in a terminal tab"); a title doesn't. Ellipses stay as rule 9
+    has them (CON-U8, #60). *Tested:* `testATabsCommandIsTitledOneWay` —
+    the old ways of saying it ("Log in a Tab", "Open a Shell on It in a
+    Tab"…) fail as titles anywhere in the sources.
 12. **What needs you** — the strip's chip, the Inbox, the overview and the
     menu bar item — is said by one summary function, in the same words in
     all four. *Not tested yet.*
