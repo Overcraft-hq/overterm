@@ -9,6 +9,7 @@ package struct KubernetesPanelView: View {
     @ObservedObject package var panel: KubernetesPanelModel
     @ObservedObject package var kubernetes: KubernetesModel
     @ObservedObject package var forwards: KubeForwards
+    @ObservedObject package var sets: KubeForwardSets
     @ObservedObject package var settings: Settings
     @ObservedObject package var theme: ChromeTheme
     package let group: TabGroup?
@@ -20,8 +21,9 @@ package struct KubernetesPanelView: View {
 
     package init(
         panel: KubernetesPanelModel, kubernetes: KubernetesModel, forwards: KubeForwards, settings: Settings, theme: ChromeTheme, group: TabGroup?,
-        openPage: @escaping () -> Void, openFolder: @escaping () -> Void = {}
+        openPage: @escaping () -> Void, openFolder: @escaping () -> Void = {}, sets: KubeForwardSets = .shared
     ) {
+        self._sets = ObservedObject(wrappedValue: sets)
         self.openFolder = openFolder
         self._panel = ObservedObject(wrappedValue: panel)
         self._kubernetes = ObservedObject(wrappedValue: kubernetes)
@@ -161,10 +163,11 @@ package struct KubernetesPanelView: View {
                         .padding(.vertical, 2)
                     }
                     let here = panel.forwards(forwards.forwards)
-                    if !here.isEmpty {
+                    if !here.isEmpty || panel.forwardSet != nil {
                         section("Forwards")
                         ForEach(here) { forward in forwardRow(forward) }
                     }
+                    KubeForwardSetSection(panel: panel, forwards: forwards, sets: sets, theme: theme, binding: binding, unsaved: !here.isEmpty)
                     KubePulseSection(pulse: panel.pulse, theme: theme, openPage: openPage)
                 }
             }

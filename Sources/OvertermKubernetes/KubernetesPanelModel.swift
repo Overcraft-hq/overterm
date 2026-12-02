@@ -146,6 +146,17 @@ package final class KubernetesPanelModel: ObservableObject {
     package var inspectRevision: ((String) async -> String?)?
     /// The context, its client: the proxy's background slot (a test's connection instead).
     package var clientFor: ((KubeContext) -> KubeClient)?
+    /// The app's forward sets and forwards (a test's own instead).
+    package var forwardSets: KubeForwardSets = .shared
+    package var forwardList: () -> KubeForwards = { .shared }
+    /// Whether something on this Mac listens on a port.
+    package var isPortBound: (Int) -> Bool = { ListeningPorts.isBound($0) }
+    /// The tab under the rail: whose pane header shows a set's pills.
+    package var currentTab: () -> UUID? = { nil }
+    /// Asked of the window: a forward's address to the API environment or the Database form.
+    package var offerForward: (KubeForwardSetOffer, URL) -> Void = { _, _ in }
+    /// What Save as Set or Start couldn't do.
+    @Published package var forwardSetProblem: String?
 
     /// At most this many pods are listed: failing ones first, the rest
     /// by name. A binding with no selector covers the whole namespace.
@@ -714,9 +725,73 @@ package final class KubernetesPanelModel: ObservableObject {
         }
     }
 
-    /// The forwards that are this binding's — or, with none, every one running.
+    /// The forwards that are this binding's — or, with none, every one
+    /// running. Its set's are shown with the set, another worktree's never.
     package func forwards(_ all: [KubeForward]) -> [KubeForward] {
         guard let binding else { return all }
-        return all.filter { $0.spec.context == binding.context && $0.spec.namespace == binding.namespace }
+        return all.filter {
+            $0.spec.context == binding.context && $0.spec.namespace == binding.namespace && $0.spec.checkout == nil
+        }
+    }
+
+    // MARK: The checkout's forward set (K8S-N2)
+
+    /// The bound checkout's set, if it has one.
+    package var forwardSet: KubeForwardSet? { binding.flatMap { forwardSets.set(for: $0.checkout) } }
+
+    /// Save as Set: the binding's forwards running now (`forwards(_:)`, and
+    /// the set's own) kept as the checkout's set — in the support folder.
+    package func saveForwardSet() {
+        guard let binding else { return }
+        let running = forwardList().forwards.filter {
+            ($0.spec.checkout == nil && $0.spec.context == binding.context && $0.spec.namespace == binding.namespace) || $0.spec.checkout == binding.checkout
+        }
+        guard forwardSets.save(running: running, checkout: binding.checkout) != nil else {
+            forwardSetProblem = "No forward runs here to save: start them from the page (f), then Save as Set."
+            return
+        }
+        forwardSetProblem = nil
+    }
+
+    /// Start: every entry of the set, a taken port moved to a free one —
+    /// the kubeconfig's contexts read first (locally, as an agent's tool
+    /// reads them), production's left to the page.
+    package func startForwardSet() {
+        guard let binding, forwardSet != nil else { return }
+        forwardSetProblem = nil
+        let checkout = binding.checkout
+        let kubernetes = self.kubernetes
+        Task { [weak self] in
+            guard let list = await kubernetes.contextsForAgents() else {
+                self?.forwardSetProblem = "Kubernetes is off in Settings."
+                return
+            }
+            guard let self, self.binding?.checkout == checkout else { return }
+            self.forwardSets.start(checkout, forwards: self.forwardList(), contexts: list, isBound: self.isPortBound, tab: self.currentTab())
+        }
+    }
+
+    /// Stop: every forward the set started.
+    package func stopForwardSet() {
+        guard let binding else { return }
+        forwardSets.stop(binding.checkout, forwards: forwardList())
+    }
+
+    package func renameForwardSet(_ name: String) {
+        guard let binding else { return }
+        forwardSets.rename(binding.checkout, to: name)
+    }
+
+    /// Forget Set: the set gone from the support folder; its forwards stopped.
+    package func forgetForwardSet() {
+        guard let binding else { return }
+        forwardSets.stop(binding.checkout, forwards: forwardList())
+        forwardSets.remove(binding.checkout)
+    }
+
+    /// A running forward's offer, handed to the window with the checkout.
+    package func offer(_ offer: KubeForwardSetOffer) {
+        guard let checkout else { return }
+        offerForward(offer, checkout)
     }
 }

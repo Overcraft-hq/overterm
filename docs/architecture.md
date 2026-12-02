@@ -6244,6 +6244,31 @@ never the proxy's socket, which refuses port-forward on every context.
   filled-in form (the Secret's one GET, nothing saved), a Redis pod said,
   an Ingress's host recorded, and the palette's Stop.
 
+**A checkout's forward set** (K8S-N2: `KubeForwardSets.swift` —
+`KubeForwardSet`, `KubeForwardSetPlan` and `KubeForwardSetOffer` pure,
+`KubeForwardSetStore`, `KubeForwards`' `KubeForwardSets` — and
+`KubeForwardSetView.swift`): the forwards a bound checkout needs, named
+and kept in `Kubernetes/forward-sets.json` under the support folder (0600,
+keyed by the checkout's real path; never the repository, no pod, tab or
+pid). The rail's Forwards part saves the ones running for the binding
+(Save as Set — the page's and the set's own, never another worktree's),
+and Start forwards every entry with one press through `KubeForwards` (its
+can-i, its resolving, its process check), each marked the checkout's
+(`KubeForwardSpec.checkout`, kept across runs with K8S-G2's specs). The
+plan decides first: one already up for this checkout or the page is
+left; a local port another forward, another worktree's set or anything
+on this Mac holds moves to a free one, saying who held it ("8080 is held
+by shop-fix — on 31234 instead"); two entries never share a port;
+production's entries are left to the page, where a forward is asked, as
+Start All leaves them. Stop ends only the set's own; Forget stops them and
+drops the set. A running entry offers its address: a database's port (or
+one `d` opened) as a New Database Connection… in the Database form (the
+password typed there), anything else as `<target>Url` in the checkout's
+API environment (`addVariableToAPI`, asked, the rest of the `.bru` kept by
+`BruFile`). Checked by `KubeForwardSetTests` and the `kubernetes`
+scenario's `kubernetesForwardSet` (another worktree's forward holding a
+port, the stand-in kubectl, the form and the environment file).
+
 ### Agents
 
 **Ask Why** (`KubeAgentBrief.swift`, `KubeAgentBriefing.swift`,
