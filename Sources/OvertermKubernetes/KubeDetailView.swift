@@ -355,6 +355,20 @@ package struct KubeDetailView: View {
                             }
                         }
                     }
+                    // Argo CD's own rollback to an older entry, by its id: in a tab, through the page's guard (K8S-G3).
+                    let older = detail.history.dropFirst().compactMap(\.id)
+                    if detail.object.role == .application, !older.isEmpty, KubeTabWrite.offered(.argoRollback, on: session.ref.kind) {
+                        HStack(spacing: 8) {
+                            Text(verbatim: "Roll back to:").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                            ForEach(older, id: \.self) { id in
+                                Button("entry \(String(id))") { page.runTabWrite(.argoRollback, on: session.ref, entry: id) }
+                                    .buttonStyle(.link)
+                                    .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                    .help("argocd app rollback to history entry \(String(id)), in a tab — asked first")
+                                    .accessibilityIdentifier("kubernetes.detail.gitops.history.rollback.\(id)")
+                            }
+                        }
+                    }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("kubernetes.detail.gitops.history")
