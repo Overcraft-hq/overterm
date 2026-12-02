@@ -85,7 +85,8 @@ extension E2ERunner {
             // History's Diff with Previous: both records read, the masked diff in the changes pane.
             let diffWas = app.diffItem?.isCollapsed ?? true
             helm.tab = .history
-            check("History drawn, offering the comparison", await shownText(15) { $0.contains("with the one before it") } != nil)
+            // Wherever the detail's width wraps it (ResourceDetailWidth).
+            check("History drawn, offering the comparison", await shownPhrase("with the one before it"))
             fake.forgetRequests()
             if let shownRecord = helm.opened?.record { page.diffHelmWithPrevious(shownRecord) }
             check(

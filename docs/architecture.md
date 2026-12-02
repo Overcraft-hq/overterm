@@ -4019,6 +4019,20 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   Deployment's hint —, Ready as "1 of 3 ready", restarts, the age the page
   counts; a GitOps row's name, kind said whole, state, where it deploys
   and why. Activity's rows give their own (`ActivityListRow.accessibilityLabel`).
+- **The page kit** (`ResourcePage/`, CON-N3): what Docker's, Kubernetes'
+  and Activity's pages build alike lives once. A list with its detail is a
+  `ResourceDetailSplit` (the list first in it, always, so it keeps its place
+  in the view tree) and the detail a `ResourceDetailPane` — the hairline
+  and one width rule, `ResourceDetailWidth` (45% of the room (at most 560 pt unasked) between
+  320 and 640 pt, the list keeping 320), on every section of the three
+  pages and Helm's. What a page shows instead of its list is a
+  `ResourceStateView` (the page's symbol, title, own sentence, buttons —
+  Docker's empty and down states, Kubernetes' failed and empty ones), a
+  line over it a `ResourceBanner` (a failure's with Copy beside the page's
+  own Dismiss or Try Again; a success's), and a wait worth naming a
+  `ResourceLoadingView` (Docker's "Connecting to Docker…"); a short wait
+  keeps its bare spinner. The `docker`, `kubernetes` and `activity`
+  scenarios check the pane (`resource.detail`) and Docker's banner.
 - **Verbs** (`ResourceVerb`, shared in `ResourcePage/`;
   `DockerPageModel+Verbs`): what can be done to a container, a project,
   an image, a volume, a network, a build or a model is one list, drawn twice — as the buttons under its detail's title

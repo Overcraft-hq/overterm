@@ -2282,6 +2282,9 @@ extension E2ERunner {
         check("and says so", await shownText(15) { $0.contains("exceeded its progress deadline") } != nil)
         page.selection = ["shop/web"]
         check("the detail follows the list", page.detail?.ref.name == "web")
+        Self.accessibilityTree(true)
+        await resourceDetailPaneCheck("Kubernetes", in: app.kubernetesView)
+        Self.accessibilityTree(false)
 
         await kubernetesSecrets(model, page, fake, key: key)
         _ = page.press(":")
