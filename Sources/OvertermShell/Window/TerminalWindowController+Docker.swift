@@ -91,6 +91,9 @@ extension TerminalWindowController {
         // The panel's menus and the right-hand pane are the page's verbs —
         // set before the page first opens — acting through the panel.
         dockerPage.actions = dockerActions
+        dockerPage.saveList = { [weak self] name, text in
+            self?.saveListFile(name, text) { [weak self] problem in self?.dockerPage.exportProblem = problem }
+        }
         dockerPanel.verbs = { [weak self] container in
             guard let self else { return [] }
             return self.dockerPage.verbs(for: container, detail: self.dockerPanel.session?.detail) { [weak self] in

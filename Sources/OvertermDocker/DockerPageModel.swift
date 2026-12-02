@@ -533,6 +533,11 @@ package final class DockerPageModel: ObservableObject {
 
     /// The window's, set when it makes the page.
     package var actions: DockerActions?
+    /// Export List as CSV…'s write: the window's save panel, or a test
+    /// run's own folder (`TerminalWindowController.saveListFile`).
+    package var saveList: ((String, String) -> Void)?
+    /// Why the last export wrote no file; nil once one is written.
+    package var exportProblem: String?
     /// The selected container's detail beside the list (Space).
     @Published package var showDetail = true
     /// Its tab, kept from one container to the next.

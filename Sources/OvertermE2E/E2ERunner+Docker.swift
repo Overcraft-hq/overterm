@@ -3551,6 +3551,7 @@ extension E2ERunner {
         await resourceBannerCheck("Docker", identifier: "docker.error", button: "Dismiss", in: app.dockerView)
         page.error = nil
         Self.accessibilityTree(false)
+        await dockerExportChecks(page, web: web)
         check("a port listed once, not per address family", PublishedPort.of(page.detailed?.Ports ?? []).map(\.label) == ["58080→80"])
         await portPillChecks(page, web: web, db: db)
 
@@ -4229,5 +4230,33 @@ private final class MenuSeen: @unchecked Sendable {
     /// The menu the press opened, and whether it has stopped tracking.
     var menu: NSMenu?
     var ended = false
+}
+
+extension E2ERunner {
+    /// Copy Rows and Export List as CSV… on Docker's list (CON-G2): the
+    /// shared table's verbs, the row's own columns — never its environment.
+    package func dockerExportChecks(_ page: DockerPageModel, web: String) async {
+        var copied: [String] = []
+        let actions = page.actions
+        page.actions?.copy = { copied.append($0) }
+        defer { page.actions = actions }
+        let verbs = page.listExport.verbs(for: [web])
+        check("the table offers Copy Row and Export List", verbs.map(\.title) == ["Copy Row as TSV", "Copy Row as CSV", "Export List as CSV…"], "\(verbs.map(\.title))")
+        verbs.first?.perform()
+        let lines = copied.last?.split(separator: "\n").map(String.init) ?? []
+        check(
+            "Copy Row as TSV: the columns, then the right-clicked row",
+            lines.first == DockerPageModel.listColumns.joined(separator: "\t") && lines.count == 2 && lines[1].hasPrefix("ot-shop-web-1\tot-shop\tnginx:1.27\t"),
+            "\(lines)")
+        let file = TerminalWindowController.kubernetesExportFolder.appendingPathComponent("docker-containers.csv")
+        try? FileManager.default.removeItem(at: file)
+        check("File ▸ Export List as CSV… is the page's", app.canExportShownList)
+        app.exportShownList(nil)
+        let csv = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        check(
+            "the list exported as CSV, every shown container", csv.hasPrefix("Name,Project,Image,") && csv.contains("ot-shop-web-1") && csv.contains("ot-scratch"),
+            page.exportProblem ?? String(csv.prefix(160)))
+        check("never a container's environment", !csv.contains("s3cr3t-value") && !csv.contains("API_TOKEN"))
+    }
 }
 #endif

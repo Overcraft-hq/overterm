@@ -416,7 +416,9 @@ package struct DockerPageView: View {
                         guard !names.isEmpty else { return }
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
-                    }, accessibilityIdentifier: "docker.list", accessibilityLabel: { $0.accessibilityLabel })
+                    }, accessibilityIdentifier: "docker.list", accessibilityLabel: { $0.accessibilityLabel }
+                )
+                .with { $0.export = page.listExport }
             }
         }
     }

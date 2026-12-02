@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Docker's and Activity's lists have Kubernetes' Copy Rows as TSV/CSV and Export List as CSV… at the end of the rows' menu, built from the columns shown (Activity's commands masked as on screen); File ▸ Export List as CSV… exports whichever of the three pages is showing
 - The detail beside Docker's, Kubernetes' and Activity's lists can be resized by dragging its edge (or with VoiceOver); each page remembers its width, and a double-click on the edge gives back the usual one
 - Docker's, Kubernetes' and Activity's pages share one detail pane with the same width limits everywhere (Activity's is no longer a fixed 300 pt), and one empty and error view: an error line offers Copy beside Dismiss or Try Again, and Docker says what it is connecting to
 - Every menu item can be given a shortcut in Settings ▸ Keyboard Shortcuts, Pin / Unpin Tab, Pull Request, Clean Up Merged Worktrees… and the Docker and Kubernetes panels among them (none has a key by default)

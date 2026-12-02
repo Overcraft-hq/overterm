@@ -392,7 +392,9 @@ package enum KeyCommands {
         // No key by default (the design's Section 7): the user can bind it.
         .init("kubernetes.terminal", "Terminal in Kubernetes Context…", group: "Panels"),
         // No key by default: ⇧⌘E is Tab Peek's.
-        .init("kubernetes.exportCSV", "Export Kubernetes List as CSV…", group: "Panels"),
+        // The shown page's list (Docker, Kubernetes, Activity); its id kept
+        // from when only Kubernetes had it, so keys bound to it stay.
+        .init("kubernetes.exportCSV", "Export List as CSV…", group: "Panels"),
         // ⌥⌘A and ⌃⌘A (docs/design/activity/analysis.md, 6.3): bound by
         // neither KeyCommands nor Ghostty v1.4.0's macOS defaults (⌥⌘ only
         // W, I and the arrows; ⌃⌘ the arrows, = and F).

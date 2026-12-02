@@ -511,7 +511,9 @@ package struct KubernetesPageView: View {
                 }, accessibilityIdentifier: "kubernetes.list", pressed: { page.pressed($0) },
                 accessibilityLabel: { [kind = model.kind.kind, columns = model.rows.columns, anchors = model.anchors] row in
                     KubeRowLabel.said(row, kind: kind, columns: columns, age: anchors[row.row.id]?.age(at: Date()))
-                })
+                }
+            )
+            .with { $0.export = page.listExport }
             if page.section == .overview {
                 KubeClusterOverviewView(page: page, session: page.clusterOverview, model: model, theme: theme)
             } else if page.section == .helm {

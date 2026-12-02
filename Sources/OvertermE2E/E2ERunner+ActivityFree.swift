@@ -338,6 +338,7 @@ extension E2ERunner {
         }
         _ = await eventually(15) { row() != nil }
         guard let asked = row() else { return check("the run's own process is listed to ask about", false) }
+        await activityExportChecks(page)
         page.selection = [asked.id]
         _ = await eventually(10) { page.detail?.row.identity == asked.identity }
         check("a is Ask an Agent About It", page.press("a"))
@@ -350,6 +351,32 @@ extension E2ERunner {
         app.askAgent.stop()
         if let sheet = window.attachedSheet { window.endSheet(sheet) }
         _ = await eventually(5) { self.window.attachedSheet == nil }
+    }
+}
+
+extension E2ERunner {
+    /// Export List as CSV… (CON-G2): the shown columns and rows as drawn —
+    /// the command column as masked, never the secret its argv carried.
+    package func activityExportChecks(_ page: ActivityPageModel) async {
+        let added = !page.columns(.processes).contains { $0.id == "command" }
+        if added { page.toggleColumn("command", in: .processes) }
+        defer { if added { page.toggleColumn("command", in: .processes) } }
+        let listed = await eventually(10) {
+            let text = page.listText()
+            return text.columns.contains("Command") && text.rows.contains { $0.contains { $0.contains("own-ask.py") } }
+        }
+        check("the Command column shown, the list holds the run's process", listed)
+        let verbs = page.listExport.verbs(for: []).map(\.title)
+        check("the table offers Copy Rows and Export List", verbs == ["Copy Rows as TSV", "Copy Rows as CSV", "Export List as CSV…"], "\(verbs)")
+        let file = TerminalWindowController.kubernetesExportFolder.appendingPathComponent("activity-processes.csv")
+        try? FileManager.default.removeItem(at: file)
+        check("File ▸ Export List as CSV… is the page's", app.canExportShownList)
+        app.exportShownList(nil)
+        let csv = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        check(
+            "the list exported as CSV, its shown columns first", csv.hasPrefix("Name,PID,") && csv.contains("Command"), page.exportProblem ?? String(csv.prefix(120)))
+        check("its command masked as the list draws it", csv.contains("own-ask.py --token=••••••"))
+        check("never the raw command line", !csv.contains("abc123"))
     }
 }
 #endif

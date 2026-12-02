@@ -189,6 +189,10 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
     /// asked its size otherwise, SwiftUI had AppKit fit the scroll view's
     /// whole subtree by its constraints at every update of the page.
     package var fillsProposal = false
+    /// Copy Rows as TSV and CSV and Export List as CSV… at the end of the
+    /// rows' menu (CON-G2): the list's shown columns and rows, as the page
+    /// words them. Nil: none.
+    package var export: ResourceListExport? = nil
 
     /// This table with `change` made: the options above, set in place.
     package func with(_ change: (inout ResourceTable) -> Void) -> ResourceTable {
@@ -684,7 +688,7 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
             guard let table, let view, rows.indices.contains(table.clickedRow) else { return }
             let ids = Self.menuTargets(
                 clicked: table.clickedRow, selected: table.selectedRowIndexes, ids: rows.map(\.id))
-            for item in ResourceVerbMenuItem.items(view.verbs(ids)) { menu.addItem(item) }
+            for item in ResourceVerbMenuItem.items(view.verbs(ids) + (view.export?.verbs(for: ids) ?? [])) { menu.addItem(item) }
         }
 
         @objc package func toggleColumn(_ item: NSMenuItem) {

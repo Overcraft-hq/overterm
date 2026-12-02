@@ -416,32 +416,7 @@ extension TerminalWindowController {
     /// `exportProblem`, which a scenario checks — never a place picked and
     /// no file.
     package func saveKubernetesFile(_ name: String, _ text: String) {
-        if AppEnvironment.isIsolated {
-            let folder = Self.kubernetesExportFolder
-            writeKubernetesFile(text, to: folder.appendingPathComponent(name), alert: false) {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            }
-            return
-        }
-        guard let window else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name
-        panel.allowedContentTypes = [UTType(filenameExtension: (name as NSString).pathExtension) ?? .plainText]
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
-            self?.writeKubernetesFile(text, to: url, alert: true)
-        }
-    }
-
-    private func writeKubernetesFile(_ text: String, to url: URL, alert: Bool, before: () throws -> Void = {}) {
-        do {
-            try before()
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            kubernetesPage.exportProblem = nil
-        } catch {
-            kubernetesPage.exportProblem = error.localizedDescription
-            if alert, let window { NSAlert(error: error).beginSheetModal(for: window) }
-        }
+        saveListFile(name, text) { [weak self] problem in self?.kubernetesPage.exportProblem = problem }
     }
 
     /// Lines of a pod's log, already scrubbed (`KubernetesPageModel.askAboutLogLines`):
@@ -477,7 +452,8 @@ extension TerminalWindowController {
     /// Where an isolated run's exports go: its own support folder.
     package static var kubernetesExportFolder: URL { AppEnvironment.supportDirectory.appendingPathComponent("Exports", isDirectory: true) }
 
-    /// File ▸ Export Kubernetes List as CSV…: the page's list, while it shows.
+    /// The Kubernetes page's list as CSV, while it shows (File ▸ Export
+    /// List as CSV… on that page).
     @objc package func exportKubernetesList(_ sender: Any?) {
         guard store.showingOverlay == .kubernetes else { return }
         kubernetesPage.exportCSV()
