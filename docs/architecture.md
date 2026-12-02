@@ -11241,6 +11241,31 @@ names a `tofu` (`TerraformRootCard.openTofuRefusal`; never in a guarded run):
 then the card says the runs are tofu's, untried. Real support waits for
 stage 3, after a look at the real binary.
 
+### Upgrading providers (TF-G5)
+
+Init keeps the lock file (`-lockfile=readonly`); the only runs that write it
+are `TerraformCommands.LockFileWrite`'s two lines, built whole —
+`init -input=false -json -upgrade` (the card's Upgrade Providers…, its menu
+and ⌘K) and `init -input=false -json` (Add Missing Providers…, offered where
+the lock file lacks a provider the root requires). `-upgrade` stays a
+forbidden flag everywhere else. Each is the person's click, asked every
+time through `TerraformProviderUpgrade.question` — what init fetches
+(`TerraformInitPlan.items`, the flags too) and what the file locks now —
+and refused for an agent's run and in any OpenTofu root, whatever binary
+runs (`TerraformProviderUpgrade.refusal`, checked again in
+`TerraformPlanRun.start`). The run is an init (`TerraformPlanRun.lockFileWrite`)
+that takes its state's turn, and the plugin cache's as well when one is
+shared, and never runs beside another run of the root, any workspace's —
+nor another beside it (`rootBusy`) — so no plan reads the file it rewrites;
+the fetch list is read again at the run and a change since the question
+refuses it; the lock file is read before
+and after (`lockVersions`, bounded) and each provider's change said in the
+slot and the run's notice ("aws 5.80.0 → 6.2.0",
+`TerraformProviderUpgrade.changes`). The file itself shows in the changes
+pane like any edit — no Keep or Revert of Overterm's — and a held plan of
+the root goes stale, as for any edit to it. Checked in the `terraformPlan`
+scenario with a stand-in that rewrites the file (`writeStandIn`'s `writes`).
+
 ## Simulator
 
 The browser's column shows one of two things, and the title bar has a

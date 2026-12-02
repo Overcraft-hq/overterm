@@ -29,7 +29,7 @@ extension TerminalWindowController {
                 guard let self, let run else { return }
                 let end = TerraformRunEnd.plan(
                     run.phase, root: run.card.name, workspace: run.card.workspace, kind: run.kind, refreshOnly: run.mode.isRefreshOnly,
-                    counts: run.plan?.counts.bar)
+                    counts: run.plan?.counts.bar, lockChanges: run.lockChanges, lockFile: run.lockFileWrite != nil)
                 self.announce(end, id: run.id, checkout: run.checkout, showing: self.terraformPlanPane.run === run)
             }
     }

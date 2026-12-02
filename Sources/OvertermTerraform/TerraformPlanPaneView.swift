@@ -187,7 +187,11 @@ private struct TerraformRunView: View {
                 message(why, color: theme.orangeText).accessibilityIdentifier("terraform.plan.tooLarge")
                 log
             case .planned, .noChanges:
-                if run.kind == .initialize {
+                if let changes = run.lockChanges {
+                    // Each provider's change (TF-G5); the file itself is in the changes pane.
+                    message(TerraformProviderUpgrade.sentence(changes), color: theme.text2).accessibilityIdentifier("terraform.plan.lockChanges")
+                    log
+                } else if run.kind == .initialize {
                     message("Init done.", color: theme.text2).accessibilityIdentifier("terraform.plan.initDone")
                     log
                 } else {
@@ -199,6 +203,15 @@ private struct TerraformRunView: View {
 
     // MARK: Header
 
+    /// An init's header word: Init, or the lock file's write (TF-G5).
+    static func initTitle(_ run: TerraformPlanRun) -> String {
+        switch run.lockFileWrite {
+        case .upgrade: "Upgrade providers · "
+        case .addMissing: "Add missing providers · "
+        case nil: "Init · "
+        }
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -206,7 +219,7 @@ private struct TerraformRunView: View {
                     Text("PRODUCTION").font(.system(size: ChromeMetrics.text(9.5), weight: .bold)).foregroundStyle(Color.white)
                         .padding(.horizontal, 5).frame(height: 16).background(RoundedRectangle(cornerRadius: 4).fill(red))
                 }
-                Text(verbatim: (run.kind == .plan ? (run.mode.isDestroy ? "Destroy plan · " : run.mode.isRefreshOnly ? "Drift · " : "Plan · ") : "Init · ") + run.card.name)
+                Text(verbatim: (run.kind == .plan ? (run.mode.isDestroy ? "Destroy plan · " : run.mode.isRefreshOnly ? "Drift · " : "Plan · ") : Self.initTitle(run)) + run.card.name)
                     .font(.system(size: ChromeMetrics.text(12.5), weight: .semibold, design: .monospaced)).foregroundStyle(theme.text)
                     .lineLimit(1).truncationMode(.middle)
                 Text(verbatim: headerDetail).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1)
@@ -369,6 +382,7 @@ private struct TerraformRunView: View {
     private var progressText: String {
         if case .waiting(let why) = run.phase { return why }
         if run.phase == .preparing { return "Checking the workspace…" }
+        if run.lockFileWrite == .upgrade { return "Upgrading providers… \(Int(Date().timeIntervalSince(run.started))) s" }
         if run.kind == .initialize { return "Initialising… \(Int(Date().timeIntervalSince(run.started))) s" }
         return "Refreshed \(run.refreshed) · planned \(run.plannedChanges) · \(Int(Date().timeIntervalSince(run.started))) s"
     }

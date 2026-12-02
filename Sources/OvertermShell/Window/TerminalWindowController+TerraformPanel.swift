@@ -103,7 +103,7 @@ extension TerminalWindowController {
     }
 
     package var terraformPanelActions: TerraformPanelActions {
-        TerraformPanelActions(
+        var actions = TerraformPanelActions(
             openTerminal: { [weak self] card in self?.openTerraformTerminal(card) },
             openFile: { [weak self] url in self?.openInEditor(url) },
             validate: { [weak self] card in self?.validateTerraformRoot(card) },
@@ -122,6 +122,8 @@ extension TerminalWindowController {
             openFileAt: { [weak self] url, line in self?.openInEditor(url, line: line) },
             openURL: { [weak self] url in self?.openInBrowser(url, for: self?.store.selected) },
             openFolder: { [weak self] in self?.openFolder(nil) })
+        actions.writeLockFile = { [weak self] card, write in self?.writeTerraformLockFile(card, write: write) }
+        return actions
     }
 
     /// Terminal in this root (4.9): a shell tab at the root, its icon and

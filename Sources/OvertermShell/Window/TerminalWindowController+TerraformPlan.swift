@@ -49,7 +49,9 @@ extension TerminalWindowController {
         TerraformPlanActions(
             planAgain: { [weak self] run, lock in
                 guard let self else { return }
-                if run.kind == .initialize {
+                if let write = run.lockFileWrite {
+                    self.writeTerraformLockFile(run.card, write: write, checkout: run.checkout)
+                } else if run.kind == .initialize {
                     self.initTerraformRoot(run.card, checkout: run.checkout)
                 } else {
                     self.planTerraformRoot(run.card, checkout: run.checkout, lock: lock, mode: run.mode)
@@ -376,6 +378,46 @@ extension TerminalWindowController {
         }
     }
 
+    /// Upgrade Providers… or Add Missing Providers… (TF-G5): the one way
+    /// Overterm writes a root's `.terraform.lock.hcl` — the person's
+    /// click, asked every time with what is fetched and what the file
+    /// locks now; each provider's change said when it ends, the file's
+    /// diff in the changes pane. Never an agent's, never an OpenTofu
+    /// root's.
+    package func writeTerraformLockFile(_ card: TerraformRootCard, write: TerraformCommands.LockFileWrite, checkout: URL? = nil) {
+        guard let checkout = checkout ?? terraformPanel.checkout else { return NSSound.beep() }
+        if let why = TerraformProviderUpgrade.refusal(agent: nil, openTofu: card.facts.openTofu) { return presentTerraformRefusal(why) }
+        if let why = TerraformProcessCheck.refused(.initialize, backendType: card.facts.backend.type) { return presentTerraformRefusal(why) }
+        let root = card.folder
+        Task { @MainActor [weak self] in
+            let locked = await TerraformPanelModel.blocking { TerraformPlanRun.lockVersions(root.appendingPathComponent(".terraform.lock.hcl")) }
+            guard let self else { return }
+            let items = TerraformInitPlan.items(config: card.facts.config, lockProviders: card.facts.lockProviders)
+            let question = TerraformProviderUpgrade.question(write, root: card.name, production: card.isProduction, items: items, locked: locked)
+            if let recorder = self.terraformPlanQuestionRecorder {
+                guard recorder(question) else { return }
+            } else {
+                let confirmation = WriteConfirmation(
+                    title: question.title, scope: "\(card.rootClass.title.uppercased()) · \(card.name)", production: card.isProduction, detail: question.detail,
+                    button: question.button)
+                guard await confirmation.ask(on: self.window) != nil else { return }
+            }
+            let shell = ShellEnvironment.known() ?? [:]
+            var cache: String?
+            if TerraformRootStore.shared.pluginCache == true, !AppEnvironment.terraformUserConfiguresCLI(shell: shell) {
+                let folder = AppEnvironment.terraformCacheDirectory
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                cache = folder.path
+            }
+            let run = TerraformPlanRun(
+                kind: .initialize, checkout: checkout, card: card, pluginCache: cache, branch: self.terraformBranch(checkout), lockFileWrite: write)
+            TerraformRunRegistry.shared.add(run)
+            self.showTerraformPlan(run)
+            await run.start(settingPath: Settings.shared.terraformPath)
+            self.terraformPanel.refresh()
+        }
+    }
+
     private func askPluginCache(worktrees: Int) async -> Bool {
         let alert = NSAlert()
         alert.messageText = "Share one provider cache between worktrees?"
@@ -533,6 +575,20 @@ extension TerminalWindowController {
                 PaletteItem(id: "tf.init.\(card.path)", group: .action, title: "Init \(card.name)…", subtitle: subtitle, symbol: "arrow.down.circle") {
                     [weak self] _, _ in self?.initTerraformRoot(card)
                 })
+            // TF-G5: the lock file written, asked every time; never in an OpenTofu root.
+            if card.facts.openTofu == nil {
+                items.append(
+                    PaletteItem(
+                        id: "tf.upgradeProviders.\(card.path)", group: .action, title: "Upgrade Providers of \(card.name)…", subtitle: subtitle, symbol: "arrow.up.circle"
+                    ) { [weak self] _, _ in self?.writeTerraformLockFile(card, write: .upgrade) })
+                if card.facts.needsInit {
+                    items.append(
+                        PaletteItem(
+                            id: "tf.addMissingProviders.\(card.path)", group: .action, title: "Add Missing Providers of \(card.name)…", subtitle: subtitle,
+                            symbol: "lock.rotation"
+                        ) { [weak self] _, _ in self?.writeTerraformLockFile(card, write: .addMissing) })
+                }
+            }
             // TF-U1: the card's other verbs, a row each.
             items.append(
                 PaletteItem(id: "tf.state.\(card.path)", group: .action, title: "State of \(card.name)", subtitle: subtitle, symbol: "list.bullet.rectangle") {
