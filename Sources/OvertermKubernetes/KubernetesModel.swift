@@ -38,6 +38,8 @@ package final class KubernetesModel: ObservableObject {
     /// The production contexts whose Secrets Show was confirmed for this
     /// session (in memory; asked again after a relaunch).
     package let secretConsent = KubeSecretConsent()
+    /// What pages already worked out — health, trees, Helm's list — kept for agents' `k8s_` tools (K8S-G10).
+    package let pageFacts = KubePageFacts()
     /// Cluster objects' YAML in the editor, one buffer each (2.8): in memory, never saved.
     package lazy var resourceBuffers = KubeResourceBuffers(model: self)
     /// `kubectl auth can-i`'s answers, a minute each, for the verbs that

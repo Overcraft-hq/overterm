@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// Settings' sections, as in the list on the page's left.
 package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
-    case general, appearance, themes, terminal, agents, editor, browser, api, notes, database, docker, kubernetes, terraform, activity, notifications, shortcuts, about
+    case general, appearance, themes, accessibility, terminal, agents, editor, browser, api, notes, database, docker, kubernetes, terraform, activity, notifications, shortcuts, about
 
     package var id: String { rawValue }
 
@@ -14,6 +14,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .general: "General"
         case .appearance: "Appearance"
         case .themes: "Themes"
+        case .accessibility: "Accessibility"
         case .terminal: "Terminal"
         case .agents: "Agents"
         case .editor: "Editor"
@@ -36,6 +37,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .general: "gearshape"
         case .appearance: "paintbrush"
         case .themes: "paintpalette"
+        case .accessibility: "accessibility"
         case .terminal: "terminal"
         case .agents: "sparkle"
         case .editor: "doc.text"

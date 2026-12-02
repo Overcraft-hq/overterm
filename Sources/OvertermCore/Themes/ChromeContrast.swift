@@ -34,6 +34,16 @@ package enum ChromeContrast {
     /// The secondary text's floor, and the tertiary's (the review's: 4.5:1, 3:1).
     package static let secondary = 4.5
     package static let tertiary = 3.0
+    /// The same at high contrast (Settings ▸ Accessibility ▸ Chrome
+    /// contrast, or the system's Increase Contrast): WCAG's AAA for text,
+    /// and its AA for text in its place.
+    package static let highSecondary = 7.0
+    package static let highTertiary = 4.5
+
+    /// The two floors, standard or high.
+    package static func floors(high: Bool) -> (secondary: Double, tertiary: Double) {
+        high ? (highSecondary, highTertiary) : (secondary, tertiary)
+    }
 
     /// WCAG's relative luminance.
     package static func luminance(_ color: RGB) -> Double {
