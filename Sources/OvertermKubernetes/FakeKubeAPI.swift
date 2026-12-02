@@ -998,6 +998,8 @@ package final class FakeKubeAPI: @unchecked Sendable {
         env: [String: String] = [:], restartedAt: String? = nil, history: [Int] = [], labels: [String: String], replicas: Int = 1, created: Date = Date(),
         controllerRevision: Bool = false
     ) {
+        // An Argo Rollout's ReplicaSet: its own revision annotation and hash label.
+        let rollout = ownerResource == "rollouts.argoproj.io"
         let kind = locked { kinds.first { $0.fullName == ownerResource } }
         let reference: [String: Any] = [
             "apiVersion": kind?.groupVersion ?? "apps/v1", "kind": kind?.kind ?? "Deployment", "name": owner,
@@ -1006,7 +1008,9 @@ package final class FakeKubeAPI: @unchecked Sendable {
         var container: [String: Any] = ["name": "app", "image": image]
         if !env.isEmpty { container["env"] = env.keys.sorted().map { ["name": $0, "value": env[$0]!] } }
         var templateLabels: [String: Any] = labels
-        if !controllerRevision { templateLabels["pod-template-hash"] = name.split(separator: "-").last.map(String.init) ?? name }
+        if !controllerRevision {
+            templateLabels[rollout ? "rollouts-pod-template-hash" : "pod-template-hash"] = name.split(separator: "-").last.map(String.init) ?? name
+        }
         var templateMetadata: [String: Any] = ["labels": templateLabels]
         if let restartedAt { templateMetadata["annotations"] = ["kubectl.kubernetes.io/restartedAt": restartedAt] }
         let template: [String: Any] = ["metadata": templateMetadata, "spec": ["containers": [container]]]
@@ -1019,7 +1023,7 @@ package final class FakeKubeAPI: @unchecked Sendable {
                 ])
             return
         }
-        var annotations = ["deployment.kubernetes.io/revision": String(revision)]
+        var annotations = [rollout ? "rollout.argoproj.io/revision" : "deployment.kubernetes.io/revision": String(revision)]
         if !history.isEmpty { annotations["deployment.kubernetes.io/revision-history"] = history.map(String.init).joined(separator: ",") }
         add(
             "replicasets.apps", name, namespace: namespace, values: ["Desired": .integer(replicas), "Current": .integer(replicas)], labels: labels,

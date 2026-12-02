@@ -254,7 +254,7 @@ package enum KubeChartMarkers {
             guard let time = entry.time else { return nil }
             let kind: KubeChartMarker.Kind =
                 switch entry.kind {
-                case .revision, .restart, .rollback: .rollout
+                case .revision, .restart, .rollback, .update, .created: .rollout
                 case .helm: .helm
                 case .scale: .scale
                 case .warning: .warning

@@ -361,7 +361,7 @@ extension KubeMCP {
             if let source = KubeTimeline.Source.of(ref), source == .replicaSets, let sets = known?.replicaSets {
                 let revisions = KubeTimeline.revisions(items: sets, source: source, owner: uid ?? "")
                 changes.timeline = KubeTimeline.entries(revisions: revisions, helm: [], events: changes.events, kind: question.workloadKind).entries
-            } else if known == nil, let source = KubeTimeline.Source.of(ref) {
+            } else if known == nil, let source = KubeTimeline.Source.of(ref), source.listsRevisions {
                 let selector = KubeSelector.text((object["spec"] as? [String: Any])?["selector"])
                 let path = KubePath.query(source.path(namespace: namespace), [("labelSelector", selector ?? ""), ("limit", String(KubeTimeline.revisionLimit))])
                 do {
