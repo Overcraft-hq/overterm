@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Kubernetes: History beyond Deployments, StatefulSets and DaemonSets — an Argo Rollout's revisions from its ReplicaSets, and a ConfigMap's, a Service's or any other object's changes as who last wrote which fields and when (names only, never a value)
+- A merge's conflicts resolve in the editor: a bar over the markers steps through them and accepts ours, theirs or both (each undoable), and Mark Resolved saves and stages the file
 - Terraform roots have Upgrade Providers… (and Add Missing Providers… where the lock file lacks one): asked every time with what will be fetched, then each provider's version change is said and the lock file's diff shows in the changes pane; never offered to agents or in OpenTofu roots
 - Agents can ask Overterm where their task stands — branch, base, ahead/behind, the pull request with its CI and review threads — and read its conversation and a failed check's log (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked; Settings ▸ Agents turns them off
 - Status dots say their state beyond colour: VoiceOver reads it, and with Differentiate Without Colour on they take a shape — a check, a cross, a ring
