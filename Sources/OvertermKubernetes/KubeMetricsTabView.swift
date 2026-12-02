@@ -83,7 +83,10 @@ package struct KubeMetricsTabView: View {
         if let reading = page.sizingReading(of: session.ref) {
             KubeSizingView(
                 reading: reading, card: page.sizingCard(of: session), theme: theme, copy: { [weak page] in page?.copyChartText($0) },
-                again: { [weak page] in page?.sizeUsage() }, hide: { [weak page] in page?.hideSizing() })
+                again: { [weak page] in page?.sizeUsage() }, hide: { [weak page] in page?.hideSizing() },
+                copyYAML: page.sizingYAML(of: session) == nil ? nil : { [weak page, session] in page?.copySizingYAML(of: session) },
+                resize: page.sizingSuggestions(of: session).isEmpty ? nil : { [weak page, session] in page?.resizeFromSizing(session) },
+                resizeUnavailable: page.sizingResizeUnavailable(of: session))
             Rectangle().fill(theme.border).frame(height: 1)
         }
     }

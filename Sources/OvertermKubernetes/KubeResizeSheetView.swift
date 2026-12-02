@@ -23,6 +23,11 @@ package struct KubeResizeSheetView: View {
             Text(verbatim: "Resize \(KubeWriteOutcome.spoken(draft.ref)) in place").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: (production ? "PRODUCTION · " : "") + "\(draft.ref.context) · \(draft.ref.namespace.map { "namespace \($0)" } ?? "cluster-wide")")
                 .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
+            if draft.suggested != nil {
+                Text(verbatim: KubeSizing.resizeNote).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.orangeText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("kubernetes.resize.fromSizing")
+            }
             if draft.current == nil, draft.problem == nil {
                 Text("Reading its containers…").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
             }

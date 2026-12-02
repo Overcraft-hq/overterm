@@ -88,4 +88,52 @@ extension KubernetesPageModel {
         }
         return KubeSizingCard.of(reading, containers: containers, oomKilled: killed, now: now)
     }
+
+    /// The card's suggestion as values, a container each, in the spec's order.
+    package func sizingSuggestions(of session: KubeDetailSession) -> [KubeContainerResources] {
+        guard let reading = sizingReading(of: session.ref), reading.done else { return [] }
+        return KubeSizing.suggestions(reading, order: sizingContainers(of: session).map(\.name))
+    }
+
+    /// The pod's containers, or its workload template's, as the spec says them.
+    private func sizingContainers(of session: KubeDetailSession) -> [KubePodCharts.Container] {
+        guard let json = session.object?.json else { return [] }
+        if session.ref.isPod { return KubePodCharts.containers(of: json) }
+        let template = ((json["spec"] as? [String: Any])?["template"] as? [String: Any]) ?? [:]
+        return KubePodCharts.containers(of: ["spec": template["spec"] ?? [:]])
+    }
+
+    /// Copy as YAML: the suggestion as each container's `resources:`.
+    package func sizingYAML(of session: KubeDetailSession) -> String? {
+        guard let reading = sizingReading(of: session.ref), reading.done else { return nil }
+        let suggestions = sizingSuggestions(of: session)
+        guard !suggestions.isEmpty else { return nil }
+        return KubeSizing.resourcesYAML(suggestions, containers: sizingContainers(of: session), window: reading.window ?? KubeSizing.span)
+    }
+
+    package func copySizingYAML(of session: KubeDetailSession) {
+        guard let yaml = sizingYAML(of: session) else { return }
+        copyChartText(yaml)
+    }
+
+    /// Why the card's Resize… can't be pressed: a workload's card (in
+    /// place is a pod's), nothing suggested, or the write check's refusal
+    /// (a read-only context, a server without in-place resize); nil, it can.
+    package func sizingResizeUnavailable(of session: KubeDetailSession) -> String? {
+        guard session.ref.isPod else {
+            return "In place resizes one pod: open one of its pods' Metrics tab to resize it, and copy the YAML into the template for the rest."
+        }
+        guard !sizingSuggestions(of: session).isEmpty else { return "Nothing suggested to resize to." }
+        guard let context = model.contexts.context(named: session.ref.context) else { return "Its context isn't known." }
+        return KubeWriteCheck.rule(.resize, for: context, kind: session.ref.kind).refused
+    }
+
+    /// Resize…: the pod's Resize in Place sheet, Sizing's values typed over
+    /// its own — then the sheet's checks and the write's own confirmation.
+    package func resizeFromSizing(_ session: KubeDetailSession) {
+        guard session.ref.isPod else { return }
+        let suggestions = sizingSuggestions(of: session)
+        guard !suggestions.isEmpty else { return }
+        openResizeSheet(session.ref, suggested: suggestions)
+    }
 }

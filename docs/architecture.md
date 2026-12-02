@@ -8036,6 +8036,14 @@ into* the scope. Two places, read-only:
   list. Refresh reads again; hidden, what was read goes. The count sits by
   the header (`KubeHealthCount`), the findings by check under the usage,
   each row opening its object (`openFinding`).
+- **Ignore This Check** (K8S-G11; `KubeHealthIgnore`, `KubeHealthIgnores`
+  (pure), `KubeHealthIgnoreStore`): a finding row's menu ignores its check
+  for that object, or for its whole namespace, on that context — kept in
+  `Kubernetes/health-ignores.json` under the support folder, never the
+  cluster nor a setting. `KubeHealthSession` keeps the report as read
+  (`whole`) and shows it less what is ignored, so the counts and an agent's
+  facts follow; "N ignored" by the card's header and a detail's lists the
+  rules that hide them, Stop Ignoring each.
 - **A detail**: what its object says of itself (`KubeDetailSession.health`,
   from the one GET it made), and — where its tree read the lists — a
   Service's pods, an Ingress's Services (`KubeTreeSession.findings`,
@@ -8079,6 +8087,25 @@ menu has only Show in <context>; ↩ selects that context, the kind in the
 row's namespace, and opens the row's detail there, putting the merged list
 away (`openAllPinned`). Every page's own: the page's filter's words narrow
 it, the header's sort orders it.
+
+**Which version runs where** (K8S-N11; `KubeVersionMap.swift` — the
+cells, pure, and `KubeVersionMapSession` — `KubernetesPageModel+VersionMap`,
+`KubeVersionMapView`): a workload's detail (a Deployment, StatefulSet,
+DaemonSet or Argo Rollout) has "Across pinned contexts" on its Overview
+while a pinned context other than its own exists — a row a context: the
+images running (`KubeVersionMap.running`: its template's init containers
+and containers' `image`, nothing else of the object kept), a commit where a
+tag is shaped like one (`KubeDeployedCommit.candidates`), how long ago the
+version changed (a Deployment's `Progressing` once its new ReplicaSet is
+available, else its managers' newest write), and same or differs against
+the detail's own. The detail's own cell is its object, never read again;
+each other context is one GET of the same kind, namespace and name through
+a spare slot (`spareClient`), once as the Overview shows and again on
+Refresh — never a timer; a 404 says "not there". A production context's
+cell is held (`KubeVersionMap.State.held`) until its Read is pressed —
+Refresh passes it by. A cell pressed shows the object in its context, its
+detail open (`openVersionCell`). Closing the detail or hiding the page
+drops it all.
 
 **Compare with…** (`KubeCompare.swift` (pure),
 `KubernetesPageModel+Compare`; analysis 3.10, Aptakube's diff): on any
@@ -9064,6 +9091,19 @@ the pods listed by name, a sibling's prefix never read, none refused, and
 the 50-pod bound; rules without a subquery; the retention);
 `KubeSizingPageTests` (nothing before the press, once, never refreshed,
 dropped when left); `kubernetesObjectCharts`' `sizingPart`.
+
+What the card hands on (K8S-G11; `KubeSizing.suggestion`, `suggestions`,
+`resourcesYAML`, `prefilled`, `KubernetesPageModel+Sizing`). **Copy as
+YAML** copies each container's `resources:` — CPU's request, memory's
+request and limit, a CPU limit the spec has kept and said when it is under
+the suggested request — to merge into the workload's template. **Resize…**
+(a pod's card; a workload's greyed with why, `sizingResizeUnavailable`)
+opens the same Resize in Place sheet with the suggestion typed over the
+pod's own values (`KubeResizeDraft.suggested`; a CPU request equal to its
+limit moves with it, so a Guaranteed pod stays so), the sheet saying that
+in place changes this pod alone and the template still needs the change;
+then the sheet's own checks and the write's guard path, unchanged.
+`KubeSizingActionsTests`, `KubeResizePageTests`.
 
 **Agents' usage** (`KubeMCP+Metrics.swift`, `KubeMetricsText.swift`;
 metrics.md 7, stage M11). `k8s_metrics` gives a pod's, a container's, a
