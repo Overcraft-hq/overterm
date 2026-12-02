@@ -13,6 +13,12 @@ package struct TerraformDiagnostic: Equatable, Sendable {
         package var line: Int
         package var column: Int
         package var byte: Int
+
+        package init(line: Int, column: Int, byte: Int) {
+            self.line = line
+            self.column = column
+            self.byte = byte
+        }
     }
 
     package var severity: Severity

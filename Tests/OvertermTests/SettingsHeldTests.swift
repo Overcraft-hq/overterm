@@ -59,6 +59,8 @@ final class SettingsHeldTests: XCTestCase {
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
                 // P11 (MCP-G1): where an agent's browser goes without asking.
                 "browser.agentHosts",
+                // TF-N2: which scanner binaries a Lint runs.
+                "terraform.tflintPath", "terraform.trivyPath", "terraform.checkovPath",
                 // GIT-N9: git's and GitHub's reads.
                 "agents.gitAccess",
             ])

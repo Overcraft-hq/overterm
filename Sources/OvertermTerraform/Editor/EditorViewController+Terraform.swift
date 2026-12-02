@@ -17,6 +17,7 @@ extension EditorViewController {
         folder.attach(buffer)
         TerraformEditorModel.shared.checkFormat(for: folder)
         applyTerraformTestDiagnostics(buffer)
+        applyTerraformLintDiagnostics(buffer)
         // terraform-ls is told the terraform Overterm runs: the login shell's PATH, asked off the main thread.
         if Settings.shared.editorLanguageServers, LanguageServers.spec(for: url)?.id == "terraform" { TerraformCLI.warm() }
     }
@@ -48,6 +49,12 @@ extension EditorViewController {
                     : { [weak self, weak folder] path in
                         guard let folder, let card = folder.roots.cards[path], let checkout = folder.roots.readCheckout else { return NSSound.beep() }
                         self?.terraformHost?.planFromEditor(card, checkout: checkout)
+                    },
+                lint: terraformHost == nil
+                    ? nil
+                    : { [weak self, weak folder] path in
+                        guard let folder, let card = folder.roots.cards[path], let checkout = folder.roots.readCheckout else { return NSSound.beep() }
+                        self?.terraformHost?.lintFromEditor(card, checkout: checkout)
                     },
                 test: terraformHost == nil || !(active?.url.map { TerraformEditorTest.isTestFile($0) } ?? false)
                     ? nil
@@ -121,7 +128,9 @@ extension EditorViewController {
             // Validate's marks replace validate's only: a test run's
             // (`terraformTestSource`) share the array and stay until the
             // next test run says otherwise.
-            let tests = buffer.terraformDiagnostics.filter { $0.source == Self.terraformTestSource }
+            let tests = buffer.terraformDiagnostics.filter {
+                $0.source == Self.terraformTestSource || Self.terraformLintSources.contains($0.source ?? "")
+            }
             buffer.terraformDiagnostics =
                 tests
                 + folder.diagnostics(for: url).compactMap { diagnostic in
@@ -224,6 +233,8 @@ package struct TerraformEditorBar: View {
     package var askWhy: (() -> Void)? = nil
     /// Plan the root at this path (TF-U5); nil where nobody can plan.
     package var plan: ((String) -> Void)? = nil
+    /// Lint the root at this path (TF-N2): its installed scanners, on a press.
+    package var lint: ((String) -> Void)? = nil
     /// This test file's run alone (TF-G4); nil unless the file is a `.tftest.hcl`.
     package var test: (() -> Void)? = nil
     /// A terminal in the folder with a line typed (TF-U2): needs-init's.
@@ -260,7 +271,7 @@ package struct TerraformEditorBar: View {
             Text(verbatim: "Terraform").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.dimText)
             Text(verbatim: title).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
                 .truncationMode(.middle)
-            TerraformEditorRootChip(roots: folder.roots, theme: theme, plan: plan)
+            TerraformEditorRootChip(roots: folder.roots, theme: theme, plan: plan, lint: lint)
             Button("Validate") { validate() }
                 .disabled(folder.isRunning)
                 .help("terraform validate in this folder, with no credential in its environment — it starts the providers, never init")
@@ -312,6 +323,7 @@ private struct TerraformEditorRootChip: View {
     @ObservedObject var roots: TerraformReviewModel
     @ObservedObject var theme: ChromeTheme
     let plan: ((String) -> Void)?
+    let lint: ((String) -> Void)?
 
     var body: some View {
         let direct = roots.roots.filter { !$0.why.hasPrefix("through ") }
@@ -326,6 +338,12 @@ private struct TerraformEditorRootChip: View {
                         .fixedSize()
                         .help("Plan \(root.name) — asked first where its class or its code asks")
                         .accessibilityIdentifier("terraform.editor.plan")
+                }
+                if let lint {
+                    Button("Lint") { lint(root.path) }
+                        .fixedSize()
+                        .help(TerraformLintSection.help)
+                        .accessibilityIdentifier("terraform.editor.lint")
                 }
             }
             .accessibilityElement(children: .contain)

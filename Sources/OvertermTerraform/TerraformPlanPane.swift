@@ -13,7 +13,21 @@ import Foundation
 /// for a keystroke in the filter.
 @MainActor
 package final class TerraformPlanPaneModel: ObservableObject {
-    package init() {}
+    package init(scans: TerraformScanResults = .shared) {
+        self.scans = scans
+        // A Lint started or ended: its findings joined again (TF-N2).
+        scanning = scans.$generation.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.relint() }
+        }
+    }
+
+    private let scans: TerraformScanResults
+    private var scanning: AnyCancellable?
+    /// The shown plan's root's last Lint (TF-N2), and its findings joined
+    /// to the plan's resources — by the address a scanner names, or by the
+    /// line inside a resource's block.
+    @Published package private(set) var lint: TerraformScan?
+    @Published package private(set) var lintJoined = TerraformScanJoin.Joined()
 
     @Published package private(set) var run: TerraformPlanRun?
     /// The apply shown (6.4): its plan's, in place of the plan — or one
@@ -102,6 +116,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
         selected = nil
         sources = TerraformCauseChain.Sources()
         rebuild()
+        relint()
         // The run's phase moving on: the rows, and the sources once it planned.
         watching = run.$phase
             .removeDuplicates()
@@ -192,6 +207,45 @@ package final class TerraformPlanPaneModel: ObservableObject {
         selected = nil
         watching = nil
         reading?.cancel()
+        relint()
+    }
+
+    // MARK: Lint (TF-N2)
+
+    /// The shown plan's root's last Lint joined again: a scan started or
+    /// ended, the plan or its sources changed.
+    package func relint() {
+        guard let run else {
+            if lint != nil { lint = nil }
+            if lintJoined != TerraformScanJoin.Joined() { lintJoined = TerraformScanJoin.Joined() }
+            return
+        }
+        let scan = scans.latest(checkout: run.checkout, root: run.card.path)
+        if scan !== lint { lint = scan }
+        let joined = scan.map { TerraformScanJoin.join($0.findings, blocks: sources.blocks, ends: sources.blockEnds) } ?? TerraformScanJoin.Joined()
+        if joined != lintJoined { lintJoined = joined }
+    }
+
+    /// A row's findings: its resource's, by its address without the index.
+    package func findings(_ row: TerraformPlanRow) -> [TerraformFinding] {
+        lintJoined.byAddress[TerraformScanJoin.bare(row.address)] ?? []
+    }
+
+    /// The plan's rows a finding belongs to, by their addresses.
+    package func rows(of finding: TerraformFinding) -> [TerraformPlanRow] {
+        guard let addresses = lintJoined.byFinding[finding.id] else { return [] }
+        let wanted = Set(addresses)
+        return rows.filter { wanted.contains(TerraformScanJoin.bare($0.address)) }
+    }
+
+    /// A finding's row pressed: the filter and chips cleared, the row selected and open.
+    package func showRow(of finding: TerraformFinding) {
+        guard let address = lintJoined.byFinding[finding.id]?.first else { return }
+        if !filter.isEmpty { filter = "" }
+        if !chips.isEmpty { chips = [] }
+        guard let row = rows.first(where: { TerraformScanJoin.bare($0.address) == address }) else { return }
+        selected = row.id
+        expanded.insert(row.id)
     }
 
     /// What "changed in this branch" reads: the branch's lines since the
@@ -513,6 +567,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
             guard let self, !Task.isCancelled, self.run === run else { return }
             self.sources = sources
             self.recause()
+            self.relint()
         }
     }
 
@@ -544,6 +599,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
             let module = TerraformModulesManifest.addressPrefix(entry.key)
             for (address, location) in made.blocks where sources.blocks[module + "." + address] == nil {
                 sources.blocks[module + "." + address] = location
+                sources.blockEnds[module + "." + address] = made.blockEnds[address]
             }
         }
         return sources
