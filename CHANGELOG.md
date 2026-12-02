@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- A pod's or a Service's Network tab says what may reach it and where it may reach by the namespace's NetworkPolicies, naming the policy that allows each or saying none does — and that only standard NetworkPolicy is read, not Cilium's, Calico's or whether the plugin enforces it
 - A checkout bound in Kubernetes keeps a named set of port-forwards and starts them from the rail with one press: a port another worktree holds opens on a free one, said; each address goes to the checkout's API environment or the Database form
 - Every menu item can be given a shortcut in Settings ▸ Keyboard Shortcuts, Pin / Unpin Tab, Pull Request, Clean Up Merged Worktrees… and the Docker and Kubernetes panels among them (none has a key by default)
 - Kubernetes: an Argo CD Application takes Hard Refresh, Terminate Operation, Turn Off/On Auto-Sync (saying what goes with it) and Roll Back to a history entry (argocd in a tab, auto-sync off first); a Flux HelmRelease takes Force Upgrade — each through the page's guard, the name typed on production where it applies from git

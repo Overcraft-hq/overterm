@@ -184,7 +184,9 @@ final class KubeMergedLogTests: XCTestCase {
             // A Service's History is its managers' writes (K8S-G6).
             let history: [KubeDetailTab] = (group == "apps" && resource != "replicasets") || resource == "services" ? [.history] : []
             let metrics: [KubeDetailTab] = resource == "services" ? [] : [.metrics]
-            XCTAssertEqual(KubeDetailTab.tabs(for: ref(group, resource)), [.overview, .logs, .yaml, .events] + history + metrics, resource)
+            // A Service's Network: what reaches its pods by NetworkPolicy (K8S-N9).
+            let network: [KubeDetailTab] = resource == "services" ? [.network] : []
+            XCTAssertEqual(KubeDetailTab.tabs(for: ref(group, resource)), [.overview, .logs, .yaml, .events] + history + metrics + network, resource)
         }
         XCTAssertFalse(ref("", "configmaps").hasLogs)
         XCTAssertFalse(ref("batch", "cronjobs").hasLogs)

@@ -46,6 +46,11 @@ package struct KubeObjectRef: Hashable, Sendable, CustomStringConvertible {
     package var hasHistory: Bool { KubeTimeline.Source.of(self) != nil || isNamespace }
     /// A CronJob: its detail has a Runs tab — its Jobs as runs (K8S-N12).
     package var isCronJob: Bool { kind.group == "batch" && kind.resource == "cronjobs" && namespace != nil }
+    /// A Service in a namespace.
+    package var isService: Bool { kind.group.isEmpty && kind.resource == "services" && namespace != nil }
+    /// A pod or a Service: its detail has a Network tab — reachability by
+    /// the namespace's standard NetworkPolicies (K8S-N9).
+    package var hasNetwork: Bool { isPod || isService }
     /// A namespace: its History is its changes' feed (K8S-N5).
     package var isNamespace: Bool { kind.group.isEmpty && kind.resource == "namespaces" && namespace == nil }
 
@@ -230,7 +235,7 @@ package struct KubeHistory: Equatable, Sendable {
 
 /// The detail's tabs.
 package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
-    case overview, runs, logs, yaml, events, history, metrics
+    case overview, runs, logs, yaml, events, history, metrics, network
 
     package var id: String { rawValue }
     package var title: String {
@@ -242,13 +247,14 @@ package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
         case .events: "Events"
         case .history: "History"
         case .metrics: "Metrics"
+        case .network: "Network"
         }
     }
 
     /// The tabs an object's detail has: Logs a pod's, and a workload's
     /// (its pods', merged); History (`hasHistory`) a workload's, a
     /// namespace's, most other kinds'; Metrics a pod's, a workload's, an HPA's, a node's, a namespace's;
-    /// Runs a CronJob's.
+    /// Runs a CronJob's; Network a pod's and a Service's.
     package static func tabs(for ref: KubeObjectRef) -> [KubeDetailTab] {
         allCases.filter { tab in
             switch tab {
@@ -256,6 +262,7 @@ package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
             case .runs: ref.isCronJob
             case .history: ref.hasHistory
             case .metrics: ref.hasMetrics
+            case .network: ref.hasNetwork
             default: true
             }
         }
