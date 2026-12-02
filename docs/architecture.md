@@ -7827,6 +7827,22 @@ numbered past one of the same name, never over it, through `NoteFiles`)
 or Copy (the clipboard, for a pull request's comment) is pressed. Nothing
 of Overterm's is kept in the vault but the note itself.
 
+**Older in Loki** (K8S-N7: `KubeLokiLogs` (pure), `KubernetesPageModel+Loki`):
+a context's `kubernetes.contexts` entry names a saved Loki connection
+(`loki`) and a Tempo one (`tempo`) — Context Settings' two pickers over the
+Database client's connections, by name. Where Loki is named, a pod's and a
+workload's Logs tab has Older in Loki…: the LogQL — `{namespace, pod,
+container}`, a workload's pods one escaped `pod=~` — over the six hours
+before the oldest line shown, 500 lines at most, is shown in a sheet first
+and run only on its Run (`ObservabilityDriver.logs`, through the Database
+client's session for the connection, its secret in the keychain). Loki's
+lines before that line go in front of the tab's feed, oldest first, their
+source `loki` (a workload's `loki · <pod>`). A line picked — or the one
+right-clicked — whose text carries a trace id (`LokiLine.traceID(inLine:)`)
+offers Open Trace in Tempo (`LogLineAction`, the log text view's menu): the
+named Tempo connection's console, else the only Tempo one, the trace's
+waterfall. Nothing is asked of Loki or Tempo without a press.
+
 **The dependency tree** (`KubeTree.swift` (pure: `KubeTree`,
 `KubeTreeNode`, `KubeTreeHealth`, `KubeTreeRead`), `KubeGitOpsTree` (pure),
 `KubeTreeSession`, `KubeTreeView`, `KubernetesPageModel+Tree`; analysis 3.7,

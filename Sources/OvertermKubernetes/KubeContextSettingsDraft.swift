@@ -26,6 +26,9 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
     package var writable: Bool?
     package var metrics: KubeMetricsSource?
     package var prometheus: String
+    /// The saved Loki and Tempo connections' names (K8S-N7); empty: none.
+    package var loki: String
+    package var tempo: String
     package var nodeShell: Bool
     package var nodeShellImage: String
     package var defaultNamespace: String
@@ -58,6 +61,8 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
         writable = settings.writable
         metrics = settings.metrics
         prometheus = settings.prometheus ?? ""
+        loki = settings.loki ?? ""
+        tempo = settings.tempo ?? ""
         nodeShell = settings.nodeShell ?? false
         nodeShellImage = settings.nodeShellImage ?? ""
         defaultNamespace = settings.defaultNamespace ?? ""
@@ -77,6 +82,8 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
             "class": contextClass.map { .string($0.rawValue) },
             "metrics": metrics.map { .string($0.rawValue) },
             "prometheus": text(prometheus),
+            "loki": text(loki),
+            "tempo": text(tempo),
             "nodeShell": nodeShell ? .bool(true) : nil,
             "nodeShellImage": text(nodeShellImage),
             "defaultNamespace": text(defaultNamespace),
