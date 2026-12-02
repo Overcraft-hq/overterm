@@ -171,7 +171,7 @@ package struct HTTPKindFields: View {
         if !profiles.isEmpty {
             Picker("Credentials", selection: $connection.awsProfile) {
                 Text("Access key").tag("")
-                ForEach(profiles, id: \.self) { Text("AWS profile: \($0)").tag($0) }
+                ForEach(profiles, id: \.self) { Text(verbatim: "AWS profile: \($0)").tag($0) }
             }
         }
         if connection.awsProfile.isEmpty {

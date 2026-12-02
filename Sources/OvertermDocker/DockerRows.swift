@@ -422,7 +422,7 @@ package struct DockerProjectRow: View {
                 }
                 Text(verbatim: "\(session.running)/\(session.members.count)")
                     .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
-                    .help("\(session.running) running" + (session.reaper == nil ? "" : "; Ryuk removes them when the run ends"))
+                    .help("\(session.running) running" as String + (session.reaper == nil ? "" : "; Ryuk removes them when the run ends"))
             } else {
                 Text("Other containers").font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text2)
                 Spacer(minLength: 6)

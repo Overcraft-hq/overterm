@@ -71,7 +71,7 @@ package struct DockerScoutPane: View {
                 Button("Scan") { page.scanVulnerabilities(image) }
                     .accessibilityIdentifier("docker.scout.scan")
                 Button("In a Tab") { page.scout("cves", name) }
-                    .help("docker scout cves \(name), in a terminal tab")
+                    .help("docker scout cves \(name), in a terminal tab" as String)
             }
             .padding(.top, 4)
         }

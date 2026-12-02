@@ -80,7 +80,7 @@ package struct ThemeEditorView: View {
                     ForEach(0..<8, id: \.self) { column in
                         ColorPicker("", selection: binding("palette \(row.1 + column)"), supportsOpacity: false)
                             .labelsHidden()
-                            .help("\(row.0) \(Self.ansiNames[column].lowercased()) — palette \(row.1 + column)")
+                            .help("\(row.0) \(Self.ansiNames[column].lowercased()) — palette \(row.1 + column)" as String)
                     }
                 }
             }

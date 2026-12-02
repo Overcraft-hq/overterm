@@ -234,7 +234,7 @@ private struct LogsView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.text2)
-                .help("Only \(level.rawValue) lines — click again for all")
+                .help("Only \(level.rawValue) lines — click again for all" as String)
             }
             Spacer()
             Text(verbatim: shown.count == lines.count ? "\(lines.count) lines" : "\(shown.count) of \(lines.count) lines")
@@ -281,7 +281,7 @@ private struct LogsView: View {
                             Button {
                                 openTrace(trace)
                             } label: {
-                                Label("Open Trace \(trace.prefix(8))…", systemImage: "point.3.connected.trianglepath.dotted")
+                                Label("Open Trace \(trace.prefix(8))…" as String, systemImage: "point.3.connected.trianglepath.dotted")
                             }
                             .controlSize(.small)
                             .accessibilityIdentifier("logOpenTrace")
