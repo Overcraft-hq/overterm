@@ -136,6 +136,9 @@ package struct ResourceDetailPane<Content: View>: View {
     @Environment(\.resourceDetailPage) private var page
     @State private var dragStart: CGFloat?
     @State private var dragging: CGFloat?
+    /// True while a drag of the edge lasts; back to false however it ends —
+    /// a cancelled one too, which `onEnded` never hears of.
+    @GestureState private var pressing = false
     private let content: Content
 
     package init(theme: ChromeTheme, @ViewBuilder content: () -> Content) {
@@ -174,6 +177,7 @@ package struct ResourceDetailPane<Content: View>: View {
             .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .updating($pressing) { _, pressing, _ in pressing = true }
                     .onChanged { value in
                         if dragStart == nil { dragStart = width }
                         dragging = ResourceDetailWidth.dragged(from: dragStart ?? width, by: value.translation.width, available: available)
@@ -184,6 +188,15 @@ package struct ResourceDetailPane<Content: View>: View {
                         dragging = nil
                     }
             )
+            .onChange(of: pressing) { pressing in
+                // A drag cancelled leaves no width half-dragged: after the
+                // turn, so a finished one's `onEnded` has kept its width.
+                guard !pressing else { return }
+                DispatchQueue.main.async {
+                    dragStart = nil
+                    dragging = nil
+                }
+            }
             .simultaneousGesture(TapGesture(count: 2).onEnded { if let page { widths.set(nil, for: page) } })
             .help("Drag to resize the detail; double-click for its usual width")
             .accessibilityElement()
