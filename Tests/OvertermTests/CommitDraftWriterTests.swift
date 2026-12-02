@@ -21,10 +21,11 @@ final class CommitDraftWriterTests: XCTestCase {
     ]
 
     func testLogIsParsedIntoSubjectsAndFiles() {
-        let text = "\u{1E}diff: one\n\nSources/a.swift\nSources/b.swift\n\u{1E}Second subject\n\nREADME.md\n"
+        // As `git log -z` writes it: a name with a quote or a non-ASCII byte unquoted.
+        let text = "\u{1E}diff: one\u{0}\nSources/a.swift\u{0}Sources/b \"ç\".swift\u{0}\u{0}\u{1E}Second subject\u{0}\nREADME.md\u{0}"
         XCTAssertEqual(
             CommitDraftWriter.parseLog(text),
-            [.init(subject: "diff: one", files: ["Sources/a.swift", "Sources/b.swift"]), .init(subject: "Second subject", files: ["README.md"])])
+            [.init(subject: "diff: one", files: ["Sources/a.swift", "Sources/b \"ç\".swift"]), .init(subject: "Second subject", files: ["README.md"])])
         XCTAssertEqual(CommitDraftWriter.parseLog(""), [])
     }
 

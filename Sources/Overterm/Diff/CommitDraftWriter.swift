@@ -45,17 +45,22 @@ package enum CommitDraftWriter {
     /// Commits seen before a habit is one.
     package static let minimumForStyle = 3
 
+    /// NUL-separated (`-z`): the file names as git has them, never quoted,
+    /// so they compare byte for byte with the changed files' paths.
     package static var logArguments: [String] {
-        ["log", "-n", "\(recentCount)", "--no-merges", "--no-show-signature", "--format=%x1e%s", "--name-only"]
+        ["log", "-n", "\(recentCount)", "--no-merges", "--no-show-signature", "-z", "--format=%x1e%s", "--name-only"]
     }
 
-    /// `logArguments`' output: a record separator, the subject, a blank
-    /// line, the files.
+    /// `logArguments`' output: a record separator, the subject, a NUL, a
+    /// newline, then the files, each ended by a NUL.
     package static func parseLog(_ text: String) -> [RecentCommit] {
         text.split(separator: "\u{1E}").compactMap { record in
-            let lines = record.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-            guard let subject = lines.first?.trimmingCharacters(in: .whitespaces), !subject.isEmpty else { return nil }
-            return RecentCommit(subject: subject, files: Array(lines.dropFirst().prefix(filesPerCommit)))
+            var parts = record.split(separator: "\u{0}", omittingEmptySubsequences: false).map(String.init)
+            guard !parts.isEmpty else { return nil }
+            let subject = parts.removeFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !subject.isEmpty else { return nil }
+            if let first = parts.first, first.hasPrefix("\n") { parts[0] = String(first.dropFirst()) }
+            return RecentCommit(subject: subject, files: Array(parts.filter { !$0.isEmpty }.prefix(filesPerCommit)))
         }
     }
 
