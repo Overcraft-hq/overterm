@@ -73,6 +73,31 @@ final class MainMenuTests: XCTestCase {
         }
     }
 
+    /// CON-G6: an item that does something is a command, so a key can be
+    /// bound to it in Settings ▸ Keyboard Shortcuts. The exceptions are
+    /// named, each with why.
+    func testEveryMenuItemWithAnActionIsACommand() {
+        let exceptions: [String: String] = [
+            // Its key is Ghostty's start_search (`search.terminal`, menu: false).
+            "Search Terminal & Files…": "search.terminal",
+            // Help's mirror of the app menu's item: a key belongs on one item.
+            "View Latest Changelog": "app.changelog",
+        ]
+        var missing: [String] = []
+        for item in items(of: MainMenu.build()) where item.action != nil && item.submenu == nil && !item.isSeparatorItem {
+            let id = item.identifier?.rawValue ?? ""
+            if KeyCommands.byID[id] != nil { continue }
+            if let command = exceptions[item.title], KeyCommands.byID[command] != nil { continue }
+            missing.append("\(item.title) (\(item.action.map(NSStringFromSelector) ?? ""))")
+        }
+        XCTAssertEqual(missing, [], "menu items with an action but no command id")
+        let ids = Set(items(of: MainMenu.build()).compactMap { $0.identifier?.rawValue })
+        for id in ["tabs.pin", "pullRequest.show", "worktrees.cleanUp", "files.show", "sessions.show", "snippets.show", "docker.panel", "kubernetes.panel"] {
+            XCTAssertTrue(ids.contains(id), id)
+            XCTAssertNil(KeyCommands.byID[id]?.defaultKey, "\(id) has no default key")
+        }
+    }
+
     // MARK: Help and View's submenus (DISC-U1, DISC-U2)
 
     private func menu(_ title: String, in main: NSMenu) -> NSMenu? { main.items.first { $0.submenu?.title == title }?.submenu }

@@ -70,7 +70,7 @@ final class KubeGitOpsWireTests: XCTestCase {
         "InitiatedBy": ["username", "automated"],
         "SyncResult": ["revision", "revisions", "resources"],
         "SyncResource": ["kind", "name", "namespace", "status", "message"],
-        "HistoryEntry": ["revision", "revisions", "deployedAt", "chartName", "chartVersion", "status", "lastDeployed"],
+        "HistoryEntry": ["id", "revision", "revisions", "deployedAt", "chartName", "chartVersion", "status", "lastDeployed"],
         "ResourceEntry": ["namespace", "status", "requiresPruning"],
         "Summary": ["images"],
         "Inventory": ["entries"],

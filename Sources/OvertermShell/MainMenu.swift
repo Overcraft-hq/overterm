@@ -15,10 +15,10 @@ package enum MainMenu {
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         // The standard panel, with the commit it was built from (AboutPanel).
-        appMenu.addItem(withTitle: "About Overterm", action: #selector(AppDelegate.showAbout(_:)), keyEquivalent: "")
+        command(appMenu, "About Overterm", #selector(AppDelegate.showAbout(_:)), "app.about")
         appMenu.addItem(.separator())
         command(appMenu, "View Latest Changelog", #selector(AppDelegate.showChangelog(_:)), "app.changelog")
-        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
+        command(appMenu, "Check for Updates…", #selector(AppDelegate.checkForUpdates(_:)), "app.checkForUpdates")
         appMenu.addItem(.separator())
         command(appMenu, "Settings…", #selector(AppDelegate.showSettings(_:)), "app.settings")
         appMenu.addItem(.separator())
@@ -47,9 +47,8 @@ package enum MainMenu {
         // An island kept by name, opened again in any checkout (TERM-N2).
         command(fileMenu, "Save Tabs as Layout…", #selector(TerminalWindowController.saveTabsAsLayout(_:)), "layouts.save")
         command(fileMenu, "Open Layout…", #selector(TerminalWindowController.openLayoutPicker(_:)), "layouts.open")
-        fileMenu.addItem(
-            withTitle: "Clean Up Merged Worktrees…", action: #selector(TerminalWindowController.cleanUpMergedWorktrees(_:)), keyEquivalent: "")
-        fileMenu.addItem(withTitle: "Pin / Unpin Tab", action: #selector(TerminalWindowController.togglePinTab(_:)), keyEquivalent: "")
+        command(fileMenu, "Clean Up Merged Worktrees…", #selector(TerminalWindowController.cleanUpMergedWorktrees(_:)), "worktrees.cleanUp")
+        command(fileMenu, "Pin / Unpin Tab", #selector(TerminalWindowController.togglePinTab(_:)), "tabs.pin")
         fileMenu.addItem(.separator())
         command(fileMenu, "Save", #selector(EditorViewController.saveDocument(_:)), "file.save")
         fileMenu.addItem(.separator())
@@ -78,6 +77,8 @@ package enum MainMenu {
         // the editor's find bar (the terminal never lets the key reach here).
         let find = command(editMenu, "Find…", #selector(NSResponder.performTextFinderAction(_:)), "edit.find")
         find.tag = NSTextFinder.Action.showFindInterface.rawValue
+        // Its key is Ghostty's start_search (`search.terminal`, menu: false):
+        // the item carries no id, or a key bound to it would be on two places.
         editMenu.addItem(withTitle: "Search Terminal & Files…", action: #selector(TerminalWindowController.findInTerminal(_:)), keyEquivalent: "")
         editMenu.addItem(.separator())
         command(
@@ -128,7 +129,7 @@ package enum MainMenu {
         command(viewMenu, "Browser", #selector(TerminalWindowController.toggleBrowser(_:)), "browser.toggle")
         // The title bar's phone; off with Settings ▸ Simulator.
         command(viewMenu, "Simulator", #selector(TerminalWindowController.toggleSimulator(_:)), "simulator.toggle")
-        viewMenu.addItem(withTitle: "Pull Request", action: #selector(TerminalWindowController.showPullRequest(_:)), keyEquivalent: "")
+        command(viewMenu, "Pull Request", #selector(TerminalWindowController.showPullRequest(_:)), "pullRequest.show")
         command(viewMenu, "Create Pull Request…", #selector(TerminalWindowController.createPullRequest(_:)), "pullRequest.create")
         command(viewMenu, "Review Branch", #selector(TerminalWindowController.reviewBranch(_:)), "review.branch")
         command(viewMenu, "Usage", #selector(TerminalWindowController.showUsage(_:)), "usage.show")
@@ -188,6 +189,8 @@ package enum MainMenu {
         let docker = submenu(viewMenu, "Docker")
         command(docker, "Show Docker", #selector(TerminalWindowController.toggleDockerPage(_:)), "docker.page")
         command(docker, "Docker Switcher", #selector(TerminalWindowController.showDockerSwitcher(_:)), "docker.switch")
+        // The rail's panel: the checkout's stack (CON-G6).
+        command(docker, "Docker Panel", #selector(TerminalWindowController.showDockerPanel(_:)), "docker.panel")
         docker.addItem(.separator())
         command(docker, "Compose Up", #selector(TerminalWindowController.composeUp(_:)), "docker.composeUp")
         command(docker, "Compose Down…", #selector(TerminalWindowController.composeDown(_:)), "docker.composeDown")
@@ -197,6 +200,7 @@ package enum MainMenu {
         let kubernetes = submenu(viewMenu, "Kubernetes")
         command(kubernetes, "Show Kubernetes", #selector(TerminalWindowController.toggleKubernetesPage(_:)), "kubernetes.page")
         command(kubernetes, "Kubernetes Switcher", #selector(TerminalWindowController.showKubernetesSwitcher(_:)), "kubernetes.switch")
+        command(kubernetes, "Kubernetes Panel", #selector(TerminalWindowController.showKubernetesPanel(_:)), "kubernetes.panel")
         command(
             kubernetes, "Terminal in Kubernetes Context…", #selector(TerminalWindowController.openKubernetesTerminalPicker(_:)),
             "kubernetes.terminal")
@@ -255,7 +259,7 @@ package enum MainMenu {
         // Onboarding 7.6: every tip shows again, asked first.
         command(helpMenu, "Reset Tips", #selector(TerminalWindowController.resetTips(_:)), "help.resetTips")
         helpMenu.addItem(.separator())
-        helpMenu.addItem(withTitle: "Overterm on GitHub", action: #selector(AppDelegate.openGitHub(_:)), keyEquivalent: "")
+        command(helpMenu, "Overterm on GitHub", #selector(AppDelegate.openGitHub(_:)), "help.github")
         helpItem.submenu = helpMenu
         main.addItem(helpItem)
         NSApp.helpMenu = helpMenu

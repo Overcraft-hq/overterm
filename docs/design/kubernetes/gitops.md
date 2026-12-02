@@ -528,7 +528,7 @@ Each verb goes through the one guard path (`KubernetesPageModel+Writes`):
 
 `argoSync` already passes `--app-namespace`, so apps in any namespace work.
 
-**Left out of 1.6.0:** Hard Refresh, Terminate Operation, auto-sync on/off, rollback, `argocd app delete`, `flux suspend --all`, and any write on several rows.
+**Left out of 1.6.0:** Hard Refresh, Terminate Operation, auto-sync on/off, rollback, `argocd app delete`, `flux suspend --all`, and any write on several rows. Since 1.6.9 (K8S-G3): Hard Refresh, Terminate Operation, auto-sync off/on and Roll Back to a history entry (argocd in a tab) on an Application, and Force Upgrade on a HelmRelease.
 
 ### 5.2 What is never read, shown, logged or briefed
 

@@ -235,7 +235,7 @@ package enum SidebarPanel: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// The command that shows the panel, for the rail's tooltip (DISC-U4).
-    /// Docker's and Kubernetes' open their page, not the panel: none.
+    /// Docker's and Kubernetes' panels have theirs too (CON-G6).
     package var commandID: String? {
         switch self {
         case .files: "files.show"
@@ -246,7 +246,8 @@ package enum SidebarPanel: String, CaseIterable, Identifiable, Sendable {
         case .notes: "notes.show"
         case .database: "database.show"
         case .terraform: "terraform.show"
-        case .docker, .kubernetes: nil
+        case .docker: "docker.panel"
+        case .kubernetes: "kubernetes.panel"
         }
     }
 

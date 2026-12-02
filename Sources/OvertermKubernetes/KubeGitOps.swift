@@ -63,6 +63,93 @@ package enum KubeGitOps {
     /// Argo CD's normal refresh: the Application compared with its source again (no sync).
     package static func refresh(_ ref: KubeObjectRef) -> KubeWriteRequest { patch(ref, ["metadata": ["annotations": [refresh: "normal"]]]) }
 
+    /// Argo CD's hard refresh (`argocd app get --hard-refresh`): the
+    /// manifests rendered again, its repo server's cache skipped.
+    package static func hardRefresh(_ ref: KubeObjectRef) -> KubeWriteRequest { patch(ref, ["metadata": ["annotations": [refresh: "hard"]]]) }
+
+    /// `flux reconcile helmrelease --force`: a one-off install or upgrade,
+    /// whatever its remediation says — `forceAt` and `requestedAt` the same
+    /// token, as helm-controller asks.
+    package static let forceAt = "reconcile.fluxcd.io/forceAt"
+
+    package static func force(_ ref: KubeObjectRef, at date: Date) -> KubeWriteRequest {
+        let stamp = KubeWrites.stamp(date)
+        return patch(ref, ["metadata": ["annotations": [requestedAt: stamp, forceAt: stamp]]])
+    }
+
+    /// Argo CD's Terminate Operation, as its server does it: the running
+    /// operation's phase set to `Terminating`, which the controller acts
+    /// on. A JSON patch that tests it is still `Running` first, so one that
+    /// ended meanwhile fails (422) rather than being marked again.
+    package static func terminate(_ ref: KubeObjectRef) -> KubeWriteRequest {
+        let operations: [[String: Any]] = [
+            ["op": "test", "path": "/status/operationState/phase", "value": "Running"],
+            ["op": "replace", "path": "/status/operationState/phase", "value": "Terminating"],
+        ]
+        return KubeWriteRequest(method: .PATCH, path: KubeWrites.managed(KubeWrites.path(ref)), body: KubeWrites.encode(operations), contentType: KubeWrites.jsonPatch)
+    }
+
+    /// Auto-sync turned off — `spec.syncPolicy.automated` taken away, as
+    /// `argocd app set --sync-policy none` does — or on: `enabled: true`
+    /// where Argo CD 3's `enabled: false` turned it off (its prune and
+    /// self-heal kept), else `automated: {}` as `argocd app set
+    /// --sync-policy automated` sets it.
+    package static func autoSync(_ ref: KubeObjectRef, on: Bool, read: ArgoAutoSync) -> KubeWriteRequest {
+        let automated: [String: Any] = ["automated": autoSyncValue(on: on, read: read)]
+        let body: [String: Any] = ["spec": ["syncPolicy": automated]]
+        return patch(ref, body)
+    }
+
+    private static func autoSyncValue(on: Bool, read: ArgoAutoSync) -> Any {
+        guard on else { return NSNull() }
+        let enabled: [String: Any] = ["enabled": true]
+        return read.present ? enabled : [String: Any]()
+    }
+
+    /// The merge patch an auto-sync change is, as `kubectl patch` would be typed.
+    package static func autoSyncPatchText(on: Bool, read: ArgoAutoSync) -> String {
+        guard on else { return #"{"spec":{"syncPolicy":{"automated":null}}}"# }
+        return read.present ? #"{"spec":{"syncPolicy":{"automated":{"enabled":true}}}}"# : #"{"spec":{"syncPolicy":{"automated":{}}}}"#
+    }
+
+    /// An Application's auto-sync as read: whether `automated` is there,
+    /// on (unless Argo CD 3's `enabled: false`), and its prune and self-heal.
+    package struct ArgoAutoSync: Equatable, Sendable {
+        package var present = false
+        package var enabled = false
+        package var prune = false
+        package var selfHeal = false
+
+        package init(present: Bool = false, enabled: Bool = false, prune: Bool = false, selfHeal: Bool = false) {
+            self.present = present
+            self.enabled = enabled
+            self.prune = prune
+            self.selfHeal = selfHeal
+        }
+
+        package init(_ object: [String: Any]) {
+            let policy = ((object["spec"] as? [String: Any])?["syncPolicy"] as? [String: Any]) ?? [:]
+            guard let automated = policy["automated"] as? [String: Any] else { return }
+            present = true
+            enabled = (automated["enabled"] as? Bool) != false
+            prune = (automated["prune"] as? Bool) == true
+            selfHeal = (automated["selfHeal"] as? Bool) == true
+        }
+
+        /// `prune and self-heal`, `prune`, nil.
+        package var settings: String? {
+            let on = [prune ? "prune" : nil, selfHeal ? "self-heal" : nil].compactMap { $0 }
+            return on.isEmpty ? nil : on.joined(separator: " and ")
+        }
+    }
+
+    /// The phase of an Application's operation while one is going
+    /// (`Running`, `Terminating`); nil when none is.
+    package static func operationGoing(_ object: [String: Any]) -> String? {
+        let phase = (((object["status"] as? [String: Any])?["operationState"] as? [String: Any])?["phase"] as? String) ?? ""
+        return ["Running", "Terminating"].contains(phase) ? phase : nil
+    }
+
     private static func patch(_ ref: KubeObjectRef, _ body: [String: Any]) -> KubeWriteRequest {
         KubeWriteRequest(method: .PATCH, path: KubeWrites.managed(KubeWrites.path(ref)), body: KubeWrites.encode(body), contentType: KubeWrites.mergePatch)
     }
@@ -78,14 +165,34 @@ package enum KubeGitOps {
         return words.joined(separator: " ")
     }
 
-    /// The annotation Argo CD's refresh is, as kubectl would set it.
-    package static func refreshLine(_ ref: KubeObjectRef, discovery: KubeDiscovery?) -> String {
+    /// The annotation Argo CD's refresh is, as kubectl would set it; `hard`, a hard refresh's.
+    package static func refreshLine(_ ref: KubeObjectRef, discovery: KubeDiscovery?, hard: Bool = false) -> String {
         var words = [
             "kubectl", "annotate", KubectlLine.quoted(KubectlLine.resource(ref.kind, in: discovery)), KubectlLine.quoted(ref.name),
-            "\(refresh)=normal", "--overwrite", "--context", KubectlLine.quoted(ref.context),
+            "\(refresh)=\(hard ? "hard" : "normal")", "--overwrite", "--context", KubectlLine.quoted(ref.context),
         ]
         if let namespace = ref.namespace { words += ["-n", KubectlLine.quoted(namespace)] }
         return words.joined(separator: " ")
+    }
+
+    /// `kubectl patch applications.argoproj.io 'web' --type=… -p '…' --context 'C' -n 'NS'`.
+    package static func patchLine(_ ref: KubeObjectRef, discovery: KubeDiscovery?, type: String, patch: String) -> String {
+        var words = [
+            "kubectl", "patch", KubectlLine.quoted(KubectlLine.resource(ref.kind, in: discovery)), KubectlLine.quoted(ref.name), "--type=\(type)", "-p",
+            KubectlLine.quoted(patch), "--context", KubectlLine.quoted(ref.context),
+        ]
+        if let namespace = ref.namespace { words += ["-n", KubectlLine.quoted(namespace)] }
+        return words.joined(separator: " ")
+    }
+
+    /// Terminate Operation's JSON patch, as `kubectl patch` would be typed.
+    package static let terminatePatchText =
+        #"[{"op":"test","path":"/status/operationState/phase","value":"Running"},{"op":"replace","path":"/status/operationState/phase","value":"Terminating"}]"#
+
+    /// `flux reconcile helmrelease 'web' --force --context 'C' -n 'NS'`.
+    package static func fluxForceLine(_ ref: KubeObjectRef) -> String? {
+        guard let line = fluxLine("reconcile", ref), let name = flux(ref.kind)?.words.last else { return nil }
+        return line.replacingOccurrences(of: "\(name) \(KubectlLine.quoted(ref.name)) ", with: "\(name) \(KubectlLine.quoted(ref.name)) --force ")
     }
 
     /// Why a reconcile isn't asked of a suspended one.
@@ -113,6 +220,54 @@ package enum KubeGitOps {
                 "argocd", "app", "sync", q(app), "--app-namespace", q(namespace), "--core", "--kube-context", q(context),
             ]).joined(separator: " ")
     }
+
+    /// `env -u ARGOCD_SERVER … argocd app rollback 'web' 7 --app-namespace 'team-a' --core --kube-context 'C'`:
+    /// Argo CD's own rollback to history entry `id`, in core mode as a sync is.
+    package static func argoRollbackLine(app: String, id: Int, namespace: String, context: String) -> String {
+        let q = KubeCommands.quoted
+        return
+            (["env"] + argoUnset.flatMap { ["-u", $0] } + [
+                "argocd", "app", "rollback", q(app), String(id), "--app-namespace", q(namespace), "--core", "--kube-context", q(context),
+            ]).joined(separator: " ")
+    }
+
+    /// One entry of an Application's `status.history` a rollback can go to:
+    /// its id, the revision(s) it deployed, when. Never its `source(s)`.
+    package struct ArgoHistoryEntry: Equatable, Sendable {
+        package var id: Int
+        package var revisions: [String]
+        package var deployedAt: Date?
+
+        /// `entry 7 — a1b2c3d · 3h ago`.
+        package func label(now: Date) -> String {
+            var text = "Entry \(id)"
+            if !revisions.isEmpty { text += " — " + revisions.map(KubeGitOpsRevision.shown).joined(separator: " · ") }
+            if let deployedAt { text += " · \(KubeAge.format(max(0, now.timeIntervalSince(deployedAt)))) ago" }
+            return text
+        }
+
+        /// `entry 7 (a1b2c3d)`.
+        package var spoken: String {
+            "entry \(id)" + (revisions.isEmpty ? "" : " (" + revisions.map(KubeGitOpsRevision.shown).joined(separator: " · ") + ")")
+        }
+    }
+
+    /// The entries a rollback may go to, newest first: every one with an id
+    /// but the newest — what runs now — at most `limit`.
+    package static func rollbackChoices(_ object: [String: Any], limit: Int = 10) -> [ArgoHistoryEntry] {
+        let history = ((object["status"] as? [String: Any])?["history"] as? [[String: Any]]) ?? []
+        let entries = history.compactMap { entry -> ArgoHistoryEntry? in
+            guard let id = (entry["id"] as? NSNumber)?.intValue else { return nil }
+            let revisions = (entry["revisions"] as? [String]) ?? [(entry["revision"] as? String)].compactMap { $0 }.filter { !$0.isEmpty }
+            return ArgoHistoryEntry(id: id, revisions: revisions, deployedAt: (entry["deployedAt"] as? String).flatMap(KubeTime.date))
+        }
+        return Array(entries.dropLast().reversed().prefix(limit))
+    }
+
+    /// Why a rollback isn't run while auto-sync is on: argocd refuses it,
+    /// and Argo CD would sync back to git at once.
+    package static let rollbackAutoSync =
+        "Auto-sync is on: Argo CD would sync it straight back to git, and argocd refuses a rollback while it is — turn auto-sync off first."
 
     // MARK: Argo CD's own namespace
 
