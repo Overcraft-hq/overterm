@@ -745,6 +745,8 @@ package final class KubeMarkedAppsSession: ObservableObject {
         pump()
         if !refetch.isEmpty { scheduleFlush(now: false) }
         guard let box, !changes.isEmpty || !removed.isEmpty else { return settle() }
+        // Every first list in when the batch was taken: its rows are all in it.
+        let whole = !reading.isReading
         let batch = Array(changes.values)
         let gone = Array(removed)
         changes = [:]
@@ -767,15 +769,23 @@ package final class KubeMarkedAppsSession: ObservableObject {
             if probable != self.probable { self.probable = probable }
             let tally = box.book.apps.tally
             if tally != self.tally { self.tally = tally }
-            self.settle()
+            // Live once that batch is in: what came during the apply is later than the lists.
+            if whole { self.live() } else { self.settle() }
             if changed { self.changed?() }
             if !self.changes.isEmpty || !self.removed.isEmpty { self.scheduleFlush(now: false) }
         }
     }
 
-    /// Live once every workload kind's rows came (or couldn't): the owner
-    /// told once, as after a flush.
+    /// Live once every workload kind's rows came (or couldn't) and are in
+    /// the apps: never while their rows wait for a flush, or are being made
+    /// into apps — live with the last list's rows not yet in, the section
+    /// showed its apps without them. The owner told once, as after a flush.
     private func settle() {
+        guard box != nil, changes.isEmpty, removed.isEmpty else { return }
+        live()
+    }
+
+    private func live() {
         guard state == .loading, !reading.isReading else { return }
         state = .live
         changed?()
