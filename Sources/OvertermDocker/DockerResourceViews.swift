@@ -145,7 +145,7 @@ package struct DockerImagesView: View {
             ForEach(page.pulls.keys.sorted(), id: \.self) { name in
                 if let pull = page.pulls[name] { pullRow(pull) }
             }
-            HStack(spacing: 0) {
+            ResourceDetailSplit {
                 List(selection: $page.imageSelection) {
                     ForEach(shown) { image in
                         let users = docker.containers(using: image)
@@ -172,9 +172,9 @@ package struct DockerImagesView: View {
                 .scrollContentBackground(.hidden)
                 .accessibilityIdentifier("docker.images")
                 if page.showDetail, page.imageSelection.count == 1, let image = docker.images.first(where: { page.imageSelection.contains($0.Id) }) {
-                    Rectangle().fill(theme.border).frame(width: 1)
-                    DockerImageDetail(image: image, docker: docker, page: page, updates: updates, scans: scans, theme: theme, actions: actions).id(image.Id)
-                        .frame(width: 420)
+                    ResourceDetailPane(theme: theme) {
+                        DockerImageDetail(image: image, docker: docker, page: page, updates: updates, scans: scans, theme: theme, actions: actions).id(image.Id)
+                    }
                 }
             }
         }
@@ -432,7 +432,7 @@ package struct DockerVolumesView: View {
     }
 
     package var body: some View {
-        HStack(spacing: 0) {
+        ResourceDetailSplit {
             List(selection: $page.volumeSelection) {
                 ForEach(shown) { volume in
                     let users = docker.containers(mounting: volume)
@@ -454,11 +454,11 @@ package struct DockerVolumesView: View {
             .accessibilityIdentifier("docker.volumes")
             .contextMenu { Button("Import Into a New Volume…") { page.importVolumeAsking() } }
             if page.showDetail, page.volumeSelection.count == 1, let volume = docker.volumes.first(where: { page.volumeSelection.contains($0.Name) }) {
-                Rectangle().fill(theme.border).frame(width: 1)
-                DockerVolumeDetail(volume: volume, docker: docker, page: page, theme: theme, actions: actions)
-                    .id(volume.Name)
-                    .frame(width: 420)
-                    .accessibilityIdentifier("docker.volume.detail")
+                ResourceDetailPane(theme: theme) {
+                    DockerVolumeDetail(volume: volume, docker: docker, page: page, theme: theme, actions: actions)
+                        .id(volume.Name)
+                        .accessibilityIdentifier("docker.volume.detail")
+                }
             }
         }
     }
@@ -562,7 +562,7 @@ package struct DockerNetworksView: View {
     }
 
     package var body: some View {
-        HStack(spacing: 0) {
+        ResourceDetailSplit {
             List(selection: $page.networkSelection) {
                 ForEach(shown) { network in
                     let members = docker.containers(on: network)
@@ -581,40 +581,40 @@ package struct DockerNetworksView: View {
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("docker.networks")
             if page.showDetail, page.networkSelection.count == 1, let network = docker.networks.first(where: { page.networkSelection.contains($0.Id) }) {
-                Rectangle().fill(theme.border).frame(width: 1)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(verbatim: network.Name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).textSelection(.enabled)
-                        ResourceActionBar(verbs: page.verbs(for: network), theme: theme)
-                        DockerDetailBlock(title: "Network", theme: theme) {
-                            DockerDetailRow(key: "Driver", value: network.Driver ?? "", theme: theme)
-                            DockerDetailRow(key: "Subnet", value: network.subnet ?? "—", theme: theme)
-                            DockerDetailRow(key: "Gateway", value: network.IPAM?.Config?.first?.Gateway ?? "—", theme: theme)
-                            if network.Internal == true { DockerDetailRow(key: "Internal", value: "no way out", theme: theme) }
-                        }
-                        DockerDetailBlock(title: "On it", theme: theme) {
-                            let members = docker.containers(on: network)
-                            if members.isEmpty { Text("Nothing").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3) }
-                            ForEach(members) { container in
-                                let address =
-                                    network.Containers?[container.Id]?.IPv4Address ?? container.NetworkSettings?.Networks?[network.Name]?.IPAddress ?? ""
-                                HStack(spacing: 6) {
-                                    DockerDetailRow(key: container.name, value: address, theme: theme)
-                                    if network.Name != "host", network.Name != "none" {
-                                        Button("Disconnect") { page.disconnect(container, from: network) }
-                                            .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
-                                            .help("Take \(container.name) off \(network.Name)")
+                ResourceDetailPane(theme: theme) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(verbatim: network.Name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).textSelection(.enabled)
+                            ResourceActionBar(verbs: page.verbs(for: network), theme: theme)
+                            DockerDetailBlock(title: "Network", theme: theme) {
+                                DockerDetailRow(key: "Driver", value: network.Driver ?? "", theme: theme)
+                                DockerDetailRow(key: "Subnet", value: network.subnet ?? "—", theme: theme)
+                                DockerDetailRow(key: "Gateway", value: network.IPAM?.Config?.first?.Gateway ?? "—", theme: theme)
+                                if network.Internal == true { DockerDetailRow(key: "Internal", value: "no way out", theme: theme) }
+                            }
+                            DockerDetailBlock(title: "On it", theme: theme) {
+                                let members = docker.containers(on: network)
+                                if members.isEmpty { Text("Nothing").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3) }
+                                ForEach(members) { container in
+                                    let address =
+                                        network.Containers?[container.Id]?.IPv4Address ?? container.NetworkSettings?.Networks?[network.Name]?.IPAddress ?? ""
+                                    HStack(spacing: 6) {
+                                        DockerDetailRow(key: container.name, value: address, theme: theme)
+                                        if network.Name != "host", network.Name != "none" {
+                                            Button("Disconnect") { page.disconnect(container, from: network) }
+                                                .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
+                                                .help("Take \(container.name) off \(network.Name)")
+                                        }
                                     }
                                 }
                             }
                         }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(network.Id)
+                    .accessibilityIdentifier("docker.network.detail")
                 }
-                .id(network.Id)
-                .frame(width: 420)
-                .accessibilityIdentifier("docker.network.detail")
             }
         }
     }
@@ -912,11 +912,12 @@ package struct DockerModelsView: View {
             header.padding(.horizontal, 16).padding(.vertical, 10)
             Rectangle().fill(theme.border).frame(height: 1)
             if let contents = page.models {
-                HStack(spacing: 0) {
+                ResourceDetailSplit {
                     list(contents)
                     if page.showDetail, page.modelSelection.count == 1, let model = contents.models.first(where: { page.modelSelection.contains($0.id) }) {
-                        Rectangle().fill(theme.border).frame(width: 1)
-                        DockerModelDetail(model: model, loaded: contents.running.first { $0.runs(model) }, page: page, theme: theme).id(model.id).frame(width: 420)
+                        ResourceDetailPane(theme: theme) {
+                            DockerModelDetail(model: model, loaded: contents.running.first { $0.runs(model) }, page: page, theme: theme).id(model.id)
+                        }
                     }
                 }
             } else {

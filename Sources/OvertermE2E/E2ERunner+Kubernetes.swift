@@ -1551,6 +1551,7 @@ extension E2ERunner {
             page.detail.map { page.detailVerbs(for: $0.ref) }?.contains { $0.title == "Save Snapshot…" && $0.unavailable == nil } == true)
         page.closeDetail()
         await kubernetesSnapshotChecks(page, fake)
+        await kubernetesLokiChecks(model, page)
 
         // fake-prod: reads only, and it says production.
         fake.addPod("ledger-0", namespace: "payments", crashing)
@@ -2287,6 +2288,9 @@ extension E2ERunner {
         check("and says so", await shownText(15) { $0.contains("exceeded its progress deadline") } != nil)
         page.selection = ["shop/web"]
         check("the detail follows the list", page.detail?.ref.name == "web")
+        Self.accessibilityTree(true)
+        await resourceDetailPaneCheck("Kubernetes", in: app.kubernetesView)
+        Self.accessibilityTree(false)
 
         await kubernetesSecrets(model, page, fake, key: key)
         _ = page.press(":")

@@ -32,11 +32,15 @@ package struct LogTextView: NSViewRepresentable {
     /// Scrolled to the oldest line (the top; the bottom, newest first):
     /// older ones may be asked for. Nil: nothing older to ask for.
     package var onOldest: (() -> Void)? = nil
+    /// What the lines picked offer in the right-click menu, besides asking
+    /// an agent (a trace id's Open in Tempo).
+    package var lineActions: ((String) -> [LogLineAction])? = nil
 
     package init(
         count: Int, revision: Int, render: @escaping (Range<Int>) -> [NSAttributedString], wrap: Bool = true, follow: Bool = true, ask: ((String) -> Void)? = nil, identifier: String = "log.text",
-        newestFirst: Bool = false, prepended: Int = 0, onOldest: (() -> Void)? = nil
+        newestFirst: Bool = false, prepended: Int = 0, onOldest: (() -> Void)? = nil, lineActions: ((String) -> [LogLineAction])? = nil
     ) {
+        self.lineActions = lineActions
         self.count = count
         self.revision = revision
         self.render = render
@@ -118,6 +122,7 @@ package struct LogTextView: NSViewRepresentable {
 
         package func update(_ scroll: NSScrollView, _ view: LogTextView) {
             (scroll.documentView as? LogLinesTextView)?.ask = view.ask
+            (scroll.documentView as? LogLinesTextView)?.lineActions = view.lineActions
             (scroll.documentView as? LogLinesTextView)?.coordinator = self
             guard let text = scroll.documentView as? NSTextView, let storage = text.textStorage else { return }
             view.setWrap(view.wrap, scroll, text)
@@ -329,6 +334,7 @@ package struct LogTextView: NSViewRepresentable {
 /// (a container). Who asks scrubs the text (Docker's: `DockerSecrets`).
 package final class LogLinesTextView: NSTextView {
     package var ask: ((String) -> Void)?
+    package var lineActions: ((String) -> [LogLineAction])?
     /// Told of a person's scrolls by keys and presses (a selection dragged
     /// past the edge scrolls inside `mouseDown`'s tracking). The wheel and
     /// the trackpad are the scroll view's live-scroll notifications: an
@@ -368,13 +374,51 @@ package final class LogLinesTextView: NSTextView {
 
     package override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
-        guard ask != nil, selectedRange().length > 0 else { return menu }
+        // The lines picked, else the one clicked.
+        var range = selectedRange()
+        if range.length == 0 {
+            let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+            range = NSRange(location: min(index, (string as NSString).length), length: 0)
+        }
+        let actions = lineActions?(Self.wholeLines(of: string, range)) ?? []
+        let asks = ask != nil && selectedRange().length > 0
+        guard asks || !actions.isEmpty else { return menu }
         // A copy: the text view's menu may be one it keeps.
         let shown = (menu?.copy() as? NSMenu) ?? NSMenu()
-        let item = NSMenuItem(title: "Ask an Agent About These Lines", action: #selector(askAboutSelection(_:)), keyEquivalent: "")
-        item.target = self
         shown.insertItem(.separator(), at: 0)
-        shown.insertItem(item, at: 0)
+        for action in actions.reversed() {
+            let item = LogLineActionItem(action)
+            shown.insertItem(item, at: 0)
+        }
+        if asks {
+            let item = NSMenuItem(title: "Ask an Agent About These Lines", action: #selector(askAboutSelection(_:)), keyEquivalent: "")
+            item.target = self
+            shown.insertItem(item, at: 0)
+        }
         return shown
     }
+}
+
+/// Something a log's lines offer in its menu: a trace id's Open in Tempo.
+package struct LogLineAction {
+    package let title: String
+    package let perform: @MainActor () -> Void
+
+    package init(title: String, perform: @escaping @MainActor () -> Void) {
+        self.title = title
+        self.perform = perform
+    }
+}
+
+/// A `LogLineAction` as a menu item.
+@MainActor private final class LogLineActionItem: NSMenuItem {
+    private var action_: LogLineAction?
+
+    convenience init(_ action: LogLineAction) {
+        self.init(title: action.title, action: #selector(run), keyEquivalent: "")
+        action_ = action
+        target = self
+    }
+
+    @objc private func run() { action_?.perform() }
 }

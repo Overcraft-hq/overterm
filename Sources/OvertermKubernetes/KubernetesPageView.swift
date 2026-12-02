@@ -483,29 +483,27 @@ package struct KubernetesPageView: View {
             selectorLine
             // The list keeps its place whether or not the detail is beside
             // it (the Docker page's lesson): first in the stack, always.
-            GeometryReader { geometry in
-                HStack(spacing: 0) {
-                    if page.section == .gitops {
-                        // Its table stands in for the list's: the page's first, the one given the keyboard.
-                        KubeGitOpsSectionView(page: page, gitOps: page.gitOps, marked: page.gitOps.marked, model: model, theme: theme)
-                    } else if page.allPinnedShows {
-                        // One kind across the pinned contexts (K8S-G9): its table the page's first, the one given the keyboard.
-                        KubeAllPinnedView(page: page, read: page.allPinnedRead, theme: theme)
-                    } else {
-                        list(rows, failedOutright: failedOutright)
-                    }
-                    if let detail = page.detail {
-                        Rectangle().fill(theme.border).frame(width: 1)
+            ResourceDetailSplit {
+                if page.section == .gitops {
+                    // Its table stands in for the list's: the page's first, the one given the keyboard.
+                    KubeGitOpsSectionView(page: page, gitOps: page.gitOps, marked: page.gitOps.marked, model: model, theme: theme)
+                } else if page.allPinnedShows {
+                    // One kind across the pinned contexts (K8S-G9): its table the page's first, the one given the keyboard.
+                    KubeAllPinnedView(page: page, read: page.allPinnedRead, theme: theme)
+                } else {
+                    list(rows, failedOutright: failedOutright)
+                }
+                if let detail = page.detail {
+                    ResourceDetailPane(theme: theme) {
                         KubeDetailView(page: page, session: detail, theme: theme)
                             .id(detail.id)
-                            .frame(width: min(560, max(340, geometry.size.width * 0.45)))
-                    } else if page.section == .gitops, let marked = page.markedDetail {
-                        // An app read from marks: its detail in the same slot (gitops.md 14.2.3).
-                        Rectangle().fill(theme.border).frame(width: 1)
+                    }
+                } else if page.section == .gitops, let marked = page.markedDetail {
+                    // An app read from marks: its detail in the same slot (gitops.md 14.2.3).
+                    ResourceDetailPane(theme: theme) {
                         KubeMarkedAppDetailView(
                             page: page, ref: marked, selected: page.markedNode, gitOps: page.gitOps, marked: page.gitOps.marked, read: page.markedRead, theme: theme
                         )
-                        .frame(width: min(560, max(340, geometry.size.width * 0.45)))
                     }
                 }
             }
@@ -707,34 +705,19 @@ package struct KubernetesPageView: View {
     }
 
     private func banner(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(TabStatusStyle.failed)
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(3).textSelection(.enabled)
-            Spacer()
-            Button("Try Again") { model.retry() }.buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(12)))
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .background(TabStatusStyle.failed.opacity(0.1))
-        .accessibilityIdentifier("kubernetes.error")
+        ResourceBanner(
+            text, actions: [ResourceStateAction("Try Again") { model.retry() }], identifier: "kubernetes.error", copy: page.actions.map { $0.copy }, theme: theme)
     }
 
     private func failed(_ reason: String, _ problem: KubeProxyProblem?) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: ChromeMetrics.text(30), weight: .light)).foregroundStyle(theme.text3)
-            Text(verbatim: "\(KubeKindCatalog.title(of: model.kind)) couldn't be read").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
-            Text(verbatim: reason).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 440)
-                .textSelection(.enabled)
-            HStack(spacing: 10) {
-                if let command = problem?.command {
-                    Button("Run \(command)") { page.actions?.run(command) }
-                        .help("In a terminal tab; then Try Again")
-                }
-                Button("Try Again") { model.retry() }.keyboardShortcut(.defaultAction)
-            }
+        var buttons: [ResourceStateAction] = []
+        if let command = problem?.command {
+            buttons.append(ResourceStateAction("Run \(command)", help: "In a terminal tab; then Try Again") { page.actions?.run(command) })
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityIdentifier("kubernetes.failed")
+        buttons.append(ResourceStateAction("Try Again", isDefault: true) { model.retry() })
+        return ResourceStateView(
+            symbol: "exclamationmark.triangle", title: "\(KubeKindCatalog.title(of: model.kind)) couldn't be read", detail: reason, selectable: true,
+            actions: buttons, identifier: "kubernetes.failed", theme: theme)
     }
 
     // MARK: The bottom
@@ -790,14 +773,7 @@ package struct KubernetesPageView: View {
     }
 
     private func empty(_ title: String, _ detail: String, button: String, id: String, _ action: @escaping () -> Void) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "steeringwheel").font(.system(size: ChromeMetrics.text(34), weight: .light)).foregroundStyle(theme.text3)
-            Text(title).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
-            Text(verbatim: detail).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 420)
-            Button(button, action: action)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityIdentifier(id)
+        ResourceStateView(symbol: "steeringwheel", title: title, detail: detail, actions: [ResourceStateAction(button, perform: action)], identifier: id, theme: theme)
     }
 }
 
