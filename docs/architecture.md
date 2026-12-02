@@ -4822,7 +4822,9 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   ⌫ the page's destructive verb, asked as before, `y` the raw view —
   Inspect here, YAML on Kubernetes. A key that moved keeps working as an
   alias (`ResourceKey.aliases`, listed on its line by `?`): Docker's `i`
-  beside `y`, Activity's ⌫ beside `k`. The window's key monitor
+  beside `y`, Activity's ⌫ beside `k`. What the pages share — keys,
+  filter words, confirmations, agent settings — is written in
+  docs/vocabulary.md and held as tables by `VocabularyTests` (CON-N1). The window's key monitor
   (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` is macOS 14,
   and an AppKit table would eat letters for type-select.
 - **The switcher** (⇧⌥⌘P): the palette scoped to its Docker group —
