@@ -305,6 +305,9 @@ package final class KubernetesModel: ObservableObject {
     package var defaults: UserDefaults = AppEnvironment.defaults
     package var flushInterval: Duration = .milliseconds(120)
     package var statusInterval: Duration = .seconds(1)
+    /// The longest a follow waits before asking a failing server again
+    /// (`KubeClient.maxBackoff`); a test's shorter.
+    package var maxBackoff: Duration = .seconds(5)
     /// How long a context's discovery is kept, and how often it is read
     /// again while a page shows where CRDs can't be watched (decision 28).
     package var rediscoveryInterval: Duration = .seconds(300)
@@ -753,6 +756,7 @@ package final class KubernetesModel: ObservableObject {
     private func makeClient(_ context: KubeContext, role: KubeProxies.Role = .page) -> KubeClient {
         var client = KubeClient(connection(for: context, role: role))
         client.streaming = (streamingLists, context.name)
+        client.maxBackoff = maxBackoff
         return client
     }
 

@@ -300,6 +300,10 @@ final class KubeNamespacesTests: XCTestCase {
         api.addNamespace("locked")
         api.streamingLists = false
         let model = model([Self.context("fake-dev", namespace: "shop")], current: "fake-dev")
+        // payments fails for as long as the steps below take, each failure
+        // doubling the follow's wait: capped as the client's tests cap it,
+        // so "live again" is the next retry's, never a 5 s wait begun late.
+        model.maxBackoff = .milliseconds(200)
         model.show()
         defer { model.hide() }
         try await until(5, "listed") { model.rows.count == 2 && model.listState == .live }
