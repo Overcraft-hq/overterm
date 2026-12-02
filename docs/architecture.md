@@ -968,6 +968,20 @@ the readers it uses are in `Sources/Overterm/Git/`.
   row opens the editor at the first marker; Ask to Resolve types
   `ConflictBrief` into the checkout's one agent tab (else Ask Agent's
   sheet), the continue left to the person.
+- **Resolving in the editor (GIT-N5).** A file whose text has complete
+  conflict markers gets a bar over it (`EditorConflictBar`, beside the disk
+  bar) and its sides shaded (`CodeTextView.conflictShades`). The markers are
+  read from the buffer, not the disk — `ConflictHunks` (pure, Core: each
+  hunk's ours, diff3 base and theirs as UTF-16 ranges, the labels) on every
+  edit and on activation. Accept Ours / Theirs / Both replace the hunk at
+  the caret (else the next below) through `apply(TextEdit)`, one undo
+  group, then the caret moves to the next one; ⌥F8 and ⇧⌥F8 step round the
+  file; the accept commands are `KeyCommands` with no default key and in
+  the text's menu. Mark Resolved shows only for a path git holds in
+  conflict (`isConflicted`, the window's `DiffModel.files`), greyed while
+  markers are left: the buffer saved unformatted, then `DiffModel.markResolved`
+  (`git add`) through `onMarkConflictResolved`; the bar follows
+  `DiffModel.conflicts`. No three-pane ours/result/theirs view yet.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the

@@ -448,6 +448,13 @@ package enum KeyCommands {
         .init("editor.goForward", "Go Forward", group: "Editor", key: "ctrl+shift+-", editor: true),
         .init("editor.nextProblem", "Next Problem", group: "Editor", key: "f8", editor: true),
         .init("editor.previousProblem", "Previous Problem", group: "Editor", key: "shift+f8", editor: true),
+        // GIT-N5: a merge's conflicts in the file; accepting has no key by default (bindable).
+        .init("editor.nextConflict", "Next Conflict", group: "Editor", key: "alt+f8", editor: true),
+        .init("editor.previousConflict", "Previous Conflict", group: "Editor", key: "shift+alt+f8", editor: true),
+        .init("editor.acceptOurs", "Accept Ours", group: "Editor", editor: true),
+        .init("editor.acceptTheirs", "Accept Theirs", group: "Editor", editor: true),
+        .init("editor.acceptBoth", "Accept Both", group: "Editor", editor: true),
+        .init("editor.markResolved", "Mark Resolved", group: "Editor", editor: true),
         .init("editor.showHover", "Show Hover", group: "Editor", key: "alt+f1", editor: true),
         .init("editor.complete", "Show Completions", group: "Editor", key: "ctrl+space", editor: true),
         .init("editor.format", "Format Document", group: "Editor", key: "shift+alt+f", editor: true),

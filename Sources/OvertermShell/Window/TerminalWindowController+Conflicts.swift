@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// Overgit's Conflicts group (GIT-U5): a conflicted file opened in the
 /// editor at its first conflict, and the conflicts handed to the
@@ -38,5 +39,29 @@ extension TerminalWindowController {
         presentAskAgent(
             text: brief, command: nil, folder: root.path, targets: agents.isEmpty ? store.tabs.filter { $0.agent != nil && !terraformAsking($0) } : agents,
             subject: count == 1 ? "1 conflicted file" : "\(count) conflicted files", diff: false, showsBrief: true)
+    }
+
+    /// The editor's conflict bar (GIT-N5): which files git holds in
+    /// conflict, Mark Resolved staging through `DiffModel`, and the bar
+    /// redrawn as the Conflicts group changes.
+    package func wireEditorConflicts(_ editor: EditorViewController) {
+        editor.isConflicted = { [weak self] url in self?.conflictedFile(at: url) != nil }
+        editor.onMarkConflictResolved = { [weak self] url in
+            guard let self, let file = self.conflictedFile(at: url) else { return NSSound.beep() }
+            Task { @MainActor in await self.diff.markResolved(file) }
+        }
+        diff.$conflicts.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak editor] _ in editor?.updateConflictBar() }
+            .store(in: &cancellables)
+    }
+
+    /// The conflicted file at `url`, as status lists it.
+    package func conflictedFile(at url: URL) -> ChangedFile? {
+        guard let root = diff.root else { return nil }
+        let base = root.standardizedFileURL.resolvingSymlinksInPath().path
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        guard path.hasPrefix(base + "/") else { return nil }
+        let relative = String(path.dropFirst(base.count + 1))
+        return diff.files.first { $0.kind == .conflicted && $0.path == relative }
     }
 }
