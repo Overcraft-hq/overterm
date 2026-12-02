@@ -29,6 +29,9 @@ package final class TerraformPlanPaneModel: ObservableObject {
     /// A root's `terraform test` shown in the plan's place (2.9, stage
     /// 2d): until a plan, an apply or the state is shown again.
     @Published package private(set) var test: TerraformTestRun?
+    /// A root's `terraform query` shown in the plan's place (TF-N5):
+    /// until a plan, an apply, the state or a test is shown again.
+    @Published package private(set) var query: TerraformQueryRun?
     /// The session's Runs in the slot (TF-N3), over whatever it showed:
     /// until a run is shown again.
     @Published package private(set) var showsRuns = false
@@ -86,6 +89,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
         if showsRuns { showsRuns = false }
         if state != nil { state = nil }
         if test != nil { test = nil }
+        if query != nil { query = nil }
         if apply !== run.apply { apply = run.apply }
         guard run !== self.run else { return }
         self.run = run
@@ -117,6 +121,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
         if showsRuns { showsRuns = false }
         state = nil
         test = nil
+        query = nil
         self.apply = apply
         if let planRun = apply.planRun, planRun !== run { show(planRun) }
     }
@@ -125,6 +130,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
     package func showState(_ read: TerraformStateRead) {
         if showsRuns { showsRuns = false }
         test = nil
+        query = nil
         state = read
     }
 
@@ -132,7 +138,16 @@ package final class TerraformPlanPaneModel: ObservableObject {
     package func showTest(_ run: TerraformTestRun) {
         if showsRuns { showsRuns = false }
         state = nil
+        query = nil
         test = run
+    }
+
+    /// A query in the slot, over whatever it had (TF-N5).
+    package func showQuery(_ run: TerraformQueryRun) {
+        if showsRuns { showsRuns = false }
+        state = nil
+        test = nil
+        query = run
     }
 
     /// The slot closed: the state read shown stops if it is still going
@@ -166,6 +181,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
         showsRuns = false
         state = nil
         test = nil
+        query = nil
         run = nil
         apply = nil
         rows = []

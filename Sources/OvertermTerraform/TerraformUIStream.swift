@@ -34,6 +34,9 @@ package enum TerraformUIMessage: Equatable, Sendable {
     /// `terraform test -json`'s lines (2d): its files, runs, summary, and
     /// the diagnostics it ties to a file and run (`TerraformTestMessage`).
     case test(TerraformTestMessage)
+    /// `terraform query -json`'s lines (TF-N5): a list's start, each
+    /// resource found (allow-listed, masked), its end.
+    case query(TerraformImportBlocks.Message)
     /// Not JSON at all: crash output, a panic.
     case raw(String)
     /// A `ui` major this doesn't read.
@@ -60,6 +63,7 @@ package enum TerraformUIMessage: Equatable, Sendable {
         if type.hasPrefix("test_") || (type == "diagnostic" && object["@testfile"] != nil) {
             return .test(TerraformTestMessage.decode(type: type, object: object, scrub: scrub))
         }
+        if let query = TerraformImportBlocks.decode(type: type, object: object, scrub: scrub) { return .query(query) }
         switch type {
         case "version":
             let ui = object["ui"] as? String ?? ""
@@ -132,6 +136,7 @@ package enum TerraformUIMessage: Equatable, Sendable {
             "\(diagnostic.severity == .error ? "Error" : "Warning"): \(diagnostic.summary)" + (diagnostic.detail.isEmpty ? "" : " — " + diagnostic.detail)
         case .message(_, _, let text): text
         case .test(let message): message.logLine
+        case .query(let message): message.logLine
         case .raw(let text): text
         case .unknownMajor(let ui): "This Terraform's output is a version Overterm doesn't read (ui \(ui)): run it in a terminal."
         }

@@ -37,6 +37,8 @@ package struct TerraformPanelActions {
     package var openURL: (URL) -> Void = { _ in }
     /// Upgrade Providers… / Add Missing Providers…: the lock file written, asked every time (TF-G5).
     package var writeLockFile: (TerraformRootCard, TerraformCommands.LockFileWrite) -> Void = { _, _ in }
+    /// Find Resources to Import…: `terraform query`, asked every time (TF-N5).
+    package var query: (TerraformRootCard) -> Void = { _ in }
     /// File ▸ Open Folder…, offered with no checkout here (onboarding 7.5).
     package var openFolder: () -> Void = {}
 
@@ -576,6 +578,8 @@ private struct RootRow: View {
             Button("State and Outputs") { actions.showState(card) }
             Button("Check Drift") { actions.checkDrift(card) }.disabled(openTofu != nil)
             Button("Test") { actions.test(card) }
+            // terraform query's list blocks → import blocks, on a press (TF-N5).
+            Button("Find Resources to Import…") { actions.query(card) }.disabled(openTofu != nil)
         }
         .disabled(initializing)
         Divider()
