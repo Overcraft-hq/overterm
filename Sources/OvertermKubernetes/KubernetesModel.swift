@@ -278,6 +278,9 @@ package final class KubernetesModel: ObservableObject {
     /// Instead of the context's proxy: a test's transport, the scenario's
     /// stand-in when no kubectl is installed.
     package var connectOverride: ((KubeContext) -> any KubeConnection)?
+    /// My Access's rules, a test's or a scenario's in place of the review
+    /// or kubectl (`accessRules`).
+    package var rulesOverride: (@Sendable (KubeContext, String) async -> KubeRulesAnswer)?
     /// Instead of the context's metrics proxy: likewise (a connection
     /// spoken to directly still reaches only the Service's query paths).
     package var prometheusOverride: ((KubeContext, KubePrometheusService) -> any KubePrometheusTransport)?
