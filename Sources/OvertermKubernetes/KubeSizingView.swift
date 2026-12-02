@@ -21,6 +21,14 @@ package struct KubeSizingView: View {
     /// Resize…, and why it can't be pressed (nil, it can); nil, not offered.
     package var resize: (() -> Void)? = nil
     package var resizeUnavailable: String? = nil
+    /// Write to Checkout… (K8S-N4) and the bound checkout's folder name; nil, not offered.
+    package var writeToCheckout: (() -> Void)? = nil
+    package var checkoutName: String? = nil
+    /// A hand-off being read (its files, the object): the button waits.
+    package var handingOff = false
+    /// A namespace's table: its Save as CSV… and a row's press (K8S-N4).
+    package var saveTable: ((KubeSizingTable.Order) -> Void)? = nil
+    package var openRow: ((KubeSizingTableRow) -> Void)? = nil
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -45,7 +53,7 @@ package struct KubeSizingView: View {
                     .accessibilityIdentifier("kubernetes.metrics.sizing.hide")
             }
             content
-            if reading.done, copyYAML != nil || resize != nil {
+            if reading.done, copyYAML != nil || resize != nil || writeToCheckout != nil {
                 // What the suggestion is handed on as: under it, the title keeps the header.
                 HStack(spacing: 8) {
                     if let copyYAML {
@@ -60,6 +68,18 @@ package struct KubeSizingView: View {
                             .disabled(resizeUnavailable != nil)
                             .help(resizeUnavailable ?? "This pod's Resize in Place sheet with the suggestion typed in: checked, then asked before it is sent")
                             .accessibilityIdentifier("kubernetes.metrics.sizing.resize")
+                    }
+                    if let writeToCheckout, let checkoutName {
+                        if handingOff {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Button("Write to Checkout…") { writeToCheckout() }
+                                .controlSize(.small)
+                                .help(
+                                    "Hand the suggestion to \(checkoutName)'s agent with the committed files that name this workload: the edit a diff in the changes pane, never written to the cluster"
+                                )
+                                .accessibilityIdentifier("kubernetes.metrics.sizing.writeToCheckout")
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -80,6 +100,10 @@ package struct KubeSizingView: View {
             }
         } else if let why = reading.unavailable ?? reading.refused {
             sentence(why)
+        } else if !reading.table.isEmpty {
+            KubeSizingTableView(reading: reading, theme: theme, save: saveTable, open: openRow)
+            if let problem = reading.problem { sentence("Part of it couldn't be read: \(problem)") }
+            ForEach(reading.notes, id: \.self) { sentence($0) }
         } else if let card, !card.rows.isEmpty {
             ForEach(card.rows) { row in rowView(row) }
             if let problem = reading.problem { sentence("Part of it couldn't be read: \(problem)") }
@@ -168,5 +192,95 @@ private struct KubeSizingBars: View {
             .allowsHitTesting(false)
         }
         .clipped()
+    }
+}
+
+/// A namespace's Sizing as a table (K8S-N4): its workloads' containers,
+/// the most requested over need first — by CPU or by memory —, each row
+/// its request, the week's figure and the suggestion; 50 drawn, every one
+/// in the CSV. A row opens its workload.
+package struct KubeSizingTableView: View {
+    package static let identifier = "kubernetes.metrics.sizing.table"
+
+    package var reading: KubeSizingReading
+    @ObservedObject package var theme: ChromeTheme
+    package var save: ((KubeSizingTable.Order) -> Void)?
+    package var open: ((KubeSizingTableRow) -> Void)?
+    @State private var order: KubeSizingTable.Order = .cpu
+
+    package var body: some View {
+        let rows = reading.table.sorted { KubeSizingTable.ordered($0, $1, by: order) }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Picker("", selection: $order) {
+                    ForEach(KubeSizingTable.Order.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("kubernetes.metrics.sizing.table.order")
+                Spacer(minLength: 0)
+                if let save {
+                    Button("Save as CSV…") { save(order) }
+                        .controlSize(.small)
+                        .help("Every row, in this order: CPU in cores, memory in bytes")
+                        .accessibilityIdentifier("kubernetes.metrics.sizing.table.csv")
+                }
+            }
+            if let total = KubeSizingTable.total(reading.table) {
+                Text(verbatim: total).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    .accessibilityIdentifier("kubernetes.metrics.sizing.table.total")
+            }
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
+                GridRow {
+                    ForEach(["Workload · container", "Pods", "CPU req → p95 → suggested", "Over", "Memory req → max → suggested", "Over"], id: \.self) { title in
+                        Text(verbatim: title).font(.system(size: ChromeMetrics.text(10.5), weight: .medium)).foregroundStyle(theme.text3).fixedSize()
+                    }
+                }
+                ForEach(rows.prefix(KubeSizingTable.shown)) { row in
+                    GridRow {
+                        Button {
+                            open?(row)
+                        } label: {
+                            Text(verbatim: "\(row.said) · \(row.container)").font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                                .foregroundStyle(row.kind.isEmpty ? theme.text : theme.accentText).lineLimit(1).truncationMode(.middle)
+                                .frame(minWidth: 150, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(row.kind.isEmpty || open == nil)
+                        .help(row.kind.isEmpty ? "A pod no workload owns" : "Open its detail")
+                        cell(String(row.pods))
+                        cell(Self.chain(row.cpuRequest, row.cpu95, row.cpuSuggested, KubeMetricsFormat.cpu))
+                        over(row.cpuSpare, KubeMetricsFormat.cpu)
+                        cell(Self.chain(row.memoryRequest, row.memoryMax, row.memorySuggested, KubeMetricsFormat.memory))
+                        over(row.memorySpare, KubeMetricsFormat.memory)
+                    }
+                    .accessibilityIdentifier("kubernetes.metrics.sizing.table.\(row.id)")
+                }
+            }
+            if rows.count > KubeSizingTable.shown {
+                Text(verbatim: "and \(rows.count - KubeSizingTable.shown) more — every row is in the CSV").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+            }
+            Text(verbatim: "Advice only: nothing is changed. Per pod — each pod's own usage, the highest pod's figure; requests as kube-state-metrics says them.")
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(Self.identifier)
+    }
+
+    /// `1000m → 60m → 70m`, a dash for what wasn't read.
+    package static func chain(_ request: Double?, _ figure: Double?, _ suggested: Double?, _ format: (Double) -> String) -> String {
+        [request, figure, suggested].map { $0.map(format) ?? "—" }.joined(separator: " → ")
+    }
+
+    private func cell(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5)).monospacedDigit()).foregroundStyle(theme.text2).lineLimit(1)
+            .fixedSize()
+    }
+
+    private func over(_ spare: Double?, _ format: (Double) -> String) -> some View {
+        let text = spare.map { $0 >= 0 ? "+" + format($0) : "−" + format(-$0) } ?? "—"
+        return Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5)).monospacedDigit())
+            .foregroundStyle((spare ?? 0) > 0 ? theme.orangeText : (spare ?? 0) < 0 ? TabStatusStyle.failed : theme.text3).lineLimit(1).fixedSize()
     }
 }

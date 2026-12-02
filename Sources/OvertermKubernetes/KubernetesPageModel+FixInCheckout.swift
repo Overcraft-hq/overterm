@@ -16,14 +16,34 @@ extension KubernetesPageModel {
     /// Agent sheet, shown whole before anything is sent, for the checkout's
     /// agent. Nothing is written, to the cluster or the checkout.
     package func fixInCheckout(_ finding: KubeHealth.Finding) {
-        commandProblem = nil
         guard fixingInCheckout == nil, let binding = fixInCheckoutBinding(finding), let context = model.selectedName else { return }
+        handToCheckout(finding.subject, context: context, binding: binding, busy: finding.id) { briefContext, files, more, shown, scrub in
+            KubeFixInCheckout.brief(
+                finding, context: briefContext, checkout: binding.checkout, checkoutName: URL(fileURLWithPath: binding.checkout).lastPathComponent, files: files,
+                moreFiles: more, object: shown, scrub: scrub)
+        }
+    }
+
+    /// What Fix in Checkout and Sizing's Write to Checkout share: the bound
+    /// checkout's committed manifests read (its git, bounded), the files
+    /// naming `subject` found, the object read once (masked) and the files
+    /// as committed — then `brief`'s in the Ask Agent sheet, shown whole
+    /// before anything is sent. `busy` is what `fixingInCheckout` holds
+    /// meanwhile. Nothing is written, to the cluster or the checkout.
+    package func handToCheckout(
+        _ subject: KubeHealth.Subject, context: String, binding: KubeBinding, busy: String,
+        brief:
+            @escaping @MainActor (KubeBriefContext, [(path: String, text: String?)], Int, (title: String, text: String)?, @escaping (String) -> String) ->
+            KubeAgentBrief
+    ) {
+        commandProblem = nil
+        guard fixingInCheckout == nil else { return }
         guard let client = model.client(for: context) else {
             commandProblem = "Kubernetes is off, or \(context) is no longer in the kubeconfig."
             return
         }
-        guard let discovery = model.knownDiscovery(of: context), let ref = finding.subject.link.resolve(in: discovery, context: context) else {
-            commandProblem = "\(finding.subject.kind) isn't served by \(context)."
+        guard let discovery = model.knownDiscovery(of: context), let ref = subject.link.resolve(in: discovery, context: context) else {
+            commandProblem = "\(subject.kind) isn't served by \(context)."
             return
         }
         let known = model.contexts.context(named: context)
@@ -31,13 +51,13 @@ extension KubernetesPageModel {
         let root = URL(fileURLWithPath: binding.checkout)
         let checkoutName = root.lastPathComponent
         let git = KubeGitOpsCheckouts.shared.git
-        fixingInCheckout = finding.id
+        fixingInCheckout = busy
         Task { [weak self] in
             let manifests = await KubeCheckoutManifests.read(root, git: git)
-            let paths = KubeFixInCheckout.files(for: finding.subject, in: manifests, boundNamespace: binding.namespace)
+            let paths = KubeFixInCheckout.files(for: subject, in: manifests, boundNamespace: binding.namespace)
             guard !paths.isEmpty else {
                 self?.fixingInCheckout = nil
-                self?.commandProblem = KubeFixInCheckout.notFound(finding.subject, checkout: checkoutName, read: manifests)
+                self?.commandProblem = KubeFixInCheckout.notFound(subject, checkout: checkoutName, read: manifests)
                 return
             }
             var files: [(path: String, text: String?)] = []
@@ -56,14 +76,12 @@ extension KubernetesPageModel {
             } catch {
                 note = "Not in this brief, couldn't be read: the object as the cluster has it (\(KubeAgentBriefing.said(error)))."
             }
-            let scrub = KubeAgentBriefing.scrubber(env: [], names: Set([finding.subject.name] + [finding.subject.namespace].compactMap { $0 }))
-            var brief = KubeFixInCheckout.brief(
-                finding, context: briefContext, checkout: binding.checkout, checkoutName: checkoutName, files: files,
-                moreFiles: max(0, paths.count - KubeFixInCheckout.maxFiles), object: shown, scrub: scrub)
-            if let note { brief.text += "\n" + note }
+            let scrub = KubeAgentBriefing.scrubber(env: [], names: Set([subject.name] + [subject.namespace].compactMap { $0 }))
+            var made = brief(briefContext, files, max(0, paths.count - KubeFixInCheckout.maxFiles), shown, scrub)
+            if let note { made.text += "\n" + note }
             guard let self else { return }
             self.fixingInCheckout = nil
-            self.actions?.askWhy(brief)
+            self.actions?.askWhy(made)
         }
     }
 }

@@ -182,7 +182,9 @@ final class KubeSizingPageTests: XCTestCase {
         defer { model.hide() }
         try await openPod(model, page, prometheus: false)
         let ref = try XCTUnwrap(page.detail?.ref)
-        XCTAssertNil(page.sizingSubject(of: KubeObjectRef(context: "fake-dev", kind: .namespaces, namespace: nil, name: "shop")), "a namespace isn't sized")
+        XCTAssertNil(page.sizingSubject(of: KubeObjectRef(context: "fake-dev", kind: .services, namespace: "shop", name: "web")), "a Service isn't sized")
+        XCTAssertEqual(
+            page.sizingSubject(of: KubeObjectRef(context: "fake-dev", kind: .namespaces, namespace: nil, name: "shop")), .namespace("shop"), "a namespace is ranked (K8S-N4)")
         XCTAssertEqual(page.sizingSubject(of: ref), .pod(namespace: "shop", name: "web-1"), "a pod would be")
         XCTAssertFalse(page.prometheusOn)
         XCTAssertFalse(page.offersSizing(ref), "not offered: Prometheus isn't on for the context")
@@ -195,5 +197,65 @@ final class KubeSizingPageTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertFalse(api.requests.contains(where: \.isPrometheusQuery), "no Prometheus query: \(api.requests.filter(\.isPrometheusQuery).map(\.query))")
         XCTAssertTrue(model.prometheus.sizings.isEmpty)
+    }
+
+    /// K8S-N4: a namespace's Sizing is a table — its pods and their
+    /// workloads listed over the week first, then CPU's p95, memory's max
+    /// and the requests; within the raw bound (≤ 50 pods), else refused
+    /// with nothing more sent. CSV of what is shown.
+    func testANamespacesSizingRanksItsWorkloadsWithinTheBounds() async throws {
+        let (model, page) = try pageOverFake()
+        defer { model.hide() }
+        try await openPod(model, page)
+        let mi = 1_048_576.0
+        let owners = "max by (namespace,pod,workload,workload_type)(max_over_time(("
+        api.setPrometheusMatrix(
+            owners,
+            [
+                FakePromFixture.Line(["namespace": "shop", "pod": "web-1", "workload": "web", "workload_type": "deployment"]) { _ in 1 },
+                FakePromFixture.Line(["namespace": "shop", "pod": "web-old", "workload": "web", "workload_type": "deployment"]) { _ in 1 },
+            ])
+        api.setPrometheusMatrix(
+            "max by (namespace,pod,container)(quantile_over_time(0.95, (sum",
+            [FakePromFixture.Line(["pod": "web-1", "container": "app"]) { _ in 0.06 }, FakePromFixture.Line(["pod": "web-old", "container": "app"]) { _ in 0.09 }])
+        api.setPrometheusMatrix(
+            "max by (namespace,pod,container)(max_over_time(container_memory_working_set_bytes{",
+            [FakePromFixture.Line(["pod": "web-1", "container": "app"]) { _ in 40 * mi }])
+        api.setPrometheusMatrix(#"resource="cpu"}[168h]"#, [FakePromFixture.Line(["pod": "web-1", "container": "app"]) { _ in 1 }])
+        api.setPrometheusMatrix(#"resource="memory"}[168h]"#, [FakePromFixture.Line(["pod": "web-1", "container": "app"]) { _ in 256 * mi }])
+        let namespaces = try XCTUnwrap(model.discovery?.kind("namespaces"))
+        page.open(KubeObjectRef(context: "fake-dev", kind: namespaces, namespace: nil, name: "shop"), from: .link)
+        page.showTab(.metrics)
+        let ref = try XCTUnwrap(page.detail?.ref)
+        XCTAssertEqual(page.sizingSubject(of: ref), .namespace("shop"))
+        XCTAssertTrue(page.offersSizing(ref))
+        api.forgetRequests()
+        page.sizeUsage()
+        try await until(5, "ranked") { page.sizingReading(of: ref)?.done == true }
+        let reading = try XCTUnwrap(page.sizingReading(of: ref))
+        XCTAssertNil(reading.refused ?? reading.problem, reading.refused ?? reading.problem ?? "")
+        XCTAssertEqual(reading.pods, 2)
+        XCTAssertEqual(reading.queries.map(\.id), ["pods", "cpu95", "memoryMax", "cpuRequest", "memoryRequest"])
+        XCTAssertEqual(sizing.count, 5, "the list, then four instant queries: \(sizing.map(\.query))")
+        let usage = sizing.filter { ($0.query["query"] ?? "").contains("container_cpu_usage") || ($0.query["query"] ?? "").contains("container_memory_working") }
+        XCTAssertTrue(usage.count == 2 && usage.allSatisfy { ($0.query["query"] ?? "").contains("web-old") }, "the listed pods alone, raw: \(usage.map(\.query))")
+        let row = try XCTUnwrap(reading.table.first)
+        XCTAssertEqual(row.id, "Deployment/web/app")
+        XCTAssertEqual(row.pods, 2)
+        XCTAssertEqual(row.cpu95, 0.09)
+        XCTAssertEqual(row.cpuRequest, 1)
+        XCTAssertEqual(row.memorySuggested, 46 * mi)
+        XCTAssertTrue(KubeSizingTable.csv(reading.table, order: .cpu).contains("web,Deployment,app,2,1.000,0.090"))
+        XCTAssertNil(page.sizingCard(of: try XCTUnwrap(page.detail)), "no per-container card for a namespace")
+
+        // Sixty pods, raw: refused, said, nothing but the list sent.
+        page.hideSizing()
+        api.setPrometheusMatrix(owners, (0..<60).map { index in FakePromFixture.Line(["namespace": "shop", "pod": "p-\(index)", "workload": "w"]) { _ in 1 } })
+        api.forgetRequests()
+        page.sizeUsage()
+        try await until(5, "refused") { page.sizingReading(of: ref)?.done == true }
+        let refused = try XCTUnwrap(page.sizingReading(of: ref))
+        XCTAssertTrue(refused.refused?.contains("at most 50 pods") == true, refused.refused ?? refused.problem ?? "none")
+        XCTAssertEqual(sizing.count, 1, "only its pods' list: \(sizing.map(\.query))")
     }
 }

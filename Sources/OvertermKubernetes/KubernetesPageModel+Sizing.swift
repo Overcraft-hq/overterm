@@ -5,10 +5,16 @@ import Foundation
 /// on, asked on the press — seven days of usage, once, never refreshed —
 /// and read only while that object's tab shows: the tab left before it
 /// answers, nothing more is asked until it is pressed again. What it
-/// suggests is shown, never applied nor typed anywhere.
+/// suggests is copied as `resources:` YAML, typed into a pod's Resize in
+/// Place sheet (K8S-G11) — which goes on through the write's guard path —
+/// or handed to the bound checkout's agent as a manifest edit (Write to
+/// Checkout, K8S-N4); never applied from here. A namespace's is a table of
+/// its workloads against their requests, saved as CSV (K8S-N4).
 extension KubernetesPageModel {
-    /// Whose usage the detail's Sizing would size: a pod, or a workload with pods.
+    /// Whose usage the detail's Sizing would size: a pod, a workload with
+    /// pods, or a namespace's workloads as a table (K8S-N4).
     package func sizingSubject(of ref: KubeObjectRef) -> KubeSizingSubject? {
+        if ref.metricsSubject == .namespace { return .namespace(ref.name) }
         guard let namespace = ref.namespace else { return nil }
         switch ref.metricsSubject {
         case .pod: return .pod(namespace: namespace, name: ref.name)
@@ -135,5 +141,48 @@ extension KubernetesPageModel {
         let suggestions = sizingSuggestions(of: session)
         guard !suggestions.isEmpty else { return }
         openResizeSheet(session.ref, suggested: suggestions)
+    }
+
+    // MARK: Write to Checkout (K8S-N4)
+
+    /// The workload's object as a finding's subject: what the checkout's manifests are searched for.
+    private func sizingSubjectObject(_ ref: KubeObjectRef) -> KubeHealth.Subject {
+        KubeHealth.Subject(apiVersion: ref.kind.groupVersion, kind: ref.kind.kind, namespace: ref.namespace, name: ref.name)
+    }
+
+    /// The checkout bound where a workload's card's object lives: the
+    /// selected tab's, else another's; nil for a pod or a namespace, or
+    /// nothing suggested.
+    package func sizingCheckoutBinding(_ session: KubeDetailSession) -> KubeBinding? {
+        guard case .workload(let namespace, _, _) = sizingSubject(of: session.ref), sizingYAML(of: session) != nil else { return nil }
+        return KubeBindingStore.shared.binding(on: session.ref.context, namespace: namespace, preferring: actions?.selectedBinding())
+    }
+
+    /// Write to Checkout…: the suggestion handed to the bound checkout's
+    /// agent with the committed files that name the workload and the
+    /// object masked — the Ask Agent sheet shows it whole first; the edit
+    /// is a diff in the changes pane, never a write to the cluster.
+    package func writeSizingToCheckout(_ session: KubeDetailSession) {
+        guard let binding = sizingCheckoutBinding(session), let yaml = sizingYAML(of: session) else { return }
+        let subject = sizingSubjectObject(session.ref)
+        let name = URL(fileURLWithPath: binding.checkout).lastPathComponent
+        handToCheckout(subject, context: session.ref.context, binding: binding, busy: "sizing:\(subject.said)") { context, files, more, shown, scrub in
+            KubeSizing.checkoutBrief(
+                subject, yaml: yaml, context: context, checkout: binding.checkout, checkoutName: name, files: files, moreFiles: more, object: shown, scrub: scrub)
+        }
+    }
+
+    // MARK: A namespace's table (K8S-N4)
+
+    /// Save as CSV…: the table, every row, in the order shown.
+    package func saveSizingTable(_ reading: KubeSizingReading, order: KubeSizingTable.Order) {
+        guard case .namespace(let namespace) = reading.request.subject, !reading.table.isEmpty else { return }
+        actions?.save("sizing-\(namespace).csv", KubeSizingTable.csv(reading.table, order: order))
+    }
+
+    /// A row's workload: its detail, as a link is followed.
+    package func openSizingRow(_ row: KubeSizingTableRow, namespace: String) {
+        guard !row.kind.isEmpty else { return }
+        _ = follow(KubeLink(apiVersion: row.kind == "Job" ? "batch/v1" : "apps/v1", kind: row.kind, namespace: namespace, name: row.workload))
     }
 }

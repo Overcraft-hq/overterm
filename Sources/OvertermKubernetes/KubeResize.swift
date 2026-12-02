@@ -9,6 +9,14 @@ package struct KubeContainerResources: Equatable, Sendable {
     package var memoryRequest: String?
     package var memoryLimit: String?
 
+    package init(name: String, cpuRequest: String? = nil, cpuLimit: String? = nil, memoryRequest: String? = nil, memoryLimit: String? = nil) {
+        self.name = name
+        self.cpuRequest = cpuRequest
+        self.cpuLimit = cpuLimit
+        self.memoryRequest = memoryRequest
+        self.memoryLimit = memoryLimit
+    }
+
     /// One of its four values, by place.
     package subscript(_ field: KubeResize.Field) -> String? {
         get {
