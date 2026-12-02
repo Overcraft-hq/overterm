@@ -63,7 +63,7 @@ extension KubeForwardTarget: Codable {
 
 extension KubeForwardSpec: Codable {
     /// Its tab isn't kept: tomorrow's tabs are other tabs.
-    private enum CodingKeys: String, CodingKey { case id, context, namespace, target, remotePort, localPort, address, https, forDatabase }
+    private enum CodingKeys: String, CodingKey { case id, context, namespace, target, remotePort, localPort, address, https, forDatabase, checkout }
 
     package init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -75,6 +75,7 @@ extension KubeForwardSpec: Codable {
         address = try values.decodeIfPresent(String.self, forKey: .address) ?? KubeForwardAddress.loopback
         https = try values.decodeIfPresent(Bool.self, forKey: .https) ?? false
         forDatabase = try values.decodeIfPresent(Bool.self, forKey: .forDatabase) ?? false
+        checkout = try values.decodeIfPresent(String.self, forKey: .checkout)
     }
 
     package func encode(to encoder: Encoder) throws {
@@ -88,5 +89,6 @@ extension KubeForwardSpec: Codable {
         try values.encode(address, forKey: .address)
         try values.encode(https, forKey: .https)
         try values.encode(forDatabase, forKey: .forDatabase)
+        try values.encodeIfPresent(checkout, forKey: .checkout)
     }
 }
