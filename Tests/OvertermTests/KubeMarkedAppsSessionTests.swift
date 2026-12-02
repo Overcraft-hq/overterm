@@ -826,7 +826,11 @@ final class KubeMarkedAppsSessionTests: XCTestCase {
         let read = await eventually { gitOps.marksMode == .only(.notServed) && gitOps.marked.state == .live && !gitOps.marked.apps.isEmpty }
         XCTAssertTrue(read, "\(gitOps.marksMode) \(gitOps.marked.state)")
         XCTAssertTrue(Set(gitOps.marked.apps.map(\.app.key.instance)).isSuperset(of: spoke.apps))
-        XCTAssertEqual(api.requests.filter { $0.isWatch && $0.path == "/apis/apps/v1/deployments" }.count, 1, "followed once")
+        // Live once the lists are in; the follow's watch is opened after its list.
+        let deploymentWatches = { api.requests.filter { $0.isWatch && $0.path == "/apis/apps/v1/deployments" }.count }
+        let watched = await eventually { deploymentWatches() > 0 }
+        XCTAssertTrue(watched)
+        XCTAssertEqual(deploymentWatches(), 1, "followed once")
         gitOps.drop()
     }
 
