@@ -3696,7 +3696,21 @@ extension E2ERunner {
         check("status:running", page.groups.flatMap(\.containers).map(\.Id) == [web], "\(page.groups.flatMap(\.containers).map(\.name))")
         page.filter = "-project:ot-shop"
         check("-project: leaves the others", page.groups.map(\.id) == ["loose"])
+        // The words every page shares (CON-U5).
+        page.filter = "status:exited|paused"
+        let either = page.groups.flatMap(\.containers)
+        check(
+            "a|b: either", either.contains { $0.Id == db } && either.allSatisfy { $0.State == "exited" || $0.State == "paused" }, "\(either.map(\.name))")
+        page.filter = "name:ot-shop-web"
+        check("name:", page.groups.flatMap(\.containers).map(\.Id) == [web], "\(page.groups.flatMap(\.containers).map(\.name))")
         page.filter = ""
+        page.cheatSheet = true
+        // The sheet scrolls; its last groups are off screen, so read what it is given.
+        let shown = await shownText { $0.contains("Keys on the Docker page") } != nil
+        let groups = ResourceKeySheet<DockerKey>.groups(filterWords: DockerPageView.filterWords)
+        let words = groups.first { $0.title == KeySheet.filterGroup }?.rows.map(\.key) ?? []
+        check("? lists the filter's words", shown && words.contains("status:") && words.contains("a|b"), "\(shown) \(words)")
+        page.cheatSheet = false
         page.runningOnly = true
         check("Running only", !page.groups.flatMap(\.containers).contains { $0.Id == loose })
         page.runningOnly = false

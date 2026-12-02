@@ -59,6 +59,9 @@ extension E2ERunner {
         page.setFilter("name:sleep|python")
         let ored = await eventually(10) { own().contains { $0.name.lowercased().hasPrefix("python") } && own().contains { $0.name == "sleep" } }
         check("| inside a value ORs", ored)
+        page.setFilter("status:sleeping|running name:sleep")
+        let status = await eventually(10) { own().count >= 2 && own().allSatisfy { $0.name == "sleep" } }
+        check("status: is the lifecycle, as on every page (CON-U5)", status, "\(own().count) matches")
         page.setFilter("name:acme-nothing-runs-this")
         let none = await eventually(10) { page.content.list.isEmpty && said("activity.empty")?.contains("Nothing matches") == true }
         check("a filter that matches nothing says so", none)
@@ -90,6 +93,8 @@ extension E2ERunner {
             return texts.contains("k ⌫") && texts.contains("g") && texts.contains("Esc")
         }
         check("? lists g, Esc and ⌫ beside k", sheet)
+        let words = Self.accessibilityElementTexts(view)
+        check("and the filter's words", words.contains(KeySheet.filterGroup) && words.contains("mem:"), "\(words.filter { $0.hasSuffix(":") })")
         page.cheatSheet = false
         // The run's rows are its own tabs' (9.9): the tree stops there, never
         // naming what launched the run.

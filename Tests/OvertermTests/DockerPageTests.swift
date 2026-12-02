@@ -59,6 +59,12 @@ final class DockerPageTests: XCTestCase {
         XCTAssertEqual(names("http://x"), [], "an unknown key is just text")
         XCTAssertEqual(names("status:"), names(""), "an empty value is nothing")
         XCTAssertEqual(names("-"), ["shop-web-1", "shop-db-1"], "a lone dash is text")
+        // The words every page shares (CON-U5): `|` either, `name:`.
+        XCTAssertEqual(names("status:exited|unhealthy"), ["shop-db-1", "redis"])
+        XCTAssertEqual(names("-status:exited|unhealthy"), ["shop-web-1"], "neither")
+        XCTAssertEqual(names("s:web|db"), ["shop-web-1", "shop-db-1"], "s: stays the service here")
+        XCTAssertEqual(names("name:redis"), ["redis"])
+        XCTAssertEqual(names("n:shop image:redis"), [])
 
         // Testcontainers': by what marks them, and by their run.
         var pg = container("tc-pg", image: "postgres:16-alpine")

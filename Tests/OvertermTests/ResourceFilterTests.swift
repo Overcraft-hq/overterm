@@ -141,9 +141,9 @@ final class ResourceFilterTests: XCTestCase {
         XCTAssertEqual(ResourceFilterComparison(">=12"), ResourceFilterComparison(op: .greaterOrEqual, number: 12))
     }
 
-    /// Docker's table: every alias it had, and still nothing else.
+    /// Docker's table: every alias it had, `name:` (CON-U5), and nothing else.
     func testDockerKeys() {
-        let keys = ["status", "state", "is", "project", "p", "stack", "service", "s", "image", "i", "port", "session", "tc"]
+        let keys = ["status", "state", "is", "project", "p", "stack", "service", "s", "image", "i", "port", "session", "tc", "name", "n"]
         XCTAssertEqual(Set(DockerFilterKey.names.keys), Set(keys))
         XCTAssertEqual(DockerFilter("STACK:Shop").terms, [.init(key: .project, value: "shop", negated: false, raw: "Shop")])
         XCTAssertEqual(DockerFilter("text:x").terms, [.init(key: .text, value: "text:x", negated: false)], "text is not a name")

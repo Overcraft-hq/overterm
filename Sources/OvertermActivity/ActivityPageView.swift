@@ -97,7 +97,7 @@ package struct ActivityPageView: View {
             if page.cheatSheet {
                 ResourceKeySheet<ActivityKey>(
                     theme: theme, identifier: "activity.keys", title: "Keys on the Activity page", footnote: ActivityKey.foldHelp,
-                    windowCommands: ["activity."]
+                    windowCommands: ["activity."], filterWords: ActivityFilterKey.help
                 ) { page.cheatSheet = false }
             }
         }
@@ -285,7 +285,7 @@ package struct ActivityPageView: View {
         .padding(.horizontal, 8)
         .frame(width: 200, height: 24)
         .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
-        .help("name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root — ? lists the keys")
+        .help(ResourceFilterWord.tooltip(ActivityFilterKey.help, example: ActivityKey.filterExample))
     }
 
     /// The header says "Reading…" until rows are made, while the churn

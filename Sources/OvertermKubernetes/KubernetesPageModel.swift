@@ -1492,6 +1492,11 @@ package final class KubernetesPageModel: ObservableObject {
         return (index, model.rows.columns[index])
     }
 
+    /// The words the filter reads where the page is, as `?` and the
+    /// field's tooltip list them (CON-U5): GitOps' in its section, else
+    /// the lists'.
+    package var filterWords: [ResourceFilterWord] { section == .gitops ? KubeGitOpsFilter.Key.help : KubeFilterKey.help }
+
     /// Whether the list is of pods: their Status read for failures.
     package var isPods: Bool { model.kind.fullName == KubeResourceKind.pods.fullName }
 
@@ -1525,15 +1530,22 @@ package final class KubernetesPageModel: ObservableObject {
     /// read off its cells; for a kind with no Status, its Type: a Service's,
     /// a Secret's, an event's).
     package static func matches(_ row: KubeListRow, _ filter: ResourceFilter<KubeFilterKey>, columns: [KubeColumn]) -> Bool {
-        filter.matches { term in
+        filter.matchesAny { term in
             let namespace = row.row.id.namespace?.lowercased() ?? ""
             let status =
                 (row.summary?.status ?? row.hint?.text ?? (row.row.cell("Status", in: columns) ?? row.row.cell("Type", in: columns))?.text ?? "")
                 .lowercased()
             switch term.key {
             case .text: return row.row.id.name.lowercased().contains(term.value) || namespace.contains(term.value) || status.contains(term.value)
+            case .name: return row.row.id.name.lowercased().contains(term.value)
             case .namespace: return namespace == term.value
             case .status: return status.contains(term.value)
+            case .flag:
+                switch term.value {
+                case "failing", "failed": return row.summary?.isFailing == true
+                default: return status.contains(term.value)
+                }
+            case .restarts: return row.summary?.restarts.map { term.compare($0) } ?? false
             case .label, .field: return true
             }
         }

@@ -6,6 +6,8 @@ import Foundation
 ///
 ///     mem:>500m  age:<5m       quantities with units, turned into numbers
 ///     name:node|python         `|` inside a value ORs, as htop 3.2's does
+///                              (`ResourceFilter`'s now: every page's)
+///     status:running           the lifecycle (`state:`), `is:` the flags
 ///
 /// Text matches only masked text, never the raw argv: typing a token a
 /// character at a time could otherwise confirm a secret in another
@@ -27,9 +29,40 @@ package enum ActivityFilterKey: String, ResourceFilterKey {
         "checkout": .checkout, "wt": .checkout, "worktree": .checkout, "branch": .branch,
         "agent": .agent, "role": .role, "port": .port,
         "cpu": .cpu, "mem": .mem, "memory": .mem, "threads": .threads, "age": .age, "energy": .energy,
-        "state": .state, "is": .flag,
+        "state": .state, "status": .state, "is": .flag,
         "proto": .proto, "family": .family, "scope": .scope, "owner": .owner,
     ]
+
+    package static var help: [ResourceFilterWord] {
+        [
+            word(.name, "name", "the process's name or label"),
+            word(.state, "status", "running, sleeping, stopped, zombie (r s t z); in Listening listen, established"),
+            word(
+                .flag, "is",
+                "mine, system, agent, tab, app, macos, overterm, listening, connected, new, stopped, zombie, nohup, detached, rosetta, probably; in Listening lan, local, collision, forwarded"),
+            word(.cmd, "cmd", "its command line, masked"),
+            word(.user, "user", "its user; me"),
+            word(.pid, "pid", "a number compared: pid:>1000"),
+            word(.ppid, "ppid", "its parent's pid"),
+            word(.pgid, "pgid", "its process group"),
+            word(.tab, "tab", "the tab it runs in"),
+            word(.pane, "pane", "the pane's number"),
+            word(.checkout, "checkout", "the checkout it runs in"),
+            word(.branch, "branch", "that checkout's branch"),
+            word(.agent, "agent", "claude, codex, any"),
+            word(.role, "role", "mcp, shell, server, build, test"),
+            word(.port, "port", "a port it listens on: port:3000, port:>8000"),
+            word(.cpu, "cpu", "percent compared: cpu:>50"),
+            word(.mem, "mem", "bytes compared, k m g t: mem:>1g (a bare number MB)"),
+            word(.threads, "threads", "a number compared"),
+            word(.age, "age", "time since it started, s m h d: age:<5m"),
+            word(.energy, "energy", "energy impact compared"),
+            word(.proto, "proto", "Listening's: tcp, udp"),
+            word(.family, "family", "Listening's: 4, 6"),
+            word(.scope, "scope", "Listening's: lan, local"),
+            word(.owner, "owner", "Listening's: tab, container, forward, tunnel, overterm, service, app, macos, system, elsewhere"),
+        ]
+    }
 }
 
 /// A filter value read as a number compared, with a unit (6.6): `>1g`,
@@ -109,12 +142,6 @@ extension ResourceFilter where Key == ActivityFilterKey {
 }
 
 extension ResourceFilter.Term where Key == ActivityFilterKey {
-    /// The value's `|`-separated choices, any of which may hold (htop 3.2).
-    package var alternatives: [String] {
-        let parts = value.split(separator: "|", omittingEmptySubsequences: true).map(String.init)
-        return parts.isEmpty ? [value] : parts
-    }
-
     private func number(_ value: String, _ number: Double?, unit: ActivityQuantity.Unit = .plain) -> Bool {
         guard let number, let quantity = ActivityQuantity(value, unit: unit) else { return false }
         return quantity.holds(for: number)

@@ -286,5 +286,10 @@ final class KubeGitOpsGroupingTests: XCTestCase {
         XCTAssertNil(KubeGitOpsFilter("label:app=web ns:shop cron").refusal, "the kinds' lists' words are nothing here")
         XCTAssertEqual(visible(rows, "label:app=web cron").map(\.ref.name), ["acme-cron"])
         XCTAssertEqual(KubeGitOpsFilter("tool:jenkins").refusal, "Not read: tool:jenkins — tool: argo, flux")
+        // Every page's words (CON-U5): `status:` the state, `|` either, `name:` the text.
+        XCTAssertEqual(visible(rows, "status:failed kind:ks cron").map(\.ref.name), ["acme-cron"])
+        XCTAssertEqual(visible(rows, "kind:hr|app").map(\.ref.name), visible(rows, "kind:hr,app").map(\.ref.name))
+        XCTAssertEqual(visible(rows, "name:cron is:failed kind:ks").map(\.ref.name), ["acme-cron"])
+        XCTAssertEqual(KubeGitOpsFilter("status:nope").refused, ["is:nope"], "said by its name")
     }
 }

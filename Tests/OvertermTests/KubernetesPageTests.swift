@@ -315,6 +315,27 @@ final class KubernetesPageTests: XCTestCase {
         XCTAssertEqual(page.rows.map(\.id), ["shop/api-1"])
         page.filter = "-status:running ns:shop"
         XCTAssertEqual(page.rows.map(\.id), ["shop/api-1"])
+        // The words every page shares (CON-U5); `s:` stays.
+        page.filter = "state:crashloop"
+        XCTAssertEqual(page.rows.map(\.id), ["shop/api-1"])
+        page.filter = "s:crashloop"
+        XCTAssertEqual(page.rows.map(\.id), ["shop/api-1"])
+        page.filter = "status:crashloop|running"
+        XCTAssertEqual(Set(page.rows.map(\.id)), ["shop/api-1", "shop/web-1"])
+        page.filter = "-status:crashloop|running"
+        XCTAssertEqual(page.rows.map(\.id), [], "neither")
+        page.filter = "name:api"
+        XCTAssertEqual(page.rows.map(\.id), ["shop/api-1"], "the name, not the namespace")
+        page.filter = "n:shop"
+        XCTAssertEqual(page.rows.map(\.id), [])
+        page.filter = "is:failing"
+        XCTAssertEqual(page.rows.map(\.id), ["shop/api-1"])
+        page.filter = "is:running"
+        XCTAssertEqual(page.rows.map(\.id), ["shop/web-1"], "any other is: word a status")
+        page.filter = "restarts:>100"
+        XCTAssertEqual(page.rows.map(\.id), [])
+        page.filter = "restarts:>=0"
+        XCTAssertEqual(page.rows.count, 2)
         page.filter = ""
 
         // The order: by a column's values, numbers as numbers.

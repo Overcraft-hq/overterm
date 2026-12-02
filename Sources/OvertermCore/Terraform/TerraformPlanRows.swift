@@ -73,7 +73,7 @@ package enum TerraformPlanRows {
 
     /// The `/` filter read (TF-G9): `type:` `module:` `provider:` words,
     /// each a substring of that field (`module:root` the root module's),
-    /// all of them required; what is left a substring of the address or
+    /// `a|b` either of them, all of them required; what is left a substring of the address or
     /// the previous address, as before.
     package struct Query: Equatable, Sendable {
         package var text = ""
@@ -131,12 +131,26 @@ package enum TerraformPlanRows {
         func matches(address: String, previous: String?, type: String, module: String?, provider: String) -> Bool {
             if !text.isEmpty, !address.lowercased().contains(text), !(previous?.lowercased().contains(text) ?? false) { return false }
             let type = type.lowercased()
-            if !types.allSatisfy({ type.contains($0) }) { return false }
+            if !types.allSatisfy({ Self.either($0) { type.contains($0) } }) { return false }
             let module = module?.lowercased()
-            if !modules.allSatisfy({ $0 == "root" ? module == nil : module?.contains($0) == true }) { return false }
+            if !modules.allSatisfy({ Self.either($0) { $0 == "root" ? module == nil : module?.contains($0) == true } }) { return false }
             let provider = provider.lowercased()
-            return providers.allSatisfy { provider.contains($0) }
+            return providers.allSatisfy { Self.either($0) { provider.contains($0) } }
         }
+
+        /// `a|b` inside a value: either, as on every page's filter (CON-U5).
+        static func either(_ value: String, _ holds: (String) -> Bool) -> Bool {
+            let choices = value.split(separator: "|", omittingEmptySubsequences: true).map(String.init)
+            return (choices.isEmpty ? [value] : choices).contains(where: holds)
+        }
+
+        /// The words the field's tooltip lists.
+        package static let help: [ResourceFilterWord] = [
+            ResourceFilterWord(names: ["type"], takes: "the resource type holding it: type:aws_iam|aws_s3"),
+            ResourceFilterWord(names: ["module"], takes: "its module holding it; module:root the root module's"),
+            ResourceFilterWord(names: ["provider"], takes: "its provider holding it"),
+            ResourceFilterWord(names: ["line"], takes: "rows whose cause goes through a line: line:dev.tfvars:9"),
+        ]
     }
 
     /// The rows grouped (TF-G9): by section, one group with no header —

@@ -4,8 +4,11 @@ import Foundation
 /// some of them `key:value`, any of them negated with a leading `-`.
 ///
 ///     api                    a name, image, project or service holding it
+///     name:web               the container's (or service's) name (`n:`)
 ///     status:running         running, exited, paused, created, restarting,
 ///                            dead; `up` and `stopped`; healthy, unhealthy
+///                            (`state:`; `is:` the same words — flags read
+///                            as `is:test`, `is:healthy`, `is:up`)
 ///     project:shop           the compose project (`p:`)
 ///     service:db             its service (`s:`)
 ///     image:postgres         the image (`i:`)
@@ -14,15 +17,17 @@ import Foundation
 ///     session:3f2a           one Testcontainers run, by its session's start
 ///                            (`tc:`)
 ///     -status:exited         not exited
+///     status:exited|dead     either: `|` inside a value, as on every page
 ///
 /// Pure: `ResourceFilter`'s words, with Docker's keys and their meaning.
 package typealias DockerFilter = ResourceFilter<DockerFilterKey>
 
 /// The Docker lists' filter keys, and every name they go by.
 package enum DockerFilterKey: String, ResourceFilterKey {
-    case text, status, project, service, image, port, session
+    case text, name, status, project, service, image, port, session
 
     package static let names: [String: DockerFilterKey] = [
+        "name": .name, "n": .name,
         "status": .status, "state": .status, "is": .status,
         "project": .project, "p": .project, "stack": .project,
         "service": .service, "s": .service,
@@ -30,16 +35,28 @@ package enum DockerFilterKey: String, ResourceFilterKey {
         "port": .port,
         "session": .session, "tc": .session,
     ]
+
+    package static var help: [ResourceFilterWord] {
+        [
+            word(.name, "name", "the container's name"),
+            word(.status, "status", "running, exited, paused, created, restarting, dead; up, stopped; healthy, unhealthy; test (Testcontainers')"),
+            word(.project, "project", "the compose project"),
+            word(.service, "service", "its compose service"),
+            word(.image, "image", "the image"),
+            word(.port, "port", "a published or exposed port: port:5432"),
+            word(.session, "session", "one Testcontainers run, by its session's start"),
+        ]
+    }
 }
 
 extension ResourceFilter where Key == DockerFilterKey {
     package func matches(_ container: ContainerSummary) -> Bool {
-        matches(by: { $0.matches(container) })
+        matchesAny(by: { $0.matches(container) })
     }
 
     /// A service of a project before it runs: by its compose file's words.
     package func matches(_ service: ComposeService) -> Bool {
-        matches(by: { $0.matches(service) })
+        matchesAny(by: { $0.matches(service) })
     }
 }
 
@@ -49,6 +66,8 @@ extension ResourceFilter.Term where Key == DockerFilterKey {
         case .text:
             return [container.name, container.Image, container.composeProject ?? "", container.composeService ?? ""]
                 .contains { $0.lowercased().contains(value) } || container.Id.hasPrefix(value)
+        case .name:
+            return container.name.lowercased().contains(value)
         case .status:
             switch value {
             case "up": return container.state.isUp
@@ -75,6 +94,7 @@ extension ResourceFilter.Term where Key == DockerFilterKey {
         let image = service.spec?.image ?? ""
         switch key {
         case .text: return [service.name, service.project, image].contains { $0.lowercased().contains(value) }
+        case .name: return service.name.lowercased().contains(value)
         case .status: return value == "stopped" || value == "down"
         case .project: return service.project.lowercased().contains(value)
         case .service: return service.name.lowercased().contains(value)

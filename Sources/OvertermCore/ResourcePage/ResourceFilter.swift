@@ -7,6 +7,63 @@ package protocol ResourceFilterKey: Hashable, Sendable {
     static var text: Self { get }
     /// Every name a key goes by, lowercased (`project`, `p`, `stack`).
     static var names: [String: Self] { get }
+    /// The page's words as its help lists them (CON-U5), in order: each
+    /// key once, by `word(_:_:_:)`. Every name in `names` but free text's
+    /// is in it — `ResourceFilterTests` checks each page's.
+    static var help: [ResourceFilterWord] { get }
+}
+
+/// One key of a filter as the help lists it: its name, then every other
+/// name it goes by, and what it takes. Pure.
+package struct ResourceFilterWord: Equatable, Sendable, Identifiable {
+    /// The key's name first (`status`), then its other names, longest first (`state`, `is`).
+    package var names: [String]
+    /// What it takes: `running, exited, paused…`.
+    package var takes: String
+    package var id: String { names.first ?? takes }
+
+    package init(names: [String], takes: String) {
+        self.names = names
+        self.takes = takes
+    }
+
+    /// `status:`
+    package var name: String { (names.first ?? "") + ":" }
+
+    /// `running, exited… — also state:, is:`
+    package var line: String {
+        let others = names.dropFirst().map { $0 + ":" }
+        return others.isEmpty ? takes : takes + " — also " + others.joined(separator: ", ")
+    }
+
+    /// What every page's filter reads the same way, before its own words.
+    package static let syntax: [(name: String, takes: String)] = [
+        ("words", "every word must hold; text matches names"),
+        ("-word", "not: -status:exited"),
+        ("a|b", "either, inside a value: status:running|paused"),
+        (">3 <=3", "a number compared, where a key counts: restarts:>3"),
+    ]
+
+    /// The field's tooltip: its keys on one line, then where the rest is.
+    package static func tooltip(
+        _ words: [ResourceFilterWord], example: String? = nil, syntax: String = "-word not · a|b either — ? lists what each takes"
+    ) -> String {
+        let keys = words.map(\.name).joined(separator: " ")
+        let head = example.map { $0 + "\n" } ?? ""
+        return head + "Keys: " + keys + "\n" + syntax
+    }
+}
+
+extension ResourceFilterKey {
+    /// None unless the page says them.
+    package static var help: [ResourceFilterWord] { [] }
+
+    /// A key's help: `name` first, then the other names `names` gives it.
+    package static func word(_ key: Self, _ name: String, _ takes: String) -> ResourceFilterWord {
+        let others = names.filter { $0.value == key && $0.key != name }.map(\.key)
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0 < $1 }
+        return ResourceFilterWord(names: [name] + others, takes: takes)
+    }
 }
 
 /// What a page's filter field says: words that must all match, some of
@@ -20,6 +77,7 @@ package protocol ResourceFilterKey: Hashable, Sendable {
 ///     status:running         a key's value
 ///     -status:exited         not that
 ///     restarts:>3            a value read as a number (`Term.compare`)
+///     status:running|paused  either (`Term.alternatives`, `matchesAny(by:)`)
 ///
 /// Pure.
 package struct ResourceFilter<Key: ResourceFilterKey>: Equatable, Sendable {
@@ -63,6 +121,29 @@ package struct ResourceFilter<Key: ResourceFilterKey>: Equatable, Sendable {
     /// `match` says whether a term, read as not negated, holds.
     package func matches(by match: (Term) -> Bool) -> Bool {
         terms.allSatisfy { match($0) != $0.negated }
+    }
+
+    /// Every term holds, a term with `|` in its value when any of its
+    /// choices does (`-status:exited|dead`: neither). Every page's (CON-U5).
+    package func matchesAny(by match: (Term) -> Bool) -> Bool {
+        matches(by: { term in term.choices.contains(where: match) })
+    }
+}
+
+extension ResourceFilter.Term {
+    /// The value's `|`-separated choices, any of which may hold (htop 3.2's).
+    package var alternatives: [String] {
+        let parts = value.split(separator: "|", omittingEmptySubsequences: true).map(String.init)
+        return parts.isEmpty ? [value] : parts
+    }
+
+    /// The term once for each choice, value and raw alike.
+    package var choices: [Self] {
+        guard value.contains("|") else { return [self] }
+        let raws = raw.split(separator: "|", omittingEmptySubsequences: true).map(String.init)
+        let values = alternatives
+        guard raws.count == values.count else { return values.map { Self(key: key, value: $0, negated: negated) } }
+        return zip(values, raws).map { Self(key: key, value: $0, negated: negated, raw: $1) }
     }
 }
 

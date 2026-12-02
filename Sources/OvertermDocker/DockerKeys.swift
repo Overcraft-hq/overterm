@@ -111,7 +111,7 @@ package enum DockerKey: String, ResourceKey {
         case .checkUpdates: "Check for updates in the registries — the selected images (all if none), a project's"
         case .rebuild: "Rebuild and start its service — a project's row, all of them — in a terminal tab"
         case .watch: "Compose watch, in a terminal tab — when a service has develop.watch"
-        case .filter: "Filter — status:running project:api port:5432 is:test"
+        case .filter: "Filter — status:running|paused project:api port:5432 is:test"
         case .cleanUp: "Clean Up… — what is unused, listed before it goes"
         case .containers: "Containers"
         case .images: "Images"
