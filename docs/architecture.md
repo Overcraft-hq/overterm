@@ -3969,6 +3969,22 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   and the scroll position go with it. The filter is `DockerFilter`
   (`status:running project:api image:postgres port:5432 is:test`, `-`
   negates).
+- **One filter language** (CON-U5). Every page's filter is a
+  `ResourceFilter` over its own keys, and what they share reads alike:
+  `-word` negates, `a|b` inside a value is either (`Term.alternatives`,
+  `matchesAny(by:)` — Activity's htop-style `|`, now Docker's, the
+  Kubernetes lists', GitOps' — beside its commas — and the Terraform plan's
+  `type:`/`module:`/`provider:`), `status:` the lifecycle (`state:` too),
+  `is:` the flags, `name:`/`n:` the name. No old name was taken away, so
+  short ones still differ: Docker's `s:` is the service, Kubernetes' the
+  status; Docker's `is:` still reads a status, Kubernetes' reads
+  `is:failing` and any other word as a status. Each key's help is its
+  `ResourceFilterKey.help` (`ResourceFilterWord`: the name, its other
+  names from `names`, what it takes — `FilterWordsTests` holds every name
+  to it), shown as the `?` sheet's "Filter words (/)" group
+  (`KeySheet.filterWords`; Kubernetes' follows the GitOps section) and the
+  field's tooltip (`ResourceFilterWord.tooltip`). Units (`mem:>1g`) stay
+  Activity's.
 - **The containers list** is a `ResourceTable` (shared in `ResourcePage/`;
   `DockerTableRow`, the rows): an AppKit table whose rows are the page's
   SwiftUI rows, a view only while on screen and reused as they scroll (as
@@ -5431,8 +5447,9 @@ whose Table has no Status, a Status of the page's before Age
 Available, Rolling out 1/3, Unavailable 0/1 in red, Not ready, Scaled to 0
 — the conditions aren't in a row; the detail's Rollout says why) — sorted by any column (numbers as numbers, ages
 — `Age`, or a CRD's `Created At` — by age) or by namespace and name, filtered by text (the name, the
-namespace, the Status — or that hint, or Type — cell), `status:`, `ns:`,
-`label:`, `field:` and `-` (`KubeFilterKey`, through `ResourceFilter`). A row is
+namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
+(`state:`, `s:`), `is:failing`, `restarts:>3`, `ns:`,
+`label:`, `field:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`). A row is
 only cells — no labels, no fields — so `label:` and `field:` words are the server's:
 `KubeLabelSelector` reads them as typed (labels are case-sensitive) into
 the list's `labelSelector` — `label:app=web`, `app!=web`, `-label:app`

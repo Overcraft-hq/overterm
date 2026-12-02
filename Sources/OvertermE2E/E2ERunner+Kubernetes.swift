@@ -245,6 +245,10 @@ extension E2ERunner {
         check("the filter's text picks rows", page.rows.map(\.id) == ["shop/worker-5c"], "\(page.rows.map(\.id))")
         page.filter = "status:oomkilled"
         check("and a status", page.rows.map(\.id) == ["shop/web-7d9"], "\(page.rows.map(\.id))")
+        page.filter = "state:oomkilled|nothing-like-it"
+        check("state: is status:, a|b either (CON-U5)", page.rows.map(\.id) == ["shop/web-7d9"], "\(page.rows.map(\.id))")
+        page.filter = "name:worker"
+        check("name:", page.rows.map(\.id) == ["shop/worker-5c"], "\(page.rows.map(\.id))")
         page.filter = "label:app=web"
         page.applySelector()
         check(
@@ -265,6 +269,9 @@ extension E2ERunner {
         check("? shows the keys", page.cheatSheet)
         check("grouped: navigation first", await shownText { $0.contains("Keys on the Kubernetes page") } != nil)
         check("then a resource's verbs", await shownText { $0.contains(KubeKeyGroup.verbs.title) } != nil)
+        // The sheet scrolls, its filter group last: read what it is given.
+        let words = page.filterWords.map(\.name)
+        check("and the filter's words, the lists' here", words.contains("ns:") && words.contains("status:") && !words.contains("tool:"), "\(words)")
         _ = page.press("x")
         check("another key leaves them up", page.cheatSheet && page.detail == nil)
         _ = page.press("\u{1B}")

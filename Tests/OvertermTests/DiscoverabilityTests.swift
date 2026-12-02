@@ -75,7 +75,7 @@ final class DiscoverabilityTests: XCTestCase {
 
     /// DISC-U7: the filter's tooltip is `/`'s line in `?`.
     func testTheFilterTooltipIsTheKeysLine() {
-        XCTAssertEqual(DockerKey.filterHelp, "status:running project:api port:5432 is:test — ? lists the keys")
+        XCTAssertEqual(DockerKey.filterHelp, "status:running|paused project:api port:5432 is:test — ? lists the keys")
         XCTAssertTrue(ResourceKeys.filterHelp(KubernetesKey.filter.title).hasPrefix("web status:crashloopbackoff"))
     }
 

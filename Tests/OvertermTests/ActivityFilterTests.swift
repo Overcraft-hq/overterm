@@ -95,6 +95,8 @@ final class ActivityFilterTests: XCTestCase {
         XCTAssertEqual(try names("tab:web name:python"), ["python3"], "words ANDed")
         XCTAssertEqual(try names("state:stopped"), ["acme-job"])
         XCTAssertEqual(try names("is:stopped"), ["acme-job"])
+        XCTAssertEqual(try names("status:stopped"), ["acme-job"], "status: the lifecycle on every page (CON-U5)")
+        XCTAssertEqual(try names("status:zombie|stopped"), ["acme-job"])
         XCTAssertEqual(try names("is:tab is:listening"), ["node"])
         XCTAssertEqual(try names("port:8080"), ["globex-agent"])
         XCTAssertEqual(try names("port:5353"), ["globex-agent"], "either protocol")

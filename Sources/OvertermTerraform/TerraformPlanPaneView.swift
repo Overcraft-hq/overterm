@@ -553,6 +553,7 @@ private struct TerraformRunView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 TextField("Filter: address, type: module: provider: line:", text: $pane.filter).textFieldStyle(.roundedBorder)
+                    .help(ResourceFilterWord.tooltip(TerraformPlanRows.Query.help, example: "aws_s3 type:aws_iam|aws_s3 module:root", syntax: "a|b either"))
                     .font(.system(size: ChromeMetrics.text(11)))
                     .frame(maxWidth: 300).accessibilityIdentifier("terraform.plan.filter")
                     .focused($filterFocused)

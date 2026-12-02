@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Filters read alike on every page: `a|b` means either on Docker, Kubernetes (GitOps too), Activity and the Terraform plan; `status:` is the lifecycle and `is:` the flags everywhere, with `name:` beside them (Kubernetes also takes `is:failing` and `restarts:>3`); no old word was removed. Each page's `?` lists its filter words, and the field's tooltip names them
 - Docker's, Kubernetes' and Activity's lists share their structural keys: ↩ opens the detail, Space shows or hides it, Esc closes it, ⌫ is the page's destructive verb (asked as before), `y` the raw view (Docker's Inspect; `i` still works). On Activity, going to a process's tab moved from ↩ to `g` — ↩ with the detail already showing still goes there in this version — and ⌫ is `k`'s Stop
 - Kubernetes: My Access… on a context shows what you may do there, kind by kind in the namespaces shown, and who holds which role — read from the cluster's RBAC while it shows
 - VoiceOver finds every tab and island chip in the strip: each says its name, island and state, whether it is selected or folded, and can be pressed or closed from VoiceOver; the strip's chips say their counts

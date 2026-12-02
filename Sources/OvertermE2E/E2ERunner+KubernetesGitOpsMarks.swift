@@ -312,6 +312,11 @@ extension E2ERunner {
         check("repo: matches none of them", page.gitOpsVisibleRows.isEmpty)
         page.filter = "kind:marks is:failed"
         check("kind:marks is:failed", !page.gitOpsVisibleRows.isEmpty && page.gitOpsVisibleRows.allSatisfy { $0.isMarked && $0.state == .failed })
+        page.filter = "kind:marks is:failed,blocked"
+        let either = page.gitOpsVisibleRows.map(\.id)
+        page.filter = "kind:marks status:failed|blocked"
+        check("status: is is:, a|b either (CON-U5)", !either.isEmpty && page.gitOpsVisibleRows.map(\.id) == either)
+        check("? lists GitOps' words here", page.filterWords.map(\.name).contains("tool:"))
         page.filter = ""
 
         check("two installations: G offers the installation", page.gitOpsInstallations && KubeGitOpsGroupBy.offered(installations: true).contains(.installation))

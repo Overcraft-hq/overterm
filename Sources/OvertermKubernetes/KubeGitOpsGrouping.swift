@@ -417,9 +417,9 @@ package enum KubeGitOpsGrouping {
     }
 }
 
-/// The GitOps section's filter (gitops.md 2.8, 14.2.4): `is:`, `kind:`,
-/// `tool:`, `repo:` and `image:` words, each with values joined by commas
-/// (any of them), each turned around by a leading `-`; the rest the text
+/// The GitOps section's filter (gitops.md 2.8, 14.2.4): `is:` (`state:`,
+/// `status:`), `kind:`, `tool:`, `repo:` and `image:` words, each with
+/// values joined by commas or `|` (any of them), each turned around by a leading `-`; the rest the text
 /// matched over name, why and source, as the section always matched it.
 /// `is:marks` and `kind:marks` keep the apps read from marks (`kind:app`
 /// doesn't: Applications only), `tool:argo` keeps them with Argo CD's own,
@@ -431,7 +431,20 @@ package struct KubeGitOpsFilter: Equatable, Sendable {
     package enum Key: ResourceFilterKey {
         case text, state, kind, tool, repo, image
 
-        package static let names: [String: Key] = ["is": .state, "state": .state, "kind": .kind, "tool": .tool, "repo": .repo, "image": .image]
+        package static let names: [String: Key] = [
+            "is": .state, "state": .state, "status": .state, "name": .text, "n": .text, "kind": .kind, "tool": .tool, "repo": .repo, "image": .image,
+        ]
+
+        package static var help: [ResourceFilterWord] {
+            [
+                word(.text, "name", "text in its name, why or source"),
+                word(.state, "is", "failed, blocked, stuck, drift, progressing, paused, ready, unknown, marks"),
+                word(.kind, "kind", "app, appset, ks, hr, source, git, oci, helmrepo, chart, bucket, marks"),
+                word(.tool, "tool", "argo, flux"),
+                word(.repo, "repo", "its source's repository holding it"),
+                word(.image, "image", "an app from marks with a member's image holding it"),
+            ]
+        }
     }
 
     /// What `kind:` takes.
@@ -472,9 +485,10 @@ package struct KubeGitOpsFilter: Equatable, Sendable {
             case .text:
                 // Another list's key (`label:`, `ns:`) is nothing here.
                 if term.value.contains(":") { continue }
-                terms.append(Term(key: .text, values: [term.value], negated: term.negated))
+                terms.append(Term(key: .text, values: term.alternatives, negated: term.negated))
             case .state, .kind, .tool, .repo, .image:
-                let values = term.value.split(separator: ",").map(String.init).filter { !$0.isEmpty }
+                // Any of them: `,` as before, `|` as on every page (CON-U5).
+                let values = term.value.split(whereSeparator: { $0 == "," || $0 == "|" }).map(String.init).filter { !$0.isEmpty }
                 let known = values.allSatisfy { Self.knows(term.key, $0) }
                 guard !values.isEmpty, known else {
                     refused.append((term.negated ? "-" : "") + Self.name(term.key) + ":" + term.raw)
@@ -515,7 +529,7 @@ package struct KubeGitOpsFilter: Equatable, Sendable {
         switch term.key {
         case .text:
             let haystack = "\(row.ref.description) \(row.why) \(row.source) \(row.role.short)".lowercased()
-            return term.values.allSatisfy { haystack.contains($0) }
+            return term.values.contains { haystack.contains($0) }
         case .state:
             return term.values.contains { isMarks($0) ? row.isMarked : state($0) == row.state }
         case .kind:

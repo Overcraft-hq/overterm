@@ -34,10 +34,23 @@ package struct KubeKeySheetView: View {
                                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                                         Text(verbatim: row.key).font(.system(size: ChromeMetrics.text(12), design: .monospaced))
                                             .foregroundStyle(row.key == KubeKeySheet.unbound ? theme.text3 : theme.text)
-                                            .frame(width: 64, alignment: .leading)
+                                            .frame(width: 80, alignment: .leading)
                                         Text(verbatim: row.title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
                                             .fixedSize(horizontal: false, vertical: true)
                                     }
+                                }
+                            }
+                        }
+                        let filter = KeySheet.filterWords(page.filterWords)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(verbatim: filter.title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text3)
+                                .accessibilityIdentifier("kubernetes.keys.filter")
+                            ForEach(filter.rows) { row in
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Text(verbatim: row.key).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.text)
+                                        .frame(width: 80, alignment: .leading)
+                                    Text(verbatim: row.title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }

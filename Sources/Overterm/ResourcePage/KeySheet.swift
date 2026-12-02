@@ -57,6 +57,16 @@ package enum KeySheet {
         return rows.isEmpty ? nil : KeySheetGroup(title: title, rows: rows)
     }
 
+    /// A filter's words as a group of `?`'s (CON-U5): what every page's
+    /// filter reads the same way, then the page's own keys with their
+    /// other names — from the words the filter parses, so they can't drift.
+    package static func filterWords(_ words: [ResourceFilterWord], title: String = filterGroup) -> KeySheetGroup {
+        let syntax = ResourceFilterWord.syntax.map { KeySheetRow(key: $0.name, title: $0.takes) }
+        return KeySheetGroup(title: title, rows: syntax + words.map { KeySheetRow(key: $0.name, title: $0.line) })
+    }
+
+    package static let filterGroup = "Filter words (/)"
+
     /// The commands whose identifiers start with one of `prefixes`
     /// (`"docker."`), in `KeyCommands`' order.
     package static func commands(prefixed prefixes: [String]) -> [KeyCommand] {
@@ -148,7 +158,7 @@ package struct KeySheetView: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                                     Text(verbatim: row.key).font(.system(size: ChromeMetrics.text(12), design: .monospaced))
                                         .foregroundStyle(row.key == KeySheet.unbound ? theme.text3 : theme.text)
-                                        .frame(width: 64, alignment: .leading)
+                                        .frame(width: 80, alignment: .leading)
                                     Text(verbatim: row.title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }

@@ -36,14 +36,21 @@ extension ResourceKey {
     /// The filter field's tooltip: the syntax `?` lists on `/`'s line, from
     /// the same words so the two can't drift apart (DISC-U7).
     package static var filterHelp: String { ResourceKeys.filterHelp(filter.title) }
+
+    /// `/`'s line without its "Filter — ": the example the tooltip leads with.
+    package static var filterExample: String { ResourceKeys.filterExample(filter.title) }
 }
 
 package enum ResourceKeys {
     /// "Filter — status:running port:5432" → "status:running port:5432 — ? lists the keys".
     package static func filterHelp(_ title: String) -> String {
+        filterExample(title) + " — ? lists the keys"
+    }
+
+    /// "Filter — status:running port:5432" → "status:running port:5432".
+    package static func filterExample(_ title: String) -> String {
         let prefix = "Filter — "
-        let syntax = title.hasPrefix(prefix) ? String(title.dropFirst(prefix.count)) : title
-        return syntax + " — ? lists the keys"
+        return title.hasPrefix(prefix) ? String(title.dropFirst(prefix.count)) : title
     }
 
     /// The foot of a list's keys: how to move and pick, and Edit ▸ Copy's
@@ -131,17 +138,20 @@ package struct ResourceKeySheet<Key: ResourceKey>: View {
     /// A line under the keys: what the list itself reads (← →).
     package var footnote: String? = nil
     package var windowCommands: [String]
+    /// The filter's words, listed after the keys (CON-U5); none: no group.
+    package var filterWords: [ResourceFilterWord]
     package let close: () -> Void
 
     package init(
         theme: ChromeTheme, identifier: String, title: String = KeySheet.listGroup, footnote: String? = nil, windowCommands: [String] = [],
-        close: @escaping () -> Void
+        filterWords: [ResourceFilterWord] = [], close: @escaping () -> Void
     ) {
         self._theme = ObservedObject(wrappedValue: theme)
         self.identifier = identifier
         self.title = title
         self.footnote = footnote
         self.windowCommands = windowCommands
+        self.filterWords = filterWords
         self.close = close
     }
 
@@ -149,7 +159,13 @@ package struct ResourceKeySheet<Key: ResourceKey>: View {
         let window = KeySheet.commands(KeySheet.commands(prefixed: windowCommands), title: KeySheet.windowGroup) { keybindings.key(for: $0)?.display }
         let notes = [footnote, ResourceKeys.listNote(keys: keybindings)].compactMap { $0 }.joined(separator: "\n")
         KeySheetView(
-            theme: theme, title: title, groups: KeySheet.groups(of: Key.self) + [window].compactMap { $0 }, footnote: notes, identifier: identifier,
+            theme: theme, title: title, groups: Self.groups(filterWords: filterWords, window: window), footnote: notes, identifier: identifier,
             close: close)
+    }
+
+    /// The sheet's groups: the page's keys, its filter's words, the window's commands.
+    package static func groups(filterWords: [ResourceFilterWord], window: KeySheetGroup? = nil) -> [KeySheetGroup] {
+        let filter = filterWords.isEmpty ? nil : KeySheet.filterWords(filterWords)
+        return KeySheet.groups(of: Key.self) + [filter, window].compactMap { $0 }
     }
 }

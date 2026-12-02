@@ -1,15 +1,35 @@
 import Foundation
 
-/// What a list's filter knows besides text: `ns:` and `status:`, matched
-/// on the rows, and `label:` and `field:`, which go to the server
-/// (`KubeLabelSelector`, `KubeFieldSelector`) — a row is only cells, it has
-/// no labels or fields to match.
+/// What a list's filter knows besides text: `name:`, `ns:`, `status:`,
+/// `is:` and `restarts:`, matched on the rows, and `label:` and `field:`,
+/// which go to the server (`KubeLabelSelector`, `KubeFieldSelector`) — a
+/// row is only cells, it has no labels or fields to match. The words
+/// every page shares (CON-U5): `status:` (`state:`, and `s:` as before)
+/// the lifecycle, `is:` a flag (`is:failing`; any other word read as a
+/// status), `a|b` either.
 package enum KubeFilterKey: ResourceFilterKey {
-    case text, namespace, status, label, field
+    case text, name, namespace, status, flag, restarts, label, field
 
     package static let names: [String: KubeFilterKey] = [
-        "ns": .namespace, "namespace": .namespace, "status": .status, "s": .status, "label": .label, "l": .label, "field": .field, "f": .field,
+        "name": .name, "n": .name,
+        "ns": .namespace, "namespace": .namespace,
+        "status": .status, "state": .status, "s": .status,
+        "is": .flag,
+        "restarts": .restarts,
+        "label": .label, "l": .label, "field": .field, "f": .field,
     ]
+
+    package static var help: [ResourceFilterWord] {
+        [
+            word(.name, "name", "the object's name"),
+            word(.namespace, "ns", "its namespace, whole: ns:shop"),
+            word(.status, "status", "its Status (or Type) holding it: crashloopbackoff, running, pending"),
+            word(.flag, "is", "failing (a pod's container failing or exited); else a status"),
+            word(.restarts, "restarts", "a pod's restarts compared: restarts:>3"),
+            word(.label, "label", "asked of the server: label:app=web, -label:app"),
+            word(.field, "field", "asked of the server: field:status.phase=Running"),
+        ]
+    }
 
     /// Whether the server reads it, not the rows.
     package var isServers: Bool { self == .label || self == .field }

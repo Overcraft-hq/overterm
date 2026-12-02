@@ -346,7 +346,7 @@ package struct DockerPageView: View {
             .padding(.horizontal, 8)
             .frame(width: 240, height: 26)
             .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
-            .help(DockerKey.filterHelp)
+            .help(ResourceFilterWord.tooltip(DockerFilterKey.help, example: DockerKey.filterExample))
             Button {
                 page.cheatSheet.toggle()
             } label: {
@@ -512,8 +512,13 @@ package struct DockerPageView: View {
         .accessibilityIdentifier("docker.down")
     }
 
+    /// What `?` lists under the keys (CON-U5).
+    package static let filterWords = DockerFilterKey.help
+
     private var cheatSheet: some View {
-        ResourceKeySheet<DockerKey>(theme: theme, identifier: "docker.keys", title: "Keys on the Docker page", windowCommands: ["docker."]) {
+        ResourceKeySheet<DockerKey>(
+            theme: theme, identifier: "docker.keys", title: "Keys on the Docker page", windowCommands: ["docker."], filterWords: Self.filterWords
+        ) {
             page.cheatSheet = false
         }
     }
