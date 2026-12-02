@@ -634,6 +634,11 @@ package enum SettingsSchema {
                     .init(value: "inside", label: "Inside it — repo/.worktrees/branch"),
                 ]), defaultValue: .string("sibling")),
             SettingSpec(
+                key: "agents.gitAccess", section: .agents, group: "Tools", title: "Agents can read git and GitHub",
+                help:
+                    "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, through MCP (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked and capped; what people wrote on GitHub comes as data.",
+                kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
+            SettingSpec(
                 key: "agents.newTaskBase", section: .agents, group: "New Task", title: "New branches start from",
                 help: "Empty: the main worktree's branch.", kind: .text(placeholder: "the main worktree's branch", monospaced: true),
                 defaultValue: .string("")),
