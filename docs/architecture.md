@@ -10733,6 +10733,25 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   listing; capped said). Nothing found is said as nothing found in what
   the files say, never "nothing uses it". `tf_plan_resource` gives agents
   the same lines.
+- **A rename, said as a rename** (TF-N6: `TerraformMovedBlocks` (pure),
+  `TerraformPlanPaneModel.renames`/`removable`,
+  `TerminalWindowController.writeTerraformBlock`). A delete and a create
+  of the same type and provider are paired from the masked model only: a
+  create's known top-level values against the delete's — a value null,
+  sensitive or unknown on either side never compared — one to one, a
+  delete two creates match equally left alone; of what is left, the lone
+  delete and lone create of a type are paired "probably", with what
+  differs. Both rows say it (`↔ renamed to …`) and offer Write a moved
+  Block: above the new block in the module both share (addresses local
+  to it), else in the root above the new block or its `module` call. A
+  root-module delete whose block is gone (`delete_because_no_resource_config`)
+  and no pair offers Keep in the Cloud: a `removed` block with
+  `destroy = false` at the end of the root's `main.tf`. Only on the
+  person's press, never an agent's: the file opened in the editor and the
+  block put in as one ordinary edit (`replaceText`), undoable, unsaved —
+  saved, Plan Again shows a move or a forget. Only plain addresses are
+  written (`isWritable`: names, numbers, quoted keys with no escape or
+  template).
 - **A changed line and its rows** (TF-G2, analysis 3.1's "and back").
   The pane keeps every risky change's chain over the whole plan by
   address (`causesByAddress`, `TerraformCauseChain.chains`), and from it

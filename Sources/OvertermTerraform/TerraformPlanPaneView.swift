@@ -34,6 +34,9 @@ package struct TerraformPlanActions {
     package var typeInTerminal: (TerraformPlanRun, String) -> Void = { _, _ in }
     /// A page in the browser column: an HCP root's workspace (TF-G6).
     package var openURL: (URL) -> Void = { _ in }
+    /// A `moved` or `removed` block written into the checkout's file
+    /// (TF-N6): the file opened in the editor, one undoable edit, unsaved.
+    package var writeBlock: (TerraformPlanRun, TerraformMovedBlocks.Insertion) -> Void = { _, _ in }
 
     package init(
         planAgain: @escaping (TerraformPlanRun, TerraformCommands.LockWait) -> Void, discard: @escaping (TerraformPlanRun) -> Void, copySummary: @escaping (TerraformPlanRun) -> Void,
@@ -42,8 +45,10 @@ package struct TerraformPlanActions {
         apply: @escaping (TerraformPlanRun) -> Void = { _ in }, stopApply: @escaping (TerraformApplyRun) -> Void = { _ in },
         planMode: @escaping (TerraformPlanRun, TerraformPlanMode) -> Void = { _, _ in }, testAgain: @escaping (TerraformTestRun) -> Void = { _ in },
         forceUnlock: @escaping (TerraformPlanRun) -> Void = { _ in }, editVarFiles: @escaping (TerraformPlanRun) -> Void = { _ in },
-        typeInTerminal: @escaping (TerraformPlanRun, String) -> Void = { _, _ in }, openURL: @escaping (URL) -> Void = { _ in }
+        typeInTerminal: @escaping (TerraformPlanRun, String) -> Void = { _, _ in }, openURL: @escaping (URL) -> Void = { _ in },
+        writeBlock: @escaping (TerraformPlanRun, TerraformMovedBlocks.Insertion) -> Void = { _, _ in }
     ) {
+        self.writeBlock = writeBlock
         self.openURL = openURL
         self.typeInTerminal = typeInTerminal
         self.planAgain = planAgain
@@ -503,8 +508,10 @@ private struct TerraformRunView: View {
                             TerraformPlanRowView(
                                 row: row, causes: pane.causes(row), expanded: pane.expanded.contains(row.id), selected: pane.selected == row.id,
                                 usedBy: pane.expanded.contains(row.id) ? pane.usedBy(row) : nil,
-                                block: pane.block(of: row.address), checkout: run.checkout, theme: theme, actions: actions,
+                                block: pane.block(of: row.address), checkout: run.checkout,
+                                rename: pane.rename(row), moved: pane.movedInsertion(row), removed: pane.removedInsertion(row), theme: theme, actions: actions,
                                 plan: { mode in actions.planMode(run, mode) },
+                                write: { insertion in actions.writeBlock(run, insertion) },
                                 press: {
                                     pane.toggle(row)
                                     pane.takeKeyboard()
@@ -635,14 +642,21 @@ private struct TerraformPlanRowView: View, Equatable {
     let usedBy: TerraformUsedBy.Answer?
     let block: TerraformCauseChain.Location?
     let checkout: URL
+    /// The rename this row is one side of (TF-N6), and where its blocks go.
+    let rename: TerraformMovedBlocks.Pairing?
+    let moved: TerraformMovedBlocks.Insertion?
+    let removed: TerraformMovedBlocks.Insertion?
     @ObservedObject var theme: ChromeTheme
     let actions: TerraformPlanActions
     /// Plan again with a mode: only this address, or replacing it (2a).
     let plan: (TerraformPlanMode) -> Void
+    /// A suggested block written, on the person's press only.
+    let write: (TerraformMovedBlocks.Insertion) -> Void
     let press: () -> Void
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.row == b.row && a.causes == b.causes && a.expanded == b.expanded && a.selected == b.selected && a.usedBy == b.usedBy && a.block == b.block && a.checkout == b.checkout
+            && a.rename == b.rename && a.moved == b.moved && a.removed == b.removed
     }
 
     private var color: Color {
@@ -690,6 +704,18 @@ private struct TerraformPlanRowView: View, Equatable {
                 .accessibilityLabel(Text(verbatim: TerraformCauseChain.said(causes)))
                 .accessibilityIdentifier("terraform.plan.cause.\(row.address)")
             }
+            if let rename {
+                HStack(spacing: 6) {
+                    Text(verbatim: "↔ " + TerraformPlanText.escaped(rename.said(from: row.address)))
+                        .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
+                    if let moved {
+                        Button("Write a moved Block") { write(moved) }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
+                    }
+                }
+                .padding(.leading, 20)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("terraform.plan.rename.\(row.address)")
+            }
             if expanded { detail }
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
@@ -706,6 +732,12 @@ private struct TerraformPlanRowView: View, Equatable {
             }
             if let block {
                 Button("Open Block") { actions.open(checkout.appendingPathComponent(block.file), block.line) }
+            }
+            if let moved {
+                Button(rename?.confidence == .probably ? "Write a moved Block (Probably a Rename)" : "Write a moved Block") { write(moved) }
+            }
+            if let removed {
+                Button("Keep in the Cloud: Write a removed Block (destroy = false)") { write(removed) }
             }
             if row.section != .drift, TerraformCommands.isAddress(row.address) {
                 Divider()
