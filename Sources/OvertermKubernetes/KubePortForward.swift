@@ -142,6 +142,9 @@ package struct KubeForwardSpec: Hashable, Sendable, Identifiable {
     /// Started by `d` for the Database client: its server is a database,
     /// never asked for an API document.
     package var forDatabase = false
+    /// The checkout (its real path) whose forward set started it (K8S-N2):
+    /// who holds its local port, said when another worktree asks for it.
+    package var checkout: String?
     /// The tab whose pane header shows its pill: the one under the page
     /// when it was asked for.
     package var tab: UUID?

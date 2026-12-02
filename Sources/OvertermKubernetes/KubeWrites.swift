@@ -63,6 +63,16 @@ package enum KubeWriteVerb: String, CaseIterable, Sendable {
     case fluxResume
     /// An Argo CD Application compared with its source again: `argocd.argoproj.io/refresh`.
     case refresh
+    /// …its manifests rendered again too, the repo server's cache skipped: `refresh: hard`.
+    case hardRefresh
+    /// An Argo CD Application's running operation ended: its phase set to `Terminating`.
+    case terminateOperation
+    /// An Argo CD Application's auto-sync off: `spec.syncPolicy.automated` taken away.
+    case autoSyncOff
+    /// …and on again.
+    case autoSyncOn
+    /// A Flux HelmRelease installed or upgraded once at its next reconcile, whatever its remediation: `--force`.
+    case fluxForce
 
     package var title: String {
         switch self {
@@ -86,6 +96,11 @@ package enum KubeWriteVerb: String, CaseIterable, Sendable {
         case .fluxSuspend: "Suspend Reconciliation…"
         case .fluxResume: "Resume Reconciliation…"
         case .refresh: "Refresh…"
+        case .hardRefresh: "Hard Refresh…"
+        case .terminateOperation: "Terminate Operation…"
+        case .autoSyncOff: "Turn Off Auto-Sync…"
+        case .autoSyncOn: "Turn On Auto-Sync…"
+        case .fluxForce: "Force Upgrade…"
         }
     }
 
@@ -110,6 +125,11 @@ package enum KubeWriteVerb: String, CaseIterable, Sendable {
         case .fluxSuspend: "Suspend"
         case .fluxResume: "Resume"
         case .refresh: "Refresh"
+        case .hardRefresh: "Hard Refresh"
+        case .terminateOperation: "Terminate"
+        case .autoSyncOff: "Auto-Sync Off"
+        case .autoSyncOn: "Auto-Sync On"
+        case .fluxForce: "Force"
         }
     }
 
@@ -130,6 +150,11 @@ package enum KubeWriteVerb: String, CaseIterable, Sendable {
         case .reconcile, .refresh: "arrow.triangle.2.circlepath"
         case .fluxSuspend: "pause.circle"
         case .fluxResume: "play.circle"
+        case .hardRefresh: "arrow.triangle.2.circlepath.circle"
+        case .terminateOperation: "stop.circle"
+        case .autoSyncOff: "pause.circle"
+        case .autoSyncOn: "play.circle"
+        case .fluxForce: "bolt.circle"
         }
     }
 
@@ -247,7 +272,8 @@ package enum KubeWriteCheck {
         case .cordon, .uncordon: return kind.group.isEmpty && kind.resource == "nodes" && kind.verbs.contains("patch")
         case .createNamespace: return isNamespace(kind) && kind.verbs.contains("create")
         case .reconcile, .fluxSuspend, .fluxResume: return KubeGitOps.flux(kind) != nil && kind.verbs.contains("patch")
-        case .refresh: return KubeGitOps.isArgoApplication(kind) && kind.verbs.contains("patch")
+        case .refresh, .hardRefresh, .terminateOperation, .autoSyncOff, .autoSyncOn: return KubeGitOps.isArgoApplication(kind) && kind.verbs.contains("patch")
+        case .fluxForce: return kind.fullName == "helmreleases.helm.toolkit.fluxcd.io" && kind.verbs.contains("patch")
         }
     }
 
@@ -258,7 +284,8 @@ package enum KubeWriteCheck {
     package static func access(_ verb: KubeWriteVerb, on kind: KubeResourceKind) -> KubeAccess {
         switch verb {
         case .delete, .recreate, .forceDelete: KubeAccess(verb: "delete", resource: kind.fullName)
-        case .removeFinalizers, .restart, .pause, .resume, .suspend, .unsuspend, .cordon, .uncordon, .reconcile, .fluxSuspend, .fluxResume, .refresh:
+        case .removeFinalizers, .restart, .pause, .resume, .suspend, .unsuspend, .cordon, .uncordon, .reconcile, .fluxSuspend, .fluxResume, .refresh,
+            .hardRefresh, .terminateOperation, .autoSyncOff, .autoSyncOn, .fluxForce:
             KubeAccess(verb: "patch", resource: kind.fullName)
         case .evict: KubeAccess(verb: "create", resource: "pods/eviction")
         case .scale: KubeAccess(verb: "patch", resource: kind.fullName + "/scale")
@@ -275,7 +302,7 @@ package enum KubeWriteCheck {
     /// `resume`: what a Flux object's resume on production applies.
     package static func rule(
         _ verb: KubeWriteVerb, for context: KubeContext, kind: KubeResourceKind, replicas: Int? = nil, gitOps: KubeGitOpsDelete? = nil,
-        held: KubeNamespaceGitOps? = nil, resume: KubeFluxResume? = nil
+        held: KubeNamespaceGitOps? = nil, resume: KubeFluxResume? = nil, autoSync: KubeGitOps.ArgoAutoSync? = nil
     ) -> KubeWriteRule {
         guard offered(verb, on: kind) else {
             return KubeWriteRule(refused: "A \(kind.kind.isEmpty ? kind.resource : kind.kind) has no \(verb.label.lowercased()).")
@@ -296,18 +323,22 @@ package enum KubeWriteCheck {
             // triggered Job by deleting it), and asked all the same.
             case .evict, .restart, .resize, .pause, .resume, .trigger, .suspend, .unsuspend, .cordon, .uncordon, .createNamespace: false
             // GitOps' own verbs: each asks its controller for what it does anyway, or is undone by its opposite.
-            case .reconcile, .fluxSuspend, .refresh: false
+            case .reconcile, .fluxSuspend, .refresh, .hardRefresh, .autoSyncOff: false
+            // An operation stopped part way leaves what it applied so far; auto-sync on syncs from git at
+            // once, as a sync does; a forced upgrade reinstalls whatever its remediation said: as an upgrade does.
+            case .terminateOperation, .autoSyncOn, .fluxForce: production
             // …but a resume on production applies whatever git holds now, pruning with it (gitops.md, G0d).
             case .fluxResume: production && resume?.prune == true
             }
         return KubeWriteRule(
-            access: access(verb, on: kind), typedName: typed, warning: warning(verb, kind: kind, gitOps: gitOps, held: held, resume: production ? resume : nil))
+            access: access(verb, on: kind), typedName: typed, warning: warning(verb, kind: kind, gitOps: gitOps, held: held, resume: production ? resume : nil, autoSync: autoSync))
     }
 
     /// A GitOps object's delete always warns: of what was read, else of the
     /// worst case — never nothing.
     package static func warning(
-        _ verb: KubeWriteVerb, kind: KubeResourceKind, gitOps: KubeGitOpsDelete? = nil, held: KubeNamespaceGitOps? = nil, resume: KubeFluxResume? = nil
+        _ verb: KubeWriteVerb, kind: KubeResourceKind, gitOps: KubeGitOpsDelete? = nil, held: KubeNamespaceGitOps? = nil, resume: KubeFluxResume? = nil,
+        autoSync: KubeGitOps.ArgoAutoSync? = nil
     ) -> String? {
         switch verb {
         case .fluxResume where resume != nil: return resume?.said
@@ -327,6 +358,21 @@ package enum KubeWriteCheck {
                 + "Removed, that cleanup may never happen, and an object already being deleted goes at once."
         case .fluxSuspend:
             "While it is suspended Flux applies nothing from its source, and puts back nothing changed by hand."
+        case .hardRefresh:
+            "A hard refresh makes Argo CD's repo server render its manifests again, its cache skipped: slow and costly on a large app or a busy repo server."
+        case .terminateOperation:
+            "What the operation applied so far stays: the app is left part synced until the next sync, and a hook it started may still be running."
+        case .autoSyncOff:
+            "Argo CD no longer deploys what is pushed to git, nor puts back what is changed by hand, until auto-sync is on again."
+                + (autoSync?.settings.map { " Its \($0) settings go with it: turned on again here, auto-sync has neither." } ?? "")
+                + " If the Application itself comes from git (an app of apps), its parent may put auto-sync back."
+        case .autoSyncOn:
+            "Argo CD syncs it from git at once if it is out of sync, then whenever git changes."
+                + (autoSync?.present == true && autoSync?.settings != nil
+                    ? " Its \(autoSync?.settings ?? "") settings are kept."
+                    : " Prune and self-heal stay off: argocd app set --auto-prune / --self-heal turn them on.")
+        case .fluxForce:
+            "Its next reconcile installs or upgrades the release whatever its remediation says — a failed release is tried again — then it reconciles as before."
         case .resize:
             "A pod its controller made gets its template's values back when it is made again: change the template to keep them. "
                 + "The kubelet may not apply it at once (the pod's PodResizePending condition says why)."
@@ -483,7 +529,8 @@ package enum KubeWrites {
     /// no kubectl command evicts one pod (drain evicts this way).
     /// `job`: a trigger's Job name.
     package static func kubectl(
-        _ verb: KubeWriteVerb, _ ref: KubeObjectRef, replicas: Int? = nil, job: String? = nil, resize: [KubeResize.Change] = [], discovery: KubeDiscovery? = nil
+        _ verb: KubeWriteVerb, _ ref: KubeObjectRef, replicas: Int? = nil, job: String? = nil, resize: [KubeResize.Change] = [], discovery: KubeDiscovery? = nil,
+        autoSync: KubeGitOps.ArgoAutoSync? = nil
     ) -> String? {
         let resource = KubectlLine.quoted(KubectlLine.resource(ref.kind, in: discovery))
         let name = KubectlLine.quoted(ref.name)
@@ -514,6 +561,12 @@ package enum KubeWrites {
         case .fluxSuspend: return KubeGitOps.fluxLine("suspend", ref)
         case .fluxResume: return KubeGitOps.fluxLine("resume", ref)
         case .refresh: return KubeGitOps.refreshLine(ref, discovery: discovery)
+        case .hardRefresh: return KubeGitOps.refreshLine(ref, discovery: discovery, hard: true)
+        case .terminateOperation: return KubeGitOps.patchLine(ref, discovery: discovery, type: "json", patch: KubeGitOps.terminatePatchText)
+        case .autoSyncOff, .autoSyncOn:
+            return KubeGitOps.patchLine(
+                ref, discovery: discovery, type: "merge", patch: KubeGitOps.autoSyncPatchText(on: verb == .autoSyncOn, read: autoSync ?? KubeGitOps.ArgoAutoSync()))
+        case .fluxForce: return KubeGitOps.fluxForceLine(ref)
         }
         words += ["--context", KubectlLine.quoted(ref.context)]
         if let namespace = ref.namespace { words += ["-n", KubectlLine.quoted(namespace)] }
@@ -780,6 +833,11 @@ package enum KubeWriteOutcome {
         case .fluxSuspend: return "Suspended Flux's reconciliation of \(object) in \(ref.context)."
         case .fluxResume: return "Resumed Flux's reconciliation of \(object) in \(ref.context): a reconcile is asked at once."
         case .refresh: return "Asked Argo CD to refresh \(object) in \(ref.context): it compares it with its source again."
+        case .hardRefresh: return "Asked Argo CD to hard refresh \(object) in \(ref.context): it renders its manifests again and compares them."
+        case .terminateOperation: return "Asked Argo CD to terminate \(object)'s operation in \(ref.context): its phase says Terminating until it stops."
+        case .autoSyncOff: return "Turned off auto-sync of \(object) in \(ref.context): Argo CD syncs it only when asked."
+        case .autoSyncOn: return "Turned on auto-sync of \(object) in \(ref.context): Argo CD syncs it from git when it is out of sync."
+        case .fluxForce: return "Asked Flux to force \(object)'s next install or upgrade in \(ref.context): a reconcile is asked at once."
         case .delete: return "Deleted \(object) in \(ref.context)."
         case .recreate: return "Deleted \(object) in \(ref.context): its controller makes it again."
         case .forceDelete: return "Force deleted \(object) in \(ref.context)."
@@ -854,7 +912,7 @@ package struct KubeWriteConfirmation: Equatable, Sendable {
     package static func make(
         _ verb: KubeWriteVerb, _ ref: KubeObjectRef, context: KubeContext, rule: KubeWriteRule, from: Int? = nil, to: Int? = nil,
         meta: KubeObjectMeta? = nil, job: String? = nil, contents: KubeNamespaceContents? = nil, resize: [KubeResize.Change] = [],
-        discovery: KubeDiscovery? = nil, note: String? = nil
+        discovery: KubeDiscovery? = nil, note: String? = nil, autoSync: KubeGitOps.ArgoAutoSync? = nil
     ) -> KubeWriteConfirmation {
         let object = KubeWriteOutcome.spoken(ref)
         let place = (context.isProduction ? productionMark : "") + context.name + " · " + (ref.namespace.map { "namespace \($0)" } ?? "cluster-wide")
@@ -964,11 +1022,43 @@ package struct KubeWriteConfirmation: Equatable, Sendable {
                 "Argo CD compares it with its source again now rather than at its next poll — the \(KubeGitOps.refresh)=normal annotation, "
                 + "which Argo CD takes away once done. Nothing is synced: Sync in a Tab does that."
             button = "Refresh"
+        case .hardRefresh:
+            title = "Hard refresh \(object)?"
+            what =
+                "Argo CD renders its manifests again, its repo server's cache skipped, and compares them with what runs — the \(KubeGitOps.refresh)=hard "
+                + "annotation, as argocd app get --hard-refresh sets it. Nothing is synced."
+            button = "Hard Refresh"
+        case .terminateOperation:
+            title = "Terminate \(object)'s operation?"
+            what =
+                "Its running operation's phase is set to Terminating, as argocd app terminate-op does: Argo CD stops it and applies nothing more of it. "
+                + "Nothing applied so far is undone."
+            button = "Terminate"
+        case .autoSyncOff:
+            title = "Turn off auto-sync of \(object)?"
+            what =
+                "spec.syncPolicy.automated"
+                + (autoSync?.settings.map { " (with its \($0))" } ?? "")
+                + " is taken away, as argocd app set --sync-policy none does: Argo CD then syncs it only when asked."
+            button = "Turn Off"
+        case .autoSyncOn:
+            title = "Turn on auto-sync of \(object)?"
+            what =
+                autoSync?.present == true
+                ? "spec.syncPolicy.automated.enabled is set true again, its prune and self-heal as they were."
+                : "spec.syncPolicy.automated is set, empty, as argocd app set --sync-policy automated sets it: prune and self-heal off."
+            button = "Turn On"
+        case .fluxForce:
+            title = "Force \(object)'s next install or upgrade?"
+            what =
+                "The \(KubeGitOps.forceAt) and \(KubeGitOps.requestedAt) annotations set to now, as flux reconcile helmrelease --force sets them: "
+                + "helm-controller installs or upgrades it once, whatever its remediation says."
+            button = "Force"
         }
         var lines = [what]
         if let warning = rule.warning { lines.append("⚠︎ " + warning) }
         if let note { lines.append("⚠︎ " + note) }
-        let kubectl = KubeWrites.kubectl(verb, ref, replicas: to, job: job, resize: resize, discovery: discovery)
+        let kubectl = KubeWrites.kubectl(verb, ref, replicas: to, job: job, resize: resize, discovery: discovery, autoSync: autoSync)
         lines.append(kubectl.map { "Equals: \($0)" } ?? "kubectl drain evicts this way; no kubectl command evicts one pod.")
         let typed = rule.typedName ? ref.name : nil
         if let typed { lines.append("Type \(typed) to confirm.") }

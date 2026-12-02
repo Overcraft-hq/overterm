@@ -579,6 +579,14 @@ new key bound to the action. Keys are written by position on a US layout
 (`KeyCombo(event:)` reads key codes): AppKit shows ⌘, as ⌘Ö on a Turkish
 Q, and it is still `cmd+,`.
 
+Every menu item with an action is a command (CON-G6), most with no
+default key — Pin / Unpin Tab, Pull Request, Clean Up Merged
+Worktrees…, the rail's Docker and Kubernetes panels, About — so any of
+them can be bound. `MainMenuTests.testEveryMenuItemWithAnActionIsACommand`
+walks the built menu; its two exceptions are named there (Search
+Terminal & Files, whose key is Ghostty's, and Help's mirror of View
+Latest Changelog).
+
 About: `UpdateChecker` asks `gh api repos/Overcraft-hq/overterm/releases/latest`
 (private: the user's gh login), compares SemVer with CFBundleShortVersionString,
 downloads the DMG with `gh release download`; once a day at launch when
@@ -4814,7 +4822,9 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   ⌫ the page's destructive verb, asked as before, `y` the raw view —
   Inspect here, YAML on Kubernetes. A key that moved keeps working as an
   alias (`ResourceKey.aliases`, listed on its line by `?`): Docker's `i`
-  beside `y`, Activity's ⌫ beside `k`. The window's key monitor
+  beside `y`, Activity's ⌫ beside `k`. What the pages share — keys,
+  filter words, confirmations, agent settings — is written in
+  docs/vocabulary.md and held as tables by `VocabularyTests` (CON-N1). The window's key monitor
   (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` is macOS 14,
   and an AppKit table would eat letters for type-select.
 - **The switcher** (⇧⌥⌘P): the palette scoped to its Docker group —
@@ -6235,6 +6245,31 @@ never the proxy's socket, which refuses port-forward on every context.
   http://127.0.0.1:<port> in the right slot, `d` on a postgres pod to the
   filled-in form (the Secret's one GET, nothing saved), a Redis pod said,
   an Ingress's host recorded, and the palette's Stop.
+
+**A checkout's forward set** (K8S-N2: `KubeForwardSets.swift` —
+`KubeForwardSet`, `KubeForwardSetPlan` and `KubeForwardSetOffer` pure,
+`KubeForwardSetStore`, `KubeForwards`' `KubeForwardSets` — and
+`KubeForwardSetView.swift`): the forwards a bound checkout needs, named
+and kept in `Kubernetes/forward-sets.json` under the support folder (0600,
+keyed by the checkout's real path; never the repository, no pod, tab or
+pid). The rail's Forwards part saves the ones running for the binding
+(Save as Set — the page's and the set's own, never another worktree's),
+and Start forwards every entry with one press through `KubeForwards` (its
+can-i, its resolving, its process check), each marked the checkout's
+(`KubeForwardSpec.checkout`, kept across runs with K8S-G2's specs). The
+plan decides first: one already up for this checkout or the page is
+left; a local port another forward, another worktree's set or anything
+on this Mac holds moves to a free one, saying who held it ("8080 is held
+by shop-fix — on 31234 instead"); two entries never share a port;
+production's entries are left to the page, where a forward is asked, as
+Start All leaves them. Stop ends only the set's own; Forget stops them and
+drops the set. A running entry offers its address: a database's port (or
+one `d` opened) as a New Database Connection… in the Database form (the
+password typed there), anything else as `<target>Url` in the checkout's
+API environment (`addVariableToAPI`, asked, the rest of the `.bru` kept by
+`BruFile`). Checked by `KubeForwardSetTests` and the `kubernetes`
+scenario's `kubernetesForwardSet` (another worktree's forward holding a
+port, the stand-in kubectl, the form and the environment file).
 
 ### Agents
 
@@ -9119,6 +9154,30 @@ trees' nodes (a Kustomization's source, its `dependsOn`) all have them.
 `KubeGitOpsTests` (pure, and the page against the fake: the order, the
 patches applied, read-only contexts refusing — production set so too —, the tab lines) and
 `kubernetesGitOpsVerbs` (`E2ERunner+KubernetesGitOps`) check them.
+
+**Argo CD's other verbs, and Flux's Force** (K8S-G3, `KubeGitOps`): Hard
+Refresh is the refresh annotation's `hard` (its repo server's cache
+skipped, said); Terminate Operation is what Argo CD's own server does — a
+JSON patch that tests `status.operationState.phase` is still `Running`
+and sets it `Terminating`, refused before the question when nothing runs;
+Turn Off / Turn On Auto-Sync takes `spec.syncPolicy.automated` away, as
+`argocd app set --sync-policy none` does — the confirmation names its
+prune and self-heal, which go with it — or sets it (`automated: {}`, or
+`enabled: true` back where Argo CD 3's `enabled: false` turned it off),
+the object read after its review (`KubeGitOps.ArgoAutoSync`); the
+detail's own read greys the one with nothing to do
+(`KubernetesPageModel.argoUnavailable`). Roll Back to History Entry in a
+Tab… is argocd's (`KubeTabWrite.argoRollback`, `KubeProcessVerb.argoRollback`):
+`argocd app rollback APP ID … --core` in the sync's tab, refused while
+auto-sync is on (argocd would refuse it; Argo CD would sync it straight
+back), the entry picked from the Application's `status.history` (its
+`id`, `KubeGitOps.rollbackChoices`, the newest left out) or from the
+detail's History, its revision named in the confirmation. On a HelmRelease,
+Force Upgrade… sets `reconcile.fluxcd.io/forceAt` and `requestedAt` to
+one token, as `flux reconcile helmrelease --force` does. Terminate, Turn
+On, Roll Back and Force have their name typed on production; none is
+offered on an app read from marks, which has no Application to write.
+`KubeGitOpsTests` and `kubernetesGitOpsArgoVerbs` check them.
 
 **Deleting a GitOps object says what goes with it** (`KubeGitOpsDelete.swift`,
 pure; gitops.md 1.1 rows 6–7, G0b). An Application, a Kustomization or a

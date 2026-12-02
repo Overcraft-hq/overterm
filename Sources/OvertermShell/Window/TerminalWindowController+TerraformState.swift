@@ -75,31 +75,36 @@ extension TerminalWindowController {
     /// environment's `.bru` of the checkout's collection — asked first,
     /// every other block of the file kept byte for byte (`BruFile`).
     package func addTerraformOutputToAPI(name: String, value: String, read: TerraformStateRead) {
+        addVariableToAPI(name: name, value: value, checkout: read.checkout, what: "the output")
+    }
+
+    /// A variable written into the checkout's API collection's environment
+    /// (the one picked, else its first) — asked first, every other block of
+    /// the file kept byte for byte (`BruFile`); never over one of its
+    /// secrets. Terraform's outputs and Kubernetes' forward sets (K8S-N2).
+    package func addVariableToAPI(name: String, value: String, checkout: URL, what: String) {
         guard Settings.shared.apiEnabled else { return openSettings(.api) }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let workspace = self.apiWorkspace
-            if workspace.root?.standardizedFileURL != read.checkout.standardizedFileURL { workspace.setRoot(read.checkout) }
+            if workspace.root?.standardizedFileURL != checkout.standardizedFileURL { workspace.setRoot(checkout) }
             await workspace.loadIfNeeded()
             guard let collection = workspace.collection, !collection.isPersonal else {
                 return self.terraformNotice(
-                    "No API collection in \(read.checkout.lastPathComponent)", "Make one in the " + KeyHints.help("API panel", command: "api.show") + ", then add the output to its environment.")
+                    "No API collection in \(checkout.lastPathComponent)", "Make one in the " + KeyHints.help("API panel", command: "api.show") + ", then add \(what) to its environment.")
             }
             guard let environment = workspace.environmentName ?? collection.environments.first?.name,
                 let ref = collection.environments.first(where: { $0.name == environment })
             else {
-                return self.terraformNotice("\(collection.name) has no environment", "Add one in the API panel, then add the output to it.")
+                return self.terraformNotice("\(collection.name) has no environment", "Add one in the API panel, then add \(what) to it.")
             }
             let file = ref.url.path.hasPrefix(collection.root.path + "/") ? String(ref.url.path.dropFirst(collection.root.path.count + 1)) : ref.url.lastPathComponent
-            self.confirmDocker(
-                "Add \(name) to the \(environment) environment?",
-                "\(name) = \(value)\n\nWritten into \(file) of \(collection.name), in the checkout — the rest of the file as it is.", "Add"
-            ) { [weak self] in
+            let write = { [weak self] in
                 guard let self else { return }
                 do {
                     let text = try String(contentsOf: ref.url, encoding: .utf8)
                     guard let written = TerraformOutputLinks.environment(text, setting: name, to: value) else {
-                        return self.terraformNotice("\(name) is a secret of \(environment)", "Its value lives in the keychain: Overterm doesn't write an output over it.")
+                        return self.terraformNotice("\(name) is a secret of \(environment)", "Its value lives in the keychain: Overterm doesn't write over it.")
                     }
                     try written.write(to: ref.url, atomically: true, encoding: .utf8)
                     workspace.reload()
@@ -108,8 +113,16 @@ extension TerminalWindowController {
                     self.terraformNotice("Couldn't add \(name)", error.localizedDescription)
                 }
             }
+            // A scenario's answer: written as Add would (it has no sheet to press).
+            if let answer = Self.apiVariableAnswer { return answer(name, value) ? write() : () }
+            self.confirmDocker(
+                "Add \(name) to the \(environment) environment?",
+                "\(name) = \(value)\n\nWritten into \(file) of \(collection.name), in the checkout — the rest of the file as it is.", "Add", write)
         }
     }
+
+    /// A scenario's answer to Add to API Environment's question; nil asks.
+    package static var apiVariableAnswer: ((String, String) -> Bool)?
 
     /// Open in Kubernetes: the page on the kubeconfig context whose server
     /// or name is the cluster's; none is said, with the command that adds

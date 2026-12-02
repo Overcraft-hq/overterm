@@ -352,6 +352,7 @@ extension E2ERunner {
         await kubernetesPart("kubernetesAgentTools") { await kubernetesAgentTools(model, fake) }
         await kubernetesPart("kubernetesCheckout") { await kubernetesCheckout(model, page, fake) }
         let forwarding = await kubernetesForwards(model, page, fake, kubeconfig: kubeconfig, canI: standIn.log, forwards: standIn.forwards)
+        await kubernetesPart("kubernetesForwardSet") { await kubernetesForwardSet(model, fake) }
         await kubernetesPart("kubernetesWrites") { await kubernetesWrites(model, page, fake, kubeconfig: kubeconfig, port: port, kubectl: kubectl) }
         await kubernetesPart("kubernetesVerbs") { await kubernetesVerbs(model, page, fake) }
         await kubernetesPart("kubernetesTabWrites") { await kubernetesTabWrites(model, page, fake) }
@@ -1265,7 +1266,7 @@ extension E2ERunner {
     }
 
     /// What answers on 127.0.0.1:port — the stand-in says its pod's name.
-    private func answer(_ port: Int) async -> String? {
+    func answer(_ port: Int) async -> String? {
         guard let url = URL(string: "http://127.0.0.1:\(port)/") else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 5)
         request.cachePolicy = .reloadIgnoringLocalCacheData
