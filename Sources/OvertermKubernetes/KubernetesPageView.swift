@@ -76,6 +76,9 @@ package struct KubernetesPageView: View {
         .overlay(alignment: .top) {
             if page.contextSettingsDraft != nil { KubeContextSettingsSheetView(page: page, theme: theme).padding(.top, 70) }
         }
+        .overlay(alignment: .top) {
+            if page.myAccess != nil { KubeMyAccessView(page: page, theme: theme).padding(.top, 70) }
+        }
         .onChange(of: page.focusFilter) { _ in focus = .filter }
         // A table with no columns refuses the keyboard: given it while the
         // pods are asked for (the page opened, a namespace or a context
@@ -83,7 +86,7 @@ package struct KubernetesPageView: View {
         // list takes it — if nothing else has it.
         .onChange(of: model.rows.columns.isEmpty) { empty in
             guard !empty, focus != .filter, page.picker == nil, page.command == nil, page.scaleDraft == nil, page.namespaceDraft == nil,
-                page.forwardDraft == nil, page.resizeDraft == nil, page.contextSettingsDraft == nil
+                page.forwardDraft == nil, page.resizeDraft == nil, page.contextSettingsDraft == nil, page.myAccess == nil
             else { return }
             DispatchQueue.main.async { page.offerListTheKeyboard() }
         }
@@ -241,6 +244,7 @@ package struct KubernetesPageView: View {
         .contextMenu {
             Button("Terminal in This Context") { page.openTerminal(in: context) }
             Button("Context Settings…") { page.openContextSettings(context) }
+            Button("My Access…") { page.openMyAccess(context) }
         }
         .accessibilityIdentifier("kubernetes.context.\(context.name)")
     }
@@ -304,6 +308,16 @@ package struct KubernetesPageView: View {
             .foregroundStyle(theme.accentText)
             .help("Its class, writes, usage's source, the node shell, the default namespace and what agents may do — saved to settings.json.")
             .accessibilityIdentifier("kubernetes.contextSettings.open")
+            // What this user may do here, and who holds which role (K8S-G7).
+            Button {
+                page.openMyAccess(context)
+            } label: {
+                Label("My Access…", systemImage: "person.badge.key").font(.system(size: ChromeMetrics.text(11)))
+            }
+            .buttonStyle(.link)
+            .foregroundStyle(theme.accentText)
+            .help("What you may do here, kind by kind in the namespaces shown, and who holds which role — read from the cluster's RBAC.")
+            .accessibilityIdentifier("kubernetes.myAccess.open")
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

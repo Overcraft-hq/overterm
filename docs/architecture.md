@@ -7653,6 +7653,32 @@ another window is said from what was read, nothing asked again; the feed
 made off the main thread, at most 200 rows. A row opens its object, its
 Kind looked up in the context's discovery. Gone with the detail.
 
+**My Access** (K8S-G7: `KubeMyAccess` (pure: `KubeAccessRules`,
+`KubeAccessCell`, `KubeRoleBinding`, `KubeRoleHolders`),
+`KubeMyAccessSession`, `KubeMyAccessView`, `KubernetesPageModel+MyAccess`):
+the context card and a context row's menu open a window over the page with
+what the user may do there — a row a kind of the page's sections, a column
+a namespace shown (≤ 10; with all shown, the context's own), each cell
+`all`, `read`, `read, write, delete`, `—`, what is allowed only on named
+objects said apart, the cluster's own kinds from the first namespace's
+rules — and who holds which role, filterable by a role's, a binding's or a
+subject's name. The rules are a SelfSubjectRulesReview a namespace
+(`KubeRulesReview`), one after another: a review is a POST that reads and
+changes nothing, but `KubeProxyFlags` refuses every method but GET on a
+read-only socket, so a writable context sends it through its writable
+socket (with a SelfSubjectReview for who the user is, where served) and a
+read-only one asks `kubectl auth can-i --list` under the proxies'
+credential rules (`KubeCanIRunner.list`, its table read by
+`KubeAccessRules.kubectlList`). An incomplete answer (a webhook
+authorizer) is said; the grid is a guide — writes still go through their
+own SelfSubjectAccessReview. The holders are two lists, one page of 500
+each, read only when their tab first shows: ClusterRoleBindings, and
+RoleBindings in the namespaces shown (across the cluster with all), what
+was cut or refused said. Read when the window opens and on Refresh, never
+on a timer; dropped when it closes. Checked: `KubeMyAccessTests` and
+`kubernetesMyAccess` in the `kubernetes` scenario (the stand-in kubectl
+answers `--list`).
+
 **A CronJob's runs** (K8S-N12: `KubeCronSchedule`, `KubeCronJobRun`,
 `KubeCronJobRuns` (pure), `KubeCronJobRunsSession`, `KubeCronJobRunsView`,
 `KubernetesPageModel+CronJobRuns`): a CronJob's detail has a Runs tab (`h`
