@@ -189,6 +189,26 @@ extension E2ERunner {
         app.editorItem?.isCollapsed = true
         check("a closed column isn't opened for it", !app.focusColumn(.editor) && app.editorItem?.isCollapsed == true)
         app.focusSelectedTerminal()
+
+        // CON-G6: Pin / Unpin Tab is a command — a key bound to it in
+        // keybindings.json lands on its menu item, and the item pins.
+        if let pin = KeyCommands.byID["tabs.pin"], let key = KeyCombo("ctrl+alt+cmd+9"), let tab = app.store.selected {
+            check("Pin / Unpin Tab has no key by default", Keybindings.shared.key(for: pin) == nil)
+            Keybindings.shared.set(pin, to: key)
+            Keybindings.shared.apply(to: NSApp.mainMenu)
+            let item = menuItem("File", "Pin / Unpin Tab")
+            check("its item carries the command's id", item?.identifier?.rawValue == "tabs.pin")
+            check("a key bound to it is on its item", item.map { ($0.keyEquivalent, $0.keyEquivalentModifierMask) == key.menuKey } == true, item?.keyEquivalent ?? "none")
+            let was = tab.isPinned
+            if let item { perform(item) }
+            check("the item pins the tab", tab.isPinned != was)
+            if let item { perform(item) }
+            Keybindings.shared.reset(pin)
+            Keybindings.shared.apply(to: NSApp.mainMenu)
+            check("reset, the item has no key again", menuItem("File", "Pin / Unpin Tab")?.keyEquivalent == "")
+        } else {
+            check("Pin / Unpin Tab is a command", false)
+        }
     }
 }
 #endif

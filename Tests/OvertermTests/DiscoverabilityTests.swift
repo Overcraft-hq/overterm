@@ -39,14 +39,11 @@ final class DiscoverabilityTests: XCTestCase {
         XCTAssertEqual(SidebarRailAction.settings.help(keys: rebound), "Settings (⌘,)")
     }
 
-    /// DISC-U4: every panel with a command of its own names it; Docker's
-    /// and Kubernetes' open their page instead.
+    /// DISC-U4, CON-G6: every panel names its command, Docker's and
+    /// Kubernetes' too.
     func testEveryPanelsCommandIsACommand() {
         for panel in SidebarPanel.allCases {
-            guard let id = panel.commandID else {
-                XCTAssertTrue([.docker, .kubernetes].contains(panel))
-                continue
-            }
+            guard let id = panel.commandID else { return XCTFail("\(panel) has no command") }
             XCTAssertNotNil(KeyCommands.byID[id], "\(panel) → \(id)")
         }
     }
