@@ -505,6 +505,8 @@ final class KubeGitOpsPageTests: XCTestCase {
         var confirmations: [(KubeWriteConfirmation, (KubeWriteAnswer) -> Void)] = []
         var confirms: [(String, String, () -> Void)] = []
         var commands: [(String, String, String)] = []
+        /// A choice's buttons; the first is picked.
+        var choices: [[String]] = []
     }
 
     private let at = Date(timeIntervalSince1970: 1_790_000_000)
@@ -530,6 +532,10 @@ final class KubeGitOpsPageTests: XCTestCase {
         actions.confirmWrite = { confirmation, then in box.confirmations.append((confirmation, then)) }
         actions.confirm = { _, detail, button, then in box.confirms.append((detail, button, then)) }
         actions.runInTab = { command, context, namespace in box.commands.append((command, context.name, namespace)) }
+        actions.choose = { _, _, buttons, then in
+            box.choices.append(buttons)
+            then(0)
+        }
         page.actions = actions
         model.show()
         try await until("listed") { model.selectedName == current && model.discovery?.kind("ks") != nil }
@@ -899,5 +905,194 @@ final class KubeGitOpsPageTests: XCTestCase {
         XCTAssertTrue(paths.contains("/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations"), "\(paths)")
         XCTAssertFalse(paths.contains { $0.contains("/configmaps/") || $0.contains("/secrets/") }, "no ConfigMap or Secret read whole: \(paths)")
         XCTAssertEqual(written(), [])
+    }
+
+    // MARK: K8S-G3: Argo CD's Hard Refresh, Terminate Operation, auto-sync, rollback; Flux's Force
+
+    func testArgoCDsAndFluxsNewVerbsTakeTheirKindsOnly() {
+        let argo: [KubeWriteVerb] = [.hardRefresh, .terminateOperation, .autoSyncOff, .autoSyncOn]
+        XCTAssertTrue(argo.allSatisfy { KubeWriteCheck.offered($0, on: KubeGitOpsTests.applications) })
+        XCTAssertTrue(argo.allSatisfy { !KubeWriteCheck.offered($0, on: KubeGitOpsTests.kustomizations) })
+        XCTAssertTrue(KubeWriteCheck.offered(.fluxForce, on: KubeGitOpsTests.helmReleases))
+        XCTAssertFalse(KubeWriteCheck.offered(.fluxForce, on: KubeGitOpsTests.kustomizations), "a Kustomization has no --force")
+        XCTAssertFalse(KubeWriteCheck.offered(.fluxForce, on: KubeGitOpsTests.applications))
+        XCTAssertTrue(KubeTabWrite.offered(.argoRollback, on: KubeGitOpsTests.applications))
+        XCTAssertFalse(KubeTabWrite.offered(.argoRollback, on: KubeGitOpsTests.helmReleases))
+        let local = KubeWritesTests.context("kind-fake")
+        let prod = KubeWritesTests.context("fake-prod")
+        let dev = KubeWritesTests.context("fake-dev")
+        for verb in argo + [.fluxForce] {
+            let kind = verb == .fluxForce ? KubeGitOpsTests.helmReleases : KubeGitOpsTests.applications
+            XCTAssertEqual(KubeWriteCheck.rule(verb, for: dev, kind: kind).refused, KubeWriteCheck.readOnly(dev), "\(verb)")
+            XCTAssertEqual(KubeWriteCheck.rule(verb, for: local, kind: kind).access, KubeAccess(verb: "patch", resource: kind.fullName))
+            XCTAssertFalse(KubeWriteCheck.rule(verb, for: local, kind: kind).typedName, "\(verb) off production: asked, not typed")
+        }
+        // Production: what applies from git or leaves a sync half done has its name typed; a refresh or auto-sync off doesn't.
+        XCTAssertEqual(
+            (argo + [.fluxForce]).filter { KubeWriteCheck.rule($0, for: prod, kind: $0 == .fluxForce ? KubeGitOpsTests.helmReleases : KubeGitOpsTests.applications).typedName },
+            [.terminateOperation, .autoSyncOn, .fluxForce])
+        XCTAssertTrue(KubeProcessVerb.argoRollback.writes)
+        XCTAssertEqual(KubeProcessCheck.rule(.argoRollback, for: dev).refused, KubeProcessCheck.readOnly(.remote))
+        XCTAssertTrue(KubeProcessCheck.rule(.argoRollback, for: prod).typedName)
+        XCTAssertFalse(KubeProcessCheck.rule(.argoRollback, for: local).typedName)
+    }
+
+    func testTheNewRequestsAreWhatArgoCDAndFluxSet() throws {
+        let app = KubeGitOpsTests.ref(KubeGitOpsTests.applications)
+        let path = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop?fieldManager=overterm"
+        let hard = KubeGitOps.hardRefresh(app)
+        XCTAssertEqual(hard.path, path)
+        XCTAssertEqual(hard.contentType, KubeWrites.mergePatch)
+        XCTAssertEqual(hard.json as? NSDictionary, ["metadata": ["annotations": [KubeGitOps.refresh: "hard"]]])
+        let terminate = KubeGitOps.terminate(app)
+        XCTAssertEqual(terminate.contentType, KubeWrites.jsonPatch)
+        XCTAssertEqual(
+            terminate.json as? NSArray,
+            [
+                ["op": "test", "path": "/status/operationState/phase", "value": "Running"],
+                ["op": "replace", "path": "/status/operationState/phase", "value": "Terminating"],
+            ])
+        let off = KubeGitOps.autoSync(app, on: false, read: KubeGitOps.ArgoAutoSync(present: true, enabled: true, prune: true, selfHeal: true))
+        XCTAssertEqual(off.json as? NSDictionary, ["spec": ["syncPolicy": ["automated": NSNull()]]])
+        XCTAssertEqual(KubeGitOps.autoSync(app, on: true, read: .init()).json as? NSDictionary, ["spec": ["syncPolicy": ["automated": [:]]]])
+        XCTAssertEqual(
+            KubeGitOps.autoSync(app, on: true, read: .init(present: true, enabled: false, prune: true)).json as? NSDictionary,
+            ["spec": ["syncPolicy": ["automated": ["enabled": true]]]], "Argo CD 3's enabled: false turned back, prune kept")
+        let force = KubeGitOps.force(KubeGitOpsTests.ref(KubeGitOpsTests.helmReleases), at: at)
+        let annotations = try XCTUnwrap(((force.json as? [String: Any])?["metadata"] as? [String: Any])?["annotations"] as? [String: String])
+        XCTAssertEqual(annotations[KubeGitOps.forceAt], KubeWrites.stamp(at))
+        XCTAssertEqual(annotations[KubeGitOps.requestedAt], annotations[KubeGitOps.forceAt], "helm-controller asks the same token")
+
+        // What each equals.
+        XCTAssertEqual(
+            KubeWrites.kubectl(.hardRefresh, app),
+            "kubectl annotate applications.argoproj.io shop argocd.argoproj.io/refresh=hard --overwrite --context kind-fake -n argocd")
+        XCTAssertEqual(
+            KubeWrites.kubectl(.autoSyncOff, app),
+            #"kubectl patch applications.argoproj.io shop --type=merge -p '{"spec":{"syncPolicy":{"automated":null}}}' --context kind-fake -n argocd"#)
+        XCTAssertEqual(
+            KubeWrites.kubectl(.fluxForce, KubeGitOpsTests.ref(KubeGitOpsTests.helmReleases)), "flux reconcile helmrelease shop --force --context kind-fake -n flux-system")
+        XCTAssertEqual(
+            KubeGitOps.argoRollbackLine(app: "shop", id: 7, namespace: "argocd", context: "kind-fake"),
+            "env -u ARGOCD_SERVER -u ARGOCD_AUTH_TOKEN -u ARGOCD_OPTS argocd app rollback shop 7 --app-namespace argocd --core --kube-context kind-fake")
+    }
+
+    func testAutoSyncOperationAndHistoryAreReadFromTheApplication() {
+        let object: [String: Any] = [
+            "spec": ["syncPolicy": ["automated": ["prune": true, "selfHeal": true]]],
+            "status": [
+                "operationState": ["phase": "Running"],
+                "history": [
+                    ["id": 3, "revision": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "deployedAt": "2026-11-01T10:00:00Z", "source": ["repoURL": "x"]],
+                    ["id": 4, "revisions": ["1.5.0", "b1b2c3d4e5f60718293a4b5c6d7e8f9012345678"]],
+                    ["revision": "no-id"],
+                    ["id": 5, "revision": "c1b2c3d4e5f60718293a4b5c6d7e8f9012345678"],
+                ],
+            ],
+        ]
+        let read = KubeGitOps.ArgoAutoSync(object)
+        XCTAssertEqual(read, KubeGitOps.ArgoAutoSync(present: true, enabled: true, prune: true, selfHeal: true))
+        XCTAssertEqual(read.settings, "prune and self-heal")
+        XCTAssertFalse(KubeGitOps.ArgoAutoSync(["spec": ["syncPolicy": ["automated": ["enabled": false]]]]).enabled)
+        XCTAssertFalse(KubeGitOps.ArgoAutoSync([:]).present)
+        XCTAssertEqual(KubeGitOps.operationGoing(object), "Running")
+        XCTAssertNil(KubeGitOps.operationGoing(["status": ["operationState": ["phase": "Succeeded"]]]))
+        let choices = KubeGitOps.rollbackChoices(object)
+        XCTAssertEqual(choices.map(\.id), [4, 3], "newest first, the one running now and an entry with no id left out")
+        XCTAssertEqual(choices.last?.revisions, ["a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"])
+        XCTAssertNotNil(choices.last?.deployedAt)
+        XCTAssertEqual(KubernetesPageModel.argoUnavailable(.autoSyncOff, autoSync: false, operation: nil), "Auto-sync is off already.")
+        XCTAssertNil(KubernetesPageModel.argoUnavailable(.autoSyncOff, autoSync: true, operation: nil))
+        XCTAssertEqual(KubernetesPageModel.argoUnavailable(.terminateOperation, autoSync: true, operation: "Succeeded"), "No operation is running.")
+        XCTAssertNil(KubernetesPageModel.argoUnavailable(.terminateOperation, autoSync: true, operation: "Running"))
+    }
+
+    private func setApplication(_ fields: [String: Any]) {
+        api.setFields("applications.argoproj.io", "shop", namespace: "flux-system", fields)
+    }
+
+    /// Turn Off Auto-Sync says what goes with it; its patch takes `automated`
+    /// away; Turn On sets it again; asking again for one already done is refused.
+    func testAutoSyncOffAndOnThroughTheGuard() async throws {
+        setApplication(["spec": ["destination": ["namespace": "shop"], "syncPolicy": ["automated": ["prune": true, "selfHeal": true]]]])
+        let (page, box) = try await page(current: "kind-fake")
+        defer { page.model.hide() }
+        try await show(page, "app")
+        let ref = try XCTUnwrap(page.writeTarget)
+        page.write(.autoSyncOff, on: ref)
+        try await until("asked") { box.confirmations.count == 1 }
+        let off = box.confirmations[0].0
+        XCTAssertEqual(off.title, "Turn off auto-sync of application flux-system/shop?")
+        XCTAssertTrue(off.detail.contains("(with its prune and self-heal)"), off.detail)
+        XCTAssertTrue(off.detail.contains("Its prune and self-heal settings go with it"), off.detail)
+        XCTAssertTrue(off.detail.contains(#"--type=merge -p '{"spec":{"syncPolicy":{"automated":null}}}'"#), off.detail)
+        box.confirmations[0].1("")
+        try await until("off") { ((self.object("applications.argoproj.io")["spec"] as? [String: Any])?["syncPolicy"] as? [String: Any])?["automated"] == nil }
+        page.write(.autoSyncOff, on: ref)
+        try await until("refused") { page.writeStatus == .failed("Auto-sync of application flux-system/shop is off already.") }
+        page.write(.autoSyncOn, on: ref)
+        try await until("asked to turn on") { box.confirmations.count == 2 }
+        XCTAssertTrue(box.confirmations[1].0.detail.contains("Prune and self-heal stay off"), box.confirmations[1].0.detail)
+        box.confirmations[1].1("")
+        try await until("on") { KubeGitOps.ArgoAutoSync(self.object("applications.argoproj.io")).enabled }
+        XCTAssertEqual(written().count, 2)
+    }
+
+    /// Terminate Operation only while one runs; then the phase is Terminating.
+    /// Hard Refresh is the annotation's hard.
+    func testTerminateAndHardRefreshThroughTheGuard() async throws {
+        let (page, box) = try await page(current: "kind-fake")
+        defer { page.model.hide() }
+        try await show(page, "app")
+        let ref = try XCTUnwrap(page.writeTarget)
+        page.write(.terminateOperation, on: ref)
+        try await until("refused") { page.writeStatus == .failed("No operation is running on application flux-system/shop: nothing to terminate.") }
+        XCTAssertTrue(box.confirmations.isEmpty)
+        setApplication(["status": ["operationState": ["phase": "Running", "startedAt": "2026-11-01T10:00:00Z"]]])
+        page.write(.terminateOperation, on: ref)
+        try await until("asked") { box.confirmations.count == 1 }
+        XCTAssertEqual(box.confirmations[0].0.title, "Terminate application flux-system/shop's operation?")
+        XCTAssertNil(box.confirmations[0].0.typedName)
+        box.confirmations[0].1("")
+        try await until("terminating") {
+            ((self.object("applications.argoproj.io")["status"] as? [String: Any])?["operationState"] as? [String: Any])?["phase"] as? String == "Terminating"
+        }
+        page.write(.hardRefresh, on: ref)
+        try await until("hard refresh asked") { box.confirmations.count == 2 }
+        box.confirmations[1].1("")
+        try await until("hard") { self.annotations("applications.argoproj.io")[KubeGitOps.refresh] == "hard" }
+        XCTAssertEqual(written().count, 2)
+    }
+
+    /// Roll Back refused while auto-sync is on; with it off, the entries
+    /// offered newest first, the one picked run by argocd in a tab pinned to Argo CD's namespace.
+    func testRollbackToAHistoryEntryInATab() async throws {
+        let history: [String: Any] = ["history": [["id": 1, "revision": "aaaaaaa1"], ["id": 2, "revision": "bbbbbbb2"], ["id": 3, "revision": "ccccccc3"]]]
+        setApplication(["spec": ["destination": ["namespace": "shop"], "syncPolicy": ["automated": ["prune": true]]], "status": history])
+        let (page, box) = try await page(current: "kind-fake")
+        defer { page.model.hide() }
+        try await show(page, "app")
+        let ref = try XCTUnwrap(page.writeTarget)
+        page.runTabWrite(.argoRollback, on: ref)
+        try await until("refused") { page.writeStatus == .failed(KubeGitOps.rollbackAutoSync) }
+        XCTAssertTrue(box.choices.isEmpty && box.confirmations.isEmpty)
+        setApplication(["spec": ["destination": ["namespace": "shop"]], "status": history])
+        page.runTabWrite(.argoRollback, on: ref)
+        try await until("asked") { box.confirmations.count == 1 }
+        XCTAssertEqual(box.choices.first?.count, 2)
+        XCTAssertTrue(box.choices.first?.first?.hasPrefix("Entry 2") == true, "\(box.choices)")
+        let asked = box.confirmations[0].0
+        XCTAssertEqual(asked.title, "Roll back application flux-system/shop to history entry 2 (bbbbbbb)?")
+        box.confirmations[0].1("")
+        XCTAssertEqual(
+            box.commands.first?.0,
+            "env -u ARGOCD_SERVER -u ARGOCD_AUTH_TOKEN -u ARGOCD_OPTS argocd app rollback shop 2 --app-namespace flux-system --core --kube-context kind-fake")
+        XCTAssertEqual(box.commands.first?.2, "argocd")
+        // Picked from the detail's History: no choice asked.
+        page.runTabWrite(.argoRollback, on: ref, entry: 1)
+        try await until("asked again") { box.confirmations.count == 2 }
+        XCTAssertEqual(box.choices.count, 1)
+        XCTAssertTrue(box.confirmations[1].0.title.contains("history entry 1"))
+        XCTAssertEqual(written(), [], "argocd's own: nothing of Overterm's sent")
     }
 }
