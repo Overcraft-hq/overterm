@@ -79,7 +79,30 @@ extension TerminalWindowController {
             forceUnlock: { [weak self] run in self?.forceUnlockTerraform(run) },
             editVarFiles: { [weak self] run in self?.chooseTerraformVarFiles(run.card, checkout: run.checkout) },
             typeInTerminal: { [weak self] run, line in self?.openTerraformTerminal(run.card, typing: line) },
-            openURL: { [weak self] url in self?.openInBrowser(url, for: self?.store.selected) })
+            openURL: { [weak self] url in self?.openInBrowser(url, for: self?.store.selected) },
+            writeBlock: { [weak self] run, insertion in self?.writeTerraformBlock(insertion, checkout: run.checkout) })
+    }
+
+    /// A suggested `moved` or `removed` block (TF-N6), on the person's
+    /// press: the checkout's file opened in the editor and the block put in
+    /// as one ordinary edit — undoable, unsaved until the person saves; then
+    /// Plan Again shows the rename as a move. Never from an agent, never by
+    /// itself. A path that leaves the checkout is refused.
+    package func writeTerraformBlock(_ insertion: TerraformMovedBlocks.Insertion, checkout: URL) {
+        let parts = insertion.file.split(separator: "/").map(String.init)
+        guard !insertion.file.hasPrefix("/"), !parts.isEmpty, !parts.contains(".."), !parts.contains("."), insertion.file.hasSuffix(".tf") else { return }
+        let url = checkout.appendingPathComponent(insertion.file)
+        guard let editor, let editorItem else { return }
+        let target = url.standardizedFileURL.resolvingSymlinksInPath()
+        editor.open(url) { [weak self] opened in
+            guard opened, let buffer = editor.buffers.first(where: { $0.url?.standardizedFileURL.resolvingSymlinksInPath() == target }) else { return }
+            if editorItem.isCollapsed { Motion.shared.setCollapsed(editorItem, false) }
+            if Settings.shared.editorOpenZoomed { self?.setEditorZoomed(true) }
+            let made = TerraformMovedBlocks.inserted(insertion, into: buffer.storage.string)
+            editor.replaceText(of: buffer, with: made.text)
+            editor.go(toLine: made.line)
+            editor.focus()
+        }
     }
 
     /// The run in the right slot, which takes it (`RightSlot`).
