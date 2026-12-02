@@ -136,8 +136,9 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
     /// A plain click on a row (no ⌘ or ⇧), once it is selected: what the
     /// page opens for it (Kubernetes' detail). Nil: a click only selects.
     package var pressed: ((String) -> Void)? = nil
-    /// What VoiceOver says of a row, set on its row view: nil leaves the
-    /// cells to speak for themselves.
+    /// What VoiceOver says of a row, set on its row view through the
+    /// secrets filter (`ResourceRowLabel.masked`): nil leaves the cells to
+    /// speak for themselves.
     package var accessibilityLabel: ((Row) -> String)? = nil
     /// The pointer, a press, the menu (`ResourceTableInteraction`).
     package var interacting: ((ResourceTableInteraction) -> Void)? = nil
@@ -199,7 +200,7 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
     /// A list of one column, its rows drawing everything (Docker's).
     package init(
         rows: [Row], selection: Binding<Set<String>>, cell: @escaping (Row) -> AnyView, verbs: @escaping (Set<String>) -> [ResourceVerb],
-        copy: @escaping () -> Void, accessibilityIdentifier: String = "resource.list"
+        copy: @escaping () -> Void, accessibilityIdentifier: String = "resource.list", accessibilityLabel: ((Row) -> String)? = nil
     ) {
         self.rows = rows
         self._selection = selection
@@ -207,6 +208,7 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
         self.verbs = verbs
         self.copy = copy
         self.accessibilityIdentifier = accessibilityIdentifier
+        self.accessibilityLabel = accessibilityLabel
     }
 
     /// A list of columns under a header the table draws.
@@ -542,7 +544,7 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
                     rowView?.shownLook = view.look
                 }
                 if let label = view.accessibilityLabel, let rowView = table.rowView(atRow: index, makeIfNecessary: false) {
-                    let said = label(rows[index])
+                    let said = ResourceRowLabel.masked(label(rows[index]))
                     if rowView.accessibilityLabel() != said { rowView.setAccessibilityLabel(said) }
                 }
                 let id = rows[index].id
@@ -637,7 +639,7 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
                 shown.shownLook = view?.look ?? 0
             }
             guard let label = view?.accessibilityLabel else { return }
-            rowView.setAccessibilityLabel(label(rows[row]))
+            rowView.setAccessibilityLabel(ResourceRowLabel.masked(label(rows[row])))
         }
 
         /// A row view that remembers its row (`skipsEqualRows`); the table's
