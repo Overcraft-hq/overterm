@@ -483,7 +483,7 @@ package struct KubernetesPageView: View {
             selectorLine
             // The list keeps its place whether or not the detail is beside
             // it (the Docker page's lesson): first in the stack, always.
-            ResourceDetailSplit {
+            ResourceDetailSplit(page: "kubernetes") {
                 if page.section == .gitops {
                     // Its table stands in for the list's: the page's first, the one given the keyboard.
                     KubeGitOpsSectionView(page: page, gitOps: page.gitOps, marked: page.gitOps.marked, model: model, theme: theme)

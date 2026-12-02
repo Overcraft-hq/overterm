@@ -2289,7 +2289,7 @@ extension E2ERunner {
         page.selection = ["shop/web"]
         check("the detail follows the list", page.detail?.ref.name == "web")
         Self.accessibilityTree(true)
-        await resourceDetailPaneCheck("Kubernetes", in: app.kubernetesView)
+        await resourceDetailPaneCheck("Kubernetes", page: "kubernetes", in: app.kubernetesView)
         Self.accessibilityTree(false)
 
         await kubernetesSecrets(model, page, fake, key: key)

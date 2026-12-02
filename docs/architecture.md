@@ -4041,6 +4041,16 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   `ResourceLoadingView` (Docker's "Connecting to Docker…"); a short wait
   keeps its bare spinner. The `docker`, `kubernetes` and `activity`
   scenarios check the pane (`resource.detail`) and Docker's banner.
+  The pane's edge is a 7 pt band over the hairline (CON-U6, A11Y-U6):
+  dragged, the detail follows it within the same limits on every page
+  (`ResourceDetailWidth.dragged`); let go, the width is kept for that
+  page — `ResourceDetailSplit(page:)` names it, `docker`, `kubernetes`
+  (Helm's too) or `activity` — in `ResourceDetailWidths`, under
+  `AppEnvironment.defaults` so an isolated run keeps its own; a
+  double-click forgets it and the page's share comes back. VoiceOver
+  hears the edge as "Detail width" and adjusts it 40 pt a step.
+  Activity's header now spans the page, the detail beside the list
+  under it.
 - **Verbs** (`ResourceVerb`, shared in `ResourcePage/`;
   `DockerPageModel+Verbs`): what can be done to a container, a project,
   an image, a volume, a network, a build or a model is one list, drawn twice — as the buttons under its detail's title
@@ -8059,6 +8069,25 @@ menu has only Show in <context>; ↩ selects that context, the kind in the
 row's namespace, and opens the row's detail there, putting the merged list
 away (`openAllPinned`). Every page's own: the page's filter's words narrow
 it, the header's sort orders it.
+
+**Which version runs where** (K8S-N11; `KubeVersionMap.swift` — the
+cells, pure, and `KubeVersionMapSession` — `KubernetesPageModel+VersionMap`,
+`KubeVersionMapView`): a workload's detail (a Deployment, StatefulSet,
+DaemonSet or Argo Rollout) has "Across pinned contexts" on its Overview
+while a pinned context other than its own exists — a row a context: the
+images running (`KubeVersionMap.running`: its template's init containers
+and containers' `image`, nothing else of the object kept), a commit where a
+tag is shaped like one (`KubeDeployedCommit.candidates`), how long ago the
+version changed (a Deployment's `Progressing` once its new ReplicaSet is
+available, else its managers' newest write), and same or differs against
+the detail's own. The detail's own cell is its object, never read again;
+each other context is one GET of the same kind, namespace and name through
+a spare slot (`spareClient`), once as the Overview shows and again on
+Refresh — never a timer; a 404 says "not there". A production context's
+cell is held (`KubeVersionMap.State.held`) until its Read is pressed —
+Refresh passes it by. A cell pressed shows the object in its context, its
+detail open (`openVersionCell`). Closing the detail or hiding the page
+drops it all.
 
 **Compare with…** (`KubeCompare.swift` (pure),
 `KubernetesPageModel+Compare`; analysis 3.10, Aptakube's diff): on any

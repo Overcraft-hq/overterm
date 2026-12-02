@@ -263,7 +263,7 @@ package struct DockerPageView: View {
                 // beside it: moved into another container, SwiftUI made
                 // it again, and its table took the keyboard and the
                 // scroll position with it on the first click.
-                ResourceDetailSplit {
+                ResourceDetailSplit(page: "docker") {
                     list
                     if page.showDetail, let container = page.detailed {
                         ResourceDetailPane(theme: theme) {
