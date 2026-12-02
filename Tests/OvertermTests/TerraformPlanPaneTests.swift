@@ -124,6 +124,33 @@ final class TerraformPlanPaneTests: XCTestCase {
         XCTAssertEqual(pane.causes(pane.rows[1]).last?.changed, true, "the changes pane's lines join the run's")
     }
 
+    /// TF-G3: ⌃⌘E's rows are the plan's, whatever the filter; one picked
+    /// is selected, the filter and chips cleared when they hid it.
+    func testASwitcherRowIsSelectedEvenWhenTheFilterHidesIt() throws {
+        let pane = TerraformPlanPaneModel()
+        let run = try planned()
+        pane.show(run)
+        let every = pane.switcherRows()
+        XCTAssertEqual(every.map(\.address), pane.rows.filter { $0.section != .reads || $0.count == 1 }.map(\.address))
+        XCTAssertEqual(pane.switcherRows(limit: 1).count, 1, "bounded")
+        pane.filter = "acme_logs"
+        pane.toggle(.delete)
+        let acme = try XCTUnwrap(every.first { $0.address == "terraform_data.acme" })
+        let keyboard = pane.keyboard
+        XCTAssertTrue(pane.select(row: acme.id))
+        XCTAssertEqual(pane.filter, "", "the filter hid it: cleared")
+        XCTAssertTrue(pane.chips.isEmpty)
+        XCTAssertEqual(pane.selectedRow?.address, "terraform_data.acme")
+        XCTAssertEqual(pane.keyboard, keyboard + 1, "the list takes the keyboard")
+        pane.filter = "acme"
+        let shown = pane.rows.first { $0.address != "terraform_data.acme" }
+        if let shown {
+            XCTAssertTrue(pane.select(row: shown.id))
+            XCTAssertEqual(pane.filter, "acme", "a row the filter shows keeps the filter")
+        }
+        XCTAssertFalse(pane.select(row: "change.nowhere"), "no such row")
+    }
+
     /// TF-G2: the chains by file and line — a changed line's rows for
     /// the changes pane, `line:` in the filter.
     func testAChangedLineLeadsToItsRows() async throws {
