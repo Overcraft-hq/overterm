@@ -64,6 +64,9 @@ package struct KubernetesActions {
     /// Ask Why: a failing pod's or a stuck rollout's brief, scrubbed, in
     /// the Ask Agent sheet — the whole brief shown before it is sent.
     package var askWhy: (KubeAgentBrief) -> Void = { _ in }
+    /// Save Snapshot… (K8S-N8): the brief scrubbed, shown whole; written
+    /// as a new note in the vault, or copied, only on the person's press.
+    package var saveSnapshot: (KubeBriefSnapshot) -> Void = { _ in }
     /// The selected tab's checkout's binding: the one Ask Why's brief
     /// speaks for when it is bound to the namespace (several checkouts
     /// often are).
@@ -1630,6 +1633,7 @@ package final class KubernetesPageModel: ObservableObject {
         var verbs: [ResourceVerb] = copies
         if let terminal = terminalVerb(for: picked) { verbs.append(terminal) }
         verbs += askWhyVerbs(for: picked)
+        verbs += saveSnapshotVerbs(for: picked)
         verbs += followVerbs(for: picked)
         verbs += podVerbs(for: picked)
         verbs += podFileVerbs(for: picked)

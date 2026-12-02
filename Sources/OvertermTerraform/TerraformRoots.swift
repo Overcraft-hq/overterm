@@ -32,6 +32,14 @@ package struct TerraformRootFolder: Equatable, Sendable, Identifiable {
     package var autoVarFiles: [String] {
         varFiles.filter { $0 == "terraform.tfvars" || $0 == "terraform.tfvars.json" || $0.hasSuffix(".auto.tfvars") || $0.hasSuffix(".auto.tfvars.json") }
     }
+
+    /// Where Terminal in This Unit opens (TF-G7): a Terragrunt unit's
+    /// folder in `checkout`. Nil for anything else — Terragrunt's own
+    /// configuration is no place to run it, and a root has its own verbs.
+    package func unitFolder(in checkout: URL) -> URL? {
+        guard kind == .terragruntUnit else { return nil }
+        return path.isEmpty ? checkout : checkout.appendingPathComponent(path, isDirectory: true)
+    }
 }
 
 /// Which folders are roots, modules, examples or Terragrunt's (4.12 step

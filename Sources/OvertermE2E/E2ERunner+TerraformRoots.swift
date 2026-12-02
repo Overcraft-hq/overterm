@@ -37,6 +37,7 @@ extension E2ERunner {
             "envs/dev/dev.tfvars": "acme_name = \"acme-dev\"\n",
             "envs/prod/main.tf": "terraform {\n  required_version = \">= 1.0\"\n}\n\nresource \"terraform_data\" \"acme\" {\n  input = \"acme-prod\"\n}\n",
             "envs/shared/main.tf": "terraform {\n  backend \"http\" {\n    address = \"http://127.0.0.1:9/state/acme-shared\"\n  }\n}\n",
+            "live/acme-dev/net/terragrunt.hcl": "terraform {\n  source = \"../../../modules/acme-net\"\n}\n",
             "modules/acme-net/main.tf": "variable \"name\" {\n  default = \"acme-net\"\n}\n\nresource \"terraform_data\" \"net\" {\n  input = var.name\n}\n",
         ]
         let git = URL(fileURLWithPath: "/usr/bin/git")
@@ -192,6 +193,23 @@ extension E2ERunner {
             app.closeTabsWithoutAsking([tab])
         } else {
             check("Terminal in this root opens a Terraform tab", false)
+        }
+        // Terminal in This Unit (TF-G7): a Terragrunt unit's one verb.
+        if let unit = panel.terragrunt.first(where: { $0.path == "live/acme-dev/net" }) {
+            check("the Terragrunt unit is listed as a unit", unit.kind == .terragruntUnit)
+            if let tab = app.openTerragruntUnitTerminal(unit) {
+                check("Terminal in This Unit opens a tab named by the unit", tab.kind == .terraform && tab.terminal.terraformRoot == "live/acme-dev/net")
+                let folder = self.realPath(checkout.appendingPathComponent("live/acme-dev/net"))
+                check(
+                    "in the unit's folder",
+                    await eventually(10) { tab.terminal.workingDirectory.map { self.realPath(URL(fileURLWithPath: $0)) } == folder },
+                    tab.terminal.workingDirectory ?? "")
+                app.closeTabsWithoutAsking([tab])
+            } else {
+                check("Terminal in This Unit opens a tab named by the unit", false)
+            }
+        } else {
+            check("the Terragrunt unit is listed as a unit", false, "\(panel.terragrunt.map(\.path))")
         }
         await terraformPanelKeyChecks(panel)
 
