@@ -37,6 +37,10 @@ package struct TerraformPlanActions {
     /// A `moved` or `removed` block written into the checkout's file
     /// (TF-N6): the file opened in the editor, one undoable edit, unsaved.
     package var writeBlock: (TerraformPlanRun, TerraformMovedBlocks.Insertion) -> Void = { _, _ in }
+    /// The ticked results of a query as import blocks in the root's
+    /// `imports.tf` (TF-N5): one undoable edit, unsaved; and a query again.
+    package var writeImports: (TerraformQueryRun) -> Void = { _ in }
+    package var queryAgain: (TerraformQueryRun) -> Void = { _ in }
 
     package init(
         planAgain: @escaping (TerraformPlanRun, TerraformCommands.LockWait) -> Void, discard: @escaping (TerraformPlanRun) -> Void, copySummary: @escaping (TerraformPlanRun) -> Void,
@@ -46,9 +50,12 @@ package struct TerraformPlanActions {
         planMode: @escaping (TerraformPlanRun, TerraformPlanMode) -> Void = { _, _ in }, testAgain: @escaping (TerraformTestRun) -> Void = { _ in },
         forceUnlock: @escaping (TerraformPlanRun) -> Void = { _ in }, editVarFiles: @escaping (TerraformPlanRun) -> Void = { _ in },
         typeInTerminal: @escaping (TerraformPlanRun, String) -> Void = { _, _ in }, openURL: @escaping (URL) -> Void = { _ in },
-        writeBlock: @escaping (TerraformPlanRun, TerraformMovedBlocks.Insertion) -> Void = { _, _ in }
+        writeBlock: @escaping (TerraformPlanRun, TerraformMovedBlocks.Insertion) -> Void = { _, _ in },
+        writeImports: @escaping (TerraformQueryRun) -> Void = { _ in }, queryAgain: @escaping (TerraformQueryRun) -> Void = { _ in }
     ) {
         self.writeBlock = writeBlock
+        self.writeImports = writeImports
+        self.queryAgain = queryAgain
         self.openURL = openURL
         self.typeInTerminal = typeInTerminal
         self.planAgain = planAgain
@@ -99,6 +106,8 @@ package struct TerraformPlanPaneView: View {
                 TerraformRunsView(pane: pane, registry: .shared, tests: .shared, unlocks: .shared, theme: theme)
             } else if let test = pane.test {
                 TerraformTestView(run: test, theme: theme, actions: actions)
+            } else if let query = pane.query {
+                TerraformQueryView(run: query, theme: theme, actions: actions)
             } else if let state = pane.state, let stateActions {
                 TerraformStateView(read: state, theme: theme, actions: stateActions)
             } else if let apply = pane.apply {

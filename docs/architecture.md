@@ -10711,6 +10711,33 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   listing; capped said). Nothing found is said as nothing found in what
   the files say, never "nothing uses it". `tf_plan_resource` gives agents
   the same lines.
+- **Resources made outside Terraform, imported** (TF-N5:
+  `TerraformImportBlocks` (pure), `TerraformQueryRun`/`TerraformQueryRuns`,
+  `TerraformQueryView`, `TerminalWindowController+TerraformQuery`). The
+  card's Find Resources to Import… runs `terraform query` (Terraform
+  1.14+) over the root's `.tfquery.hcl` list blocks — the one line
+  `TerraformCommands.query` builds: `-json -no-color`, the root's var
+  files, `-generate-config-out` into the run's own folder (with `-json`
+  the generated block rides on each result's line; nothing lands in the
+  checkout). A read with the person's credentials: asked every time,
+  production said, never in an HCP root (`TerraformVerb.query`), one a
+  root at a time, never an agent's. Each `list_resource_found` line is
+  read through an allow-list — list, type, display name, the identity's
+  plain values, the generated block — and `resource_object` dropped as it
+  is read; the block masked (`mask`: an attribute whose name is a
+  secret's, or any of whose lines `scrub` changes, becomes `null` with a
+  comment; an identity value `scrub` would change is never written). The
+  slot lists the results, marking those the person's last state read of
+  the root already has (`managed`: same type and `id`). Write import
+  Blocks, the person's press: an `import { to, identity }` and the
+  resource block for each ticked one, under names none of the root's
+  definitions (on disk or in an open buffer) has, appended to the root's
+  `imports.tf` — made empty first when there is none
+  (`writeTerraformBlock(create:)`, `O_EXCL|O_NOFOLLOW`, inside the
+  checkout) — as one undoable editor edit, unsaved. Saved, Plan shows
+  them as imports. The stream's shape was read off Terraform 1.17's
+  binary; no provider here lists offline, so tests run a stand-in
+  (`TerraformRecorder.writeStandIn`).
 - **A rename, said as a rename** (TF-N6: `TerraformMovedBlocks` (pure),
   `TerraformPlanPaneModel.renames`/`removable`,
   `TerminalWindowController.writeTerraformBlock`). A delete and a create

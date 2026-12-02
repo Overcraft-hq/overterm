@@ -424,6 +424,7 @@ extension E2ERunner {
         await terraformLinksChecks(checkout: checkout, devCard: devCard, prodCard: panel.roots.first { $0.path == "envs/prod" }, tab: mainTab)
         await terraformProviderUpgradeChecks()
         await terraformMovedBlockChecks(checkout: checkout, binary: binary, environment: environment, tab: mainTab, root: root)
+        await terraformImportBlockChecks(checkout: checkout, tab: mainTab, root: root)
     }
 
     /// TF-G11: an agent's tf_drift — tf_plan's guards, `-refresh-only`
