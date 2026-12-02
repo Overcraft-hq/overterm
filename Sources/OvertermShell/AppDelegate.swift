@@ -36,6 +36,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // A fresh install's theme, before the window writes Ghostty's
         // overrides from settings: the first pane already follows macOS.
         FreshInstallSetup.chooseTheme(Self.launch)
+        // Settings ▸ Accessibility, before any window draws or animates.
+        AccessibilityOptions.start()
         NSApp.mainMenu = MainMenu.build()
         NSApp.servicesProvider = self
         UNUserNotificationCenter.current().delegate = self

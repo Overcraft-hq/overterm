@@ -120,13 +120,16 @@ package final class ChromeTheme: ObservableObject {
     package var hover: Color { rowHover }
     package var dimText: Color { text2 }
 
-    package init(background: NSColor, foreground: NSColor, opacity: CGFloat = 1, accent: NSColor? = nil) {
-        apply(background: background, foreground: foreground, opacity: opacity, accent: accent)
+    package init(background: NSColor, foreground: NSColor, opacity: CGFloat = 1, accent: NSColor? = nil, highContrast: Bool = false) {
+        apply(background: background, foreground: foreground, opacity: opacity, accent: accent, highContrast: highContrast)
     }
 
     /// The two colours everything here is derived from (and the window's
-    /// opacity), kept so the same can be recognised and ignored.
-    private var source: (background: NSColor, foreground: NSColor, opacity: CGFloat, accent: NSColor?)?
+    /// opacity, the contrast), kept so the same can be recognised and ignored.
+    private var source: (background: NSColor, foreground: NSColor, opacity: CGFloat, accent: NSColor?, high: Bool)?
+    /// Drawn at high contrast (`IncreaseContrast`): text to higher floors,
+    /// heavier hairlines.
+    package private(set) var highContrast = false
     /// Below 1, the window is translucent (Settings ▸ Appearance ▸ Opacity).
     package private(set) var opacity: CGFloat = 1
     package var isTranslucent: Bool { opacity < 1 }
@@ -138,16 +141,21 @@ package final class ChromeTheme: ObservableObject {
     /// reloaded for reasons that have nothing to do with colour (a
     /// keybinding, the font), and a view redrawn for no reason can take
     /// the keyboard away from the terminal.
-    package func apply(background: NSColor, foreground: NSColor, opacity: CGFloat = 1, accent chosen: NSColor? = nil) {
+    package func apply(
+        background: NSColor, foreground: NSColor, opacity: CGFloat = 1, accent chosen: NSColor? = nil, highContrast high: Bool = false
+    ) {
         if let source, source.background == background, source.foreground == foreground, source.opacity == opacity,
-            source.accent == chosen
+            source.accent == chosen, source.high == high
         {
             return
         }
-        source = (background, foreground, opacity, chosen)
+        source = (background, foreground, opacity, chosen, high)
         objectWillChange.send()
         revision += 1
         self.opacity = opacity
+        highContrast = high
+        /// A hairline's or an edge's alpha: heavier at high contrast.
+        func edge(_ alpha: CGFloat) -> CGFloat { high ? min(1, alpha * 3) : alpha }
         let bg = background.usingColorSpace(.sRGB) ?? background
         let fg = foreground.usingColorSpace(.sRGB) ?? foreground
         let isDark = bg.brightnessComponent < 0.5
@@ -168,13 +176,13 @@ package final class ChromeTheme: ObservableObject {
         let winColor = mix(bg, isDark ? 0.35 : 0.08, .black)
         winNS = winColor
         win = Color(nsColor: winColor)
-        winEdge = veil(0.10)
+        winEdge = veil(edge(0.10))
         let cardColor = isDark ? mix(bg, 0.02, .white) : mix(bg, 0.03, .black)
         cardNS = cardColor
         card = Color(nsColor: cardColor)
         termNS = bg
         term = Color(nsColor: bg)
-        let borderColor = (isDark ? NSColor.white : .black).withAlphaComponent(0.08)
+        let borderColor = (isDark ? NSColor.white : .black).withAlphaComponent(edge(0.08))
         borderNS = borderColor
         border = Color(nsColor: borderColor)
         cardShadow = isDark ? .clear : Color(nsColor: NSColor.black.withAlphaComponent(0.10))
@@ -208,7 +216,8 @@ package final class ChromeTheme: ObservableObject {
         text = Color(nsColor: fg)
         // Secondary and tertiary as fractions of the foreground — raised,
         // then mixed toward white or black, until they read on the window
-        // and the cards (A11Y-U1: 4.5:1 and 3:1), whatever the theme.
+        // and the cards (A11Y-U1: 4.5:1 and 3:1; at high contrast 7:1 and
+        // 4.5:1), whatever the theme.
         func rgb(_ color: NSColor) -> ChromeContrast.RGB {
             let c = color.usingColorSpace(.sRGB) ?? color
             return ChromeContrast.RGB(Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent))
@@ -217,8 +226,9 @@ package final class ChromeTheme: ObservableObject {
             NSColor(srgbRed: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: CGFloat(alpha))
         }
         let grounds = [rgb(winColor), rgb(cardColor), rgb(bg)]
-        let second = ChromeContrast.floored(rgb(fg), alpha: 0.62, on: grounds, floor: ChromeContrast.secondary, dark: isDark)
-        let third = ChromeContrast.floored(rgb(fg), alpha: 0.54, on: grounds, floor: ChromeContrast.tertiary, dark: isDark)
+        let floors = ChromeContrast.floors(high: high)
+        let second = ChromeContrast.floored(rgb(fg), alpha: 0.62, on: grounds, floor: floors.secondary, dark: isDark)
+        let third = ChromeContrast.floored(rgb(fg), alpha: 0.54, on: grounds, floor: floors.tertiary, dark: isDark)
         text2NS = ns(second.color, second.alpha)
         text3NS = ns(third.color, third.alpha)
         text2 = Color(nsColor: text2NS)
@@ -226,15 +236,15 @@ package final class ChromeTheme: ObservableObject {
 
         // Fills.
         iconBg = veil(isDark ? 0.08 : 0.06)
-        rowSel = veil(isDark ? 0.08 : 0.06)
+        rowSel = veil(high ? (isDark ? 0.16 : 0.12) : (isDark ? 0.08 : 0.06))
         rowHover = veil(isDark ? 0.05 : 0.04)
         // The selected tab is the terminal in a light theme (it is the
         // brightest thing there) and a lift off the window in a dark one.
         tabSel = Color(nsColor: isDark ? mix(bg, 0.10, .white) : bg)
-        tabSelEdge = veil(isDark ? 0.12 : 0.10)
+        tabSelEdge = veil(edge(isDark ? 0.12 : 0.10))
         tabSelShadow = Color(nsColor: NSColor.black.withAlphaComponent(isDark ? 0.40 : 0.12))
         menu = Color(nsColor: mix(isDark ? mix(bg, 0.18, .white) : mix(bg, 0.02, .black), 0.02, .white).withAlphaComponent(0.98))
-        menuEdge = veil(isDark ? 0.18 : 0.15)
+        menuEdge = veil(edge(isDark ? 0.18 : 0.15))
         stackBg = Color(nsColor: isDark ? mix(bg, 0.10, .white) : bg)
         segIdle = veil(isDark ? 0.28 : 0.22)
 

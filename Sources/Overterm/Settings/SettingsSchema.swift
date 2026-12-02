@@ -340,7 +340,7 @@ package enum SettingsSchema {
     package static let terraformDefaultProductionPattern = #"(^|[-_/.:@])(prod|prd|production|live)\d*([-_/.:@]|$)"#
 
     package static let all: [SettingSpec] =
-        general + appearance + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + notifications
+        general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + notifications
         + updates
 
     package static let byKey: [String: SettingSpec] = Dictionary(uniqueKeysWithValues: all.map { ($0.key, $0) })
@@ -555,6 +555,30 @@ package enum SettingsSchema {
         SettingSpec(
             key: "appearance.unfocusedPaneDim", section: .appearance, group: "Window", title: "Dim the panes without the keyboard",
             kind: .number(0...0.7, step: 0.05), defaultValue: .double(0.35)),
+    ]
+
+    /// Settings ▸ Accessibility (A11Y-N1): each follows macOS unless set,
+    /// so nothing changes for anyone who leaves them (`AccessibilityOptions`).
+    private static let accessibility: [SettingSpec] = [
+        SettingSpec(
+            key: "accessibility.motion", section: .accessibility, group: "Display", title: "Motion",
+            help: "Columns opening, Tab Peek, the status loops. Reduced, a change lands in one step — in Overterm alone, whatever macOS's Reduce Motion says.",
+            kind: .choice(AccessibilityOptions.MotionChoice.allCases.map { .init(value: $0.rawValue, label: $0.label) }),
+            defaultValue: .string("system")),
+        SettingSpec(
+            key: "accessibility.contrast", section: .accessibility, group: "Display", title: "Interface contrast",
+            help: "High draws the labels around the terminal to 7:1 and the hairlines heavier, over a faint colour scheme too. The terminal's own text is Appearance ▸ Minimum contrast.",
+            kind: .choice(AccessibilityOptions.ContrastChoice.allCases.map { .init(value: $0.rawValue, label: $0.label) }),
+            defaultValue: .string("system")),
+        SettingSpec(
+            key: "accessibility.statusShapes", section: .accessibility, group: "Display", title: "Status shapes",
+            help: "A check, a cross or a ring in a status dot besides its colour. Always, whatever macOS's Differentiate Without Colour says.",
+            kind: .choice(AccessibilityOptions.ShapesChoice.allCases.map { .init(value: $0.rawValue, label: $0.label) }),
+            defaultValue: .string("system")),
+        SettingSpec(
+            key: "accessibility.announceAgents", section: .accessibility, group: "VoiceOver", title: "Announce agents",
+            help: "While VoiceOver runs, a tab whose agent needs you, or that failed, is said aloud.",
+            kind: .toggle, defaultValue: .bool(true)),
     ]
 
     private static let terminal: [SettingSpec] = [
