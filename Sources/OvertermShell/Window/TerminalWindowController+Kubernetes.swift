@@ -89,6 +89,7 @@ extension TerminalWindowController {
             },
             openReview: { [weak self] source, root in self?.openReview(source, in: root) })
         actions.saveSnapshot = { [weak self] snapshot in self?.presentKubernetesSnapshot(snapshot) }
+        actions.openTrace = { [weak self] tempo, id in self?.runInDatabaseConsole(tempo, id) }
         return actions
     }
 

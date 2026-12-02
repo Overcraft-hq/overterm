@@ -19,7 +19,8 @@ package struct KubeMergedLogsView: View {
                 feed: logs.feed, theme: theme, identifier: "kubernetes.logs", runInTerminal: { page.actions?.run($0) }, sources: logs.sources,
                 source: $logs.picked, noun: "container", ask: { [weak page] in page?.askAboutLogLines($0) }, options: $page.logOptions,
                 save: { [weak page] in page?.saveLogs($0) },
-                stoppedHelp: "Not followed now: shown again, each container is read from its last line", focusFilter: page.focusLogFilter)
+                stoppedHelp: "Not followed now: shown again, each container is read from its last line", focusFilter: page.focusLogFilter,
+                lineActions: { [weak page] in page?.traceActions($0) ?? [] })
         }
         .accessibilityIdentifier("kubernetes.logs.merged")
     }
@@ -30,6 +31,7 @@ package struct KubeMergedLogsView: View {
                 Text(verbatim: logs.selector).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1)
                     .truncationMode(.middle).help("The pods \(logs.title) picks")
                 Spacer(minLength: 4)
+                KubeOlderInLokiButton(page: page, theme: theme)
                 Button {
                     editing = true
                 } label: {

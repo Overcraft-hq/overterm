@@ -352,6 +352,7 @@ extension E2ERunner {
         await kubernetesPart("kubernetesAgentTools") { await kubernetesAgentTools(model, fake) }
         await kubernetesPart("kubernetesCheckout") { await kubernetesCheckout(model, page, fake) }
         let forwarding = await kubernetesForwards(model, page, fake, kubeconfig: kubeconfig, canI: standIn.log, forwards: standIn.forwards)
+        await kubernetesPart("kubernetesForwardSet") { await kubernetesForwardSet(model, fake) }
         await kubernetesPart("kubernetesWrites") { await kubernetesWrites(model, page, fake, kubeconfig: kubeconfig, port: port, kubectl: kubectl) }
         await kubernetesPart("kubernetesVerbs") { await kubernetesVerbs(model, page, fake) }
         await kubernetesPart("kubernetesTabWrites") { await kubernetesTabWrites(model, page, fake) }
@@ -1265,7 +1266,7 @@ extension E2ERunner {
     }
 
     /// What answers on 127.0.0.1:port — the stand-in says its pod's name.
-    private func answer(_ port: Int) async -> String? {
+    func answer(_ port: Int) async -> String? {
         guard let url = URL(string: "http://127.0.0.1:\(port)/") else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 5)
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -1550,6 +1551,7 @@ extension E2ERunner {
             page.detail.map { page.detailVerbs(for: $0.ref) }?.contains { $0.title == "Save Snapshot…" && $0.unavailable == nil } == true)
         page.closeDetail()
         await kubernetesSnapshotChecks(page, fake)
+        await kubernetesLokiChecks(model, page)
 
         // fake-prod: reads only, and it says production.
         fake.addPod("ledger-0", namespace: "payments", crashing)

@@ -111,6 +111,11 @@ package struct KubeContextSettings: Equatable, Sendable {
     /// The Prometheus Service, `namespace/service:port`, instead of looking
     /// for one; it opts the context in unless `metrics` says otherwise.
     package var prometheus: String?
+    /// The saved Loki connection (the Database client's, by name) a pod's
+    /// and a workload's Logs read older lines from: Older in Loki (K8S-N7).
+    package var loki: String?
+    /// The saved Tempo connection a log line's trace id opens in.
+    package var tempo: String?
     /// The user's own charts on a workload's Metrics tab, from this
     /// context's Prometheus (metrics.md decision 11): written in
     /// settings.json by the user, never by an agent.
@@ -156,6 +161,15 @@ package struct KubeContextSettings: Equatable, Sendable {
             help:
                 "The Prometheus Service as namespace/service:port, instead of looking for one (lens-metrics/prometheus, the Helm chart's, the operator's). Setting it opts the context in, unless metrics is none or metricsServer."
         ),
+        SettingField(
+            name: "loki", kind: .text(placeholder: "Shop Logs", monospaced: false),
+            help:
+                "A saved Loki connection's name (Database): a pod's and a workload's Logs offer Older in Loki, the LogQL shown before it runs. Unset: not offered."
+        ),
+        SettingField(
+            name: "tempo", kind: .text(placeholder: "Shop Traces", monospaced: false),
+            help: "A saved Tempo connection's name (Database): a trace id in a log line opens there as its waterfall. Unset: the only Tempo connection, if there is one."
+        ),
         KubeSavedChart.field,
     ]
 
@@ -163,7 +177,7 @@ package struct KubeContextSettings: Equatable, Sendable {
         contextClass: KubeContextClass? = nil, writable: Bool? = nil, displayName: String? = nil, defaultNamespace: String? = nil,
         accessibleNamespaces: [String] = [], favouriteNamespaces: [String] = [], terminalDirectory: String? = nil, shells: Bool? = nil,
         debugImage: String? = nil, nodeShellImage: String? = nil, nodeShell: Bool? = nil, applyOnProduction: Bool? = nil,
-        metrics: KubeMetricsSource? = nil, prometheus: String? = nil, charts: [KubeSavedChart] = []
+        metrics: KubeMetricsSource? = nil, prometheus: String? = nil, loki: String? = nil, tempo: String? = nil, charts: [KubeSavedChart] = []
     ) {
         self.contextClass = contextClass
         self.writable = writable
@@ -179,6 +193,8 @@ package struct KubeContextSettings: Equatable, Sendable {
         self.applyOnProduction = applyOnProduction
         self.metrics = metrics
         self.prometheus = prometheus
+        self.loki = loki
+        self.tempo = tempo
         self.charts = charts
     }
 
@@ -197,10 +213,15 @@ package struct KubeContextSettings: Equatable, Sendable {
         applyOnProduction = fields["applyOnProduction"]?.bool
         metrics = fields["metrics"]?.string.flatMap(KubeMetricsSource.init(rawValue:))
         prometheus = fields["prometheus"]?.string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.trimmingCharacters(in: .whitespaces) }
+        loki = Self.name(fields["loki"])
+        tempo = Self.name(fields["tempo"])
         charts = fields["charts"]?.records.map(KubeSavedChart.of) ?? []
     }
 
     /// An image field's value, trimmed; empty, unset.
+    /// A connection's name: trimmed, nil when empty.
+    private static func name(_ value: SettingValue?) -> String? { image(value) }
+
     private static func image(_ value: SettingValue?) -> String? {
         value?.string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.trimmingCharacters(in: .whitespaces) }
     }

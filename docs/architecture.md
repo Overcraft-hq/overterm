@@ -4864,7 +4864,9 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   ⌫ the page's destructive verb, asked as before, `y` the raw view —
   Inspect here, YAML on Kubernetes. A key that moved keeps working as an
   alias (`ResourceKey.aliases`, listed on its line by `?`): Docker's `i`
-  beside `y`, Activity's ⌫ beside `k`. The window's key monitor
+  beside `y`, Activity's ⌫ beside `k`. What the pages share — keys,
+  filter words, confirmations, agent settings — is written in
+  docs/vocabulary.md and held as tables by `VocabularyTests` (CON-N1). The window's key monitor
   (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` is macOS 14,
   and an AppKit table would eat letters for type-select.
 - **The switcher** (⇧⌥⌘P): the palette scoped to its Docker group —
@@ -6285,6 +6287,31 @@ never the proxy's socket, which refuses port-forward on every context.
   http://127.0.0.1:<port> in the right slot, `d` on a postgres pod to the
   filled-in form (the Secret's one GET, nothing saved), a Redis pod said,
   an Ingress's host recorded, and the palette's Stop.
+
+**A checkout's forward set** (K8S-N2: `KubeForwardSets.swift` —
+`KubeForwardSet`, `KubeForwardSetPlan` and `KubeForwardSetOffer` pure,
+`KubeForwardSetStore`, `KubeForwards`' `KubeForwardSets` — and
+`KubeForwardSetView.swift`): the forwards a bound checkout needs, named
+and kept in `Kubernetes/forward-sets.json` under the support folder (0600,
+keyed by the checkout's real path; never the repository, no pod, tab or
+pid). The rail's Forwards part saves the ones running for the binding
+(Save as Set — the page's and the set's own, never another worktree's),
+and Start forwards every entry with one press through `KubeForwards` (its
+can-i, its resolving, its process check), each marked the checkout's
+(`KubeForwardSpec.checkout`, kept across runs with K8S-G2's specs). The
+plan decides first: one already up for this checkout or the page is
+left; a local port another forward, another worktree's set or anything
+on this Mac holds moves to a free one, saying who held it ("8080 is held
+by shop-fix — on 31234 instead"); two entries never share a port;
+production's entries are left to the page, where a forward is asked, as
+Start All leaves them. Stop ends only the set's own; Forget stops them and
+drops the set. A running entry offers its address: a database's port (or
+one `d` opened) as a New Database Connection… in the Database form (the
+password typed there), anything else as `<target>Url` in the checkout's
+API environment (`addVariableToAPI`, asked, the rest of the `.bru` kept by
+`BruFile`). Checked by `KubeForwardSetTests` and the `kubernetes`
+scenario's `kubernetesForwardSet` (another worktree's forward holding a
+port, the stand-in kubectl, the form and the environment file).
 
 ### Agents
 
@@ -7842,6 +7869,22 @@ numbered past one of the same name, never over it, through `NoteFiles`)
 or Copy (the clipboard, for a pull request's comment) is pressed. Nothing
 of Overterm's is kept in the vault but the note itself.
 
+**Older in Loki** (K8S-N7: `KubeLokiLogs` (pure), `KubernetesPageModel+Loki`):
+a context's `kubernetes.contexts` entry names a saved Loki connection
+(`loki`) and a Tempo one (`tempo`) — Context Settings' two pickers over the
+Database client's connections, by name. Where Loki is named, a pod's and a
+workload's Logs tab has Older in Loki…: the LogQL — `{namespace, pod,
+container}`, a workload's pods one escaped `pod=~` — over the six hours
+before the oldest line shown, 500 lines at most, is shown in a sheet first
+and run only on its Run (`ObservabilityDriver.logs`, through the Database
+client's session for the connection, its secret in the keychain). Loki's
+lines before that line go in front of the tab's feed, oldest first, their
+source `loki` (a workload's `loki · <pod>`). A line picked — or the one
+right-clicked — whose text carries a trace id (`LokiLine.traceID(inLine:)`)
+offers Open Trace in Tempo (`LogLineAction`, the log text view's menu): the
+named Tempo connection's console, else the only Tempo one, the trace's
+waterfall. Nothing is asked of Loki or Tempo without a press.
+
 **The dependency tree** (`KubeTree.swift` (pure: `KubeTree`,
 `KubeTreeNode`, `KubeTreeHealth`, `KubeTreeRead`), `KubeGitOpsTree` (pure),
 `KubeTreeSession`, `KubeTreeView`, `KubernetesPageModel+Tree`; analysis 3.7,
@@ -8018,6 +8061,24 @@ attention watches' proxies stay; no slot, a credential, Kubernetes off or
 a context the kubeconfig lacks is the card's "Not read: …"). A press shows
 its context on the page (`showPinned`). Hidden everywhere, nothing is read
 and the cards go.
+
+**All Pinned** (K8S-G9; `KubeAllPinned.swift` — the rows, pure, and
+`KubeAllPinnedSession` — `KubernetesPageModel+AllPinned`, `KubeAllPinnedView`):
+the header's All Pinned box on a kind's list puts that kind in every pinned
+context into one list, a Context column first (production's in red), the
+Namespace, then the server's columns as the first context read sent them,
+the others' lined up by name. Each context is read as the cards are — one
+page of Table rows a namespace (500, `includeObject=None`), in the namespace
+the page would show it in, through a spare slot, one after another, again
+every 30 s, never a watch — and only while the merged list shows on a page
+on screen; its kind as that context serves it (`KubeAllPinned.kind`), a
+context that serves none, has no slot or isn't in the kubeconfig said in the
+line over the list. It is read-only: its table stands in for the list's (the
+page's keys reach it), the list's verbs are refused (`allPinnedPress`), its
+menu has only Show in <context>; ↩ selects that context, the kind in the
+row's namespace, and opens the row's detail there, putting the merged list
+away (`openAllPinned`). Every page's own: the page's filter's words narrow
+it, the header's sort orders it.
 
 **Compare with…** (`KubeCompare.swift` (pure),
 `KubernetesPageModel+Compare`; analysis 3.10, Aptakube's diff): on any
