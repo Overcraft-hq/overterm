@@ -169,6 +169,25 @@ extension TerminalWindowController {
         terraformPanel.objectWillChange.send()
     }
 
+    /// The shown plan's addresses in the switcher (TF-G3): ↩ shows the
+    /// plan in the slot with that row selected and scrolled to. Addresses
+    /// and words escaped, as the summary says them.
+    package func terraformPlanAddressItems() -> [PaletteItem] {
+        guard let run = terraformPlanPane.run, run.plan != nil else { return [] }
+        let root = TerraformPlanText.escaped(run.card.name)
+        return terraformPlanPane.switcherRows().map { row in
+            let times = row.count > 1 ? " ×\(row.count)" : ""
+            return PaletteItem(
+                id: "tf.address.\(row.id)", group: .terraform, title: TerraformPlanText.escaped(row.address) + times,
+                subtitle: "\(row.symbol) \(TerraformPlanText.escaped(row.what)) · plan of \(root)", symbol: "list.bullet.rectangle"
+            ) { [weak self, weak run] _, _ in
+                guard let self, let run, self.terraformPlanPane.run === run else { return NSSound.beep() }
+                self.showTerraformPlan(run)
+                if !self.terraformPlanPane.select(row: row.id) { NSSound.beep() }
+            }
+        }
+    }
+
     /// The switcher's rows: each root with its workspace and class; ↩ shows
     /// it in the panel, ⌥↩ a terminal in it.
     package func terraformPaletteItems() -> [PaletteItem] {
@@ -202,6 +221,7 @@ extension TerminalWindowController {
                     [weak self] _, _ in self?.openTerraformTerminal(card)
                 })
         }
+        items += terraformPlanAddressItems()
         let mine = terraformPanel.checkout?.standardizedFileURL.path
         for other in TerraformCheckouts.shared.checkoutsWithRoots where other != mine {
             let url = URL(fileURLWithPath: other, isDirectory: true)
