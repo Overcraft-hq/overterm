@@ -46,7 +46,7 @@ extension TerminalWindowController {
     }
 
     package var terraformPlanActions: TerraformPlanActions {
-        TerraformPlanActions(
+        var actions = TerraformPlanActions(
             planAgain: { [weak self] run, lock in
                 guard let self else { return }
                 if let write = run.lockFileWrite {
@@ -83,6 +83,8 @@ extension TerminalWindowController {
             writeBlock: { [weak self] run, insertion in self?.writeTerraformBlock(insertion, checkout: run.checkout) },
             writeImports: { [weak self] run in self?.writeTerraformImports(run) },
             queryAgain: { [weak self] run in self?.queryTerraformRoot(run.card, checkout: run.checkout) })
+        actions.lint = { [weak self] run in self?.lintTerraformRoot(run.card, checkout: run.checkout) }
+        return actions
     }
 
     /// A suggested `moved` or `removed` block (TF-N6), on the person's
