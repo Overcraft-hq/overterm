@@ -34,7 +34,7 @@ package final class InboxModel: ObservableObject {
         /// An agent run left processes running (6.9, D-17): Show opens
         /// Activity's Left Behind.
         package var leftBehind = false
-        /// Its branch's CI failed (GIT-G5): Show Log and Ask Agent to Fix,
+        /// Its branch's CI failed (GIT-G5): Show Log and Ask an Agent to Fix It,
         /// kept until CI is green again, looked at or not.
         package var ci: CIFailure? = nil
         /// An agent's MCP call asks for a write (D-6, MCPApprovals): the

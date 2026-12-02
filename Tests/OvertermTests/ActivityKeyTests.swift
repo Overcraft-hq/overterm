@@ -248,7 +248,7 @@ final class ActivityKeyTests: XCTestCase {
             verbs.map(\.title),
             [
                 "Go to Tab", "Open in Browser", "Open in Default Browser", "Reveal in Finder", "Reveal Its Folder in Finder", "Terminal in Its Folder",
-                "Tab Info", "Sample for 5 Seconds in a Tab", "Open Files in a Tab", "Ask an Agent About It…", "Interrupt…", "Stop…", "Force Quit…", "Send a Signal",
+                "Tab Info", "Sample for 5 Seconds in a Tab", "Open Files in a Tab", "Ask an Agent About This Process…", "Interrupt…", "Stop…", "Force Quit…", "Send a Signal",
                 "Stop Its Tree…", "Stop Its Group…", "Stop Its Parent…", "Suspend", "Run in Background", "Lower Priority", "Copy PID",
                 "Copy Command", "Copy",
             ])
@@ -256,7 +256,7 @@ final class ActivityKeyTests: XCTestCase {
             verbs.first { $0.title == "Lower Priority" }?.children.map(\.title), ["+5 — nice 5…", "+10 — nice 10…", "20 — nice 20…"],
             "each step names the nice it gives")
         XCTAssertEqual(
-            verbs.filter { $0.place == .button }.map(\.title), ["Go to Tab", "Open in Browser", "Reveal in Finder", "Tab Info", "Ask an Agent About It…"])
+            verbs.filter { $0.place == .button }.map(\.title), ["Go to Tab", "Open in Browser", "Reveal in Finder", "Tab Info", "Ask an Agent About This Process…"])
         XCTAssertNotNil(verbs.first { $0.title == "Open in Browser" }?.unavailable, "it listens on nothing: greyed, with why")
         XCTAssertNil(verbs.first { $0.title == "Go to Tab" }?.unavailable)
         verbs.first { $0.title == "Go to Tab" }?.perform()
@@ -303,7 +303,7 @@ final class ActivityKeyTests: XCTestCase {
         XCTAssertTrue(page.press("n"))
         XCTAssertEqual(box.lowered, [server.identity])
         // a: Ask an Agent About It, its brief from the detail, its tab's.
-        XCTAssertNil(verbs.first { $0.title == "Ask an Agent About It…" }?.unavailable)
+        XCTAssertNil(verbs.first { $0.title == "Ask an Agent About This Process…" }?.unavailable)
         XCTAssertTrue(page.press("a"))
         XCTAssertEqual(box.asked.last?.0.subject, "“acme-server” (pid 1102)")
         XCTAssertEqual(box.asked.last?.1, tab)

@@ -624,14 +624,14 @@ final class DockerPageTests: XCTestCase {
     func testAFailedContainerOffersToAskWhy() {
         let page = DockerPageModel(docker: DockerModel(endpoint: { nil }))
         func ask(_ container: ContainerSummary, detail: ContainerDetail? = nil) -> ResourceVerb? {
-            page.verbs(for: container, detail: detail).first { $0.title == "Ask an Agent Why…" }
+            page.verbs(for: container, detail: detail).first { $0.title == "Ask Why" }
         }
         let failed = container("worker", state: "exited", status: "Exited (1) 3 seconds ago")
         let verb = ask(failed)
         XCTAssertEqual(verb?.place, .button)
         XCTAssertEqual(verb?.key, "a")
         XCTAssertEqual(verb?.label, "Ask Why")
-        XCTAssertEqual(page.verbs(for: failed).filter { $0.place == .button }.map(\.title).prefix(2), ["Start", "Ask an Agent Why…"])
+        XCTAssertEqual(page.verbs(for: failed).filter { $0.place == .button }.map(\.title).prefix(2), ["Start", "Ask Why"])
         XCTAssertNil(ask(container("web")), "a running one")
         XCTAssertNil(ask(container("job", state: "exited", status: "Exited (0) 3 seconds ago")), "one done with its work")
         // Running again, but inspect says the kernel killed it.

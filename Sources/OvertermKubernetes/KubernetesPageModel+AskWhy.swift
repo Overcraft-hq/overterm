@@ -57,12 +57,12 @@ extension KubernetesPageModel {
         return "\(ref.kind.kind) \(KubeRowID(namespace: ref.namespace, name: ref.name).description) is Ready (\(said)): Ask Why is for one that is Failed, Blocked or Stuck."
     }
 
-    /// Ask an Agent Why… — the detail's button and the menu's item, greyed
+    /// Ask Why — the detail's button and the menu's item, greyed
     /// with why while the object isn't failing — as Docker's is.
     package func askWhyVerb(for ref: KubeObjectRef) -> ResourceVerb? {
         guard Self.asksWhy(ref) else { return nil }
         return ResourceVerb(
-            title: "Ask an Agent Why…", label: "Ask Why", symbol: "sparkles", place: .button, key: KubernetesKey.askWhy.key,
+            title: "Ask Why", label: "Ask Why", symbol: "sparkles", place: .button, key: KubernetesKey.askWhy.key,
             unavailable: askWhyUnavailable(ref), group: 3
         ) { [weak self] in self?.askWhy(ref) }
     }
@@ -239,11 +239,11 @@ extension KubernetesPageModel {
         return KubeAgentBriefing.markedNotAsked(ranked)
     }
 
-    /// The menu's Ask an Agent Why… on an app read from marks, greyed with why while it is Ready.
+    /// The menu's Ask Why on an app read from marks, greyed with why while it is Ready.
     package func askWhyMarkedVerb(_ row: KubeGitOpsRow) -> ResourceVerb? {
         guard let key = row.marked?.key, let ranked = gitOps.marked.apps.first(where: { $0.app.key == key }) else { return nil }
         return ResourceVerb(
-            title: "Ask an Agent Why…", label: "Ask Why", symbol: "sparkles", place: .button, key: KubernetesKey.askWhy.key,
+            title: "Ask Why", label: "Ask Why", symbol: "sparkles", place: .button, key: KubernetesKey.askWhy.key,
             unavailable: askWhyMarkedUnavailable(ranked), group: 3
         ) { [weak self] in self?.askWhyMarked(row) }
     }

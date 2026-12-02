@@ -2,7 +2,7 @@ import AppKit
 import Combine
 
 /// CI gone red on a branch a tab has open (GIT-G5, FLOW-N2): the tab
-/// marked, the Inbox's card, the failed step's log, and Ask Agent to Fix —
+/// marked, the Inbox's card, the failed step's log, and Ask an Agent to Fix It —
 /// all from the pull request poll the worktrees already make, nothing read
 /// of its own but a log when one is asked for.
 extension TerminalWindowController {
@@ -66,7 +66,7 @@ extension TerminalWindowController {
         for check in failure.failing { Task { await pullRequest.loadLog(of: check) } }
     }
 
-    /// Ask Agent to Fix: what failed, the failed steps' log tails (bounded,
+    /// Ask an Agent to Fix It: what failed, the failed steps' log tails (bounded,
     /// masked), the workflow files, the commit — to the tab's agent first,
     /// typed, never sent: Return is yours.
     package func askAgentToFixCI(on tabID: Tab.ID) {
@@ -97,7 +97,7 @@ extension TerminalWindowController {
     }
 }
 
-/// What Ask Agent to Fix says (FLOW-N2): the pull request and commit, each
+/// What Ask an Agent to Fix It says (FLOW-N2): the pull request and commit, each
 /// failed check with its workflow and file, the tail of its failed step's
 /// log — fenced as data, masked by `CILog.tail` — and what is asked. Pure.
 package enum CIBrief {

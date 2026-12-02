@@ -121,7 +121,7 @@ struct PaneCommandsView: View {
                     .keyboardShortcut(.defaultAction)
                 button("Rerun", .rerun, help: "Type it at the prompt; Return is yours")
                 button("Copy Output", .copyOutput, help: "Its output, out of the scrollback")
-                button("Ask an Agent…", .askAgent, help: "Its output to an agent, with the question — shown before it is sent")
+                button("Ask an Agent About This Output…", .askAgent, help: "Its output to an agent, with the question — shown before it is sent")
                 button("To Today's Note", .toNote, help: "Its output under the command, in today's note")
                 Spacer()
                 Button("Close", action: onCancel).keyboardShortcut(.cancelAction)

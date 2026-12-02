@@ -152,10 +152,10 @@ extension TerminalWindowController {
         alert.beginSheetModal(for: window) { _ in }
     }
 
-    /// The tab menu's item for a mark: Ask an Agent Why… about what failed last.
+    /// The tab menu's item for a mark: Ask Why about what failed last.
     package func kubernetesAttentionMenuItem(for tab: Tab) -> NSMenuItem? {
         guard let alert = tab.kubeAlerts.first else { return nil }
-        return ClosureMenuItem("Ask an Agent Why… (\(alert.object) \(alert.reason))") { [weak self] in self?.askWhy(onMarkOf: tab) }
+        return ClosureMenuItem("Ask Why (\(alert.object) \(alert.reason))") { [weak self] in self?.askWhy(onMarkOf: tab) }
     }
 }
 

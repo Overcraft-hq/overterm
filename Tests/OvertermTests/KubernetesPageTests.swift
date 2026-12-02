@@ -355,7 +355,7 @@ final class KubernetesPageTests: XCTestCase {
             verbs.map(\.title),
             [
                 "Copy Name", "Copy Namespace/Name", "Copy as kubectl", "Copy List as kubectl",
-                "Terminal in This Context", "Ask an Agent Why…", "Save Snapshot…", "Shell in a Tab", "Attach in a Tab", "Follow Logs in a Tab", "Copy from Container in a Tab…",
+                "Terminal in This Context", "Ask Why", "Save Snapshot…", "Shell in a Tab", "Attach in a Tab", "Follow Logs in a Tab", "Copy from Container in a Tab…",
                 "Copy into Container in a Tab…",
                 "Run Locally on Docker…", "Scan Image on Docker",
                 "Port-forward…", "Quick Forward", "Edit YAML in Editor",

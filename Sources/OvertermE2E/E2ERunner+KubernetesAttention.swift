@@ -103,7 +103,7 @@ extension E2ERunner {
             "\(tab.activity.mark) \(tab.activity.note ?? "none")")
         check("only that tab", app.store.tabs.filter { $0 !== tab && $0.activity.note == crash }.isEmpty)
         check(
-            "its menu offers Ask Why", app.menu(for: tab).items.contains { $0.title == "Ask an Agent Why… (pod/attn-api-1 CrashLoopBackOff)" },
+            "its menu offers Ask Why", app.menu(for: tab).items.contains { $0.title == "Ask Why (pod/attn-api-1 CrashLoopBackOff)" },
             "\(app.menu(for: tab).items.map(\.title))")
         app.refreshInbox()
         check("so does the Inbox", app.inbox.entries.first { $0.id == tab.id }.map { $0.asksWhy && $0.note == crash } == true)

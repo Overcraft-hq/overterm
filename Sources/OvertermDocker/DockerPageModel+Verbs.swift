@@ -27,7 +27,7 @@ extension DockerPageModel {
         // One that failed: an agent told how it ended (`DockerAgentBrief`).
         if trouble(of: container, detail: detail) != nil {
             verbs.append(
-                ResourceVerb(title: "Ask an Agent Why…", label: "Ask Why", symbol: "sparkles", place: .button, key: "a") { [weak self] in
+                ResourceVerb(title: "Ask Why", label: "Ask Why", symbol: "sparkles", place: .button, key: "a") { [weak self] in
                     self?.askWhy(container)
                 })
         }
