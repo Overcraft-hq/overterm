@@ -49,6 +49,21 @@ package struct KubeContextSettingsSheetView: View {
             .accessibilityIdentifier("kubernetes.contextSettings.\(id)")
     }
 
+    /// A saved Database connection of `kind`, by name (K8S-N7): a name the
+    /// file has that isn't saved now is kept, marked.
+    private func connectionPicker(_ kind: DatabaseKind, _ path: WritableKeyPath<KubeContextSettingsDraft, String>, none: String, id: String) -> some View {
+        let names = DatabaseModel.shared.store.connections.filter { $0.kind == kind }.map(\.name)
+        let current = page.contextSettingsDraft?[keyPath: path] ?? ""
+        return Picker("", selection: binding(path, "")) {
+            Text(none).tag("")
+            ForEach(names, id: \.self) { Text(verbatim: $0).tag($0) }
+            if !current.isEmpty, !names.contains(current) { Text(verbatim: "\(current) (not saved)").tag(current) }
+        }
+        .labelsHidden().frame(width: 320)
+        .help("A saved \(kind.title) connection (Database ▸ +)")
+        .accessibilityIdentifier("kubernetes.contextSettings.\(id)")
+    }
+
     private func card(_ draft: KubeContextSettingsDraft) -> some View {
         let production = draft.isProduction
         return VStack(alignment: .leading, spacing: 10) {
@@ -83,6 +98,8 @@ package struct KubeContextSettingsSheetView: View {
                 .accessibilityIdentifier("kubernetes.contextSettings.metrics")
             }
             row("Prometheus Service") { field("found as Lens finds it — or monitoring/prometheus-server:80", \.prometheus, id: "prometheus") }
+            row("Loki") { connectionPicker(.loki, \.loki, none: "None: no Older in Loki", id: "loki") }
+            row("Tempo") { connectionPicker(.tempo, \.tempo, none: "The only Tempo connection, if one", id: "tempo") }
             row("Node shell") {
                 Toggle("Offered on nodes when writable, the node's name typed", isOn: binding(\.nodeShell, false))
                     .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12)))

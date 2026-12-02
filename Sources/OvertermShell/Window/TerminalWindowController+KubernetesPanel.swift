@@ -11,6 +11,8 @@ extension TerminalWindowController {
         kubernetesPanel.helmHost = self
         kubernetesPanel.gitOpsHost = self
         kubernetesPanel.showSlot = { [weak self] in self?.showKubernetesSlot() }
+        kubernetesPanel.currentTab = { [weak self] in self?.store.selected?.id }
+        kubernetesPanel.offerForward = { [weak self] offer, checkout in self?.openForwardOffer(offer, checkout: checkout) }
         diff.$root
             .combineLatest(store.$selectedID)
             .sink { [weak self] root, _ in
@@ -187,4 +189,22 @@ private struct KubeCheckoutGit: Equatable {
     var head: String?
     var comparison: DiffModel.BranchComparison?
     var remoteRefsMoved: Int
+}
+
+extension TerminalWindowController {
+    /// A forward set's running forward offered (K8S-N2): its URL as a
+    /// variable of the checkout's API environment, asked first; a
+    /// database's address in the Database form — its password typed there,
+    /// into the keychain, never read from the cluster for this.
+    package func openForwardOffer(_ offer: KubeForwardSetOffer, checkout: URL) {
+        switch offer {
+        case .apiVariable(let name, let value):
+            addVariableToAPI(name: name, value: value, checkout: checkout, what: "the forward's address")
+        case .database(let kind, let host, let port, let name):
+            var connection = DatabaseConnection(name: name, kind: kind)
+            connection.host = host
+            connection.port = port
+            newDatabaseConnection(from: DockerDatabaseGuess.Guess(connection: connection, password: nil))
+        }
+    }
 }

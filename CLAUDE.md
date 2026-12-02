@@ -75,7 +75,7 @@ make app dmg                 # dist/Overterm-<VERSION>.dmg; a release is the Rel
 | `Scripts/` | GhosttyKit build, app bundling (with the build metadata About shows, and the Swift libraries the binary loads by @rpath — `bundle-swift-libs.sh`, which refuses a bundle without them: 1.6.2 opened on no macOS before 26), icon, `bump-version.sh`; the opt-in suites' servers: `database-test-servers.sh`, `kube-test-cluster.sh` (a kind cluster `fake`, its kubeconfig a file of its own — never `~/.kube` — for `KubeRealClusterTests`, `OVERTERM_KUBE_TESTS=1`; docs/testing.md, Kubernetes) |
 | `VERSION`, `CHANGELOG.md`, `.githooks/` | the app's version, what each version changed, the hooks that keep them in step (Commits) |
 
-More: `docs/architecture.md`, `docs/ghostty.md`, `docs/testing.md`, `docs/debugging.md`.
+More: `docs/architecture.md`, `docs/ghostty.md`, `docs/testing.md`, `docs/debugging.md`, `docs/vocabulary.md` (what the pages share: keys, words, confirmations — a new page or verb follows it).
 
 ## Rules
 

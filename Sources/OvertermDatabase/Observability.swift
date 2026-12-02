@@ -119,7 +119,10 @@ package struct LokiLine: Equatable, Sendable, Identifiable {
     package var level: LogLevel? { LogLevel.of(line, labels: labels) }
 
     /// A trace id the line or its labels carry (`traceID=…`, `"trace_id":"…"`).
-    package var traceID: String? {
+    package var traceID: String? { Self.traceID(inLine: line, labels: labels) }
+
+    /// A trace id a line or its labels carry — a line read anywhere (a pod's log).
+    package static func traceID(inLine line: String, labels: [String: String] = [:]) -> String? {
         for key in ["traceID", "trace_id", "traceId", "TraceId"] {
             if let value = labels[key], Self.isTraceID(value) { return value }
         }

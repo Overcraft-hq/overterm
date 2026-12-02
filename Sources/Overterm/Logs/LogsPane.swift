@@ -122,6 +122,8 @@ package struct LogsPane: View {
     package var save: ((String) -> Void)? = nil
     /// Scrolled to the oldest line: older ones asked for. Nil: none to ask for.
     package var older: (() -> Void)? = nil
+    /// What lines picked (or the one clicked) offer in the menu: a trace id's Open in Tempo.
+    package var lineActions: ((String) -> [LogLineAction])? = nil
     /// What Stopped means, said on it.
     package var stoppedHelp = "Nothing runs: its log is followed again when it starts"
     /// Bumped by the page to give the filter field the keyboard (⌘F).
@@ -133,8 +135,9 @@ package struct LogsPane: View {
     package init(
         feed: LogFeed, theme: ChromeTheme, identifier: String, runInTerminal: @escaping (String) -> Void, sources: [String] = [], source: Binding<String?>? = nil, noun: String = "service",
         ask: ((String) -> Void)? = nil, options: Binding<LogViewOptions>? = nil, save: ((String) -> Void)? = nil, older: (() -> Void)? = nil,
-        stoppedHelp: String = "Nothing runs: its log is followed again when it starts", focusFilter: Int = 0
+        stoppedHelp: String = "Nothing runs: its log is followed again when it starts", focusFilter: Int = 0, lineActions: ((String) -> [LogLineAction])? = nil
     ) {
+        self.lineActions = lineActions
         self._feed = ObservedObject(wrappedValue: feed)
         self._theme = ObservedObject(wrappedValue: theme)
         self.identifier = identifier
@@ -187,7 +190,7 @@ package struct LogsPane: View {
                         shown[range].map { LogStyle.line($0, text: text, dim: text.withAlphaComponent(0.45), timestamps: stamps, highlight: marked) }
                     },
                     wrap: options.wrap, follow: true, ask: ask, identifier: identifier + ".text", newestFirst: options.newestFirst,
-                    prepended: feed.prepended, onOldest: older)
+                    prepended: feed.prepended, onOldest: older, lineActions: lineActions)
             }
         }
     }

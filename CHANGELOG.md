@@ -8,8 +8,10 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
-- The detail beside Docker's, Kubernetes' and Activity's lists can be resized by dragging its edge (or with VoiceOver); each page remembers its width, and a double-click on the edge gives back the usual one
 - Docker's, Kubernetes' and Activity's pages share one detail pane with the same width limits everywhere (Activity's is no longer a fixed 300 pt), and one empty and error view: an error line offers Copy beside Dismiss or Try Again, and Docker says what it is connecting to
+- Kubernetes: Context Settings can name a Loki and a Tempo connection; a pod's or workload's Logs then offer Older in Loki — the LogQL shown before it runs, the older lines put in front — and a trace id in a line opens its waterfall in Tempo
+- Kubernetes' All Pinned shows a kind in every pinned context in one read-only list with a Context column; ↩ opens a row in its own context
+- A checkout bound in Kubernetes keeps a named set of port-forwards and starts them from the rail with one press: a port another worktree holds opens on a free one, said; each address goes to the checkout's API environment or the Database form
 - Every menu item can be given a shortcut in Settings ▸ Keyboard Shortcuts, Pin / Unpin Tab, Pull Request, Clean Up Merged Worktrees… and the Docker and Kubernetes panels among them (none has a key by default)
 - Kubernetes: an Argo CD Application takes Hard Refresh, Terminate Operation, Turn Off/On Auto-Sync (saying what goes with it) and Roll Back to a history entry (argocd in a tab, auto-sync off first); a Flux HelmRelease takes Force Upgrade — each through the page's guard, the name typed on production where it applies from git
 - Kubernetes: Save Snapshot… beside Ask Why keeps a failing object's brief — scrubbed, shown first, then written as a new note in the notes vault or copied for a pull request comment, only on your press
@@ -110,6 +112,8 @@ version is tagged `v<version>`.
 - A git push or pull that fails is said plainly with its next step — Pull then Push, Pull with Rebase, Force Push with Lease… (asked, never on the default branch), Publish, Stash
 - View ▸ Git: Fetch, Pull, Push, Commit…, Stash and New Branch from the menu, ⌘K and ⌃⌥⌘ keys without opening Overgit, and ⌘K's Check Out rows for the checkout's branches, remote ones too, with Overgit never opened; Push asks git for the branch's upstream rather than the panel's last read
 - A merge, rebase or cherry-pick stopped on conflicts: Overgit's Changes lists them as Conflicts, "N of M resolved", each saying what both sides did and how many conflicts are left — a click opens it at the first, Keep or Take a side's version, Mark Resolved, or Ask the checkout's agent to resolve them
+- Docker's, Kubernetes' and Activity's pages share one detail pane with the same width limits everywhere (Activity's is no longer a fixed 300 pt), and one empty and error view: an error line offers Copy beside Dismiss or Try Again, and Docker says what it is connecting to
+- The detail beside Docker's, Kubernetes' and Activity's lists can be resized by dragging its edge (or with VoiceOver); each page remembers its width, and a double-click on the edge gives back the usual one
 
 ## 1.6.8 — 2026-11-26
 
