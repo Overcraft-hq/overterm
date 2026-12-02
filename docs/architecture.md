@@ -10398,6 +10398,12 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     `TF_WORKSPACE` — the root's `.terraform/environment` selects —, its
     panes' `terraformRoot` making it `TabKind.terraform` and its header say
     `⛰ envs/prod`. Not saved with the session: nothing is pinned.
+  - **Terminal in This Unit** (TF-G7): a Terragrunt unit's row (and its
+    right-click menu) opens the same shell tab in the unit's folder —
+    `TerraformRootFolder.unitFolder(in:)`, nil for Terragrunt's own
+    configuration —, its header `⛰ live/acme-dev/net`. Only the first
+    step: Overterm runs no terragrunt; a unit's class and plan, units as
+    roots, are stage 3 (5.11).
   - **By keyboard** (TF-U1, analysis 7). While the sidebar has the
     keyboard on this panel, `sidebarKey` hands a press to
     `TerraformPanelKey` (pure; shift kept, so ⇧T is Test and `t`

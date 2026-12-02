@@ -125,7 +125,17 @@ extension TerminalWindowController {
         actions.writeLockFile = { [weak self] card, write in self?.writeTerraformLockFile(card, write: write) }
         actions.query = { [weak self] card in self?.queryTerraformRoot(card) }
         actions.lint = { [weak self] card in self?.lintTerraformRoot(card) }
+        actions.openUnitTerminal = { [weak self] folder, name in self?.openTerraformTerminal(in: folder, name: name) }
         return actions
+    }
+
+    /// Terminal in This Unit (TF-G7): a shell tab in a Terragrunt unit's
+    /// folder of the panel's checkout, its header naming the unit. Only a
+    /// unit: nil for Terragrunt's configuration or no checkout.
+    @discardableResult
+    package func openTerragruntUnitTerminal(_ unit: TerraformRootFolder) -> Tab? {
+        guard let checkout = terraformPanel.checkout, let folder = unit.unitFolder(in: checkout) else { return nil }
+        return openTerraformTerminal(in: folder, name: unit.path.isEmpty ? "." : unit.path)
     }
 
     /// Terminal in this root (4.9): a shell tab at the root, its icon and

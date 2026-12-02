@@ -349,6 +349,18 @@ final class TerraformRootGuessTests: XCTestCase {
         XCTAssertEqual(folders.first { $0.path == "envs/dev" }?.autoVarFiles, [], "dev.tfvars is chosen, not auto-loaded")
     }
 
+    /// Terminal in This Unit (TF-G7): a unit's folder in the checkout;
+    /// Terragrunt's configuration and roots have no unit terminal.
+    func testTerminalInThisUnitOpensOnlyInAUnit() {
+        let checkout = URL(fileURLWithPath: "/tmp/acme-live", isDirectory: true)
+        let unit = TerraformRootFolder(path: "live/acme-dev/net", kind: .terragruntUnit, files: ["terragrunt.hcl"])
+        XCTAssertEqual(unit.unitFolder(in: checkout)?.path, "/tmp/acme-live/live/acme-dev/net")
+        XCTAssertEqual(TerraformRootFolder(path: "", kind: .terragruntUnit, files: ["terragrunt.hcl"]).unitFolder(in: checkout)?.path, "/tmp/acme-live", "a unit at the top")
+        XCTAssertNil(TerraformRootFolder(path: "", kind: .terragruntConfig, files: ["root.hcl"]).unitFolder(in: checkout))
+        XCTAssertNil(TerraformRootFolder(path: "envs/dev", kind: .root, files: ["main.tf"]).unitFolder(in: checkout))
+        XCTAssertNil(TerraformRootFolder(path: "modules/net", kind: .module, files: ["main.tf"]).unitFolder(in: checkout))
+    }
+
     func testModulesAndTheRootsThatCallThem() {
         let calls: [String: Set<String>] = ["envs/dev": ["modules/net"], "envs/prod": ["modules/net"], "modules/net": ["modules/subnet"]]
         let callers = TerraformRootGuess.callers(of: ["modules/net", "modules/subnet", "modules/unused"], roots: ["envs/dev", "envs/prod"], calls: calls)
