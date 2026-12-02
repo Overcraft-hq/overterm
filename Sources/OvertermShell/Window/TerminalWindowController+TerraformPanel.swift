@@ -123,6 +123,7 @@ extension TerminalWindowController {
             openURL: { [weak self] url in self?.openInBrowser(url, for: self?.store.selected) },
             openFolder: { [weak self] in self?.openFolder(nil) })
         actions.writeLockFile = { [weak self] card, write in self?.writeTerraformLockFile(card, write: write) }
+        actions.query = { [weak self] card in self?.queryTerraformRoot(card) }
         return actions
     }
 

@@ -265,7 +265,7 @@ package enum TerraformCommands {
     package static func isBuilt(_ arguments: [String]) -> Bool {
         if all.contains(arguments) || isPlan(arguments) { return true }
         if LockFileWrite.allCases.contains(where: { $0.arguments == arguments }) { return true }
-        if isTest(arguments) { return true }
+        if isTest(arguments) || isQuery(arguments) { return true }
         if arguments.count == 3, arguments[0] == "workspace", arguments[1] == "select" { return workspaceSelect(arguments[2]) == arguments }
         if arguments.count == 4, arguments[0] == "force-unlock" { return forceUnlock(id: arguments[3]) == arguments }
         return false
@@ -293,6 +293,8 @@ package enum TerraformCommands {
         if arguments.contains(where: { $0.hasPrefix("-chdir") }) { return "-chdir is never passed: the run's folder is its root" }
         // `test` only as `test(file:)` builds it (2d): never `-verbose`, `-var`, `-cloud-run`.
         if subcommand == "test" { return isTest(arguments) ? nil : "terraform test is run only as Overterm builds it" }
+        // `query` only as `query(generatedConfig:varFiles:)` builds it (TF-N5): never `-policies`, `-var`.
+        if subcommand == "query" { return isQuery(arguments) ? nil : "terraform query is run only as Overterm builds it" }
         // `state` and `force-unlock` only exactly as built: `state list` (2c),
         // the lock probe and the force-unlock of one ID (2e).
         if refusedSubcommands.contains(subcommand), !isBuilt(arguments) { return "terraform \(subcommand) is not run by Overterm" }
@@ -393,4 +395,35 @@ package enum TerraformPlanMode: Equatable, Hashable, Sendable {
     /// What an agent's plan may be (TF-G11): a whole plan (`tf_plan`) or
     /// a drift check (`tf_drift`) — never destroy, target or replace.
     package var agentMayRun: Bool { self == .normal || self == .refreshOnly }
+}
+
+extension TerraformCommands {
+    /// `terraform query` (TF-N5, Terraform 1.14+): the root's `list`
+    /// blocks (its `.tfquery.hcl` files) run against the cloud with the
+    /// person's credentials — a read: it changes no infrastructure, takes
+    /// no lock and touches no state. `-json` with `-generate-config-out`
+    /// puts each result's generated resource block on its line instead of
+    /// in a file (`TerraformImportBlocks`); the path is in the run's own
+    /// folder all the same, never the checkout. The root's var files, as a
+    /// plan's. Never `-policies`, `-var`. Nil when an argument isn't one.
+    package static func query(generatedConfig: String, varFiles: [String] = []) -> [String]? {
+        guard isGeneratedConfigFile(generatedConfig), varFiles.allSatisfy(isVarFile) else { return nil }
+        return ["query", "-json", "-no-color", "-generate-config-out=" + generatedConfig] + varFiles.map { "-var-file=" + $0 }
+    }
+
+    /// Whether `query(generatedConfig:varFiles:)` made `arguments`.
+    package static func isQuery(_ arguments: [String]) -> Bool {
+        guard arguments.count >= 4, arguments[3].hasPrefix("-generate-config-out=") else { return false }
+        let out = String(arguments[3].dropFirst("-generate-config-out=".count))
+        let varFiles = arguments.dropFirst(4).map { $0.hasPrefix("-var-file=") ? String($0.dropFirst("-var-file=".count)) : "" }
+        return query(generatedConfig: out, varFiles: varFiles) == arguments
+    }
+
+    /// The generated config's path: `<…>/ot-tf-<uid>-<pid>/<run>/generated.tf`,
+    /// in a run folder of Overterm's, nothing that walks out.
+    package static func isGeneratedConfigFile(_ path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        return path.hasPrefix("/") && parts.last == "generated.tf" && parts.count >= 4 && !parts.contains("..") && !parts.contains(".")
+            && parts[parts.count - 3].hasPrefix(TerraformRunFolder.prefix) && !path.contains("\u{0}")
+    }
 }

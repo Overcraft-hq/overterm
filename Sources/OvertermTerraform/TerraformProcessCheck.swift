@@ -26,6 +26,10 @@ package enum TerraformVerb: String, CaseIterable, Sendable {
     /// A stale lock blocks the person's own CI: allowed on every class,
     /// from a parsed, probed ID, the root's name typed (2e).
     case forceUnlock
+    /// `terraform query` (TF-N5): lists the cloud's resources with the
+    /// user's credentials, changes nothing, takes no lock — asked every
+    /// time, never on an HCP root.
+    case query
     // Never built, on any class (5.3's last row).
     case stateSurgery, cliImport, taint, statePush, applyWithoutPlan, autoApprove, lockFalse, workspaceNew, workspaceDelete, initUpgrade
 }
@@ -62,7 +66,7 @@ package enum TerraformProcessCheck {
             if remoteExecution.contains(backendType) { return "An HCP workspace's lock is HCP's: unlock it in HCP Terraform." }
             return nil
         }
-        guard verb == .plan || verb == .initialize, remoteExecution.contains(backendType) else { return nil }
+        guard verb == .plan || verb == .initialize || verb == .query, remoteExecution.contains(backendType) else { return nil }
         return remoteExecutionRefusal
     }
 
@@ -79,7 +83,7 @@ package enum TerraformProcessCheck {
             return "Overterm never runs this: state changes go through moved, removed and import blocks, planned and applied; the rest is typed in a terminal"
         }
         switch verb {
-        case .version, .format, .validate, .show, .workspaceList, .stateList, .initialize, .plan, .workspaceSelect, .forceUnlock, .test:
+        case .version, .format, .validate, .show, .workspaceList, .stateList, .initialize, .plan, .workspaceSelect, .forceUnlock, .test, .query:
             return nil
         case .apply, .refreshOnlyApply, .testRealProviders:
             guard isWritable(rootClass, writable: writable) else {
