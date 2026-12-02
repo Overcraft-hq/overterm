@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- View ▸ Terraform ▸ Every Checkout's Roots lists the Terraform roots of every open checkout on one page — class, workspace, backend, the last plan's and drift check's age, applies going, and which worktrees share a state — with the panel's Plan, Check Drift, Init, State and Terminal on each row; it reads only while it shows
 - VoiceOver is told when a tab needs you or fails, and how a Kubernetes write ended — short, masked, repeats and bursts held back
 - A Terraform root's Find Resources to Import… runs `terraform query` over its list blocks (asked first) and lists what it finds, what the state already has marked; tick some and Write import Blocks puts their import and resource blocks into the root's imports.tf in the editor — masked, undoable, on your press only — so the next plan shows them as imports
 - VoiceOver reads the rows of Docker's and Kubernetes' lists: name, kind, namespace, state, age and why one fails, secrets masked
