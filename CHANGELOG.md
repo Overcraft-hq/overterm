@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- VoiceOver is told when a tab needs you or fails, and how a Kubernetes write ended — short, masked, repeats and bursts held back
 - VoiceOver reads the rows of Docker's and Kubernetes' lists: name, kind, namespace, state, age and why one fails, secrets masked
 - A Terraform plan that deletes one resource and creates another of the same type says when it is a rename — paired only when the known values match, "probably" otherwise — and offers to write the moved block (or, for a deleted block, a removed block that keeps it in the cloud) into the file in the editor, undoable, on your press only
 - A merge's conflicts resolve in the editor: a bar over the markers steps through them and accepts ours, theirs or both (each undoable), and Mark Resolved saves and stages the file
