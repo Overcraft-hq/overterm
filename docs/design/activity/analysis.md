@@ -734,12 +734,14 @@ The page and its sheets use these words, everywhere, the same way.
 | Key | What | Sections |
 |---|---|---|
 | `1` `2` `3` | Processes, Listening, Left Behind | all |
-| `↩` | Go to its tab and pane (a port: its owner's row; no tab: the detail) | all |
+| `↩` | The detail (already showing: its tab, as `g`, for 1.6.9 only — CON-U1) | all |
+| `g` | Go to its tab and pane (a port: its owner's row; no tab: the detail) | all |
 | `Space` | The detail on or off | all |
+| `Esc` | Close the detail | all |
 | `/` `?` | Filter; these keys | all |
 | `o` | Open its port in the owner tab's browser column (⌥ for the default browser) | Listening, Processes |
 | `f` | Free :N… (a process row: its ports) | Listening, Processes |
-| `k` | Stop… (Interrupt… for a pane's foreground job that isn't an agent; Stop Agent… on an agent's row; the owner's verb for a container or a forward) | all |
+| `k` `⌫` | Stop… (Interrupt… for a pane's foreground job that isn't an agent; Stop Agent… on an agent's row; the owner's verb for a container or a forward) | all |
 | `K` | Force Quit… | all |
 | `x` | Send a Signal… | Processes |
 | `p` | Suspend / Resume | Processes, Left Behind |
@@ -1252,7 +1254,7 @@ A process is listed here only on one of these signs, and its row says which. **N
 
 | Verb | Key | Place | What it sends | Asks |
 |---|---|---|---|---|
-| Go to Its Tab | `↩` | button | selects the tab and pane, steps the page aside, focuses the pane | no |
+| Go to Its Tab | `g` | button | selects the tab and pane, steps the page aside, focuses the pane | no |
 | Open | `o` | button | §6.8 | no |
 | Free :N… | `f` | button (port rows) | §6.8's plan | **yes**, as its step |
 | **Stop…** | `k` | remove | SIGTERM (an app: Quit) | **yes** |

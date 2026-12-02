@@ -847,6 +847,11 @@ package final class DockerPageModel: ObservableObject {
         case .key(let pressed): key = pressed
         }
         switch key {
+        case .closeDetail:
+            // Esc: the detail goes; with none, the key is the list's.
+            guard showDetail else { return false }
+            showDetail = false
+            return true
         case _ where section == .apple:
             return pressApple(key)
         case .cleanUp:
@@ -956,7 +961,8 @@ package final class DockerPageModel: ObservableObject {
         case .followLogs where section == .builds:
             if let build = detailedBuild { actions?.run(DockerCommands.buildLog(build, endpoint: docker.endpoint), nil) }
             return true
-        case .details where section == .builds:
+        case .details:
+            // ↩: the selection's detail, in every section (a build's steps).
             showDetail = true
             return true
         case .vulnerabilities where section == .images:
