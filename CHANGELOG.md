@@ -8,7 +8,6 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
-- Kubernetes: History beyond Deployments, StatefulSets and DaemonSets — an Argo Rollout's revisions from its ReplicaSets, and a ConfigMap's, a Service's or any other object's changes as who last wrote which fields and when (names only, never a value)
 - VoiceOver reads the rows of Docker's and Kubernetes' lists: name, kind, namespace, state, age and why one fails, secrets masked
 - A Terraform plan that deletes one resource and creates another of the same type says when it is a rename — paired only when the known values match, "probably" otherwise — and offers to write the moved block (or, for a deleted block, a removed block that keeps it in the cloud) into the file in the editor, undoable, on your press only
 - A merge's conflicts resolve in the editor: a bar over the markers steps through them and accepts ours, theirs or both (each undoable), and Mark Resolved saves and stages the file
@@ -16,6 +15,7 @@ version is tagged `v<version>`.
 - Agents can ask Overterm where their task stands — branch, base, ahead/behind, the pull request with its CI and review threads — and read its conversation and a failed check's log (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked; Settings ▸ Agents turns them off
 - Status dots say their state beyond colour: VoiceOver reads it, and with Differentiate Without Colour on they take a shape — a check, a cross, a ring
 - A Helm release's History compares two revisions: Diff with Previous, or a revision against the one shown — the values and the manifest, masked, in the changes pane
+- Kubernetes: History beyond Deployments, StatefulSets and DaemonSets — an Argo Rollout's revisions from its ReplicaSets, and a ConfigMap's, a Service's or any other object's changes as who last wrote which fields and when (names only, never a value)
 - Overgit's Worktrees says which task branches would conflict before anyone merges — with main, or with another worktree's branch, and in which file — from a trial merge that touches no checkout (git 2.38+; committed work only)
 - The changes pane marks a hunk whose changed line makes the Terraform plan replace or delete something, with a chip naming those rows; pressing it shows the plan filtered to them, and the plan's filter takes `line:<file>:<n>` to find the rows a line leads to
 - Reduce Motion is honoured everywhere: the columns open and close, Tab Peek opens and closes in one step, and the Settings and changes pane's transitions stay still while it is on
