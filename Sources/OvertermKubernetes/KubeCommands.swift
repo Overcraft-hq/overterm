@@ -28,6 +28,8 @@ package enum KubeProcessVerb: String, CaseIterable, Sendable {
     case nodeShell
     /// `argocd app sync` (core mode), `flux reconcile … --with-source` (stage 4).
     case argoSync, fluxReconcile
+    /// `argocd app rollback APP ID` (core mode): a history entry synced again (K8S-G3).
+    case argoRollback
     /// What changes nothing: `auth can-i`, `auth whoami`, `version`, `kustomize`; `helm template`.
     case canI, whoami, version, kustomize, helmTemplate
     /// Terminal in this context: the user's own kubectl, nothing enforced inside it.
@@ -50,6 +52,7 @@ package enum KubeProcessVerb: String, CaseIterable, Sendable {
         case .nodeShell: "Node Shell"
         case .argoSync: "Argo CD Sync"
         case .fluxReconcile: "Flux Reconcile with Source"
+        case .argoRollback: "Argo CD Rollback"
         case .canI: "kubectl auth can-i"
         case .whoami: "kubectl auth whoami"
         case .version: "kubectl version"
@@ -62,7 +65,7 @@ package enum KubeProcessVerb: String, CaseIterable, Sendable {
     /// Whether it changes the cluster — its objects, or a container's files: refused on a read-only context.
     package var writes: Bool {
         switch self {
-        case .debug, .drain, .rolloutUndo, .helmRollback, .helmUpgrade, .helmUninstall, .nodeShell, .argoSync, .fluxReconcile, .copyIn: true
+        case .debug, .drain, .rolloutUndo, .helmRollback, .helmUpgrade, .helmUninstall, .nodeShell, .argoSync, .fluxReconcile, .argoRollback, .copyIn: true
         default: false
         }
     }
@@ -145,7 +148,7 @@ package enum KubeProcessCheck {
             if settings.shells == false { return KubeProcessRule(refused: copiesOff) }
             // Each copy is asked in the window, naming both paths, on every class.
             return KubeProcessRule(access: verb.access, confirm: true)
-        case .debug, .drain, .rolloutUndo, .helmRollback, .helmUpgrade, .helmUninstall, .argoSync, .fluxReconcile:
+        case .debug, .drain, .rolloutUndo, .helmRollback, .helmUpgrade, .helmUninstall, .argoSync, .fluxReconcile, .argoRollback:
             guard writable else { return KubeProcessRule(refused: readOnly(kind)) }
             // A debug container is attached to: an interactive shell in the
             // pod, which a context's shells setting turned off promises not to open.
@@ -158,6 +161,8 @@ package enum KubeProcessCheck {
                 case .drain, .rolloutUndo, .debug, .helmRollback, .helmUpgrade: production
                 // A sync applies what Git says now, pruning what it says to: as an upgrade does.
                 case .argoSync: production
+                // Back to what an older entry deployed, synced as a sync is.
+                case .argoRollback: production
                 default: false
                 }
             return KubeProcessRule(confirm: true, typedName: typed)

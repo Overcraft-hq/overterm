@@ -9122,6 +9122,30 @@ trees' nodes (a Kustomization's source, its `dependsOn`) all have them.
 patches applied, read-only contexts refusing — production set so too —, the tab lines) and
 `kubernetesGitOpsVerbs` (`E2ERunner+KubernetesGitOps`) check them.
 
+**Argo CD's other verbs, and Flux's Force** (K8S-G3, `KubeGitOps`): Hard
+Refresh is the refresh annotation's `hard` (its repo server's cache
+skipped, said); Terminate Operation is what Argo CD's own server does — a
+JSON patch that tests `status.operationState.phase` is still `Running`
+and sets it `Terminating`, refused before the question when nothing runs;
+Turn Off / Turn On Auto-Sync takes `spec.syncPolicy.automated` away, as
+`argocd app set --sync-policy none` does — the confirmation names its
+prune and self-heal, which go with it — or sets it (`automated: {}`, or
+`enabled: true` back where Argo CD 3's `enabled: false` turned it off),
+the object read after its review (`KubeGitOps.ArgoAutoSync`); the
+detail's own read greys the one with nothing to do
+(`KubernetesPageModel.argoUnavailable`). Roll Back to History Entry in a
+Tab… is argocd's (`KubeTabWrite.argoRollback`, `KubeProcessVerb.argoRollback`):
+`argocd app rollback APP ID … --core` in the sync's tab, refused while
+auto-sync is on (argocd would refuse it; Argo CD would sync it straight
+back), the entry picked from the Application's `status.history` (its
+`id`, `KubeGitOps.rollbackChoices`, the newest left out) or from the
+detail's History, its revision named in the confirmation. On a HelmRelease,
+Force Upgrade… sets `reconcile.fluxcd.io/forceAt` and `requestedAt` to
+one token, as `flux reconcile helmrelease --force` does. Terminate, Turn
+On, Roll Back and Force have their name typed on production; none is
+offered on an app read from marks, which has no Application to write.
+`KubeGitOpsTests` and `kubernetesGitOpsArgoVerbs` check them.
+
 **Deleting a GitOps object says what goes with it** (`KubeGitOpsDelete.swift`,
 pure; gitops.md 1.1 rows 6–7, G0b). An Application, a Kustomization or a
 HelmRelease has its controller delete what it manages, so its delete types

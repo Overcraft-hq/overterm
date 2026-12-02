@@ -42,6 +42,11 @@ package enum KubeTabWrite: Equatable, Sendable {
     /// kind; `sources`, what flux annotates before it, read off the object
     /// (`KubeGitOps.sources`) — each reviewed too.
     case fluxReconcile(words: [String], resource: String, name: String, namespace: String, sources: [KubeGitOps.FluxSource])
+    /// `argocd app rollback APP ID --app-namespace NS --core --kube-context C`
+    /// (K8S-G3): what history entry `entry` deployed, synced again by
+    /// argocd's own rollback — only with auto-sync off, which argocd asks.
+    /// `controlPlane` as a sync's.
+    case argoRollback(app: String, namespace: String, controlPlane: String, entry: KubeGitOps.ArgoHistoryEntry)
 
     package var verb: KubeProcessVerb {
         switch self {
@@ -51,6 +56,7 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .nodeShell: .nodeShell
         case .argoSync: .argoSync
         case .fluxReconcile: .fluxReconcile
+        case .argoRollback: .argoRollback
         }
     }
 
@@ -62,6 +68,7 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .debug(let pod, _, _, _): pod
         case .argoSync(let app, _, _): app
         case .fluxReconcile(_, _, let name, _, _): name
+        case .argoRollback(let app, _, _, _): app
         }
     }
 
@@ -101,7 +108,7 @@ package enum KubeTabWrite: Equatable, Sendable {
     package var namespace: String {
         switch self {
         case .drain(_, let namespace), .rolloutUndo(_, let namespace, _, _), .debug(_, let namespace, _, _), .nodeShell(_, let namespace, _),
-            .argoSync(_, let namespace, _), .fluxReconcile(_, _, _, let namespace, _):
+            .argoSync(_, let namespace, _), .fluxReconcile(_, _, _, let namespace, _), .argoRollback(_, let namespace, _, _):
             namespace
         }
     }
@@ -121,6 +128,7 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .debug(let pod, let namespace, _, _): "pod \(namespace)/\(pod)"
         case .argoSync(let app, let namespace, _): "application \(namespace)/\(app)"
         case .fluxReconcile(let words, _, let name, let namespace, _): "\(words.last ?? "object") \(namespace)/\(name)"
+        case .argoRollback(let app, let namespace, _, _): "application \(namespace)/\(app)"
         }
     }
 
@@ -133,6 +141,8 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .argoSync(let app, let namespace, _): return KubeGitOps.argoSyncLine(app: app, namespace: namespace, context: context)
         case .fluxReconcile(let kind, _, let name, let namespace, _):
             return KubeGitOps.fluxReconcileLine(words: kind, name: name, namespace: namespace, context: context)
+        case .argoRollback(let app, let namespace, _, let entry):
+            return KubeGitOps.argoRollbackLine(app: app, id: entry.id, namespace: namespace, context: context)
         case .drain(let node, _):
             words = ["kubectl", "drain", q(node), "--ignore-daemonsets"]
         case .rolloutUndo(let deployment, _, let revision, _):
@@ -164,7 +174,7 @@ package enum KubeTabWrite: Equatable, Sendable {
         // argocd's core mode sets the Application's operation, reading Argo CD's settings and its
         // repositories' and clusters' secrets in its own namespace; flux annotates the object's
         // sources first, then the object.
-        case .argoSync(_, let namespace, let controlPlane):
+        case .argoSync(_, let namespace, let controlPlane), .argoRollback(_, let namespace, let controlPlane, _):
             [(Self.argoPatch, namespace), (KubeAccess(verb: "get", resource: "configmaps"), controlPlane), (KubeAccess(verb: "list", resource: "secrets"), controlPlane)]
         case .fluxReconcile(_, let resource, _, let namespace, let sources):
             [(KubeAccess(verb: "patch", resource: resource), namespace)] + sources.map { (KubeAccess(verb: "patch", resource: $0.resource), $0.namespace) }
@@ -178,7 +188,7 @@ package enum KubeTabWrite: Equatable, Sendable {
     /// once it is read: what they add is asked then (`runTabWrite`).
     package static func accesses(_ verb: KubeProcessVerb, namespace: String?, kind: KubeResourceKind? = nil) -> [(access: KubeAccess, namespace: String?)] {
         switch verb {
-        case .argoSync: return [(argoPatch, namespace)]
+        case .argoSync, .argoRollback: return [(argoPatch, namespace)]
         case .fluxReconcile:
             guard let kind else { return [] }
             return KubeTabWrite.fluxReconcile(words: [], resource: kind.fullName, name: "", namespace: namespace ?? "", sources: []).accesses
@@ -202,14 +212,14 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .drain, .nodeShell: return core && kind.resource == "nodes"
         case .rolloutUndo: return kind.group == "apps" && kind.resource == "deployments" && kind.verbs.contains("patch")
         case .debug: return core && kind.resource == "pods" && kind.subresources.contains("ephemeralcontainers")
-        case .argoSync: return KubeGitOps.isArgoApplication(kind) && kind.verbs.contains("patch")
+        case .argoSync, .argoRollback: return KubeGitOps.isArgoApplication(kind) && kind.verbs.contains("patch")
         case .fluxReconcile: return KubeGitOps.flux(kind)?.withSource == true && kind.verbs.contains("patch")
         default: return false
         }
     }
 
     /// The verbs in a menu's order.
-    package static let verbs: [KubeProcessVerb] = [.debug, .nodeShell, .rolloutUndo, .drain, .argoSync, .fluxReconcile]
+    package static let verbs: [KubeProcessVerb] = [.debug, .nodeShell, .rolloutUndo, .drain, .argoSync, .argoRollback, .fluxReconcile]
 
     package static func title(_ verb: KubeProcessVerb) -> String {
         switch verb {
@@ -219,6 +229,7 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .drain: "Drain in a Tab…"
         case .argoSync: "Sync in a Tab…"
         case .fluxReconcile: "Reconcile with Source in a Tab…"
+        case .argoRollback: "Roll Back to History Entry in a Tab…"
         default: verb.title
         }
     }
@@ -231,6 +242,7 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .drain: "Drain"
         case .argoSync: "Sync"
         case .fluxReconcile: "Reconcile with Source"
+        case .argoRollback: "Roll Back"
         default: verb.title
         }
     }
@@ -243,6 +255,7 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .drain: "arrow.down.to.line"
         case .argoSync: "arrow.triangle.2.circlepath.circle"
         case .fluxReconcile: "arrow.triangle.2.circlepath"
+        case .argoRollback: "clock.arrow.circlepath"
         default: "terminal"
         }
     }
@@ -300,6 +313,13 @@ package enum KubeTabWrite: Equatable, Sendable {
                 + (sources.isEmpty ? "" : " (" + sources.map(\.spoken).joined(separator: ", then ") + ")")
                 + ", then reconciles it, and the tab shows each as flux waits for it."
             button = "Reconcile in a Tab"
+        case .argoRollback(let app, let namespace, let controlPlane, let entry):
+            title = "Roll back application \(namespace)/\(app) to history \(entry.spoken)?"
+            what =
+                "argocd syncs what that entry deployed again, as argocd app rollback does — its hooks run and what it prunes goes, as a sync's — "
+                + "and the tab shows it as it goes. Auto-sync is off, so it stays there until the next sync. "
+                + "In core mode it reaches \(context.displayName) by the context and reads Argo CD's settings in namespace \(controlPlane), the tab's."
+            button = "Roll Back in a Tab"
         }
         var lines = [what, "Runs in a new tab pinned to \(context.displayName): \(command)"]
         if image != nil { lines.append("The image is the field's: another one typed there is checked, then asked again with its own line.") }
@@ -321,6 +341,8 @@ package enum KubeTabWrite: Equatable, Sendable {
         case .argoSync(let app, let namespace, _): "Syncing application \(namespace)/\(app) in a new tab, in \(context)."
         case .fluxReconcile(let words, _, let name, let namespace, _):
             "Reconciling \(words.last ?? "object") \(namespace)/\(name) with its source in a new tab, in \(context)."
+        case .argoRollback(let app, let namespace, _, let entry):
+            "Rolling back application \(namespace)/\(app) to history \(entry.spoken) in a new tab, in \(context)."
         }
     }
 }

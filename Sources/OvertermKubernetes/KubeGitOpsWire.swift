@@ -587,6 +587,8 @@ package enum KubeGitOpsWire {
     /// chart version, status and when it was last deployed. Never its
     /// `source(s)`.
     package struct HistoryEntry: Decodable, Sendable, Declared {
+        /// Argo CD's: what `argocd app rollback` names it by.
+        package var id: Int?
         package var revision: String?
         package var revisions: [String]?
         package var deployedAt: String?
@@ -595,7 +597,7 @@ package enum KubeGitOpsWire {
         package var status: String?
         package var lastDeployed: String?
 
-        package enum CodingKeys: String, CodingKey, CaseIterable { case revision, revisions, deployedAt, chartName, chartVersion, status, lastDeployed }
+        package enum CodingKeys: String, CodingKey, CaseIterable { case id, revision, revisions, deployedAt, chartName, chartVersion, status, lastDeployed }
         package static var keys: [String] { CodingKeys.allCases.map(\.stringValue) }
 
         package var said: [String] { Revisions.said(revision, revisions) }
