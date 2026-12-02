@@ -2,9 +2,12 @@ import Foundation
 
 /// The Docker lists' keys (`ResourceKey`): single letters, only while a
 /// list has the keyboard — the terminal never sees them, and a list is
-/// where a keystroke can't be text. `?` shows this table. Pure.
+/// where a keystroke can't be text. `?` shows this table. The structural
+/// keys mean what they mean on Kubernetes' and Activity's pages (CON-U1):
+/// ↩ the detail, Space shows or hides it, Esc closes it, ⌫ removes, `y`
+/// the raw view — Inspect here, `i` as before. Pure.
 package enum DockerKey: String, ResourceKey {
-    case details, toggleDetail, startStop, restart, pause, logs, followLogs, shell, debugShell, client, askAgent, inspect, files, open, database, vulnerabilities, settings, remove,
+    case details, toggleDetail, closeDetail, startStop, restart, pause, logs, followLogs, shell, debugShell, client, askAgent, inspect, files, open, database, vulnerabilities, settings, remove,
         composeUp, composeUpFreePorts, composeDown, checkUpdates, rebuild, watch, run, filter, cleanUp, containers, images, volumes, networks, builds, models,
         apple, help
 
@@ -25,7 +28,7 @@ package enum DockerKey: String, ResourceKey {
     /// The heading `?` lists it under (DISC-U6).
     package var sheetGroup: String? {
         switch self {
-        case .details, .toggleDetail, .filter, .help: "Navigation"
+        case .details, .toggleDetail, .closeDetail, .filter, .help: "Navigation"
         case .containers, .images, .volumes, .networks, .builds, .models, .apple: "Sections"
         case .composeUp, .composeUpFreePorts, .composeDown, .rebuild, .watch: "Compose"
         case .run, .checkUpdates, .cleanUp: "The page"
@@ -40,6 +43,7 @@ package enum DockerKey: String, ResourceKey {
         switch self {
         case .details: "↩"
         case .toggleDetail: "Space"
+        case .closeDetail: "Esc"
         case .startStop: "s"
         case .restart: "r"
         case .pause: "p"
@@ -49,7 +53,7 @@ package enum DockerKey: String, ResourceKey {
         case .debugShell: "E"
         case .client: "q"
         case .askAgent: "a"
-        case .inspect: "i"
+        case .inspect: "y"
         case .files: "f"
         case .open: "o"
         case .database: "d"
@@ -76,10 +80,14 @@ package enum DockerKey: String, ResourceKey {
         }
     }
 
+    /// `i`, Inspect's key until `y` became every page's raw view: still Inspect.
+    package var aliases: [String] { self == .inspect ? ["i"] : [] }
+
     package var title: String {
         switch self {
-        case .details: "Logs of the selected container; a build's steps"
+        case .details: "The detail of the selection — a container's logs, a build's steps"
         case .toggleDetail: "Show or hide the detail"
+        case .closeDetail: "Close the detail"
         case .startStop: "Start or stop"
         case .restart: "Restart"
         case .pause: "Pause or unpause"
@@ -89,7 +97,7 @@ package enum DockerKey: String, ResourceKey {
         case .debugShell: "A debug shell beside it — tools for an image with none"
         case .client: "Its own client — psql, mysql, redis-cli, mongosh… — in a terminal tab, signed in from its env"
         case .askAgent: "Ask an agent why the selected container failed — how it ended, its last log lines, its compose service"
-        case .inspect: "Inspect"
+        case .inspect: "Inspect — the container's raw JSON, as YAML is Kubernetes' (i too)"
         case .files: "Files — of the selected container or volume"
         case .open: "Open its first port in the browser"
         case .database: "Open a database container in the Database panel"

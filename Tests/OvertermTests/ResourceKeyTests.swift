@@ -110,4 +110,48 @@ final class ResourceKeyTests: XCTestCase {
         guard case .filter = DockerKey.press("/", sheetShowing: false) else { return XCTFail("/") }
         guard case .key(.cleanUp) = DockerKey.press("c", sheetShowing: false) else { return XCTFail("c") }
     }
+
+    /// An alias does what its key does, is listed on its line, and is no
+    /// other key's: Docker's `i` beside `y`, Activity's ⌫ beside `k`.
+    func testAnAliasIsItsKeysAndListedBesideIt() {
+        XCTAssertEqual(DockerKey.of("y"), .inspect)
+        XCTAssertEqual(DockerKey.of("i"), .inspect, "Inspect's key before y")
+        XCTAssertEqual(DockerKey.inspect.sheetKey, "y i")
+        XCTAssertEqual(ActivityKey.stop.sheetKey, "k ⌫")
+        XCTAssertEqual(DockerKey.remove.sheetKey, "⌫", "no alias: the key alone")
+        let rows = KeySheet.groups(of: DockerKey.self).flatMap(\.rows)
+        XCTAssertTrue(rows.contains { $0.key == "y i" && $0.title == DockerKey.inspect.title })
+        XCTAssertFalse(rows.contains { $0.key == "i" }, "listed once, on its key's line")
+        XCTAssertTrue(ActivityKey.isWellFormed)
+        XCTAssertTrue(KubernetesKey.isWellFormed)
+    }
+
+    /// The structural keys mean the same on every page's list (CON-U1):
+    /// ↩ the detail, Space shows or hides something over or beside the
+    /// list, Esc closes the detail, ⌫ the page's destructive verb, `y` the
+    /// raw view (Activity has none). Letters stay each page's own.
+    func testTheStructuralKeysAreTheSameOnEveryPage() {
+        XCTAssertEqual(DockerKey.of("\r"), .details)
+        XCTAssertEqual(KubernetesKey.of("\r"), .open)
+        XCTAssertEqual(ActivityKey.of("\r"), .showDetail)
+        XCTAssertEqual(DockerKey.of(" "), .toggleDetail)
+        XCTAssertEqual(KubernetesKey.of(" "), .quickLook)
+        XCTAssertEqual(ActivityKey.of(" "), .detail)
+        XCTAssertEqual(DockerKey.of("\u{1B}"), .closeDetail)
+        XCTAssertEqual(KubernetesKey.of("\u{1B}"), .close)
+        XCTAssertEqual(ActivityKey.of("\u{1B}"), .closeDetail)
+        XCTAssertEqual(DockerKey.of("\u{7F}"), .remove)
+        XCTAssertEqual(KubernetesKey.of("\u{7F}"), .delete)
+        XCTAssertEqual(ActivityKey.of("\u{7F}"), .stop)
+        XCTAssertEqual(DockerKey.of("y"), .inspect)
+        XCTAssertEqual(KubernetesKey.of("y"), .edit)
+        XCTAssertNil(ActivityKey.of("y"), "Activity has no raw view: y is free there")
+        // Every title on those lines says the same thing for the same key.
+        for title in [DockerKey.closeDetail.title, KubernetesKey.close.title, ActivityKey.closeDetail.title] {
+            XCTAssertEqual(title, "Close the detail")
+        }
+        XCTAssertEqual(DockerKey.toggleDetail.title, ActivityKey.detail.title)
+        XCTAssertEqual(ActivityKey.of("r"), .reveal, "htop's and Activity's letters kept")
+        XCTAssertEqual(ActivityKey.of("k"), .stop)
+    }
 }

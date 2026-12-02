@@ -1409,7 +1409,9 @@ walks the closing panes' trees itself, on the main thread, at the close
   `?` lists them): htop's sorts (`P` `M` `T` `N`, `I` inverts), `u`
   yours or everyone's, `F` follow — without it the list never scrolls to
   a selection that moves —, `Z` pause — the census given back while
-  paused, the rows kept —, `↩` its tab and pane, Space the detail, `o`
+  paused, the rows kept —, `g` its tab and pane, ↩ the detail (already
+  showing: its tab still, as before, for 1.6.9 only), Space the detail on
+  or off, Esc closes it, ⌫ `k`'s Stop (CON-U1), `o`
   in the owner tab's browser column in the window that holds it (⌥o the
   default browser, `WorkspacePage.optionPress`), `r`, `i`, `s` (`sample
   <pid> 5 -file /dev/stdout` in a new tab), `e` and ⌥r (its folder); ← and → fold in `ResourceTable` itself
@@ -4790,7 +4792,13 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   pause, `e` a shell, `t` logs followed, `o` its port, `u`/`D` compose
   up/down, `b` rebuild, `w` watch, `v` an image's vulnerabilities (on a
   container, its image's; nothing is scanned for a key), `⌫` remove, `/`
-  the filter. The window's key monitor
+  the filter. The structural keys are the same on Docker's, Kubernetes'
+  and Activity's pages (CON-U1): ↩ the selection's detail (in every
+  section), Space shows or hides it, Esc closes it (with none, the list's),
+  ⌫ the page's destructive verb, asked as before, `y` the raw view —
+  Inspect here, YAML on Kubernetes. A key that moved keeps working as an
+  alias (`ResourceKey.aliases`, listed on its line by `?`): Docker's `i`
+  beside `y`, Activity's ⌫ beside `k`. The window's key monitor
   (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` is macOS 14,
   and an AppKit table would eat letters for type-select.
 - **The switcher** (⇧⌥⌘P): the palette scoped to its Docker group —

@@ -21,10 +21,17 @@ package protocol ResourceKey: CaseIterable, Hashable, Sendable where AllCases: R
     static var filter: Self { get }
     /// The heading `?` lists it under; nil: "Keys in the list".
     var sheetGroup: String? { get }
+    /// Other keys that do the same (CON-U1): a page's own letter beside a
+    /// structural key — Docker's `i` beside `y`, Activity's ⌫ beside `k`.
+    /// `?` lists them on the key's line.
+    var aliases: [String] { get }
 }
 
 extension ResourceKey {
     package var sheetGroup: String? { nil }
+    package var aliases: [String] { [] }
+    /// The key and its aliases as `?` lists them: `y i`.
+    package var sheetKey: String { ([key] + aliases).joined(separator: " ") }
 
     /// The filter field's tooltip: the syntax `?` lists on `/`'s line, from
     /// the same words so the two can't drift apart (DISC-U7).
@@ -67,7 +74,7 @@ extension ResourceKey {
         // A key's name (`Space`) is not what is typed: one character, or
         // a named key's.
         guard name != characters || characters.count == 1 else { return nil }
-        return allCases.first { $0.key == name }
+        return allCases.first { $0.key == name } ?? allCases.first { $0.aliases.contains(name) }
     }
 
     /// A typed character as a table names it: ↩, Space, ⌫ (delete or
@@ -94,10 +101,10 @@ extension ResourceKey {
         return .key(key)
     }
 
-    /// No key twice, and every one a typed key can reach.
+    /// No key twice — an alias neither —, and every one a typed key can reach.
     package static var isWellFormed: Bool {
-        let keys = allCases.map(\.key)
-        return Set(keys).count == keys.count && allCases.allSatisfy { of(typed(of: $0.key)) == $0 }
+        let keys = allCases.flatMap { [$0.key] + $0.aliases }
+        return Set(keys).count == keys.count && allCases.allSatisfy { key in ([key.key] + key.aliases).allSatisfy { of(typed(of: $0)) == key } }
     }
 
     /// What is typed for a key's name: the inverse of `keyName(of:)`.
