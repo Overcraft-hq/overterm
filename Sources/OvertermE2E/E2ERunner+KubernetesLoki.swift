@@ -60,6 +60,18 @@ extension E2ERunner {
         let picked = logs.feed.lines.map(\.plain).joined(separator: "\n")
         let traces = page.traceActions(picked)
         check("a line's trace id is offered", traces.first?.title.hasPrefix("Open Trace 4bf92f35") == true, "\(traces.map(\.title))")
+        // The editor as it was, after: the page's later checks read its list and its drawing.
+        let editorWasCollapsed = app.editorItem?.isCollapsed ?? true
+        defer {
+            if let editor = app.editor, let index = editor.buffers.firstIndex(where: { $0.sqlConsole?.connection?.id == tempo.id }) {
+                editor.closeBuffer(at: index)
+            }
+            app.setEditorZoomed(false)
+            if editorWasCollapsed, let item = app.editorItem, !item.isCollapsed { Motion.shared.setCollapsed(item, true) }
+            if app.store.showingOverlay != .kubernetes { app.showKubernetesPage() }
+            page.closeDetail()
+            app.focusPageList(.kubernetes)
+        }
         traces.first?.perform()
         guard let editor = app.editor,
             await eventually(5, { editor.active?.sqlConsole?.connection?.id == tempo.id }), let console = editor.active?.sqlConsole
@@ -71,8 +83,6 @@ extension E2ERunner {
             return false
         }
         check("its waterfall drawn", traced, "\(String(describing: console.current?.error))")
-        if app.store.showingOverlay != .kubernetes { app.showKubernetesPage() }
-        page.closeDetail()
     }
 }
 #endif
