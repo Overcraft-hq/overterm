@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Kubernetes' Sizing card copies its suggestion as `resources:` YAML, and on a pod opens Resize in Place with it typed in (asked before it is sent); a health finding can be ignored for its object or namespace on a context, counted as "N ignored" and brought back with Stop Ignoring
+- Kubernetes: Save Snapshot… beside Ask Why keeps a failing object's brief — scrubbed, shown first, then written as a new note in the notes vault or copied for a pull request comment, only on your press
 - A Terragrunt unit in the Terraform panel has Terminal in This Unit: a shell tab in the unit's folder
 - Filters read alike on every page: `a|b` means either on Docker, Kubernetes (GitOps too), Activity and the Terraform plan; `status:` is the lifecycle and `is:` the flags everywhere, with `name:` beside them (Kubernetes also takes `is:failing` and `restarts:>3`); no old word was removed. Each page's `?` lists its filter words, and the field's tooltip names them
 - Terraform's Lint runs tflint, trivy and checkov — whichever are installed, only on a press, with no credential and nothing fetched — and shows their findings on the plan's rows, in a Lint section beside the plan, on the root's card and in the editor
