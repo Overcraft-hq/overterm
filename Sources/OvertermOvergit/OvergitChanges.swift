@@ -29,6 +29,8 @@ package struct OvergitChanges: View {
     /// (nil: several or none — the Ask Agent sheet picks).
     package var onAskToResolve: () -> Void = {}
     package var agentName: String?
+    /// The changes pane, its changes grouped by the reason Claude gave (GIT-N3).
+    package var onByReason: () -> Void = {}
     @State private var busy: String?
     @FocusState private var messageFocused: Bool
 
@@ -151,6 +153,14 @@ package struct OvergitChanges: View {
                 Text(verbatim: title.uppercased()).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
                 Text(verbatim: "\(files.count)").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
                 Spacer(minLength: 0)
+                if !staged {
+                    Button("By Reason") { onByReason() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(10.5), weight: .medium))
+                        .foregroundStyle(theme.accentText)
+                        .help("In the changes pane, under what Claude said making them: stage or commit one reason alone")
+                        .accessibilityIdentifier("overgitByReason")
+                }
                 Button(staged ? "Unstage All" : "Stage All") {
                     Task { staged ? await diff.unstageAll() : await diff.stageAll() }
                 }

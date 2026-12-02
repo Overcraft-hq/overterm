@@ -9,8 +9,11 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Kubernetes: My Access… on a context shows what you may do there, kind by kind in the namespaces shown, and who holds which role — read from the cluster's RBAC while it shows
+- View ▸ Terraform ▸ Every Checkout's Roots lists the Terraform roots of every open checkout on one page — class, workspace, backend, the last plan's and drift check's age, applies going, and which worktrees share a state — with the panel's Plan, Check Drift, Init, State and Terminal on each row; it reads only while it shows
+- VoiceOver is told when a tab needs you or fails, and how a Kubernetes write ended — short, masked, repeats and bursts held back
 - A Terraform root's Find Resources to Import… runs `terraform query` over its list blocks (asked first) and lists what it finds, what the state already has marked; tick some and Write import Blocks puts their import and resource blocks into the root's imports.tf in the editor — masked, undoable, on your press only — so the next plan shows them as imports
 - VoiceOver reads the rows of Docker's and Kubernetes' lists: name, kind, namespace, state, age and why one fails, secrets masked
+- The changes pane's By Reason lists what isn't staged under what Claude said making each change; one reason is staged, or committed alone with its message filled in, hunk by hunk — the files never touched
 - A Terraform plan that deletes one resource and creates another of the same type says when it is a rename — paired only when the known values match, "probably" otherwise — and offers to write the moved block (or, for a deleted block, a removed block that keeps it in the cloud) into the file in the editor, undoable, on your press only
 - A merge's conflicts resolve in the editor: a bar over the markers steps through them and accepts ours, theirs or both (each undoable), and Mark Resolved saves and stages the file
 - Terraform roots have Upgrade Providers… (and Add Missing Providers… where the lock file lacks one): asked every time with what will be fetched, then each provider's version change is said and the lock file's diff shows in the changes pane; never offered to agents or in OpenTofu roots

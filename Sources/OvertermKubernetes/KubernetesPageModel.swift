@@ -459,8 +459,14 @@ package final class KubernetesPageModel: ObservableObject {
     @Published package var fixingInCheckout: String?
 
     /// The detail beside the list: one object, read once as it opens.
-    /// How the last write stands: asked, sent, done or why not.
-    @Published package var writeStatus: KubeWriteStatus?
+    /// How the last write stands: asked, sent, done or why not. Its end
+    /// is said to VoiceOver too (A11Y-G4, `KubeWriteStatus.announcement`).
+    @Published package var writeStatus: KubeWriteStatus? {
+        didSet {
+            guard writeStatus != oldValue, let (text, priority) = writeStatus?.announcement else { return }
+            Announcer.shared.announce(text, priority: priority)
+        }
+    }
     /// Makes the YAML tab's editor (the window's: its theme, its opener,
     /// its confirmations); nil in a test without a window.
     package var makeYAMLEditor: (() -> EditorViewController)?
