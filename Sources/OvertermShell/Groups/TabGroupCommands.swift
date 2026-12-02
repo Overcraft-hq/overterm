@@ -379,6 +379,9 @@ extension TerminalWindowController {
         noteMarkRaised(on: tab)
         let name = store.group(of: tab)?.name ?? "Ungrouped"
         guard focus.shouldNotify(tab: tab, groupName: name, note: note, mark: mark) else { return }
+        // VoiceOver hears it too, app in front or not (A11Y-G4): only
+        // "needs you" and "failed", in words the strip already shows.
+        Announcer.shared.announceMark(on: tab, mark: mark)
         AttentionNotifier.notify(tab: tab, note: note, mark: mark)
     }
 

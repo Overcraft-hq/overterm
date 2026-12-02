@@ -135,9 +135,23 @@ final class KubeTimelineTests: XCTestCase {
         XCTAssertEqual(KubeTimeline.Source.of(ref("apps", "deployments")), .replicaSets)
         XCTAssertEqual(KubeTimeline.Source.of(ref("apps", "statefulsets")), .controllerRevisions)
         XCTAssertEqual(KubeTimeline.Source.of(ref("apps", "daemonsets")), .controllerRevisions)
-        for (group, resource) in [("apps", "replicasets"), ("", "pods"), ("batch", "jobs"), ("example.com", "deployments")] {
+        XCTAssertEqual(KubeTimeline.Source.of(ref("argoproj.io", "rollouts")), .replicaSets, "an Argo Rollout's revisions are its ReplicaSets")
+        // A charted kind's markers are its events'; a Secret is never read;
+        // a CronJob's Jobs are its Runs; an Event is no object that changes.
+        for (group, resource) in [
+            ("apps", "replicasets"), ("", "pods"), ("batch", "jobs"), ("autoscaling", "horizontalpodautoscalers"), ("", "secrets"), ("batch", "cronjobs"),
+            ("", "events"), ("events.k8s.io", "events"),
+        ] {
             XCTAssertNil(KubeTimeline.Source.of(ref(group, resource)), "\(group)/\(resource)")
-            XCTAssertFalse(KubeDetailTab.tabs(for: ref(group, resource)).contains(.history))
+            XCTAssertFalse(KubeDetailTab.tabs(for: ref(group, resource)).contains(.history), "\(group)/\(resource)")
+        }
+        // Any other kind: its managers' writes, namespaced or not.
+        for (group, resource, namespace) in [
+            ("", "configmaps", "shop"), ("", "services", "shop"), ("example.com", "deployments", "shop"), ("rbac.authorization.k8s.io", "clusterroles", nil),
+        ] {
+            XCTAssertEqual(KubeTimeline.Source.of(ref(group, resource, namespace: namespace)), .managedFields, "\(group)/\(resource)")
+            XCTAssertTrue(KubeDetailTab.tabs(for: ref(group, resource, namespace: namespace)).contains(.history), "\(group)/\(resource)")
+            XCTAssertFalse(KubeTimeline.Source.managedFields.listsRevisions)
         }
         XCTAssertTrue(KubeDetailTab.tabs(for: ref("apps", "deployments")).contains(.history))
         XCTAssertEqual(KubeTimeline.Source.replicaSets.path(namespace: "shop"), "/apis/apps/v1/namespaces/shop/replicasets")
@@ -145,6 +159,79 @@ final class KubeTimelineTests: XCTestCase {
         let object: [String: Any] = ["metadata": ["annotations": [KubeTimeline.helmRelease: "web", KubeTimeline.helmNamespace: "shop"]]]
         XCTAssertEqual(KubeTimeline.helmRelease(of: object)?.name, "web")
         XCTAssertNil(KubeTimeline.helmRelease(of: ["metadata": [:]]))
+    }
+
+    // MARK: Other kinds: their managers' writes (K8S-G6)
+
+    func testManagersWritesSaidByNameOnly() {
+        let object: [String: Any] = [
+            "kind": "ConfigMap",
+            "metadata": [
+                "name": "settings", "namespace": "shop", "creationTimestamp": "2026-11-01T10:00:00Z",
+                "managedFields": [
+                    [
+                        "manager": "kubectl-client-side-apply", "operation": "Update", "time": "2026-11-01T10:00:00Z", "fieldsType": "FieldsV1",
+                        "fieldsV1": [
+                            "f:data": [".": [:], "f:LOG_LEVEL": [:], "f:DB_PASSWORD": [:]],
+                            "f:metadata": ["f:annotations": [".": [:], "f:kubectl.kubernetes.io/last-applied-configuration": [:]]],
+                        ],
+                    ],
+                    [
+                        "manager": "argocd-controller", "operation": "Apply", "time": "2026-11-20T08:30:00Z", "fieldsType": "FieldsV1",
+                        "fieldsV1": [
+                            "f:spec": [
+                                "f:containers": [#"k:{"name":"web"}"#: ["f:env": [#"k:{"name":"API_TOKEN"}"#: ["f:value": [:]]]]],
+                                "f:ports": [#"k:{"port":8443,"protocol":"TCP"}"#: [".": [:], "f:port": [:]]],
+                                "f:finalizers": [#"v:"acme-secret-finalizer-v9""#: [:]],
+                            ]
+                        ],
+                    ],
+                    ["manager": "kube-controller-manager", "operation": "Update", "subresource": "status", "time": "2026-11-21T08:30:00Z"],
+                ],
+            ],
+            "data": ["LOG_LEVEL": "debug", "DB_PASSWORD": "acme-managed-value-K7p"],
+        ]
+        let entries = KubeTimeline.managedChanges(object)
+        XCTAssertEqual(entries.map(\.title), ["Created", "Updated by kubectl-client-side-apply", "Applied by argocd-controller", "Status updated by kube-controller-manager"])
+        XCTAssertEqual(entries.map(\.kind), [.created, .update, .update, .update])
+        XCTAssertEqual(entries[0].detail, "configmap/settings")
+        XCTAssertEqual(entries[1].detail, "Its fields: data.DB_PASSWORD, data.LOG_LEVEL, metadata.annotations.kubectl.kubernetes.io/last-applied-configuration")
+        XCTAssertEqual(entries[2].detail, "Its fields: spec.containers[web].env, spec.finalizers[…], spec.ports[…].port")
+        XCTAssertNil(entries[3].detail, "no fields, none said")
+        XCTAssertNotNil(entries[2].time)
+        let said = entries.compactMap(\.detail).joined()
+        XCTAssertFalse(said.contains("acme-managed-value-K7p") || said.contains("debug") || said.contains("8443") || said.contains("acme-secret-finalizer"), said)
+        XCTAssertTrue(entries.allSatisfy { $0.change == nil }, "nothing to diff: no earlier object is kept")
+
+        // Newest first with its warnings; deep fields cut at their prefix.
+        let warning = KubeEvent(
+            id: "w1", type: "Warning", reason: "Invalid", message: "bad key", count: 2, first: nil, last: KubeTime.date("2026-11-22T00:00:00Z"),
+            source: "", objectKind: "ConfigMap", object: "settings")
+        let timeline = KubeTimeline.entries(revisions: [], helm: [], events: [warning], kind: "ConfigMap", managed: entries).entries
+        XCTAssertEqual(timeline.map(\.kind), [.warning, .update, .update, .update, .created])
+        XCTAssertEqual(KubeTimeline.managedPaths(["f:a": ["f:b": ["f:c": ["f:d": ["f:e": [:]]]]]]), ["a.b.c.d"])
+        XCTAssertEqual(KubeTimeline.managedChanges(["metadata": ["name": "x"]]), [], "nothing said, nothing made up")
+    }
+
+    func testAnArgoRolloutsReplicaSetsAreItsRevisions() {
+        var item = replicaSet("web-aaaa", revision: 1, image: "nginx:1.25", owner: "uid-rollout", created: "2026-11-01T10:00:00Z")
+        var metadata = item["metadata"] as! [String: Any]
+        metadata["annotations"] = [KubeTimeline.rolloutRevisionAnnotation: "4"]
+        item["metadata"] = metadata
+        var spec = item["spec"] as! [String: Any]
+        var template = spec["template"] as! [String: Any]
+        template["metadata"] = ["labels": ["app": "web", "rollouts-pod-template-hash": "aaaa"]]
+        spec["template"] = template
+        item["spec"] = spec
+        let read = KubeTimeline.revisions(list([item]), source: .replicaSets, owner: "uid-rollout").revisions
+        XCTAssertEqual(read.map(\.revision), [4])
+        XCTAssertEqual(((read.first?.object["metadata"] as? [String: Any])?["labels"] as? [String: Any])?.keys.sorted(), ["app"], "the controller's hash is no change")
+        XCTAssertEqual(KubeTimeline.scaledReplicaSet("Scaled up ReplicaSet web-7d9f8c (revision 2) from 0 to 1"), "web-7d9f8c")
+        func event(_ kind: String, _ name: String) -> KubeEvent {
+            KubeEvent(id: name, type: "Warning", reason: "x", message: "", count: 1, first: nil, last: nil, source: "", objectKind: kind, object: name)
+        }
+        XCTAssertTrue(KubeTimeline.owns(event("ReplicaSet", "web-aaaa"), kind: "Rollout", name: "web", replicaSets: ["web-aaaa"]))
+        XCTAssertTrue(KubeTimeline.owns(event("Pod", "web-aaaa-x2k9p"), kind: "Rollout", name: "web", replicaSets: ["web-aaaa"]))
     }
 
     // MARK: What changed
@@ -463,6 +550,71 @@ final class KubeTimelineTests: XCTestCase {
         XCTAssertTrue(api.requests.contains { $0.path == "/apis/apps/v1/namespaces/shop/controllerrevisions" && $0.query["labelSelector"] == "app=db" })
         XCTAssertTrue(timeline.notes.contains { $0.contains("couldn't be read from its Secret records") }, "\(timeline.notes)")
         XCTAssertTrue(api.requests.contains { $0.path == "/api/v1/namespaces/shop/configmaps" }, "then its ConfigMaps")
+    }
+
+    /// A ConfigMap's History (K8S-G6): its managers' writes from the
+    /// object the detail read, its own events by its uid — no list, no
+    /// other read; field names, never its data's values.
+    func testAConfigMapsHistoryIsItsManagersWrites() async throws {
+        let (api, client) = try startFake()
+        let value = "acme-configmap-value-Q3z"
+        api.add("configmaps", "settings", namespace: "shop", fields: ["data": ["LOG_LEVEL": value]])
+        api.setManagedFields(
+            "configmaps", "settings", namespace: "shop",
+            [
+                ["manager": "kubectl-edit", "operation": "Update", "time": FakeKubeAPI.time(Date().addingTimeInterval(-600)), "fieldsType": "FieldsV1", "fieldsV1": ["f:data": ["f:LOG_LEVEL": [:]]]]
+            ])
+        api.addEvent(about: "configmaps", "settings", namespace: "shop", type: "Warning", reason: "Invalid", message: "a key it can't use")
+        let detail = KubeDetailSession(ref: KubeObjectRef(context: "fake-dev", kind: KubeHelm.configMaps, namespace: "shop", name: "settings"), client: client)
+        guard let timeline = detail.timeline else { return XCTFail("a ConfigMap has a History") }
+        XCTAssertEqual(timeline.source, .managedFields)
+        api.forgetRequests()
+        detail.showHistory()
+        detail.load()
+        let read = await eventually { timeline.state == .loaded }
+        XCTAssertTrue(read, "\(timeline.state)")
+        XCTAssertEqual(timeline.notes, [])
+        XCTAssertEqual(Set(timeline.entries.map(\.kind)), [.update, .warning, .created])
+        XCTAssertEqual(timeline.entries.first { $0.kind == .update }?.title, "Updated by kubectl-edit")
+        XCTAssertEqual(timeline.entries.first { $0.kind == .update }?.detail, "Its fields: data.LOG_LEVEL")
+        XCTAssertFalse(timeline.entries.compactMap(\.detail).joined().contains(value))
+        XCTAssertEqual(
+            Set(api.requests.map(\.path)), ["/api/v1/namespaces/shop/configmaps/settings", "/api/v1/namespaces/shop/events"], "the object, then its events: nothing listed")
+        XCTAssertTrue(api.requests.filter { $0.path.hasSuffix("/events") }.allSatisfy { $0.query["fieldSelector"]?.contains("involvedObject.uid=") == true }, "by its uid")
+        detail.cancel()
+        XCTAssertEqual(timeline.entries, [])
+    }
+
+    /// An Argo Rollout's History: its ReplicaSets read as a Deployment's —
+    /// one bounded list by its selector, its own alone — and diffed.
+    func testAnArgoRolloutsHistory() async throws {
+        let (api, client) = try startFake()
+        api.serveRollouts()
+        api.add("rollouts.argoproj.io", "web", namespace: "shop", fields: ["spec": ["replicas": 2, "selector": ["matchLabels": ["app": "web"]]]])
+        let now = Date()
+        api.addRevision(
+            of: "web", "rollouts.argoproj.io", namespace: "shop", name: "web-aaaa", revision: 1, image: "nginx:1.25", env: ["DB_PASSWORD": Self.oldPassword],
+            labels: ["app": "web"], created: now.addingTimeInterval(-7200))
+        api.addRevision(
+            of: "web", "rollouts.argoproj.io", namespace: "shop", name: "web-bbbb", revision: 2, image: "nginx:1.27", env: ["DB_PASSWORD": Self.newPassword],
+            labels: ["app": "web"], created: now.addingTimeInterval(-3600))
+        let kind = KubeResourceKind(group: "argoproj.io", version: "v1alpha1", resource: "rollouts", kind: "Rollout", singular: "rollout", namespaced: true, verbs: ["get"])
+        let detail = KubeDetailSession(ref: KubeObjectRef(context: "fake-dev", kind: kind, namespace: "shop", name: "web"), client: client)
+        guard let timeline = detail.timeline else { return XCTFail("a Rollout has a History") }
+        detail.load()
+        detail.showHistory()
+        let read = await eventually { timeline.state == .loaded }
+        XCTAssertTrue(read, "\(timeline.state)")
+        XCTAssertEqual(timeline.templates.map(\.revision), [1, 2])
+        XCTAssertEqual(timeline.entries.first?.title, "Revision 2: image changed")
+        let list = api.requests.first { $0.path == "/apis/apps/v1/namespaces/shop/replicasets" }
+        XCTAssertEqual(list?.query["labelSelector"], "app=web")
+        XCTAssertEqual(list?.query["limit"], String(KubeTimeline.revisionLimit))
+        let diff = await timeline.diff(.template(from: 1, to: 2), production: false)
+        XCTAssertEqual(diff?.title, "rollout/web: revision 1 → 2")
+        let text = diff?.diff.items.map(\.diff).joined() ?? ""
+        XCTAssertTrue(text.contains("(after)") && !text.contains(Self.newPassword) && !text.contains(Self.oldPassword), text)
+        XCTAssertFalse(text.contains("rollouts-pod-template-hash"), text)
     }
 
     /// Navigated away while a Helm diff reads its records: the read ends —
