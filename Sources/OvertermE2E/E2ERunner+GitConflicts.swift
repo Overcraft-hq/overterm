@@ -3,8 +3,8 @@ import AppKit
 
 /// Overgit's Conflicts group (GIT-U5): a merge stopped on three conflicts —
 /// two both changed, one deleted here — counted "N of M resolved", each
-/// opened at its first conflict, one taken from theirs, one edited and
-/// marked resolved, the deleted one kept deleted; the agent's brief; then
+/// opened at its first conflict, one taken from theirs, one resolved in
+/// the editor's conflict bar (GIT-N5) and marked resolved there, the deleted one kept deleted; the agent's brief; then
 /// Continue, and the group gone.
 extension E2ERunner {
     package func gitConflictsScenario() async {
@@ -76,12 +76,34 @@ extension E2ERunner {
         check("Take Theirs: their version, resolved", await eventually(10) { diff.conflicts?.counter == "1 of 3 resolved" }, diff.conflicts?.counter ?? "none")
         check("the file is theirs", read("cart.swift") == "let total = 2\n", read("cart.swift") ?? "nil")
 
-        // One edited by hand: its markers gone, marked resolved.
-        write("app.swift", "let a = 1\nlet b = 23\n")
-        await diff.refresh()
-        check("no markers left, it says so", diff.conflicts?.markers["app.swift"]?.conflicts == 0, "\(String(describing: diff.conflicts?.markers))")
-        if let app = diff.conflicts?.unresolved.first(where: { $0.path == "app.swift" }) { await diff.markResolved(app) }
-        check("Mark Resolved stages it", await eventually(10) { diff.conflicts?.counter == "2 of 3 resolved" }, diff.conflicts?.counter ?? "none")
+        // One resolved in the editor (GIT-N5): the bar over its markers,
+        // Accept Both one undoable edit, then Mark Resolved — saved and staged.
+        if let editor = self.app.editor {
+            let url = repo.appendingPathComponent("app.swift")
+            self.app.openInEditor(url, line: diff.firstConflictLine(of: "app.swift"))
+            let shown = await eventually(10) { editor.active?.url?.lastPathComponent == "app.swift" && editor.conflictHunks.count == 1 }
+            check("the editor reads the file's one conflict", shown, "\(editor.conflictHunks.count)")
+            check(
+                "the bar says which and offers Accept Ours / Theirs / Both",
+                !editor.conflictBar.isHidden && editor.conflictBar.message == "Conflict 1 of 1 · ours HEAD, theirs feature/cart"
+                    && Self.accessibilityElementTexts(editor.conflictBar).contains("Accept Both"),
+                "\(editor.conflictBar.message) \(Self.accessibilityElementTexts(editor.conflictBar))")
+            check("Mark Resolved waits while markers are left", !editor.conflictBar.canMarkResolved)
+            check("each side's lines shaded", editor.textView.conflictShades.contains { $0.part == .ours } && editor.textView.conflictShades.contains { $0.part == .theirs })
+            editor.acceptConflict(.both)
+            check("Accept Both keeps ours, then theirs", editor.textView.string == "let a = 1\nlet b = 3\nlet b = 2\n", editor.textView.string)
+            editor.undo()
+            check("⌘Z brings the conflict back", ConflictHunks.parse(editor.textView.string as NSString).count == 1, editor.textView.string)
+            editor.redo()
+            editor.updateConflicts()
+            check("no markers left: Mark Resolved offered", editor.conflictHunks.isEmpty && editor.conflictBar.canMarkResolved)
+            editor.markConflictResolved()
+            check("Mark Resolved saves the file", read("app.swift") == "let a = 1\nlet b = 3\nlet b = 2\n", read("app.swift") ?? "nil")
+            check("and stages it", await eventually(10) { diff.conflicts?.counter == "2 of 3 resolved" }, diff.conflicts?.counter ?? "none")
+            check("the bar goes once git has it", await eventually(5) { editor.conflictBar.isHidden })
+        } else {
+            check("the window has an editor", false)
+        }
         check("the resolved are listed as resolved", diff.conflicts?.resolved == ["app.swift", "cart.swift"], "\(diff.conflicts?.resolved ?? [])")
 
         // The one deleted here stays deleted: ours has no version.

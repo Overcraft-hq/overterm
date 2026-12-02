@@ -111,6 +111,21 @@ package final class CodeTextView: NSTextView {
         didSet { if wordHighlights != oldValue { needsDisplay = true } }
     }
 
+    /// A conflict's lines shaded across the width (GIT-N5): ours, the base,
+    /// theirs, and the marker lines between them.
+    package struct ConflictShade: Equatable {
+        package enum Part: Equatable { case marker, ours, base, theirs }
+        package let range: NSRange
+        package let part: Part
+        package init(range: NSRange, part: Part) {
+            self.range = range
+            self.part = part
+        }
+    }
+    package var conflictShades: [ConflictShade] = [] {
+        didSet { if conflictShades != oldValue { needsDisplay = true } }
+    }
+
     /// One character's width: the editor's font is monospaced.
     package var characterWidth: CGFloat {
         guard let font else { return 7 }
@@ -130,6 +145,7 @@ package final class CodeTextView: NSTextView {
             theme.activeLine.setFill()
             NSRect(x: rect.minX, y: line.minY, width: rect.width, height: line.height).fill()
         }
+        if !conflictShades.isEmpty { drawConflictShades(in: rect, layoutManager, textContainer, origin) }
         if showsIndentGuides { drawIndentGuides(in: rect) }
         // Live Preview's code blocks: the lines on a surface, edge to edge.
         if let storage = textStorage, storage.length > 0 {
@@ -221,6 +237,28 @@ package final class CodeTextView: NSTextView {
                 NSRect(x: line.minX + textContainer.lineFragmentPadding, y: line.midY, width: line.width - 2 * textContainer.lineFragmentPadding, height: 1).fill()
             case .code:
                 break
+            }
+        }
+    }
+
+    private func drawConflictShades(in rect: NSRect, _ layoutManager: NSLayoutManager, _ container: NSTextContainer, _ origin: NSPoint) {
+        let length = (string as NSString).length
+        let glyphs = layoutManager.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
+        let visible = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        for shade in conflictShades {
+            let clipped = NSIntersectionRange(shade.range, NSRange(location: 0, length: length))
+            guard clipped.length > 0, NSIntersectionRange(clipped, visible).length > 0 || NSLocationInRange(clipped.location, visible) else { continue }
+            let color: NSColor
+            switch shade.part {
+            case .marker: color = theme.text.withAlphaComponent(theme.isDark ? 0.10 : 0.07)
+            case .ours: color = theme.gitAdded.withAlphaComponent(0.14)
+            case .base: color = theme.warning.withAlphaComponent(0.10)
+            case .theirs: color = theme.info.withAlphaComponent(0.14)
+            }
+            color.setFill()
+            let glyph = layoutManager.glyphRange(forCharacterRange: clipped, actualCharacterRange: nil)
+            layoutManager.enumerateLineFragments(forGlyphRange: glyph) { line, _, _, _, _ in
+                NSRect(x: rect.minX, y: line.minY + origin.y, width: rect.width, height: line.height).fill()
             }
         }
     }

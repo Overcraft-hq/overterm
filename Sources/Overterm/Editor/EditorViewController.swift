@@ -74,6 +74,14 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// Over a file you have edits in that changed on disk (EDIT-G3).
     package private(set) var diskBar: EditorDiskBar!
     private var diskBarHeight: NSLayoutConstraint!
+    package private(set) var conflictBar: EditorConflictBar!
+    var conflictBarHeight: NSLayoutConstraint!
+    /// The active buffer's conflicts, as last read from its text (GIT-N5).
+    package var conflictHunks: [ConflictHunk] = []
+    /// Whether git holds a file in conflict: the window's `DiffModel` says.
+    package var isConflicted: ((URL) -> Bool)?
+    /// Mark Resolved: the saved file staged by the window's `DiffModel`.
+    package var onMarkConflictResolved: ((URL) -> Void)?
     package private(set) var breadcrumb: EditorBreadcrumbView!
     package private(set) var statusBar: EditorStatusBar!
     /// The caret line's blame (GIT-G7): the read going, and what it was for.
@@ -278,12 +286,19 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             self.updateDiskBar()
         }
 
+        let conflictBar = EditorConflictBar(theme: theme)
+        conflictBar.isHidden = true
+        conflictBar.onPrevious = { [weak self] in self?.stepConflict(forward: false) }
+        conflictBar.onNext = { [weak self] in self?.stepConflict(forward: true) }
+        conflictBar.onAccept = { [weak self] in self?.acceptConflict($0) }
+        conflictBar.onMarkResolved = { [weak self] in self?.markConflictResolved() }
+
         let message = NSTextField(labelWithString: "")
         message.textColor = theme.text.withAlphaComponent(0.6)
         message.alignment = .center
         message.isHidden = true
 
-        for view in [header, breadcrumb, diskBar, scrollView, preview, requestHost, consoleHost, statusBar, message] as [NSView] {
+        for view in [header, breadcrumb, diskBar, conflictBar, scrollView, preview, requestHost, consoleHost, statusBar, message] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -299,7 +314,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             diskBar.topAnchor.constraint(equalTo: breadcrumb.bottomAnchor),
             diskBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             diskBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: diskBar.bottomAnchor),
+            conflictBar.topAnchor.constraint(equalTo: diskBar.bottomAnchor),
+            conflictBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            conflictBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: conflictBar.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: consoleHost.topAnchor),
@@ -333,6 +351,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         self.diskBar = diskBar
         diskBarHeight = diskBar.heightAnchor.constraint(equalToConstant: 0)
         diskBarHeight.isActive = true
+        self.conflictBar = conflictBar
+        conflictBarHeight = conflictBar.heightAnchor.constraint(equalToConstant: 0)
+        conflictBarHeight.isActive = true
         self.breadcrumb = breadcrumb
         self.statusBar = statusBar
         self.consoleHost = consoleHost
@@ -952,6 +973,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         gutter.textDidChange()
         bufferDidChange(buffer)
         scheduleGitMarks(buffer)
+        updateConflicts()
     }
 
     /// The characters on screen, and a screen's worth either side: scrolling
@@ -1108,6 +1130,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updateBreadcrumb()
         updateStatus()
         updateDiskBar()
+        updateConflicts()
         onActiveChanged?(active?.url)
     }
 
@@ -1178,6 +1201,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         Self.notes?.selectionChanged(in: self)
         updateStatus()
         updateCompletionForSelection()
+        updateConflictBar()
         gutter.needsDisplay = true
         // Brackets, matching words and the breadcrumb wait for the caret to rest.
         pendingSelectionWork?.cancel()

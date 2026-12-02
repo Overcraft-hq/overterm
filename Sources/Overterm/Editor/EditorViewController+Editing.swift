@@ -123,6 +123,15 @@ extension EditorViewController: CodeTextViewHost {
         case "editor.goForward": goForward()
         case "editor.nextProblem": goToProblem(forward: true)
         case "editor.previousProblem": goToProblem(forward: false)
+        case "editor.nextConflict", "editor.previousConflict":
+            guard !conflictHunks.isEmpty else { return false }
+            stepConflict(forward: id == "editor.nextConflict")
+        case "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth":
+            guard !conflictHunks.isEmpty else { return false }
+            acceptConflict(id == "editor.acceptOurs" ? .ours : id == "editor.acceptTheirs" ? .theirs : .both)
+        case "editor.markResolved":
+            guard activeIsConflicted else { return false }
+            markConflictResolved()
         case "editor.showHover": showHover(at: textView.selectedRange().location, fromKeyboard: true)
         case "editor.complete": triggerCompletion(manual: true)
         case "editor.format":
@@ -268,6 +277,11 @@ extension EditorViewController: CodeTextViewHost {
             ("Toggle Line Comment", "editor.toggleComment"),
         ]
         if active?.terraformPart != nil { items.append(("Validate Terraform", "terraform.validate")) }
+        if !conflictHunks.isEmpty {
+            items.insert(contentsOf: ConflictHunk.Choice.allCases.map { ($0.title, $0.commandID) }, at: 0)
+        } else if activeIsConflicted {
+            items.insert(("Mark Resolved", "editor.markResolved"), at: 0)
+        }
         var index = 0
         for (title, id) in items {
             let item = NSMenuItem(title: title, action: #selector(runMenuCommand(_:)), keyEquivalent: "")
