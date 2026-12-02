@@ -163,6 +163,25 @@ package final class DiffModel: ObservableObject {
     /// newest first (ClaudeEdits.byFile) — from the checkout's session
     /// transcripts, read only while the panel is open.
     @Published package private(set) var reasons: [String: [ClaudeEdit]] = [:]
+    /// Every edit of each file, with its hunks: what By Reason matches
+    /// the hunks against (GIT-N3).
+    @Published package internal(set) var edits: [String: [ClaudeEdit]] = [:]
+    /// By Reason: the uncommitted list as the reasons that made its hunks
+    /// (GIT-N3), read only while it shows.
+    @Published package var groupByReason = false {
+        didSet {
+            guard groupByReason != oldValue else { return }
+            if groupByReason { Task { await loadReasonGroups() } } else { reasonChanges = [] }
+        }
+    }
+    /// What is not staged, by file, as By Reason last read it.
+    package internal(set) var reasonChanges: [ReasonGroups.FileChanges] = [] {
+        didSet { regroup() }
+    }
+    @Published package internal(set) var reasonGroups: [ReasonGroups.Group] = []
+    /// The message Commit Alone last filled in: replaced by the next, a
+    /// message typed by hand never.
+    var prefilledDraft: String?
     /// The branch's commits that touched each file, newest first.
     @Published package private(set) var commitsByFile: [String: [BranchCommit]] = [:]
 
@@ -291,6 +310,8 @@ package final class DiffModel: ObservableObject {
         diffs = [:]
         conflicts = nil
         reasons = [:]
+        edits = [:]
+        reasonChanges = []
         commitsByFile = [:]
         reasonsGeneration += 1
         openWhy = []
@@ -466,6 +487,7 @@ package final class DiffModel: ObservableObject {
                 settleFolds()
                 readReasons()
                 await loadDiffs(head: head, ticket: ticket)
+                if groupByReason { await loadReasonGroups() }
             }
         } catch {
             guard ticket == generation else { return }
@@ -765,11 +787,21 @@ package final class DiffModel: ObservableObject {
             let read = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
                     let edits = transcripts.edits(in: [root.path], exactly: main.map { [$0] } ?? [], since: since)
-                    continuation.resume(returning: ClaudeEdits.byFile(edits, root: root, since: since))
+                    continuation.resume(
+                        returning: (
+                            ClaudeEdits.byFile(edits, root: root, since: since),
+                            ClaudeEdits.byFile(edits, root: root, since: since, limit: Self.maxEditsPerFile, distinct: false)
+                        ))
                 }
             }
             readingReasons = false
-            if ticket == reasonsGeneration, read != reasons { reasons = read }
+            if ticket == reasonsGeneration {
+                if read.0 != reasons { reasons = read.0 }
+                if read.1 != edits {
+                    edits = read.1
+                    regroup()
+                }
+            }
             if readReasonsAgain {
                 readReasonsAgain = false
                 readReasons()

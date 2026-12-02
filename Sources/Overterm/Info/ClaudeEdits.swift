@@ -265,7 +265,11 @@ package enum ClaudeEdits {
     /// from before `since` are about older work; those with no reason have
     /// nothing to show. Symlinks are resolved on both sides: /var is
     /// /private/var, whichever spelling the checkout and the transcript use.
-    package static func byFile(_ edits: [ClaudeEdit], root: URL, since: Date? = nil, limit: Int = 3) -> [String: [ClaudeEdit]] {
+    /// `distinct` false: every edit, each with its own hunks — what the
+    /// changes pane's By Reason matches hunks against (GIT-N3).
+    package static func byFile(
+        _ edits: [ClaudeEdit], root: URL, since: Date? = nil, limit: Int = 3, distinct: Bool = true
+    ) -> [String: [ClaudeEdit]] {
         let base = canonical(root.path)
         let prefix = base == "/" ? "/" : base + "/"
         var directories: [String: String] = [:]
@@ -286,7 +290,7 @@ package enum ClaudeEdits {
             return Array(
                 list.sorted { ($0.edit.time ?? .distantPast, $0.order) > ($1.edit.time ?? .distantPast, $1.order) }
                     .map(\.edit)
-                    .filter { seen.insert($0.reason?.text ?? "").inserted }
+                    .filter { !distinct || seen.insert($0.reason?.text ?? "").inserted }
                     .prefix(limit))
         }
     }
