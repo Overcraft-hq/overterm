@@ -144,4 +144,34 @@ final class VocabularyTests: XCTestCase {
             XCTAssertTrue(spec.heldWhenEditedOutside, "\(spec.key) is held when settings.json is edited outside")
         }
     }
+
+    // MARK: Words
+
+    /// Rule 11: a command typed into a tab is titled the one way —
+    /// "Follow Logs in a Tab", "Shell in a Tab" (CON-U8). The other ways
+    /// it was said, as titles in the app's sources; a help's longer
+    /// sentence ("Follow its logs in a terminal tab — …") is not a title.
+    static let tabTitlesNoLongerSaid = [
+        #""Logs? in a Tab"#, #""[^"]*Follow Its Logs in a Tab"#, #""[^"]*Follow in a Terminal Tab"#,
+        #""[^"]*Open a Shell in a Tab"#, #""[^"]*Open a Shell on It in a Tab"#, #""[^"]*Log in a Tab"#,
+    ]
+
+    func testATabsCommandIsTitledOneWay() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        let patterns = try Self.tabTitlesNoLongerSaid.map { try NSRegularExpression(pattern: $0) }
+        var read = 0
+        for case let url as URL in files where url.pathExtension == "swift" && !url.path.contains("/OvertermE2E/") {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            read += 1
+            for pattern in patterns {
+                let range = NSRange(text.startIndex..., in: text)
+                for match in pattern.matches(in: text, range: range) {
+                    XCTFail("\(url.lastPathComponent): \((text as NSString).substring(with: match.range)) — say \"Follow Logs in a Tab\" or \"Shell in a Tab\"")
+                }
+            }
+        }
+        XCTAssertGreaterThan(read, 100, "the sources were read")
+    }
 }

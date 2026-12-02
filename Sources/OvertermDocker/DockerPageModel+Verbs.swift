@@ -185,7 +185,7 @@ extension DockerPageModel {
         verbs += [
             ResourceVerb(title: "Restart", symbol: "arrow.clockwise", place: .button) { run("restart", .restart, lasting) },
             ResourceVerb(title: "Stop", symbol: "stop.fill", place: .button) { run("stop", .stop, lasting.filter { $0.state.isUp }) },
-            ResourceVerb(title: "Follow Logs in a Tab", label: "Logs in a Tab", symbol: "text.alignleft", place: .button) { [weak self] in
+            ResourceVerb(title: "Follow Logs in a Tab", label: "Follow", symbol: "text.alignleft", place: .button) { [weak self] in
                 self?.compose("logs", project)
             },
             ResourceVerb(title: "Start", symbol: "play") { run("start", .start, lasting) },
@@ -547,7 +547,7 @@ extension DockerPageModel {
         verbs += [
             // The plain alternative: buildx's own printer, a running build
             // followed to its end.
-            ResourceVerb(title: "Log in a Tab", symbol: "text.alignleft", place: .button, key: DockerKey.followLogs.key) { [weak self] in
+            ResourceVerb(title: "Follow Logs in a Tab", symbol: "text.alignleft", place: .button, key: DockerKey.followLogs.key) { [weak self] in
                 self?.actions?.run(DockerCommands.buildLog(build, endpoint: endpoint), nil)
             },
             ResourceVerb(title: "Copy Ref", symbol: "doc.on.doc", place: .button) { [weak self] in self?.actions?.copy(build.shortRef) },

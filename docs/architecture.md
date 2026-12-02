@@ -4216,7 +4216,7 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   for the list and the detail, and the follow stops with them; Read Again
   brings both back, and the poll. The steps are a table, but not the
   list: the page's keys act only on its first table, and ⌫ asks before a
-  record goes. Log in a Tab (`t`) is the plain alternative. A
+  record goes. Follow Logs in a Tab (`t`) is the plain alternative. A
   scenario points `DockerCLI.override` at a stub `docker`; a test process
   or an isolated run reads builds from nothing else (`buildsCLI`).
 - **Image updates** (`DockerImageUpdates`; `DockerImageReference`, pure):
