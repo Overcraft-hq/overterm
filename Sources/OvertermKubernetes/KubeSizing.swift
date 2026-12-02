@@ -446,3 +446,87 @@ extension KubeSizing {
             : date.formatted(.dateTime.month(.abbreviated).day().hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
     }
 }
+
+// MARK: What the card hands on (K8S-G11): its suggestion as `resources:` YAML, and Resize…'s values
+
+extension KubeSizing {
+    /// A CPU figure as a quantity: `245m`.
+    package static func cpuQuantity(_ cores: Double) -> String { "\(Int((cores * 1000).rounded()))m" }
+
+    /// A memory figure as a quantity: `46Mi`, up to the next Mi.
+    package static func memoryQuantity(_ bytes: Double) -> String { "\(Int((bytes / 1_048_576).rounded(.up)))Mi" }
+
+    /// A container's suggestion as its values: CPU's request (p95 × 1.15),
+    /// memory's request and limit (the max × 1.15); a figure Prometheus
+    /// didn't give, nothing for it. CPU's limit is never suggested.
+    package static func suggestion(_ figures: KubeSizingFigures) -> KubeContainerResources {
+        KubeContainerResources(
+            name: figures.container, cpuRequest: figures.cpu95.map { cpuQuantity(cpuRequest(p95: $0)) },
+            memoryRequest: figures.memoryMax.map { memoryQuantity(memory(max: $0)) }, memoryLimit: figures.memoryMax.map { memoryQuantity(memory(max: $0)) })
+    }
+
+    /// Each container's suggestion, those with something suggested, in the
+    /// spec's order (`order`, its containers' names), then by name.
+    package static func suggestions(_ reading: KubeSizingReading, order: [String] = []) -> [KubeContainerResources] {
+        reading.figures.map(suggestion).filter { $0.cpuRequest != nil || $0.memoryRequest != nil }
+            .sorted { (order.firstIndex(of: $0.name) ?? .max, $0.name) < (order.firstIndex(of: $1.name) ?? .max, $1.name) }
+    }
+
+    /// Copy as YAML: the suggestion as each container's `resources:`, ready
+    /// to paste under the containers of a manifest — the pod's or its
+    /// workload's template, where a change lasts. A CPU limit the spec
+    /// already has is kept, said; one under the suggested request said too.
+    package static func resourcesYAML(_ suggestions: [KubeContainerResources], containers: [KubePodCharts.Container], window: TimeInterval) -> String {
+        var lines = [
+            "# Sizing's suggestion over \(said(window: window)), per pod: CPU request p95 × \(KubeSizingCard.headroom), memory request and limit max × \(KubeSizingCard.headroom).",
+            "# Each container's resources, to merge into the workload's template (a pod's own spec is made again from it).",
+            "containers:",
+        ]
+        for one in suggestions {
+            let spec = containers.first { $0.name == one.name }
+            lines.append("  - name: \(one.name)")
+            lines.append("    resources:")
+            var requests: [String] = []
+            if let cpu = one.cpuRequest { requests.append("cpu: \(cpu)") }
+            if let memory = one.memoryRequest { requests.append("memory: \(memory)") }
+            if !requests.isEmpty {
+                lines.append("      requests:")
+                lines += requests.map { "        " + $0 }
+            }
+            var limits: [String] = []
+            if let limit = spec?.cpuLimit {
+                let under = one.cpuRequest.flatMap(KubeQuantity.value).map { $0 > limit } ?? false
+                limits.append("cpu: \(cpuQuantity(limit))  # " + (under ? "as it is — under the suggested request: raise it too" : "as it is"))
+            }
+            if let memory = one.memoryLimit { limits.append("memory: \(memory)") }
+            if !limits.isEmpty {
+                lines.append("      limits:")
+                lines += limits.map { "        " + $0 }
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Resize…'s values: the pod's own, each container's suggestion typed
+    /// over them — CPU's request (and its limit too where the two were
+    /// equal, so a Guaranteed pod stays Guaranteed), memory's request and
+    /// limit. What the sheet then checks (`KubeResize.plan`) is unchanged.
+    package static func prefilled(_ current: [KubeContainerResources], with suggestions: [KubeContainerResources]) -> [KubeContainerResources] {
+        current.map { now in
+            guard let wanted = suggestions.first(where: { $0.name == now.name }) else { return now }
+            var typed = now
+            if let cpu = wanted.cpuRequest {
+                let equal = now.cpuRequest.flatMap(KubeQuantity.value).map { request in now.cpuLimit.flatMap(KubeQuantity.value) == request } ?? false
+                typed.cpuRequest = cpu
+                if equal { typed.cpuLimit = cpu }
+            }
+            if let memory = wanted.memoryRequest { typed.memoryRequest = memory }
+            if let memory = wanted.memoryLimit { typed.memoryLimit = memory }
+            return typed
+        }
+    }
+
+    /// What Resize… from Sizing says over the sheet: in place is this pod alone.
+    package static let resizeNote =
+        "From Sizing: resizing in place changes this pod alone — its workload's template still needs the change (Copy as YAML), or the next pod it makes has the old values."
+}

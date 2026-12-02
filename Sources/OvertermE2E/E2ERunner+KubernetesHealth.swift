@@ -168,6 +168,24 @@ extension E2ERunner {
             "read once", fake.requests.filter { $0.path == "/apis/networking.k8s.io/v1/namespaces/shop/ingresses" && !$0.isWatch }.count == 1,
             "\(fake.requests.filter { $0.path.hasSuffix("/ingresses") })")
 
+        // K8S-G11: an accepted finding ignored on this context — out of the
+        // rows and the counts, "1 ignored" drawn; Stop Ignoring brings it back.
+        if let lonely = findings.first(where: { $0.check.code == "K201" && $0.subject.said == "service/lonely" }), let context = health.context {
+            let before = health.report.findings.count
+            page.ignoreFinding(lonely, context: context)
+            check(
+                "an ignored finding leaves the rows and the count", await eventually(5) { health.report.findings.count == before - 1 && health.ignored == [lonely] },
+                "\(health.report.findings.count) of \(before), \(health.ignored.count) ignored")
+            check("its file kept under the support folder", FileManager.default.fileExists(atPath: KubeHealthIgnoreStore.defaultFile.path))
+            check("“1 ignored” drawn on the card", await shownText(15) { $0.contains("1 ignored") } != nil)
+            check("the header's count follows", await shownText(15) { $0.contains("Health: \(health.report.said)") } != nil, health.report.said)
+            if let rule = health.ignores.rules.first { page.stopIgnoring(rule) }
+            check("Stop Ignoring brings it back", await eventually(5) { health.report.findings.count == before && health.ignored.isEmpty })
+            check("ignoring wrote nothing to the cluster", fake.writes.isEmpty)
+        } else {
+            check("a finding to ignore", false)
+        }
+
         await kubernetesAgentHealth(model, fake)
 
         // A finding opens its object's detail, which says its own.

@@ -4,7 +4,9 @@ import SwiftUI
 /// is asked; then a container each — CPU's p50, p95 and max and memory's
 /// p95 and max as bars against its request (green, dashed) and limit (red,
 /// long dashes), the suggestion beside — or why nothing was sized. Its
-/// queries copied as sent; Hide closes it. Nothing on it changes anything.
+/// queries copied as sent; Hide closes it. Its suggestion copied as
+/// `resources:` YAML, or typed into a pod's Resize in Place sheet — which
+/// asks before anything is written (K8S-G11).
 package struct KubeSizingView: View {
     package static let identifier = "kubernetes.metrics.sizing.card"
 
@@ -14,6 +16,11 @@ package struct KubeSizingView: View {
     package var copy: ((String) -> Void)?
     package var again: () -> Void
     package var hide: () -> Void
+    /// Copy as YAML; nil, nothing suggested.
+    package var copyYAML: (() -> Void)? = nil
+    /// Resize…, and why it can't be pressed (nil, it can); nil, not offered.
+    package var resize: (() -> Void)? = nil
+    package var resizeUnavailable: String? = nil
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -38,6 +45,25 @@ package struct KubeSizingView: View {
                     .accessibilityIdentifier("kubernetes.metrics.sizing.hide")
             }
             content
+            if reading.done, copyYAML != nil || resize != nil {
+                // What the suggestion is handed on as: under it, the title keeps the header.
+                HStack(spacing: 8) {
+                    if let copyYAML {
+                        Button("Copy as YAML") { copyYAML() }
+                            .controlSize(.small)
+                            .help("The suggested requests and limits as each container's resources: — to merge into the workload's template")
+                            .accessibilityIdentifier("kubernetes.metrics.sizing.copyYAML")
+                    }
+                    if let resize {
+                        Button("Resize…") { resize() }
+                            .controlSize(.small)
+                            .disabled(resizeUnavailable != nil)
+                            .help(resizeUnavailable ?? "This pod's Resize in Place sheet with the suggestion typed in: checked, then asked before it is sent")
+                            .accessibilityIdentifier("kubernetes.metrics.sizing.resize")
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
