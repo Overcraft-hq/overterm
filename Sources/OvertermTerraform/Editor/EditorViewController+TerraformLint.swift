@@ -27,7 +27,8 @@ extension EditorViewController {
     package func applyTerraformLintDiagnostics(_ buffer: EditorBuffer) {
         guard let url = buffer.url, buffer.terraform != nil || TerraformEditorModel.isTerraform(url) else { return }
         var kept = buffer.terraformDiagnostics.filter { !Self.terraformLintSources.contains($0.source ?? "") }
-        if !buffer.document.isDirty {
+        // Over the text the scan read: not while the file changed on disk and isn't reloaded yet.
+        if !buffer.document.isDirty, !buffer.document.changedOnDisk {
             let text = buffer.storage.string as NSString
             kept += TerraformScanResults.shared.findings(for: url).compactMap { finding in
                 guard let line = finding.line else { return nil }

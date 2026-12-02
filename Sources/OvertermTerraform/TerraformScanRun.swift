@@ -23,6 +23,15 @@ package enum TerraformScanBinaries {
         set { lock.withLock { _standIns = newValue } }
     }
 
+    /// Why the setting can't be used — set, but not an executable's absolute
+    /// path: said, rather than another copy run. Nil in a guarded run.
+    package static func settingRefusal(_ tool: TerraformScanner, settingPath: String) -> String? {
+        guard !AppEnvironment.guardsTerraform else { return nil }
+        let setting = (settingPath.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
+        guard !setting.isEmpty, !(setting.hasPrefix("/") && FileManager.default.isExecutableFile(atPath: setting)) else { return nil }
+        return "\(tool.settingKey) names no executable (\(setting.hasPrefix("/") ? "not found" : "not an absolute path"))"
+    }
+
     /// Blocking (the shell, mise): off the main thread.
     package static func binary(_ tool: TerraformScanner, root: URL, settingPath: String) -> URL? {
         let isExecutable = { (path: String) in FileManager.default.isExecutableFile(atPath: path) }
@@ -31,7 +40,8 @@ package enum TerraformScanBinaries {
             return standIn
         }
         let setting = (settingPath.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
-        if setting.hasPrefix("/"), isExecutable(setting) { return URL(fileURLWithPath: setting) }
+        // A path set is the one used, or none: never another copy found elsewhere (`settingRefusal` says why).
+        if !setting.isEmpty { return setting.hasPrefix("/") && isExecutable(setting) ? URL(fileURLWithPath: setting) : nil }
         let shell = ShellEnvironment.environment()
         if let mise = ShellEnvironment.executable("mise", in: shell),
             let found = try? Git.runBlocking(mise, ["which", tool.rawValue], in: root, success: [0], timeout: 10, outputLimit: 4096)
@@ -117,11 +127,14 @@ package final class TerraformScan: ObservableObject, Identifiable {
 
     /// One scanner, found and run: what came of it. Never on the main thread.
     nonisolated package static func scan(_ tool: TerraformScanner, folder: URL, rootPath: String, settingPath: String) async -> TerraformScanOutcome {
+        if let why = TerraformScanBinaries.settingRefusal(tool, settingPath: settingPath) { return .failed(why) }
         let prepared: (URL, [String: String])?? = await TerraformPanelModel.blocking {
             guard let binary = TerraformScanBinaries.binary(tool, root: folder, settingPath: settingPath) else { return .some(nil) }
             guard let base = try? AppEnvironment.terraformBaseEnvironment(),
                 let scratch = try? TerraformGuards.prepareScratch(at: AppEnvironment.terraformScratchDirectory)
             else { return nil }
+            // trivy's and checkov's own configuration, never the checkout's.
+            guard (try? tool.writeConfig(scratch: scratch.folder)) != nil else { return nil }
             return (binary, tool.environment(base: base, home: scratch.home))
         }
         guard let prepared else { return .failed("no scratch folder for its HOME") }
@@ -146,7 +159,21 @@ package final class TerraformScan: ObservableObject, Identifiable {
         if result.truncated { return .failed("its output passed \(outputLimit >> 20) MB") }
         switch TerraformScanParse.findings(tool, result.stdout, rootPath: rootPath, folder: folder) {
         case .success(let parsed):
-            if parsed.findings.isEmpty, tool == .tflint, let why = TerraformScanParse.tflintFailure(result.stdout) { return .failed(why) }
+            // An exit that says the run itself failed, whatever it printed:
+            // tflint's 1 (2 and 3 are issues found, by version), checkov's
+            // past 1 (failed checks), trivy's any but 0.
+            let failedExit =
+                switch tool {
+                case .tflint: result.status == 1 || result.status > 3
+                case .checkov: result.status > 1
+                case .trivy: result.status != 0
+                }
+            if failedExit || (parsed.findings.isEmpty && tool == .tflint && TerraformScanParse.tflintFailure(result.stdout) != nil) {
+                let said =
+                    TerraformScanParse.tflintFailure(result.stdout)
+                    ?? result.stderr.split(whereSeparator: \.isNewline).map(String.init).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                return .failed(TerraformScanMask.text(said ?? "it exited \(result.status)", limit: 200))
+            }
             return .found(parsed.findings, more: parsed.more)
         case .failure:
             let said = result.stderr.split(whereSeparator: \.isNewline).map(String.init).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -167,6 +194,8 @@ package final class TerraformScanResults: ObservableObject {
     /// By root (`key`), then absolute path (standardised): the last scan's
     /// findings placed in that file.
     private var placed: [String: [String: [TerraformFinding]]] = [:]
+    /// When the scan that placed each root's findings started.
+    private var placedStarted: [String: Date] = [:]
 
     package static func key(checkout: URL, root: String) -> String { TerraformRootStore.key(checkout: checkout, root: root) }
 
@@ -202,6 +231,7 @@ package final class TerraformScanResults: ObservableObject {
             now[scan.checkout.appendingPathComponent(file).standardizedFileURL.path, default: []].append(finding)
         }
         placed[key] = now
+        placedStarted[key] = scan.started
         generation += 1
         let files = Array(before.union(now.keys))
         if !files.isEmpty { NotificationCenter.default.post(name: .terraformScanDiagnostics, object: self, userInfo: ["files": files]) }
@@ -214,8 +244,9 @@ package final class TerraformScanResults: ObservableObject {
         let written = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date
         var found: [TerraformFinding] = []
         for (key, files) in placed {
-            guard let here = files[path], let scan = scans[key] else { continue }
-            if let written, written > scan.started { continue }
+            guard let here = files[path], let started = placedStarted[key] else { continue }
+            // Against the scan that placed them, not one going now.
+            if let written, written > started { continue }
             found += here
         }
         return found
@@ -226,6 +257,7 @@ package final class TerraformScanResults: ObservableObject {
         let files = Array(Set(placed.values.flatMap(\.keys)))
         scans = [:]
         placed = [:]
+        placedStarted = [:]
         generation += 1
         if !files.isEmpty { NotificationCenter.default.post(name: .terraformScanDiagnostics, object: self, userInfo: ["files": files]) }
     }

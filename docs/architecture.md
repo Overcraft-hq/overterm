@@ -10853,10 +10853,15 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   has no credential, no ssh agent, none of the scanners' own variables, a
   scratch HOME and every proxy at a dead port; tflint keeps its installed
   plugins, trivy is told to update nothing and scan offline, checkov
-  `--skip-download`. Their JSON is read by an allow-list — rule ids, files
-  relative to the checkout (nothing walking out), lines, addresses by
-  their shape; trivy's code lines never — 500 a scanner, every message
-  masked. A finding belongs to a plan resource by the address it names or
+  `--skip-download`; trivy and checkov read Overterm's own configuration
+  (`configFile`, in the scratch folder), never the checkout's. A path set
+  in the setting is used or said unusable, never swapped for another copy.
+  Their JSON is read by an allow-list — only the tool's report envelope,
+  rule ids, files relative to the checkout (nothing walking out, no
+  absolute path outside the root), lines, addresses by their shape and
+  kept bare (an instance key may hold anything); trivy's code lines
+  never — 500 a scanner, the rest counted, every message masked; an exit
+  that says the run failed (tflint's 1) is a failure, whatever it printed. A finding belongs to a plan resource by the address it names or
   by its line inside the resource's block (`Sources.blockEnds`); the row
   shows it, the plan's Lint section lists every finding with its place and
   row, the card says the last scan, and the editor marks the lines under

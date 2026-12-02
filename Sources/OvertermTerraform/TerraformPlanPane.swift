@@ -28,6 +28,11 @@ package final class TerraformPlanPaneModel: ObservableObject {
     /// line inside a resource's block.
     @Published package private(set) var lint: TerraformScan?
     @Published package private(set) var lintJoined = TerraformScanJoin.Joined()
+    /// Whether that Lint is still going: what greys the plan view's Lint.
+    @Published package private(set) var lintGoing = false
+    /// Every row of the plan, whatever the filter and chips: what a
+    /// finding's row is found among.
+    private var allRows: [TerraformPlanRow] = []
 
     @Published package private(set) var run: TerraformPlanRun?
     /// The apply shown (6.4): its plan's, in place of the plan — or one
@@ -217,11 +222,13 @@ package final class TerraformPlanPaneModel: ObservableObject {
     package func relint() {
         guard let run else {
             if lint != nil { lint = nil }
+            if lintGoing { lintGoing = false }
             if lintJoined != TerraformScanJoin.Joined() { lintJoined = TerraformScanJoin.Joined() }
             return
         }
         let scan = scans.latest(checkout: run.checkout, root: run.card.path)
         if scan !== lint { lint = scan }
+        if (scan?.isGoing ?? false) != lintGoing { lintGoing = scan?.isGoing ?? false }
         let joined = scan.map { TerraformScanJoin.join($0.findings, blocks: sources.blocks, ends: sources.blockEnds) } ?? TerraformScanJoin.Joined()
         if joined != lintJoined { lintJoined = joined }
     }
@@ -231,19 +238,21 @@ package final class TerraformPlanPaneModel: ObservableObject {
         lintJoined.byAddress[TerraformScanJoin.bare(row.address)] ?? []
     }
 
-    /// The plan's rows a finding belongs to, by their addresses.
+    /// The plan's rows a finding belongs to, by their addresses — among
+    /// all of them, whatever the filter shows.
     package func rows(of finding: TerraformFinding) -> [TerraformPlanRow] {
         guard let addresses = lintJoined.byFinding[finding.id] else { return [] }
         let wanted = Set(addresses)
-        return rows.filter { wanted.contains(TerraformScanJoin.bare($0.address)) }
+        return allRows.filter { wanted.contains(TerraformScanJoin.bare($0.address)) }
     }
 
-    /// A finding's row pressed: the filter and chips cleared, the row selected and open.
+    /// A finding's row pressed: the filter and chips cleared, the first of
+    /// its rows — the one its link names — selected and open.
     package func showRow(of finding: TerraformFinding) {
-        guard let address = lintJoined.byFinding[finding.id]?.first else { return }
+        guard let first = rows(of: finding).first else { return }
         if !filter.isEmpty { filter = "" }
         if !chips.isEmpty { chips = [] }
-        guard let row = rows.first(where: { TerraformScanJoin.bare($0.address) == address }) else { return }
+        guard let row = rows.first(where: { $0.address == first.address }) else { return }
         selected = row.id
         expanded.insert(row.id)
     }
@@ -412,6 +421,7 @@ package final class TerraformPlanPaneModel: ObservableObject {
 
     /// The plan shown changed: its chains, then its rows.
     private func rebuild() {
+        allRows = run?.plan.map { TerraformPlanRows.groups($0, filter: "", chips: [], grouping: .section).flatMap(\.rows) } ?? []
         computeCauses()
         computeRenames()
         regroup()

@@ -86,7 +86,7 @@ final class TerraformLintTests: XCTestCase {
         let parsed = try TerraformScanParse.findings(.checkov, Data(Self.checkovJSON.utf8), rootPath: "envs/dev", folder: "/x").get()
         XCTAssertEqual(parsed.findings.map(\.rule), ["CKV_AWS_18", "CKV_AWS_19"])
         XCTAssertEqual(parsed.findings[0].file, "envs/dev/main.tf")
-        XCTAssertEqual(parsed.findings[0].address, "module.net.aws_s3_bucket.logs[0]")
+        XCTAssertEqual(parsed.findings[0].address, "module.net.aws_s3_bucket.logs", "kept bare: an instance key may hold anything")
         XCTAssertEqual(parsed.findings[0].severity, .warning, "no severity without its platform: a warning")
         XCTAssertNil(parsed.findings[1].address)
         XCTAssertEqual(parsed.findings[1].severity, .info)
@@ -107,6 +107,47 @@ final class TerraformLintTests: XCTestCase {
         XCTAssertTrue(why.contains("120 s"))
     }
 
+    /// What isn't the tool's report fails, never "no findings".
+    func testOnlyAReportIsRead() {
+        for (tool, text) in [(TerraformScanner.checkov, "{}"), (.trivy, "null"), (.tflint, #"{"errors":[]}"#), (.checkov, "[]")] {
+            guard case .failure(.notReport) = TerraformScanParse.findings(tool, Data(text.utf8), rootPath: "", folder: "/x") else {
+                return XCTFail("\(tool) \(text)")
+            }
+        }
+        XCTAssertNoThrow(try TerraformScanParse.findings(.trivy, Data(#"{"SchemaVersion":2}"#.utf8), rootPath: "", folder: "/x").get())
+    }
+
+    func testFieldsByTheirShape() throws {
+        let checkov = #"{"results":{"failed_checks":[{"check_id":"CKV_1","check_name":"n","file_path":"/main.tf","file_line_range":[null,14]}]}}"#
+        let finding = try XCTUnwrap(try TerraformScanParse.findings(.checkov, Data(checkov.utf8), rootPath: "", folder: "/x").get().findings.first)
+        XCTAssertNil(finding.line, "no start, no line")
+        XCTAssertNil(finding.endLine)
+        XCTAssertEqual(TerraformScanParse.address(#"aws_s3_bucket.logs["blue]green"]"#), "aws_s3_bucket.logs")
+        XCTAssertEqual(TerraformScanParse.address(#"module.a["AKIAABCDEFGHIJKLMNOP"].aws_iam_user.u[0]"#), "module.a.aws_iam_user.u")
+        XCTAssertNil(TerraformScanParse.address(#"aws_s3_bucket.logs["open"#))
+        XCTAssertNil(TerraformScanParse.file("/other/main.tf", rootPath: "envs/dev", folder: "/work/envs/dev"), "outside the root")
+        XCTAssertEqual(TerraformScanParse.file("/work/envs/dev/a.tf", rootPath: "envs/dev", folder: "/work/envs/dev"), "envs/dev/a.tf")
+        XCTAssertEqual(TerraformScanParse.file("/main.tf", rootPath: "envs/dev", folder: "/work/envs/dev", rootRelative: true), "envs/dev/main.tf")
+        // Two at one line, different columns: both kept.
+        let tflint =
+            #"{"issues":[{"rule":{"name":"r"},"message":"m","range":{"filename":"a.tf","start":{"line":1,"column":8}}},{"rule":{"name":"r"},"message":"m","range":{"filename":"a.tf","start":{"line":1,"column":34}}}]}"#
+        XCTAssertEqual(try TerraformScanParse.findings(.tflint, Data(tflint.utf8), rootPath: "", folder: "/x").get().findings.count, 2)
+    }
+
+    /// An exit that says the run failed is a failure, whatever it printed.
+    func testExitStatusesByTool() {
+        let report = Data(Self.tflintJSON.utf8)
+        func outcome(_ tool: TerraformScanner, _ status: Int32, _ data: Data) -> TerraformScanOutcome {
+            TerraformScan.outcome(tool, TerraformRun.Result(status: status, stdout: data, stderr: "boom\n"), rootPath: "", folder: "/x")
+        }
+        XCTAssertEqual(outcome(.tflint, 1, report), .failed("Failed to load plugin acme"))
+        XCTAssertEqual(outcome(.tflint, 2, report).findings.count, 2)
+        XCTAssertEqual(outcome(.tflint, 3, report).findings.count, 2)
+        XCTAssertEqual(outcome(.checkov, 1, Data(Self.checkovJSON.utf8)).findings.count, 2)
+        XCTAssertEqual(outcome(.checkov, 2, Data(Self.checkovJSON.utf8)), .failed("boom"))
+        XCTAssertEqual(outcome(.trivy, 1, Data(Self.trivyJSON.utf8)), .failed("boom"))
+    }
+
     func testTheCapCountsTheRest() throws {
         let issues = (1...(TerraformScanParse.limit + 7)).map {
             #"{"rule":{"name":"r\#($0)","severity":"notice"},"message":"m","range":{"filename":"main.tf","start":{"line":\#($0)}}}"#
@@ -120,6 +161,8 @@ final class TerraformLintTests: XCTestCase {
         XCTAssertEqual(TerraformScanMask.text("a\n\tb  c"), "a b c")
         XCTAssertEqual(TerraformScanMask.text(#"db_password = "hunter2" region = "eu""#), #"db_password = "••••••" region = "eu""#)
         XCTAssertEqual(TerraformScanMask.text("key AKIAABCDEFGHIJKLMNOP here"), "key •••••• here")
+        XCTAssertEqual(TerraformScanMask.text(#"password = "hun\"ter2" next"#), #"password = "••••••" next"#)
+        XCTAssertEqual(TerraformScanMask.text("token: 'a\\'b'"), "token: '••••••'")
         XCTAssertEqual(TerraformScanMask.text(String(repeating: "x", count: 400)).count, TerraformScanMask.messageLimit)
     }
 
@@ -144,12 +187,12 @@ final class TerraformLintTests: XCTestCase {
         let base = [
             "PATH": "/usr/bin", "HOME": "/Users/acme", "AWS_PROFILE": "acme-prod", "AWS_SECRET_ACCESS_KEY": "x", "GITHUB_TOKEN": "t",
             "TRIVY_SERVER": "https://trivy.acme.test", "BC_API_KEY": "k", "TF_CLI_ARGS": "-x", "SSH_AUTH_SOCK": "/tmp/agent",
-            "HTTPS_PROXY": "http://proxy.acme.test",
+            "HTTPS_PROXY": "http://proxy.acme.test", "DOCKER_AUTH_CONFIG": "{}",
         ]
         let home = URL(fileURLWithPath: "/tmp/scratch/home")
         for tool in TerraformScanner.allCases {
             let environment = tool.environment(base: base, home: home)
-            for name in ["AWS_PROFILE", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "TRIVY_SERVER", "BC_API_KEY", "TF_CLI_ARGS", "SSH_AUTH_SOCK"] {
+            for name in ["AWS_PROFILE", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "TRIVY_SERVER", "BC_API_KEY", "TF_CLI_ARGS", "SSH_AUTH_SOCK", "DOCKER_AUTH_CONFIG"] {
                 XCTAssertNil(environment[name], "\(tool) \(name)")
             }
             XCTAssertEqual(environment["HOME"], home.path)
@@ -162,6 +205,10 @@ final class TerraformLintTests: XCTestCase {
         XCTAssertEqual(trivy["TRIVY_SKIP_CHECK_UPDATE"], "true")
         XCTAssertEqual(trivy["TRIVY_OFFLINE_SCAN"], "true")
         XCTAssertTrue(TerraformScanner.checkov.arguments.contains("--skip-download"))
+        // trivy's and checkov's configuration Overterm's own, never the checkout's.
+        let scratch = URL(fileURLWithPath: "/tmp/scratch")
+        XCTAssertEqual(TerraformScanner.trivy.arguments(scratch: scratch).prefix(3), ["config", "--config", "/tmp/scratch/lint-trivy.yaml"])
+        XCTAssertTrue(TerraformScanner.checkov.arguments(scratch: scratch).contains("/tmp/scratch/lint-checkov.yaml"))
     }
 
     // MARK: The join
@@ -198,8 +245,9 @@ final class TerraformLintTests: XCTestCase {
         return url
     }
 
-    private func jsonStandIn(_ name: String, _ json: String) throws -> URL {
-        try standIn(name, "/bin/cat <<'JSON'\n\(json)\nJSON\nexit 3")
+    /// Writes `json` and exits as the tool does when it found something.
+    private func jsonStandIn(_ name: String, _ json: String, exit: Int = 0) throws -> URL {
+        try standIn(name, "/bin/cat <<'JSON'\n\(json)\nJSON\nexit \(exit)")
     }
 
     func testAScanRunsTheStandInsFoundAndSaysTheMissingOne() async throws {
@@ -207,7 +255,7 @@ final class TerraformLintTests: XCTestCase {
         let root = folder.appendingPathComponent("acme/envs/dev", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try "variable \"acme_unused\" {}\n".write(to: root.appendingPathComponent("main.tf"), atomically: true, encoding: .utf8)
-        let tflint = try jsonStandIn("tflint", Self.tflintJSON)
+        let tflint = try jsonStandIn("tflint", Self.tflintJSON, exit: 2)
         let recorder = try TerraformRecorder.make(in: folder.appendingPathComponent("recorder"), target: tflint.path)
         TerraformScanBinaries.standIns = [.tflint: recorder.wrapper, .trivy: try jsonStandIn("trivy", Self.trivyJSON)]
         // A setting naming a real binary is never used in a guarded run.

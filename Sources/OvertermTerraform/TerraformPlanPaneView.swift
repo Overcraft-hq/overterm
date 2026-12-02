@@ -584,7 +584,7 @@ private struct TerraformRunView: View {
                     Label("Lint", systemImage: "checklist").font(.system(size: ChromeMetrics.text(10.5)))
                 }
                 .buttonStyle(.plain).foregroundStyle(theme.accentText)
-                .disabled(pane.lint?.isGoing == true)
+                .disabled(pane.lintGoing)
                 .help(TerraformLintSection.help)
                 .accessibilityIdentifier("terraform.plan.lint")
             }
@@ -1132,6 +1132,8 @@ struct TerraformLintSection: View {
     let checkout: URL
     @ObservedObject var theme: ChromeTheme
     let open: (URL, Int?) -> Void
+    /// Past the first 200, on a press.
+    @State private var showsAll = false
 
     static let help =
         "Lint: tflint, trivy and checkov — each only if it is installed — over this root's files, on a press: no credential, a scratch HOME, nothing fetched. Their findings show here, on the plan's rows and in the editor."
@@ -1147,11 +1149,13 @@ struct TerraformLintSection: View {
             ForEach(scan.failures, id: \.self) { failure in
                 Text(verbatim: failure).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.orangeText).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(scan.findings.prefix(200), id: \.id) { finding in
+            let findings = scan.findings
+            ForEach(findings.prefix(showsAll ? findings.count : 200), id: \.id) { finding in
                 row(finding)
             }
-            if scan.findings.count > 200 {
-                Text(verbatim: "+\(scan.findings.count - 200) more").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+            if findings.count > 200, !showsAll {
+                Button("Show \(findings.count - 200) More") { showsAll = true }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
+                    .accessibilityIdentifier("terraform.plan.lintShowAll")
             }
         }
         .padding(.horizontal, 12).padding(.top, 10)

@@ -17,18 +17,47 @@ package enum TerraformScanner: String, CaseIterable, Sendable, Hashable, Compara
 
     /// Its one line, run in the root's folder: JSON out, nothing fetched —
     /// no `tflint --init`, trivy's checks and modules not updated (its
-    /// environment), checkov's `--skip-download`.
-    package var arguments: [String] {
+    /// environment), checkov's `--skip-download`. trivy and checkov read
+    /// Overterm's own configuration (`configFile`, in `scratch`), never the
+    /// checkout's `trivy.yaml` or `.checkov.yaml` — which could send the
+    /// report to a file or load checks from elsewhere.
+    package func arguments(scratch: URL = AppEnvironment.terraformScratchDirectory) -> [String] {
         switch self {
         case .tflint: ["--format=json", "--no-color"]
-        case .trivy: ["config", "--format", "json", "--quiet", "."]
-        case .checkov: ["-d", ".", "--framework", "terraform", "-o", "json", "--quiet", "--compact", "--skip-download"]
+        case .trivy: ["config", "--config", configFile(scratch: scratch).path, "--format", "json", "--quiet", "."]
+        case .checkov:
+            [
+                "-d", ".", "--config-file", configFile(scratch: scratch).path, "--framework", "terraform", "-o", "json", "--quiet", "--compact",
+                "--skip-download",
+            ]
         }
     }
 
+    package var arguments: [String] { arguments() }
+
+    /// Overterm's configuration file for it, in the scratch folder.
+    package func configFile(scratch: URL) -> URL { scratch.appendingPathComponent("lint-\(rawValue).yaml") }
+
+    /// What that file says: nothing but what the line says already.
+    package var configText: String? {
+        switch self {
+        case .tflint: nil
+        case .trivy: "# Overterm's Lint: the checkout's trivy.yaml is never read.\nformat: json\nquiet: true\n"
+        case .checkov: "# Overterm's Lint: the checkout's .checkov.yaml is never read.\nframework:\n  - terraform\ncompact: true\nquiet: true\n"
+        }
+    }
+
+    /// Writes `configText` (0600) beside the scratch HOME; blocking.
+    package func writeConfig(scratch: URL) throws {
+        guard let text = configText else { return }
+        let url = configFile(scratch: scratch)
+        try Data(text.utf8).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
     /// Why `arguments` isn't this scanner's line; nil when it is.
-    package func refusal(_ arguments: [String]) -> String? {
-        arguments == self.arguments ? nil : "\(rawValue): only Overterm's own line runs"
+    package func refusal(_ arguments: [String], scratch: URL = AppEnvironment.terraformScratchDirectory) -> String? {
+        arguments == self.arguments(scratch: scratch) ? nil : "\(rawValue): only Overterm's own line runs"
     }
 
     /// The setting that names it by absolute path.
@@ -118,7 +147,9 @@ package struct TerraformFinding: Equatable, Hashable, Sendable, Identifiable {
         self.address = address
     }
 
-    package var id: String { [tool.rawValue, rule, file ?? "", line.map(String.init) ?? "", address ?? "", message].joined(separator: "\u{0}") }
+    package var id: String {
+        [tool.rawValue, rule, file ?? "", line.map(String.init) ?? "", column.map(String.init) ?? "", address ?? "", message].joined(separator: "\u{0}")
+    }
 
     /// `envs/dev/main.tf:12`.
     package var place: String? { file.map { name in line.map { "\(name):\($0)" } ?? name } }
@@ -184,14 +215,17 @@ package enum TerraformScanMask {
 
     /// `name = "value"`, `name: 'value'`: the value masked when the name says a secret.
     private static func maskAssignments(_ text: String) -> String {
-        guard let pattern = try? NSRegularExpression(pattern: #"([A-Za-z][A-Za-z0-9_\-]*)("?\s*[:=]\s*)(["'])([^"']*)\3"#) else { return text }
+        guard
+            let pattern = try? NSRegularExpression(
+                pattern: #"([A-Za-z][A-Za-z0-9_\-]*)("?\s*[:=]\s*)(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')"#)
+        else { return text }
         let source = text as NSString
         var result = ""
         var last = 0
         for match in pattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
             let name = source.substring(with: match.range(at: 1))
-            guard Secrets.isSecret(name) || TerraformGuards.isCredential(name), match.range(at: 4).length > 0 else { continue }
-            let value = match.range(at: 4)
+            let value = match.range(at: 3).location != NSNotFound ? match.range(at: 3) : match.range(at: 4)
+            guard Secrets.isSecret(name) || TerraformGuards.isCredential(name), value.location != NSNotFound, value.length > 0 else { continue }
             result += source.substring(with: NSRange(location: last, length: value.location - last)) + "••••••"
             last = NSMaxRange(value)
         }
@@ -208,6 +242,8 @@ package enum TerraformScanParse {
 
     package enum Failure: Error, Equatable {
         case notJSON(String)
+        /// JSON, but not the tool's report.
+        case notReport(String)
     }
 
     /// `rootPath`: the root's path in the checkout (`envs/dev`, "" at its top);
@@ -218,6 +254,7 @@ package enum TerraformScanParse {
         guard let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
             return .failure(.notJSON("its output isn't JSON"))
         }
+        guard isReport(tool, json) else { return .failure(.notReport("its output isn't \(tool.rawValue)'s report")) }
         var found: [TerraformFinding]
         switch tool {
         case .tflint: found = tflint(json, rootPath: rootPath, folder: folder)
@@ -230,13 +267,33 @@ package enum TerraformScanParse {
         return .success((Array(found.prefix(limit)), more))
     }
 
+    /// The tool's report envelope: tflint's `issues`, trivy's `SchemaVersion`
+    /// or `Results`, checkov's `results` or its summary alone (`passed`,
+    /// `failed`), a list of them; `{}` or `null` is none.
+    package static func isReport(_ tool: TerraformScanner, _ json: Any) -> Bool {
+        switch tool {
+        case .tflint:
+            return (json as? [String: Any])?["issues"] is [Any]
+        case .trivy:
+            guard let object = json as? [String: Any] else { return false }
+            return object["SchemaVersion"] is NSNumber || object["Results"] is [Any]
+        case .checkov:
+            func one(_ value: Any) -> Bool {
+                guard let object = value as? [String: Any] else { return false }
+                return object["results"] is [String: Any] || (object["passed"] is NSNumber && object["failed"] is NSNumber)
+            }
+            if let list = json as? [Any] { return !list.isEmpty && list.allSatisfy(one) }
+            return one(json)
+        }
+    }
+
     // MARK: tflint
 
     /// `{"issues":[{"rule":{"name","severity"},"message","range":{"filename","start":{"line","column"},"end"}}],"errors":[…]}`.
     private static func tflint(_ json: Any, rootPath: String, folder: String) -> [TerraformFinding] {
         guard let object = json as? [String: Any] else { return [] }
         var found: [TerraformFinding] = []
-        for issue in (object["issues"] as? [Any] ?? []).prefix(limit * 4) {
+        for issue in (object["issues"] as? [Any] ?? []) {
             guard let issue = issue as? [String: Any], let rule = issue["rule"] as? [String: Any], let name = ruleID(rule["name"]) else { continue }
             let level = (rule["severity"] as? String)?.uppercased() ?? "WARNING"
             let severity: TerraformFinding.Severity = level == "ERROR" ? .error : level == "NOTICE" || level == "INFO" ? .info : .warning
@@ -246,7 +303,7 @@ package enum TerraformScanParse {
             found.append(finding)
         }
         // A file that doesn't parse, a rule that failed: an error at its place.
-        for error in (object["errors"] as? [Any] ?? []).prefix(limit) {
+        for error in (object["errors"] as? [Any] ?? []) {
             guard let error = error as? [String: Any], let message = error["message"] as? String, error["range"] is [String: Any] else { continue }
             var finding = TerraformFinding(tool: .tflint, rule: "tflint", severity: .error, level: "ERROR", message: TerraformScanMask.text(message))
             place(&finding, range: error["range"], rootPath: rootPath, folder: folder)
@@ -283,10 +340,10 @@ package enum TerraformScanParse {
     private static func trivy(_ json: Any, rootPath: String, folder: String) -> [TerraformFinding] {
         guard let object = json as? [String: Any] else { return [] }
         var found: [TerraformFinding] = []
-        for result in (object["Results"] as? [Any] ?? []).prefix(limit * 4) {
+        for result in (object["Results"] as? [Any] ?? []) {
             guard let result = result as? [String: Any] else { continue }
             let target = file(result["Target"], rootPath: rootPath, folder: folder)
-            for item in (result["Misconfigurations"] as? [Any] ?? []).prefix(limit * 4) {
+            for item in (result["Misconfigurations"] as? [Any] ?? []) {
                 guard let item = item as? [String: Any], (item["Status"] as? String ?? "FAIL") == "FAIL",
                     let id = ruleID(item["AVDID"]) ?? ruleID(item["ID"])
                 else { continue }
@@ -311,15 +368,18 @@ package enum TerraformScanParse {
         var found: [TerraformFinding] = []
         for report in reports.prefix(8) {
             guard let report = report as? [String: Any], let results = report["results"] as? [String: Any] else { continue }
-            for check in (results["failed_checks"] as? [Any] ?? []).prefix(limit * 4) {
+            for check in (results["failed_checks"] as? [Any] ?? []) {
                 guard let check = check as? [String: Any], let id = ruleID(check["check_id"]) else { continue }
                 let level = (check["severity"] as? String)?.uppercased() ?? "MEDIUM"
-                let lines = (check["file_line_range"] as? [Any])?.compactMap(positive)
+                // Each end on its own: `[null, 14]` has no start.
+                let lines = check["file_line_range"] as? [Any] ?? []
+                let start = lines.first.flatMap(positive)
+                let end = start == nil ? nil : lines.dropFirst().first.flatMap(positive)
                 found.append(
                     TerraformFinding(
                         tool: .checkov, rule: id, severity: severity(level), level: allowedLevel(level),
                         message: TerraformScanMask.text(check["check_name"] as? String ?? ""),
-                        file: file(check["file_path"], rootPath: rootPath, folder: folder), line: lines?.first, endLine: lines?.dropFirst().first,
+                        file: file(check["file_path"], rootPath: rootPath, folder: folder, rootRelative: true), line: start, endLine: end,
                         address: address(check["resource"])))
             }
         }
@@ -353,27 +413,30 @@ package enum TerraformScanParse {
         return (1...10_000_000).contains(int) ? int : nil
     }
 
-    /// A resource address as Terraform writes one: modules, `data.`, a type
-    /// and a name, an index each; anything else left out.
+    /// A resource address as Terraform writes one — modules, `data.`, a
+    /// type and a name — kept bare: its instance keys (`["…"]`, which may
+    /// hold anything) dropped (`TerraformScanJoin.bare`); anything else left out.
     package static func address(_ value: Any?) -> String? {
-        guard let text = value as? String, (3...300).contains(text.count),
-            text.range(
-                of: #"^(module\.[A-Za-z0-9_-]+(\[[^\]\n]{1,64}\])?\.)*(data\.)?[A-Za-z_][A-Za-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_-]*(\[[^\]\n]{1,64}\])?$"#,
-                options: .regularExpression) != nil
+        guard let text = value as? String, (3...1000).contains(text.count), let bare = TerraformScanJoin.bareIfWellFormed(text), bare.count <= 300,
+            bare.range(
+                of: #"^(module\.[A-Za-z0-9_-]+\.)*(data\.)?[A-Za-z_][A-Za-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_-]*$"#, options: .regularExpression) != nil
         else { return nil }
-        return text
+        return bare
     }
 
     /// A file the tool names, relative to the checkout: relative to the root
-    /// as it ran there (`main.tf`, `./main.tf`, checkov's `/main.tf`), or
-    /// absolute inside the root's folder. Nothing that walks out (`..`), a
-    /// remote module's (`git::…`), or longer than 512.
-    package static func file(_ value: Any?, rootPath: String, folder: String) -> String? {
+    /// as it ran there (`main.tf`, `./main.tf`; checkov's `/main.tf` when
+    /// `rootRelative`), or absolute inside the root's folder — an absolute
+    /// path outside it is none. Nothing that walks out (`..`), a remote
+    /// module's (`git::…`), or longer than 512.
+    package static func file(_ value: Any?, rootPath: String, folder: String, rootRelative: Bool = false) -> String? {
         guard var path = value as? String, (1...512).contains(path.count), !path.contains("\u{0}"), !path.contains("://"), !path.contains("::")
         else { return nil }
         let base = (folder as NSString).standardizingPath
         if path.hasPrefix(base + "/") {
             path = String(path.dropFirst(base.count + 1))
+        } else if path.hasPrefix("/"), !rootRelative {
+            return nil
         } else {
             while path.hasPrefix("./") || path.hasPrefix("/") { path = String(path.dropFirst(path.hasPrefix("./") ? 2 : 1)) }
         }
@@ -398,9 +461,32 @@ package enum TerraformScanJoin {
         package init() {}
     }
 
-    /// An address without its indexes: `aws_s3_bucket.b["x"]` → `aws_s3_bucket.b`.
-    package static func bare(_ address: String) -> String {
-        address.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression)
+    /// An address without its indexes: `aws_s3_bucket.b["x"]` → `aws_s3_bucket.b`,
+    /// a `]` inside a quoted key part of the key.
+    package static func bare(_ address: String) -> String { bareIfWellFormed(address) ?? address }
+
+    /// The same, nil when a bracket or a quote is never closed.
+    package static func bareIfWellFormed(_ address: String) -> String? {
+        var result = ""
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for character in address {
+            if depth == 0 {
+                if character == "[" { depth = 1 } else if character == "]" { return nil } else { result.append(character) }
+                continue
+            }
+            if quoted {
+                if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == "\"" { quoted = false }
+            } else if character == "\"" {
+                quoted = true
+            } else if character == "]" {
+                depth = 0
+            } else if character == "[" {
+                return nil
+            }
+        }
+        return depth == 0 ? result : nil
     }
 
     package static func join(_ findings: [TerraformFinding], blocks: [String: TerraformCauseChain.Location], ends: [String: Int]) -> Joined {

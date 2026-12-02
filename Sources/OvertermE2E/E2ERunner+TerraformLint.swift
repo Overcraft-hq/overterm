@@ -21,14 +21,14 @@ extension E2ERunner {
             {"Results":[{"Target":"main.tf","Misconfigurations":[{"ID":"AVD-ACME-0001","Message":"acme data has no lifecycle","Severity":"HIGH","Status":"FAIL",
             "CauseMetadata":{"Resource":"terraform_data.acme","StartLine":11,"EndLine":18}}]}]}
             """
-        func standIn(_ name: String, _ json: String) throws -> URL {
+        func standIn(_ name: String, _ json: String, exit: Int) throws -> URL {
             let url = bin.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-            try Data("#!/bin/bash -p\n/bin/cat <<'JSON'\n\(json)\nJSON\nexit 3\n".utf8).write(to: url)
+            try Data("#!/bin/bash -p\n/bin/cat <<'JSON'\n\(json)\nJSON\nexit \(exit)\n".utf8).write(to: url)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
             return url
         }
-        guard let tflint = try? standIn("tflint", tflintJSON), let trivy = try? standIn("trivy", trivyJSON),
+        guard let tflint = try? standIn("tflint", tflintJSON, exit: 2), let trivy = try? standIn("trivy", trivyJSON, exit: 0),
             let recorder = try? TerraformRecorder.make(in: out("terraform-lint-recorder"), target: tflint.path)
         else { return check("the stand-in scanners are written", false) }
         TerraformScanBinaries.standIns = [.tflint: recorder.wrapper, .trivy: trivy]
