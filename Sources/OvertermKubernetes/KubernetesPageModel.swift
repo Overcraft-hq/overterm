@@ -427,6 +427,13 @@ package final class KubernetesPageModel: ObservableObject {
     /// The pinned contexts' cards on the Overview, read only while one shows:
     /// the app's, every window's Overview the same.
     package var pinnedHealth: KubePinnedHealthSession { model.pinnedHealth }
+    /// "All Pinned" (K8S-G9): the kind shown, in every pinned context at
+    /// once, read-only — its reads, its selection and its order.
+    @Published package var allPinned = false
+    package let allPinnedRead = KubeAllPinnedSession()
+    @Published package var allPinnedSelection: Set<String> = []
+    @Published package var allPinnedSort: ResourceSort?
+    private var allPinnedWatch: AnyCancellable?
     /// "Compare with…": the object its picker is for, and the comparison being read.
     package var compareRef: KubeObjectRef?
     package var comparing: Task<Void, Never>?
@@ -599,6 +606,14 @@ package final class KubernetesPageModel: ObservableObject {
         // A picker that shows follows what comes in: the namespaces listed
         // after it opened, the kubeconfig read again. The emitted values:
         // the model's properties aren't set yet.
+        // All Pinned reads while it shows: the kind, the pins, the page on screen.
+        allPinnedWatch = $allPinned.map { _ in () }
+            .merge(
+                with: $section.map { _ in () }, $visible.map { _ in () }, $windowVisible.map { _ in () }, model.$kind.map { _ in () },
+                model.$pinnedContexts.map { _ in () }, model.$contexts.map { _ in () }, model.$enabled.map { _ in () }
+            )
+            .dropFirst()
+            .sink { [weak self] in DispatchQueue.main.async { self?.updateAllPinnedReading() } }
         pickerWatch = model.$namespaces.map { _ in () }
             .merge(with: model.$namespacesRefused.map { _ in () }, model.$contexts.map { _ in () }, model.$clusterListRefused.map { _ in () })
             .dropFirst()
@@ -849,6 +864,7 @@ package final class KubernetesPageModel: ObservableObject {
         if section == .helm, let handled = helmPress(characters) { return handled }
         if section == .gitops, let handled = gitOpsPress(characters) { return handled }
         if section == .overview, let handled = overviewPress(characters) { return handled }
+        if allPinnedShows, let handled = allPinnedPress(characters) { return handled }
         guard let press = KubernetesKey.press(characters, sheetShowing: cheatSheet) else { return false }
         switch press {
         case .closeSheet: cheatSheet = false
