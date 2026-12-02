@@ -9,6 +9,8 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Docker's, Kubernetes' and Activity's pages share one detail pane with the same width limits everywhere (Activity's is no longer a fixed 300 pt), and one empty and error view: an error line offers Copy beside Dismiss or Try Again, and Docker says what it is connecting to
+- Every menu item can be given a shortcut in Settings ▸ Keyboard Shortcuts, Pin / Unpin Tab, Pull Request, Clean Up Merged Worktrees… and the Docker and Kubernetes panels among them (none has a key by default)
+- Kubernetes: an Argo CD Application takes Hard Refresh, Terminate Operation, Turn Off/On Auto-Sync (saying what goes with it) and Roll Back to a history entry (argocd in a tab, auto-sync off first); a Flux HelmRelease takes Force Upgrade — each through the page's guard, the name typed on production where it applies from git
 - Kubernetes: Save Snapshot… beside Ask Why keeps a failing object's brief — scrubbed, shown first, then written as a new note in the notes vault or copied for a pull request comment, only on your press
 - A Terragrunt unit in the Terraform panel has Terminal in This Unit: a shell tab in the unit's folder
 - Filters read alike on every page: `a|b` means either on Docker, Kubernetes (GitOps too), Activity and the Terraform plan; `status:` is the lifecycle and `is:` the flags everywhere, with `name:` beside them (Kubernetes also takes `is:failing` and `restarts:>3`); no old word was removed. Each page's `?` lists its filter words, and the field's tooltip names them

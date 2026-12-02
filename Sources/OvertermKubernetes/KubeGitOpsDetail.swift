@@ -32,6 +32,8 @@ package struct KubeGitOpsDetail: Equatable, Sendable {
     package struct HistoryEntry: Equatable, Sendable {
         package var revisions: [String]
         package var deployedAt: Date?
+        /// Argo CD's id: what a rollback names it by.
+        package var id: Int? = nil
     }
 
     package struct Failure: Equatable, Sendable {
@@ -69,7 +71,7 @@ package struct KubeGitOpsDetail: Equatable, Sendable {
         }
         var detail = KubeGitOpsDetail(object: object)
         guard object.role == .application, let status = read.detail?.status else { return detail }
-        detail.history = status.history.reversed().map { HistoryEntry(revisions: $0.said, deployedAt: KubeGitOpsTime.date($0.deployedAt)) }
+        detail.history = status.history.reversed().map { HistoryEntry(revisions: $0.said, deployedAt: KubeGitOpsTime.date($0.deployedAt), id: $0.id) }
         detail.resources = status.resources.compactMap { entry in
             guard let kind = entry.kind, let name = entry.name, !name.isEmpty else { return nil }
             return Resource(

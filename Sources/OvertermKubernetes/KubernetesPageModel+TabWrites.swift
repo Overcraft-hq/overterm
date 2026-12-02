@@ -75,7 +75,9 @@ extension KubernetesPageModel {
     }
 
     /// `verb` on the object, by the one path every tab write takes.
-    package func runTabWrite(_ verb: KubeProcessVerb, on ref: KubeObjectRef) {
+    /// `entry`: an Argo CD rollback's history entry, picked already (the
+    /// detail's History); else it is asked for.
+    package func runTabWrite(_ verb: KubeProcessVerb, on ref: KubeObjectRef, entry: Int? = nil) {
         guard writeChecking == nil else { return }
         writeStatus = nil
         guard let context = model.contexts.context(named: ref.context) else {
@@ -115,19 +117,55 @@ extension KubernetesPageModel {
                 // Core mode reads Argo CD's settings in the context's namespace: the tab is
                 // pinned to Argo CD's own, found by its argocd-cm, which may not be the
                 // Application's (apps in any namespace).
-                let configMaps = self?.model.knownDiscovery(of: ref.context)?.kind("cm") ?? KubeHelm.configMaps
-                let named = KubeListOptions(fieldSelector: "metadata.name=" + KubeGitOps.argoConfigMap)
-                var installs: [String] = []
-                if let table = try? await client.list(configMaps, in: .all, options: named) {
-                    installs = table.rows.compactMap(\.id.namespace)
-                } else if let table = try? await client.list(configMaps, in: .namespace(namespace), options: named) {
-                    installs = table.rows.isEmpty ? [] : [namespace]
-                }
-                let write = KubeTabWrite.argoSync(
-                    app: ref.name, namespace: namespace, controlPlane: KubeGitOps.argoNamespace(installs: installs, application: namespace))
+                let controlPlane = await self?.argoControlPlane(ref, namespace: namespace, client: client) ?? KubeGitOps.argoDefaultNamespace
+                let write = KubeTabWrite.argoSync(app: ref.name, namespace: namespace, controlPlane: controlPlane)
                 guard case .argoSync(_, _, let controlPlane) = write, await self?.reviewTabWrite(write.accesses, in: context) == true else { return }
                 self?.endChecking(token)
                 self?.confirmTabWrite(write, reviewed: context, pin: controlPlane)
+            case .argoRollback:
+                // argocd refuses a rollback while auto-sync is on: read first, and the entries to go to.
+                let choices: [KubeGitOps.ArgoHistoryEntry]
+                do {
+                    let json = try await client.object(ref.kind, namespace: namespace, name: ref.name).json
+                    if KubeGitOps.ArgoAutoSync(json).enabled {
+                        self?.writeStatus = .failed(KubeGitOps.rollbackAutoSync)
+                        return
+                    }
+                    choices = KubeGitOps.rollbackChoices(json)
+                } catch {
+                    self?.writeStatus = .failed("Couldn't read \(object): \(KubernetesModel.said(error))")
+                    return
+                }
+                guard !choices.isEmpty else {
+                    self?.writeStatus = .failed("\(object) has no earlier history entry to roll back to.")
+                    return
+                }
+                let controlPlane = await self?.argoControlPlane(ref, namespace: namespace, client: client) ?? KubeGitOps.argoDefaultNamespace
+                let accesses = KubeTabWrite.argoRollback(app: ref.name, namespace: namespace, controlPlane: controlPlane, entry: choices[0]).accesses
+                guard let self, await self.reviewTabWrite(accesses, in: context) else { return }
+                self.endChecking(token)
+                @MainActor func confirm(_ chosen: KubeGitOps.ArgoHistoryEntry) {
+                    self.confirmTabWrite(
+                        .argoRollback(app: ref.name, namespace: namespace, controlPlane: controlPlane, entry: chosen), reviewed: context, pin: controlPlane)
+                }
+                if let entry {
+                    guard let chosen = choices.first(where: { $0.id == entry }) else {
+                        self.writeStatus = .failed("History entry \(entry) isn't one \(object) can roll back to now (the newest, or gone): nothing was run.")
+                        return
+                    }
+                    self.writeStatus = nil
+                    return confirm(chosen)
+                }
+                self.writeStatus = nil
+                let now = self.clock()
+                self.actions?.choose(
+                    "Roll back to which history entry?",
+                    "Application \(namespace)/\(ref.name) in \(context.displayName). Each entry Argo CD keeps, newest first; the newest runs now.",
+                    choices.map { $0.label(now: now) }
+                ) { index in
+                    guard choices.indices.contains(index) else { return }
+                    confirm(choices[index])
+                }
             case .fluxReconcile:
                 guard let flux = KubeGitOps.flux(ref.kind) else { return }
                 // flux annotates the object's source before the object: read it for which, and review that too.
@@ -213,6 +251,21 @@ extension KubernetesPageModel {
                 self?.writeStatus = .failed("\(verb.title) isn't a write Overterm runs in a tab.")
             }
         }
+    }
+
+    /// Argo CD's own namespace for an Application in `namespace`: where an
+    /// `argocd-cm` is (core mode reads Argo CD's settings in the context's
+    /// namespace, which may not be the Application's — apps in any namespace).
+    private func argoControlPlane(_ ref: KubeObjectRef, namespace: String, client: KubeClient) async -> String {
+        let configMaps = model.knownDiscovery(of: ref.context)?.kind("cm") ?? KubeHelm.configMaps
+        let named = KubeListOptions(fieldSelector: "metadata.name=" + KubeGitOps.argoConfigMap)
+        var installs: [String] = []
+        if let table = try? await client.list(configMaps, in: .all, options: named) {
+            installs = table.rows.compactMap(\.id.namespace)
+        } else if let table = try? await client.list(configMaps, in: .namespace(namespace), options: named) {
+            installs = table.rows.isEmpty ? [] : [namespace]
+        }
+        return KubeGitOps.argoNamespace(installs: installs, application: namespace)
     }
 
     /// Each access reviewed in turn (answers kept a minute, so asking one

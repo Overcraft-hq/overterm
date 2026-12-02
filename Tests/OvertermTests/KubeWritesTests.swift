@@ -99,7 +99,7 @@ final class KubeWritesTests: XCTestCase {
         let prodReadOnly = Self.context("fake-prod", settings: KubeContextSettings(writable: false))
         let readOnly = "This context is read-only: Overterm changes nothing here (its writable setting)."
         for verb in KubeWriteVerb.allCases {
-            let kindOfObject = [.pods, Self.deployments, Self.cronjobs, Self.nodes, .namespaces, KubeGitOpsTests.kustomizations, KubeGitOpsTests.applications].first {
+            let kindOfObject = [.pods, Self.deployments, Self.cronjobs, Self.nodes, .namespaces, KubeGitOpsTests.kustomizations, KubeGitOpsTests.applications, KubeGitOpsTests.helmReleases].first {
                 KubeWriteCheck.offered(verb, on: $0)
             }!
             XCTAssertEqual(KubeWriteCheck.rule(verb, for: dev, kind: kindOfObject).refused, readOnly, "\(verb)")
