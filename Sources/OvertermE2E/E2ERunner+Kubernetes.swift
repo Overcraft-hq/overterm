@@ -2105,6 +2105,17 @@ extension E2ERunner {
         check(
             "k copies the list as kubectl, its field selector with it",
             copied == "kubectl --context fake-dev get po -n shop --field-selector status.phase=Running", copied ?? "nothing")
+        // K8S-U9: node: is the pods' node, asked of the server; age: matched on the rows.
+        page.filter = "node:fake-node-1 age:<1h"
+        page.applySelector()
+        check(
+            "node: is asked as spec.nodeName",
+            await eventually(10) { fake.requests.contains { $0.query["fieldSelector"] == "spec.nodeName=fake-node-1" } && model.rows.count == 3 },
+            "\(fake.requests.suffix(3))")
+        check("age: keeps the new pods", await eventually(5) { page.rows.count == 3 }, "\(page.rows.map(\.id))")
+        check("and the page names the node", await shownText(15) { $0.contains("Asked of the server: field spec.nodeName=fake-node-1") } != nil)
+        page.filter = "age:>1d"
+        check("age:>1d none of them", page.rows.isEmpty, "\(page.rows.map(\.id))")
         page.filter = ""
         page.applySelector()
         fake.deletePod("migrate-1", namespace: "shop")
