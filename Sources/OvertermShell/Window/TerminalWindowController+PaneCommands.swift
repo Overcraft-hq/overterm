@@ -63,7 +63,7 @@ extension TerminalWindowController {
             presentAskAgent(
                 text: AskSelection.text(text.isEmpty ? "(its output is no longer in the scrollback)" : text, kind: tab.kind, pinned: pinned, env: env),
                 command: AskSelection.command(block, kind: tab.kind, pinned: pinned, env: env), folder: pane.workingDirectory ?? tab.workingDirectory,
-                targets: store.tabs.filter { $0.agent != nil && $0.id != tab.id }, message: PaneCommandList.question(block), subject: "its output")
+                targets: store.tabs.filter { $0.askableAgent != nil && $0.id != tab.id }, message: PaneCommandList.question(block), subject: "its output")
         case .toNote:
             guard let text = commandOutput(of: block, in: pane), !text.isEmpty else { return NSSound.beep() }
             appendToTodaysNote(text, command: block.command, folder: pane.workingDirectory)

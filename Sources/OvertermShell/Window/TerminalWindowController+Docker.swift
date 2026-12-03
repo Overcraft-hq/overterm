@@ -416,7 +416,7 @@ extension TerminalWindowController {
     /// in the window's checkout.
     package func presentDockerBrief(_ brief: DockerAgentBrief) {
         guard window?.attachedSheet == nil else { return NSSound.beep() }
-        let agents = store.tabs.filter { $0.agent != nil }
+        let agents = store.tabs.filter { $0.askableAgent != nil }
         let ranked = agents.enumerated().compactMap { index, tab -> (rank: Int, index: Int, tab: Tab)? in
             guard let folder = brief.folder, let checkout = checkout(of: tab),
                 let rank = DockerAttention.closeness(

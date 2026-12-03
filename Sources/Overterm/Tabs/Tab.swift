@@ -118,6 +118,19 @@ package final class Tab: ObservableObject, Identifiable {
     package var paneAgentReads: [ObjectIdentifier: (identity: ActivityProcessID, readAt: Date)] = [:]
 
     package func resume(of pane: TerminalView) -> AgentResume? { paneResumes[ObjectIdentifier(pane)] }
+
+    /// The agent text can be handed to here (Ask Agent's targets, AGT-U8)
+    /// and the pane it runs in: the first pane, the focused one first,
+    /// whose agent the census saw (`paneResumes`) — a `claude` typed into
+    /// a plain shell counts, and a split's agent is typed into its own
+    /// pane, never the shell beside it. Until the census has read the tab,
+    /// the agent it was opened for, in its focused pane.
+    package var askableAgent: (agent: Agent, pane: TerminalView)? {
+        for pane in [terminal] + terminals.filter({ $0 !== terminal }) {
+            if let seen = paneResumes[ObjectIdentifier(pane)] { return (seen.agent, pane) }
+        }
+        return agent.map { ($0, terminal) }
+    }
     /// The pane whose agent last asked for you — by its notification or
     /// bell, or a question the screen check read there: what the Inbox
     /// reads and answers into, whichever pane has the keyboard.
