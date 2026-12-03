@@ -168,15 +168,13 @@ package final class WorkspacePages {
     }
 
     /// A table came into a window: the waiting list's, if it is that page's
-    /// list, on screen — and nobody has taken the keyboard meanwhile: the
-    /// window holds it, or a table (the list before, on its way out). A
-    /// field being typed in keeps it.
+    /// list, on screen — unless a field is being typed in meanwhile (its
+    /// editor, an NSText, has the keyboard): that keeps it.
     private func tableEnteredWindow(_ table: NSTableView) {
         guard let overlay = pendingListFocus, let window = pendingWindow, table.window === window, let view = views[overlay],
             table.isDescendant(of: view), !view.isHiddenOrHasHiddenAncestor
         else { return }
-        let responder = window.firstResponder
-        guard responder == nil || responder === window || responder is NSTableView else {
+        guard !(window.firstResponder is NSText) else {
             pendingListFocus = nil
             return
         }

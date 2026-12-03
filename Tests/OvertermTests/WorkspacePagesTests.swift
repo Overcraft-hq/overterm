@@ -173,6 +173,36 @@ final class WorkspacePagesTests: XCTestCase {
         XCTAssertNil(pages.pendingListFocus)
     }
 
+    /// The page just opened: its own view holds the keyboard while its list
+    /// loads. That is no one typing — the list takes it when it comes.
+    func testThePagesOwnViewGivesTheKeyboardToItsListWhenItComes() {
+        let pages = WorkspacePages()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = content()
+        window.contentView = content
+        let page = FocusableView()
+        var kubernetes = WorkspacePage(.kubernetes)
+        kubernetes.hasList = true
+        kubernetes.listIdentifier = { "kubernetes.list" }
+        pages.declare(kubernetes)
+        pages.add(.kubernetes, page, in: content, below: content.topAnchor)
+        page.isHidden = false
+        XCTAssertFalse(pages.focusList(.kubernetes, in: window))
+        window.makeFirstResponder(page)
+        XCTAssertTrue(window.firstResponder === page)
+        let list = table("kubernetes.list")
+        page.addSubview(list)
+        for _ in 0..<50 where window.firstResponder !== list { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(window.firstResponder === list, "\(String(describing: window.firstResponder))")
+        XCTAssertNil(pages.pendingListFocus)
+    }
+
+    private final class FocusableView: NSView {
+        override var acceptsFirstResponder: Bool { true }
+    }
+
     func testAFieldBeingTypedInKeepsTheKeyboardWhenTheTableComes() {
         let pages = WorkspacePages()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
