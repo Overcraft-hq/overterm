@@ -75,7 +75,30 @@ extension E2ERunner {
                 && service.lines.contains("  net-db-from-api allows from pods app=net-api in shop on TCP 5432"), service.lines.joined(separator: "\n"))
         check("reads only", fake.writes.isEmpty, "\(fake.writes)")
 
+        // K8S-G8: the policy's own Overview — whom it applies to (the pods
+        // listed, one list of rows) and its rules in the Network tab's words.
         page.showTab(.overview)
+        if let kind = model.discovery?.kind("networkpolicies") {
+            page.open(KubeObjectRef(context: "fake-dev", kind: kind, namespace: "shop", name: "net-db-from-api"), from: .list)
+            check("a NetworkPolicy's detail read", await eventually(15) { page.detail?.state == .loaded && page.detail?.overview != nil })
+            let overview = page.detail?.overview
+            check("it says whom it applies to", overview?.item("Applies to")?.value == "pods app=net-db in shop", "\(String(describing: overview?.facts))")
+            check(
+                "its rule in words", overview?.section("Ingress: who may reach them")?.items.first?.value == "from pods app=net-api in shop",
+                "\(String(describing: overview?.sections.map(\.title)))")
+            page.detail?.loadPods()
+            check(
+                "the pods it selects listed",
+                await eventually(15) {
+                    if case .loaded(let rows) = page.detail?.pods { return rows.map(\.row.id.name) == ["net-db-0"] }
+                    return false
+                })
+            check("drawn: its rules", await shownText(15) { $0.localizedCaseInsensitiveContains("Ingress: who may reach them") } != nil)
+        } else {
+            check("fake-dev serves NetworkPolicies", false)
+        }
+        check("still reads only", fake.writes.isEmpty, "\(fake.writes)")
+
         page.closeDetail()
         if !wasShowing { app.toggleKubernetesPage(nil) }
     }
