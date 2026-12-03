@@ -30,6 +30,17 @@ extension E2ERunner {
         Self.accessibilityTree(false)
         check("the pane draws the reason's card with Commit Alone", drawn)
 
+        // Draft (GIT-N4): nothing staged, the message for everything —
+        // a.txt's reason leads; b.txt, which no session edited, says nothing.
+        diff.commitDraft = ""
+        let drafted = await diff.draftCommitMessage()
+        check(
+            "Draft writes the message from the reason Claude gave",
+            drafted && diff.commitDraft == ReasonGroups.message(reason), diff.commitDraft)
+        diff.commitDraft = "typed by hand"
+        let kept = await diff.draftCommitMessage()
+        check("and never replaces a message typed by hand", !kept && !diff.canDraftMessage && diff.commitDraft == "typed by hand", diff.commitDraft)
+
         guard let group = diff.reasonGroups.first, group.reason != nil else { return }
         diff.commitDraft = ""
         let alone = await diff.commitAlone(group)
