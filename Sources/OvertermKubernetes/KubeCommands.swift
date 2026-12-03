@@ -20,6 +20,8 @@ package enum KubeProcessVerb: String, CaseIterable, Sendable {
     /// (stage 4, `KubePodCopy`): tar through exec; a copy in changes the
     /// container's files.
     case copyOut, copyIn
+    /// A folder of a container listed by `kubectl exec` (a pod's Files tab, K8S-G4): reads only.
+    case listFiles
     /// `kubectl debug` (an ephemeral container), `drain`, `rollout undo`.
     case debug, drain, rolloutUndo
     /// `helm rollback`, `upgrade`, `uninstall`.
@@ -43,6 +45,7 @@ package enum KubeProcessVerb: String, CaseIterable, Sendable {
         case .attach: "Attach"
         case .copyOut: "Copy from Container"
         case .copyIn: "Copy into Container"
+        case .listFiles: "List Container Files"
         case .debug: "Debug Container"
         case .drain: "Drain"
         case .rolloutUndo: "Roll Back"
@@ -75,7 +78,7 @@ package enum KubeProcessVerb: String, CaseIterable, Sendable {
         switch self {
         case .followLogs: .logs
         case .portForward: .portForward
-        case .shell, .copyOut, .copyIn: .exec
+        case .shell, .copyOut, .copyIn, .listFiles: .exec
         case .attach: .attach
         default: nil
         }
@@ -128,6 +131,8 @@ package enum KubeProcessCheck {
     package static let shellsOff = "Shells and attach are off for this context (its shells setting)."
     /// Why a copy is refused there: kubectl cp is exec in the pod.
     package static let copiesOff = "Copying files is exec in the pod, and shells and exec are off for this context (its shells setting)."
+    /// Why a Files tab lists nothing there.
+    package static let listingOff = "Listing a container's files is exec in the pod, and shells and exec are off for this context (its shells setting)."
 
     package static func rule(_ verb: KubeProcessVerb, class kind: KubeContextClass, writable: Bool, settings: KubeContextSettings) -> KubeProcessRule {
         let production = kind == .production
@@ -148,6 +153,11 @@ package enum KubeProcessCheck {
             if settings.shells == false { return KubeProcessRule(refused: copiesOff) }
             // Each copy is asked in the window, naming both paths, on every class.
             return KubeProcessRule(access: verb.access, confirm: true)
+        case .listFiles:
+            // Reads only, so a read-only context lists too; on production
+            // each listing is an exec into the pod, asked every time.
+            if settings.shells == false { return KubeProcessRule(refused: listingOff) }
+            return KubeProcessRule(access: verb.access, confirm: production)
         case .debug, .drain, .rolloutUndo, .helmRollback, .helmUpgrade, .helmUninstall, .argoSync, .fluxReconcile, .argoRollback:
             guard writable else { return KubeProcessRule(refused: readOnly(kind)) }
             // A debug container is attached to: an interactive shell in the

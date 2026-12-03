@@ -227,7 +227,7 @@ final class KubePodChartsTests: XCTestCase {
     func testWhichDetailsHaveAMetricsTab() {
         let pod = KubeObjectRef(context: "fake-dev", kind: .pods, namespace: "shop", name: "api-1")
         XCTAssertTrue(KubeDetailTab.tabs(for: pod).contains(.metrics))
-        XCTAssertEqual(KubeDetailTab.tabs(for: pod).suffix(2), [.metrics, .network], "Network after it (K8S-N9)")
+        XCTAssertEqual(KubeDetailTab.tabs(for: pod).suffix(3), [.metrics, .network, .files], "Network after it (K8S-N9), Files last (K8S-G4)")
         let namespace = KubeObjectRef(context: "fake-dev", kind: .namespaces, namespace: nil, name: "shop")
         XCTAssertEqual(namespace.metricsSubject, .namespace, "M3b: a namespace's too")
         func kind(_ group: String, _ resource: String, namespaced: Bool = true) -> KubeResourceKind {

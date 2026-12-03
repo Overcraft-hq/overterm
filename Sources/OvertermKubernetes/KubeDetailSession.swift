@@ -75,6 +75,8 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
     package let network: KubeNetworkSession?
     /// The Network tab showed before the object was read: read once it is.
     private var networkWanted = false
+    /// A pod's Files tab (K8S-G4); nil for any other kind.
+    package let files: KubePodFilesSession?
     /// The Overview's dependency tree (3.7); nil for a kind that has none.
     package let tree: KubeTreeSession?
     /// The Overview showed before the object was read: its tree read once it is.
@@ -104,6 +106,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         changes = ref.isNamespace ? KubeNamespaceChangesSession(ref: ref, client: client) : nil
         runs = ref.isCronJob ? KubeCronJobRunsSession(ref: ref, client: client, discovery: discovery) : nil
         network = ref.hasNetwork ? KubeNetworkSession(ref: ref, client: client) : nil
+        files = ref.isPod ? KubePodFilesSession(ref: ref) : nil
         tree = ref.isSecret ? nil : KubeTree.Root.of(ref.kind).map { KubeTreeSession(ref: ref, root: $0, client: client, discovery: discovery) }
         self.secret?.onRead = { [weak self] stripped in self?.secretRead(stripped) }
         self.secret?.onDrop = { [weak self] in self?.secretDropped() }
@@ -185,6 +188,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         yaml = makeYAML()
         state = .loaded
         logs?.podRead(json)
+        files?.podRead(json)
         if ref.selectsPods, merged == nil, let pods = overview?.pods, !pods.selector.isEmpty {
             let session = KubeMergedLogSession(
                 context: ref.context, namespace: pods.namespace, selector: pods.selector,
@@ -366,6 +370,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         timeline?.cancel()
         runs?.cancel()
         network?.cancel()
+        files?.cancel()
         changes?.cancel()
         tree?.cancel()
         secret?.drop(.navigation)

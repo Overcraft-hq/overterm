@@ -121,6 +121,8 @@ final class KubeCommandsTests: XCTestCase {
                         XCTAssertEqual(rule, KubeProcessRule(access: .attach, confirm: kind == .production), label)
                     case .copyOut:
                         XCTAssertEqual(rule, KubeProcessRule(access: .exec, confirm: true), "\(label): tar through exec, every copy asked")
+                    case .listFiles:
+                        XCTAssertEqual(rule, KubeProcessRule(access: .exec, confirm: kind == .production), "\(label): reads only, asked on production")
                     case .copyIn:
                         if writable {
                             XCTAssertEqual(rule, KubeProcessRule(access: .exec, confirm: true), label)

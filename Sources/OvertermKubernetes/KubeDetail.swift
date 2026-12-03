@@ -235,7 +235,7 @@ package struct KubeHistory: Equatable, Sendable {
 
 /// The detail's tabs.
 package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
-    case overview, runs, logs, yaml, events, history, metrics, network
+    case overview, runs, logs, yaml, events, history, metrics, network, files
 
     package var id: String { rawValue }
     package var title: String {
@@ -248,13 +248,14 @@ package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
         case .history: "History"
         case .metrics: "Metrics"
         case .network: "Network"
+        case .files: "Files"
         }
     }
 
     /// The tabs an object's detail has: Logs a pod's, and a workload's
     /// (its pods', merged); History (`hasHistory`) a workload's, a
     /// namespace's, most other kinds'; Metrics a pod's, a workload's, an HPA's, a node's, a namespace's;
-    /// Runs a CronJob's; Network a pod's and a Service's.
+    /// Runs a CronJob's; Network a pod's and a Service's; Files a pod's.
     package static func tabs(for ref: KubeObjectRef) -> [KubeDetailTab] {
         allCases.filter { tab in
             switch tab {
@@ -263,6 +264,7 @@ package enum KubeDetailTab: String, CaseIterable, Identifiable, Sendable {
             case .history: ref.hasHistory
             case .metrics: ref.hasMetrics
             case .network: ref.hasNetwork
+            case .files: ref.isPod
             default: true
             }
         }
