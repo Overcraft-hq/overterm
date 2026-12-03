@@ -257,6 +257,28 @@ package final class TerraformPlanPaneModel: ObservableObject {
         expanded.insert(row.id)
     }
 
+    /// The shown plan's rows for ⌃⌘E (TF-G3): every row, whatever the
+    /// filter and chips, a data source row only when it names one — at
+    /// most `limit`, the plan's order.
+    package func switcherRows(limit: Int = 2_000) -> [TerraformPlanRow] {
+        Array(allRows.lazy.filter { $0.section != .reads || $0.count == 1 }.prefix(limit))
+    }
+
+    /// A row picked in ⌃⌘E (TF-G3): selected, and so scrolled to; the
+    /// filter and chips cleared first when they hide it. False: the
+    /// shown plan has no such row.
+    @discardableResult
+    package func select(row id: String) -> Bool {
+        if !rows.contains(where: { $0.id == id }) {
+            if !filter.isEmpty { filter = "" }
+            if !chips.isEmpty { chips = [] }
+        }
+        guard rows.contains(where: { $0.id == id }) else { return false }
+        if selected != id { selected = id }
+        takeKeyboard()
+        return true
+    }
+
     /// What "changed in this branch" reads: the branch's lines since the
     /// merge base, and what the changes pane has uncommitted.
     package var effectiveChangedLines: [String: Set<Int>] { TerraformChangedLines.merged(run?.changedLines ?? [:], changedLines) }
