@@ -582,15 +582,16 @@ package final class Settings: ObservableObject {
     /// Loaded after the user's Ghostty config: only what Settings sets.
     package static var ghosttyOverridesFile: URL { AppEnvironment.supportDirectory.appendingPathComponent("ghostty-overrides.conf") }
 
-    /// The Ghostty lines for what is set, then `keybindings`' lines.
+    /// The Ghostty lines for what is set, then `keybindings`' lines; the
+    /// surfaces opaque while macOS reduces transparency (`ReduceTransparency`).
     package func ghosttyOverrides(keybindings: [String] = []) -> String {
-        Self.ghosttyOverrides(values: values, keybindings: keybindings)
+        Self.ghosttyOverrides(values: values, keybindings: keybindings, opaque: ReduceTransparency.shared.reduced)
     }
 
-    package nonisolated static func ghosttyOverrides(values: [String: SettingValue], keybindings: [String] = []) -> String {
+    package nonisolated static func ghosttyOverrides(values: [String: SettingValue], keybindings: [String] = [], opaque: Bool = false) -> String {
         var lines = ["# Written by Overterm ▸ Settings (settings.json). Loaded after your Ghostty config; edits here are overwritten."]
         lines += themeLines(values: values)
-        lines += windowLines(values: values)
+        lines += windowLines(values: values, opaque: opaque)
         for spec in SettingsSchema.all {
             guard let option = spec.ghostty, !windowOptions.contains(option), let value = values[spec.key] else { continue }
             lines += ghosttyLines(option: option, value: value)
@@ -620,10 +621,12 @@ package final class Settings: ObservableObject {
 
     /// Translucency and the background image, which depend on each other.
     /// The surfaces draw at the opacity; the window's ground is cut away
-    /// under them (WindowGroundView), so nothing stacks.
-    package nonisolated static func windowLines(values: [String: SettingValue]) -> [String] {
+    /// under them (WindowGroundView), so nothing stacks. `opaque` (Reduce
+    /// Transparency, A11Y-G5) leaves the opacity and its blur out: the
+    /// setting is kept, and comes back when macOS lets it.
+    package nonisolated static func windowLines(values: [String: SettingValue], opaque: Bool = false) -> [String] {
         var lines: [String] = []
-        if let opacity = values["appearance.backgroundOpacity"]?.number, opacity < 1 {
+        if !opaque, let opacity = values["appearance.backgroundOpacity"]?.number, opacity < 1 {
             lines.append("background-opacity = \(String(format: "%g", opacity))")
             lines.append("background-blur = \(values["appearance.backgroundBlur"]?.bool ?? true)")
         }
