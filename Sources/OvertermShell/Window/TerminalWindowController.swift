@@ -94,6 +94,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var agentScreenPanes: [String: AgentScreenPane] = [:]
     /// A round still reading: the next one skips.
     package var agentScreenInFlight = false
+    /// A quiet agent's log, as last stat'd (AGT-N8, `+AgentQuiet`), by tab.
+    package var agentQuietLogs: [UUID: AgentQuietLog] = [:]
+    /// The quiet spell each tab was last told about (its `since`).
+    package var agentQuietTold: [UUID: Date] = [:]
+    /// A scenario's "long", in seconds — a minute is the setting's least.
+    package var quietAfterOverride: TimeInterval?
     /// This window's readers' lookups in the app's census (`ProcessInspector`,
     /// docs/design/activity/analysis.md 7.8). It keeps nothing of its own:
     /// the CPU baselines and what was read of each process live with the

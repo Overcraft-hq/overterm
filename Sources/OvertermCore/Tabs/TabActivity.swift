@@ -40,7 +40,18 @@ package struct TabActivity: Equatable {
         package static func < (a: Mark, b: Mark) -> Bool { a.rawValue < b.rawValue }
     }
 
-    package private(set) var isWorking = false
+    package private(set) var isWorking = false {
+        didSet {
+            if !isWorking {
+                workingSince = nil
+            } else if !oldValue {
+                workingSince = Date()
+            }
+        }
+    }
+    /// Since when it works (`isWorking`): what a quiet agent's time counts
+    /// from when nothing newer was seen (`AgentQuiet`).
+    package private(set) var workingSince: Date?
     package private(set) var mark: Mark = .none {
         didSet {
             if mark != .waiting {
