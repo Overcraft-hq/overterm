@@ -270,7 +270,7 @@ extension TerminalWindowController {
                 if (try? png.write(to: file)) != nil { lines.append("Screenshot: \(file.path)") }
             }
             let selected = self.store.selected
-            let agents = self.store.tabs.filter { $0.agent != nil }
+            let agents = self.store.tabs.filter { $0.askableAgent != nil }
             let ordered = agents.filter { $0.id == selected?.id } + agents.filter { $0.id != selected?.id }
             self.presentAskAgent(text: lines.joined(separator: "\n\n"), command: nil, folder: selected?.workingDirectory, targets: ordered)
         }
