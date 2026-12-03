@@ -495,6 +495,17 @@ every one in full — and in Branch the commits that touched it
   files), reads the groups again against the new index, stages the reason,
   counts again and opens the composer, its message the reason's first
   sentence (`ReasonGroups.message`; a message typed by hand is kept).
+- **Draft** (GIT-N4; `CommitDraftWriter`, pure, and
+  `DiffModel.draftCommitMessage`): the composer's Draft button writes the
+  message on this Mac — no agent asked, nothing sent. What Commit would
+  commit (the staged files, or all of them) is grouped by each file's newest
+  reason as a subject; the one covering most files leads, the others follow
+  as `- subject (files)` lines; no reason at all says "Update" and the
+  files. One `git log -n 30 --no-merges -z --name-only` (names unquoted) gives the style by what
+  most subjects do — `area: what changed`, lower case, a full stop — and the
+  area: the earlier subjects' area whose files share the most folders with
+  these, else their common folder's name. A message typed by hand is never
+  replaced (`canDraftMessage`); its own draft may be drafted again.
 
 ## Settings (⌘,)
 
