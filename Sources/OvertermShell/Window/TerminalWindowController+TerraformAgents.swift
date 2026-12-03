@@ -102,7 +102,7 @@ extension TerminalWindowController: TerraformEditorHost {
         guard window?.attachedSheet == nil else { return NSSound.beep() }
         let key = brief.checkout.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path }
         // Never a tab at a Terraform ask (3.3): text typed there would answer it.
-        let agents = store.tabs.filter { $0.agent != nil && !terraformAsking($0) }
+        let agents = store.tabs.filter { $0.askableAgent != nil && !terraformAsking($0) }
         let mine = agents.filter { tab in tab.checkoutSource.map { $0.root.resolvingSymlinksInPath().standardizedFileURL.path } == key }
         presentAskAgent(
             text: brief.text, command: nil, folder: brief.checkout ?? store.selected?.workingDirectory, targets: mine + agents.filter { tab in !mine.contains { $0 === tab } },

@@ -425,7 +425,7 @@ extension TerminalWindowController {
     /// selected tab's folder.
     package func askAgent(aboutKubernetes text: String, _ about: AskAgentModel.Part) {
         guard window?.attachedSheet == nil else { return NSSound.beep() }
-        let agents = store.tabs.filter { $0.agent != nil }
+        let agents = store.tabs.filter { $0.askableAgent != nil }
         presentAskAgent(text: text, command: nil, folder: store.selected?.workingDirectory, targets: agents, parts: [about])
     }
 
@@ -441,7 +441,7 @@ extension TerminalWindowController {
         let folder = brief.checkout ?? store.selected?.workingDirectory
         // A mark's Ask Why: that tab's own agent before the checkout's others.
         var targets = kubernetesBriefTargets(brief)
-        if let marked, marked.agent != nil {
+        if let marked, marked.askableAgent != nil {
             targets.removeAll { $0 === marked }
             targets.insert(marked, at: 0)
         }

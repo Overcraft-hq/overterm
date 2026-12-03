@@ -104,7 +104,7 @@ extension TerminalWindowController {
         let bound = Set(
             KubeBindingStore.shared.bindings(on: brief.context, namespace: brief.namespace).map(\.checkout) + [brief.checkout].compactMap { $0 })
         return KubeBriefTargets.ordered(
-            store.tabs.filter { $0.agent != nil }, selected: store.selected, checkout: { $0.checkoutSource.map { KubeBindingStore.key($0.root) } },
+            store.tabs.filter { $0.askableAgent != nil }, selected: store.selected, checkout: { $0.checkoutSource.map { KubeBindingStore.key($0.root) } },
             bound: bound, first: brief.checkout)
     }
 }

@@ -807,6 +807,14 @@ place. Send hides a page over the tabs (Docker's) first, or the agent's
 tab would be chosen under it and the prompt typed out of sight; Cancel
 gives the keyboard back to that page's list, not to the hidden terminal.
 
+The agent tabs offered are the agents the census saw in the panes
+(`Tab.askableAgent`, AGT-U8: each pane's `paneResumes`, the focused pane
+first), not only the tabs opened for one — a `claude` typed into a plain
+shell is a target too, and the prompt goes into the pane it runs in, never
+the shell beside it in a split. Until the light tick has read a tab, the
+agent it was opened for stands. A new tab opens with New Task's agent
+(`agents.newTaskAgent`), and ⌘L with nothing selected says so.
+
 ## Live ports and links
 
 A pane's header shows what anything in its process tree is listening on
