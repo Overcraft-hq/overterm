@@ -46,6 +46,8 @@ extension E2ERunner {
             "envs/rename planned", await eventually(60) { pane.run?.card.path == "envs/rename" && pane.run?.phase == .planned },
             "\(String(describing: pane.run?.card.path)) \(String(describing: pane.run?.phase)) \(pane.run?.log.suffix(4) ?? []) \(said.lines) sheet \(app.window?.attachedSheet != nil)")
         guard let run = pane.run else { return check("the rename's plan", false) }
+        // The rows are rebuilt on the main queue's next turn once it planned.
+        _ = await eventually(10) { pane.renames["terraform_data.acme_old"] != nil && !pane.rows.isEmpty }
         let pairing = pane.renames["terraform_data.acme_old"]
         check(
             "acme_old → acme_new paired: same type, its input agreeing",
