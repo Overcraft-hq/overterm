@@ -45,6 +45,10 @@ package final class InboxModel: ObservableObject {
         /// Terraform's, the screen check's, Left Behind's, CI's, an MCP
         /// write's —, so the list never lets go of it by hand (AGT-U6).
         package var goesOnItsOwn = false
+        /// The agent running in the pane that asks, when there is one: a
+        /// question with no choices read is answered in words typed there
+        /// (AGT-N4) — never into a pane where no agent was seen.
+        package var askingAgent: Agent? = nil
 
         /// What the card is called: the tab, and what it is asking for.
         package var headline: String {
@@ -57,6 +61,7 @@ package final class InboxModel: ObservableObject {
         package static func == (a: Entry, b: Entry) -> Bool {
             a.id == b.id && a.mark == b.mark && a.note == b.note && a.prompt == b.prompt && a.asksWhy == b.asksWhy && a.terraform == b.terraform
                 && a.leftBehind == b.leftBehind && a.ci == b.ci && a.approval == b.approval && a.goesOnItsOwn == b.goesOnItsOwn
+                && a.askingAgent == b.askingAgent
         }
     }
 
@@ -104,7 +109,7 @@ package final class InboxModel: ObservableObject {
                 // Since it began to wait, not since the list was read (AGT-U7).
                 since: tab.activity.mark == .waiting ? tab.activity.waitingSince ?? now : nil, asksWhy: !tab.kubeAlerts.isEmpty, terraform: tab.terraformAsk,
                 leftBehind: tab.activity.fromLeftBehind, ci: tab.ciFailure, approval: asked[tab.id],
-                goesOnItsOwn: Self.goesOnItsOwn(tab.activity))
+                goesOnItsOwn: Self.goesOnItsOwn(tab.activity), askingAgent: Self.askingAgent(of: tab))
         }
         if built != entries { entries = built }
         if highlighted == nil || !built.contains(where: { $0.id == highlighted }) { highlighted = built.first?.id }
@@ -159,6 +164,36 @@ package final class InboxModel: ObservableObject {
     package nonisolated static func dismissable(_ entry: Entry) -> Bool {
         (entry.mark == .done || entry.mark == .failed) && entry.ci == nil && entry.terraform == nil && entry.approval == nil && !entry.asksWhy
             && !entry.leftBehind && !entry.goesOnItsOwn
+    }
+
+    /// The agent in the pane that asks (`Tab.askingTerminal`): the one the
+    /// census saw there, else the tab's own when that pane is the one it
+    /// was started in. Nil for a plain shell — a reply typed there would
+    /// run as a command (AGT-N4).
+    package static func askingAgent(of tab: Tab) -> Agent? {
+        let pane = tab.askingTerminal
+        if let seen = tab.resume(of: pane) { return seen.agent }
+        return pane === tab.terminals.first ? tab.agent : nil
+    }
+
+    /// Whether a card takes a reply in words (AGT-N4): an agent waiting
+    /// with a question whose choices weren't read — opencode's, pi's, one
+    /// asked in prose —, never Terraform's ask, an MCP write's or CI's.
+    package nonisolated static func repliable(_ entry: Entry) -> Bool {
+        entry.mark == .waiting && entry.prompt == nil && entry.terraform == nil && entry.approval == nil && entry.ci == nil
+            && entry.askingAgent != nil
+    }
+
+    /// What a reply types: one line, its ends trimmed, no control
+    /// character (an Escape or a Return inside would be keys, not words),
+    /// at most `limit` characters; nil when nothing is left (AGT-N4). Pure.
+    package nonisolated static func reply(_ text: String, limit: Int = 2000) -> String? {
+        let words = text.unicodeScalars.map { scalar -> String in
+            if scalar == "\n" || scalar == "\r" || scalar == "\t" { return " " }
+            return CharacterSet.controlCharacters.contains(scalar) ? "" : String(scalar)
+        }.joined()
+        let line = words.trimmingCharacters(in: .whitespaces)
+        return line.isEmpty ? nil : String(line.prefix(limit))
     }
 
     /// The entries "Clear Finished" lets go of: every one Dismiss could (AGT-U6).

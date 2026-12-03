@@ -887,6 +887,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 model: inbox, theme: theme,
                 actions: InboxActions(
                     answer: { [weak self] id, choice in self?.answerFromInbox(choice, in: id) },
+                    reply: { [weak self] id, text in self?.replyFromInbox(text, in: id) ?? false },
                     open: { [weak self] id in self?.reveal(tabID: id) },
                     askWhy: { [weak self] id in
                         guard let self, let tab = self.store.tabs.first(where: { $0.id == id }) else { return }
@@ -3652,6 +3653,27 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package func answerFromInbox(_ choice: AgentPrompt.Choice, in id: Tab.ID) {
         answer(choice, in: id)
         if focusedColumn == .inbox, !inbox.othersWait(besides: id) { focusSelectedTerminal() }
+    }
+
+    /// A reply in words to an agent's question with no choices read
+    /// (AGT-N4): typed into the pane that asks, then Return — only while
+    /// its card still takes one, never at a Terraform ask (read again now),
+    /// and never once the screen shows choices (those are answered by
+    /// their own buttons). Returns whether it was typed.
+    @discardableResult
+    package func replyFromInbox(_ text: String, in id: Tab.ID) -> Bool {
+        guard let tab = store.tabs.first(where: { $0.id == id }), let line = InboxModel.reply(text) else { return false }
+        refreshInbox()
+        guard let entry = inbox.entries.first(where: { $0.id == id }), InboxModel.repliable(entry), !terraformAsking(tab) else {
+            NSSound.beep()
+            return false
+        }
+        let pane = tab.askingTerminal
+        pane.insertText(line)
+        pane.pressReturn()
+        refreshInbox()
+        if focusedColumn == .inbox, !inbox.othersWait(besides: id) { focusSelectedTerminal() }
+        return true
     }
 
     /// Clear Finished: every entry Dismiss could let go of, at once (AGT-U6).

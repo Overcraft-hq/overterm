@@ -934,6 +934,18 @@ never a waiting one, nor a mark that goes on its own
 (`InboxModel.goesOnItsOwn`: a cluster's, Terraform's, the screen check's,
 Left Behind's, CI's, an MCP write's).
 
+**A reply** (AGT-N4): an agent waiting with no choices on its screen — it
+asked in words — has a reply field on its card. Send types the line into
+the pane that asks (`tab.askingTerminal`) and presses Return
+(`replyFromInbox`), as the person would in the tab. Only where an agent was
+seen in that pane (`InboxModel.askingAgent`: the pane's resumed session, or
+the tab's agent in its first pane) — in a plain shell the line would run as
+a command — and never at a Terraform ask, an MCP write, a CI failure or a
+card with choices (`repliable`). The text is one line: newlines and tabs
+become spaces, control characters go (no escape ends the bracketed paste
+early), 2,000 characters at most (`InboxModel.reply`). The card says what
+will be typed and where before Send.
+
 Also the Dock badge (as before) and, while anything waits, a menu bar
 item — which goes again when nothing does.
 

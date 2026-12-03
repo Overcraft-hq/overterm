@@ -5,6 +5,9 @@ import SwiftUI
 package struct InboxActions {
     /// Type a choice's key and Return into that tab's agent.
     package var answer: (Tab.ID, AgentPrompt.Choice) -> Void
+    /// A reply in words, typed into the asking pane with Return (AGT-N4);
+    /// whether it was.
+    package var reply: (Tab.ID, String) -> Bool = { _, _ in false }
     package var open: (Tab.ID) -> Void
     /// Ask Why on a cluster's mark (KubeAttention): the brief to the tab's agent.
     package var askWhy: (Tab.ID) -> Void = { _ in }
@@ -192,6 +195,10 @@ private struct InboxCard: View {
                     Spacer(minLength: 0)
                     button("Open tab") { actions.open(entry.id) }
                 }
+            } else if InboxModel.repliable(entry), let agent = entry.askingAgent {
+                InboxReplyRow(
+                    agent: agent, theme: theme, send: { actions.reply(entry.id, $0) },
+                    open: { actions.open(entry.id) })
             } else if entry.note != nil || entry.mark != .waiting {
                 HStack {
                     Spacer(minLength: 0)
@@ -239,6 +246,47 @@ private struct InboxCard: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(filled ? Color.white : theme.text)
+    }
+}
+
+/// A question with no choices read, answered in words (AGT-N4): one
+/// line, shown as it will be typed before Send — the agent's pane gets
+/// it and a Return. Nothing is sent from the line under it alone.
+private struct InboxReplyRow: View {
+    let agent: Agent
+    @ObservedObject var theme: ChromeTheme
+    let send: (String) -> Bool
+    let open: () -> Void
+    @State private var text = ""
+
+    private var line: String? { InboxModel.reply(text) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                TextField("Reply to \(agent.name)…" as String, text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: ChromeMetrics.text(12)))
+                    .onSubmit(submit)
+                    .accessibilityIdentifier("inbox.reply")
+                Button("Send", action: submit)
+                    .disabled(line == nil)
+                    .accessibilityIdentifier("inbox.reply.send")
+                Button("Open tab", action: open)
+            }
+            .controlSize(.small)
+            if let line {
+                // What will be typed, as it will be: one line, then Return.
+                Text(verbatim: "Types “\(line)” and Return into \(agent.name)'s pane")
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2).truncationMode(.middle)
+                    .accessibilityIdentifier("inbox.reply.preview")
+            }
+        }
+    }
+
+    private func submit() {
+        guard line != nil, send(text) else { return }
+        text = ""
     }
 }
 
