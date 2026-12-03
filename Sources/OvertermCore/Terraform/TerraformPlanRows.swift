@@ -534,8 +534,10 @@ extension TerraformPlan {
             if TerraformSecretNames.forAgents(output.name) {
                 output.sensitive = true
                 output.after = nil
+                output.before = nil
             } else {
                 output.after = output.after?.masked(by: TerraformSecretNames.forAgents)
+                output.before = output.before?.masked(by: TerraformSecretNames.forAgents)
             }
             return output
         }

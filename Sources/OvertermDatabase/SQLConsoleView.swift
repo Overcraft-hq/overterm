@@ -260,7 +260,7 @@ package struct SQLConsoleView: View {
             Spacer(minLength: 0)
             Menu {
                 ForEach(ResultExport.Format.allCases) { format in
-                    Button("Save as \(format.title)…") { save(result, sql: sql, format: format) }
+                    Button("Save as \(format.title)…" as String) { save(result, sql: sql, format: format) }
                 }
             } label: {
                 Image(systemName: "square.and.arrow.down").font(.system(size: ChromeMetrics.text(11)))
@@ -342,7 +342,9 @@ package struct EditBar: View {
             case .editable(let result):
                 if editor.edits.isEmpty {
                     Image(systemName: "pencil").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
-                        .help("Double-click a cell to edit it; the menu adds, duplicates and deletes rows. Rows are found by their \(result.key.summary)." + (result.key.note.map { " \($0)" } ?? ""))
+                        .help(
+                            "Double-click a cell to edit it; the menu adds, duplicates and deletes rows. Rows are found by their \(result.key.summary)." as String
+                                + (result.key.note.map { " \($0)" } ?? ""))
                     if let label = result.key.label {
                         Text(verbatim: label).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.orangeText)
                             .help(result.key.note ?? label).accessibilityIdentifier("editNote")

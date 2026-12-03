@@ -51,7 +51,7 @@ extension TerminalWindowController {
             do {
                 _ = try await Git.run(arguments, in: root, timeout: nil)
             } catch let error as GitError {
-                self.alert("Couldn’t push \(branch)", error.stderr)
+                self.alert("Couldn’t push \(branch)" as String, error.stderr)
             } catch {}
             self.worktrees.readStatuses(force: true)
             await self.worktrees.refreshPullRequests()

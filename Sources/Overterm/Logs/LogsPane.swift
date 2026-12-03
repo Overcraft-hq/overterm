@@ -254,7 +254,7 @@ package struct LogsPane: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
-                .help("One \(noun)'s lines, or all of them merged")
+                .help("One \(noun)'s lines, or all of them merged" as String)
                 .accessibilityIdentifier(identifier + ".logs.service")
             }
             HStack(spacing: 4) {

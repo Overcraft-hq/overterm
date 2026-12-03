@@ -101,7 +101,7 @@ private struct AgentCard: View {
                 Text(verbatim: card.title).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Spacer(minLength: 4)
                 if card.panes > 1 {
-                    Label("\(card.panes)", systemImage: "rectangle.split.2x1").labelStyle(.titleAndIcon).font(.system(size: ChromeMetrics.text(10)))
+                    Label("\(card.panes)" as String, systemImage: "rectangle.split.2x1").labelStyle(.titleAndIcon).font(.system(size: ChromeMetrics.text(10)))
                         .foregroundStyle(theme.dimText)
                 }
                 if let agent = card.agent {

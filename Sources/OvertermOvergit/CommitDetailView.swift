@@ -58,7 +58,7 @@ package struct CommitDetailView: View {
                             onOpen: { onOpen(file.path) })
                     }
                     if detail.files.count > CommitDetailModel.maxFiles {
-                        Text("Diffs shown for the first \(CommitDetailModel.maxFiles) files.")
+                        Text(verbatim: "Diffs shown for the first \(CommitDetailModel.maxFiles) files.")
                             .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
                     }
                 }

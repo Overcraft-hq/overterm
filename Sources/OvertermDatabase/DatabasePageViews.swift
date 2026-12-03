@@ -151,7 +151,7 @@ package struct DatabaseServerView: View {
     private var footer: some View {
         HStack {
             if let updated = model.updated {
-                Text("Read \(updated, format: .dateTime.hour().minute().second())").font(.system(size: ChromeMetrics.text(10.5)))
+                Text(verbatim: "Read \(updated.formatted(.dateTime.hour().minute().second()))").font(.system(size: ChromeMetrics.text(10.5)))
                     .foregroundStyle(theme.dimText)
                 Text(verbatim: model.paused ? "— paused" : (model.part == .slowQueries || model.part == .sizes ? "— Refresh reads again" : "— again every 5 s while this shows"))
                     .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.dimText)

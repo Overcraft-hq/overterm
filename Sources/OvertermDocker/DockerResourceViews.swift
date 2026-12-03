@@ -603,7 +603,7 @@ package struct DockerNetworksView: View {
                                         if network.Name != "host", network.Name != "none" {
                                             Button("Disconnect") { page.disconnect(container, from: network) }
                                                 .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
-                                                .help("Take \(container.name) off \(network.Name)")
+                                                .help("Take \(container.name) off \(network.Name)" as String)
                                         }
                                     }
                                 }
@@ -685,7 +685,7 @@ package struct TestcontainersSessionView: View {
                                 open: actions.open, remoteHost: page.docker.publishedHost, indented: false)
                         }
                         .buttonStyle(.plain)
-                        .help("Show \(container.name)")
+                        .help("Show \(container.name)" as String)
                     }
                 }
             }
@@ -878,7 +878,7 @@ package struct DockerRunSheet: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                         }
-                        .buttonStyle(.plain).foregroundStyle(.tertiary).help("Leave \(ask.key) out")
+                        .buttonStyle(.plain).foregroundStyle(.tertiary).help("Leave \(ask.key) out" as String)
                     }
                 }
             }
@@ -957,8 +957,8 @@ package struct DockerModelsView: View {
             Spacer()
             if let endpoints = page.modelsPlace.flatMap(ModelRunner.endpoints), page.models != nil {
                 Menu("Endpoint") {
-                    Button("Copy for a Container — \(endpoints.containers)") { actions.copy(endpoints.containers) }
-                    if let mac = endpoints.mac { Button("Copy for This Mac — \(mac)") { actions.copy(mac) } }
+                    Button("Copy for a Container — \(endpoints.containers)" as String) { actions.copy(endpoints.containers) }
+                    if let mac = endpoints.mac { Button("Copy for This Mac — \(mac)" as String) { actions.copy(mac) } }
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -995,7 +995,7 @@ package struct DockerModelsView: View {
                 Button("Start It") { page.startModelRunner() }
             case .absent(let command?):
                 Text("This engine has no Model Runner.").foregroundStyle(theme.text2)
-                Button("Install Model Runner") { page.startModelRunner() }.help("\(command), in a terminal tab — it pulls the runner's image")
+                Button("Install Model Runner") { page.startModelRunner() }.help("\(command), in a terminal tab — it pulls the runner's image" as String)
             case .remote:
                 Text("A remote engine's Model Runner isn't read from this Mac.").foregroundStyle(theme.text2)
             case .absent(nil), .container, nil:

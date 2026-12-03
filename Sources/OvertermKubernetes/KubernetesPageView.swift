@@ -196,7 +196,7 @@ package struct KubernetesPageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(kind.fullName) · \(kind.groupVersion)\(kind.shortNames.isEmpty ? "" : " · :" + kind.shortNames.joined(separator: ", :"))")
+        .help("\(kind.fullName) · \(kind.groupVersion)\(kind.shortNames.isEmpty ? "" : " · :" + kind.shortNames.joined(separator: ", :"))" as String)
         .accessibilityIdentifier("kubernetes.kind.\(kind.fullName)")
     }
 
@@ -243,7 +243,7 @@ package struct KubernetesPageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(context.name) — \(context.contextClass.title)\(context.isWritable ? "" : ", read-only")")
+        .help("\(context.name) — \(context.contextClass.title)\(context.isWritable ? "" : ", read-only")" as String)
         .contextMenu {
             Button("Terminal in This Context") { page.openTerminal(in: context) }
             Button("Context Settings…") { page.openContextSettings(context) }
@@ -275,7 +275,7 @@ package struct KubernetesPageView: View {
         .buttonStyle(.plain)
         .fixedSize()
         .disabled(model.selected == nil || !model.kind.namespaced)
-        .help("Namespaces (\(KubernetesKey.namespace.key)) — tick several; 0 is all of them" + (note.isEmpty ? "" : ". " + note))
+        .help("Namespaces (\(KubernetesKey.namespace.key)) — tick several; 0 is all of them" as String + (note.isEmpty ? "" : ". " + note))
         .accessibilityIdentifier("kubernetes.namespaceChip")
     }
 
@@ -299,7 +299,7 @@ package struct KubernetesPageView: View {
             .buttonStyle(.link)
             .foregroundStyle(context.isProduction ? Self.production : theme.accentText)
             .padding(.top, 4)
-            .help("A tab whose plain kubectl, helm or k9s goes to \(context.name) — with your own rights. Your current context is unchanged.")
+            .help("A tab whose plain kubectl, helm or k9s goes to \(context.name) — with your own rights. Your current context is unchanged." as String)
             .accessibilityIdentifier("kubernetes.terminal")
             // Its settings, in one place: written to settings.json.
             Button {
@@ -417,7 +417,7 @@ package struct KubernetesPageView: View {
                     .accessibilityIdentifier("kubernetes.allPinned.toggle")
             }
             Toggle("Wide", isOn: $page.wide).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize()
-                .help("What kubectl get -o wide adds (\(KubernetesKey.wide.key))")
+                .help("What kubectl get -o wide adds (\(KubernetesKey.wide.key))" as String)
             namespaceChip
             HStack(spacing: 4) {
                 Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
@@ -446,7 +446,7 @@ package struct KubernetesPageView: View {
                 Image(systemName: "terminal").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
             }
             .buttonStyle(.plain)
-            .help("Copy as kubectl (\(KubernetesKey.copyKubectl.key)) — \(page.listKubectl ?? "")")
+            .help("Copy as kubectl (\(KubernetesKey.copyKubectl.key)) — \(page.listKubectl ?? "")" as String)
             .accessibilityIdentifier("kubernetes.copyKubectl")
             Button {
                 page.exportCSV()
@@ -659,7 +659,7 @@ package struct KubernetesPageView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(10)))
                         Text(verbatim: row.summary?.exitReason ?? text).layoutPriority(1)
-                            .help("\(row.row.id.name): \(row.summary?.exitReason ?? text)")
+                            .help("\(row.row.id.name): \(row.summary?.exitReason ?? text)" as String)
                         Spacer(minLength: 4)
                         askWhyButton(row).fixedSize()
                     }
@@ -705,7 +705,7 @@ package struct KubernetesPageView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(TabColor.purple.color)
-        .help("Ask an Agent Why… (\(KubernetesKey.askWhy.key)) — the brief shown, scrubbed, before it is sent")
+        .help("Ask an Agent Why… (\(KubernetesKey.askWhy.key)) — the brief shown, scrubbed, before it is sent" as String)
         .accessibilityIdentifier("kubernetes.askWhy")
     }
 
@@ -755,7 +755,7 @@ package struct KubernetesPageView: View {
             Spacer(minLength: 8)
             if case .signInNeeded(let context) = model.proxyStatus {
                 let command = KubeProxies.signInCommand(context)
-                Button("Run \(command)") {
+                Button("Run \(command)" as String) {
                     page.actions?.run(command)
                     model.signInAtTerminal()
                 }
@@ -763,7 +763,7 @@ package struct KubernetesPageView: View {
             }
             if case .stopped(let problem) = model.proxyStatus {
                 if let command = problem.command {
-                    Button("Run \(command)") { page.actions?.run(command) }.font(.system(size: ChromeMetrics.text(11)))
+                    Button("Run \(command)" as String) { page.actions?.run(command) }.font(.system(size: ChromeMetrics.text(11)))
                 }
                 Button("Try Again") { model.retry() }.font(.system(size: ChromeMetrics.text(11)))
             }
