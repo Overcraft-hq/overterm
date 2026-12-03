@@ -919,6 +919,21 @@ takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
 
+**Its keys** (AGT-U1, AGT-U2), listed in its header with the key that
+gives it the keyboard (Focus the Inbox, `columns.inbox` — it never takes
+the keyboard on its own): J/K move, Return answers with the card's
+default, A with its "don't ask again", ⌫ with its Deny, X dismisses, Esc
+closes. A key gives exactly the button its card shows
+(`InboxModel.choice(for:)`) and goes the buttons' way (`answerFromInbox` →
+`answer`), so a Terraform ask is refused there as on a button. After an
+answer given while the Inbox has the keyboard, the keyboard goes back to
+the terminal unless another entry still waits (`othersWait`). A finished
+or failed entry is let go of with Dismiss, or every one with Clear
+Finished (AGT-U6) — the tab marked seen, its notification withdrawn;
+never a waiting one, nor a mark that goes on its own
+(`InboxModel.goesOnItsOwn`: a cluster's, Terraform's, the screen check's,
+Left Behind's, CI's, an MCP write's).
+
 Also the Dock badge (as before) and, while anything waits, a menu bar
 item — which goes again when nothing does.
 
