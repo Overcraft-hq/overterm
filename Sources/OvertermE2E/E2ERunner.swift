@@ -1914,8 +1914,17 @@ package final class E2ERunner {
         // them, 20 pt, in the middle of the window.
         app.toggleDiff(nil)
         // Uncollapsing is published before the pane is laid out; its frame
-        // is .null until then, and .null insets to infinity.
-        await eventually(3) { (self.app.diffItem?.viewController.view.superview?.frame.width ?? 0) > 1 }
+        // is .null until then, and .null insets to infinity — and on a slow
+        // machine it is next given a width before its place: 0 pt tall, at
+        // the window's left. Laid out is tall, and right of every card shown
+        // before it.
+        let laidOut = await eventually(3) {
+            guard let item = self.app.diffItem, let frame = item.viewController.view.superview?.frame, !frame.isNull else { return false }
+            let others = self.app.split.splitViewItems.filter { $0 !== item && !$0.isCollapsed }
+            let left = others.compactMap { $0.viewController.view.superview?.frame.maxX }.max() ?? 0
+            return frame.width > 1 && frame.height > 0 && frame.minX >= left
+        }
+        check("the changes pane's column is laid out", laidOut, "\(String(describing: app.diffItem?.viewController.view.superview?.frame))")
         let opened = cards()
         check("a column opening beyond a shut one keeps the gap", gaps(opened).allSatisfy { abs($0 - CardColumn.gap) < 0.5 }, gaps(opened).map { "\($0)" }.joined(separator: ", "))
         check(
