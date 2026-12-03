@@ -101,6 +101,11 @@ package struct TerraformApplyView: View {
                     if case .failed = apply.phase {
                         button("Ask Why", "sparkles") { actions.askWhyApply(apply) }.accessibilityIdentifier("terraform.apply.askWhy")
                     }
+                    // TF-N8: its plan was the pull request's head — the result there, shown first.
+                    if let number = actions.applyPullRequest(apply) {
+                        button("Post the Result to Pull Request #\(number)…", "text.bubble") { actions.postApplyResult(apply) }
+                            .accessibilityIdentifier("terraform.apply.post")
+                    }
                 }
             }
         }

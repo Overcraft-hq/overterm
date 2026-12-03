@@ -270,6 +270,46 @@ extension TerminalWindowController {
         }
     }
 
+    // MARK: An apply's result (TF-N8)
+
+    /// The pull request an apply's result belongs on: its plan made at
+    /// that pull request's head, nothing uncommitted — from the window's
+    /// own list of pull requests, never asked of gh again.
+    package func terraformApplyPullRequest(_ apply: TerraformApplyRun) -> PullRequestSummary? {
+        guard !apply.isGoing, let run = apply.planRun else { return nil }
+        let pullRequests = terraformPullRequestsOverride?() ?? Array(worktrees.pullRequests.values)
+        return TerraformReview.pullRequest(forCommit: run.commit, uncommitted: run.uncommitted, among: pullRequests)
+    }
+
+    /// "Post the Result to Pull Request…" (TF-N8): how the apply ended, how
+    /// long it ran, what failed — masked — shown whole and asked, then
+    /// `gh pr comment`. Each post its own press and question.
+    package func postTerraformApply(_ apply: TerraformApplyRun) {
+        guard let pr = terraformApplyPullRequest(apply), let result = apply.result(planned: apply.planRun?.branch) else { return NSSound.beep() }
+        let text = TerraformReview.applyComment(result)
+        let number = pr.number
+        let checkout = URL(fileURLWithPath: apply.marker.checkout, isDirectory: true)
+        let question = TerraformPlanGate.Question(
+            title: "Post the apply's result to pull request #\(number)?",
+            detail: "Posted as it reads here, masked by Terraform's sensitive marks and Overterm's rules:\n\n" + text, button: "Post", production: false)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let recorder = self.terraformPlanQuestionRecorder {
+                guard recorder(question) else { return }
+            } else {
+                let confirmation = WriteConfirmation(
+                    title: question.title, scope: "GitHub · a comment everyone who can read the pull request sees", production: false,
+                    detail: question.detail, button: question.button)
+                guard await confirmation.ask(on: self.window) != nil else { return }
+            }
+            do {
+                _ = try await GitHub.run(["pr", "comment", "\(number)", "--body", text], in: checkout, timeout: 60)
+            } catch {
+                self.alert("Not posted", error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: Check out
 
     /// "Check Out in a New Worktree…": the reviewed head where a plan can

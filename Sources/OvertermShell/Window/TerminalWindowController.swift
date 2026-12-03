@@ -339,6 +339,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var terraformBriefRecorder: ((TerraformAgentBrief) -> Void)?
     /// A scenario's: the questions before a plan or an init (5.3, 5.5) answered here instead of the sheet.
     package var terraformPlanQuestionRecorder: ((TerraformPlanGate.Question) -> Bool)?
+    /// A scenario's: the pull requests an apply's result may be posted to
+    /// (TF-N8), in place of the window's own list.
+    package var terraformPullRequestsOverride: (() -> [PullRequestSummary])?
     /// A scenario's: Var Files…' sheet answered here — the root's files and
     /// those chosen now in, what is ticked out (nil for Cancel).
     package var terraformVarFilesRecorder: (([String], [String]) -> [String]?)?
