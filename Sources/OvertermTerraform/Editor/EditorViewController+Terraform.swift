@@ -336,7 +336,7 @@ private struct TerraformEditorRootChip: View {
                 if let plan {
                     Button("Plan") { plan(root.path) }
                         .fixedSize()
-                        .help("Plan \(root.name) — asked first where its class or its code asks")
+                        .help("Plan \(root.name) — asked first where its class or its code asks" as String)
                         .accessibilityIdentifier("terraform.editor.plan")
                 }
                 if let lint {
@@ -368,7 +368,7 @@ private struct TerraformEditorRootChip: View {
             .background(
                 RoundedRectangle(cornerRadius: 4).fill(root.isProduction ? TerraformPanelView.production : root.rootClass == .local ? theme.selected : Color.orange)
             )
-            .help("\(root.name): \(root.rootClass.title)")
+            .help("\(root.name): \(root.rootClass.title)" as String)
             .accessibilityIdentifier("terraform.editor.class")
     }
 }

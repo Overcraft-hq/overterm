@@ -179,7 +179,7 @@ package struct StorageObjectView: View {
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                 }
                 if truncated {
-                    Text("The file's first \(FilePreview.size(FilePreview.textLimit)) — Download for all of it.")
+                    Text(verbatim: "The file's first \(FilePreview.size(FilePreview.textLimit)) — Download for all of it.")
                         .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText).padding(.horizontal, 12).padding(.vertical, 4)
                 }
             case .image:

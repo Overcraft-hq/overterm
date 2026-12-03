@@ -212,10 +212,10 @@ package struct DiffPanelView: View {
     @ViewBuilder private var sourceChip: some View {
         switch model.showing {
         case .agent(let agent):
-            Label("following \(agent.name)", systemImage: agent.symbol)
+            Label("following \(agent.name)" as String, systemImage: agent.symbol)
                 .font(.system(size: ChromeMetrics.text(11)))
                 .foregroundStyle(TabStatusStyle.signal)
-                .help("\(agent.name) is working in this worktree")
+                .help("\(agent.name) is working in this worktree" as String)
         case .attached:
             Button(action: onDetach) {
                 Label("attached · Detach", systemImage: "pin.fill").font(.system(size: ChromeMetrics.text(11)))
@@ -613,7 +613,7 @@ private struct ReasonGroupList: View {
                         .lineLimit(1).truncationMode(.head)
                         .contentShape(Rectangle())
                         .onTapGesture { onReveal(item.path) }
-                        .help("Show \(item.path)'s diff")
+                        .help("Show \(item.path)'s diff" as String)
                 }
             }
             .padding(.leading, 18)

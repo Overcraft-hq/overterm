@@ -57,9 +57,9 @@ package struct KubeHealthFindingRows: View {
     /// Ignore This Check: for its object, or for its namespace — kept for the context.
     private func ignoreMenu(_ finding: KubeHealth.Finding, page: KubernetesPageModel, context: String) -> some View {
         Menu {
-            Button("Ignore \(finding.check.code) for \(finding.subject.said)") { page.ignoreFinding(finding, context: context) }
+            Button("Ignore \(finding.check.code) for \(finding.subject.said)" as String) { page.ignoreFinding(finding, context: context) }
             if let namespace = finding.subject.namespace {
-                Button("Ignore \(finding.check.code) in Namespace \(namespace)") { page.ignoreFinding(finding, context: context, namespaceWide: true) }
+                Button("Ignore \(finding.check.code) in Namespace \(namespace)" as String) { page.ignoreFinding(finding, context: context, namespaceWide: true) }
             }
         } label: {
             Image(systemName: "eye.slash").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
@@ -67,7 +67,7 @@ package struct KubeHealthFindingRows: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Ignore This Check: an accepted finding, kept for \(context) and counted as ignored")
+        .help("Ignore This Check: an accepted finding, kept for \(context) and counted as ignored" as String)
         .accessibilityLabel("Ignore This Check")
         .accessibilityIdentifier("kubernetes.health.ignore.\(finding.check.code).\(finding.subject.name)")
     }
@@ -91,7 +91,7 @@ package struct KubeHealthIgnoredMenu: View {
             let rules = KubeHealthIgnores.matching(ignored, rules: ignores.rules, context: context)
             Menu {
                 ForEach(rules) { rule in
-                    Button("Stop Ignoring \(rule.said)") { stop(rule) }
+                    Button("Stop Ignoring \(rule.said)" as String) { stop(rule) }
                 }
             } label: {
                 Text(verbatim: KubeHealthIgnores.said(ignored.count)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)

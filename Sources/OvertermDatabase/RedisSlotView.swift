@@ -275,7 +275,7 @@ package struct RedisKeyView: View {
     private var textValue: some View {
         VStack(alignment: .leading, spacing: 8) {
             if model.textTooLong {
-                Text("The value's first \(FilePreview.size(Int64(RedisKeyModel.textLimit))) — too long to edit here.")
+                Text(verbatim: "The value's first \(FilePreview.size(Int64(RedisKeyModel.textLimit))) — too long to edit here.")
                     .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
             }
             TextEditor(text: $model.text)
@@ -456,7 +456,7 @@ package struct RedisKeyView: View {
         }
         .contextMenu {
             ForEach(Array(row.cells.enumerated()), id: \.offset) { index, cell in
-                Button("Copy \(model.columns[safe: index] ?? "Value")") { chrome.copy(cell) }
+                Button("Copy \(model.columns[safe: index] ?? "Value")" as String) { chrome.copy(cell) }
             }
             if !model.readOnly {
                 Divider()
@@ -759,7 +759,7 @@ package struct RedisServerView: View {
                 }
                 .font(.system(size: ChromeMetrics.text(11.5)))
                 if let updated = model.updated {
-                    Text("Read \(updated, format: .dateTime.hour().minute().second()) — again every 5 s while this shows")
+                    Text(verbatim: "Read \(updated.formatted(.dateTime.hour().minute().second())) — again every 5 s while this shows")
                         .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.dimText)
                 }
             }
@@ -933,7 +933,7 @@ package struct RedisServerView: View {
                 } else {
                     Button("Start Profiler") { Task { await model.startMonitor() } }.controlSize(.small)
                         .accessibilityIdentifier("redisMonitor")
-                    Text("MONITOR slows a busy server — it stops after \(RedisServerModel.keep) commands.")
+                    Text(verbatim: "MONITOR slows a busy server — it stops after \(RedisServerModel.keep) commands.")
                         .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
                 }
                 Spacer()

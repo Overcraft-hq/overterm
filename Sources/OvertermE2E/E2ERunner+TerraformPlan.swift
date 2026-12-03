@@ -65,6 +65,14 @@ extension E2ERunner {
               sensitive = true
             }
 
+            output "acme_label" {
+              value = var.acme_name
+            }
+
+            output "acme_region" {
+              value = "eu-west-1"
+            }
+
             """,
             "envs/dev/dev.tfvars": "# acme dev\nacme_name = \"acme-one\"\n",
             "envs/ghost/main.tf": "resource \"terraform_data\" \"acme\" {\n  input = \"acme-ghost\"\n}\n",
@@ -188,6 +196,22 @@ extension E2ERunner {
                 let links = pane.causes(first)
                 return links.map(\.text) == ["triggers_replace", "var.acme_name", "envs/dev/dev.tfvars:2"] && links.last?.changed == true
             }, "\(pane.rows.first.map { pane.causes($0).map { "\($0.text)\($0.changed ? "*" : "")" } } ?? [])")
+        // TF-G10: the changed output first, before → after; the rest folded.
+        let outputs = TerraformPlanText.outputLines(plan.outputs)
+        check(
+            "the changed output says before → after", outputs.changed.map { "\($0.name)  \($0.text)" } == [#"acme_label  "acme-one" → "acme-two""#],
+            "\(outputs.changed)")
+        check(
+            "the unchanged ones apart, the sensitive one never valued",
+            outputs.unchanged.map(\.name) == ["acme_db", "acme_region"] && outputs.unchanged.first?.text == "sensitive", "\(outputs.unchanged)")
+        check(
+            "drawn: the changed one, and the unchanged folded",
+            await eventually(5) {
+                let texts = Self.accessibilityElementTexts(root)
+                return Self.accessibilityPress("terraform.plan.outputs", in: root, press: false)
+                    && texts.contains { $0.contains(#"acme_label  "acme-one" → "acme-two""#) } && texts.contains { $0.contains("2 unchanged") }
+                    && !texts.contains { $0.contains("eu-west-1") }
+            }, "\(Self.accessibilityElementTexts(root).filter { $0.contains("acme_") || $0.contains("unchanged") })")
         await terraformUsedByChecks(pane, root: root)
         await terraformLineRowsChecks(pane, root: root)
         // TF-G3: ⌃⌘E lists the shown plan's addresses; one picked is selected.

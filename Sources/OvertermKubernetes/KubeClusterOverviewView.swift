@@ -204,7 +204,7 @@ package struct KubeClusterOverviewView: View {
                     .lineLimit(2, reservesSpace: true).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .help("Show the \(kind.title) list")
+        .help("Show the \(kind.title) list" as String)
     }
 
     /// Pods by the server's phase, as a legend under the cards.
