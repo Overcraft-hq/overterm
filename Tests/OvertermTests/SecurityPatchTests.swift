@@ -75,6 +75,23 @@ final class SecurityPatchTests: XCTestCase {
         }
     }
 
+    // MARK: CON-U10
+
+    /// The agent switches' titles share one wording; their keys and defaults
+    /// are what people's settings.json already has.
+    func testAgentSettingsReadAlike() {
+        let specs = Dictionary(uniqueKeysWithValues: SettingsSchema.all.map { ($0.key, $0) })
+        for spec in SettingsSchema.all where spec.key.hasSuffix(".agentAccess") {
+            XCTAssertTrue(spec.title.hasPrefix("Agents can read "), "\(spec.key): \(spec.title)")
+        }
+        for spec in SettingsSchema.all where spec.key.hasSuffix(".agentWrites") {
+            XCTAssertTrue(spec.title.hasPrefix("Agents can ask to change "), "\(spec.key): \(spec.title)")
+        }
+        XCTAssertEqual(specs["docker.agentWrites"]?.defaultValue, .bool(true))
+        XCTAssertEqual(specs["database.agentWrites"]?.defaultValue, .bool(false))
+        XCTAssertEqual(specs["kubernetes.agentWrites"]?.defaultValue, .list([]))
+    }
+
     // MARK: API-G2
 
     func testWhatAnAgentIsToldOfARequestHidesItsCredentials() {

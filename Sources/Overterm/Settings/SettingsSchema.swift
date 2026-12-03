@@ -837,7 +837,7 @@ package enum SettingsSchema {
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list your connections, read a schema, run a query that reads, and browse a bucket and read a file in it. Never a password or a key.",
             kind: .toggle, defaultValue: .bool(true), requires: "database.enabled", heldWhenEditedOutside: true),
         SettingSpec(
-            key: "database.agentWrites", section: .database, group: "Agents", title: "Agents can ask to write",
+            key: "database.agentWrites", section: .database, group: "Agents", title: "Agents can ask to change the databases",
             help: "A statement that writes is shown to you in the window, and runs only if you say so. Read-only connections refuse it anyway.",
             kind: .toggle, defaultValue: .bool(false), requires: "database.agentAccess", heldWhenEditedOutside: true),
     ]
@@ -873,12 +873,12 @@ package enum SettingsSchema {
                 "A container of the tab's checkout that exits with an error, runs out of memory or turns unhealthy marks the tab as a failed command does, and notifies you while you are elsewhere. One you stopped doesn't.",
             kind: .toggle, defaultValue: .bool(true), requires: "docker.enabled"),
         SettingSpec(
-            key: "docker.agentAccess", section: .docker, group: "Agents", title: "Agents can see Docker",
+            key: "docker.agentAccess", section: .docker, group: "Agents", title: "Agents can read Docker",
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list the containers and compose projects, read a container's logs, inspect data and use. Env values that look like secrets are masked, and taken out of logs.",
             kind: .toggle, defaultValue: .bool(true), requires: "docker.enabled", heldWhenEditedOutside: true),
         SettingSpec(
-            key: "docker.agentWrites", section: .docker, group: "Agents", title: "Agents can ask to act",
+            key: "docker.agentWrites", section: .docker, group: "Agents", title: "Agents can ask to change Docker",
             help:
                 "Start, stop, restart or remove a container, change its memory, CPUs or restart policy, run compose, exec in a container — each asked first — on the agent's window when it is in front, else in the Inbox — and run only if you say so.",
             kind: .toggle, defaultValue: .bool(true), requires: "docker.agentAccess", heldWhenEditedOutside: true),
@@ -955,10 +955,10 @@ package enum SettingsSchema {
         SettingSpec(
             key: "kubernetes.agentAccess", section: .kubernetes, group: "Agents", title: "Agents can read the clusters",
             help:
-                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list a context's objects, describe one, read a pod's logs and events, a rollout's status and history, what pods and nodes use (metrics-server's), and why a pod fails — through the context's proxy, production included. On the contexts Contexts agents may change names, it also gets k8s_restart, k8s_scale, k8s_delete_pod and k8s_apply (a manifest, its dry-run diff shown; on production only where the context sets applyOnProduction), each call asked first — on the agent's window when it is in front, else in the Inbox. None reads a Secret's values; what looks like a secret is taken out of every answer.",
+                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list a context's objects, describe one, read a pod's logs and events, a rollout's status and history, what pods and nodes use (metrics-server's), and why a pod fails — through the context's proxy, production included. On the contexts named in Agents can ask to change these contexts, it also gets k8s_restart, k8s_scale, k8s_delete_pod and k8s_apply (a manifest, its dry-run diff shown; on production only where the context sets applyOnProduction), each call asked first — on the agent's window when it is in front, else in the Inbox. None reads a Secret's values; what looks like a secret is taken out of every answer.",
             kind: .toggle, defaultValue: .bool(true), requires: "kubernetes.enabled", heldWhenEditedOutside: true),
         SettingSpec(
-            key: "kubernetes.agentWrites", section: .kubernetes, group: "Agents", title: "Contexts agents may change",
+            key: "kubernetes.agentWrites", section: .kubernetes, group: "Agents", title: "Agents can ask to change these contexts",
             help:
                 "By name: the contexts where agents get k8s_restart, k8s_scale, k8s_delete_pod and k8s_apply — empty, agents only read. Only while the context is writable for agents too: a local one not set writable false; a remote or production one only where its kubernetes.contexts entry sets writable true. Each call is still asked, naming the context — on the agent's window when it is in front, else in the Inbox. An agent started before a name was added needs a restart to see the tools.",
             kind: .list(placeholder: "a context's name"), defaultValue: .list([]), requires: "kubernetes.agentAccess", heldWhenEditedOutside: true),
