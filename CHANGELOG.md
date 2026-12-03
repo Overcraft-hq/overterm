@@ -8,7 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
-- Kubernetes: the detail's YAML (`i`) and Events (`v`) tabs, the tab before and after (`{` `}`), Compare with… (`C`), Quick Forward (`F`) and Drain (`D`) have keys, listed in `?` and named in their menu items
+- A tab you can't see that starts waiting while Overterm is in front says so in a notice in the window, with Open; the notification sound can be switched off
 - build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
 - notes: mermaid 12.4.1 in the reading view
 - The agent overview (⇧⌘A) works from the keyboard — arrows or h j k l, ↩, 1–9 — and a waiting agent's card answers its question with the agent's own choices
@@ -150,6 +150,7 @@ version is tagged `v<version>`.
 - VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
 - Kubernetes: with several rows picked, a verb that acts on one object stays in the menu greyed with "One object at a time, N selected", and its key says so over the list instead of doing nothing
 - Kubernetes: the list's filter takes `node:worker-1` (asked of the server as the pod's node) and `age:<10m`, beside `restarts:>3`
+- Kubernetes: the detail's YAML (`i`) and Events (`v`) tabs, the tab before and after (`{` `}`), Compare with… (`C`), Quick Forward (`F`) and Drain (`D`) have keys, listed in `?` and named in their menu items
 
 ## 1.6.8 — 2026-11-26
 
