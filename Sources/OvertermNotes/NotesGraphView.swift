@@ -31,6 +31,10 @@ package struct NotesGraphView: View {
             controls
             GeometryReader { geometry in
                 canvas(size: geometry.size)
+                    // A11Y-G6: dots without words say nothing to VoiceOver;
+                    // the notes it links are in the panel's list and a
+                    // note's own backlinks.
+                    .accessibilityHidden(true)
             }
         }
         .onAppear { relayout() }

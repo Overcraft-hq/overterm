@@ -128,6 +128,7 @@ version is tagged `v<version>`.
 - The detail beside Docker's, Kubernetes' and Activity's lists can be resized by dragging its edge (or with VoiceOver); each page remembers its width, and a double-click on the edge gives back the usual one
 - Docker's and Activity's lists have Kubernetes' Copy Rows as TSV/CSV and Export List as CSV… at the end of the rows' menu, built from the columns shown (Activity's commands masked as on screen); File ▸ Export List as CSV… exports whichever of the three pages is showing
 - Numbers in the app's words are no longer grouped by the system's language: Redis's MONITOR note says 2000 commands, a port 8080 and a pull request #1234 in Turkish too
+- VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
 
 ## 1.6.8 — 2026-11-26
 
