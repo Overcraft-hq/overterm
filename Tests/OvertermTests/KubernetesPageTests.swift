@@ -336,6 +336,13 @@ final class KubernetesPageTests: XCTestCase {
         XCTAssertEqual(page.rows.map(\.id), [])
         page.filter = "restarts:>=0"
         XCTAssertEqual(page.rows.count, 2)
+        // age: from what the Age column counts (K8S-U9).
+        page.filter = "age:<1h"
+        XCTAssertEqual(page.rows.count, 2, "both made just now")
+        page.filter = "age:>1d"
+        XCTAssertEqual(page.rows.map(\.id), [])
+        page.filter = "age:<5x"
+        XCTAssertEqual(page.rows.map(\.id), [], "not a time: nothing")
         page.filter = ""
 
         // The order: by a column's values, numbers as numbers.

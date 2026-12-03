@@ -5633,8 +5633,12 @@ Available, Rolling out 1/3, Unavailable 0/1 in red, Not ready, Scaled to 0
 — the conditions aren't in a row; the detail's Rollout says why) — sorted by any column (numbers as numbers, ages
 — `Age`, or a CRD's `Created At` — by age) or by namespace and name, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
-(`state:`, `s:`), `is:failing`, `restarts:>3`, `ns:`,
-`label:`, `field:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`). A row is
+(`state:`, `s:`), `is:failing`, `restarts:>3`, `age:<10m` (K8S-U9: the
+seconds the Age column counts, s m h d as Activity's `age:` reads them —
+`ResourceFilterQuantity`), `ns:`,
+`label:`, `field:`, `node:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`).
+`node:worker-1` is `field:spec.nodeName=worker-1` said short (K8S-U9),
+asked of the server like it and named on the "Asked of the server" line. A row is
 only cells — no labels, no fields — so `label:` and `field:` words are the server's:
 `KubeLabelSelector` reads them as typed (labels are case-sensitive) into
 the list's `labelSelector` — `label:app=web`, `app!=web`, `-label:app`
