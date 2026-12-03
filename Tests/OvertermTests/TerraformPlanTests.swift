@@ -461,6 +461,7 @@ final class TerraformPlanReadingTests: XCTestCase {
         var said = [
             String(reflecting: plan), TerraformPlanText.summary(plan, root: "envs/dev", file: nil), TerraformPlanText.summary(plan.forAgents(), root: "envs/dev", file: nil),
             TerraformPlanText.copySummary(plan, root: "envs/dev", workspace: "default", branch: "main @ abc1234"), String(reflecting: TerraformPlanRows.build(plan)),
+            String(reflecting: TerraformPlanText.outputLines(plan.outputs)),
         ]
         for change in plan.resourceChanges + plan.drift {
             said.append(TerraformPlanText.resource(change, plan: plan.forAgents()))
@@ -472,6 +473,47 @@ final class TerraformPlanReadingTests: XCTestCase {
         }
         XCTAssertTrue(plan.partlyUnderstood, "an unknown top-level key is said, never read")
         XCTAssertEqual(plan.unknownKeys, ["acme_future_key"])
+    }
+
+    /// TF-G10: an output's value before is decoded through the same mirrors
+    /// and masks as after — a value marked sensitive elsewhere masked in
+    /// it too, a secret name's dropped for agents —; changed outputs come
+    /// first as `before → after`, the unchanged ones apart.
+    func testOutputsSayBeforeAndAfterMasked() throws {
+        let json = """
+            {
+              "format_version": "1.2", "applyable": true, "complete": true,
+              "variables": {"acme_db_password": {"value": "acme-hunter2-SECRET"}},
+              "configuration": {"root_module": {"variables": {"acme_db_password": {"sensitive": true}}}},
+              "output_changes": {
+                "acme_url": {"actions": ["update"], "before": "https://old.acme.example", "after": "https://new.acme.example", "before_sensitive": false, "after_sensitive": false},
+                "acme_copied": {"actions": ["update"], "before": "acme-hunter2-SECRET", "after": "rotated", "before_sensitive": false, "after_sensitive": false},
+                "acme_new": {"actions": ["create"], "before": null, "after_unknown": true, "before_sensitive": false, "after_sensitive": false},
+                "acme_gone": {"actions": ["delete"], "before": "bye", "after": null, "before_sensitive": false, "after_sensitive": false},
+                "acme_db": {"actions": ["update"], "before": "acme-hunter2-SECRET", "after": "x", "before_sensitive": true, "after_sensitive": false},
+                "acme_token": {"actions": ["update"], "before": "tok-acme-old", "after": "tok-acme-new", "before_sensitive": false, "after_sensitive": false},
+                "acme_region": {"actions": ["no-op"], "before": "eu-west-1", "after": "eu-west-1", "before_sensitive": false, "after_sensitive": false}
+              }
+            }
+            """
+        let plan = try TerraformPlan.decode(Data(json.utf8), scrub: TerraformPlan.scrub)
+        let url = try XCTUnwrap(plan.outputs.first { $0.name == "acme_url" })
+        XCTAssertEqual(url.before, .string("https://old.acme.example"))
+        XCTAssertNil(plan.outputs.first { $0.name == "acme_db" }?.before, "a sensitive one: no value either side")
+        let lines = TerraformPlanText.outputLines(plan.outputs)
+        let said = Dictionary(uniqueKeysWithValues: (lines.changed + lines.unchanged).map { ($0.name, $0.text) })
+        XCTAssertEqual(said["acme_url"], #""https://old.acme.example" → "https://new.acme.example""#)
+        XCTAssertEqual(said["acme_new"], "(none) → (known after apply)")
+        XCTAssertEqual(said["acme_gone"], #""bye" → (removed)"#)
+        XCTAssertEqual(said["acme_db"], "sensitive · update")
+        XCTAssertEqual(said["acme_copied"], #"(sensitive) → "rotated""#, "a value marked sensitive elsewhere masked in before too")
+        XCTAssertEqual(lines.changed.map(\.name), ["acme_copied", "acme_db", "acme_gone", "acme_new", "acme_token", "acme_url"], "changed first")
+        XCTAssertEqual(lines.unchanged.map(\.name), ["acme_region"])
+        XCTAssertEqual(lines.unchanged.first?.text, #""eu-west-1""#)
+        XCTAssertFalse(String(reflecting: lines).contains("acme-hunter2-SECRET"))
+        let agents = TerraformPlanText.outputLines(plan.forAgents().outputs)
+        let token = try XCTUnwrap((agents.changed).first { $0.name == "acme_token" })
+        XCTAssertFalse(token.text.contains("tok-acme"), "an agent's: a secret's name masks both sides — \(token.text)")
     }
 
     /// A sensitive number (a PIN) and a sensitive string too short to hunt
