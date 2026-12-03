@@ -5068,6 +5068,8 @@ package final class E2ERunner {
         // opencode's, from its own database (the isolated run's fixture, never yours):
         // beside Claude's, newest first, resumed with `opencode --session`.
         await opencodeSessionsChecks(repo: repo)
+        // Codex's, from its rollouts (the isolated run's own folder): the filter, the transcript (AGT-N5).
+        await codexSessionsChecks(repo: repo)
     }
 
     /// Usage: what the agents say is left, and what their logs say it

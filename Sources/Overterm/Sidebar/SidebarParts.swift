@@ -119,11 +119,17 @@ package struct SessionActions {
     /// Always a new tab, even when it runs somewhere.
     package var resumeInNewTab: (AgentSession) -> Void
     package var refresh: () -> Void
+    /// Its transcript, read only, in the right slot (AGT-N5).
+    package var show: (AgentSession) -> Void
 
-    package init(resume: @escaping (AgentSession) -> Void, resumeInNewTab: @escaping (AgentSession) -> Void, refresh: @escaping () -> Void) {
+    package init(
+        resume: @escaping (AgentSession) -> Void, resumeInNewTab: @escaping (AgentSession) -> Void, refresh: @escaping () -> Void,
+        show: @escaping (AgentSession) -> Void = { _ in }
+    ) {
         self.resume = resume
         self.resumeInNewTab = resumeInNewTab
         self.refresh = refresh
+        self.show = show
     }
 }
 
