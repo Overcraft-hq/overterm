@@ -109,6 +109,24 @@ final class SessionStateTests: XCTestCase {
         XCTAssertEqual(tab.panes?.scrollbackFiles, [])
     }
 
+    func testTextSizeZoomAndTheCopysTimeRoundTrip() throws {
+        var tab = SessionState.TabState(isPinned: false)
+        tab.fontSize = 17
+        tab.zoomedPane = 1
+        let saved = SessionState(tabs: [tab], scrollbackSavedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        try saved.save(to: url)
+        let loaded = try XCTUnwrap(SessionState.load(from: url))
+        XCTAssertEqual(loaded, saved)
+        XCTAssertEqual(loaded.tabs.first?.fontSize, 17)
+        XCTAssertEqual(loaded.tabs.first?.zoomedPane, 1)
+        // An older file: none of them, and a clean quit.
+        try Data(#"{"tabs":[{"isPinned":false}]}"#.utf8).write(to: url)
+        let old = try XCTUnwrap(SessionState.load(from: url))
+        XCTAssertNil(old.scrollbackSavedAt)
+        XCTAssertNil(old.tabs.first?.fontSize)
+        XCTAssertNil(old.tabs.first?.zoomedPane)
+    }
+
     func testMissingOrCorruptFileIsNil() throws {
         XCTAssertNil(SessionState.load(from: url))
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

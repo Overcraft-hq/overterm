@@ -247,7 +247,7 @@ extension TerminalWindowController {
             if let state = overgit.inProgress {
                 alert(failure, "\(state.title) stopped on conflicts. Resolve them in Changes, stage them, then Continue — or Abort.")
             } else {
-                await sayGitFailure(failure, problem, command: command, root: root)
+                await sayGitFailure(failure, problem, command: command, arguments: arguments, root: root)
             }
         }
         return false
@@ -255,8 +255,11 @@ extension TerminalWindowController {
 
     /// A failure said plainly, git's own words under it, and the next steps
     /// that fit it as buttons (GIT-U6) — a push the remote refused, a pull
-    /// that can't fast-forward, no upstream, a sign-in, a hook.
-    private func sayGitFailure(_ title: String, _ problem: GitError, command: OvergitCommand, root: URL) async {
+    /// that can't fast-forward, no upstream, a sign-in, a hook. A command
+    /// that reached a remote and wanted a passphrase, a password or a host
+    /// key confirmed — or was refused who we are — offers to be run again
+    /// in a terminal tab, where git and ssh ask the person (GIT-G8).
+    private func sayGitFailure(_ title: String, _ problem: GitError, command: OvergitCommand, arguments: [String], root: URL) async {
         let kind = GitFailure.read(problem.stderr)
         let branch = diff.branch
         let pushing = command == .push
@@ -265,7 +268,9 @@ extension TerminalWindowController {
         var steps: [GitFailure.Next] = []
         if pushing || pulling {
             let isDefault = GitFailure.isDefault(branch, defaultBranch: await MergedWorktrees.base(in: root))
-            steps = kind.next(pushing: pushing, branch: branch, isDefault: isDefault)
+            steps = kind.next(pushing: pushing, branch: branch, isDefault: isDefault, network: command.isNetwork)
+        } else if command.isNetwork {
+            steps = kind.next(pushing: false, branch: nil, isDefault: false, network: true).filter { $0 == .runInTerminal }
         }
         let said = GitFailure.excerpt(problem.errorDescription ?? "")
         let message = kind == .other ? (said.isEmpty ? "git said nothing more." : said) : kind.sentence(branch: branch) + (said.isEmpty ? "" : "\n\ngit said:\n" + said)
@@ -278,12 +283,25 @@ extension TerminalWindowController {
         let response = await alert.beginSheetModal(for: window)
         let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
         guard steps.indices.contains(index) else { return }
-        await gitNextStep(steps[index], branch: branch, root: root)
+        await gitNextStep(steps[index], branch: branch, root: root, arguments: arguments)
+    }
+
+    /// The same git command typed in a new terminal tab in the checkout and
+    /// left there — Return is the person's (GIT-G8): git and ssh ask for a
+    /// passphrase, a password or a host key there, in the system's own
+    /// prompts. Overterm never sees, keeps or types the secret.
+    @discardableResult
+    package func runGitInTerminal(_ arguments: [String], root: URL) -> Tab? {
+        newTab(in: root, environment: [:], kubePin: nil, typing: GitFailure.terminalLine(arguments))
     }
 
     /// One of a failure's next steps, by the panel's own commands.
-    package func gitNextStep(_ step: GitFailure.Next, branch: String?, root: URL, confirmed: Bool = false) async {
+    /// `arguments`: the command that failed, for Run in a Terminal Tab.
+    package func gitNextStep(_ step: GitFailure.Next, branch: String?, root: URL, arguments: [String] = [], confirmed: Bool = false) async {
         switch step {
+        case .runInTerminal:
+            guard !arguments.isEmpty else { return }
+            runGitInTerminal(arguments, root: root)
         case .pullThenPush:
             // A merge said outright: a plain pull refuses divergent branches where pull.rebase isn't set.
             if await runGit(["pull", "--no-rebase"], in: root, command: .pull(rebase: false), failure: "Couldn’t pull \(branch ?? "")") {

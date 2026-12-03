@@ -887,6 +887,43 @@ package final class TerminalView: NSView {
     /// Everything the pane holds: scrollback and screen.
     package var scrollbackText: String? { text(of: GHOSTTY_POINT_SCREEN) }
 
+    /// Set only inside `styledScrollbackText`: the file Ghostty asks to
+    /// open is caught here instead (GhosttyRuntime, OPEN_URL).
+    package var catchesScreenFile = false
+    package var caughtScreenFile: String?
+
+    /// Everything the pane holds, with its colours: SGR and hyperlinks as
+    /// Ghostty's own formatter writes them (`write_screen_file:open,vt` —
+    /// libghostty 1.4 reads no styled text any other way). Ghostty writes
+    /// a 0600 file in a folder of its own under the temporary directory and
+    /// asks to open it, synchronously inside the call: the request is
+    /// caught, the file read and deleted with its folder. Nil when nothing
+    /// came (an empty screen) — the plain text is the fallback.
+    package var styledScrollbackText: String? {
+        guard surface != nil else { return nil }
+        catchesScreenFile = true
+        caughtScreenFile = nil
+        perform(binding: "write_screen_file:open,vt")
+        catchesScreenFile = false
+        guard let path = caughtScreenFile else { return nil }
+        caughtScreenFile = nil
+        let file = URL(fileURLWithPath: path)
+        defer { Self.removeScreenFile(file) }
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Deletes Ghostty's dump and the folder it made for it — only that
+    /// shape (`<temporary>/<folder>/screen.txt`), and the folder only if
+    /// nothing else is in it.
+    private static func removeScreenFile(_ file: URL) {
+        guard file.lastPathComponent == "screen.txt" else { return }
+        try? FileManager.default.removeItem(at: file)
+        let folder = file.deletingLastPathComponent()
+        guard folder.pathComponents.count > 2 else { return }
+        _ = folder.withUnsafeFileSystemRepresentation { $0.map { rmdir($0) } }
+    }
+
     private func text(of region: ghostty_point_tag_e) -> String? {
         guard let surface else { return nil }
         let selection = ghostty_selection_s(

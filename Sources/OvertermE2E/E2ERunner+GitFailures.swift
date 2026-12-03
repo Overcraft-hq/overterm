@@ -131,6 +131,39 @@ extension E2ERunner {
         _ = await onMain.value
         let mainLog = await remoteLog("main")
         check("cancelled, nothing pushed", !mainLog.contains("Mine three"), mainLog)
+
+        // GIT-G8: a remote whose SSH key wants a passphrase. A fake ssh in
+        // the scratch folder (the scratch repository's own core.sshCommand)
+        // says what ssh says with no terminal: nothing reaches ~/.ssh, an
+        // agent or a host.
+        let calls = scratch.appendingPathComponent("failures-ssh.calls")
+        let ssh = scratch.appendingPathComponent("failures-ssh")
+        try?
+            "#!/bin/sh\necho call >> \"\(calls.path)\"\necho \"read_passphrase: can't open /dev/tty: Device not configured\" >&2\necho \"git@git.example.invalid: Permission denied (publickey).\" >&2\nexit 255\n"
+            .write(to: ssh, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh.path)
+        try? await git(["config", "core.sshCommand", ssh.path], in: repo)
+        try? await git(["remote", "add", "secure", "ssh://git.example.invalid/acme/shop.git"], in: repo)
+        func callCount() -> Int { ((try? String(contentsOf: calls, encoding: .utf8)) ?? "").split(separator: "\n").count }
+        let tabsBefore = Set(app.store.tabs.map(\.id))
+        let fetch = Task { await self.app.overgit(.fetch) }
+        check("a fetch that wanted a passphrase is said in the window", await eventually(15) { self.window.attachedSheet != nil })
+        let passphrase = sheetTexts().joined(separator: "\n")
+        check("why, in plain words", passphrase.contains("The SSH key needs its passphrase") && passphrase.contains("never asks for one itself"), passphrase)
+        check("git's own words under it", passphrase.contains("read_passphrase"), passphrase)
+        check("Run in a Terminal Tab offered", sheetButtons().contains("Run in a Terminal Tab"), "\(sheetButtons())")
+        let ran = callCount()
+        press(0)
+        _ = await fetch.value
+        check("a tab opened", await eventually(10) { self.app.store.tabs.contains { !tabsBefore.contains($0.id) } }, "\(app.store.tabs.count)")
+        let typed = app.store.tabs.first { !tabsBefore.contains($0.id) }?.terminal
+        check("in the checkout", typed?.workingDirectory.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path } == repo.resolvingSymlinksInPath().path, "\(typed?.workingDirectory ?? "-")")
+        check(
+            "the same command typed there", await eventually(10) { (typed?.visibleText ?? "").contains("git fetch --all --prune") },
+            String((typed?.visibleText ?? "").suffix(80)).debugDescription)
+        try? await Task.sleep(for: .seconds(1.5))
+        check("and left for the person to run: Return is theirs", callCount() == ran, "\(callCount()) calls, \(ran) before")
+        try? await git(["remote", "remove", "secure"], in: repo)
     }
 }
 #endif
