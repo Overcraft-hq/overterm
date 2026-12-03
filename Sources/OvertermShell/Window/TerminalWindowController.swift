@@ -1826,8 +1826,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     package var sessionState: SessionState { sessionState(scrollback: [:]) }
 
-    /// `scrollback`: each pane's saved text, by pane (only at quit).
-    package func sessionState(scrollback: [ObjectIdentifier: String]) -> SessionState {
+    /// `scrollback`: each pane's saved text, by pane — at quit, or the
+    /// autosave's copies (`savedAt`: how old they may be).
+    package func sessionState(scrollback: [ObjectIdentifier: String], savedAt: Date? = nil) -> SessionState {
         // Islands in strip order, stashed ones after, so a tab's index is
         // stable and the strip comes back as it was.
         let ordered = switcherGroups
@@ -1849,7 +1850,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     kubeContext: tab.isSplit ? nil : Self.savedKubePin(tab.terminal),
                     paneKubeContexts: tab.isSplit && tab.terminals.contains { Self.savedKubePin($0) != nil }
                         ? tab.terminals.map(Self.savedKubePin) : nil,
-                    paneAgents: Self.savedPaneAgents(tab))
+                    paneAgents: Self.savedPaneAgents(tab),
+                    fontSize: Self.savedFontSize(tab),
+                    zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil)
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -1859,7 +1862,22 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         name: $0.name, color: $0.color.rawValue, isCollapsed: $0.isCollapsed, isStashed: $0.isStashed,
                         boundFolder: $0.folder, restoresOnLaunch: $0.restoresOnLaunch,
                         takesNewTabs: $0.takesNewTabs, theme: $0.theme)
-                })
+                },
+            scrollbackSavedAt: scrollback.isEmpty ? nil : savedAt)
+    }
+
+    /// A tab's text size as the session keeps it: its focused pane's, only
+    /// when ⌘+/⌘− moved it off the configured size — so a later change to
+    /// that size still reaches the tabs nobody resized.
+    package static func savedFontSize(_ tab: Tab) -> Float? {
+        guard let size = tab.terminal.inheritedSettings().fontSize else { return nil }
+        if let configured = GhosttyRuntime.shared.configNumber("font-size"), abs(Double(size) - configured) < 0.01 { return nil }
+        return size
+    }
+
+    /// A pane's text as it is saved: with its colours, else plain.
+    package static func savedText(of pane: TerminalView) -> String? {
+        pane.styledScrollbackText ?? pane.scrollbackText
     }
 
     /// Each pane's agent as the session keeps it, in reading order — nil
@@ -1889,7 +1907,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         finalSaveDone = true
         var saved: [ObjectIdentifier: String] = [:]
         for pane in scrollbackPanes() {
-            if let text = pane.scrollbackText, let name = Scrollback.save(text, keeping: Settings.shared.scrollbackLines) { saved[ObjectIdentifier(pane)] = name }
+            if let text = Self.savedText(of: pane), let name = Scrollback.save(text, keeping: Settings.shared.scrollbackLines) { saved[ObjectIdentifier(pane)] = name }
         }
         Scrollback.removeAll(except: Set(saved.values))
         do {
@@ -1925,7 +1943,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             // The island is the one the session saved — never a decision
             // taken again at launch (NewTabGroup would ask).
             let island = saved.group.flatMap { groups.indices.contains($0) ? groups[$0].id : nil }
-            rebuildTab(saved, island: island, after: store.tabs.last, resumesAgents: true, kube: kube, lost: &lost)
+            // A session no quit ended: each pane's text says how old it is.
+            let note = state.scrollbackSavedAt.map { Scrollback.crashNote(savedAt: $0) }
+            rebuildTab(saved, island: island, after: store.tabs.last, resumesAgents: true, kube: kube, lost: &lost, note: note)
         }
         store.restoring = false
         store.normalize()
@@ -1983,7 +2003,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             let start = resuming(saved.resume(ofPane: made.count), in: existing(directory))
             let text = Scrollback.file(named: scrollback)
             let pane = TerminalView(
-                workingDirectory: existing(directory), initialInput: AppEnvironment.isIsolated ? nil : start.input,
+                workingDirectory: existing(directory), initialInput: AppEnvironment.isIsolated ? nil : start.input, fontSize: saved.fontSize,
                 restoring: text, environment: environment(kube, restoring: text), kubePin: kube?.pin, kubePinLost: kube?.lost)
             pane.terraformAgentGuard = start.launch
             if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(pane)] = input }
@@ -1997,7 +2017,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             made.first
             ?? TerminalView(
                 workingDirectory: existing(saved.workingDirectory), initialInput: AppEnvironment.isIsolated ? nil : start.input,
-                restoring: singleText, environment: environment(single, restoring: singleText), kubePin: single?.pin,
+                fontSize: saved.fontSize, restoring: singleText, environment: environment(single, restoring: singleText), kubePin: single?.pin,
                 kubePinLost: single?.lost)
         if made.isEmpty {
             terminal.terraformAgentGuard = start.launch
@@ -2016,6 +2036,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 // The keyboard too (the pane is in the window now): the
                 // first pane took it as the tab was added.
                 if store.selectedID == tab.id { window?.makeFirstResponder(made[i]) }
+            }
+            // The pane zoomed alone comes back zoomed.
+            if let i = saved.zoomedPane, made.indices.contains(i) {
+                tab.zoomed = made[i]
+                refreshHost(tab)
             }
         }
         // Until the light tick reads them running, each pane keeps what it resumes.
@@ -2048,7 +2073,46 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] in self?.saveSession(to: url) }
             .store(in: &cancellables)
+        // The panes' text, a few at a time (TERM-G5). Not in an isolated
+        // run: a scenario takes its copies when it asks.
+        guard !AppEnvironment.isIsolated else { return }
+        Timer.publish(every: ScrollbackSnapshots.interval, tolerance: 5, on: .main, in: .common).autoconnect()
+            .sink { [weak self] _ in self?.snapshotScrollback(to: url) }
+            .store(in: &cancellables)
     }
+
+    /// One round of the autosave's copies of the shell panes' text
+    /// (`ScrollbackSnapshots`): the kept panes due, read and written when
+    /// changed, the copies of panes no longer kept deleted; then the
+    /// session, pointing at them. Whether a copy was written.
+    @discardableResult
+    package func snapshotScrollback(to url: URL = SessionState.defaultURL, limit: Int = ScrollbackSnapshots.perRound, now: Date = Date()) -> Bool {
+        guard !finalSaveDone else { return false }
+        let kept = pruneScrollbackSnapshots()
+        let lines = Settings.shared.scrollbackLines
+        var wrote = false
+        for pane in scrollbackSnapshots.due(kept, limit: limit) {
+            guard let text = Self.savedText(of: pane) else { continue }
+            let written = scrollbackSnapshots.record(ObjectIdentifier(pane), text: text, at: now) { text, file in
+                Scrollback.save(text, keeping: lines, as: file)
+            }
+            wrote = wrote || written
+        }
+        saveSession(to: url)
+        return wrote
+    }
+
+    /// Deletes the copies of panes no longer kept — closed, an agent's
+    /// now, or one Terraform printed a secret in — at once; the panes kept.
+    @discardableResult
+    private func pruneScrollbackSnapshots() -> [TerminalView] {
+        let kept = scrollbackPanes()
+        for file in scrollbackSnapshots.keep(only: Set(kept.map { ObjectIdentifier($0) })) { Scrollback.remove(named: file) }
+        return kept
+    }
+
+    /// The autosave's copies of the panes' text.
+    package private(set) var scrollbackSnapshots = ScrollbackSnapshots()
 
     /// What the last save wrote, so an unchanged session isn't written again.
     private var savedSession: (url: URL, data: Data)?
@@ -2057,8 +2121,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // After the final save, a late autosave — the terminals closing
         // change their tabs — would write over it without the scrollback.
         guard !finalSaveDone else { return }
+        pruneScrollbackSnapshots()
         do {
-            let data = try sessionState.encoded()
+            let data = try sessionState(scrollback: scrollbackSnapshots.files, savedAt: scrollbackSnapshots.savedAt).encoded()
             if let savedSession, savedSession.url == url, savedSession.data == data { return }
             try SessionState.write(data, to: url)
             savedSession = (url, data)

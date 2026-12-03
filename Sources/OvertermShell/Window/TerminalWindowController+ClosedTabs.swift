@@ -20,7 +20,7 @@ extension TerminalWindowController {
         var texts: [String?] = []
         for pane in panes {
             let keeps = ClosedTab.keepsText(agent: tab.agent != nil || tab.resume(of: pane) != nil, terraformSensitive: terraformSensitive(pane))
-            let text = keeps ? pane.scrollbackText.map { Scrollback.trimmed($0, keeping: Settings.shared.scrollbackLines) } : nil
+            let text = keeps ? Self.savedText(of: pane).map { Scrollback.trimmed($0, keeping: Settings.shared.scrollbackLines) } : nil
             texts.append(text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? text : nil)
         }
         func token(_ pane: TerminalView) -> String? {
