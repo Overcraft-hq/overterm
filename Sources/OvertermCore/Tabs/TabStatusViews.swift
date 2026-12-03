@@ -19,6 +19,8 @@ package enum TabStatusStyle {
     package static let done = Color(red: 0.36, green: 0.78, blue: 0.44)
     package static let doneNS = NSColor(srgbRed: 0.36, green: 0.78, blue: 0.44, alpha: 1)
     package static let failed = Color(red: 0.94, green: 0.36, blue: 0.34)
+    /// An agent gone quiet (AGT-N8): a muted grey-violet, calmer than any mark.
+    package static let quiet = Color(red: 0.62, green: 0.6, blue: 0.78)
     /// GitHub's "merged" purple, so a merged worktree reads like its PR.
     package static let merged = Color(red: 0.64, green: 0.47, blue: 0.96)
 
@@ -69,6 +71,23 @@ package struct WaitingDot: View {
     }
 }
 
+/// An agent gone quiet (AGT-N8, `AgentQuiet`): a still moon, dim — a
+/// "look when you can", never louder than a mark.
+package struct QuietMark: View {
+    package var size: CGFloat = 9
+
+    package init(size: CGFloat = 9) {
+        self.size = size
+    }
+
+    package var body: some View {
+        Image(systemName: "moon.zzz.fill")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(TabStatusStyle.quiet)
+            .accessibilityLabel("Quiet")
+    }
+}
+
 /// Done or failed while you were away: still, small, coloured.
 package struct ResultMark: View {
     package let failed: Bool
@@ -113,11 +132,14 @@ package struct StatusBadge: View {
     package let activity: TabActivity
     package let ring: Color
     package var size: CGFloat = 12
+    /// Its agent has gone quiet (AGT-N8): a moon where the spinner was.
+    package var quiet = false
 
-    package init(activity: TabActivity, ring: Color, size: CGFloat = 12) {
+    package init(activity: TabActivity, ring: Color, size: CGFloat = 12, quiet: Bool = false) {
         self.activity = activity
         self.ring = ring
         self.size = size
+        self.quiet = quiet
     }
 
     package var body: some View {
@@ -126,7 +148,9 @@ package struct StatusBadge: View {
         case .failed: filled("xmark.circle.fill", TabStatusStyle.failed)
         case .done: filled("checkmark.circle.fill", TabStatusStyle.done)
         case .none:
-            if activity.isWorking {
+            if quiet {
+                filled("moon.zzz.fill", TabStatusStyle.quiet)
+            } else if activity.isWorking {
                 WorkingSpinner(size: size).background(Circle().fill(ring).padding(-1))
             }
         }

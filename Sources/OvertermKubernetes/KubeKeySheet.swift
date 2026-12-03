@@ -24,10 +24,12 @@ extension KubernetesKey {
     package var group: KubeKeyGroup {
         switch self {
         case .overview, .workloads, .network, .config, .storage, .cluster, .custom, .helm, .gitops, .forwards: .sections
-        case .open, .quickLook, .back, .forward, .close, .command, .namespace, .context, .filter, .help: .navigation
+        case .open, .quickLook, .back, .forward, .close, .previousTab, .nextTab, .command, .namespace, .context, .filter, .help: .navigation
         case .wide, .allNamespaces, .copyKubectl, .groupBy: .list
-        case .logs, .history, .tree, .metrics, .earlierRange, .laterRange, .followInTab, .shell, .attach, .portForward, .openForward, .database, .askWhy, .edit: .verbs
-        case .restart, .scaleUp, .scaleDown, .scaleTo, .pause, .trigger, .cordon, .newNamespace, .debug, .delete: .writes
+        case .logs, .yaml, .events, .history, .tree, .metrics, .earlierRange, .laterRange, .followInTab, .shell, .attach, .portForward, .quickForward, .openForward,
+            .database, .compare, .askWhy, .edit:
+            .verbs
+        case .restart, .scaleUp, .scaleDown, .scaleTo, .pause, .trigger, .cordon, .drain, .newNamespace, .debug, .delete: .writes
         }
     }
 }

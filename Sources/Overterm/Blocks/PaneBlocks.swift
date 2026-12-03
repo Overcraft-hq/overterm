@@ -60,6 +60,11 @@ package final class PaneBlocks: ObservableObject {
     /// not an agent's progress, which ticks while it works: the Terraform
     /// pane monitor reads a screen again only when it moved (3.2's budget).
     package private(set) var outputMark: UInt64 = 0
+    /// When the pane last grew new lines (the scrollbar's total changed):
+    /// what a quiet agent is judged by (`AgentQuiet`) — never a title,
+    /// which an agent may animate, nor a scroll of the view.
+    package private(set) var linesChangedAt = Date()
+    private var lastTotal: UInt64?
 
     package func handle(_ event: TerminalEvent) {
         switch event {
@@ -68,6 +73,10 @@ package final class PaneBlocks: ObservableObject {
         }
         switch event {
         case .scrolled(let total, let offset, let rows):
+            if lastTotal != total {
+                if lastTotal != nil { linesChangedAt = Date() }
+                lastTotal = total
+            }
             ledger.scrolled(total: total, offset: offset, rows: rows)
             flashMap()
         case .commandFinished(let exitCode, let seconds):

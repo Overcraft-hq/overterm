@@ -9,6 +9,11 @@ package struct AgentScreenPane {
     package var signalled = false
     /// What its screen asked at the last read.
     package var question: String?
+    /// Its screen's letters at the last read (`AgentQuiet.digest`), when
+    /// they last changed, and whether its agent said it works there.
+    package var digest: Int?
+    package var screenChangedAt: Date?
+    package var workingOnScreen = false
 }
 
 // MARK: Waiting for you, read off the screen (AgentScreenCheck)
@@ -32,6 +37,8 @@ extension TerminalWindowController {
         switch event {
         case .notification, .progress(true, _):
             agentScreenPanes[pane.processTag, default: AgentScreenPane()].signalled = true
+            // Its screen isn't read any more: what it said there is stale.
+            agentScreenPanes[pane.processTag]?.workingOnScreen = false
         case .commandFinished:
             agentScreenPanes[pane.processTag] = nil
         default:
@@ -76,14 +83,18 @@ extension TerminalWindowController {
         }
         agentScreenPanes = agentScreenPanes.filter { live.contains($0.key) }
         let asked = looks
-        let found: [(tag: String, agent: Agent??, question: String?)] = await withCheckedContinuation { continuation in
+        let found: [(tag: String, agent: Agent??, question: String?, digest: Int?, working: Bool)] = await withCheckedContinuation {
+            continuation in
             DispatchQueue.global(qos: .utility).async {
                 let inspector = ProcessInspector()
                 continuation.resume(
                     returning: asked.map { look in
                         let agent: Agent?? =
                             look.recheck ? .some(Self.foregroundAgent(login: look.login, tag: look.tag, inspector: inspector)) : .none
-                        return (look.tag, agent, look.screen.flatMap(AgentScreenCheck.question(in:)))
+                        return (
+                            look.tag, agent, look.screen.flatMap(AgentScreenCheck.question(in:)), look.screen.map(AgentQuiet.digest),
+                            look.screen.map(AgentQuiet.workingOnScreen) ?? false
+                        )
                     })
             }
         }
@@ -95,6 +106,7 @@ extension TerminalWindowController {
                 state.agent = agent
                 state.readAt = now
                 // No agent there any more: nothing it asked stands.
+                if agent == nil { state.workingOnScreen = false }
                 if agent == nil, state.question != nil {
                     state.question = nil
                     touched.insert(tab.id)
@@ -102,6 +114,12 @@ extension TerminalWindowController {
             } else {
                 state.question = item.question
                 touched.insert(tab.id)
+                // The same read, for a quiet agent (AGT-N8): no read of its own.
+                if let digest = item.digest {
+                    if state.digest != digest { state.screenChangedAt = now }
+                    state.digest = digest
+                    state.workingOnScreen = item.working
+                }
             }
             agentScreenPanes[item.tag] = state
         }
@@ -115,6 +133,7 @@ extension TerminalWindowController {
             }
             markScreenAsk(question, on: tab)
         }
+        checkQuietAgents(now: now)
     }
 
     /// The agent in a pane's foreground process group, if any: a lookup in

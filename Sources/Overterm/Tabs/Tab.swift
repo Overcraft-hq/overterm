@@ -78,6 +78,10 @@ package final class Tab: ObservableObject, Identifiable {
     /// What an agent that sent no signal asks on one of its panes' screens
     /// (`AgentScreenCheck`), as last read; nil when nothing.
     package var screenAsk: String?
+    /// Its agent has gone quiet (AGT-N8, `AgentQuiet`): working with
+    /// nothing new for a while, or waiting for you a long time; nil else.
+    /// Set by the window's quiet check (`TerminalWindowController+AgentQuiet`).
+    @Published package var quiet: AgentQuiet?
 
     /// The island this tab belongs to, if any. The group is looked up in
     /// `TabStore.groups`; the store keeps a group's tabs contiguous.

@@ -174,6 +174,7 @@ package struct KubeDetailView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(item.key.map { "\(item.title) (\($0)) — { and } step through the tabs" } ?? "\(item.title) — { and } step through the tabs")
                 .accessibilityIdentifier("kubernetes.detail.tab.\(item.rawValue)")
             }
             Spacer(minLength: 0)
