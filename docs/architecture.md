@@ -10264,6 +10264,29 @@ fake-dev made writable by its entry, Copy In recorded the same way; on
 fake-prod Copy In refused and Copy Out asked with PRODUCTION; only GETs and
 access reviews on the fake (the stand-in kubectl answers can-i).
 
+**A pod's Files tab** (K8S-G4, decision 10's deferred browser:
+`KubePodFolder` (pure), `KubePodFolderRunner`, `KubePodFilesSession`,
+`KubePodFilesView`, `KubernetesPageModel+PodFolders`): a pod's detail has
+a Files tab listing its container's folders by running Docker's listing
+script (`DockerFiles.script`, plain `sh`) through `kubectl exec` — the
+proxy refuses exec — with `--context`, `-n` and `-c` always, the context's
+kubectl and environment as can-i's, under the proxies' credential rules,
+30 s and 1 MB read. The path: the class check (`KubeProcessVerb.listFiles`:
+reads only, so a read-only context lists too; refused where `shells` is
+off — `listingOff`), `kubectl auth can-i create pods/exec`, then the
+listing. Off production the tab lists its first folder (the container's
+`workingDir`, else `/`) when it shows; on production it lists nothing
+until asked — the tab waits, and every listing (a folder opened, a crumb,
+Refresh, another container) is asked in the window with PRODUCTION on
+its scope; nothing is read in the background. Folders and links open, a
+missing folder is said, an image without `sh` says it can't be listed
+and offers Copy from Container…; a file's Copy Out… goes to `kubectl cp`
+with its path and container (the save panel next, then the copy's own
+question), and Copy In Here… offers the folder shown. A later listing
+always wins over a slower earlier one. `KubePodFolderTests`; the
+scenario's `kubernetesPodFolders` (the stand-in kubectl answers `exec`
+with a fixed tree and logs its words).
+
 ### The Docker page
 
 **The Docker page** (`KubeRunLocally.swift` (pure),

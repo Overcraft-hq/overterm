@@ -377,6 +377,9 @@ extension E2ERunner {
         await kubernetesPart("kubernetesNodeShellAndResize") { await kubernetesNodeShellAndResize(model, page, fake) }
         await kubernetesPart("kubernetesAPIDocs") { await kubernetesAPIDocs(model, page, fake) }
         await kubernetesPart("kubernetesPodFiles") { await kubernetesPodFiles(model, page, fake) }
+        await kubernetesPart("kubernetesPodFolders") {
+            await kubernetesPodFolders(model, page, fake, execLog: Self.execLog(in: standIn.log.deletingLastPathComponent()))
+        }
         await kubernetesPart("kubernetesDocker") { await kubernetesDocker(model, page, fake) }
         await kubernetesPart("kubernetesMyAccess") { await kubernetesMyAccess(model, page, fake, canI: standIn.log) }
 
@@ -784,6 +787,19 @@ extension E2ERunner {
               case "$4" in pods/attach) echo no; exit 1;; *) echo yes; exit 0;; esac
             fi
             if [ "$1" = port-forward ]; then exec '\(forward.path)' "$@"; fi
+            if [ "$1" = exec ]; then
+              # A pod's Files tab (K8S-G4): the folder is the last word; a
+              # pod named *noshell* is an image without sh.
+              for last in "$@"; do :; done
+              printf '%s|%s %s %s %s %s %s %s %s|%s\\n' "$KUBECONFIG" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$last" >> '\(execLog(in: folder).path)'
+              case "$2" in *noshell*) echo 'error: Internal error occurred: error executing command in container: failed to exec in container: exec: "sh": executable file not found in $PATH: unknown' >&2; exit 1;; esac
+              case "$last" in
+                /) printf 'd\\t-\\tetc\\nd\\t-\\tvar\\nf\\t12\\tREADME\\n';;
+                /etc) printf 'f\\t21\\tapp.conf\\nl\\t-\\tssl\\n';;
+                *) echo "No such folder: $last" >&2; echo 'command terminated with exit code 2' >&2; exit 2;;
+              esac
+              exit 0
+            fi
             if [ "$1" = kustomize ]; then
               printf '%s|%s\\n' "$KUBECONFIG" "$*" >> '\(kustomizeLog(in: folder).path)'
               for file in "$2"/*.yaml; do case "$file" in */kustomization.yaml) ;; *) echo ---; cat "$file";; esac; done
@@ -800,6 +816,9 @@ extension E2ERunner {
         }
         return (script, log, forwards)
     }
+
+    /// Where the stand-in kubectl records each `exec` a Files tab ran: its KUBECONFIG and arguments.
+    package static func execLog(in folder: URL) -> URL { folder.appendingPathComponent("stand-in-exec.log") }
 
     /// Where the stand-in kubectl records each `kustomize` it rendered —
     /// its KUBECONFIG and arguments — by concatenating the folder's YAML

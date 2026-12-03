@@ -751,7 +751,7 @@ final class KubeDetailTests: XCTestCase {
         XCTAssertTrue(page.press("l"), "l: the pod's logs")
         let pod = try XCTUnwrap(page.detail)
         XCTAssertEqual(page.detailTab, .logs)
-        XCTAssertEqual(KubeDetailTab.tabs(for: pod.ref), [.overview, .logs, .yaml, .events, .metrics, .network])
+        XCTAssertEqual(KubeDetailTab.tabs(for: pod.ref), [.overview, .logs, .yaml, .events, .metrics, .network, .files])
         let session = try XCTUnwrap(pod.logs)
         try await until(5, "the pod read") { pod.state == .loaded && session.container == "app" }
         try await Task.sleep(for: .milliseconds(100))

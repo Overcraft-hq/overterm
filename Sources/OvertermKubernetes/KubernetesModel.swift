@@ -45,6 +45,8 @@ package final class KubernetesModel: ObservableObject {
     /// `kubectl auth can-i`'s answers, a minute each, for the verbs that
     /// start kubectl in a tab (a shell, attach, a log followed).
     package let access = KubeAccessChecks(run: { _, _, _ in .failed("Not asked.") })
+    /// A pod's folder listed through kubectl exec (K8S-G4); a test's stands in.
+    package var podFolderRun: @MainActor (KubeContext, KubePodFolderRequest) async -> KubePodFolder.Answer = { _, _ in .failed("Not listed.") }
     /// The shells and attaches on production confirmed this session (rule 5).
     package let shellConsent = KubeShellConsent()
     /// The access reviews behind the page's writes (SelfSubjectAccessReview
@@ -385,6 +387,11 @@ package final class KubernetesModel: ObservableObject {
         access.run = { [weak self] context, namespace, access in
             guard let (configuration, proxies) = await self?.canIRunWith else { return .failed("Kubernetes is off.") }
             return await KubeCanIRunner.run(context, namespace: namespace, access, configuration: configuration, proxies: proxies)
+        }
+        // A pod's Files tab: the same kubectl and environment, the same rules.
+        podFolderRun = { [weak self] context, request in
+            guard let (configuration, proxies) = await self?.canIRunWith else { return .failed("Kubernetes is off.") }
+            return await KubePodFolderRunner.run(context, request, configuration: configuration, proxies: proxies)
         }
         // Through the context's socket as it stands now — writable, or
         // the review isn't sent.
