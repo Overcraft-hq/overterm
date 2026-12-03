@@ -29,6 +29,7 @@ version is tagged `v<version>`.
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
 - Terraform's ⌃⌘E switcher lists the shown plan's addresses; ↩ selects that row in the plan and scrolls to it
+- Sessions lists Codex's conversations too, filters them by title and prompt, and shows a session's transcript in the right-hand pane with Resume and Resume in New Tab
 - Docker: a build's log and a project's logs in a tab are titled "Follow Logs in a Tab", as everywhere else
 - Kubernetes' GitOps section, read from Argo CD's marks, no longer says it has read them all while the last list's apps are still being added
 - Kubernetes: the page's follows take their longest wait between retries from the model (`maxBackoff`), as tests set it

@@ -1,8 +1,8 @@
 import Foundation
 
-/// The Sessions panel: Claude Code's and opencode's conversations run in
-/// this repository's worktrees, newest first, and which of them are
-/// running in a tab now.
+/// The Sessions panel: Claude Code's, Codex's and opencode's conversations
+/// run in this repository's worktrees, newest first, which of them are
+/// running in a tab now, and the panel's filter (AGT-N5).
 @MainActor
 package final class SessionsModel: ObservableObject {
     package init() {}
@@ -11,6 +11,16 @@ package final class SessionsModel: ObservableObject {
     /// Session id → the tab it is running in.
     @Published package private(set) var running: [String: Tab.ID] = [:]
     @Published package private(set) var loading = false
+    /// What the panel's filter field says: words looked for in each
+    /// session's title, last prompt, folder and agent (`AgentSessionFilter`).
+    @Published package var filter = ""
+
+    /// The sessions the filter keeps.
+    package var shown: [AgentSession] { sessions.filter { AgentSessionFilter.matches($0, filter) } }
+
+    /// The agents whose conversations the panel doesn't read: said, not
+    /// left for someone to wonder (D-24).
+    package nonisolated static let unread = "pi's and Gemini CLI's conversations aren't listed here."
 
     /// A tab's Claude (or opencode) process: where it runs and how it was started.
     package struct RunningClaude: Sendable {
@@ -45,11 +55,23 @@ package final class SessionsModel: ObservableObject {
             // A tab's opencode too, its folder waited for as Claude's is
             // (the census's snapshot of this same tick, looked up again).
             let opencodes = PaneAgent.lookup(asked, census: census, only: .opencode, folders: true)
-            return (Self.claudes(asked.map(\.id), agents) + Self.running(asked.map(\.id), opencodes, kind: .opencode), snapshot)
+            let codexes = PaneAgent.lookup(asked, census: census, only: .codex, folders: true)
+            return (
+                Self.claudes(asked.map(\.id), agents) + Self.running(asked.map(\.id), opencodes, kind: .opencode)
+                    + Self.running(asked.map(\.id), codexes, kind: .codex), snapshot
+            )
         }
-        let sessions = await PaneAgent.offMain { AgentSessions.list(in: directories) }
+        let sessions = await PaneAgent.offMain { Self.list(in: directories) }
         self.sessions = sessions
         self.running = Self.running(sessions, claudes)
+    }
+
+    /// Every agent's sessions this panel reads, newest first, `limit` in
+    /// all: Claude Code's and opencode's (`AgentSessions`), Codex's
+    /// (`CodexSessions`). Blocking.
+    package nonisolated static func list(in directories: [String], limit: Int = 60) -> [AgentSession] {
+        let sessions = AgentSessions.list(in: directories, limit: limit) + CodexSessions.list(in: directories, limit: limit)
+        return Array(sessions.sorted { $0.updated > $1.updated }.prefix(limit))
     }
 
     /// Of each tab's agent, the Claude ones whose folder is known, in the
