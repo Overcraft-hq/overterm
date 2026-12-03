@@ -36,8 +36,8 @@ final class VocabularyTests: XCTestCase {
     // MARK: Keys
 
     /// The structural keys: the same on every list that has them.
-    /// D-2 (#44) is open — this table is what the pages share today, not
-    /// that decision; a change it makes is made here and in the doc.
+    /// D-2 (#44), decided (c): the structural keys aligned on the three
+    /// pages — this table is that answer, and the doc says it too.
     private let structural: [KeyRow] = [
         KeyRow(key: "↩", meaning: "the detail", cases: [.docker: "details", .kubernetes: "open", .activity: "showDetail"]),
         KeyRow(key: "Space", meaning: "show or hide the detail", cases: [.docker: "toggleDetail", .kubernetes: "quickLook", .activity: "detail"]),
