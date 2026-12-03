@@ -373,7 +373,9 @@ final class KubernetesPageTests: XCTestCase {
         verbs.first { $0.title == "Terminal in This Context" }?.perform()
         page.openTerminal()
         XCTAssertEqual(pinned, ["fake-dev/shop", "fake-dev/shop"], "the row's namespace; the card's, the one shown")
-        XCTAssertEqual(page.verbs(for: ["shop/api-1", "shop/web-1"]).filter { $0.title.hasPrefix("Terminal") }.count, 0, "one row's only")
+        XCTAssertEqual(
+            page.verbs(for: ["shop/api-1", "shop/web-1"]).filter { $0.title.hasPrefix("Terminal") }.map(\.unavailable), ["One object at a time, 2 selected"],
+            "one row's only: greyed with why for two (K8S-U4)")
 
         // Keys.
         XCTAssertTrue(page.press("w"))

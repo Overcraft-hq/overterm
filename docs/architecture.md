@@ -5656,7 +5656,13 @@ close it and go on to the bar and the filter; any other key does nothing
 under it. The right-click menu
 only copies — names, Copy as kubectl, Copy List as kubectl, Copy Rows as
 TSV or CSV — and exports the list, and has the object's writes, each
-greyed with why where it can't be done (Writes, below).
+greyed with why where it can't be done (Writes, below). Several rows
+picked (K8S-U4): what they take together — the copies, Delete N and
+Restart N (`KubeBulkWrite`) — then one object's verbs, the first row's,
+greyed with "One object at a time, N selected", that sentence the menu's
+first line (`KubernetesPageModel.oneAtATime`, pure); a key of one
+object's (`+`, `s`, `e`, ⌫ on a kind with no bulk delete…) says the same
+over the list instead of doing nothing (`oneAtATimeKey`).
 
 **Copy as kubectl** (`k`, the right-click menu, the header's and the
 detail's buttons; `KubectlLine`, pure, docs/design/kubernetes/analysis.md
