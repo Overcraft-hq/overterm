@@ -144,6 +144,7 @@ version is tagged `v<version>`.
 - Docker and Activity have `:` as Kubernetes does: a section by name, then a filter — `:images`, `:containers status:running`, `:listening port:3000`, `:/web`
 - With macOS's Reduce Transparency on, the window and its terminals are drawn opaque whatever Settings ▸ Appearance ▸ Opacity says, and translucent again when it is off
 - VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
+- Kubernetes: with several rows picked, a verb that acts on one object stays in the menu greyed with "One object at a time, N selected", and its key says so over the list instead of doing nothing
 
 ## 1.6.8 — 2026-11-26
 
