@@ -262,6 +262,20 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.
+- A pane can be locked by hand against typing into it by accident
+  (TERM-N3, D-19 — opt-in, never automatic): the header's hand, its menu
+  or Panes ▸ Lock Pane Input (`splits.lockInput`, no key by default).
+  While `TerminalView.inputLocked`, every way in is refused and said in the
+  header's notice (`PaneInputLock`, pure): keys (`keyDown`, the IME's
+  `insertText`), a Ghostty binding unless it is one of Overterm's commands
+  that writes nothing — copy, select all, text size, splits; never the
+  paste nor Clear the Screen, nor Ghostty's own ⌘← that sends text —, Edit ▸
+  Paste and the middle button, a drop, and whatever Overterm types for
+  something else (`insertText(_:)` answers false: snippets, Rerun, Ask
+  Agent, `pressReturn`, `pressControlC`). A broadcast leaves the tab out
+  (`BroadcastModel.Held.locked`). The output keeps coming. The lock lives
+  in memory: a restored session's panes come back unlocked, and the mouse
+  a program reads (left clicks with mouse reporting on) still reaches it.
 
 ## Saved layouts
 
@@ -1247,8 +1261,26 @@ opencode (its folder waited for as Claude's is) is the session its
 `--session`/`-s` names (`ProcessArguments.opencodeSession`), else the newest
 of its sessions in its folder; a click opens
 `opencode --session <id>` with its launch (`ses_` and letters and digits
-only), Terraform's guard as any opencode launch has it. Codex, pi and Gemini
-CLI aren't listed yet.
+only), Terraform's guard as any opencode launch has it.
+
+Codex's are listed too (AGT-N5, `CodexSessions`, `SessionsModel.list`):
+its rollouts of the last 60 day folders (400 at most looked at; the
+isolated run's own folder), kept when their `session_meta`'s cwd is in the
+checkout and something was typed — the id the UUID ending the file's name,
+resumed with `codex resume <id>` (UUIDs only). pi's and Gemini CLI's aren't
+read, and the panel says so in a line under the list (D-24). A field over
+the list filters it (`AgentSessionFilter`, pure: every word in the title,
+last prompt, folder or agent's name, case and accents aside); ↑↓ move over
+what it keeps. A row's button, its menu's Show Transcript or Space opens
+the conversation read only in the right slot (`RightPane.Mode.session`,
+`SessionTranscriptModel`/`View`, joining the slot as its other panes do):
+`AgentTranscript` (pure but for its read) reads Claude Code's transcript
+or Codex's rollout from the end — 4 MB, 400 entries, each cut at 6,000
+characters, "earlier turns left out" said — as what you typed, what it
+said and the tools it called (never a tool's output or its thinking); read
+when opened and on its Reload only. opencode's says its conversation isn't
+read here. Resume and Resume in New Tab sit over it, as the row's menu has
+them; a click on a row still resumes.
 
 ## Review tabs (⇧⌘R)
 
