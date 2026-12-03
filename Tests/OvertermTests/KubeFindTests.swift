@@ -104,6 +104,22 @@ final class KubeFindTests: XCTestCase {
         }
     }
 
+    /// K8S-U9: `node:` is `field:spec.nodeName=` said short, joined with
+    /// the field words; a word it can't be is refused.
+    func testNodeWordIsTheNodesField() {
+        func read(_ text: String) -> String? { KubeFieldSelector.read(text).selector }
+        XCTAssertEqual(read("node:worker-1"), "spec.nodeName=worker-1")
+        XCTAssertEqual(read("-node:worker-1"), "spec.nodeName!=worker-1")
+        XCTAssertEqual(read("node:worker-1 field:status.phase=Running"), "spec.nodeName=worker-1,status.phase=Running")
+        for refused in ["node:a=b", "node:a|b", "node:a,b"] {
+            XCTAssertEqual(KubeFieldSelector.read(refused).refused, [refused], refused)
+        }
+        let reading = KubeListSelectors.read("web node:worker-1")
+        XCTAssertEqual(reading.selectors.said, "field spec.nodeName=worker-1")
+        XCTAssertTrue(KubeFilterKey.node.isServers && !KubeFilterKey.age.isServers)
+        XCTAssertTrue(KubeFilterKey.help.contains { $0.names.contains("node") } && KubeFilterKey.help.contains { $0.names.contains("age") })
+    }
+
     func testBothSelectorsReadFromOneFilter() {
         let reading = KubeListSelectors.read("web label:app=web field:status.phase=Running label:=x status:running")
         XCTAssertEqual(reading.selectors, KubeListSelectors(label: "app=web", field: "status.phase=Running"))
@@ -158,6 +174,14 @@ final class KubeFindTests: XCTestCase {
         XCTAssertEqual(model.selectors, KubeListSelectors(label: "app=web", field: "status.phase=Running"))
         XCTAssertTrue(page.listIsOurs)
         XCTAssertEqual(page.rows.map(\.id), ["shop/web-1"])
+
+        // node: is the nodes' field, asked of the server (K8S-U9).
+        page.filter = "node:fake-node-1"
+        try await until(5, "by node") {
+            model.fieldSelector == "spec.nodeName=fake-node-1" && api.requests.contains { $0.query["fieldSelector"] == "spec.nodeName=fake-node-1" }
+        }
+        page.filter = "node:elsewhere"
+        try await until(5, "none on another node") { model.fieldSelector == "spec.nodeName=elsewhere" && model.rows.count == 0 }
 
         // Refused: nothing asked with it, and said.
         page.filter = "field:spec"
