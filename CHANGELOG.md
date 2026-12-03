@@ -78,6 +78,7 @@ version is tagged `v<version>`.
 - Terraform's state and test views answer the plan's keys: ↑↓ or j/k, ↩ to open a resource or go to where a test failed, / to filter, o to open the block, ⌘C to copy the address
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
+- Kubernetes: the detail's YAML (`i`) and Events (`v`) tabs, the tab before and after (`{` `}`), Compare with… (`C`), Quick Forward (`F`) and Drain (`D`) have keys, listed in `?` and named in their menu items
 - Terraform: a plan's, an apply's and a test's log shows every line it kept in a log view you can filter, select across and copy — the lines the cap let go are counted, never cut without a word
 - Reopen Closed Tab (⇧⌘T): the last ten tabs closed come back in their folders and island, split as they were, with each shell pane's text printed again — the processes don't come back, and the pane says so
 - Panes: Swap with Next Pane, Rotate Split and Move Pane to New Tab (View ▸ Panes; keys can be bound) — a split's layout changed after it is made, the panes' shells going with them
@@ -150,7 +151,6 @@ version is tagged `v<version>`.
 - VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
 - Kubernetes: with several rows picked, a verb that acts on one object stays in the menu greyed with "One object at a time, N selected", and its key says so over the list instead of doing nothing
 - Kubernetes: the list's filter takes `node:worker-1` (asked of the server as the pod's node) and `age:<10m`, beside `restarts:>3`
-- Kubernetes: the detail's YAML (`i`) and Events (`v`) tabs, the tab before and after (`{` `}`), Compare with… (`C`), Quick Forward (`F`) and Drain (`D`) have keys, listed in `?` and named in their menu items
 
 ## 1.6.8 — 2026-11-26
 
