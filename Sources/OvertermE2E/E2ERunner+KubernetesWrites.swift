@@ -263,6 +263,19 @@ extension E2ERunner {
                 return fake.writes.filter { $0.method == "PATCH" }.count == patches + 2 && restarts.count >= 2
             }, "\(fake.writes.map(\.description))")
         check("and said", await eventually(10) { page.writeStatus == .done("Restarted 2 deployments.") }, "\(String(describing: page.writeStatus))")
+        // K8S-U4: one object's verbs stay, greyed with why; `+` says it over the list.
+        let oneAtATime = "One object at a time, 2 selected"
+        let menu = page.verbs(for: two)
+        check("the menu says why first", menu.first { $0.unavailable != nil }?.title == oneAtATime, menu.map(\.title).joined(separator: ", "))
+        check(
+            "scale is greyed, not gone", menu.first { $0.title == KubeWriteVerb.scale.title }?.unavailable == oneAtATime,
+            menu.map { "\($0.title): \($0.unavailable ?? "ok")" }.joined(separator: ", "))
+        check("Restart 2 isn't greyed", menu.first { $0.title == "Restart 2" }?.unavailable == nil)
+        let scales = fake.writes.count
+        check("+ with two picked is said", page.press("+") && page.writeStatus == .failed(oneAtATime), "\(String(describing: page.writeStatus))")
+        check("the header says it", await shownText(15) { $0.contains(oneAtATime) } != nil)
+        check("and nothing is written", fake.writes.count == scales)
+        page.writeStatus = nil
         page.selection = []
         page.showKind(model.discovery?.kind("po") ?? .pods)
     }

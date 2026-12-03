@@ -892,7 +892,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             rootView: InboxView(
                 model: inbox, theme: theme,
                 actions: InboxActions(
-                    answer: { [weak self] id, choice in self?.answer(choice, in: id) },
+                    answer: { [weak self] id, choice in self?.answerFromInbox(choice, in: id) },
                     open: { [weak self] id in self?.reveal(tabID: id) },
                     askWhy: { [weak self] id in
                         guard let self, let tab = self.store.tabs.first(where: { $0.id == id }) else { return }
@@ -902,6 +902,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     showCILog: { [weak self] id in self?.showCILog(on: id) },
                     fixCI: { [weak self] id in self?.askAgentToFixCI(on: id) },
                     dismiss: { [weak self] id in self?.dismissInboxEntry(id) },
+                    clearFinished: { [weak self] in self?.clearFinishedInboxEntries() },
                     close: { [weak self] in self?.toggleInbox(nil) })))
         inboxView.onKey = { [weak self] key in self?.inboxKey(key) ?? false }
         let inboxPanel = NSViewController()
@@ -3629,22 +3630,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }, approval: { [weak self] in self?.approval(of: $0) })
     }
 
-    /// J, K, Return and Esc, while the panel has the keyboard.
+    /// The Inbox's keys, while the panel has the keyboard: J and K move,
+    /// Return answers with the card's default, A with its "don't ask
+    /// again", ⌫ with its Deny (AGT-U1) — each through `answer`, as the
+    /// buttons are, so a Terraform ask is never answered —, X lets a
+    /// finished entry go, Esc closes.
     private func inboxKey(_ key: String) -> Bool {
         switch key {
         case "j": inbox.move(1)
         case "k": inbox.move(-1)
-        case "return":
-            guard let id = inbox.highlighted,
-                let choice = inbox.entries.first(where: { $0.id == id })?.prompt?.default
-            else { return false }
-            answer(choice, in: id)
-        case "delete":
-            // The Deny the card shows (AGT-U1): its own choice, never the default's.
-            guard let id = inbox.highlighted, let prompt = inbox.entries.first(where: { $0.id == id })?.prompt, let deny = prompt.deny,
-                deny != prompt.default
-            else { return false }
-            answer(deny, in: id)
+        case "return", "a", "delete":
+            let which: InboxModel.InboxKey = key == "return" ? .answer : key == "a" ? .always : .deny
+            guard let (id, choice) = inbox.choice(for: which) else { return false }
+            answerFromInbox(choice, in: id)
         case "x":
             guard let id = inbox.highlighted, let entry = inbox.entries.first(where: { $0.id == id }), InboxModel.dismissable(entry) else { return false }
             dismissInboxEntry(id)
@@ -3652,6 +3650,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         default: return false
         }
         return true
+    }
+
+    /// An answer given in the Inbox — a key or a button. While the Inbox
+    /// has the keyboard, it goes back to the terminal after the answer
+    /// unless another entry still waits to be answered (AGT-U2).
+    package func answerFromInbox(_ choice: AgentPrompt.Choice, in id: Tab.ID) {
+        answer(choice, in: id)
+        if focusedColumn == .inbox, !inbox.othersWait(besides: id) { focusSelectedTerminal() }
+    }
+
+    /// Clear Finished: every entry Dismiss could let go of, at once (AGT-U6).
+    package func clearFinishedInboxEntries() {
+        for id in inbox.finished { dismissInboxEntry(id) }
     }
 
     /// A finished or failed entry let go of without going to its tab
