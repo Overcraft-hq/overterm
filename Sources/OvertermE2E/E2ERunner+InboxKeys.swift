@@ -19,13 +19,22 @@ extension E2ERunner {
         // The question again, the tab waiting; the Inbox given the keyboard.
         agent.terminal.insertText("clear; cat \(out("prompt.txt").path)")
         agent.terminal.pressReturn()
-        _ = await eventually(10) { (agent.terminal.visibleText ?? "").contains("3. No, and tell") }
+        // The screen holds ⌫'s answer until `clear` runs: wait for the question alone.
+        _ = await eventually(10) {
+            let text = agent.terminal.visibleText ?? ""
+            return text.contains("3. No, and tell") && !text.contains("command not found: 3") && !text.contains("dir stack")
+        }
         agent.activity.seen()
         agent.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
-        app.refreshInbox()
-        app.inbox.highlighted = agent.id
+        let read = await eventually(5) {
+            self.app.refreshInbox()
+            self.app.inbox.highlighted = agent.id
+            return self.app.inbox.choice(for: .always) != nil
+        }
+        check(
+            "A is the card's don't-ask-again", read && app.inbox.choice(for: .always)?.1.key == "2",
+            String((agent.terminal.visibleText ?? "").suffix(200)).debugDescription)
         check("Focus the Inbox gives it the keyboard", app.focusColumn(.inbox) && app.focusedColumn == .inbox)
-        check("A is the card's don't-ask-again", app.inbox.choice(for: .always)?.1.key == "2")
 
         guard
             let a = NSEvent.keyEvent(
