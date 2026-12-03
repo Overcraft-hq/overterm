@@ -9,6 +9,9 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Sessions lists Codex's conversations too, filters them by title and prompt, and shows a session's transcript in the right-hand pane with Resume and Resume in New Tab
+- A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
+- A push or fetch that failed because git wanted a passphrase, a password or a host key confirmed says so plainly and offers Run in a Terminal Tab: the same command typed in the checkout's new tab, Return left to you, where git and ssh ask
+- Ask Agent offers every agent seen running in a pane — one started by hand in a plain shell too — and types into the pane it runs in, not the shell beside it
 - The changes pane says why a file changed for Codex's edits too, read from its own session files and named as Codex's; a tab whose agent's sessions aren't read (opencode, pi, Gemini CLI) says so on the card instead of leaving it blank
 - Notes: the drawing editor's bundled Excalidraw dependencies raised past their published advisories (nanoid, lodash-es, cross-spawn)
 - Agents overview (⇧⌘A): a Codex card says what you asked and what it is doing from its session file, as Claude's does; opencode, pi and Gemini CLI cards show the last lines on their screen and say their session isn't read
