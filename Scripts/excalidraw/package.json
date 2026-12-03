@@ -6,5 +6,15 @@
     "react-dom": "18.3.1",
     "lz-string": "1.5.0"
   },
-  "devDependencies": { "esbuild": "0.28.2" }
+  "devDependencies": { "esbuild": "0.28.2" },
+  "overrides": {
+    "@excalidraw/excalidraw": {
+      "nanoid": "3.3.20",
+      "@excalidraw/mermaid-to-excalidraw": {
+        "nanoid": "5.1.16"
+      }
+    },
+    "lodash-es": "4.18.1",
+    "cross-spawn": "7.1.2"
+  }
 }
