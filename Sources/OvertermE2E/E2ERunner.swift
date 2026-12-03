@@ -636,7 +636,10 @@ package final class E2ERunner {
         check("it shows the file", editor.document.url == file && editor.document.text.hasPrefix("let greeting"))
         let textView = Self.find(NSTextView.self, in: editor.view) { _ in true }
         check("the text is in the text view", textView?.string.hasPrefix("let greeting") == true)
-        check("the text is laid out (not a 0-wide container)", (textView?.frame.width ?? 0) > 100, "\(textView?.frame.width ?? 0)")
+        // The pane is uncollapsed before it is laid out at its width: wait for the layout.
+        check(
+            "the text is laid out (not a 0-wide container)", await eventually(3) { (textView?.frame.width ?? 0) > 100 },
+            "\(textView?.frame.width ?? 0)")
         check("the header names the file", await eventually(2) { Self.find(NSTextField.self, in: editor.view) { $0.stringValue == "hello.swift" } != nil })
         // Colours come from tree-sitter, off the main thread: a moment later.
         let colored = await eventually(3) {
