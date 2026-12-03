@@ -14,6 +14,39 @@ import AppKit
 /// The real terraform (`OVERTERM_TERRAFORM`) behind the recording wrapper,
 /// `terraform_data` only. Without one, SKIP, loudly.
 extension E2ERunner {
+    /// Docs (TF-N7): terraform_data's arguments from the built-in
+    /// provider's own schema, read once with no credential; a root whose
+    /// providers may not start refused, nothing run there.
+    func terraformDocsChecks(checkout: URL, recorder: TerraformRecorder) async {
+        recorder.reset()
+        let docs = TerraformSchemaDocs.shared
+        docs.forget()
+        let dev = checkout.appendingPathComponent("envs/dev")
+        let first = await docs.doc(.resource, "terraform_data", root: dev, checkout: checkout)
+        guard case .success(let answer) = first else { return check("Docs reads terraform_data's schema", false, "\(first)") }
+        check(
+            "Docs: terraform_data's arguments from its provider's own schema",
+            answer.doc.arguments.contains { $0.name == "input" } && answer.doc.arguments.contains { $0.name == "output" && $0.isAttributeOnly },
+            "\(answer.doc.arguments.map(\.name))")
+        check("a built-in provider has no registry page", answer.registryURL == nil)
+        _ = await docs.doc(.resource, "terraform_data", root: dev, checkout: checkout)
+        let runs = recorder.calls().filter { $0.arguments == TerraformCommands.providersSchema }
+        check("read once, by providers schema -json", runs.count == 1, "\(recorder.calls().map(\.arguments))")
+        check(
+            "with no credential and a scratch HOME",
+            runs.first.map { TerraformGuards.credentials(in: Dictionary(uniqueKeysWithValues: $0.names.map { ($0, "") })).isEmpty } == true
+                && runs.first?.values["HOME"] != FileManager.default.homeDirectoryForCurrentUser.path, "\(runs.first?.names ?? [])")
+        let stage = await docs.doc(.resource, "terraform_data", root: checkout.appendingPathComponent("envs/stage"), checkout: checkout)
+        guard case .failure(.refused) = stage else { return check("a root with no lock file is refused", false, "\(stage)") }
+        check("a root with no lock file is refused, nothing run", recorder.calls().filter { $0.arguments == TerraformCommands.providersSchema }.count == 1, "\(recorder.calls().map(\.arguments))")
+        // What the editor bar's popover shows for a press.
+        let popover = TerraformDocsPopover.shared
+        let folder = TerraformEditorModel.shared.folder(for: dev.appendingPathComponent("main.tf"))
+        popover.show(.resource, "terraform_data", folder: folder, root: dev, checkout: checkout)
+        check("the popover shows it", await eventually(5) { if case .shown = popover.state { true } else { false } }, "\(String(describing: popover.state))")
+        popover.close()
+    }
+
     package func terraformAgentsScenario() async {
         guard case .variable(let binary) = AppEnvironment.terraformBinary else {
             print("E2E SKIP terraformAgents: no OVERTERM_TERRAFORM — the test names the installed terraform")
@@ -192,6 +225,7 @@ extension E2ERunner {
         check("tf_validate validates an initialised root", validate.contains("envs/dev: valid"), validate)
         let refused = await toolText("tf_validate", ["root": "envs/stage"], pane: tag)
         check("and refuses one with no lock file: init is the person's", refused.contains("needs init"), refused)
+        await terraformDocsChecks(checkout: checkout, recorder: recorder)
         check("the tools are listed", BrowserMCP.offered.contains { ($0["name"] as? String) == "tf_plan_summary" })
         check("none ran init, plan or apply", !recorder.calls().contains { ["init", "plan", "apply"].contains($0.subcommand ?? "") }, "\(recorder.calls().map(\.arguments))")
 
