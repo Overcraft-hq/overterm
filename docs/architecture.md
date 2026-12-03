@@ -5580,7 +5580,16 @@ whose Table has no Status, a Status of the page's before Age
 (`KubeDeploymentHint`, pure, off the row's Ready, Up-to-date and Available:
 Available, Rolling out 1/3, Unavailable 0/1 in red, Not ready, Scaled to 0
 — the conditions aren't in a row; the detail's Rollout says why) — sorted by any column (numbers as numbers, ages
-— `Age`, or a CRD's `Created At` — by age) or by namespace and name, filtered by text (the name, the
+— `Age`, or a CRD's `Created At` — by age) or by namespace and name — each kind's sort, its
+`w` and the columns its header's menu took out kept a kind apiece (K8S-U5:
+`KubeListLayout`/`KubeListLayouts`, pure, by the kind's full name and the
+list's column ids — a server column's place in the Table, `c3`; the app's
+`KubernetesModel.listLayout`, kept in `AppEnvironment.defaults` under
+`kubernetes.page.lists.v1`, none in a unit test; a list left as it came is
+no entry, the oldest of 200 goes first), so Pods sorted by Restarts are so
+after a look at Deployments; the header's right-click menu offers every
+column, wide's too — one picked while the list isn't wide makes it so —,
+never Name —, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
 (`state:`, `s:`), `is:failing`, `restarts:>3`, `ns:`,
 `label:`, `field:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`). A row is

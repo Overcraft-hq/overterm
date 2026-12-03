@@ -320,10 +320,21 @@ package final class KubernetesPageModel: ObservableObject {
     }
     /// Space's card over the list (K8S-N10): the selected row's glance, while it shows.
     @Published package internal(set) var quickLook: KubeQuickLookSession?
-    /// Nil: by namespace, then name.
-    @Published package var sort: ResourceSort?
-    /// Every column, `-o wide`'s too (`w`).
-    @Published package var wide = false
+    /// Nil: by namespace, then name. Kept a kind each (`KubeListLayout`).
+    @Published package var sort: ResourceSort? {
+        didSet { if sort != oldValue { keepLayout() } }
+    }
+    /// Every column, `-o wide`'s too (`w`). Kept a kind each.
+    @Published package var wide = false {
+        didSet { if wide != oldValue { keepLayout() } }
+    }
+    /// The columns the header's menu took out, by id. Kept a kind each.
+    @Published package private(set) var hiddenColumns: Set<String> = [] {
+        didSet { if hiddenColumns != oldValue { keepLayout() } }
+    }
+    /// The kind whose layout `sort`, `wide` and `hiddenColumns` hold.
+    private var layoutKind: String?
+    private var restoringLayout = false
     @Published package var cheatSheet = false
     /// `n` or `c`: the namespace or context picker over the page.
     @Published package var picker: KubePicker?
@@ -633,6 +644,7 @@ package final class KubernetesPageModel: ObservableObject {
             .dropFirst()
             .sink { [weak self] kind, catalog in self?.follow(kind, catalog) }
         section = model.catalog.section(of: model.kind) ?? .workloads
+        restoreLayout(of: model.kind.fullName)
         // An open detail follows the list's one selected row (the arrows,
         // a click): the emitted value, the property isn't set yet.
         selectionWatch = $selection.dropFirst()
@@ -736,6 +748,8 @@ package final class KubernetesPageModel: ObservableObject {
     }
 
     private func follow(_ kind: KubeResourceKind, _ catalog: KubeKindCatalog) {
+        // Whoever changed the kind, its list comes back as it was left.
+        restoreLayout(of: kind.fullName)
         // Forwards shows the app's forwards, Helm its releases, whatever
         // kind the list is on.
         if !section.listsKinds {
@@ -804,10 +818,56 @@ package final class KubernetesPageModel: ObservableObject {
         }
         if kind.fullName != model.kind.fullName {
             selection = []
-            sort = nil
         }
+        restoreLayout(of: kind.fullName)
         model.setKind(kind)
     }
+
+    // MARK: Each kind's layout (K8S-U5)
+
+    /// `kind`'s sort, wide and hidden columns, as it was left.
+    private func restoreLayout(of kind: String) {
+        guard layoutKind != kind else { return }
+        layoutKind = kind
+        let layout = model.listLayout(of: kind)
+        restoringLayout = true
+        defer { restoringLayout = false }
+        sort = layout.sortColumn.map { ResourceSort(column: $0, ascending: layout.ascending) }
+        wide = layout.wide
+        hiddenColumns = Set(layout.hidden)
+    }
+
+    private func keepLayout() {
+        guard !restoringLayout else { return }
+        let kind = layoutKind ?? model.kind.fullName
+        layoutKind = kind
+        model.keepListLayout(
+            KubeListLayout(sortColumn: sort?.column, ascending: sort?.ascending ?? true, wide: wide, hidden: hiddenColumns.sorted()), for: kind)
+    }
+
+    /// The header's menu: every column the kind's list may show — the
+    /// server's, wide's too, and the page's own — Name always shown, so
+    /// never offered.
+    package var columnChoices: [ResourceColumn] {
+        allColumns.filter { !Self.isNameColumn($0) }
+    }
+
+    /// The header's menu: `id` shown or hidden. A wide column picked while
+    /// the list isn't wide makes it so.
+    package func toggleColumn(_ id: String) {
+        guard let column = allColumns.first(where: { $0.id == id }), !Self.isNameColumn(column) else { return }
+        if hiddenColumns.contains(id) {
+            hiddenColumns.remove(id)
+            if !wide, !columnsShown(wide: false).contains(where: { $0.id == id }) { wide = true }
+        } else if columns.contains(where: { $0.id == id }) {
+            hiddenColumns.insert(id)
+        } else {
+            // A wide column, not shown: shown, the list wide.
+            wide = true
+        }
+    }
+
+    private static func isNameColumn(_ column: ResourceColumn) -> Bool { column.title.caseInsensitiveCompare("Name") == .orderedSame }
 
     /// Whether the list shows the section's kind: false while a section is
     /// picked that has none to show.
@@ -1480,6 +1540,14 @@ package final class KubernetesPageModel: ObservableObject {
     /// namespaced kind's Namespace column first, as `kubectl get -A` adds it
     /// — across several too.
     package var columns: [ResourceColumn] {
+        let hidden = hiddenColumns
+        return columnsShown(wide: wide).filter { !hidden.contains($0.id) || Self.isNameColumn($0) }
+    }
+
+    /// Every column the list may show, wide's too: the header menu's.
+    private var allColumns: [ResourceColumn] { columnsShown(wide: true) }
+
+    private func columnsShown(wide: Bool) -> [ResourceColumn] {
         var columns = model.rows.columns.enumerated().filter { wide || $0.element.priority == 0 }.map { index, column in
             ResourceColumn(
                 id: "c\(index)", title: column.name, width: Self.width(of: column.name), minWidth: Self.minWidth(of: column.name),
