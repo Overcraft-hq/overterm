@@ -592,6 +592,16 @@ screen (`HeldReviewProgress`). Keep takes the shown values (a file changed
 again since is shown again first); Revert writes the values before back in
 place, comments kept.
 
+Every feature's agent switch is held the same way — the browser's and the
+API client's `agentControl`, the notes' `agentAccess`/`agentDrawings`, the
+database's and Docker's `agentAccess`/`agentWrites`, beside Kubernetes',
+Terraform's, Activity's and `agents.gitAccess` — and `SecurityPatchTests`
+holds every key named `agent…` to it. Their keys stay as they were in
+people's settings.json; only the titles on the page share one wording:
+an `agentAccess` is "Agents can read …", an `agentWrites` "Agents can ask
+to change …" (the browser's and the API client's, which act on their own,
+"Agents can use …").
+
 Appearance and Terminal are Ghostty's own settings: unset, the user's
 Ghostty config decides; set, `writeGhosttyOverrides` puts them in
 `ghostty-overrides.conf`, which `GhosttyRuntime.makeConfig()` loads after

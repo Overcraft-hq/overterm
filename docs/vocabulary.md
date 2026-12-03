@@ -15,11 +15,14 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 
 ## Keys
 
-> **Open — D-2 (issue-tracker#44).** How the three pages' key tables are
-> aligned is that decision's. The rows below are what Docker, Kubernetes
-> and Activity share *today* (CON-U1 brought them this far); this file
-> doesn't decide the rest. When D-2 is decided, its answer is written
-> here and in the tests' tables together.
+> **Decided — D-2 (issue-tracker#44), answer (c).** Only the structural
+> keys are aligned on Docker, Kubernetes and Activity: ↩ opens the detail,
+> Space shows or hides it, Esc closes it, ⌫ is the page's destructive verb
+> (Activity's is `k`'s twin), the raw view is `y` (Docker's `i` still
+> works). The names stay (Inspect, YAML), Activity keeps htop's letters,
+> and a key that moved keeps its old job for one release, said in
+> CHANGELOG. CON-U1 brought the pages there in 1.6.9; the rows below and
+> the tests' tables are that answer.
 
 1. **↩, Space, Esc on a list.** ↩ opens the detail, Space shows or hides
    it, Esc closes it — Docker, Kubernetes and Activity alike. On Activity,
@@ -110,9 +113,12 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     CLI; pi has no MCP)". Stored keys are never renamed: the browser's and
     the API client's are `agentControl`, and a few narrower switches sit
     beside an access (`browser.agentHosts`, `notes.agentDrawings`,
-    `terraform.agentWriteGuard`) — only the page's titles line up
-    (CON-U10, #60; MCP-U3, #76; decision D-5, #47). *Tested:*
-    `testAgentSettingsAreNamedAndHeld`.
+    `terraform.agentWriteGuard`) — only the page's titles line up: an
+    access is "Agents can read …", a write "Agents can ask to change …",
+    the browser's and the API client's, which act without a question,
+    "Agents can use …" (CON-U10, #60; MCP-U3, #76; decision D-5, #47).
+    *Tested:* `testAgentSettingsAreNamedAndHeld`, and the titles by
+    `SecurityPatchTests.testAgentSettingsReadAlike`.
 
 ## A list page's parts
 
