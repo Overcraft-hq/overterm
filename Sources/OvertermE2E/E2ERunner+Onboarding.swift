@@ -765,7 +765,10 @@ extension E2ERunner {
         // Fresh, no docker, kubectl or terraform — Terraform's switch the
         // person's own already, in settings.json, and on: Docker and
         // Kubernetes hidden, Terraform's left on though its tool is missing.
-        settings.set("terraform.enabled", .bool(true))
+        // Written into the file as the person would: `set` stores nothing for
+        // a value equal to the default (on), which would leave it unset.
+        if let text = SettingsJSON.setting(settings.fileText, key: "terraform.enabled", json: SettingValue.bool(true).json) { settings.save(text: text) }
+        check("Terraform's switch is the person's, in settings.json", settings.isSet("terraform.enabled") && settings.bool("terraform.enabled"))
         let hidden = await FreshInstallSetup.decidePanels(.fresh)
         check("no docker, kubectl or terraform: Docker and Kubernetes hidden", hidden == [.docker, .kubernetes], "\(hidden)")
         check("their switches off in settings.json", !settings.bool("docker.enabled") && !settings.bool("kubernetes.enabled"))
