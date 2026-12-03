@@ -57,6 +57,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The tip under the title bar (onboarding 7.6, D-3): hidden while no
     /// tip shows (TerminalWindowController+Start).
     package var tipBanner: TipBannerHostingView?
+    /// The notice for a tab out of sight that starts waiting while
+    /// Overterm is in front (AGT-U9; TerminalWindowController+InAppNotice).
+    package let inAppNotice = InAppNoticeModel()
+    package var inAppNoticeView: InAppNoticeHostingView?
+    /// Whether Overterm is in front: a scenario's say (its window is never key).
+    package var appIsActive: () -> Bool = { NSApp.isActive }
     /// The welcome sheet while it shows (`Welcome`; TerminalWindowController+Start).
     package var welcomeSheet: NSWindow?
     /// Notifications as macOS said when T1 took its place.
@@ -1058,6 +1064,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A tip: in the held banner's place, under it — a tip waits while
         // the held banner shows, which stands alone.
         installTipBanner(in: content, top: titleBottom, under: heldBanner, theme: theme)
+        installInAppNotice(in: content, top: titleBottom, theme: theme)
         installWelcome()
 
         // The palette floats over everything, hidden until ⌘P.
