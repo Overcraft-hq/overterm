@@ -169,6 +169,11 @@ extension E2ERunner {
         let start = Start.shared
         check("the onboarding scenario wakes Start in an isolated run", start.active)
         guard start.active else { return }
+        // Every press here goes through the accessibility tree, which SwiftUI
+        // builds only when asked: on, as an assistive app would — the
+        // nightly's runner has none.
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
         func present(_ id: String) -> Bool { Self.accessibilityPress(id, in: root, press: false) }
         func press(_ id: String) -> Bool { Self.accessibilityPress(id, in: root) }
         func keyboardStays(_ after: String) async {
