@@ -360,15 +360,22 @@ extension E2ERunner {
         _ = await eventually(2) { self.window.firstResponder === other.terminal }
         let strip = app.tabBarView.map { bar in bar.convert(NSPoint(x: bar.bounds.maxX - 24, y: bar.bounds.midY), to: nil) }
         let stripBefore = strip.map { Self.answering(window, at: $0) }
-        func notify(_ tab: Tab) {
-            tab.terminal.insertText("printf '\\033]777;notify;Claude;needs your permission\\a'")
+        // Ghostty shows one notification a second, and drops one identical
+        // to the last within five (Surface.showDesktopNotification): each
+        // has its own words, and the next waits out the second.
+        var notified = Date.distantPast
+        func notify(_ tab: Tab, _ body: String) async {
+            let since = Date().timeIntervalSince(notified)
+            if since < 1.2 { await pause(1.2 - since) }
+            tab.terminal.insertText("printf '\\033]777;notify;Claude;\(body)\\a'")
             tab.terminal.pressReturn()
         }
         // The live decision `AttentionNotifier.notify` asks: a fresh first
         // launch, tips on, T1 not seen — the question waits for T1.
         check("before the first mark, the notification ask is held for T1", Start.shared.holdsNotificationAsk)
-        notify(worked)
+        await notify(worked, "needs your permission")
         check("the task's tab is marked waiting", await eventually(10) { worked.activity.mark == .waiting }, "\(worked.activity.mark)")
+        notified = Date()
         func showsT1() -> Bool {
             if case .needsYou(_, .waiting, _)? = start.state.banner { return true }
             return false
@@ -415,8 +422,8 @@ extension E2ERunner {
         // 11. Another mark: no tip — each shows once.
         worked.activity.seen()
         app.updateAttentionBadge()
-        notify(worked)
-        check("the tab is marked again", await eventually(10) { worked.activity.mark == .waiting })
+        await notify(worked, "needs your permission again")
+        check("the tab is marked again", await eventually(10) { worked.activity.mark == .waiting }, "\(worked.activity.mark)")
         await pause(0.3)
         check("and no tip comes", start.state.banner == nil && start.state.waiting.isEmpty && !present("tip.banner"))
         await keyboardStays("a second mark")
