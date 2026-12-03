@@ -458,4 +458,74 @@ final class KubeWriteVerbsPageTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(written(), [])
     }
+
+    // MARK: Several rows (K8S-U4)
+
+    /// Two CronJobs picked: one object's verbs stay in the menu, greyed
+    /// with why, the reason its first line; a key of one object's says it
+    /// over the list and sends nothing.
+    func testSeveralRowsGreyOneObjectsVerbsAndSayWhy() async throws {
+        api.add(
+            "cronjobs.batch", "weekly", namespace: "shop", values: ["Schedule": "0 4 * * 0", "Timezone": "<none>", "Active": 0, "Last Schedule": "<none>"],
+            fields: ["spec": ["schedule": "0 4 * * 0"]])
+        let (page, box) = try await page(current: "kind-fake")
+        defer { page.model.hide() }
+        _ = try await show(page, "cj", rows: 2)
+        let two: Set<String> = ["shop/nightly", "shop/weekly"]
+        page.selection = two
+        let verbs = page.verbs(for: two)
+        let why = "One object at a time, 2 selected"
+        XCTAssertEqual(verbs.first { $0.unavailable == why }?.title, why, "the reason is the first greyed line")
+        XCTAssertEqual(verbs.first { $0.title == "Trigger Now…" }?.unavailable, why)
+        XCTAssertEqual(verbs.first { $0.title == KubeWriteVerb.delete.title }?.unavailable, why, "no delete of several CronJobs: greyed")
+        XCTAssertEqual(verbs.first { $0.title == "Copy Names" }?.unavailable, nil, "the copies still work")
+        XCTAssertTrue(verbs.filter { $0.unavailable == why }.allSatisfy { $0.children.isEmpty })
+        XCTAssertTrue(page.press("s"))
+        XCTAssertEqual(page.writeStatus, .failed(why))
+        page.writeStatus = nil
+        XCTAssertTrue(page.press("\u{7F}"), "⌫ says it too")
+        XCTAssertEqual(page.writeStatus, .failed(why))
+        // Two Deployments: Restart 2 is theirs, the reason still the menu's first line; + is Scale's, said.
+        api.add(
+            "deployments.apps", "api", namespace: "shop", values: ["Ready": "1/1", "Up-to-date": 1, "Available": 1],
+            fields: ["spec": ["replicas": 1, "template": ["metadata": ["labels": ["app": "api"]]]], "status": ["replicas": 1]])
+        _ = try await show(page, "deploy", rows: 2)
+        let deployments: Set<String> = ["shop/api", "shop/web"]
+        page.selection = deployments
+        let menu = page.verbs(for: deployments)
+        XCTAssertEqual(menu.first?.title, why, menu.map(\.title).joined(separator: ", "))
+        XCTAssertNotNil(menu.first { $0.title == "Restart 2" })
+        XCTAssertEqual(menu.first { $0.title == KubeWriteVerb.scale.title }?.unavailable, why)
+        page.writeStatus = nil
+        XCTAssertTrue(page.press("+"))
+        XCTAssertEqual(page.writeStatus, .failed(why))
+        // Two pods: `e` is said, never a shell in the first of them.
+        api.addPod("web-2", namespace: "shop")
+        _ = try await show(page, "po", rows: 2)
+        page.selection = ["shop/web-1", "shop/web-2"]
+        page.writeStatus = nil
+        XCTAssertTrue(page.press("e"))
+        XCTAssertEqual(page.writeStatus, .failed(why))
+        _ = try await show(page, "cj", rows: 2)
+        // One picked again: the verb is back as it was.
+        page.selection = ["shop/nightly"]
+        XCTAssertNotEqual(page.verbs(for: ["shop/nightly"]).first { $0.title == "Trigger Now…" }?.unavailable, why)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(box.confirmations.isEmpty)
+        XCTAssertEqual(written(), [])
+    }
+
+    /// The rows' own verbs (a key they share) aren't greyed twice; with
+    /// nothing left of one object's, no reason line either.
+    func testOneAtATimeLeavesTheRowsOwnVerbs() {
+        let together = [ResourceVerb(title: "Delete 3", symbol: "trash", key: "⌫")]
+        let single = [
+            ResourceVerb(title: "Delete…", symbol: "trash", key: "⌫"), ResourceVerb(title: "Shell in a Tab", symbol: "apple.terminal", key: "e"),
+            ResourceVerb(title: "Snippets", symbol: "text.insert", children: [ResourceVerb(title: "a", symbol: "x")]),
+        ]
+        let greyed = KubernetesPageModel.oneAtATime(single, besides: together, count: 3)
+        XCTAssertEqual(greyed.map(\.title), ["One object at a time, 3 selected", "Shell in a Tab", "Snippets"])
+        XCTAssertTrue(greyed.allSatisfy { $0.unavailable == "One object at a time, 3 selected" && $0.children.isEmpty })
+        XCTAssertEqual(KubernetesPageModel.oneAtATime([single[0]], besides: together, count: 3).count, 0)
+    }
 }
