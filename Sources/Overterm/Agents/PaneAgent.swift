@@ -16,6 +16,9 @@ package struct PaneAgent: Equatable, Sendable {
     package var resumes: String? = nil
     /// Where it works, when known.
     package let folder: String?
+    /// The pane it was found in (its `processTag`): where the overview reads
+    /// the last lines of an agent whose session isn't read (AGT-U4).
+    package var pane: String? = nil
 
     /// The first agent among `tags`' panes, in that order, as `snapshot`
     /// read them: in each pane, the first of its placed processes — its
@@ -45,7 +48,9 @@ package struct PaneAgent: Equatable, Sendable {
                 else { continue }
                 let known: String?
                 if case .path(let path)? = facts?.folder { known = path } else { known = folder(identity) }
-                return PaneAgent(identity: identity, kind: kind, command: command, resumes: kind == .claude || kind == .opencode ? facts?.resumes : nil, folder: known)
+                return PaneAgent(
+                    identity: identity, kind: kind, command: command, resumes: kind == .claude || kind == .opencode ? facts?.resumes : nil, folder: known,
+                    pane: tag)
             }
         }
         return nil
