@@ -192,4 +192,22 @@ final class TerraformSchemaDocsTests: XCTestCase {
         XCTAssertEqual(docs.cachedRoots.count, TerraformSchemaDocs.maxRoots)
         XCTAssertFalse(docs.cachedRoots.contains(roots[0].standardizedFileURL.path), "the least recently used goes first")
     }
+
+    @MainActor
+    func testFailuresAreBoundedAndAnOversizedSchemaIsNotKept() async throws {
+        let docs = TerraformSchemaDocs()
+        docs.refusal = { _, _ in "it has no .terraform.lock.hcl" }
+        for _ in 0..<(TerraformSchemaDocs.maxFailures + 4) {
+            let folder = try root(nil)
+            _ = await docs.doc(.resource, "aws_s3_bucket", root: folder, checkout: folder)
+        }
+        XCTAssertEqual(docs.keptFailures, TerraformSchemaDocs.maxFailures)
+
+        docs.refusal = { _, _ in nil }
+        docs.read = { _ in .success(Data(TerraformSchemaDocsTests.schema.utf8)) }
+        docs.maxBytes = 10
+        let big = try root("")
+        guard case .success = await docs.doc(.resource, "aws_s3_bucket", root: big, checkout: big) else { return XCTFail("the press is answered") }
+        XCTAssertTrue(docs.cachedRoots.isEmpty, "larger than the whole bound: not kept")
+    }
 }

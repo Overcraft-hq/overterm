@@ -18,7 +18,9 @@ extension E2ERunner {
     /// provider's own schema, read once with no credential; a root whose
     /// providers may not start refused, nothing run there.
     func terraformDocsChecks(checkout: URL, recorder: TerraformRecorder) async {
-        recorder.reset()
+        // The recorder's history is kept: the scenario's own check of what ran comes after.
+        let baseline = recorder.calls().count
+        func schemaRuns() -> [TerraformRecorder.Call] { recorder.calls().dropFirst(baseline).filter { $0.arguments == TerraformCommands.providersSchema } }
         let docs = TerraformSchemaDocs.shared
         docs.forget()
         let dev = checkout.appendingPathComponent("envs/dev")
@@ -30,7 +32,7 @@ extension E2ERunner {
             "\(answer.doc.arguments.map(\.name))")
         check("a built-in provider has no registry page", answer.registryURL == nil)
         _ = await docs.doc(.resource, "terraform_data", root: dev, checkout: checkout)
-        let runs = recorder.calls().filter { $0.arguments == TerraformCommands.providersSchema }
+        let runs = schemaRuns()
         check("read once, by providers schema -json", runs.count == 1, "\(recorder.calls().map(\.arguments))")
         check(
             "with no credential and a scratch HOME",
@@ -38,7 +40,7 @@ extension E2ERunner {
                 && runs.first?.values["HOME"] != FileManager.default.homeDirectoryForCurrentUser.path, "\(runs.first?.names ?? [])")
         let stage = await docs.doc(.resource, "terraform_data", root: checkout.appendingPathComponent("envs/stage"), checkout: checkout)
         guard case .failure(.refused) = stage else { return check("a root with no lock file is refused", false, "\(stage)") }
-        check("a root with no lock file is refused, nothing run", recorder.calls().filter { $0.arguments == TerraformCommands.providersSchema }.count == 1, "\(recorder.calls().map(\.arguments))")
+        check("a root with no lock file is refused, nothing run", schemaRuns().count == 1, "\(recorder.calls().map(\.arguments))")
         // What the editor bar's popover shows for a press.
         let popover = TerraformDocsPopover.shared
         let folder = TerraformEditorModel.shared.folder(for: dev.appendingPathComponent("main.tf"))

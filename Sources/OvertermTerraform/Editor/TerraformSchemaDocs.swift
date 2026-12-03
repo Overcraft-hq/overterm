@@ -16,12 +16,13 @@ package final class TerraformSchemaDocs {
     package static let shared = TerraformSchemaDocs()
 
     package nonisolated static let maxRoots = 3
-    package nonisolated static let maxBytes = 48 << 20
     /// The schema's JSON is read up to this: a large provider's (AWS's)
     /// runs to tens of megabytes.
     package nonisolated static let outputLimit = 256 << 20
     package nonisolated static let timeout: TimeInterval = 120
     package nonisolated static let failureAge: TimeInterval = 60
+    /// Failures kept at most, the oldest dropped first.
+    package nonisolated static let maxFailures = 16
 
     /// What a press is answered with.
     package struct Answer: Equatable, Sendable {
@@ -59,6 +60,8 @@ package final class TerraformSchemaDocs {
     private var failures: [String: (at: Date, lock: String, failure: Failure)] = [:]
     private var reading: [String: Task<Result<Entry, Failure>, Never>] = [:]
     package var now: () -> Date = Date.init
+    /// What is kept in all, the schemas' sizes as counted; a test's smaller.
+    package var maxBytes = 48 << 20
     /// The schema's reader: the providers' run; a test's stand-in.
     package var read: @Sendable (_ root: URL) async -> Result<Data, Failure> = TerraformSchemaDocs.runSchema
     /// Why the root's providers may not start, or nil; a test's stand-in.
@@ -70,11 +73,16 @@ package final class TerraformSchemaDocs {
 
     /// The roots read, for the tests: their paths.
     package var cachedRoots: [String] { entries.keys.sorted() }
+    /// The failures kept, for the tests.
+    package var keptFailures: Int { failures.count }
 
     /// The type's docs in `root` (a folder of `checkout`).
     package func doc(_ kind: TerraformSchemaDoc.Kind, _ type: String, root: URL, checkout: URL) async -> Result<Answer, Failure> {
         let key = root.standardizedFileURL.path
         let lock = Self.lockText(root)
+        // A read joins only one of the same lock file: another's versions aren't this one's.
+        let readKey = key + "\u{0}" + lock
+        failures = failures.filter { now().timeIntervalSince($0.value.at) < Self.failureAge }
         let entry: Entry
         if let kept = entries[key], kept.lock == lock {
             entry = kept
@@ -82,25 +90,31 @@ package final class TerraformSchemaDocs {
             return .failure(failed.failure)
         } else {
             let task: Task<Result<Entry, Failure>, Never>
-            if let going = reading[key] {
+            if let going = reading[readKey] {
                 task = going
             } else {
                 let read = read
                 let refusal = refusal
                 task = Task { await Self.load(root: root, checkout: checkout, lock: lock, read: read, refusal: refusal) }
-                reading[key] = task
+                reading[readKey] = task
             }
             let result = await task.value
-            if reading[key] == task { reading[key] = nil }
+            if reading[readKey] == task { reading[readKey] = nil }
             switch result {
             case .failure(let failure):
                 failures[key] = (now(), lock, failure)
+                while failures.count > Self.maxFailures, let oldest = failures.min(by: { $0.value.at < $1.value.at })?.key { failures[oldest] = nil }
                 return .failure(failure)
             case .success(let read):
                 failures[key] = nil
                 entry = read
-                entries[key] = read
-                trim(keeping: key)
+                // One larger than the whole bound answers this press and is not kept.
+                if read.bytes <= maxBytes {
+                    entries[key] = read
+                    trim(keeping: key)
+                } else {
+                    entries[key] = nil
+                }
             }
         }
         entries[key]?.used = now()
@@ -115,7 +129,7 @@ package final class TerraformSchemaDocs {
     }
 
     private func trim(keeping key: String) {
-        while entries.count > Self.maxRoots || (entries.count > 1 && entries.values.reduce(0, { $0 + $1.bytes }) > Self.maxBytes) {
+        while entries.count > Self.maxRoots || (entries.count > 1 && entries.values.reduce(0, { $0 + $1.bytes }) > maxBytes) {
             guard let oldest = entries.filter({ $0.key != key }).min(by: { $0.value.used < $1.value.used })?.key else { break }
             entries[oldest] = nil
         }

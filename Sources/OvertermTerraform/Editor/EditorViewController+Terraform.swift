@@ -259,7 +259,7 @@ package struct TerraformEditorBar: View {
     package var typeInTerminal: ((String) -> Void)? = nil
     /// Docs on the type of the block the caret is in (TF-N7).
     package var docs: (() -> Void)? = nil
-    /// The type's registry page, in the browser column.
+    /// The type's registry page, opened as any link is.
     package var openRegistry: ((URL) -> Void)? = nil
     @ObservedObject var popover = TerraformDocsPopover.shared
 
