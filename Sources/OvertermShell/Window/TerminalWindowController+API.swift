@@ -127,7 +127,7 @@ extension TerminalWindowController {
     /// A request and its response to an agent, as the browser's ✦ hands a page.
     package func askAgentAboutAPI(_ text: String, folder: URL?) {
         let selected = store.selected
-        let agents = store.tabs.filter { $0.agent != nil }
+        let agents = store.tabs.filter { $0.askableAgent != nil }
         let ordered = agents.filter { $0.id == selected?.id } + agents.filter { $0.id != selected?.id }
         presentAskAgent(text: text, command: nil, folder: folder?.path ?? selected?.workingDirectory, targets: ordered)
     }
