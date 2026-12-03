@@ -162,9 +162,9 @@ package struct KubernetesActions {
 /// rule 4 says. Pure.
 package enum KubernetesKey: String, ResourceKey {
     case overview, workloads, network, config, storage, cluster, custom, helm, gitops, forwards
-    case open, quickLook, back, forward, close, logs, history, tree, metrics, earlierRange, laterRange, followInTab, shell, attach, portForward, openForward, database,
-        askWhy
-    case restart, scaleUp, scaleDown, scaleTo, pause, trigger, cordon, newNamespace, debug, delete, edit
+    case open, quickLook, back, forward, close, previousTab, nextTab, logs, yaml, events, history, tree, metrics, earlierRange, laterRange, followInTab, shell,
+        attach, portForward, quickForward, openForward, database, compare, askWhy
+    case restart, scaleUp, scaleDown, scaleTo, pause, trigger, cordon, drain, newNamespace, debug, delete, edit
     case command, namespace, context, wide, allNamespaces, copyKubectl, groupBy, filter, help
 
     package var section: KubeSection? { KubeSection(rawValue: rawValue) }
@@ -177,7 +177,11 @@ package enum KubernetesKey: String, ResourceKey {
         case .back: return "["
         case .forward: return "]"
         case .close: return "Esc"
+        case .previousTab: return "{"
+        case .nextTab: return "}"
         case .logs: return "l"
+        case .yaml: return "i"
+        case .events: return "v"
         case .history: return "h"
         case .tree: return "x"
         case .metrics: return "m"
@@ -187,6 +191,8 @@ package enum KubernetesKey: String, ResourceKey {
         case .shell: return "e"
         case .attach: return "A"
         case .portForward: return "f"
+        case .quickForward: return "F"
+        case .compare: return "C"
         case .openForward: return "o"
         case .database: return "d"
         case .askWhy: return "a"
@@ -197,6 +203,7 @@ package enum KubernetesKey: String, ResourceKey {
         case .pause: return "p"
         case .trigger: return "s"
         case .cordon: return "u"
+        case .drain: return "D"
         case .newNamespace: return "N"
         case .debug: return "E"
         case .delete: return "⌫"
@@ -219,6 +226,10 @@ package enum KubernetesKey: String, ResourceKey {
         case .open: return "The detail: overview, YAML, events — a pod's logs (a click opens it too)"
         case .quickLook:
             return "Quick look: a card over the list — the row, why it fails, a pod's last log lines, the newest events; ↑ ↓ follow the selection, any other key closes it"
+        case .previousTab: return "The detail's tab before the one showing"
+        case .nextTab: return "The detail's tab after the one showing"
+        case .yaml: return "YAML: the object's, followed while it shows (y edits it)"
+        case .events: return "Events: what the cluster said of the object, warnings first"
         case .logs: return "Logs: the pod's, followed — its containers, previous, since; a workload's, its pods' merged"
         case .history:
             return
@@ -235,6 +246,8 @@ package enum KubernetesKey: String, ResourceKey {
         case .shell: return "Shell in a tab (kubectl exec -it) — after kubectl auth can-i; asked first on production"
         case .attach: return "Attach in a tab (kubectl attach -it) — after kubectl auth can-i; asked first on production"
         case .portForward: return "Port-forward a pod, a Service or a Deployment — kubectl port-forward, started again on its next pod"
+        case .quickForward: return "Quick Forward: the first port, a free local port, no sheet — opened in the browser column"
+        case .compare: return "Compare with… the same object in another context or namespace — masked, in the changes pane"
         case .openForward:
             return "Open a forward in the browser column — the selected object's, or the one picked in Forwards; an Ingress in your browser"
         case .database:
@@ -250,6 +263,7 @@ package enum KubernetesKey: String, ResourceKey {
         case .pause: return "Pause or resume a Deployment's rollout; suspend or resume a CronJob, or Flux's reconciliation of an object — asked first"
         case .trigger: return "Trigger a CronJob now: a Job made from its template, as kubectl create job --from; sync an Argo CD Application with argocd in a tab — asked first"
         case .cordon: return "Cordon or uncordon a node — asked first"
+        case .drain: return "Drain a node in a tab (kubectl drain) — asked first, the name typed on production"
         case .newNamespace: return "New namespace — its name, then asked first; on a writable context"
         case .debug:
             return "Debug container in a tab (kubectl debug --target); on a node, a node shell (a privileged pod, its nodeShell setting on, the name typed) — writable contexts only, asked first"
@@ -320,10 +334,21 @@ package final class KubernetesPageModel: ObservableObject {
     }
     /// Space's card over the list (K8S-N10): the selected row's glance, while it shows.
     @Published package internal(set) var quickLook: KubeQuickLookSession?
-    /// Nil: by namespace, then name.
-    @Published package var sort: ResourceSort?
-    /// Every column, `-o wide`'s too (`w`).
-    @Published package var wide = false
+    /// Nil: by namespace, then name. Kept a kind each (`KubeListLayout`).
+    @Published package var sort: ResourceSort? {
+        didSet { if sort != oldValue { keepLayout() } }
+    }
+    /// Every column, `-o wide`'s too (`w`). Kept a kind each.
+    @Published package var wide = false {
+        didSet { if wide != oldValue { keepLayout() } }
+    }
+    /// The columns the header's menu took out, by id. Kept a kind each.
+    @Published package private(set) var hiddenColumns: Set<String> = [] {
+        didSet { if hiddenColumns != oldValue { keepLayout() } }
+    }
+    /// The kind whose layout `sort`, `wide` and `hiddenColumns` hold.
+    private var layoutKind: String?
+    private var restoringLayout = false
     @Published package var cheatSheet = false
     /// `n` or `c`: the namespace or context picker over the page.
     @Published package var picker: KubePicker?
@@ -639,6 +664,7 @@ package final class KubernetesPageModel: ObservableObject {
             .dropFirst()
             .sink { [weak self] kind, catalog in self?.follow(kind, catalog) }
         section = model.catalog.section(of: model.kind) ?? .workloads
+        restoreLayout(of: model.kind.fullName)
         // An open detail follows the list's one selected row (the arrows,
         // a click): the emitted value, the property isn't set yet.
         selectionWatch = $selection.dropFirst()
@@ -746,6 +772,8 @@ package final class KubernetesPageModel: ObservableObject {
     }
 
     private func follow(_ kind: KubeResourceKind, _ catalog: KubeKindCatalog) {
+        // Whoever changed the kind, its list comes back as it was left.
+        restoreLayout(of: kind.fullName)
         // Forwards shows the app's forwards, Helm its releases, whatever
         // kind the list is on.
         if !section.listsKinds {
@@ -814,10 +842,56 @@ package final class KubernetesPageModel: ObservableObject {
         }
         if kind.fullName != model.kind.fullName {
             selection = []
-            sort = nil
         }
+        restoreLayout(of: kind.fullName)
         model.setKind(kind)
     }
+
+    // MARK: Each kind's layout (K8S-U5)
+
+    /// `kind`'s sort, wide and hidden columns, as it was left.
+    private func restoreLayout(of kind: String) {
+        guard layoutKind != kind else { return }
+        layoutKind = kind
+        let layout = model.listLayout(of: kind)
+        restoringLayout = true
+        defer { restoringLayout = false }
+        sort = layout.sortColumn.map { ResourceSort(column: $0, ascending: layout.ascending) }
+        wide = layout.wide
+        hiddenColumns = Set(layout.hidden)
+    }
+
+    private func keepLayout() {
+        guard !restoringLayout else { return }
+        let kind = layoutKind ?? model.kind.fullName
+        layoutKind = kind
+        model.keepListLayout(
+            KubeListLayout(sortColumn: sort?.column, ascending: sort?.ascending ?? true, wide: wide, hidden: hiddenColumns.sorted()), for: kind)
+    }
+
+    /// The header's menu: every column the kind's list may show — the
+    /// server's, wide's too, and the page's own — Name always shown, so
+    /// never offered.
+    package var columnChoices: [ResourceColumn] {
+        allColumns.filter { !Self.isNameColumn($0) }
+    }
+
+    /// The header's menu: `id` shown or hidden. A wide column picked while
+    /// the list isn't wide makes it so.
+    package func toggleColumn(_ id: String) {
+        guard let column = allColumns.first(where: { $0.id == id }), !Self.isNameColumn(column) else { return }
+        if hiddenColumns.contains(id) {
+            hiddenColumns.remove(id)
+            if !wide, !columnsShown(wide: false).contains(where: { $0.id == id }) { wide = true }
+        } else if columns.contains(where: { $0.id == id }) {
+            hiddenColumns.insert(id)
+        } else {
+            // A wide column, not shown: shown, the list wide.
+            wide = true
+        }
+    }
+
+    private static func isNameColumn(_ column: ResourceColumn) -> Bool { column.title.caseInsensitiveCompare("Name") == .orderedSame }
 
     /// Whether the list shows the section's kind: false while a section is
     /// picked that has none to show.
@@ -923,7 +997,11 @@ package final class KubernetesPageModel: ObservableObject {
         case .wide: wide.toggle()
         case .allNamespaces: model.setScope(.all)
         case .copyKubectl: copyKubectl()
+        case .previousTab: return stepDetailTab(-1)
+        case .nextTab: return stepDetailTab(1)
         case .logs: return openLogs()
+        case .yaml: return openDetailTab(.yaml)
+        case .events: return openDetailTab(.events)
         case .history: return openHistory()
         case .tree: return openTree()
         case .metrics: return openMetrics()
@@ -933,6 +1011,8 @@ package final class KubernetesPageModel: ObservableObject {
         case .shell: return runPodCommand(.shell)
         case .attach: return runPodCommand(.attach)
         case .portForward: return portForward()
+        case .quickForward: return quickForwardKey()
+        case .compare: return compareKey()
         case .openForward: return openForward()
         case .database: return openInDatabase()
         case .askWhy: return askWhy()
@@ -943,6 +1023,7 @@ package final class KubernetesPageModel: ObservableObject {
         case .pause: return pauseKey()
         case .trigger: return triggerKey()
         case .cordon: return cordonKey()
+        case .drain: return drainKey()
         case .newNamespace: return openNamespaceSheet()
         case .debug: return debugKey()
         case .delete: return deleteKey()
@@ -1500,6 +1581,14 @@ package final class KubernetesPageModel: ObservableObject {
     /// namespaced kind's Namespace column first, as `kubectl get -A` adds it
     /// — across several too.
     package var columns: [ResourceColumn] {
+        let hidden = hiddenColumns
+        return columnsShown(wide: wide).filter { !hidden.contains($0.id) || Self.isNameColumn($0) }
+    }
+
+    /// Every column the list may show, wide's too: the header menu's.
+    private var allColumns: [ResourceColumn] { columnsShown(wide: true) }
+
+    private func columnsShown(wide: Bool) -> [ResourceColumn] {
         var columns = model.rows.columns.enumerated().filter { wide || $0.element.priority == 0 }.map { index, column in
             ResourceColumn(
                 id: "c\(index)", title: column.name, width: Self.width(of: column.name), minWidth: Self.minWidth(of: column.name),

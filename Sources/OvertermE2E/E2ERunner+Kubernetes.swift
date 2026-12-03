@@ -241,6 +241,7 @@ extension E2ERunner {
         check("and shows the wide columns", page.wide && page.columns.map(\.title).contains("IP") && page.columns.map(\.title).contains("Node"))
         _ = page.press("w")
         check("w again, the default ones", !page.wide && !page.columns.map(\.title).contains("IP"))
+        await kubernetesListLayoutChecks(page)
         page.filter = "worker"
         check("the filter's text picks rows", page.rows.map(\.id) == ["shop/worker-5c"], "\(page.rows.map(\.id))")
         page.filter = "status:oomkilled"
@@ -2235,7 +2236,8 @@ extension E2ERunner {
         // K8S-U2: the Overview follows the object while it shows, by the YAML's one watch.
         check("the Overview is followed while it shows", await eventually(10) { pod.isFollowed })
 
-        page.showTab(.yaml)
+        // K8S-U1: the tabs by their keys, as the list has the keyboard.
+        check("i shows the YAML tab", page.press("i") && page.detailTab == .yaml && page.detail === pod)
         check(
             "the YAML, without managedFields or the last-applied annotation",
             !pod.yaml.isEmpty && !pod.yaml.contains("managedFields") && !pod.yaml.contains(KubeObjectStrip.lastApplied) && pod.yaml.contains("image: nginx:1.27"),
@@ -2260,7 +2262,12 @@ extension E2ERunner {
         check("the toggle shows them", pod.yaml.contains("managedFields:") && pod.yaml.contains(KubeObjectStrip.lastApplied))
         pod.showsHidden = false
 
-        page.showTab(.events)
+        check("v shows the Events tab", page.press("v") && page.detailTab == .events)
+        let podTabs = KubeDetailTab.tabs(for: pod.ref)
+        if let at = podTabs.firstIndex(of: .events) {
+            check("} the tab after", page.press("}") && page.detailTab == podTabs[(at + 1) % podTabs.count])
+            check("{ the one before", page.press("{") && page.detailTab == .events)
+        }
         check("its events", await eventually(10) { pod.events.value?.map(\.reason) == ["Unhealthy", "Scheduled"] }, "\(pod.events)")
         check("the warning first, marked", pod.events.value?.first?.isWarning == true && pod.events.value?.first?.count == 4)
         let uid = fake.uid("pods", "web-7d9", namespace: "shop") ?? "?"
@@ -2324,6 +2331,9 @@ extension E2ERunner {
         check("and says so", await shownText(15) { $0.contains("exceeded its progress deadline") } != nil)
         page.selection = ["shop/web"]
         check("the detail follows the list", page.detail?.ref.name == "web")
+        check("C opens Compare with… on it", page.press("C") && page.compareRef == page.detail?.ref && page.picker != nil)
+        page.closePicker()
+        check("D is a node's: nothing on a deployment", !page.press("D"))
         Self.accessibilityTree(true)
         await resourceDetailPaneCheck("Kubernetes", page: "kubernetes", in: app.kubernetesView)
         Self.accessibilityTree(false)

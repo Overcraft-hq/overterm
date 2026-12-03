@@ -383,6 +383,8 @@ extension TerminalWindowController {
         // "needs you" and "failed", in words the strip already shows.
         Announcer.shared.announceMark(on: tab, mark: mark)
         AttentionNotifier.notify(tab: tab, note: note, mark: mark)
+        // In front, the system says nothing: a notice in the window does (AGT-U9).
+        noticeInApp(tab, note: note, mark: mark)
     }
 
     package func leaveFocus() {
