@@ -154,7 +154,7 @@ package struct TerraformPanelView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.text)
-                .help("A shell tab in \(name): terragrunt there is your own, with your credentials")
+                .help("A shell tab in \(name): terragrunt there is your own, with your credentials" as String)
                 .accessibilityIdentifier("terraform.panel.unitTerminal.\(folder.path)")
                 .padding(.top, 3)
             }
@@ -341,7 +341,7 @@ private struct RootRow: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Select a workspace: it writes \(card.name)/.terraform/environment, which every terminal there follows")
+                    .help("Select a workspace: it writes \(card.name)/.terraform/environment, which every terminal there follows" as String)
                     .accessibilityIdentifier("terraform.panel.workspace.\(card.path)")
                     // A local state file that isn't there yet is said so: the
                     // path alone read as if there were a state.
@@ -628,7 +628,7 @@ private struct RootRow: View {
         Button("Terminal in This Root") { actions.openTerminal(card) }
         Button("Validate") { actions.validate(card) }
         Button("Lint") { actions.lint(card) }
-        if let file = mainFile { Button("Open \(file.lastPathComponent)") { actions.openFile(file) } }
+        if let file = mainFile { Button("Open \(file.lastPathComponent)" as String) { actions.openFile(file) } }
         Button("Copy Path") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(card.folder.path, forType: .string)

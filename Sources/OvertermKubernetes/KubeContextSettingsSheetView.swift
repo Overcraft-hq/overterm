@@ -60,7 +60,7 @@ package struct KubeContextSettingsSheetView: View {
             if !current.isEmpty, !names.contains(current) { Text(verbatim: "\(current) (not saved)").tag(current) }
         }
         .labelsHidden().frame(width: 320)
-        .help("A saved \(kind.title) connection (Database ▸ +)")
+        .help("A saved \(kind.title) connection (Database ▸ +)" as String)
         .accessibilityIdentifier("kubernetes.contextSettings.\(id)")
     }
 

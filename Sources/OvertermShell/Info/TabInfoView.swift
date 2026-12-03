@@ -86,7 +86,7 @@ package struct TabInfoView: View {
                         Image(systemName: "arrow.triangle.branch").frame(width: 16)
                         Text(location.branch ?? "(detached)")
                         if let main = location.worktreeOf {
-                            Text("· worktree of \(main)").foregroundStyle(theme.dimText)
+                            Text(verbatim: "· worktree of \(main)").foregroundStyle(theme.dimText)
                         }
                         if let changed = location.changedFiles {
                             Text(changed == 0 ? "· clean" : "· \(changed) changed").foregroundStyle(theme.dimText)
@@ -144,7 +144,7 @@ package struct TabInfoView: View {
                 Spacer()
                 Text(verbatim: Self.cpu(model.totalCPU)).frame(width: 60, alignment: .trailing)
                 Text(verbatim: Self.memory(model.totalFootprint)).frame(width: 80, alignment: .trailing)
-                    .help("Real memory (RSS): \(Self.memory(model.totalMemory))")
+                    .help("Real memory (RSS): \(Self.memory(model.totalMemory))" as String)
             }
             .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
         }
@@ -194,7 +194,7 @@ package struct TabInfoView: View {
                                 systemImage: "arrow.left.arrow.right"
                             )
                             .foregroundStyle(forward.production ? KubernetesPageView.production : theme.dimText)
-                            .help("kubectl port-forward · \(forward.state)")
+                            .help("kubectl port-forward · \(forward.state)" as String)
                         } else if let container = port.container {
                             Label(container, systemImage: "shippingbox").foregroundStyle(theme.dimText)
                         } else {

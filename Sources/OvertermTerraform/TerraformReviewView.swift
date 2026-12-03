@@ -112,7 +112,7 @@ package struct TerraformReviewSectionView: View {
                 Button("Post to Pull Request…") { actions.post(review) }
                     .controlSize(.small)
                     .disabled(!model.canPost(registry))
-                    .help("A comment on #\(number) with each root's latest plan at its head, masked — shown before it is posted")
+                    .help("A comment on #\(number) with each root's latest plan at its head, masked — shown before it is posted" as String)
                     .accessibilityIdentifier("review.terraform.post")
             }
         }

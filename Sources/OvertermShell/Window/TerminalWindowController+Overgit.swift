@@ -148,7 +148,7 @@ extension TerminalWindowController {
                 await self.overgit.refresh()
                 await self.worktrees.refresh()
             } catch let error as GitError {
-                self.alert("Couldn’t check out \(branch.name)", error.stderr)
+                self.alert("Couldn’t check out \(branch.name)" as String, error.stderr)
             } catch {}
         }
     }

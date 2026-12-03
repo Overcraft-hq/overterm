@@ -300,7 +300,7 @@ package struct ThemesSettings: View {
                         .font(.system(size: ChromeMetrics.text(12)))
                         .foregroundStyle(theme.text2)
                     if elsewhere > 0 {
-                        Button("Search all \(catalog.entries.count) themes (\(elsewhere))") {
+                        Button("Search all \(catalog.entries.count) themes (\(elsewhere))" as String) {
                             withMotion(.easeInOut(duration: 0.25)) { model.themeShowing = .all }
                         }
                     }

@@ -234,7 +234,7 @@ package struct TabBarView: View {
                     Button {
                         actions.newAgentTab(agent)
                     } label: {
-                        Label("New \(agent.name) Tab", systemImage: agent.symbol)
+                        Label("New \(agent.name) Tab" as String, systemImage: agent.symbol)
                     }
                 }
                 Divider()
@@ -267,7 +267,7 @@ package struct TabBarView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(TabStatusStyle.signal)
-                .help("Overterm \(release.version) is out — Settings ▸ About")
+                .help("Overterm \(release.version) is out — Settings ▸ About" as String)
                 .accessibilityIdentifier("strip.update")
                 .onAppear { WhatsNewChip.updateDrawn = release.version }
                 .onDisappear { WhatsNewChip.updateDrawn = nil }
@@ -659,7 +659,7 @@ private struct ReviewTabItem: View {
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
         .padding(.horizontal, 2)
-        .help("Review: \(review.source.subtitle)")
+        .help("Review: \(review.source.subtitle)" as String)
         .accessibilityIdentifier("review.tab")
     }
 }
@@ -689,7 +689,7 @@ private struct OverlayTabItem: View {
             .buttonStyle(.plain)
             .foregroundStyle(theme.dimText)
             .opacity(selected || hovering ? 1 : 0)
-            .help(KeyHints.help("Close \(overlay.title)", command: "tabs.close", keys: keys))
+            .help(KeyHints.help("Close \(overlay.title)" as String, command: "tabs.close", keys: keys))
         }
         .padding(.horizontal, 10)
         .frame(
@@ -907,7 +907,7 @@ private struct PullRequestChip: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("#\(pr.number) \(pr.title)")
+        .help("#\(pr.number) \(pr.title)" as String)
     }
 }
 
@@ -1058,7 +1058,7 @@ package struct WhatsNewChip: View {
             }
             .accessibilityLabel(Text(verbatim: "What’s new in \(version)"))
             .buttonStyle(.plain)
-            .help("What changed in Overterm \(version), and in any version skipped — Settings ▸ About")
+            .help("What changed in Overterm \(version), and in any version skipped — Settings ▸ About" as String)
             .accessibilityIdentifier("strip.whatsNew")
             Button(action: dismiss) {
                 Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(8), weight: .semibold))

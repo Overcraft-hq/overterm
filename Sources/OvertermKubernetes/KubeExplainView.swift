@@ -51,7 +51,7 @@ package struct KubeExplainView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.dimText)
-                .help("Copy as kubectl: \(line)")
+                .help("Copy as kubectl: \(line)" as String)
             }
             Button(action: onClose) {
                 Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(11)))
@@ -149,7 +149,7 @@ package struct KubeExplainView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Explain \(doc.spokenPath).\(field.name)")
+                    .help("Explain \(doc.spokenPath).\(field.name)" as String)
                 }
             }
         }

@@ -239,7 +239,7 @@ package struct KubeHelmDetailView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Copy helm status — \(KubeHelmLine.status(context: opened.context, namespace: opened.release.namespace, release: opened.release.name))")
+                .help("Copy helm status — \(KubeHelmLine.status(context: opened.context, namespace: opened.release.namespace, release: opened.release.name))" as String)
                 Button {
                     helm.close()
                 } label: {

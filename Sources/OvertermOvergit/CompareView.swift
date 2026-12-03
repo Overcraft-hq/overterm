@@ -122,7 +122,7 @@ package struct CompareView: View {
                         onToggle: { model.toggleFold(file.path) }, onOpen: { onOpen(file.path) })
                 }
                 if model.files.count > CompareModel.maxFiles {
-                    Text("Diffs shown for the first \(CompareModel.maxFiles) files.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+                    Text(verbatim: "Diffs shown for the first \(CompareModel.maxFiles) files.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
                 }
             }
             .padding(12)
@@ -136,13 +136,13 @@ package struct CompareView: View {
             } icon: {
                 Image(systemName: "arrow.up")
             }
-            .help("Commits only in \(model.head ?? "")")
+            .help("Commits only in \(model.head ?? "")" as String)
             Label {
                 Text(verbatim: "\(model.behindCount)")
             } icon: {
                 Image(systemName: "arrow.down")
             }
-            .help("Commits only in \(model.base ?? "")")
+            .help("Commits only in \(model.base ?? "")" as String)
             Text(verbatim: "\(model.files.count) file\(model.files.count == 1 ? "" : "s")").foregroundStyle(theme.dimText)
             Text(verbatim: "+\(model.added)").foregroundStyle(DiffColors.added)
             Text(verbatim: "−\(model.removed)").foregroundStyle(DiffColors.removed)

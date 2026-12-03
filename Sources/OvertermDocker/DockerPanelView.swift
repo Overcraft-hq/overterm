@@ -283,7 +283,7 @@ package struct DockerPanelView: View {
                 Button {
                     if let checkout = panel.checkout { actions.composeUp(.checkout(checkout), .ask) }
                 } label: {
-                    Label("Up — \(file.lastPathComponent)", systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11.5)))
+                    Label("Up — \(file.lastPathComponent)" as String, systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11.5)))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.accentText)

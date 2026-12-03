@@ -103,7 +103,7 @@ package struct KubeCronJobRunsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Its logs: the pods of job/\(run.name), merged")
+        .help("Its logs: the pods of job/\(run.name), merged" as String)
         .accessibilityIdentifier(focused ? "kubernetes.runs.run.focused" : "kubernetes.runs.run")
     }
 

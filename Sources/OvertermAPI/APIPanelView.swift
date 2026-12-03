@@ -175,8 +175,8 @@ package struct APIPanelView: View {
                 }
                 Divider()
                 if let name = workspace.environmentName, let ref = collection.environments.first(where: { $0.name == name }) {
-                    Button("Edit “\(name)”") { actions.open(ref.url) }
-                    Button("Secrets of “\(name)”…") { actions.editSecrets(name, collection) }
+                    Button("Edit “\(name)”" as String) { actions.open(ref.url) }
+                    Button("Secrets of “\(name)”…" as String) { actions.editSecrets(name, collection) }
                 }
                 Button("New Environment…") { newEnvironment(collection) }
             } label: {
@@ -397,7 +397,7 @@ package struct APIPanelView: View {
         if !workspace.importable.isEmpty {
             Divider()
             ForEach(workspace.importable) { source in
-                Button("Import \(source.title)") { importSource(source) }
+                Button("Import \(source.title)" as String) { importSource(source) }
             }
         }
     }
@@ -613,7 +613,7 @@ private struct APIFolderDocsSheet: View {
                 Image(systemName: "doc.text").foregroundStyle(theme.text3)
                 Text(verbatim: docs.title).font(.headline)
                 Spacer()
-                Button("Edit \(docs.file.lastPathComponent)", action: edit)
+                Button("Edit \(docs.file.lastPathComponent)" as String, action: edit)
                 Button("Done", action: done).keyboardShortcut(.defaultAction)
             }
             .padding(14)

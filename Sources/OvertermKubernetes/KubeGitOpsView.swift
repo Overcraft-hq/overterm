@@ -216,7 +216,7 @@ package struct KubeGitOpsSectionView: View {
                 if gitOps.rows.shown.contains(where: { $0.state == .ready }) {
                     Toggle("Hide Ready", isOn: Binding(get: { page.gitOpsHidesReady }, set: { page.gitOpsView.hideReady = $0 }))
                         .toggleStyle(.checkbox).controlSize(.small).font(.system(size: ChromeMetrics.text(11.5)))
-                        .help("Ready rows are hidden by default above \(KubeGitOpsSection.hideReadyAbove) rows; their chip still counts them")
+                        .help("Ready rows are hidden by default above \(KubeGitOpsSection.hideReadyAbove) rows; their chip still counts them" as String)
                         .accessibilityIdentifier("kubernetes.gitops.hideReady")
                 }
             }
@@ -241,7 +241,7 @@ package struct KubeGitOpsSectionView: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Group by tool, source, owner or destination — or installation, when several mark objects here (\(KubernetesKey.groupBy.key) cycles)")
+        .help("Group by tool, source, owner or destination — or installation, when several mark objects here (\(KubernetesKey.groupBy.key) cycles)" as String)
         .accessibilityIdentifier("kubernetes.gitops.groupBy")
     }
 
@@ -274,8 +274,8 @@ package struct KubeGitOpsSectionView: View {
                 Image(systemName: "arrow.triangle.branch").font(.system(size: ChromeMetrics.text(16))).foregroundStyle(theme.text3)
                 Text(verbatim: hint.text).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                 if let namespace = hint.namespace {
-                    Button("Show \(namespace)") { page.showGitOpsNamespace(namespace) }.controlSize(.small)
-                        .help("Adds \(namespace) to the namespaces shown")
+                    Button("Show \(namespace)" as String) { page.showGitOpsNamespace(namespace) }.controlSize(.small)
+                        .help("Adds \(namespace) to the namespaces shown" as String)
                         .accessibilityIdentifier("kubernetes.gitops.showNamespace")
                 }
                 Spacer(minLength: 0)
@@ -313,7 +313,7 @@ package struct KubeGitOpsSectionView: View {
                 HStack(spacing: 10) {
                     Text(verbatim: flux.text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                     if let namespace = flux.namespace {
-                        Button("Show \(namespace)") { page.showGitOpsNamespace(namespace) }.controlSize(.small)
+                        Button("Show \(namespace)" as String) { page.showGitOpsNamespace(namespace) }.controlSize(.small)
                     }
                     Spacer(minLength: 0)
                 }

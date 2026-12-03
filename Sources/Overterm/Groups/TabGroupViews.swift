@@ -89,7 +89,7 @@ package struct GroupIslandView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(tint)
-                .help("New Tab in \(group.name)")
+                .help("New Tab in \(group.name)" as String)
             }
         }
         .padding(TabCard.inset)
@@ -183,9 +183,9 @@ private struct GroupChip: View {
             if group.isCollapsed {
                 stack
                 if needing > 0 {
-                    WaitingDot(size: 6).help("\(needing) tab\(needing == 1 ? "" : "s") in \(group.name) need you")
+                    WaitingDot(size: 6).help("\(needing) tab\(needing == 1 ? "" : "s") in \(group.name) need you" as String)
                 } else if working > 0 {
-                    WorkingSpinner(size: 11).help("\(working) working in \(group.name)")
+                    WorkingSpinner(size: 11).help("\(working) working in \(group.name)" as String)
                 }
             }
         }

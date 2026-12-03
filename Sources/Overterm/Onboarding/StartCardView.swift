@@ -283,7 +283,7 @@ package struct StartCardView: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .accessibilityLabel("New Task starts \(StartText.choiceTitle(start.taskAgent))")
+            .accessibilityLabel("New Task starts \(StartText.choiceTitle(start.taskAgent))" as String)
             .accessibilityIdentifier("start.agentMenu")
         }
         ForEach(StartText.problems(start.setup), id: \.id) { row in
@@ -351,7 +351,7 @@ package struct StartCardView: View {
                     .buttonStyle(.plain)
                     .font(.system(size: ChromeMetrics.text(10.5)))
                     .foregroundStyle(theme.accentText)
-                    .accessibilityLabel("Show \(start.stillHidden.map(\.title).joined(separator: ", "))")
+                    .accessibilityLabel("Show \(start.stillHidden.map(\.title).joined(separator: ", "))" as String)
                     .accessibilityIdentifier("start.showHidden")
             }
         }

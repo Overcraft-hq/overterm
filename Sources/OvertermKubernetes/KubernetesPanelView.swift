@@ -197,10 +197,13 @@ package struct KubernetesPanelView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
                 Button("Diff Chart") { panel.diffChart() }
-                    .help("Diff Chart with Release: helm template of the checkout's chart with \(release)'s values — no cluster asked — against what the release has, masked, in the changes pane")
+                    .help(
+                        "Diff Chart with Release: helm template of the checkout's chart with \(release)'s values — no cluster asked — against what the release has, masked, in the changes pane"
+                            as String
+                    )
                     .accessibilityIdentifier("kubernetes.panel.helmDiff")
                 Button("Upgrade…") { panel.upgradeChart() }
-                    .help("helm upgrade \(release) from the checkout's chart, in a tab pinned to the context — after its diff, an access review and a confirmation")
+                    .help("helm upgrade \(release) from the checkout's chart, in a tab pinned to the context — after its diff, an access review and a confirmation" as String)
                     .accessibilityIdentifier("kubernetes.panel.helmUpgrade")
             }
             .buttonStyle(.link)
