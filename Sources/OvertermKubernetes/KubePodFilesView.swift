@@ -53,7 +53,7 @@ package struct KubePodFilesView: View {
                     Image(systemName: "square.and.arrow.down.on.square").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .buttonStyle(.borderless)
-                .help("Copy a file or folder from this Mac into \(shown) — kubectl cp in a tab, asked first")
+                .help("Copy a file or folder from this Mac into \(shown) — kubectl cp in a tab, asked first" as String)
                 .accessibilityIdentifier("kubernetes.files.copyIn")
                 Button {
                     page.listPodFolder(shown)
@@ -61,7 +61,7 @@ package struct KubePodFilesView: View {
                     Image(systemName: "arrow.clockwise").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .buttonStyle(.borderless)
-                .help("List \(shown) again")
+                .help("List \(shown) again" as String)
                 .accessibilityIdentifier("kubernetes.files.refresh")
             }
             HStack(spacing: 6) {
@@ -89,7 +89,7 @@ package struct KubePodFilesView: View {
         case .waiting:
             VStack(alignment: .leading, spacing: 10) {
                 sentence("On production, each listing runs a command in the container (kubectl exec), so it is asked first — and nothing is read until then.", tone: theme.text2)
-                Button("List \(shown)…") { page.listPodFolder(shown) }
+                Button("List \(shown)…" as String) { page.listPodFolder(shown) }
                     .accessibilityIdentifier("kubernetes.files.list")
                     .padding(.horizontal, 14)
             }
@@ -139,7 +139,7 @@ package struct KubePodFilesView: View {
             if entry.kind != .folder {
                 Button("Copy Out…") { page.copyFiles(.copyOut, on: files.ref, container: files.container, remote: path) }
                     .buttonStyle(.borderless).font(.system(size: ChromeMetrics.text(11)))
-                    .help("Copy \(path) to this Mac — kubectl cp in a tab, asked first")
+                    .help("Copy \(path) to this Mac — kubectl cp in a tab, asked first" as String)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 3)

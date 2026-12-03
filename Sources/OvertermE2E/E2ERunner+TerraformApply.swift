@@ -161,6 +161,7 @@ extension E2ERunner {
             await eventually(5) { Self.accessibilityElement("terraform.apply.status", in: root)?.text.contains("Apply complete") == true },
             Self.accessibilityElement("terraform.apply.status", in: root)?.text ?? "none")
         check("not in a terminal: no apply typed anywhere", !recorder.calls().contains { $0.arguments.contains("-auto-approve") })
+        await terraformApplyPostChecks(apply, plan: local, root: root, asked: asked, sentinel: sentinel)
         // TF-U8: the log is a log view — every line kept, filterable, none cut silently.
         func logView() -> NSTextView? { Self.find(NSTextView.self, in: root) { $0.accessibilityIdentifier() == "terraform.apply.log" } }
         check(
@@ -377,6 +378,63 @@ extension E2ERunner {
         if let field = view as? NSTextField { found.append(field.stringValue) }
         for child in view.subviews { found += texts(in: child) }
         return found
+    }
+
+    /// TF-N8: the apply of a plan made at a pull request's head offers its
+    /// result there — the text shown and asked, then `gh pr comment` (a
+    /// script that logs); a plan of another commit offers nothing.
+    private func terraformApplyPostChecks(_ apply: TerraformApplyRun, plan: TerraformPlanRun, root: NSView, asked: ApplyAnswers, sentinel: String) async {
+        guard let head = plan.commit, !plan.uncommitted else { return check("N8: the plan's commit", false, "\(String(describing: plan.commit))") }
+        let listed =
+            #"[{"number": 41, "title": "Elsewhere", "headRefName": "acme-other", "headRefOid": "\#(String(repeating: "b", count: 40))", "state": "OPEN"},"#
+            + #"{"number": 42, "title": "Globex sandbox", "headRefName": "globex-sandbox", "headRefOid": "\#(head)", "state": "OPEN"}]"#
+        guard let pullRequests = try? PullRequestSummary.parseList(Data(listed.utf8)), pullRequests.count == 2 else {
+            return check("N8: the pull requests", false)
+        }
+        app.terraformPullRequestsOverride = { [pullRequests[0]] }
+        check("N8: no pull request's head: nothing offered", app.terraformApplyPullRequest(apply) == nil)
+        app.terraformPullRequestsOverride = { pullRequests }
+        defer { app.terraformPullRequestsOverride = nil }
+        check("N8: its plan was #42's head", app.terraformApplyPullRequest(apply)?.number == 42)
+        check("N8: offered in the slot", await eventually(5) { Self.accessibilityPress("terraform.apply.post", in: root, press: false) })
+
+        let folder = out("acme-apply-gh")
+        let gh = folder.appendingPathComponent("gh")
+        let posted = folder.appendingPathComponent("posted.txt")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let script = #"""
+                #!/usr/bin/python3
+                import sys
+                args = sys.argv[1:]
+                if args[:3] == ["pr", "comment", "42"]:
+                    open("\#(posted.path)", "w").write(args[args.index("--body") + 1])
+                    print("https://github.com/acme/infra/pull/42#issuecomment-2")
+                else:
+                    sys.stderr.write("fake gh: unexpected %s\n" % args)
+                    sys.exit(2)
+                """#
+            try script.write(to: gh, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh.path)
+        } catch {
+            return check("N8: the fake gh is written", false, "\(error)")
+        }
+        GitHub.executableOverride = gh
+        defer { GitHub.executableOverride = nil }
+        let before = asked.planQuestions.count
+        app.postTerraformApply(apply)
+        check(
+            "N8: Post asks first, naming the pull request",
+            await eventually(10) { asked.planQuestions.count == before + 1 }
+                && asked.planQuestions.last?.title == "Post the apply's result to pull request #42?", asked.planQuestions.last?.title ?? "none")
+        check("N8: then gh posts it", await eventually(10) { ((try? String(contentsOf: posted, encoding: .utf8)) ?? "").isEmpty == false })
+        let text = (try? String(contentsOf: posted, encoding: .utf8)) ?? ""
+        check("N8: what was asked is what was posted", !text.isEmpty && asked.planQuestions.last?.detail.contains(text) == true)
+        check(
+            "N8: how it ended, how long, where, fenced",
+            text.contains("```text\nTerraform apply · envs/globex-sandbox · workspace default\nApply complete — 1 added") && text.contains("\nRan ")
+                && text.contains("Planned at ") && text.hasSuffix("\n```"), text)
+        check("N8: no secret in it", !text.contains(sentinel))
     }
 
     @MainActor private final class ApplyAnswers {

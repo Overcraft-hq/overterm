@@ -47,6 +47,15 @@ package struct DockerPageView: View {
         // Hidden, its views live on: what they read waits for this.
         .environment(\.dockerShown, page.visible)
         .overlay { if page.cheatSheet { cheatSheet } }
+        .overlay(alignment: .top) {
+            if page.command != nil {
+                ResourceCommandBarView(
+                    bar: $page.command, theme: theme, placeholder: "images · containers status:running · /web", identifier: "docker.command",
+                    onRun: { page.runCommand() }, onClose: { page.closeCommand() }
+                )
+                .padding(.top, 70)
+            }
+        }
         .sheet(isPresented: $page.cleaning) { DockerCleanUpSheet(page: page, docker: docker, theme: theme) }
         .sheet(isPresented: Binding(get: { page.runSpec != nil }, set: { if !$0 { page.runSpec = nil } })) {
             if let spec = page.runSpec { DockerRunSheet(spec: spec, page: page, docker: docker, actions: actions) }

@@ -4084,6 +4084,18 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   `TerminalWindowController.saveListFile` — a save panel, or an isolated
   run's own `Exports` folder, where the `docker`, `kubernetes` and
   `activity` scenarios read it.
+  `:` is every list page's command bar (CON-G4). Kubernetes keeps its
+  own, k9s's (`KubeCommandBar`: kinds, namespaces, contexts); Docker and
+  Activity, whose sections are their kinds, share `ResourceCommandBar`
+  (pure) and `ResourceCommandBarView` (the palette's field, as
+  Kubernetes' bar looks): a section by its name — the singular too
+  (`:image`), Activity's Left Behind `left` — then the page's own filter
+  words, handed over as typed: `:containers status:running`,
+  `:listening port:3000`, `:/web` the section shown. Tab completes the
+  section, ↩ on a word that isn't whole completes it first, a word that
+  names nothing leaves the bar open saying so; Esc gives the list the
+  keyboard back. Docker offers Apple Containers only where its tool is
+  (`commandSections`). The `docker` and `activity` scenarios check it.
 - **Verbs** (`ResourceVerb`, shared in `ResourcePage/`;
   `DockerPageModel+Verbs`): what can be done to a container, a project,
   an image, a volume, a network, a build or a model is one list, drawn twice — as the buttons under its detail's title
@@ -11668,6 +11680,21 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   whole comment shown in the `WriteConfirmation` (a scenario's question
   recorder stands in for it, never skips it), then `gh pr comment`. Checks: `terraformC2fChecks`,
   from the `terraform` scenario.
+- **An apply's result on its pull request** (TF-N8). An apply ended in
+  the slot whose plan was made at the head of an open or draft pull
+  request, nothing uncommitted (`TerraformReview.pullRequest(forCommit:)`,
+  pure, over the window's own `WorktreeModel.pullRequests` — gh is not
+  asked again; by commit, never by branch name), offers "Post the Result
+  to Pull Request #N…": `TerraformApplyRun.result(planned:)` — its own
+  words, how long it ran, each failed resource with its error, errors no
+  resource is named in, every string through the plan's
+  `TerraformValueMask`, then `TerraformPlan.scrub`, then escaped —, said
+  by `TerraformReview.applyComment` (pure: fenced as the plans are, 50
+  failures and 20 errors listed and the rest counted, cut to GitHub's
+  size), shown whole in the `WriteConfirmation` and posted by `gh pr
+  comment` in the apply's checkout. Each post its own press and question
+  (D-9: a person's write, never an agent's). Checks:
+  `terraformApplyPostChecks` in the `terraformApply` scenario.
 - **The guards** (`Terraform/TerraformGuards.swift`, pure but for
   `prepareScratch`; analysis 4.2, 4.5, 4.13, 5.13 rule 8). Terraform
   changes real infrastructure, so an isolated run or a unit test

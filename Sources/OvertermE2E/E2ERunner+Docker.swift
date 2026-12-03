@@ -177,6 +177,18 @@ extension E2ERunner {
             "\(reads() - count) more, \(page.usage.count) kept, polling \(docker.usage.isPolling)")
         page.press("1")
         check("Containers again reads them again", await eventually(5) { page.usage[web] != nil })
+        // `:` (CON-G4): a section by name, then a filter, drawn over the page.
+        check(": opens the command bar", page.press(":") && page.command != nil)
+        let barDrawn = await eventually(5) { self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.command", in: $0) } != nil }
+        check("drawn over the page", barDrawn)
+        page.command?.text = "nope"
+        page.runCommand()
+        check("a word that names no section says so, the bar left open", page.command?.problem?.hasPrefix("No section called nope") == true && page.section == .containers)
+        let filterBefore = page.filter
+        page.command?.text = "containers name:web"
+        page.runCommand()
+        check(":containers name:web filters the list", page.command == nil && page.section == .containers && page.filter == "name:web", page.filter)
+        page.filter = filterBefore
         // What the window says when it is under another app's, minimized
         // or hidden (an isolated run's window says nothing: it is set).
         page.windowVisible = false

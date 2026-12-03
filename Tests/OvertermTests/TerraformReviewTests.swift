@@ -313,4 +313,42 @@ final class TerraformReviewTests: XCTestCase {
         XCTAssertLessThanOrEqual(text.count, TerraformReview.maxComment)
         XCTAssertTrue(text.hasSuffix("plans not posted: the comment is at GitHub's size."), String(text.suffix(120)))
     }
+
+    /// TF-N8: an apply's result belongs on the open pull request whose
+    /// head its plan was made at, nothing uncommitted — never a merged one,
+    /// never by branch name.
+    func testAnApplysPullRequestIsTheOneWhoseHeadItPlanned() {
+        let head = String(repeating: "a", count: 40)
+        func pr(_ number: Int, _ state: PullRequestSummary.State, _ oid: String?) -> PullRequestSummary {
+            var pr = PullRequestSummary(number: number, title: "t", branch: "globex-change", state: state, url: nil, checks: CheckSummary())
+            pr.headOid = oid
+            return pr
+        }
+        let prs = [pr(7, .merged, head), pr(42, .open, head), pr(43, .open, String(repeating: "b", count: 40))]
+        XCTAssertEqual(TerraformReview.pullRequest(forCommit: head, uncommitted: false, among: prs)?.number, 42)
+        XCTAssertEqual(TerraformReview.pullRequest(forCommit: head.uppercased(), uncommitted: false, among: [pr(9, .draft, head)])?.number, 9, "a draft too")
+        XCTAssertNil(TerraformReview.pullRequest(forCommit: head, uncommitted: true, among: prs), "planned with uncommitted changes")
+        XCTAssertNil(TerraformReview.pullRequest(forCommit: nil, uncommitted: false, among: prs))
+        XCTAssertNil(TerraformReview.pullRequest(forCommit: "globex-change", uncommitted: false, among: prs), "a commit, never a name")
+        XCTAssertNil(TerraformReview.pullRequest(forCommit: head, uncommitted: false, among: [pr(7, .merged, head), pr(8, .closed, head)]))
+    }
+
+    /// TF-N8: the result's comment — its words, time, what failed — fenced
+    /// longer than any backtick run in it, cut to GitHub's size.
+    func testTheApplysCommentIsFencedAndBounded() {
+        var result = TerraformReview.AppliedResult(
+            root: "envs/dev", workspace: "default", planned: "globex-change @ abc1234", outcome: "1 failed — state saved, 2 applied: quota",
+            duration: "1m 4s", failed: ["terraform_data.acme: ```quota``` @globex"], errors: ["the API timed out"])
+        let text = TerraformReview.applyComment(result)
+        XCTAssertTrue(text.hasPrefix("**Terraform apply** (from Overterm;"), text)
+        XCTAssertTrue(text.contains("````text\nTerraform apply · envs/dev · workspace default\n1 failed — state saved, 2 applied: quota\nRan 1m 4s.\n"), text)
+        XCTAssertTrue(text.contains("Planned at globex-change @ abc1234."))
+        XCTAssertTrue(text.contains("Failed:\n• terraform_data.acme: ```quota``` @globex"), "inside the fence: nobody mentioned")
+        XCTAssertTrue(text.contains("Errors:\n• the API timed out"))
+        XCTAssertTrue(text.hasSuffix("\n````"), String(text.suffix(20)))
+        result.failed = (0..<5_000).map { "terraform_data.acme_\($0): " + String(repeating: "x", count: 200) }
+        let long = TerraformReview.applyComment(result)
+        XCTAssertLessThanOrEqual(long.count, TerraformReview.maxComment)
+        XCTAssertTrue(long.contains("… 4950 more"), "50 failures listed, the rest counted")
+    }
 }

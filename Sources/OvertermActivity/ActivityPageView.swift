@@ -105,6 +105,15 @@ package struct ActivityPageView: View {
                 ) { page.cheatSheet = false }
             }
         }
+        .overlay(alignment: .top) {
+            if page.command != nil {
+                ResourceCommandBarView(
+                    bar: $page.command, theme: theme, placeholder: "listening port:3000 · left · /node", identifier: "activity.command",
+                    onRun: { page.runCommand() }, onClose: { page.closeCommand() }
+                )
+                .padding(.top, 70)
+            }
+        }
         .onChange(of: page.focusFilter) { _ in filterFocused = true }
         // A container of its own: an identifier on the whole page would
         // otherwise be every child's, hiding the list's, the header's.

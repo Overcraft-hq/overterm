@@ -84,6 +84,8 @@ extension TerminalWindowController {
             writeImports: { [weak self] run in self?.writeTerraformImports(run) },
             queryAgain: { [weak self] run in self?.queryTerraformRoot(run.card, checkout: run.checkout) })
         actions.lint = { [weak self] run in self?.lintTerraformRoot(run.card, checkout: run.checkout) }
+        actions.applyPullRequest = { [weak self] apply in self?.terraformApplyPullRequest(apply)?.number }
+        actions.postApplyResult = { [weak self] apply in self?.postTerraformApply(apply) }
         return actions
     }
 
