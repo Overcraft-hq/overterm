@@ -1976,9 +1976,27 @@ package final class E2ERunner {
         let chip = WhatsNewChip.drawn?.frame.offsetBy(dx: stripX, dy: 0)
         let backdrops = Self.stripBackdrops(app.tabBarView)
         check("nothing is drawn behind the strip", backdrops.isEmpty, backdrops.joined(separator: ", "))
+        // The empty space is the strip's own, read from its frames: past the
+        // tabs' row and before the chips at its right end (where the tabs'
+        // scroll view stops). A fraction of the window's width landed on the
+        // chips in a narrow window — CI's is 1024 pt wide.
+        func extent(_ role: StripExtentNSView.Role) -> CGRect? {
+            func find(_ view: NSView) -> StripExtentNSView? {
+                if let extent = view as? StripExtentNSView, extent.role == role { return extent }
+                for child in view.subviews { if let found = find(child) { return found } }
+                return nil
+            }
+            return app.tabBarView.flatMap(find).map { $0.convert($0.bounds, to: nil) }
+        }
+        let row = extent(.row)
+        let scroller = extent(.scroller)
+        let empty = (row?.maxX ?? 0)...max(row?.maxX ?? 0, scroller?.maxX ?? 0)
+        check(
+            "the strip has empty space between its tabs and its chips", empty.upperBound - empty.lowerBound > 60,
+            "row \(String(describing: row)), scroller \(String(describing: scroller)) in \(window.frame.width)")
         var dragArea: WindowDragView?
         for fraction in [0.35, 0.55, 0.75] {
-            let point = NSPoint(x: window.frame.width * fraction, y: lights.midY)
+            let point = NSPoint(x: empty.lowerBound + (empty.upperBound - empty.lowerBound) * fraction, y: lights.midY)
             if let chip, (chip.minX - 8...chip.maxX + 8).contains(point.x) { continue }
             let onTop = window.contentView?.superview?.hitTest(point)
             dragArea = dragArea ?? onTop as? WindowDragView
