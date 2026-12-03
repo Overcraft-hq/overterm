@@ -113,6 +113,10 @@ extension E2ERunner {
             "pending-0", namespace: "shop", FakeKubeAPI.Pod(status: "Pending", phase: "Pending", ready: 0), created: Date().addingTimeInterval(-600))
         fake.add("poddisruptionbudgets.policy", "lint", namespace: "shop", fields: ["status": ["disruptionsAllowed": 0, "expectedPods": 1, "currentHealthy": 1]])
         guard await eventually(15, { model.discovery?.kind("poddisruptionbudgets") != nil }) else { return check("fake-dev serves PDBs", false) }
+        fake.add(
+            "resourcequotas", "health-pods", namespace: "shop",
+            fields: ["spec": ["hard": ["pods": "2"]], "status": ["hard": ["pods": "2"], "used": ["pods": "2"]]])
+        defer { fake.delete("resourcequotas", "health-pods", namespace: "shop") }
         // Argo CD's checks are the GitOps ladder's (gitops.md, G1): one
         // OutOfSync with auto-sync off (Drift, K603), one auto-sync is
         // syncing (Progressing: nothing said); the tree's Degraded one Failed (K602).
@@ -148,6 +152,7 @@ extension E2ERunner {
         check("an Ingress to a Service that isn't there", found("K301", "ingress/lint"))
         check("a pod Pending for ten minutes", found("K502", "pod/pending-0"))
         check("a budget allowing no disruption", found("K401", "poddisruptionbudget/lint"))
+        check("a quota used up, by its own status (K8S-G8)", found("K403", "resourcequota/health-pods"), "\(findings.map(\.sentence))")
         if argo {
             check(
                 "an Application auto-sync isn't fixing: drifted (K603), said by the ladder",

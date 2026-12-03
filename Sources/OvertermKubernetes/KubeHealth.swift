@@ -12,6 +12,7 @@ import Foundation
 ///   pods are one finding; a pod's
 ///   restarts in the last hour and a pod `Pending` for more than a minute; a
 ///   PodDisruptionBudget that allows no disruption; an HPA at its maximum; a
+///   ResourceQuota a resource of which is used up (K403), by its own status; a
 ///   custom resource whose `Ready` condition is False (Flux, cert-manager…);
 ///   an Argo CD Application Failed (K602), or drifted or stuck (K603), by
 ///   the GitOps section's own ladder (`KubeGitOpsLadder`).
@@ -32,6 +33,7 @@ package enum KubeHealth {
         case ingressMissingPort = "K302"
         case pdbNoDisruption = "K401"
         case hpaAtMax = "K402"
+        case quotaExhausted = "K403"
         case recentRestarts = "K501"
         case pendingLong = "K502"
         case cronJobFailing = "K503"
@@ -43,7 +45,8 @@ package enum KubeHealth {
 
         package var severity: Severity {
             switch self {
-            case .serviceSelectsNone, .ingressMissingService, .ingressMissingPort, .recentRestarts, .pendingLong, .cronJobFailing, .notReady, .argoDegraded:
+            case .serviceSelectsNone, .ingressMissingService, .ingressMissingPort, .quotaExhausted, .recentRestarts, .pendingLong, .cronJobFailing, .notReady,
+                .argoDegraded:
                 .error
             default: .warning
             }
@@ -61,6 +64,7 @@ package enum KubeHealth {
             case .ingressMissingPort: "Ingress to a missing port"
             case .pdbNoDisruption: "Budget allows no disruption"
             case .hpaAtMax: "Autoscaler at its maximum"
+            case .quotaExhausted: "Quota exhausted"
             case .recentRestarts: "Restarted in the last hour"
             case .pendingLong: "Pending for over a minute"
             case .cronJobFailing: "Its last runs failed"
@@ -223,6 +227,14 @@ package enum KubeHealth {
             if let allowed = KubeRollout.int(status["disruptionsAllowed"]), allowed == 0, let expected = KubeRollout.int(status["expectedPods"]), expected > 0 {
                 let healthy = KubeRollout.int(status["currentHealthy"]).map { ", \($0) of \(expected) pods healthy" } ?? ""
                 found.append(Finding(check: .pdbNoDisruption, subject: subject, sentence: "allows no disruption\(healthy): a node can't be drained"))
+            }
+        case ("", "ResourceQuota"):
+            // Its own status's counts (K8S-G8): a resource at its hard limit
+            // refuses whatever needs more of it.
+            let exhausted = KubeQuotaLine.lines(object).filter(\.exhausted)
+            if !exhausted.isEmpty {
+                let said = exhausted.map { "\($0.resource) \($0.used ?? "") of \($0.hard)" }.joined(separator: ", ")
+                found.append(Finding(check: .quotaExhausted, subject: subject, sentence: "exhausted: \(said) — what needs more is refused"))
             }
         case ("autoscaling", "HorizontalPodAutoscaler"):
             let status = object["status"] as? [String: Any] ?? [:]
@@ -452,7 +464,7 @@ package enum KubeHealth {
     /// Every list the checks use, in the order read — pods, the workloads
     /// (ReplicaSets and Jobs too: what owns a pod must be read for its
     /// containers to be left to it), what routes to them, the budgets and
-    /// autoscalers, then the GitOps and certificate resources a context may
+    /// autoscalers and quotas, then the GitOps and certificate resources a context may
     /// serve. Never a Secret or a ConfigMap.
     package static let reads: [Read] = [
         Read(group: "", resource: "pods", limit: podLimit),
@@ -466,6 +478,7 @@ package enum KubeHealth {
         Read(group: "networking.k8s.io", resource: "ingresses", limit: listLimit),
         Read(group: "policy", resource: "poddisruptionbudgets", limit: listLimit),
         Read(group: "autoscaling", resource: "horizontalpodautoscalers", limit: listLimit),
+        Read(group: "", resource: "resourcequotas", limit: listLimit),
         Read(group: "argoproj.io", resource: "applications", limit: listLimit),
         Read(group: "kustomize.toolkit.fluxcd.io", resource: "kustomizations", limit: listLimit),
         Read(group: "helm.toolkit.fluxcd.io", resource: "helmreleases", limit: listLimit),
@@ -701,6 +714,7 @@ package enum KubeHealth {
         case .ingressMissingService, .ingressMissingPort: return Needs(whole: ["services", "ingresses.networking.k8s.io"])
         case .pdbNoDisruption: return Needs(whole: ["poddisruptionbudgets.policy"])
         case .hpaAtMax: return Needs(whole: ["horizontalpodautoscalers.autoscaling"])
+        case .quotaExhausted: return Needs(whole: ["resourcequotas"])
         case .recentRestarts, .pendingLong: return Needs(whole: ["pods"])
         case .cronJobFailing: return Needs(whole: ["cronjobs.batch", "jobs.batch"])
         case .notReady: return Needs(optional: gitOps, served: true)
