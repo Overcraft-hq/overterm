@@ -8,7 +8,6 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
-- Kubernetes: an open detail's Overview follows the object while it shows (the YAML's own watch), is read again when its row moves or a write lands, and its Events tab is asked again while it shows and says how old it is
 - build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
 - notes: mermaid 12.4.1 in the reading view
 - The agent overview (⇧⌘A) works from the keyboard — arrows or h j k l, ↩, 1–9 — and a waiting agent's card answers its question with the agent's own choices
@@ -89,6 +88,7 @@ version is tagged `v<version>`.
 - ⇧⌘C and ⌘R say what they did in the pane's header — "Copied 12 lines of make test", or "No command recorded here" — instead of nothing
 - Create Pull Request's base is picked from origin's branches, the default first, instead of typed
 - Kubernetes' Sizing hands a workload's suggestion to the bound checkout's agent (Write to Checkout…, a diff for review, never the cluster), and on a namespace ranks its workloads by requests over the week's need, saved as CSV
+- Kubernetes: an open detail's Overview follows the object while it shows (the YAML's own watch), is read again when its row moves or a write lands, and its Events tab is asked again while it shows and says how old it is
 - Every command a pane ran, not just the last: ⇧⌘H (or the pane's menu) lists them newest first, failures filterable — jump to one, type it again, copy its output, ask an agent why it failed, put it in today's note; ⌥⌘↓ and the scroll map's press scroll to a command again
 - A Terraform plan's replace or delete says what uses the resource: the resources and outputs reading it, what depends on it in a state read of the last 15 minutes, and the other roots reading this root's state — agents' `tf_plan_resource` too
 - A Terraform plan can be compared with another plan of the same root and workspace — the last one here or another worktree's: what appeared, went, changed action (riskier first) or values, masked — and agents get `tf_plan_diff` for what their last edit changed in the plan
