@@ -48,6 +48,8 @@ package struct KubeDetailView: View {
                     } else {
                         overview
                     }
+                case .files:
+                    if let files = session.files { KubePodFilesView(page: page, files: files, theme: theme) } else { overview }
                 case .yaml: yaml
                 case .events: events
                 case .history:
