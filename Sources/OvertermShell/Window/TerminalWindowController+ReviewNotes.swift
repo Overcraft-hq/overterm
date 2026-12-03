@@ -16,7 +16,7 @@ extension TerminalWindowController {
             return resolved == base || resolved.hasPrefix(base.hasSuffix("/") ? base : base + "/")
         }
         let agents = store.tabs.filter { tab in
-            tab.agent != nil && !terraformAsking(tab) && (inside(tab.workingDirectory) || tab.terminals.contains { inside($0.workingDirectory) })
+            tab.askableAgent != nil && !terraformAsking(tab) && (inside(tab.workingDirectory) || tab.terminals.contains { inside($0.workingDirectory) })
         }
         let selected = store.selected?.id
         return agents.filter { $0.id == selected } + agents.filter { $0.id != selected }
@@ -25,7 +25,7 @@ extension TerminalWindowController {
     /// Who Send names: the agent when the checkout has one tab of them.
     package func reviewNoteRecipient(_ review: ReviewModel) -> String? {
         let agents = checkoutAgents(in: review.root)
-        guard agents.count == 1, let agent = agents.first?.agent else { return nil }
+        guard agents.count == 1, let agent = agents.first?.askableAgent?.agent else { return nil }
         return agent.name
     }
 
@@ -87,6 +87,6 @@ extension TerminalWindowController {
     }
 
     private func otherAgentTabs() -> [Tab] {
-        store.tabs.filter { $0.agent != nil && !terraformAsking($0) }
+        store.tabs.filter { $0.askableAgent != nil && !terraformAsking($0) }
     }
 }

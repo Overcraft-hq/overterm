@@ -456,7 +456,7 @@ extension TerminalWindowController {
     /// command (8.4, `ActivityBrief.audience`).
     package func presentActivityBrief(_ brief: ActivityBrief, tab id: UUID?) {
         guard window?.attachedSheet == nil else { return NSSound.beep() }
-        let agents = store.tabs.filter { $0.agent != nil }
+        let agents = store.tabs.filter { $0.askableAgent != nil }
         let processTab = id.flatMap { id in Self.activityWindow(of: id)?.1 }
         let checkout = processTab.flatMap { Self.activityCheckout(of: $0) }
         let audience = ActivityBrief.audience(

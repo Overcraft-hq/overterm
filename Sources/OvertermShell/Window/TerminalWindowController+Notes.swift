@@ -228,7 +228,7 @@ extension TerminalWindowController {
             selection.length > 0 ? (buffer.storage.string as NSString).substring(with: selection) : buffer.storage.string
         let header = "From my note “\(notes.path(of: url))”:\n\n"
         let selected = store.selected
-        let agents = store.tabs.filter { $0.agent != nil }
+        let agents = store.tabs.filter { $0.askableAgent != nil }
         let ordered = agents.filter { $0.id == selected?.id } + agents.filter { $0.id != selected?.id }
         presentAskAgent(text: header + text, command: nil, folder: selected?.workingDirectory, targets: ordered)
     }
