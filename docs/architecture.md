@@ -11002,6 +11002,23 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   - **The bar** (`TerraformEditorBar`, under the text where a `.sql`
     file's console goes): the folder as the checkout names it, Validate,
     Format, the last validate's state, and whether save formats here.
+  - **Docs** (TF-N7; `TerraformSchemaDoc`/`TerraformProviderSchemas`,
+    pure, in Core; `TerraformSchemaDocs`, `TerraformDocsPopover`,
+    `TerraformSchemaDocView`): the bar's Docs shows the argument reference
+    of the `resource` or `data` block the caret is in
+    (`TerraformSchemaDocs.target`, by `TerraformBlocks`), from the
+    provider's own schema: `providers schema -json` in the file's root (a
+    module's first caller), only on the press, only where
+    `TerraformMCP.providersRefusal` lets the providers start (a committed,
+    unchanged lock file, everything installed — never an init), in
+    validate's environment (no credential). Decoded by allow-list — names,
+    HCL type spellings, required/optional/computed/sensitive/deprecated,
+    descriptions cut at 600 characters, nested blocks five deep — and kept
+    in memory only: 3 roots, 48 MB, least recently used first, read again
+    when the lock file changes, a failure kept a minute. The registry's page
+    (registry.terraform.io only, at the lock file's version) is a link the
+    person opens in the browser column; nothing is fetched for it. The plan
+    rows have no Docs yet.
 
 - **The editor's part** (stage 0, Editor above): language servers hear of
   files changed outside the editor (`DirectoryWatcher(fileEvents:)`,

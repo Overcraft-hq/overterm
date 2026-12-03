@@ -54,6 +54,13 @@ package enum TerraformCommands {
     /// (`TerraformEnvironment.Purpose.agentRead`).
     package static let showPlanDescriptor = ["show", "-json", "-no-color", "/dev/fd/3"]
 
+    /// The installed providers' schemas as JSON (TF-N7, analysis 5.3: a
+    /// read that starts the providers): the editor's Docs, read when asked
+    /// and only where the lock file lets them start
+    /// (`TerraformMCP.providersRefusal`), validate's environment — no
+    /// credential. Reads no state, takes no lock, writes nothing.
+    package static let providersSchema = ["providers", "schema", "-json"]
+
     /// The state's addresses (2.4, stage 2c): one a line. Takes no lock
     /// (spike 27) and starts no provider. Run in the checked workspace.
     package static let stateList = ["state", "list", "-no-color"]
@@ -258,7 +265,7 @@ package enum TerraformCommands {
     /// workspace select's are checked by `isBuilt`).
     package static let all: [[String]] = [
         formatStandardInput, formatCheck, formatCheckFolder, formatCheckDiff, validate, version, showPlanDescriptor, initialize, initializeWithoutBackend,
-        workspaceList, apply, stateList, showState, lockProbe,
+        workspaceList, apply, stateList, showState, lockProbe, providersSchema,
     ]
 
     /// Whether a builder of this file made `arguments`.

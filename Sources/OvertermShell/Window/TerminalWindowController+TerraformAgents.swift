@@ -55,6 +55,10 @@ extension TerminalWindowController: TerraformEditorHost {
         openTerraformTerminal(in: folder, name: folder.lastPathComponent, typing: line)
     }
 
+    package func openTerraformDocsLink(_ url: URL) {
+        openLink(url, for: store.selected)
+    }
+
 
     /// The folder's last validate as a brief (`TerraformAgentBrief`), in the
     /// Ask Agent sheet — the checkout's agents first.

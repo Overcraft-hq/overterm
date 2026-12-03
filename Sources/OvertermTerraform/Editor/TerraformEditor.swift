@@ -75,4 +75,6 @@ package protocol TerraformEditorHost: AnyObject {
     func testFromEditor(_ card: TerraformRootCard, checkout: URL, file: String)
     /// Lint the file's root (TF-N2), as the panel's Lint does.
     func lintFromEditor(_ card: TerraformRootCard, checkout: URL)
+    /// A type's registry page (TF-N7), in the browser column.
+    func openTerraformDocsLink(_ url: URL)
 }

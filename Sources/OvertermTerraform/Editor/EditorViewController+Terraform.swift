@@ -69,7 +69,9 @@ extension EditorViewController {
                     : { [weak self, weak folder] line in
                         guard let folder else { return }
                         self?.terraformHost?.typeInTerminal(line, in: folder.url)
-                    }))
+                    },
+                docs: { [weak self] in self?.showTerraformDocs() },
+                openRegistry: terraformHost == nil ? nil : { [weak self] url in self?.terraformHost?.openTerraformDocsLink(url) }))
         consoleHeight.constant = TerraformEditorBar.height
     }
 
@@ -187,6 +189,22 @@ extension EditorViewController {
 
     // MARK: Definitions and symbols, without terraform-ls
 
+    /// Docs (TF-N7): the argument reference of the `resource` or `data`
+    /// block the caret is in, from the provider's own schema in the file's
+    /// root — or, in a module, the first root that calls it
+    /// (`TerraformSchemaDocs`, read only on this press).
+    package func showTerraformDocs() {
+        guard let buffer = active, let folder = buffer.terraform else { return NSSound.beep() }
+        let popover = TerraformDocsPopover.shared
+        guard let target = TerraformSchemaDocs.target(at: textView.selectedRange().location, in: buffer.storage.string) else {
+            return popover.say("Put the caret in a resource or data block: Docs reads its type from the provider's schema.", folder: folder)
+        }
+        let roots = folder.roots
+        let checkout = roots.readCheckout ?? folder.checkout
+        let root = (roots.roots.first { !$0.why.hasPrefix("through ") } ?? roots.roots.first).flatMap { roots.cards[$0.path]?.folder } ?? folder.url
+        popover.show(target.kind, target.type, folder: folder, root: root, checkout: checkout)
+    }
+
     /// F12 on `var.x`, `local.x`, `module.y`, `data.t.n`, `t.n`: the
     /// module's index is read and parsed off the main thread
     /// (`TerraformConfigIndex.load`), then the jump is made if the caret
@@ -239,6 +257,11 @@ package struct TerraformEditorBar: View {
     package var test: (() -> Void)? = nil
     /// A terminal in the folder with a line typed (TF-U2): needs-init's.
     package var typeInTerminal: ((String) -> Void)? = nil
+    /// Docs on the type of the block the caret is in (TF-N7).
+    package var docs: (() -> Void)? = nil
+    /// The type's registry page, in the browser column.
+    package var openRegistry: ((URL) -> Void)? = nil
+    @ObservedObject var popover = TerraformDocsPopover.shared
 
     package static let height: CGFloat = 33
 
@@ -287,6 +310,19 @@ package struct TerraformEditorBar: View {
                 .help(KeyHints.help("terraform fmt over this file, as one edit you can undo", command: "editor.format", keys: keys))
                 .fixedSize()
                 .accessibilityIdentifier("terraform.editor.format")
+            if let docs {
+                Button("Docs") { docs() }
+                    .help("The arguments of the resource or data block the caret is in, from its provider's own schema — read on this press, only where the lock file lets the providers start")
+                    .fixedSize()
+                    .accessibilityIdentifier("terraform.editor.docs")
+                    .popover(
+                        isPresented: Binding(
+                            get: { popover.state != nil && popover.folder === folder }, set: { shown in if !shown { popover.close() } }),
+                        arrowEdge: .top
+                    ) {
+                        TerraformSchemaDocView(state: popover.state ?? .failed(""), theme: theme, openRegistry: openRegistry)
+                    }
+            }
             if !folder.state.text.isEmpty {
                 Text(verbatim: folder.state.text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(stateColor).lineLimit(1)
                     .truncationMode(.tail).help(folder.state.text)
