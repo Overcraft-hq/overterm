@@ -247,6 +247,7 @@ package struct KubernetesPageView: View {
         .contextMenu {
             Button("Terminal in This Context") { page.openTerminal(in: context) }
             Button("Context Settings…") { page.openContextSettings(context) }
+            Button(page.isPinned(context.name) ? "Unpin Context" : "Pin Context") { page.setPinned(context.name, !page.isPinned(context.name)) }
             Button("My Access…") { page.openMyAccess(context) }
         }
         .accessibilityIdentifier("kubernetes.context.\(context.name)")

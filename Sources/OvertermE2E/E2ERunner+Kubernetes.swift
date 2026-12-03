@@ -1742,10 +1742,11 @@ extension E2ERunner {
     /// entry and back. Put back after.
     package func kubernetesContextSettings(_ model: KubernetesModel, _ page: KubernetesPageModel) async {
         let settings = Settings.shared
-        let before = (settings.fileValue("kubernetes.contexts"), settings.fileValue("kubernetes.agentWrites"))
+        let before = (settings.fileValue("kubernetes.contexts"), settings.fileValue("kubernetes.agentWrites"), settings.fileValue("kubernetes.pinnedContexts"))
         defer {
             settings.set("kubernetes.contexts", before.0)
             settings.set("kubernetes.agentWrites", before.1)
+            settings.set("kubernetes.pinnedContexts", before.2)
         }
         guard let dev = model.contexts.context(named: "fake-dev"), let prod = model.contexts.context(named: "fake-prod") else {
             return check("the contexts for Context Settings", false)
@@ -1772,6 +1773,23 @@ extension E2ERunner {
         check(
             "and the page reads it back",
             await eventually(10) { model.contexts.context(named: "fake-dev")?.settings.nodeShellImage == "acme/node-tools:1" })
+        // K8S-U7: shown as, favourites and pinned, none by hand in settings.json.
+        page.openContextSettings(dev)
+        page.contextSettingsDraft?.displayName = "Dev cluster"
+        page.contextSettingsDraft?.favouriteNamespaces = "payments, shop"
+        page.saveContextSettings()
+        check(
+            "its name shown and favourites saved from the sheet",
+            await eventually(10) {
+                model.contexts.context(named: "fake-dev")?.displayName == "Dev cluster"
+                    && model.contexts.context(named: "fake-dev")?.settings.favouriteNamespaces == ["payments", "shop"]
+            }, settings.fileText)
+        page.setPinned("fake-dev", true)
+        check(
+            "pinned from its menu, through settings.json",
+            await eventually(10) { model.pinnedContexts.contains("fake-dev") } && page.isPinned("fake-dev"), "\(model.pinnedContexts)")
+        page.setPinned("fake-dev", false)
+        check("and unpinned", await eventually(10) { !model.pinnedContexts.contains("fake-dev") }, "\(model.pinnedContexts)")
         page.openContextSettings(prod)
         check(
             "production writable by default, its changes asked",
