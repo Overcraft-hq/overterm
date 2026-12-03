@@ -51,7 +51,7 @@ package enum AttentionNotifier {
         content.title = tab.title
         content.body = note ?? tab.activity.note ?? (tab.agent.map { "\($0.name) is waiting for you" } ?? "Needs your attention")
         content.userInfo = [tabIDKey: tab.id.uuidString]
-        content.sound = .default
+        content.sound = Settings.shared.notificationSound ? .default : nil
         let identifier = note == nil ? tab.id.uuidString : sideIdentifier(tab)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         // Asks for permission the first time; if refused, the badge and the
