@@ -560,9 +560,10 @@ extension E2ERunner {
             page.flatMap { page in (window.firstResponder as? NSView)?.isDescendant(of: page) } ?? false, "\(String(describing: window.firstResponder))")
         let rows = SetupCheck.rows(facts: facts)
         check("its rows are the injected facts'", await eventually(5) { self.app.setupPage.rows == rows }, "\(String(describing: self.app.setupPage.rows))")
+        // The rows are the model's first, drawn a moment later: each waited for.
         for row in rows {
-            let shown = Self.accessibilityElement("setup.detail.\(row.id.key)", in: root)?.text ?? ""
-            check("\(row.title) says “\(row.detail)”", shown.contains(row.detail), shown)
+            func shown() -> String { Self.accessibilityElement("setup.detail.\(row.id.key)", in: root)?.text ?? "" }
+            check("\(row.title) says “\(row.detail)”", await eventually(3) { shown().contains(row.detail) }, shown())
         }
         check(
             "Claude Code: where it is, used here before",
@@ -571,7 +572,7 @@ extension E2ERunner {
             "the GitHub CLI: what needs it, and its command",
             rows.first { $0.id == .gh }.map { row in row.detail == "not found · pull requests, CI and update checks need it" && row.action == .command("brew install gh") }
                 ?? false)
-        check("Notifications not asked: Allow… is offered", present("setup.allow.notifications"))
+        check("Notifications not asked: Allow… is offered", await eventually(3) { present("setup.allow.notifications") })
         check("the page says no tool was run", Self.accessibilityElement("setup.note", in: root)?.text.contains("No tool was run.") == true)
         let steps = Self.accessibilityElement("setup.steps", in: root)?.text ?? ""
         check("Getting started has the person's own step times", steps.contains("pened a repository"), steps)
@@ -580,7 +581,7 @@ extension E2ERunner {
         // Put in a New Tab: the command typed, never run.
         var typed: [String] = []
         app.setupTabRecorder = { command in typed.append(command) }
-        check("Put in a New Tab pressed", Self.accessibilityPress("setup.newTab.gh", in: root))
+        check("Put in a New Tab pressed", await eventually(3) { Self.accessibilityPress("setup.newTab.gh", in: root) })
         check("it types the row's command, and nothing presses Return", await eventually(2) { typed == ["brew install gh"] }, "\(typed)")
         app.setupTabRecorder = nil
 
