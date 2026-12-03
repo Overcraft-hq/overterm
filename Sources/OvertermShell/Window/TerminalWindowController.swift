@@ -3368,7 +3368,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         hideSelectionBar()
         let folder = pane.workingDirectory ?? tab.workingDirectory
         let asked = askSelection(text, of: pane, in: tab)
-        presentAskAgent(text: asked.text, command: asked.command, folder: folder, targets: store.tabs.filter { $0.agent != nil && $0.id != tab.id })
+        presentAskAgent(text: asked.text, command: asked.command, folder: folder, targets: store.tabs.filter { $0.askableAgent != nil && $0.id != tab.id })
     }
 
     /// The agent a new tab of Ask Agent's opens with: New Task's (agents.newTaskAgent), Claude when that is a shell.
@@ -3410,7 +3410,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             AskAgentModel.Target(
                 id: other.id, title: other.title,
                 detail: other.activity.isWorking ? "busy" : "idle", color: store.group(of: other)?.color,
-                agent: other.agent)
+                agent: other.askableAgent?.agent)
         }
         // The agent New Task starts (agents.newTaskAgent), never Claude regardless (AGT-U8).
         let fresh = Self.newTabAgent
@@ -3516,8 +3516,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             return false
         }
         store.reveal(target)
-        target.terminal.insertText(prompt.text)
-        window?.makeFirstResponder(target.terminal)
+        // The pane its agent runs in, never the shell beside it (AGT-U8).
+        let pane = target.askableAgent?.pane ?? target.terminal
+        if pane !== target.terminal {
+            target.focus(pane)
+            refreshHost(target)
+        }
+        pane.insertText(prompt.text)
+        window?.makeFirstResponder(pane)
         return true
     }
 

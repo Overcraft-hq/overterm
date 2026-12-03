@@ -807,6 +807,14 @@ place. Send hides a page over the tabs (Docker's) first, or the agent's
 tab would be chosen under it and the prompt typed out of sight; Cancel
 gives the keyboard back to that page's list, not to the hidden terminal.
 
+The agent tabs offered are the agents the census saw in the panes
+(`Tab.askableAgent`, AGT-U8: each pane's `paneResumes`, the focused pane
+first), not only the tabs opened for one — a `claude` typed into a plain
+shell is a target too, and the prompt goes into the pane it runs in, never
+the shell beside it in a split. Until the light tick has read a tab, the
+agent it was opened for stands. A new tab opens with New Task's agent
+(`agents.newTaskAgent`), and ⌘L with nothing selected says so.
+
 ## Live ports and links
 
 A pane's header shows what anything in its process tree is listening on
@@ -1120,6 +1128,20 @@ the readers it uses are in `Sources/Overterm/Git/`.
   (`GitInProgress`, from the files git leaves in the git dir) puts Continue
   and Abort above everything. The `overgitGit` scenario runs every command
   against a real remote.
+
+- **A failure said plainly** (GIT-U6, `GitFailure`, pure): git's stderr
+  read for the common failures — the remote ahead, diverged, no upstream,
+  a refused sign-in, a hook, local changes — each a sentence and its next
+  steps as the window's buttons (Pull then Push, Force Push with Lease…,
+  never on the default branch). The app's git can ask nobody
+  (`GIT_TERMINAL_PROMPT=0`, no terminal, stdin empty), so a key's
+  passphrase, a user name and password, or an unknown host's key fails it
+  (GIT-G8, `.needsTerminal`, told apart from a key or a token the remote
+  refused): said as such, with Run in a Terminal Tab — the same command
+  (`GitFailure.terminalLine`, quoted) typed into a new tab in the checkout
+  and left there, Return the person's, so the system's own git and ssh ask
+  there. Overterm never asks for, keeps or types a secret. A refused
+  sign-in on a command that reached a remote offers the same.
 
 - **The way back** (GIT-N8): a command that moves HEAD (pull, merge,
   rebase, cherry-pick, revert, a reset, a history edit, Reset Here…) reads

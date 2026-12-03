@@ -62,7 +62,7 @@ extension TerminalWindowController {
     /// path and lines, to the checkout's agents first.
     package func askAboutEditor(_ asked: EditorAsk) {
         let agents = asked.folder.map { checkoutAgents(in: $0) } ?? []
-        let targets = agents.isEmpty ? store.tabs.filter { $0.agent != nil && !terraformAsking($0) } : agents
+        let targets = agents.isEmpty ? store.tabs.filter { $0.askableAgent != nil && !terraformAsking($0) } : agents
         presentAskAgent(text: asked.text, command: nil, folder: asked.folder?.path, targets: targets, subject: asked.subject)
     }
 }
