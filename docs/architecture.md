@@ -8003,6 +8003,18 @@ namespace's health report, from `resourcequotas` listed whole — the quota's
 own status, never the pods summed. Checked by `KubePolicyOverviewTests`,
 `kubernetesNetwork` and the health scenario.
 
+**The detail's keys** (K8S-U1: `KubernetesPageModel+DetailKeys`): `i`
+shows the YAML tab and `v` the Events tab — the detail's, or the selected
+row's detail opened on it —, `{` and `}` step to the tab before and after
+(round the end, only the object's own tabs, `KubeDetailTab.step`, pure),
+`C` is Compare with…, `F` Quick Forward and `D` Drain (a node's, by
+`runTabWrite`'s one guarded path), each on the detail's object or the
+list's one selected row. They are `KubernetesKey` cases, so `?` lists them
+and the verbs' menu items and the tabs' tooltips name them
+(`KubeDetailTab.key`). `i` is the design's YAML key and Docker's raw view
+alias; none is a section's digit or `g`. Checked by `KubeDetailKeysTests`
+and the `kubernetes` scenario.
+
 **Quick look** (K8S-N10: `KubeQuickLook` (pure), `KubeQuickLookSession`,
 `KubeQuickLookView`, `KubernetesPageModel+QuickLook`): Space on a list's
 row opens a card over the list without opening the detail — the row's
