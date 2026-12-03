@@ -4775,7 +4775,82 @@ package final class E2ERunner {
         app.chooseOverviewCard(agentTab.id)
         check("a card goes to its tab", app.overviewView?.isHidden == true && app.store.selectedID == agentTab.id)
         check("with the keyboard", await eventually(3) { self.app.store.selected?.terminal === self.window.firstResponder })
+        await overviewKeys(agentTab: agentTab, shell: shell)
         await overviewOtherAgents()
+    }
+
+    /// AGT-U3: the cards by keyboard — the highlight on the first, moved
+    /// by the arrows and h j k l, ↩ and 1–9 to a tab — and a waiting
+    /// card's own answers, typed as the Inbox's are.
+    private func overviewKeys(agentTab: Tab, shell: Tab) async {
+        let question = """
+            Do you want to make this edit?
+            ❯ 1. Yes
+              2. No, and tell Claude what to do differently
+            """
+        try? question.write(to: out("overview-prompt.txt"), atomically: true, encoding: .utf8)
+        agentTab.terminal.insertText("clear; cat \(out("overview-prompt.txt").path)")
+        agentTab.terminal.pressReturn()
+        check("the agent asks", await eventually(10) { (agentTab.terminal.visibleText ?? "").contains("2. No, and tell") })
+        app.store.select(shell)
+        _ = await eventually(2) { self.app.store.selectedID == shell.id }
+        agentTab.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
+        check("it waits again", agentTab.activity.mark == .waiting, "\(agentTab.activity.mark)")
+
+        app.showAgentOverview(nil)
+        let read = await eventually(6) { self.app.overview.cards.first?.id == agentTab.id && self.app.overview.cards.first?.prompt != nil }
+        check("the waiting card has its question's answers", read, "\(app.overview.cards.first.map { "\($0.title) \($0.prompt as Any)" } ?? "none")")
+        check("the highlight is on the first card", app.overview.highlighted == app.overview.cards.first?.id)
+        check("a card that asks nothing has none", app.overview.cards.first { $0.id == shell.id }?.prompt == nil)
+        Self.accessibilityTree(true)
+        let said = await eventually(4) {
+            self.app.overviewView.map { Self.accessibilityPress("overview.keys", in: $0, press: false) } == true
+        }
+        Self.accessibilityTree(false)
+        check("the keys are said", said)
+
+        // Through the app's event path, as a press is: the overview takes
+        // its keys whatever has the keyboard under it.
+        func press(_ code: UInt16, _ characters: String) {
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: code)
+            {
+                NSApp.sendEvent(event)
+            }
+        }
+        let order = app.overview.cards.map(\.id)
+        press(124, "\u{f703}")
+        check("→ moves the highlight on", order.count > 1 && app.overview.highlighted == order[1], "\(order.count)")
+        press(4, "h")
+        check("h moves it back", app.overview.highlighted == order.first)
+        press(123, "\u{f702}")
+        check("← on the first stays", app.overview.highlighted == order.first)
+
+        guard let prompt = app.overview.cards.first(where: { $0.id == agentTab.id })?.prompt,
+            let card = app.overview.cards.first(where: { $0.id == agentTab.id })
+        else { return check("a card to answer", false) }
+        check("its choices are the screen's", prompt.choices.map(\.key) == ["1", "2"], "\(prompt.choices.map(\.key))")
+        app.answerOverviewCard(card, prompt.choices[0])
+        check(
+            "answering types the choice into the agent",
+            await eventually(8) {
+                let text = agentTab.terminal.visibleText ?? ""
+                return text.contains("command not found: 1") || text.contains("no such entry in dir stack")
+            }, String((agentTab.terminal.visibleText ?? "").suffix(60)).debugDescription)
+        check("and the overview stays open for the rest", app.overviewView?.isHidden == false)
+
+        // 1–9: the nth card's tab.
+        let second = app.overview.cards.count > 1 ? app.overview.cards[1].id : nil
+        press(19, "2")
+        check("2 goes to the second card's tab", await eventually(3) { self.app.overviewView?.isHidden == true && self.app.store.selectedID == second })
+        // ↩: the highlighted card's.
+        app.showAgentOverview(nil)
+        _ = await eventually(4) { self.app.overview.highlighted != nil }
+        let highlighted = app.overview.highlighted
+        press(36, "\r")
+        check("↩ goes to the highlighted card's tab", await eventually(3) { self.app.overviewView?.isHidden == true && self.app.store.selectedID == highlighted })
     }
 
     /// AGT-U4: a Codex card reads its rollout (a prepared one, in this

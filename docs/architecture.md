@@ -673,6 +673,19 @@ saying the session isn't read (`Card.sessionNote`). The screen is read on
 the main actor only in a refresh, and refreshes run only while the
 overview shows.
 
+The keyboard (AGT-U3, `AgentOverviewKeys`, pure): ← → ↑ ↓ and h j k l
+move a highlight (`AgentOverviewModel.highlighted`) a card or a row at a
+time — a row as many cards as the adaptive grid fits at the host's width
+(`columns(width:)`), in bounds, never wrapping —, ↩ goes to the highlighted
+card's tab, 1–9 to the nth card's (each card shows its digit), Esc closes;
+a key with ⌘, ⌃ or ⌥ goes on to the menus. The highlight starts on the
+first card, the most urgent, each time the overview opens. A waiting card
+offers its agent's own choices as buttons and in its context menu — read as
+the Inbox reads them (`askedChoices` → `InboxModel.choices`: only a choice
+marked, AGT-G1; never a Terraform write's) — and a press goes through the
+Inbox's `answer`, which types it only if the screen still asks that
+question; the overview stays open for the rest.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
@@ -5665,7 +5678,13 @@ close it and go on to the bar and the filter; any other key does nothing
 under it. The right-click menu
 only copies — names, Copy as kubectl, Copy List as kubectl, Copy Rows as
 TSV or CSV — and exports the list, and has the object's writes, each
-greyed with why where it can't be done (Writes, below).
+greyed with why where it can't be done (Writes, below). Several rows
+picked (K8S-U4): what they take together — the copies, Delete N and
+Restart N (`KubeBulkWrite`) — then one object's verbs, the first row's,
+greyed with "One object at a time, N selected", that sentence the menu's
+first line (`KubernetesPageModel.oneAtATime`, pure); a key of one
+object's (`+`, `s`, `e`, ⌫ on a kind with no bulk delete…) says the same
+over the list instead of doing nothing (`oneAtATimeKey`).
 
 **Copy as kubectl** (`k`, the right-click menu, the header's and the
 detail's buttons; `KubectlLine`, pure, docs/design/kubernetes/analysis.md
