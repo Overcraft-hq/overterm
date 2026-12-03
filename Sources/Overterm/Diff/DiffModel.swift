@@ -934,6 +934,33 @@ package final class DiffModel: ObservableObject {
         commitDraft = last
     }
 
+    /// The composer's Draft is offered: the message is empty, or still the
+    /// one Overterm filled in — a message typed by hand is never replaced.
+    package var canDraftMessage: Bool {
+        let draft = commitDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !files.isEmpty && (draft.isEmpty || draft == prefilledDraft)
+    }
+
+    /// Draft (GIT-N4): a message for what Commit would commit — the staged
+    /// files, or with none staged every one — from why Claude changed them
+    /// and how the last commits are written (`CommitDraftWriter`). Local:
+    /// one `git log`, no agent and no network. Returns whether it filled
+    /// the draft.
+    @discardableResult
+    package func draftCommitMessage() async -> Bool {
+        guard let root, canDraftMessage else { return false }
+        let staged = files.filter(\.isStaged)
+        let paths = (staged.isEmpty && !commitAmend ? files : staged).map(\.path)
+        guard !paths.isEmpty else { return false }
+        let log = (try? await Git.run(CommitDraftWriter.logArguments, in: root)) ?? ""
+        guard root == self.root, canDraftMessage else { return false }
+        let text = CommitDraftWriter.draft(files: paths, reasons: reasons, recent: CommitDraftWriter.parseLog(log))
+        guard !text.isEmpty else { return false }
+        commitDraft = text
+        prefilledDraft = text
+        return true
+    }
+
     /// What either composer's Commit does: what is staged — or, nothing
     /// staged and not amending, everything — with the draft as its
     /// message. The draft is cleared when it worked.

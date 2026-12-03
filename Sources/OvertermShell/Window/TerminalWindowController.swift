@@ -4417,7 +4417,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// surfaces still paint no background then: the terminal's card does.)
     package var windowOpacity: CGFloat {
         if window?.styleMask.contains(.fullScreen) == true { return 1 }
-        return CGFloat(min(max(Settings.shared.number("appearance.backgroundOpacity") ?? 1, 0.3), 1))
+        let setting = CGFloat(min(max(Settings.shared.number("appearance.backgroundOpacity") ?? 1, 0.3), 1))
+        return ReduceTransparency.opacity(setting, reduced: ReduceTransparency.shared.reduced)
     }
 
     package static var paneDim: NSColor { GhosttyRuntime.shared.backgroundColor.withAlphaComponent(Settings.shared.unfocusedPaneDim) }
@@ -4461,6 +4462,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyTerminalColors() }
+            .store(in: &cancellables)
+        // macOS's Reduce Transparency: the window and the surfaces opaque
+        // (or translucent again, as Settings ▸ Appearance ▸ Opacity says).
+        ReduceTransparency.shared.$reduced
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.writeGhosttyOverrides()
+                self?.applyTerminalColors()
+            }
             .store(in: &cancellables)
         settings.changes
             .sink { [weak self] keys in

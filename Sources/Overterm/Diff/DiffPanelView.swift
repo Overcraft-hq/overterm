@@ -532,6 +532,10 @@ private struct CommitComposer: View {
                     .font(.system(size: ChromeMetrics.text(11)))
                     .foregroundStyle(theme.dimText)
                 Spacer()
+                Button("Draft") { Task { await model.draftCommitMessage() } }
+                    .disabled(!model.canDraftMessage || committing)
+                    .help("Write a message from why Claude made these changes and how recent commits are worded — on this Mac, nothing sent")
+                    .accessibilityIdentifier("changesCommitDraft")
                 Button("Cancel", action: onDone)
                     .help("Close the composer; the message stays as a draft")
                 Button(committing ? "Committing…" : (model.commitAmend ? "Amend" : (model.stagedCount == 0 ? "Commit All" : "Commit"))) { commit() }
