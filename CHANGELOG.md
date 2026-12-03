@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
 - Terraform's ⌃⌘E switcher lists the shown plan's addresses; ↩ selects that row in the plan and scrolls to it
 - Docker: a build's log and a project's logs in a tab are titled "Follow Logs in a Tab", as everywhere else
 - Kubernetes' GitOps section, read from Argo CD's marks, no longer says it has read them all while the last list's apps are still being added

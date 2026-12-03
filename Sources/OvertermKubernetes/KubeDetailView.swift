@@ -460,11 +460,22 @@ package struct KubeDetailView: View {
                                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         }
                         if !item.ports.isEmpty { containerPorts(item.ports) }
+                        if let fraction = item.fraction { usageBar(fraction, tone: item.tone) }
                     }
                     Spacer(minLength: 0)
                 }
             }
         }
+    }
+
+    /// How much of a quota's limit is used, as a bar (K8S-G8).
+    private func usageBar(_ fraction: Double, tone: KubeOverview.Tone) -> some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(theme.text3.opacity(0.2))
+            Capsule().fill(color(tone == .plain ? .good : tone)).frame(width: 180 * min(max(fraction, 0), 1))
+        }
+        .frame(width: 180, height: 5)
+        .accessibilityHidden(true)
     }
 
     /// A container's ports: each opens Port-forward… on the pod, that port picked.
