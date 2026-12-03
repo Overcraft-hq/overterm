@@ -178,6 +178,8 @@ package enum MainMenu {
         command(panes, "Swap with Next Pane", #selector(TerminalWindowController.swapPanes(_:)), "splits.swap")
         command(panes, "Rotate Split", #selector(TerminalWindowController.rotatePanes(_:)), "splits.rotate")
         command(panes, "Move Pane to New Tab", #selector(TerminalWindowController.movePaneToNewTab(_:)), "splits.moveToNewTab")
+        panes.addItem(.separator())
+        command(panes, "Lock Pane Input", #selector(TerminalWindowController.togglePaneInputLock(_:)), "splits.lockInput")
 
         let columns = submenu(viewMenu, "Columns")
         command(columns, "Focus the Sidebar", #selector(TerminalWindowController.focusSidebarColumn(_:)), "columns.sidebar")

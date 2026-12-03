@@ -2,8 +2,9 @@ import Foundation
 import SQLite3
 
 /// A conversation the Sessions panel lists and picks back up: Claude
-/// Code's (a transcript in ~/.claude/projects, `ClaudeSessions`) or
-/// opencode's (a row of its own database, `OpencodeSessions`).
+/// Code's (a transcript in ~/.claude/projects, `ClaudeSessions`), Codex's
+/// (a rollout, `CodexSessions`) or opencode's (a row of its own database,
+/// `OpencodeSessions`).
 package struct AgentSession: Identifiable, Equatable {
     package let agent: Agent
     /// The agent's own id: what its resume takes.
@@ -13,7 +14,7 @@ package struct AgentSession: Identifiable, Equatable {
     package let updated: Date
     package let title: String?
     package let lastPrompt: String?
-    /// Claude's transcript; opencode keeps a row, no file of its own.
+    /// Claude's transcript, Codex's rollout; opencode keeps a row, no file of its own.
     package let file: URL?
 
     package init(agent: Agent, id: String, directory: String, updated: Date, title: String?, lastPrompt: String?, file: URL?) {
@@ -38,7 +39,9 @@ package struct AgentSession: Identifiable, Equatable {
         switch agent {
         case .claude: Agent.claudeResume(session: id, launch: launch)
         case .opencode: OpencodeSessions.isValidID(id) ? launch.line("opencode --session \(id)") : nil
-        case .codex, .pi, .gemini: nil
+        // Codex's rollout's UUID (`CodexSessions`).
+        case .codex: UUID(uuidString: id) != nil ? launch.line("codex resume \(id)") : nil
+        case .pi, .gemini: nil
         }
     }
 }

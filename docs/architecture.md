@@ -262,6 +262,20 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.
+- A pane can be locked by hand against typing into it by accident
+  (TERM-N3, D-19 — opt-in, never automatic): the header's hand, its menu
+  or Panes ▸ Lock Pane Input (`splits.lockInput`, no key by default).
+  While `TerminalView.inputLocked`, every way in is refused and said in the
+  header's notice (`PaneInputLock`, pure): keys (`keyDown`, the IME's
+  `insertText`), a Ghostty binding unless it is one of Overterm's commands
+  that writes nothing — copy, select all, text size, splits; never the
+  paste nor Clear the Screen, nor Ghostty's own ⌘← that sends text —, Edit ▸
+  Paste and the middle button, a drop, and whatever Overterm types for
+  something else (`insertText(_:)` answers false: snippets, Rerun, Ask
+  Agent, `pressReturn`, `pressControlC`). A broadcast leaves the tab out
+  (`BroadcastModel.Held.locked`). The output keeps coming. The lock lives
+  in memory: a restored session's panes come back unlocked, and the mouse
+  a program reads (left clicks with mouse reporting on) still reaches it.
 
 ## Saved layouts
 
@@ -1239,8 +1253,26 @@ opencode (its folder waited for as Claude's is) is the session its
 `--session`/`-s` names (`ProcessArguments.opencodeSession`), else the newest
 of its sessions in its folder; a click opens
 `opencode --session <id>` with its launch (`ses_` and letters and digits
-only), Terraform's guard as any opencode launch has it. Codex, pi and Gemini
-CLI aren't listed yet.
+only), Terraform's guard as any opencode launch has it.
+
+Codex's are listed too (AGT-N5, `CodexSessions`, `SessionsModel.list`):
+its rollouts of the last 60 day folders (400 at most looked at; the
+isolated run's own folder), kept when their `session_meta`'s cwd is in the
+checkout and something was typed — the id the UUID ending the file's name,
+resumed with `codex resume <id>` (UUIDs only). pi's and Gemini CLI's aren't
+read, and the panel says so in a line under the list (D-24). A field over
+the list filters it (`AgentSessionFilter`, pure: every word in the title,
+last prompt, folder or agent's name, case and accents aside); ↑↓ move over
+what it keeps. A row's button, its menu's Show Transcript or Space opens
+the conversation read only in the right slot (`RightPane.Mode.session`,
+`SessionTranscriptModel`/`View`, joining the slot as its other panes do):
+`AgentTranscript` (pure but for its read) reads Claude Code's transcript
+or Codex's rollout from the end — 4 MB, 400 entries, each cut at 6,000
+characters, "earlier turns left out" said — as what you typed, what it
+said and the tools it called (never a tool's output or its thinking); read
+when opened and on its Reload only. opencode's says its conversation isn't
+read here. Resume and Resume in New Tab sit over it, as the row's menu has
+them; a click on a row still resumes.
 
 ## Review tabs (⇧⌘R)
 
@@ -2025,6 +2057,23 @@ A tab in front of you is read only while such a question stands, to see
 it go. The cost, then: nothing for a tab you look at or one at its
 prompt; for a background agent that signals, one lookup at its start; for
 one that doesn't, a lookup every 10 s and a screen read every 3 s.
+
+**A quiet agent** (`AgentQuiet`, pure; `TerminalWindowController+AgentQuiet`,
+AGT-N8). Each screen-check round also asks of every tab not in front of
+you whether its agent has gone quiet: it says it works — its progress
+(`TabActivity.isWorking`, since `workingSince`) or, for one that sends no
+signal, "esc to interrupt"/"esc to cancel" on the screen the check read
+anyway — yet nothing new came for `notifications.quietMinutes` (10 by
+default, 0 never): no new lines in any pane (`PaneBlocks.linesChangedAt`,
+the scrollbar's total; never a title, which an agent may animate), no
+change in that screen's letters (`AgentQuiet.digest`: a ticking timer or a
+spinner is no change), and no write to Claude Code's newest transcript or
+Codex's rollout of the folder (a stat, at most every 10 s a tab, off the
+main thread). A tab waiting for you that long is quiet too. `Tab.quiet`
+puts a moon in the tab's corner, its tooltip saying how long; no screen is
+read for it that the check wouldn't read, and nothing else is. Told only
+with `notifications.quiet` on (off by default), once a spell, as any
+notice is (`GroupFocus` may hold it).
 
 **Their questions** (`AgentPrompt`): Claude Code's `❯ 1. Yes`, Codex's
 `› 1. Yes, proceed (y)` with the command between the question and the
@@ -5632,7 +5681,16 @@ whose Table has no Status, a Status of the page's before Age
 (`KubeDeploymentHint`, pure, off the row's Ready, Up-to-date and Available:
 Available, Rolling out 1/3, Unavailable 0/1 in red, Not ready, Scaled to 0
 — the conditions aren't in a row; the detail's Rollout says why) — sorted by any column (numbers as numbers, ages
-— `Age`, or a CRD's `Created At` — by age) or by namespace and name, filtered by text (the name, the
+— `Age`, or a CRD's `Created At` — by age) or by namespace and name — each kind's sort, its
+`w` and the columns its header's menu took out kept a kind apiece (K8S-U5:
+`KubeListLayout`/`KubeListLayouts`, pure, by the kind's full name and the
+list's column ids — a server column's place in the Table, `c3`; the app's
+`KubernetesModel.listLayout`, kept in `AppEnvironment.defaults` under
+`kubernetes.page.lists.v1`, none in a unit test; a list left as it came is
+no entry, the oldest of 200 goes first), so Pods sorted by Restarts are so
+after a look at Deployments; the header's right-click menu offers every
+column, wide's too — one picked while the list isn't wide makes it so —,
+never Name —, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
 (`state:`, `s:`), `is:failing`, `restarts:>3`, `age:<10m` (K8S-U9: the
 seconds the Age column counts, s m h d as Activity's `age:` reads them —
@@ -8002,6 +8060,18 @@ and its pods. A quota with a resource at its limit is K403 (error) in the
 namespace's health report, from `resourcequotas` listed whole — the quota's
 own status, never the pods summed. Checked by `KubePolicyOverviewTests`,
 `kubernetesNetwork` and the health scenario.
+
+**The detail's keys** (K8S-U1: `KubernetesPageModel+DetailKeys`): `i`
+shows the YAML tab and `v` the Events tab — the detail's, or the selected
+row's detail opened on it —, `{` and `}` step to the tab before and after
+(round the end, only the object's own tabs, `KubeDetailTab.step`, pure),
+`C` is Compare with…, `F` Quick Forward and `D` Drain (a node's, by
+`runTabWrite`'s one guarded path), each on the detail's object or the
+list's one selected row. They are `KubernetesKey` cases, so `?` lists them
+and the verbs' menu items and the tabs' tooltips name them
+(`KubeDetailTab.key`). `i` is the design's YAML key and Docker's raw view
+alias; none is a section's digit or `g`. Checked by `KubeDetailKeysTests`
+and the `kubernetes` scenario.
 
 **Quick look** (K8S-N10: `KubeQuickLook` (pure), `KubeQuickLookSession`,
 `KubeQuickLookView`, `KubernetesPageModel+QuickLook`): Space on a list's

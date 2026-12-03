@@ -94,6 +94,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var agentScreenPanes: [String: AgentScreenPane] = [:]
     /// A round still reading: the next one skips.
     package var agentScreenInFlight = false
+    /// A quiet agent's log, as last stat'd (AGT-N8, `+AgentQuiet`), by tab.
+    package var agentQuietLogs: [UUID: AgentQuietLog] = [:]
+    /// The quiet spell each tab was last told about (its `since`).
+    package var agentQuietTold: [UUID: Date] = [:]
+    /// A scenario's "long", in seconds — a minute is the setting's least.
+    package var quietAfterOverride: TimeInterval?
     /// This window's readers' lookups in the app's census (`ProcessInspector`,
     /// docs/design/activity/analysis.md 7.8). It keeps nothing of its own:
     /// the CPU baselines and what was read of each process live with the
@@ -130,6 +136,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let overview = AgentOverviewModel()
     /// The Sessions panel's Claude conversations.
     package let sessions = SessionsModel()
+    /// The session whose transcript the right slot shows (AGT-N5).
+    package let sessionTranscript = SessionTranscriptModel()
     /// The API panel's collections, and the requests open in the editor.
     package let apiWorkspace = APIWorkspace()
     /// Agents in tabs on other checkouts than the panel's: theirs, by path.
@@ -626,7 +634,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 sessionActions: SessionActions(
                     resume: { [weak self] in self?.resume($0) },
                     resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) },
-                    refresh: { [weak self] in self?.refreshSessions() }
+                    refresh: { [weak self] in self?.refreshSessions() },
+                    show: { [weak self] in self?.showSessionTranscript($0) }
                 ),
                 apiActions: APIActions(
                     open: { [weak self] in self?.openInEditor($0) },
@@ -858,7 +867,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     pane: kubernetesManifest, page: kubernetesPage, theme: theme, onClose: { [weak self] in self?.toggleDiff(nil) },
                     onOpen: { [weak self] in self?.openInEditor($0) }, onShowPage: { [weak self] in self?.showKubernetesExpandedSource($0) }),
                 kubernetes: KubeSlotView(panel: kubernetesPanel, theme: theme, runInTerminal: { [weak self] in self?.runDockerCommand($0, in: nil) }),
-                terraformPlan: TerraformPlanPaneView(pane: terraformPlanPane, theme: theme, actions: terraformPlanActions, stateActions: terraformStateActions)))
+                terraformPlan: TerraformPlanPaneView(pane: terraformPlanPane, theme: theme, actions: terraformPlanActions, stateActions: terraformStateActions),
+                session: SessionTranscriptView(
+                    model: sessionTranscript, theme: theme, resume: { [weak self] in self?.resume($0) },
+                    resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) })))
         diffPanel.sizingOptions = []
         let diffItem = NSSplitViewItem(
             viewController: CardColumnController(diffPanel, fill: .panel, theme: theme))
@@ -1466,7 +1478,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             showInActivity: { [weak self, weak tab] port in
                 // 6.12: Listening with that port selected — its holder's row.
                 self?.showInActivity(.port(port.port, proto: port.proto, pid: port.pid > 0 ? port.pid : nil, tab: tab?.id))
-            })
+            },
+            toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
@@ -1747,6 +1760,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         guard let command = session.resumeCommand(Settings.shared.launch(for: session.agent)) else { return }
         newTab(in: URL(fileURLWithPath: session.directory), agent: session.agent, startAgent: start, command: command)
+    }
+
+    /// A session's transcript in the right slot, read only (AGT-N5): it
+    /// joins the slot as every pane there does.
+    package func showSessionTranscript(_ session: AgentSession) {
+        sessionTranscript.open(session)
+        if zoomedColumn != nil { setZoomed(nil) }
+        rightPane.sessionOpened = true
+        rightPane.mode = .session
+        if diffItem?.isCollapsed == true { toggleDiff(nil) }
+        updateRightPaneVisibility()
     }
 
     // MARK: Clipboard confirmations
@@ -3597,7 +3621,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             target.focus(pane)
             refreshHost(target)
         }
-        pane.insertText(prompt.text)
+        // A pane locked by hand takes nothing (TERM-N3): its header says so.
+        guard pane.insertText(prompt.text) else { return false }
         window?.makeFirstResponder(pane)
         return true
     }
@@ -4951,6 +4976,27 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func equalizePanes(_ sender: Any?) { equalizeSplits(nil) }
     @objc package func togglePaneZoom(_ sender: Any?) { toggleSplitZoom(nil) }
 
+    /// Panes ▸ Lock Pane Input (TERM-N3): the pane with the keyboard.
+    @objc package func togglePaneInputLock(_ sender: Any?) {
+        guard let pane = store.selected?.terminal else { return }
+        setInputLock(!pane.inputLocked, on: pane)
+    }
+
+    /// Locks `pane` against typing, or unlocks it (`PaneInputLock`): its
+    /// header shows the lock, and says what a locked pane refused.
+    package func setInputLock(_ locked: Bool, on pane: TerminalView) {
+        guard let tab = tab(containing: pane), pane.inputLocked != locked else { return }
+        pane.inputLocked = locked
+        pane.onLockedInput =
+            locked
+            ? { [weak self, weak pane] attempt in
+                guard let self, let pane else { return }
+                self.blocks(of: pane).say(PaneInputLock.refusal(attempt), done: false)
+            } : nil
+        tab.objectWillChange.send()
+        blocks(of: pane).say(locked ? "Input locked: nothing typed reaches this pane" : "Input unlocked", done: true)
+    }
+
     @objc package func toggleDiff(_ sender: Any?) {
         guard let diffItem else { return }
         let show = diffItem.isCollapsed
@@ -5298,6 +5344,10 @@ extension TerminalWindowController: NSMenuItemValidation {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
+        if menuItem.action == #selector(togglePaneInputLock(_:)) {
+            menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
+            return store.selected != nil
+        }
         let compose: [Selector] = [#selector(composeUp(_:)), #selector(composeDown(_:)), #selector(composeRestart(_:)), #selector(composeWatch(_:))]
         if let action = menuItem.action, compose.contains(action), !Settings.shared.dockerEnabled { return false }
         if let action = menuItem.action, Self.gitCommandSelectors.contains(action) {

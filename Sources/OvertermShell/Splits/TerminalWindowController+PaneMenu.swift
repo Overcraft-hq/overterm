@@ -8,7 +8,7 @@ package enum PaneMenu {
         case copy, paste, selectAll
         case askAgent, copyLastOutput, rerun, commands, openOutput, saveOutput, search
         case splitRight, splitDown, zoom, clear
-        case suspend, resume, tabInfo, closePane
+        case suspend, resume, lockInput, unlockInput, tabInfo, closePane
     }
 
     /// What the menu is made from, read as it opens.
@@ -18,13 +18,16 @@ package enum PaneMenu {
         package var isSplit: Bool
         package var isZoomed: Bool
         package var isSuspended: Bool
+        /// Locked by hand against typing (TERM-N3): what would type is greyed.
+        package var isLocked: Bool
 
-        package init(hasSelection: Bool, hasLastCommand: Bool, isSplit: Bool, isZoomed: Bool, isSuspended: Bool) {
+        package init(hasSelection: Bool, hasLastCommand: Bool, isSplit: Bool, isZoomed: Bool, isSuspended: Bool, isLocked: Bool = false) {
             self.hasSelection = hasSelection
             self.hasLastCommand = hasLastCommand
             self.isSplit = isSplit
             self.isZoomed = isZoomed
             self.isSuspended = isSuspended
+            self.isLocked = isLocked
         }
     }
 
@@ -41,13 +44,13 @@ package enum PaneMenu {
         [
             [
                 Entry(command: .copy, title: "Copy", enabled: state.hasSelection),
-                Entry(command: .paste, title: "Paste", enabled: true),
+                Entry(command: .paste, title: "Paste", enabled: !state.isLocked),
                 Entry(command: .selectAll, title: "Select All", enabled: true),
             ],
             [
                 Entry(command: .askAgent, title: "Ask an Agent About the Selection…", enabled: state.hasSelection),
                 Entry(command: .copyLastOutput, title: "Copy the Last Command's Output", enabled: state.hasLastCommand),
-                Entry(command: .rerun, title: "Run the Last Command Again", enabled: state.hasLastCommand),
+                Entry(command: .rerun, title: "Run the Last Command Again", enabled: state.hasLastCommand && !state.isLocked),
                 Entry(command: .commands, title: "Commands Run in This Pane…", enabled: state.hasLastCommand),
                 Entry(command: .openOutput, title: "Open Output in Editor", enabled: true),
                 Entry(command: .saveOutput, title: "Save Output As…", enabled: true),
@@ -57,12 +60,15 @@ package enum PaneMenu {
                 Entry(command: .splitRight, title: "Split Right", enabled: true),
                 Entry(command: .splitDown, title: "Split Down", enabled: true),
                 Entry(command: .zoom, title: state.isZoomed ? "Unzoom Pane" : "Zoom Pane", enabled: state.isSplit),
-                Entry(command: .clear, title: "Clear the Screen", enabled: true),
+                Entry(command: .clear, title: "Clear the Screen", enabled: !state.isLocked),
             ],
             [
                 state.isSuspended
                     ? Entry(command: .resume, title: "Resume Tab", enabled: true)
                     : Entry(command: .suspend, title: "Suspend Tab", enabled: true),
+                state.isLocked
+                    ? Entry(command: .unlockInput, title: "Unlock Pane Input", enabled: true)
+                    : Entry(command: .lockInput, title: "Lock Pane Input", enabled: true),
                 Entry(command: .tabInfo, title: "Tab Info", enabled: true),
             ],
             [Entry(command: .closePane, title: state.isSplit ? "Close Pane" : "Close Tab", enabled: true)],
@@ -93,7 +99,8 @@ extension TerminalWindowController {
             hasLastCommand: blocks(of: pane).ledger.lastFinished != nil,
             isSplit: tab.isSplit,
             isZoomed: tab.zoomed != nil,
-            isSuspended: tab.isSuspended)
+            isSuspended: tab.isSuspended,
+            isLocked: pane.inputLocked)
     }
 
     /// The menu for `pane`. The pane takes the keyboard first, as a press
@@ -136,9 +143,11 @@ extension TerminalWindowController {
         case .splitRight: split(pane, .right)
         case .splitDown: split(pane, .down)
         case .zoom: toggleSplitZoom(pane)
-        case .clear: pane.perform(binding: "clear_screen")
+        case .clear: if !pane.refusesInput(.typed) { pane.perform(binding: "clear_screen") }
         case .suspend: suspendTab(tab)
         case .resume: resumeTab(tab)
+        case .lockInput: setInputLock(true, on: pane)
+        case .unlockInput: setInputLock(false, on: pane)
         case .tabInfo: showInfo(for: tab)
         case .closePane: closePane(pane, in: tab)
         }

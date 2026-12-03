@@ -298,8 +298,10 @@ private struct OpenWithItems: View {
     }
 }
 
-/// Claude Code conversations in this repository's worktrees, newest first.
-/// A click goes to the tab it runs in, or resumes it in a new tab.
+/// The agents' conversations in this repository's worktrees, newest first,
+/// filtered by the field over them (AGT-N5). A click goes to the tab it
+/// runs in, or resumes it in a new tab; its transcript opens in the right
+/// slot from its row's button or menu.
 private struct SessionListView: View {
     @ObservedObject var model: SessionsModel
     @ObservedObject var worktrees: WorktreeModel
@@ -314,6 +316,9 @@ private struct SessionListView: View {
                 if model.loading { ProgressView().controlSize(.mini) }
                 PanelHeaderButton(symbol: "arrow.clockwise", help: "Reload", action: actions.refresh, theme: theme)
             }
+            if !model.sessions.isEmpty {
+                SessionFilterField(text: $model.filter, theme: theme)
+            }
             if model.sessions.isEmpty {
                 Text(model.loading ? "" : "No agent sessions in \(group?.name ?? "this folder") yet")
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(12)
@@ -327,7 +332,12 @@ private struct SessionListView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(model.sessions) { session in
+                            let shown = model.shown
+                            if shown.isEmpty {
+                                Text(verbatim: "No session matches “\(model.filter)”")
+                                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(12)
+                            }
+                            ForEach(shown) { session in
                                 SessionRowView(
                                     session: session, running: model.running[session.id] != nil,
                                     worktree: Worktree.containing(session.directory, in: worktrees.worktrees),
@@ -337,6 +347,12 @@ private struct SessionListView: View {
                             }
                         }
                         .padding(.bottom, 4)
+                        // What isn't read, said once (D-24).
+                        Text(verbatim: SessionsModel.unread)
+                            .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                            .padding(.horizontal, 12).padding(.bottom, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("sessions.unread")
                     }
                     // The row the keyboard picks is brought into view.
                     .onChange(of: sidebar.sessionKey) { picked in
@@ -348,6 +364,37 @@ private struct SessionListView: View {
         }
         .onAppear(perform: actions.refresh)
         .onChange(of: worktrees.worktrees) { _ in actions.refresh() }
+    }
+}
+
+/// The Sessions panel's filter: words in a session's title, last prompt,
+/// folder or agent (`AgentSessionFilter`).
+private struct SessionFilterField: View {
+    @Binding var text: String
+    @ObservedObject var theme: ChromeTheme
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText)
+            TextField("Filter sessions", text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: ChromeMetrics.text(12)))
+                .accessibilityIdentifier("sessions.filter")
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(theme.dimText)
+                }
+                .buttonStyle(.plain)
+                .help("Clear the filter")
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: ChromeMetrics.row(24))
+        .background(RoundedRectangle(cornerRadius: 6).fill(theme.hover))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 4)
     }
 }
 
@@ -378,6 +425,17 @@ private struct SessionRowView: View {
                         .help(session.agent.name)
                 }
                 Text(verbatim: title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1)
+                Spacer(minLength: 0)
+                if hovering || keyed {
+                    Button {
+                        actions.show(session)
+                    } label: {
+                        Image(systemName: "text.bubble").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show Transcript")
+                    .accessibilityLabel("Show Transcript")
+                }
             }
             HStack(spacing: 4) {
                 Text(verbatim: worktree?.displayName ?? (session.directory as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
@@ -399,6 +457,7 @@ private struct SessionRowView: View {
         .contextMenu {
             Button(running ? "Go to Its Tab" : "Resume") { actions.resume(session) }
             Button("Resume in a New Tab") { actions.resumeInNewTab(session) }
+            Button("Show Transcript") { actions.show(session) }
             Divider()
             Button("Copy Session ID") {
                 NSPasteboard.general.clearContents()
