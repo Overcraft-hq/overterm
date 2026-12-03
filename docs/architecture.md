@@ -829,6 +829,23 @@ the shell beside it in a split. Until the light tick has read a tab, the
 agent it was opened for stands. A new tab opens with New Task's agent
 (`agents.newTaskAgent`), and ⌘L with nothing selected says so.
 
+**Ask Another Agent to Review…** (AGT-N6, an agent tab's menu) hands one
+agent's work to another without a copy and paste
+(`TerminalWindowController+AgentReview`, `AgentReviewBrief`, pure). The
+work is read off the main thread when it is asked for, never before: the
+checkout of the pane its agent runs in, its branch, the commits since it
+left its base and the diff against their merge-base — Branch's base,
+`DiffModel.branchComparison` — what isn't committed included (on the base
+itself, only what isn't committed), capped at `maxDiffBytes`; and what
+the agent was asked and said last, from the files it already writes
+(Claude Code's transcript, Codex's rollout; D-24: the others' are said
+not to be read). The sheet is the Ask Agent one with its whole prompt
+shown (`showsBrief`), the question already typed — a review, no file
+changed — and each part a chip. The reviewers offered are the other agent
+tabs, a different agent in the same checkout first; the tab itself never.
+Outside a checkout, or with nothing committed or changed, it says there
+is nothing to review.
+
 ## Live ports and links
 
 A pane's header shows what anything in its process tree is listening on
