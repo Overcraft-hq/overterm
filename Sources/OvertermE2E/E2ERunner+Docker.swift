@@ -179,7 +179,11 @@ extension E2ERunner {
         check("Containers again reads them again", await eventually(5) { page.usage[web] != nil })
         // `:` (CON-G4): a section by name, then a filter, drawn over the page.
         check(": opens the command bar", page.press(":") && page.command != nil)
+        // Read from the accessibility tree, which SwiftUI builds only when
+        // asked: on for the read, as an assistive app would.
+        Self.accessibilityTree(true)
         let barDrawn = await eventually(5) { self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.command", in: $0) } != nil }
+        Self.accessibilityTree(false)
         check("drawn over the page", barDrawn)
         page.command?.text = "nope"
         page.runCommand()
