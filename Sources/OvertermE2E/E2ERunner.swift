@@ -4769,6 +4769,61 @@ package final class E2ERunner {
         app.chooseOverviewCard(agentTab.id)
         check("a card goes to its tab", app.overviewView?.isHidden == true && app.store.selectedID == agentTab.id)
         check("with the keyboard", await eventually(3) { self.app.store.selected?.terminal === self.window.firstResponder })
+        await overviewOtherAgents()
+    }
+
+    /// AGT-U4: a Codex card reads its rollout (a prepared one, in this
+    /// run's own sessions folder); a Gemini card shows its pane's last
+    /// lines and says its session isn't read.
+    private func overviewOtherAgents() async {
+        let codexDir = scratch.appendingPathComponent("codexproj")
+        let geminiDir = scratch.appendingPathComponent("geminiproj")
+        for dir in [codexDir, geminiDir] { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        let dayFormat = DateFormatter()
+        dayFormat.dateFormat = "yyyy/MM/dd"
+        let day = AppEnvironment.codexSessionsDirectory.appendingPathComponent(dayFormat.string(from: Date()))
+        try? FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        let rollout =
+            [
+                #"{"timestamp":"2026-12-03T10:00:00.000Z","type":"session_meta","payload":{"id":"e2e","cwd":"\#(codexDir.path)","originator":"codex_cli_rs"}}"#,
+                #"{"timestamp":"2026-12-03T10:00:02.000Z","type":"event_msg","payload":{"type":"user_message","message":"rename the config loader"}}"#,
+                #"{"timestamp":"2026-12-03T10:00:05.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Renaming it now."}}"#,
+                #"{"timestamp":"2026-12-03T10:00:06.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"swift build\"]}","call_id":"c1"}}"#,
+            ].joined(separator: "\n") + "\n"
+        try? rollout.write(to: day.appendingPathComponent("rollout-e2e-overview.jsonl"), atomically: true, encoding: .utf8)
+
+        app.newTab(in: codexDir, agent: .codex, startAgent: false)
+        guard let codexTab = app.store.selected else { return check("a Codex tab", false) }
+        app.newTab(in: geminiDir, agent: .gemini, startAgent: false)
+        guard let geminiTab = app.store.selected, geminiTab.id != codexTab.id else { return check("a Gemini tab", false) }
+        let printed = await run("echo gemini-said-this") {
+            geminiTab.terminal.visibleText?.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "gemini-said-this" } == true
+        }
+        check("the Gemini tab printed its line", printed)
+
+        app.showAgentOverview(nil)
+        let codexRead = await eventually(6) { self.app.overview.cards.first { $0.id == codexTab.id }?.codex?.lastPrompt == "rename the config loader" }
+        let codexCard = app.overview.cards.first { $0.id == codexTab.id }
+        check("a Codex card says what you asked, from its rollout", codexRead, "\(codexCard?.codex as Any)")
+        check("and what it is doing", codexCard?.codex?.currentTool == "shell: swift build", codexCard?.codex?.currentTool ?? "nil")
+        check("a Codex read says no sentence about its session", codexCard?.sessionNote == nil && codexCard?.readsScreen == false)
+        let geminiRead = await eventually(6) { self.app.overview.cards.first { $0.id == geminiTab.id }?.screen.contains("gemini-said-this") == true }
+        let geminiCard = app.overview.cards.first { $0.id == geminiTab.id }
+        check("a Gemini card shows its screen's last lines", geminiRead, "\(geminiCard?.screen ?? [])")
+        check("and says its session isn't read", geminiCard?.sessionNote == "Gemini's session isn't read here: the last lines on its screen", geminiCard?.sessionNote ?? "nil")
+        // Only the Gemini card has either: Claude's and Codex's are read.
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        let drawn = await eventually(4) {
+            self.app.overviewView.map {
+                Self.accessibilityPress("overview.sessionNote", in: $0, press: false) && Self.accessibilityPress("overview.screen", in: $0, press: false)
+            } == true
+        }
+        check(
+            "its lines and the sentence are drawn on the card", drawn,
+            "\(app.overview.cards.map(\.title)) \(app.overviewView.map { Self.accessibilityElementTexts($0).joined(separator: " | ") } ?? "")")
+        app.hideAgentOverview()
+        check("the overview put away stops reading", app.overviewView?.isHidden == true)
     }
 
     /// Tab peek: three fingers (here, its menu action) and every tab's live

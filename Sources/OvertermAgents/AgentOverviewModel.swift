@@ -1,9 +1,12 @@
 import Foundation
 
 /// Every tab at a glance, agents first: whether it works, waits for you,
-/// finished or failed; where (checkout, branch, its PR); and, for Claude,
-/// what the session is about, what you last asked, and what it last said
-/// or is doing right now. Refreshed every 2 s while shown.
+/// finished or failed; where (checkout, branch, its PR); and, for Claude
+/// and Codex, what you last asked and what it last said or is doing right
+/// now, from the files each writes. Any other agent's card shows the last
+/// lines on its pane's screen, and says its session isn't read (AGT-U4).
+/// Refreshed every 2 s while shown — and only then: nothing here is read
+/// while the overview is hidden.
 @MainActor
 package final class AgentOverviewModel: ObservableObject {
     package init() {}
@@ -21,7 +24,14 @@ package final class AgentOverviewModel: ObservableObject {
         package let directory: String?
         package let branch: String?
         package let claude: ClaudeActivity?
+        /// A Codex session's, from its rollout (`CodexSessionActivity`).
+        package var codex: CodexSessionActivity? = nil
         package let panes: Int
+        /// The pane its agent was found in, by `processTag`.
+        package var agentPane: String? = nil
+        /// The last lines its agent's pane shows, where its session isn't
+        /// read (`readsScreen`): scrubbed as ⌘L's selection is.
+        package var screen: [String] = []
         /// The agent's process, as the census found it running: where
         /// Show in Activity selects (6.12).
         package var agentProcess: ActivityProcessID? = nil
@@ -68,7 +78,12 @@ package final class AgentOverviewModel: ObservableObject {
     /// scan of its own (2.4 item 2: tabs × panes × 7 ms every 2 s). The
     /// lookup, the transcripts and the branches are read off the main
     /// thread, on a GCD thread.
-    package func refresh(_ tabs: [Tab], census: ActivitySampler = .app) async {
+    /// `screen`: a pane's text as the card may show it — the window's
+    /// scrubs it as ⌘L's selection is (a pod's, a pinned tab's, a pane
+    /// that printed Terraform's secrets).
+    package func refresh(
+        _ tabs: [Tab], census: ActivitySampler = .app, screen: @MainActor (Tab, TerminalView) -> String? = { _, pane in pane.visibleText }
+    ) async {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
@@ -90,6 +105,12 @@ package final class AgentOverviewModel: ObservableObject {
             cards.map { card in
                 var card = card
                 card.left = ledger.leftCount(of: card.id, in: latest)
+                if card.readsScreen, let tab = tabs.first(where: { $0.id == card.id }) {
+                    // Its agent's pane, else (an agent tab whose agent has
+                    // exited) the pane in front.
+                    let pane = card.agentPane.flatMap { tag in tab.terminals.first { $0.processTag == tag } } ?? tab.terminal
+                    card.screen = screen(tab, pane).map { AgentScreenLines.last($0) } ?? []
+                }
                 return card
             })
     }
@@ -102,10 +123,11 @@ package final class AgentOverviewModel: ObservableObject {
         let claude =
             agent == .claude
             ? directory.flatMap(ClaudeUsageReader.latestSession(for:)).flatMap { ClaudeActivity.read($0) } : nil
+        let codex = agent == .codex ? directory.flatMap { CodexSessionActivity.latest(for: $0) }.flatMap { $0.isEmpty ? nil : $0 } : nil
         return Card(
             id: snapshot.id, title: snapshot.title, color: snapshot.color, agent: agent, agentRunning: running != nil,
             activity: snapshot.activity, directory: directory, branch: claude?.branch ?? directory.flatMap { Self.branch(in: $0) },
-            claude: claude, panes: snapshot.panes, agentProcess: running?.identity,
+            claude: claude, codex: codex, panes: snapshot.panes, agentPane: running?.pane, agentProcess: running?.identity,
             usage: running.flatMap { running in census.flatMap { usage(of: running.identity, in: $0) } })
     }
 
@@ -170,5 +192,30 @@ package final class AgentOverviewModel: ObservableObject {
             return card.agent != nil ? 4 : 5
         }
         return cards.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+}
+
+extension AgentOverviewModel.Card {
+    /// Whether its card shows the last lines of its agent's screen: an
+    /// agent whose session Overterm doesn't read (opencode, pi, Gemini
+    /// CLI), or a Codex whose rollout wasn't found (D-24 (b)).
+    package var readsScreen: Bool {
+        guard let agent else { return false }
+        switch agent {
+        case .claude: return false
+        case .codex: return codex == nil
+        case .opencode, .pi, .gemini: return true
+        }
+    }
+
+    /// The sentence a card says when what it shows isn't its session:
+    /// plainly, rather than empty space. Nil for Claude, and Codex read.
+    package var sessionNote: String? {
+        guard readsScreen, let agent else { return nil }
+        let what =
+            agent == .codex
+            ? "No Codex session found for this folder"
+            : "\(agent.name)'s session isn't read here"
+        return screen.isEmpty ? "\(what), and its screen shows nothing yet" : "\(what): the last lines on its screen"
     }
 }

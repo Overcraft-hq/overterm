@@ -158,6 +158,39 @@ private struct AgentCard: View {
                 if let updated = claude.updated {
                     Text(updated, format: .relative(presentation: .named)).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText)
                 }
+            } else if let codex = card.codex {
+                // Codex's rollout: the same lines as Claude's, but no title.
+                if let prompt = codex.lastPrompt {
+                    Text(verbatim: "You: \(Self.oneLine(prompt))").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText).lineLimit(2)
+                }
+                if let tool = codex.currentTool {
+                    Label(Self.oneLine(tool), systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                        .foregroundStyle(card.activity.isWorking ? TabStatusStyle.signal : theme.dimText).lineLimit(1)
+                } else if let reply = codex.lastReply {
+                    Text(verbatim: Self.oneLine(reply)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(3)
+                }
+                if let updated = codex.updated {
+                    Text(updated, format: .relative(presentation: .named)).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText)
+                }
+            } else if card.readsScreen {
+                // AGT-U4: an agent whose session isn't read — its screen's
+                // last lines, and a sentence saying that is what they are.
+                if !card.screen.isEmpty {
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(card.screen.enumerated()), id: \.offset) { _, line in
+                            Text(verbatim: line).lineLimit(1).truncationMode(.tail)
+                        }
+                    }
+                    .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                    .foregroundStyle(theme.text.opacity(0.85))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("overview.screen")
+                }
+                if let note = card.sessionNote {
+                    Text(verbatim: note).font(.system(size: ChromeMetrics.text(10)).italic()).foregroundStyle(theme.dimText).lineLimit(2)
+                        .help("Overterm reads Claude Code's and Codex's sessions; for this agent the card shows what its pane shows")
+                        .accessibilityIdentifier("overview.sessionNote")
+                }
             } else if card.agent == nil {
                 Text(card.activity.isWorking ? "A command is running" : "Shell").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
             }
