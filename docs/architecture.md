@@ -1966,6 +1966,23 @@ it go. The cost, then: nothing for a tab you look at or one at its
 prompt; for a background agent that signals, one lookup at its start; for
 one that doesn't, a lookup every 10 s and a screen read every 3 s.
 
+**A quiet agent** (`AgentQuiet`, pure; `TerminalWindowController+AgentQuiet`,
+AGT-N8). Each screen-check round also asks of every tab not in front of
+you whether its agent has gone quiet: it says it works — its progress
+(`TabActivity.isWorking`, since `workingSince`) or, for one that sends no
+signal, "esc to interrupt"/"esc to cancel" on the screen the check read
+anyway — yet nothing new came for `notifications.quietMinutes` (10 by
+default, 0 never): no new lines in any pane (`PaneBlocks.linesChangedAt`,
+the scrollbar's total; never a title, which an agent may animate), no
+change in that screen's letters (`AgentQuiet.digest`: a ticking timer or a
+spinner is no change), and no write to Claude Code's newest transcript or
+Codex's rollout of the folder (a stat, at most every 10 s a tab, off the
+main thread). A tab waiting for you that long is quiet too. `Tab.quiet`
+puts a moon in the tab's corner, its tooltip saying how long; no screen is
+read for it that the check wouldn't read, and nothing else is. Told only
+with `notifications.quiet` on (off by default), once a spell, as any
+notice is (`GroupFocus` may hold it).
+
 **Their questions** (`AgentPrompt`): Claude Code's `❯ 1. Yes`, Codex's
 `› 1. Yes, proceed (y)` with the command between the question and the
 choices (the question is the nearest line above ending in "?"), Gemini
