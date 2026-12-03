@@ -485,6 +485,28 @@ final class KubeWriteVerbsPageTests: XCTestCase {
         page.writeStatus = nil
         XCTAssertTrue(page.press("\u{7F}"), "⌫ says it too")
         XCTAssertEqual(page.writeStatus, .failed(why))
+        // Two Deployments: Restart 2 is theirs, the reason still the menu's first line; + is Scale's, said.
+        api.add(
+            "deployments.apps", "api", namespace: "shop", values: ["Ready": "1/1", "Up-to-date": 1, "Available": 1],
+            fields: ["spec": ["replicas": 1, "template": ["metadata": ["labels": ["app": "api"]]]], "status": ["replicas": 1]])
+        _ = try await show(page, "deploy", rows: 2)
+        let deployments: Set<String> = ["shop/api", "shop/web"]
+        page.selection = deployments
+        let menu = page.verbs(for: deployments)
+        XCTAssertEqual(menu.first?.title, why, menu.map(\.title).joined(separator: ", "))
+        XCTAssertNotNil(menu.first { $0.title == "Restart 2" })
+        XCTAssertEqual(menu.first { $0.title == KubeWriteVerb.scale.title }?.unavailable, why)
+        page.writeStatus = nil
+        XCTAssertTrue(page.press("+"))
+        XCTAssertEqual(page.writeStatus, .failed(why))
+        // Two pods: `e` is said, never a shell in the first of them.
+        api.addPod("web-2", namespace: "shop")
+        _ = try await show(page, "po", rows: 2)
+        page.selection = ["shop/web-1", "shop/web-2"]
+        page.writeStatus = nil
+        XCTAssertTrue(page.press("e"))
+        XCTAssertEqual(page.writeStatus, .failed(why))
+        _ = try await show(page, "cj", rows: 2)
         // One picked again: the verb is back as it was.
         page.selection = ["shop/nightly"]
         XCTAssertNotEqual(page.verbs(for: ["shop/nightly"]).first { $0.title == "Trigger Now…" }?.unavailable, why)

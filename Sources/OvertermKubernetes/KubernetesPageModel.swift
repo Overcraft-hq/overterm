@@ -886,6 +886,9 @@ package final class KubernetesPageModel: ObservableObject {
         case .help: cheatSheet = true
         case .filter: focusFilter += 1
         case .key(let key):
+            // Several rows picked: a key of one object's is said, never run
+            // on the first of them; ⌫ and `r` go to the rows' own first.
+            if key != .delete, key != .restart, oneAtATimeKey(key) { return true }
             if keyPress(key) { return true }
             return oneAtATimeKey(key)
         }
@@ -1669,7 +1672,9 @@ package final class KubernetesPageModel: ObservableObject {
             // Several: what they take together, then what one object takes,
             // greyed with why rather than gone (K8S-U4).
             let together = copies + bulkWriteVerbs(for: picked)
-            return together + Self.oneAtATime(oneObjectVerbs(for: [picked[0]]), besides: together, count: picked.count)
+            let greyed = Self.oneAtATime(oneObjectVerbs(for: [picked[0]]), besides: together, count: picked.count)
+            // The reason first of all: the menu draws its buttons' place first, Restart N among them.
+            return Array(greyed.prefix(1)) + together + greyed.dropFirst()
         }
         return copies + oneObjectVerbs(for: picked)
     }
@@ -1722,10 +1727,15 @@ package final class KubernetesPageModel: ObservableObject {
     package func oneAtATimeKey(_ key: KubernetesKey) -> Bool {
         guard section != .gitops, detail == nil, selection.count > 1,
             let first = model.rows.sorted.first(where: { selection.contains($0.id.description) }),
-            oneObjectVerbs(for: [first]).contains(where: { $0.key == key.key })
+            oneObjectVerbs(for: [first]).contains(where: { $0.key == Self.verbKey(key) })
         else { return false }
         writeStatus = .failed(Self.oneAtATimeReason(selection.count))
         return true
+    }
+
+    /// The key a verb is listed under for `key`: `+` and `-` are Scale's, listed as `=`.
+    private static func verbKey(_ key: KubernetesKey) -> String {
+        key == .scaleUp || key == .scaleDown ? KubernetesKey.scaleTo.key : key.key
     }
 
     /// A pod's tab verbs, for the one pod picked in the pod list.
