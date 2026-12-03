@@ -308,6 +308,67 @@ package enum TerraformReview {
         return parts.joined()
     }
 
+    // MARK: An apply's result (TF-N8)
+
+    /// What a finished apply says on its pull request: every string
+    /// already masked by the plan's sensitive values and Overterm's rules.
+    package struct AppliedResult: Equatable, Sendable {
+        package var root: String
+        package var workspace: String
+        /// The plan's branch @ commit.
+        package var planned: String?
+        /// How it ended, in its own words: "Apply complete — 1 added, …".
+        package var outcome: String
+        package var duration: String
+        /// Each failed resource: its address and error.
+        package var failed: [String] = []
+        /// Errors no resource is named in.
+        package var errors: [String] = []
+    }
+
+    /// The open or draft pull request whose head is the commit a plan was
+    /// made at, with nothing uncommitted: only then is an apply of that
+    /// plan the pull request's.
+    package static func pullRequest(forCommit commit: String?, uncommitted: Bool, among pullRequests: [PullRequestSummary]) -> PullRequestSummary? {
+        guard let commit, isCommit(commit), !uncommitted else { return nil }
+        return pullRequests.filter { ($0.state == .open || $0.state == .draft) && $0.headOid?.lowercased() == commit.lowercased() }.min { $0.number < $1.number }
+    }
+
+    /// The comment an apply's result is posted as (TF-N8): how it ended,
+    /// how long it ran, what failed — fenced as the plans are, cut to
+    /// GitHub's size with what was left out said.
+    package static func applyComment(_ result: AppliedResult) -> String {
+        var lines = ["Terraform apply · \(result.root) · workspace \(result.workspace)", result.outcome, "Ran \(result.duration)."]
+        if let planned = result.planned { lines.append("Planned at \(planned).") }
+        if !result.failed.isEmpty {
+            lines.append("")
+            lines.append("Failed:")
+            lines += result.failed.prefix(50).map { "• " + $0 }
+            if result.failed.count > 50 { lines.append("… \(result.failed.count - 50) more") }
+        }
+        if !result.errors.isEmpty {
+            lines.append("")
+            lines.append("Errors:")
+            lines += result.errors.prefix(20).map { "• " + $0 }
+            if result.errors.count > 20 { lines.append("… \(result.errors.count - 20) more") }
+        }
+        var body = lines.joined(separator: "\n")
+        let room = maxComment - 400
+        if body.count > room {
+            var kept: [String] = []
+            var size = 0
+            for line in lines {
+                guard size + line.count + 1 <= room else { break }
+                kept.append(line)
+                size += line.count + 1
+            }
+            let dropped = lines.count - kept.count
+            body = kept.joined(separator: "\n") + "\n… cut: \(dropped) more line\(dropped == 1 ? "" : "s") than a comment holds"
+        }
+        let fence = String(repeating: "`", count: max(3, longestBacktickRun(body) + 1))
+        return "**Terraform apply** (from Overterm; values Terraform marks sensitive, and what looks like a secret, masked)\n\n" + fence + "text\n" + body + "\n" + fence
+    }
+
     /// A line outside a fence, with nothing GitHub would act on: no
     /// mention, no reference, no markup.
     package static func inline(_ text: String) -> String {

@@ -595,11 +595,18 @@ final class TerraformApplyRunTests: XCTestCase {
         let everywhere = [
             String(reflecting: apply.rows), apply.log.joined(separator: "\n"), String(reflecting: apply.diagnostics), String(reflecting: messages),
             "\(apply.phase)", brief.parts.map(\.text).joined(separator: "\n"),
+            TerraformReview.applyComment(try! XCTUnwrap(apply.result(planned: "main @ abc1234"))),
         ]
         for sentinel in sentinels {
             XCTAssertFalse(everywhere.contains { $0.contains(sentinel) }, sentinel)
         }
         XCTAssertTrue(apply.rows.first?.output.first?.contains(TerraformPlan.redaction) == true, "\(apply.rows.first?.output ?? [])")
+        // TF-N8: its result for a pull request names what failed, masked.
+        let result = apply.result(planned: "main @ abc1234")
+        XCTAssertEqual(result?.root, "envs/dev")
+        XCTAssertEqual(result?.failed.count, 1)
+        XCTAssertTrue(result?.failed.first?.hasPrefix("terraform_data.acme: ") == true, "\(result?.failed ?? [])")
+        XCTAssertTrue(result?.outcome.hasPrefix("1 failed") == true, result?.outcome ?? "")
     }
 
     /// 4.7, 5.6: the run folder keeps the plan's values as salted

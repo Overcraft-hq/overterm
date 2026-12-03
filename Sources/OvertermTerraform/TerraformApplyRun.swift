@@ -648,6 +648,29 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         onEnd?(self)
     }
 
+    // MARK: Its result on a pull request (TF-N8)
+
+    /// What it says on a pull request once it has ended: its words, how
+    /// long it ran, what failed — each string through the plan's mask, then
+    /// Overterm's rules, then escaped. Nil while it runs.
+    package func result(planned: String?) -> TerraformReview.AppliedResult? {
+        guard !isGoing, let finished else { return nil }
+        let mask = self.mask
+        func clean(_ text: String, cut: Int = 300) -> String {
+            TerraformPlanText.cut(TerraformPlanText.escaped(TerraformPlan.scrub(mask.scrub(text))), to: cut)
+        }
+        let outcome: String
+        switch phase {
+        case .applied(let said), .failed(let said), .stopped(let said): outcome = said
+        case .running, .stopping: return nil
+        }
+        return TerraformReview.AppliedResult(
+            root: clean(marker.name), workspace: clean(marker.workspace), planned: planned.map { clean($0) }, outcome: clean(outcome, cut: 500),
+            duration: Self.elapsed(finished.timeIntervalSince(started)),
+            failed: rows.filter { $0.state == .errored }.map { row in clean(row.address) + (row.error.map { ": " + clean($0) } ?? "") },
+            errors: diagnostics.filter { $0.severity == .error && $0.address == nil }.map { clean($0.summary + ($0.detail.isEmpty ? "" : " — " + $0.detail)) })
+    }
+
     // MARK: Ask Why (2.3, 6.4 step 5)
 
     /// What an agent is told of a failed apply: the apply's own

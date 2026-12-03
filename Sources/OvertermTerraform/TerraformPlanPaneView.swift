@@ -9,6 +9,11 @@ package struct TerraformPlanActions {
     package var askWhy: (TerraformPlanRun) -> Void
     /// Ask Why on a failed apply: the apply's diagnostics and log (6.4).
     package var askWhyApply: (TerraformApplyRun) -> Void = { _ in }
+    /// The pull request an ended apply's result may be posted to (TF-N8):
+    /// its number, when its plan was made at that pull request's head.
+    package var applyPullRequest: (TerraformApplyRun) -> Int? = { _ in nil }
+    /// Post the Result to Pull Request… (TF-N8): the text shown, asked, posted.
+    package var postApplyResult: (TerraformApplyRun) -> Void = { _ in }
     /// Plan Again after an apply, a reattached one's too.
     package var planAfterApply: (TerraformApplyRun) -> Void = { _ in }
     /// An apply shown in the slot: its progress and Stop (4.7).
