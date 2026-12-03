@@ -110,6 +110,124 @@ final class WorkspacePagesTests: XCTestCase {
         XCTAssertNil(WorkspacePages.firstTable(in: NSView()))
     }
 
+    private func table(_ identifier: String) -> ResourceTableView {
+        let table = ResourceTableView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        table.setAccessibilityIdentifier(identifier)
+        // Without a column a table takes no keyboard.
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name")))
+        return table
+    }
+
+    func testTheListIsTheTableThePageNamesNotTheFirst() {
+        let pages = WorkspacePages()
+        let page = NSView()
+        let kinds = table("kubernetes.list")
+        let gitOps = table("kubernetes.gitops")
+        page.addSubview(kinds)
+        page.addSubview(gitOps)
+        let content = content()
+        var shown = "kubernetes.gitops"
+        var kubernetes = WorkspacePage(.kubernetes)
+        kubernetes.hasList = true
+        kubernetes.listIdentifier = { shown }
+        pages.declare(kubernetes)
+        pages.add(.kubernetes, page, in: content, below: content.topAnchor)
+        XCTAssertTrue(pages.list(.kubernetes) === gitOps, "the section's table, though the one before is still there, first")
+        shown = "kubernetes.list"
+        XCTAssertTrue(pages.list(.kubernetes) === kinds)
+        shown = "kubernetes.allPinned.list"
+        XCTAssertNil(pages.list(.kubernetes), "not there yet: no list, never another table")
+    }
+
+    /// The race the nightly hit (#89): the section picked, the keyboard asked
+    /// for while the table before is still the only one there; the
+    /// section's table comes later. It takes the keyboard when it comes —
+    /// however late, with nothing timed.
+    func testAListAskedForBeforeItsTableCameTakesTheKeyboardWhenItComes() {
+        let pages = WorkspacePages()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = content()
+        window.contentView = content
+        let page = NSView()
+        let before = table("kubernetes.list")
+        page.addSubview(before)
+        var kubernetes = WorkspacePage(.kubernetes)
+        kubernetes.hasList = true
+        kubernetes.listIdentifier = { "kubernetes.gitops" }
+        pages.declare(kubernetes)
+        pages.add(.kubernetes, page, in: content, below: content.topAnchor)
+        page.isHidden = false
+        window.makeFirstResponder(before)
+        XCTAssertTrue(window.firstResponder === before)
+
+        XCTAssertFalse(pages.focusList(.kubernetes, in: window), "the section's table isn't there yet")
+        XCTAssertTrue(window.firstResponder === before, "and the table before isn't given it: \(String(describing: window.firstResponder))")
+        XCTAssertEqual(pages.pendingListFocus, .kubernetes)
+        before.removeFromSuperview()
+        let gitOps = table("kubernetes.gitops")
+        page.addSubview(gitOps)
+        for _ in 0..<50 where window.firstResponder !== gitOps { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(window.firstResponder === gitOps, "\(String(describing: window.firstResponder))")
+        XCTAssertNil(pages.pendingListFocus)
+    }
+
+    func testAFieldBeingTypedInKeepsTheKeyboardWhenTheTableComes() {
+        let pages = WorkspacePages()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = content()
+        window.contentView = content
+        let page = NSView()
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        page.addSubview(field)
+        var kubernetes = WorkspacePage(.kubernetes)
+        kubernetes.hasList = true
+        kubernetes.listIdentifier = { "kubernetes.gitops" }
+        pages.declare(kubernetes)
+        pages.add(.kubernetes, page, in: content, below: content.topAnchor)
+        page.isHidden = false
+        XCTAssertFalse(pages.focusList(.kubernetes, in: window))
+        window.makeFirstResponder(field)
+        let typing = window.firstResponder
+        page.addSubview(table("kubernetes.gitops"))
+        for _ in 0..<10 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(window.firstResponder === typing, "\(String(describing: window.firstResponder))")
+        XCTAssertNil(pages.pendingListFocus, "and nothing waits any more")
+    }
+
+    /// Picking GitOps (or leaving it) asks for the keyboard at once, for the
+    /// table that section shows — no delay guessed at for its layout.
+    private func kubernetesPage() -> KubernetesPageModel {
+        let model = KubernetesModel(proxies: KubeProxies())
+        model.load = { _ in KubeContextList() }
+        model.readConfiguration = { KubernetesModel.Configuration() }
+        model.watchesSettings = false
+        model.remembersSelection = false
+        return KubernetesPageModel(model: model)
+    }
+
+    func testPickingGitOpsAsksForTheKeyboardAtOnce() {
+        let page = kubernetesPage()
+        let asked = page.focusList
+        page.showSection(.gitops)
+        XCTAssertEqual(page.section, .gitops)
+        XCTAssertEqual(page.focusList, asked + 1, "asked now, not after a delay")
+        page.showSection(.workloads)
+        XCTAssertEqual(page.focusList, asked + 2, "and leaving it")
+    }
+
+    func testTheKubernetesListIsTheTableItsSectionShows() {
+        let page = kubernetesPage()
+        XCTAssertEqual(page.listIdentifier, KubernetesPageModel.kindTable)
+        page.showSection(.gitops)
+        XCTAssertEqual(page.listIdentifier, KubernetesPageModel.gitOpsTable)
+        page.showSection(.workloads)
+        XCTAssertEqual(page.listIdentifier, KubernetesPageModel.kindTable)
+    }
+
     func testOnlyAKeyWithoutCommandControlOrOptionIsTheLists() {
         XCTAssertTrue(WorkspacePage.isListKey([]))
         XCTAssertTrue(WorkspacePage.isListKey(.shift), "D is compose down")

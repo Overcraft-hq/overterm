@@ -36,7 +36,7 @@ package struct KubeAllPinnedView: View {
                     copy: {
                         let picked = rows.filter { page.allPinnedSelection.contains($0.id) }.map { "\($0.context)\t\($0.row.id.description)" }
                         if !picked.isEmpty { page.actions?.copy(picked.joined(separator: "\n")) }
-                    }, accessibilityIdentifier: "kubernetes.allPinned.list",
+                    }, accessibilityIdentifier: KubernetesPageModel.allPinnedTable,
                     accessibilityLabel: { row in "\(row.context) \(row.row.id.description)" })
                 if rows.isEmpty {
                     Text(verbatim: emptyNote).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
