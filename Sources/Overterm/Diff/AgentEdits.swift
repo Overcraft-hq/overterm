@@ -73,6 +73,9 @@ extension Agent {
 /// read stopped, in chunks — memory stays flat however big the file.
 package enum AppendedLines {
     package static let chunkSize = 8 << 20
+    /// A line longer than this is skipped, never held whole: a record
+    /// without its newline would otherwise keep every chunk.
+    package static let maxLine = 64 << 20
 
     /// Feeds each whole line after `offset` to `consume`; the new offset,
     /// or nil when the file shrank (rewritten: start over from 0).
@@ -85,6 +88,8 @@ package enum AppendedLines {
         var offset = offset
         try? handle.seek(toOffset: offset)
         var carry = Data()
+        // Inside a line past `maxLine`: dropped up to its newline.
+        var skipping = false
         while true {
             let chunk = autoreleasepool { handle.readData(ofLength: chunkSize) }
             if chunk.isEmpty { break }
@@ -92,24 +97,48 @@ package enum AppendedLines {
             data.append(chunk)
             // Only whole lines: the last one may still be being written.
             guard let lastNewline = data.lastIndex(of: 0x0A) else {
-                carry = data
+                if data.count > maxLine {
+                    skipping = true
+                    offset += UInt64(data.count)
+                    carry = Data()
+                } else {
+                    carry = data
+                }
+                continue
+            }
+            if skipping, let first = data.firstIndex(of: 0x0A) {
+                skipping = false
+                offset += UInt64(data.distance(from: data.startIndex, to: first) + 1)
+                data = Data(data[data.index(after: first)...])
+                guard let last = data.lastIndex(of: 0x0A) else {
+                    carry = data
+                    continue
+                }
+                let complete = data[data.startIndex...last]
+                Self.split(complete, consume)
+                offset += UInt64(complete.count)
+                carry = Data(data[data.index(after: last)...])
                 continue
             }
             let complete = data[data.startIndex...lastNewline]
-            complete.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-                guard let base = raw.baseAddress else { return }
-                var start = 0
-                while start < raw.count {
-                    let rest = base + start
-                    let length = memchr(rest, 0x0A, raw.count - start).map { UnsafeRawPointer($0) - rest } ?? (raw.count - start)
-                    if length > 0 { consume(UnsafeRawBufferPointer(start: rest, count: length)) }
-                    start += length + 1
-                }
-            }
+            split(complete, consume)
             offset += UInt64(complete.count)
             carry = Data(data[data.index(after: lastNewline)...])
         }
         return offset
+    }
+
+    private static func split(_ complete: Data, _ consume: (UnsafeRawBufferPointer) -> Void) {
+        complete.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            guard let base = raw.baseAddress else { return }
+            var start = 0
+            while start < raw.count {
+                let rest = base + start
+                let length = memchr(rest, 0x0A, raw.count - start).map { UnsafeRawPointer($0) - rest } ?? (raw.count - start)
+                if length > 0 { consume(UnsafeRawBufferPointer(start: rest, count: length)) }
+                start += length + 1
+            }
+        }
     }
 
     /// Where `needle` is in `line`, from `from`.

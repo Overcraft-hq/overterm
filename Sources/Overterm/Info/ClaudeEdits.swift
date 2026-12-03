@@ -249,7 +249,7 @@ package enum ClaudeEdits {
             return Array(
                 list.sorted { ($0.edit.time ?? .distantPast, $0.order) > ($1.edit.time ?? .distantPast, $1.order) }
                     .map(\.edit)
-                    .filter { !distinct || seen.insert($0.reason?.text ?? "").inserted }
+                    .filter { !distinct || seen.insert(($0.reason?.agent.rawValue ?? "") + ":" + ($0.reason?.text ?? "")).inserted }
                     .prefix(limit))
         }
     }

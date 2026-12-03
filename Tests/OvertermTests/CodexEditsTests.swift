@@ -261,4 +261,59 @@ final class CodexEditsTests: XCTestCase {
         XCTAssertEqual(edits.map(\.reason?.text), ["Edit a.", "more"])
         XCTAssertEqual(reader.edits(in: [root], since: Date().addingTimeInterval(3600)), [], "nothing written since then")
     }
+
+    func testACdBeforeTheShellsApplyPatchMovesItsFolder() {
+        XCTAssertEqual(CodexEdits.moved("/repo", by: "cd src && apply_patch <<'EOF'"), "/repo/src")
+        XCTAssertEqual(CodexEdits.moved("/repo", by: "cd \"/abs dir\" && apply_patch <<'EOF'"), "/abs dir")
+        XCTAssertEqual(CodexEdits.moved("/repo", by: "apply_patch <<'EOF'"), "/repo")
+        let call = CodexEdits.patchCall(
+            name: "shell", input: #"{"command":["bash","-lc","cd src && apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: a\n*** End Patch\nEOF"],"workdir":"/repo"}"#)
+        XCTAssertEqual(call?.workdir, "/repo/src")
+    }
+
+    func testTheLimitCountsOnlyThisCheckoutsSessions() throws {
+        let sessions = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-codex-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: sessions) }
+        var mine = CodexRolloutFixture()
+        mine.cwd = "/r/mine"
+        mine.base = Date()
+        try mine.write([mine.meta(), mine.user("go", at: 1), mine.patch("c1", CodexRolloutFixture.update("a"), at: 2), mine.success("c1", ["a"], at: 3)], to: sessions)
+        var other = CodexRolloutFixture()
+        other.id = "019a0000-7777-2222-3333-444455556666"
+        other.cwd = "/r/other"
+        other.base = Date()
+        let newer = try other.write([other.meta(), other.user("x", at: 1)], to: sessions)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(10)], ofItemAtPath: newer.path)
+        let edits = CodexEditsReader(sessions: { sessions }).edits(in: ["/r/mine"], since: Date().addingTimeInterval(-60), limit: 1)
+        XCTAssertEqual(edits.map(\.path), ["/r/mine/a"], "a newer session elsewhere doesn't take this one's place")
+    }
+
+    func testALineTooLongIsSkippedNotHeld() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-lines-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("a.jsonl")
+        var data = Data("first\n".utf8)
+        data.append(Data(repeating: 0x61, count: AppendedLines.maxLine + AppendedLines.chunkSize))
+        data.append(Data("\nlast\n".utf8))
+        try data.write(to: file)
+        var lines: [String] = []
+        let offset = AppendedLines.read(file, from: 0) { lines.append(String(decoding: $0, as: UTF8.self)) }
+        XCTAssertEqual(lines, ["first", "last"])
+        XCTAssertEqual(offset, UInt64(data.count))
+    }
+
+    func testTwoAgentsSayingTheSameAreTwoReasons() {
+        func edit(_ agent: Agent, at second: TimeInterval) -> AgentEdit {
+            AgentEdit(
+                path: "/r/a.txt", tool: "t", time: Date(timeIntervalSince1970: second), session: "s", hunks: [], created: false,
+                reason: .init(text: "Update the tests.", source: .said, agent: agent))
+        }
+        let byFile = ClaudeEdits.byFile([edit(.claude, at: 1), edit(.codex, at: 2)], root: URL(fileURLWithPath: "/r"))
+        XCTAssertEqual(byFile["a.txt"]?.compactMap(\.reason?.agent), [.codex, .claude])
+        let groups = ReasonGroups.groups(
+            [.init(path: "a.txt", untracked: true), .init(path: "b.txt", untracked: true)],
+            edits: ["a.txt": [edit(.claude, at: 1)], "b.txt": [edit(.codex, at: 2)]])
+        XCTAssertEqual(groups.map { $0.reason?.agent }, [.codex, .claude])
+    }
 }

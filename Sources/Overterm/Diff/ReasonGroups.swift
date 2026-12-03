@@ -52,8 +52,8 @@ package enum ReasonGroups {
         package let time: Date?
         package let items: [Item]
 
-        /// The reason's words: two edits saying the same are one group.
-        package var id: String { reason.map { "reason:" + $0.text } ?? "unmatched" }
+        /// The reason's words and agent: two edits of one agent saying the same are one group.
+        package var id: String { reason.map { "reason:\($0.agent.rawValue):" + $0.text } ?? "unmatched" }
         package var fileCount: Int { Set(items.map(\.path)).count }
         /// What Commit Alone fills the message with.
         package var message: String { reason.map { ReasonGroups.message($0.text) } ?? "" }
@@ -150,10 +150,11 @@ package enum ReasonGroups {
         var unmatched: [Item] = []
         func add(_ item: Item, to edit: AgentEdit?) {
             guard let edit, let reason = edit.reason else { return unmatched.append(item) }
-            var group = claimed[reason.text] ?? (reason, edit.time, [])
+            let key = reason.agent.rawValue + ":" + reason.text
+            var group = claimed[key] ?? (reason, edit.time, [])
             if let time = edit.time, time > (group.time ?? .distantPast) { group.time = time }
             group.items.append(item)
-            claimed[reason.text] = group
+            claimed[key] = group
         }
         for file in files {
             let fileEdits = (edits[file.path] ?? []).filter { $0.reason != nil }

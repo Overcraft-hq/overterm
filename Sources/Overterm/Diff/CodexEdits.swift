@@ -199,11 +199,30 @@ package enum CodexEdits {
         guard input.contains("*** Begin Patch"), input.contains("apply_patch") || input.contains("applypatch"), let arguments = json(input)
         else { return nil }
         let workdir = arguments["workdir"] as? String
-        if let command = arguments["command"] as? [String], let patch = patch(inCommand: command) { return (patch, workdir) }
+        if let command = arguments["command"] as? [String], let patch = patch(inCommand: command) {
+            return (patch, moved(workdir, by: command.first { $0.contains("*** Begin Patch") } ?? ""))
+        }
         for key in ["command", "cmd"] {
-            if let line = arguments[key] as? String, let patch = between(line) { return (patch, workdir) }
+            if let line = arguments[key] as? String, let patch = between(line) { return (patch, moved(workdir, by: line)) }
         }
         return nil
+    }
+
+    /// The folder a shell script's `cd <dir> &&` before `apply_patch` moved
+    /// to, against `workdir` (relative ones are resolved later against the
+    /// turn's folder); `workdir` when it has none.
+    package static func moved(_ workdir: String?, by script: String) -> String? {
+        guard let call = script.range(of: "apply_patch") else { return workdir }
+        let before = String(script[..<call.lowerBound])
+        guard let regex = try? NSRegularExpression(pattern: #"(?:^|[;&|]\s*)cd\s+("[^"]+"|'[^']+'|[^\s;&|]+)\s*&&"#),
+            let match = regex.matches(in: before, range: NSRange(before.startIndex..., in: before)).last,
+            let range = Range(match.range(at: 1), in: before)
+        else { return workdir }
+        var folder = String(before[range])
+        if folder.count > 1, let first = folder.first, (first == "\"" || first == "'"), folder.last == first { folder = String(folder.dropFirst().dropLast()) }
+        if folder.hasPrefix("/") { return folder }
+        guard let workdir, !workdir.isEmpty else { return folder }
+        return (workdir as NSString).appendingPathComponent(folder)
     }
 
     /// `["apply_patch", patch]`, or a shell's `-lc "apply_patch <<'EOF' …"`.
@@ -308,18 +327,41 @@ package final class CodexEditsReader: AgentEditsSource, @unchecked Sendable {
         defer { lock.unlock() }
         let below = directories.map(ClaudeEdits.canonical)
         let only = exactly.map(ClaudeEdits.canonical)
-        var edits: [AgentEdit] = []
-        for file in Self.rollouts(since: since, limit: limit, in: sessions()) {
-            let parser = read(file)
-            guard let cwd = parser.cwd.map(ClaudeEdits.canonical) else { continue }
-            let started = below.contains { cwd == $0 || cwd.hasPrefix($0 == "/" ? "/" : $0 + "/") } || only.contains(cwd)
-            if started { edits += parser.result() }
+        // Which checkout a rollout is is its first line's: only this one's
+        // are read whole, and `limit` counts only them.
+        let mine = Self.rollouts(since: since, in: sessions()).lazy.filter { file in
+            guard let cwd = self.folder(of: file).map(ClaudeEdits.canonical) else { return false }
+            return below.contains { cwd == $0 || cwd.hasPrefix($0 == "/" ? "/" : $0 + "/") } || only.contains(cwd)
         }
+        var edits: [AgentEdit] = []
+        for file in mine.prefix(limit) { edits += read(file).result() }
         return edits
     }
 
+    /// A rollout's folder, from its `session_meta` — the first line, read
+    /// once a file (up to 4 MB: it carries the base instructions).
+    private var folders = RecentlyUsed<URL, String>(capacity: 2_000)
+
+    private func folder(of file: URL) -> String? {
+        if let known = folders[file] { return known }
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        var head = Data()
+        while head.count < 4 << 20, !head.contains(0x0A) {
+            let chunk = autoreleasepool { handle.readData(ofLength: 256 << 10) }
+            if chunk.isEmpty { break }
+            head.append(chunk)
+        }
+        guard let end = head.firstIndex(of: 0x0A) else { return nil }
+        var parser = CodexEdits.Parser(session: "")
+        parser.consume(Data(head[head.startIndex..<end]))
+        guard let cwd = parser.cwd else { return nil }
+        folders[file] = cwd
+        return cwd
+    }
+
     /// The rollouts written since `since`, newest first.
-    package static func rollouts(since: Date, limit: Int, in directory: URL) -> [URL] {
+    package static func rollouts(since: Date, in directory: URL) -> [URL] {
         guard
             let walk = FileManager.default.enumerator(
                 at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
@@ -329,7 +371,7 @@ package final class CodexEditsReader: AgentEditsSource, @unchecked Sendable {
             let at = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             if at >= since { found.append((file, at)) }
         }
-        return found.sorted { $0.at > $1.at }.prefix(limit).map(\.file)
+        return found.sorted { $0.at > $1.at }.map(\.file)
     }
 
     private func read(_ file: URL) -> CodexEdits.Parser {
