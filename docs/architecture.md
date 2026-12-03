@@ -117,6 +117,7 @@ keeps its lines as they were.
 - The **tab strip is 52 pt** (`TabStripHostingView.height`). The unified toolbar's title bar measures 66, but AppKit centres the traffic lights in the top 52 — so the strip is that row and the tabs line up with the lights; the 14 pt below is title bar the cards take.
 - Every terminal pane carries a **38 pt header** (`PaneHeaderView`): what is running there, its island, its status, its ports, and split / split / zoom / close. The terminal gives up the room, not the pane's share of the tab. The host frames it; the window supplies it (`SplitHostView.makeHeader`), because what goes in it needs the tab and the window's actions.
 - **A mark is the pane's that raised it** (TERM-U8): a pane's bell, notification, progress or long command that raises the tab's mark records that pane (`Tab.marked(by:)`), with the mark and its note — a mark raised another way since (a cluster's, a CI run's, cleared and raised again) isn't the pane's (`markedTerminal`). That pane's header says the tab's state (`statusTerminal`, else the focused pane's), and going to the tab — the Inbox, the attention chip, ⌥⌘↓, a notification — focuses it (`reveal(tabID:)`), else the pane that last asked.
+- **A tab out of sight that starts waiting says so in the window** (AGT-U9): macOS shows Overterm's notifications only while it is in the background, so in front the strip's mark was all there was. `notifyUnlessHeld` — past a group's focus, as the system's notification is — hands the mark to `noticeInApp` (`TerminalWindowController+InAppNotice`), which puts up `InAppNotice` in that window's top right corner when `InAppNotice.shows` (pure) says so: the mark `.waiting`, Overterm in front (`appIsActive`, a scenario's by hand), the tab not the one on screen and `notifications.inApp` on. It names the tab and its agent and says the question on its screen (`askedChoices`), else its note; Open reveals the tab and gives its terminal the keyboard, and it goes after 12 s, at ×, or once its tab is selected. It never takes the keyboard (`InAppNoticeHostingView`) and offers no answer — an answer is typed only from a card that reads the screen again. `notifications.sound` switches the system notification's sound. The `groups` scenario checks it (`E2ERunner+InAppNotice`).
 - Colours come from `ChromeTheme`, one object per window built from libghostty's background and foreground and held by every SwiftUI root. Three grounds a step apart — `win` (between the cards), `card` (a panel), `term` (the terminal) — then text in three weights, fills, and the status colours. A theme picked in Settings ▸ Themes reloads the config, and `TerminalWindowController.applyTerminalColors` recomputes the object: the views observe it, and the layers nobody binds (the window's background, the cards' fills, the pane dividers) are repainted by hand.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
 - Sidebar, diff panel, tab strip, pane headers, palette: SwiftUI in `NSHostingView`/`NSHostingController`. Terminal, editor text, editor header: AppKit.
@@ -673,6 +674,19 @@ saying the session isn't read (`Card.sessionNote`). The screen is read on
 the main actor only in a refresh, and refreshes run only while the
 overview shows.
 
+The keyboard (AGT-U3, `AgentOverviewKeys`, pure): ← → ↑ ↓ and h j k l
+move a highlight (`AgentOverviewModel.highlighted`) a card or a row at a
+time — a row as many cards as the adaptive grid fits at the host's width
+(`columns(width:)`), in bounds, never wrapping —, ↩ goes to the highlighted
+card's tab, 1–9 to the nth card's (each card shows its digit), Esc closes;
+a key with ⌘, ⌃ or ⌥ goes on to the menus. The highlight starts on the
+first card, the most urgent, each time the overview opens. A waiting card
+offers its agent's own choices as buttons and in its context menu — read as
+the Inbox reads them (`askedChoices` → `InboxModel.choices`: only a choice
+marked, AGT-G1; never a Terraform write's) — and a press goes through the
+Inbox's `answer`, which types it only if the screen still asks that
+question; the overview stays open for the rest.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
@@ -918,6 +932,21 @@ sends no signal, the screen check (Agents) is what marks it. Gemini CLI
 takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
+
+**Its keys** (AGT-U1, AGT-U2), listed in its header with the key that
+gives it the keyboard (Focus the Inbox, `columns.inbox` — it never takes
+the keyboard on its own): J/K move, Return answers with the card's
+default, A with its "don't ask again", ⌫ with its Deny, X dismisses, Esc
+closes. A key gives exactly the button its card shows
+(`InboxModel.choice(for:)`) and goes the buttons' way (`answerFromInbox` →
+`answer`), so a Terraform ask is refused there as on a button. After an
+answer given while the Inbox has the keyboard, the keyboard goes back to
+the terminal unless another entry still waits (`othersWait`). A finished
+or failed entry is let go of with Dismiss, or every one with Clear
+Finished (AGT-U6) — the tab marked seen, its notification withdrawn;
+never a waiting one, nor a mark that goes on its own
+(`InboxModel.goesOnItsOwn`: a cluster's, Terraform's, the screen check's,
+Left Behind's, CI's, an MCP write's).
 
 Also the Dock badge (as before) and, while anything waits, a menu bar
 item — which goes again when nothing does.
@@ -5604,10 +5633,23 @@ whose Table has no Status, a Status of the page's before Age
 (`KubeDeploymentHint`, pure, off the row's Ready, Up-to-date and Available:
 Available, Rolling out 1/3, Unavailable 0/1 in red, Not ready, Scaled to 0
 — the conditions aren't in a row; the detail's Rollout says why) — sorted by any column (numbers as numbers, ages
-— `Age`, or a CRD's `Created At` — by age) or by namespace and name, filtered by text (the name, the
+— `Age`, or a CRD's `Created At` — by age) or by namespace and name — each kind's sort, its
+`w` and the columns its header's menu took out kept a kind apiece (K8S-U5:
+`KubeListLayout`/`KubeListLayouts`, pure, by the kind's full name and the
+list's column ids — a server column's place in the Table, `c3`; the app's
+`KubernetesModel.listLayout`, kept in `AppEnvironment.defaults` under
+`kubernetes.page.lists.v1`, none in a unit test; a list left as it came is
+no entry, the oldest of 200 goes first), so Pods sorted by Restarts are so
+after a look at Deployments; the header's right-click menu offers every
+column, wide's too — one picked while the list isn't wide makes it so —,
+never Name —, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
-(`state:`, `s:`), `is:failing`, `restarts:>3`, `ns:`,
-`label:`, `field:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`). A row is
+(`state:`, `s:`), `is:failing`, `restarts:>3`, `age:<10m` (K8S-U9: the
+seconds the Age column counts, s m h d as Activity's `age:` reads them —
+`ResourceFilterQuantity`), `ns:`,
+`label:`, `field:`, `node:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`).
+`node:worker-1` is `field:spec.nodeName=worker-1` said short (K8S-U9),
+asked of the server like it and named on the "Asked of the server" line. A row is
 only cells — no labels, no fields — so `label:` and `field:` words are the server's:
 `KubeLabelSelector` reads them as typed (labels are case-sensitive) into
 the list's `labelSelector` — `label:app=web`, `app!=web`, `-label:app`
@@ -5651,7 +5693,13 @@ close it and go on to the bar and the filter; any other key does nothing
 under it. The right-click menu
 only copies — names, Copy as kubectl, Copy List as kubectl, Copy Rows as
 TSV or CSV — and exports the list, and has the object's writes, each
-greyed with why where it can't be done (Writes, below).
+greyed with why where it can't be done (Writes, below). Several rows
+picked (K8S-U4): what they take together — the copies, Delete N and
+Restart N (`KubeBulkWrite`) — then one object's verbs, the first row's,
+greyed with "One object at a time, N selected", that sentence the menu's
+first line (`KubernetesPageModel.oneAtATime`, pure); a key of one
+object's (`+`, `s`, `e`, ⌫ on a kind with no bulk delete…) says the same
+over the list instead of doing nothing (`oneAtATimeKey`).
 
 **Copy as kubectl** (`k`, the right-click menu, the header's and the
 detail's buttons; `KubectlLine`, pure, docs/design/kubernetes/analysis.md

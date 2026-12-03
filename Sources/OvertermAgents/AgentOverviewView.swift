@@ -11,11 +11,14 @@ package struct AgentOverviewView: View {
     package var onActivity: ((AgentOverviewModel.Card) -> Void)? = nil
     /// A server's pill: its URL opened as a link in that tab is (6.12).
     package var onOpen: ((AgentOverviewModel.Card, URL) -> Void)? = nil
+    /// A waiting card's answer (AGT-U3): typed as the Inbox types it.
+    package var onAnswer: ((AgentOverviewModel.Card, AgentPrompt.Choice) -> Void)? = nil
     package let onDismiss: () -> Void
 
     package init(
         model: AgentOverviewModel, worktrees: WorktreeModel, theme: ChromeTheme, onChoose: @escaping (Tab.ID) -> Void, onActivity: ((AgentOverviewModel.Card) -> Void)? = nil,
-        onOpen: ((AgentOverviewModel.Card, URL) -> Void)? = nil, onDismiss: @escaping () -> Void
+        onOpen: ((AgentOverviewModel.Card, URL) -> Void)? = nil, onAnswer: ((AgentOverviewModel.Card, AgentPrompt.Choice) -> Void)? = nil,
+        onDismiss: @escaping () -> Void
     ) {
         self._model = ObservedObject(wrappedValue: model)
         self._worktrees = ObservedObject(wrappedValue: worktrees)
@@ -23,6 +26,7 @@ package struct AgentOverviewView: View {
         self.onChoose = onChoose
         self.onActivity = onActivity
         self.onOpen = onOpen
+        self.onAnswer = onAnswer
         self.onDismiss = onDismiss
     }
 
@@ -31,20 +35,38 @@ package struct AgentOverviewView: View {
             Color.black.opacity(0.35).onTapGesture(perform: onDismiss)
             VStack(alignment: .leading, spacing: 12) {
                 header
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 280, maximum: 420), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
-                        ForEach(model.cards) { card in
-                            AgentCard(
-                                card: card, pullRequest: card.branch.flatMap { worktrees.pullRequests[$0] }, theme: theme,
-                                onActivity: Settings.shared.activityEnabled ? onActivity.map { act in { act(card) } } : nil,
-                                onOpen: onOpen.map { open in { open(card, $0) } }
-                            )
-                            .onTapGesture { onChoose(card.id) }
-                            .contextMenu {
-                                Button("Go to Tab") { onChoose(card.id) }
-                                if Settings.shared.activityEnabled, let onActivity { Button("Show in Activity") { onActivity(card) } }
+                ScrollViewReader { scroller in
+                    ScrollView {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: AgentOverviewKeys.minimum, maximum: 420), spacing: AgentOverviewKeys.spacing, alignment: .top)],
+                            alignment: .leading, spacing: AgentOverviewKeys.spacing
+                        ) {
+                            ForEach(Array(model.cards.enumerated()), id: \.element.id) { index, card in
+                                AgentCard(
+                                    card: card, pullRequest: card.branch.flatMap { worktrees.pullRequests[$0] }, theme: theme,
+                                    highlighted: model.highlighted == card.id, number: index < 9 ? index + 1 : nil,
+                                    onActivity: Settings.shared.activityEnabled ? onActivity.map { act in { act(card) } } : nil,
+                                    onOpen: onOpen.map { open in { open(card, $0) } },
+                                    onAnswer: onAnswer.map { answer in { answer(card, $0) } }
+                                )
+                                .id(card.id)
+                                .onTapGesture { onChoose(card.id) }
+                                .contextMenu {
+                                    if let prompt = card.prompt, let onAnswer {
+                                        ForEach(prompt.choices, id: \.key) { choice in
+                                            Button("\(choice.key). \(choice.label)" as String) { onAnswer(card, choice) }
+                                        }
+                                        Divider()
+                                    }
+                                    Button("Go to Tab") { onChoose(card.id) }
+                                    if Settings.shared.activityEnabled, let onActivity { Button("Show in Activity") { onActivity(card) } }
+                                }
                             }
                         }
+                    }
+                    .onChange(of: model.highlighted) { id in
+                        guard let id else { return }
+                        withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo(id) }
                     }
                 }
             }
@@ -63,7 +85,8 @@ package struct AgentOverviewView: View {
             Text("Agents").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: summary).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
             Spacer()
-            Text("Esc to close").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+            Text("←→↑↓ to move · ↩ to open · 1–9 · Esc to close").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+                .accessibilityIdentifier("overview.keys")
         }
     }
 
@@ -87,15 +110,24 @@ private struct AgentCard: View {
     let card: AgentOverviewModel.Card
     let pullRequest: PullRequestSummary?
     @ObservedObject var theme: ChromeTheme
+    /// The keys' highlight is on it (AGT-U3).
+    var highlighted = false
+    /// The digit that opens it: 1–9 for the first nine.
+    var number: Int?
     /// The keys it names, as bound now.
     @ObservedObject var keys = Keybindings.shared
     var onActivity: (() -> Void)?
     var onOpen: ((URL) -> Void)?
+    var onAnswer: ((AgentPrompt.Choice) -> Void)?
     @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 7) {
+                if let number {
+                    Text(verbatim: "\(number)").font(.system(size: ChromeMetrics.text(10), weight: .semibold, design: .monospaced))
+                        .foregroundStyle(theme.dimText).help("Press \(number) to go to this tab" as String)
+                }
                 status.frame(width: 18)
                 if let color = card.color { Circle().fill(color.color).frame(width: 7, height: 7) }
                 Text(verbatim: card.title).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
@@ -142,6 +174,7 @@ private struct AgentCard: View {
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(12), weight: .medium))
                     .foregroundStyle(card.activity.mark == .failed ? TabStatusStyle.failed : TabStatusStyle.signal).lineLimit(2)
             }
+            if let prompt = card.prompt, let onAnswer { answers(prompt, onAnswer) }
             if let claude = card.claude {
                 if let title = claude.title {
                     Text(verbatim: title).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
@@ -213,11 +246,32 @@ private struct AgentCard: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(hovering ? theme.selected : theme.selected.opacity(0.55)))
         .overlay(
             RoundedRectangle(cornerRadius: 10).strokeBorder(
-                card.activity.mark == .waiting ? TabStatusStyle.signal.opacity(0.8) : theme.dimText.opacity(0.18),
-                lineWidth: card.activity.mark == .waiting ? 1.5 : 1)
+                highlighted ? theme.text.opacity(0.85) : card.activity.mark == .waiting ? TabStatusStyle.signal.opacity(0.8) : theme.dimText.opacity(0.18),
+                lineWidth: highlighted ? 2 : card.activity.mark == .waiting ? 1.5 : 1)
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+    }
+
+    /// A waiting agent's own choices, read off its screen as the Inbox
+    /// reads them (AGT-U3): typed only if the screen still asks it.
+    private func answers(_ prompt: AgentPrompt, _ answer: @escaping (AgentPrompt.Choice) -> Void) -> some View {
+        HStack(spacing: 6) {
+            ForEach(prompt.choices, id: \.key) { choice in
+                Button {
+                    answer(choice)
+                } label: {
+                    Text(verbatim: choice.label).lineLimit(1).truncationMode(.tail)
+                        .font(.system(size: ChromeMetrics.text(11), weight: choice.isDefault ? .semibold : .regular))
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Capsule().fill(choice.isDefault ? TabStatusStyle.signal.opacity(0.22) : theme.dimText.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text)
+                .help("Type \(choice.key) into its agent: \(choice.label)" as String)
+                .accessibilityIdentifier("overview.answer.\(choice.key)")
+            }
+        }
     }
 
     /// Its agent's CPU and footprint, it and what it started, and its
@@ -269,12 +323,19 @@ private struct AgentCard: View {
 }
 
 /// The overview's host: takes the keyboard while shown so Esc closes it
-/// (there is no text field to catch it).
+/// (there is no text field to catch it), and the cards' keys go to
+/// `onKey` (AGT-U3) with how many a row holds at its width.
 package final class AgentOverviewHostingView<Content: View>: NSHostingView<Content> {
     package var onEscape: (() -> Void)?
+    package var onKey: ((AgentOverviewKeys.Action) -> Void)?
     package override var acceptsFirstResponder: Bool { true }
     package override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onEscape?() } else { super.keyDown(with: event) }
+        let columns = AgentOverviewKeys.columns(width: bounds.width)
+        switch AgentOverviewKeys.action(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags, columns: columns) {
+        case .close?: onEscape?()
+        case let action?: onKey?(action)
+        case nil: super.keyDown(with: event)
+        }
     }
     package override func cancelOperation(_ sender: Any?) { onEscape?() }
 }

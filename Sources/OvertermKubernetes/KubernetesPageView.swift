@@ -527,7 +527,11 @@ package struct KubernetesPageView: View {
                     KubeRowLabel.said(row, kind: kind, columns: columns, age: anchors[row.row.id]?.age(at: Date()))
                 }
             )
-            .with { $0.export = page.listExport }
+            .with {
+                $0.export = page.listExport
+                $0.columnChoices = page.columnChoices
+                $0.toggleColumn = { [weak page] id in page?.toggleColumn(id) }
+            }
             if page.section == .overview {
                 KubeClusterOverviewView(page: page, session: page.clusterOverview, model: model, theme: theme)
             } else if page.section == .helm {

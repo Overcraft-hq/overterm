@@ -320,10 +320,21 @@ package final class KubernetesPageModel: ObservableObject {
     }
     /// Space's card over the list (K8S-N10): the selected row's glance, while it shows.
     @Published package internal(set) var quickLook: KubeQuickLookSession?
-    /// Nil: by namespace, then name.
-    @Published package var sort: ResourceSort?
-    /// Every column, `-o wide`'s too (`w`).
-    @Published package var wide = false
+    /// Nil: by namespace, then name. Kept a kind each (`KubeListLayout`).
+    @Published package var sort: ResourceSort? {
+        didSet { if sort != oldValue { keepLayout() } }
+    }
+    /// Every column, `-o wide`'s too (`w`). Kept a kind each.
+    @Published package var wide = false {
+        didSet { if wide != oldValue { keepLayout() } }
+    }
+    /// The columns the header's menu took out, by id. Kept a kind each.
+    @Published package private(set) var hiddenColumns: Set<String> = [] {
+        didSet { if hiddenColumns != oldValue { keepLayout() } }
+    }
+    /// The kind whose layout `sort`, `wide` and `hiddenColumns` hold.
+    private var layoutKind: String?
+    private var restoringLayout = false
     @Published package var cheatSheet = false
     /// `n` or `c`: the namespace or context picker over the page.
     @Published package var picker: KubePicker?
@@ -633,6 +644,7 @@ package final class KubernetesPageModel: ObservableObject {
             .dropFirst()
             .sink { [weak self] kind, catalog in self?.follow(kind, catalog) }
         section = model.catalog.section(of: model.kind) ?? .workloads
+        restoreLayout(of: model.kind.fullName)
         // An open detail follows the list's one selected row (the arrows,
         // a click): the emitted value, the property isn't set yet.
         selectionWatch = $selection.dropFirst()
@@ -736,6 +748,8 @@ package final class KubernetesPageModel: ObservableObject {
     }
 
     private func follow(_ kind: KubeResourceKind, _ catalog: KubeKindCatalog) {
+        // Whoever changed the kind, its list comes back as it was left.
+        restoreLayout(of: kind.fullName)
         // Forwards shows the app's forwards, Helm its releases, whatever
         // kind the list is on.
         if !section.listsKinds {
@@ -804,10 +818,56 @@ package final class KubernetesPageModel: ObservableObject {
         }
         if kind.fullName != model.kind.fullName {
             selection = []
-            sort = nil
         }
+        restoreLayout(of: kind.fullName)
         model.setKind(kind)
     }
+
+    // MARK: Each kind's layout (K8S-U5)
+
+    /// `kind`'s sort, wide and hidden columns, as it was left.
+    private func restoreLayout(of kind: String) {
+        guard layoutKind != kind else { return }
+        layoutKind = kind
+        let layout = model.listLayout(of: kind)
+        restoringLayout = true
+        defer { restoringLayout = false }
+        sort = layout.sortColumn.map { ResourceSort(column: $0, ascending: layout.ascending) }
+        wide = layout.wide
+        hiddenColumns = Set(layout.hidden)
+    }
+
+    private func keepLayout() {
+        guard !restoringLayout else { return }
+        let kind = layoutKind ?? model.kind.fullName
+        layoutKind = kind
+        model.keepListLayout(
+            KubeListLayout(sortColumn: sort?.column, ascending: sort?.ascending ?? true, wide: wide, hidden: hiddenColumns.sorted()), for: kind)
+    }
+
+    /// The header's menu: every column the kind's list may show — the
+    /// server's, wide's too, and the page's own — Name always shown, so
+    /// never offered.
+    package var columnChoices: [ResourceColumn] {
+        allColumns.filter { !Self.isNameColumn($0) }
+    }
+
+    /// The header's menu: `id` shown or hidden. A wide column picked while
+    /// the list isn't wide makes it so.
+    package func toggleColumn(_ id: String) {
+        guard let column = allColumns.first(where: { $0.id == id }), !Self.isNameColumn(column) else { return }
+        if hiddenColumns.contains(id) {
+            hiddenColumns.remove(id)
+            if !wide, !columnsShown(wide: false).contains(where: { $0.id == id }) { wide = true }
+        } else if columns.contains(where: { $0.id == id }) {
+            hiddenColumns.insert(id)
+        } else {
+            // A wide column, not shown: shown, the list wide.
+            wide = true
+        }
+    }
+
+    private static func isNameColumn(_ column: ResourceColumn) -> Bool { column.title.caseInsensitiveCompare("Name") == .orderedSame }
 
     /// Whether the list shows the section's kind: false while a section is
     /// picked that has none to show.
@@ -886,48 +946,58 @@ package final class KubernetesPageModel: ObservableObject {
         case .help: cheatSheet = true
         case .filter: focusFilter += 1
         case .key(let key):
-            switch key {
-            case .open: return openSelected()
-            case .quickLook: return toggleQuickLook()
-            case .back: goBack()
-            case .forward: goForward()
-            case .close:
-                guard detail != nil else { return false }
-                // A custom window over the charts goes first.
-                if resetMetricsWindow() { return true }
-                closeDetail()
-            case .command: openCommand()
-            case .namespace: openPicker(.namespace)
-            case .context: openPicker(.context)
-            case .wide: wide.toggle()
-            case .allNamespaces: model.setScope(.all)
-            case .copyKubectl: copyKubectl()
-            case .logs: return openLogs()
-            case .history: return openHistory()
-            case .tree: return openTree()
-            case .metrics: return openMetrics()
-            case .earlierRange: return stepMetricsRange(-1)
-            case .laterRange: return stepMetricsRange(1)
-            case .followInTab: return runPodCommand(.followLogs)
-            case .shell: return runPodCommand(.shell)
-            case .attach: return runPodCommand(.attach)
-            case .portForward: return portForward()
-            case .openForward: return openForward()
-            case .database: return openInDatabase()
-            case .askWhy: return askWhy()
-            case .restart: return restartKey()
-            case .scaleUp: return scaleKey(.by(1))
-            case .scaleDown: return scaleKey(.by(-1))
-            case .scaleTo: return scaleKey(nil)
-            case .pause: return pauseKey()
-            case .trigger: return triggerKey()
-            case .cordon: return cordonKey()
-            case .newNamespace: return openNamespaceSheet()
-            case .debug: return debugKey()
-            case .delete: return deleteKey()
-            case .edit: return editKey()
-            default: return false
-            }
+            // Several rows picked: a key of one object's is said, never run
+            // on the first of them; ⌫ and `r` go to the rows' own first.
+            if key != .delete, key != .restart, oneAtATimeKey(key) { return true }
+            if keyPress(key) { return true }
+            return oneAtATimeKey(key)
+        }
+        return true
+    }
+
+    /// A key of the list's own: true when it meant something.
+    private func keyPress(_ key: KubernetesKey) -> Bool {
+        switch key {
+        case .open: return openSelected()
+        case .quickLook: return toggleQuickLook()
+        case .back: goBack()
+        case .forward: goForward()
+        case .close:
+            guard detail != nil else { return false }
+            // A custom window over the charts goes first.
+            if resetMetricsWindow() { return true }
+            closeDetail()
+        case .command: openCommand()
+        case .namespace: openPicker(.namespace)
+        case .context: openPicker(.context)
+        case .wide: wide.toggle()
+        case .allNamespaces: model.setScope(.all)
+        case .copyKubectl: copyKubectl()
+        case .logs: return openLogs()
+        case .history: return openHistory()
+        case .tree: return openTree()
+        case .metrics: return openMetrics()
+        case .earlierRange: return stepMetricsRange(-1)
+        case .laterRange: return stepMetricsRange(1)
+        case .followInTab: return runPodCommand(.followLogs)
+        case .shell: return runPodCommand(.shell)
+        case .attach: return runPodCommand(.attach)
+        case .portForward: return portForward()
+        case .openForward: return openForward()
+        case .database: return openInDatabase()
+        case .askWhy: return askWhy()
+        case .restart: return restartKey()
+        case .scaleUp: return scaleKey(.by(1))
+        case .scaleDown: return scaleKey(.by(-1))
+        case .scaleTo: return scaleKey(nil)
+        case .pause: return pauseKey()
+        case .trigger: return triggerKey()
+        case .cordon: return cordonKey()
+        case .newNamespace: return openNamespaceSheet()
+        case .debug: return debugKey()
+        case .delete: return deleteKey()
+        case .edit: return editKey()
+        default: return false
         }
         return true
     }
@@ -1480,6 +1550,14 @@ package final class KubernetesPageModel: ObservableObject {
     /// namespaced kind's Namespace column first, as `kubectl get -A` adds it
     /// — across several too.
     package var columns: [ResourceColumn] {
+        let hidden = hiddenColumns
+        return columnsShown(wide: wide).filter { !hidden.contains($0.id) || Self.isNameColumn($0) }
+    }
+
+    /// Every column the list may show, wide's too: the header menu's.
+    private var allColumns: [ResourceColumn] { columnsShown(wide: true) }
+
+    private func columnsShown(wide: Bool) -> [ResourceColumn] {
         var columns = model.rows.columns.enumerated().filter { wide || $0.element.priority == 0 }.map { index, column in
             ResourceColumn(
                 id: "c\(index)", title: column.name, width: Self.width(of: column.name), minWidth: Self.minWidth(of: column.name),
@@ -1563,13 +1641,14 @@ package final class KubernetesPageModel: ObservableObject {
         filter.terms.removeAll { $0.key.isServers }
         let pods = isPods
         let hints = hasStatusHint
+        let anchors = model.anchors
+        let now = Date()
         let rows = model.rows.sorted.map {
             KubeListRow(
                 row: $0, summary: pods ? KubePodSummary(row: $0, columns: columns) : nil, hint: hints ? KubeDeploymentHint(row: $0, columns: columns) : nil)
         }
-        .filter { Self.matches($0, filter, columns: columns) }
+        .filter { Self.matches($0, filter, columns: columns, age: anchors[$0.row.id]?.age(at: now)) }
         guard let sort else { return rows }
-        let now = Date()
         return KubeSortOrder.sorted(rows, sort) { sortKey($0, sort.column, now: now) }
     }
 
@@ -1582,8 +1661,10 @@ package final class KubernetesPageModel: ObservableObject {
 
     /// Text matches the name, the namespace or the Status (a Deployment's
     /// read off its cells; for a kind with no Status, its Type: a Service's,
-    /// a Secret's, an event's).
-    package static func matches(_ row: KubeListRow, _ filter: ResourceFilter<KubeFilterKey>, columns: [KubeColumn]) -> Bool {
+    /// a Secret's, an event's). `age:` compares `age`, the seconds since the
+    /// object was made as the Age column counts them (K8S-U9); a row with
+    /// none, or a value that isn't a time, matches nothing.
+    package static func matches(_ row: KubeListRow, _ filter: ResourceFilter<KubeFilterKey>, columns: [KubeColumn], age: TimeInterval? = nil) -> Bool {
         filter.matchesAny { term in
             let namespace = row.row.id.namespace?.lowercased() ?? ""
             let status =
@@ -1600,7 +1681,10 @@ package final class KubernetesPageModel: ObservableObject {
                 default: return status.contains(term.value)
                 }
             case .restarts: return row.summary?.restarts.map { term.compare($0) } ?? false
-            case .label, .field: return true
+            case .age:
+                guard let age, let quantity = ResourceFilterQuantity(term.value, unit: .seconds) else { return false }
+                return quantity.holds(for: age)
+            case .label, .field, .node: return true
             }
         }
     }
@@ -1658,7 +1742,20 @@ package final class KubernetesPageModel: ObservableObject {
                 if let list { self?.actions?.copy(list) }
             },
         ]
-        var verbs: [ResourceVerb] = copies
+        guard picked.count == 1 else {
+            // Several: what they take together, then what one object takes,
+            // greyed with why rather than gone (K8S-U4).
+            let together = copies + bulkWriteVerbs(for: picked)
+            let greyed = Self.oneAtATime(oneObjectVerbs(for: [picked[0]]), besides: together, count: picked.count)
+            // The reason first of all: the menu draws its buttons' place first, Restart N among them.
+            return Array(greyed.prefix(1)) + together + greyed.dropFirst()
+        }
+        return copies + oneObjectVerbs(for: picked)
+    }
+
+    /// What one row picked takes besides the copies.
+    private func oneObjectVerbs(for picked: [KubeRow]) -> [ResourceVerb] {
+        var verbs: [ResourceVerb] = []
         if let terminal = terminalVerb(for: picked) { verbs.append(terminal) }
         verbs += askWhyVerbs(for: picked)
         verbs += saveSnapshotVerbs(for: picked)
@@ -1673,6 +1770,46 @@ package final class KubernetesPageModel: ObservableObject {
         verbs += tabWriteVerbs(for: picked)
         verbs += snippetVerbs(for: picked)
         return verbs
+    }
+
+    /// Why a verb of one object is greyed while several rows are picked.
+    package static func oneAtATimeReason(_ count: Int) -> String { "One object at a time, \(count) selected" }
+
+    /// One object's verbs, greyed with why for `count` rows picked: those
+    /// the rows take together (`besides` — a key they share, ⌫ and `r`,
+    /// is theirs) left out, a submenu's items dropped, the reason itself
+    /// the menu's first line so it is read without hovering. Pure.
+    package static func oneAtATime(_ single: [ResourceVerb], besides together: [ResourceVerb], count: Int) -> [ResourceVerb] {
+        let keys = Set(together.compactMap(\.key))
+        let titles = Set(together.map(\.title))
+        let why = oneAtATimeReason(count)
+        let greyed = single.filter { !titles.contains($0.title) && ($0.key.map { !keys.contains($0) } ?? true) }.map { verb in
+            var verb = verb
+            verb.unavailable = why
+            verb.children = []
+            verb.note = nil
+            verb.perform = {}
+            return verb
+        }
+        guard !greyed.isEmpty else { return [] }
+        return [ResourceVerb(title: why, symbol: "info.circle", place: .button, unavailable: why, group: -1)] + greyed
+    }
+
+    /// A key that acts on one object, pressed with several rows picked and
+    /// nothing else taking it: said over the list, not ignored (K8S-U4).
+    /// True when it was said.
+    package func oneAtATimeKey(_ key: KubernetesKey) -> Bool {
+        guard section != .gitops, detail == nil, selection.count > 1,
+            let first = model.rows.sorted.first(where: { selection.contains($0.id.description) }),
+            oneObjectVerbs(for: [first]).contains(where: { $0.key == Self.verbKey(key) })
+        else { return false }
+        writeStatus = .failed(Self.oneAtATimeReason(selection.count))
+        return true
+    }
+
+    /// The key a verb is listed under for `key`: `+` and `-` are Scale's, listed as `=`.
+    private static func verbKey(_ key: KubernetesKey) -> String {
+        key == .scaleUp || key == .scaleDown ? KubernetesKey.scaleTo.key : key.key
     }
 
     /// A pod's tab verbs, for the one pod picked in the pod list.
