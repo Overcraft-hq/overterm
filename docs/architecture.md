@@ -7856,6 +7856,22 @@ it are named (20 each). A Service answers for the pods its selector picks,
 one answer a distinct set of labels (three). Checked by
 `KubeReachabilityTests` and the `kubernetes` scenario's `kubernetesNetwork`.
 
+**Policies' Overviews** (K8S-G8: `KubePolicyOverview.swift`, pure): a
+NetworkPolicy's Overview says whom it applies to — its pods listed beside
+it by its selector, one list of rows, every pod of its namespace for an
+empty one, none for one it can't read — the directions it isolates, and
+each rule in the Network tab's own words (`KubeReachability.peers`/`ports`,
+under its `scope` sentence); a direction isolated with no rule says nothing
+may pass. A ResourceQuota's draws each resource's use against its hard
+limit as its own status counts them (`KubeQuotaLine`: a bar, amber at 90%,
+red at the limit; "not counted yet" before the quota controller has); a
+LimitRange's each limit type's defaults, min and max; a
+PodDisruptionBudget's the disruptions it allows, healthy against needed,
+and its pods. A quota with a resource at its limit is K403 (error) in the
+namespace's health report, from `resourcequotas` listed whole — the quota's
+own status, never the pods summed. Checked by `KubePolicyOverviewTests`,
+`kubernetesNetwork` and the health scenario.
+
 **Quick look** (K8S-N10: `KubeQuickLook` (pure), `KubeQuickLookSession`,
 `KubeQuickLookView`, `KubernetesPageModel+QuickLook`): Space on a list's
 row opens a card over the list without opening the detail — the row's
@@ -8032,7 +8048,7 @@ Rollout's ReplicaSet's or an operator's pod is never silent; a Service selecting
 ExternalName), an Ingress to a Service that isn't there or a port it hasn't
 (K301, K302), each said only from a list read whole; a PodDisruptionBudget
 allowing no disruption of the pods it covers (K401), an HPA at its maximum
-(K402); a container restarted in the last hour (its last termination's
+(K402), a ResourceQuota a resource of which is used up (K403); a container restarted in the last hour (its last termination's
 `finishedAt`, else when it ran again; K501), a pod Pending past a minute
 with the scheduler's word (K502); a custom resource — any group Kubernetes
 doesn't serve itself — whose `Ready` is False (K601: Flux, cert-manager…;

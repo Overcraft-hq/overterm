@@ -24,6 +24,8 @@ package struct KubeOverview: Equatable {
         package var detailMono = false
         /// A pod's container's TCP ports: each a button that starts a forward.
         package var ports: [KubeForwardPortOption] = []
+        /// How much of a limit is used (a ResourceQuota's): drawn as a bar.
+        package var fraction: Double? = nil
 
         package var id: String { label + "\u{0}" + value }
     }
@@ -76,6 +78,10 @@ package struct KubeOverview: Equatable {
         case ("", "PersistentVolumeClaim"): claim(object, into: &overview)
         case ("", "PersistentVolume"): volume(object, into: &overview)
         case ("", "Namespace"): namespace(object, into: &overview)
+        case ("networking.k8s.io", "NetworkPolicy"): networkPolicy(object, into: &overview)
+        case ("", "ResourceQuota"): resourceQuota(object, into: &overview)
+        case ("", "LimitRange"): limitRange(object, into: &overview)
+        case ("policy", "PodDisruptionBudget"): disruptionBudget(object, into: &overview)
         default: break
         }
         generic(object, metadata: metadata, now: now, into: &overview)
