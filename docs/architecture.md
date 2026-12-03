@@ -12060,7 +12060,7 @@ opener (the browser).
 | What | Where |
 |---|---|
 | Tabs (cwd, name, colour, pin, agent) + selection | `~/Library/Application Support/Overterm/session.json` (1 s debounced + on quit) |
-| Shell panes' text (last 2000 lines, plain) | `…/Overterm/scrollback/<uuid>.txt`, named in session.json; written once, at quit or window close |
+| Shell panes' text (the last lines, with their colours) | `…/Overterm/scrollback/<uuid>.txt`, named in session.json; the autosave's copy every 30 s, a few changed panes a round, then the final one at quit or window close |
 | Snippets | `…/Overterm/snippets.json` |
 | Sidebar/changes visible, sidebar panel, changes scope | `UserDefaults` (`sidebarVisible`, `diffVisible`, `sidebarPanel`, `diffScope`) |
 | The app files open in | `UserDefaults` (`openWithApp`, a bundle id) |
@@ -12077,13 +12077,43 @@ the command through `bash -c`, and "Application Support" has a space) named
 after the shell: Ghostty picks its shell integration by that name. The
 launcher clears login(1)'s fresh "Last login", prints the saved file, deletes
 it, and `exec -a -zsh`s the real shell; the integration's environment (ZDOTDIR
-for zsh) passes through, so OSC 7 and prompt marks keep working. zsh and fish
-only — bash's integration goes through its arguments. Agent tabs aren't
-saved: their conversation resumes (`claude --continue`) instead.
+for zsh) passes through, so OSC 7 and prompt marks keep working. bash's
+integration comes through its arguments: Ghostty starts the launcher named
+`bash` with `--posix` and `ENV` naming its script, and the launcher passes
+both on (its own bash reads no `ENV`). Apple's /bin/bash, which Ghostty never
+integrates, and shells it knows nothing of get a launcher named
+`restore-<shell>` (`Scrollback.launcherName`), so nothing is integrated, as
+without one; elvish and nushell, integrated by a name the launcher can't
+stand in for, get none. Agent tabs aren't saved: their conversation resumes
+(`claude --continue`) instead.
+
+The text keeps its colours. libghostty 1.4 reads only plain text, but its
+`write_screen_file:open,vt` binding writes the screen and scrollback through
+its own formatter (SGR and hyperlinks) to a 0600 file in a folder of its
+own, and asks to open it — synchronously, inside the call. `TerminalView.
+styledScrollbackText` sets `catchesScreenFile`; `GhosttyRuntime`'s
+`OPEN_URL` hands it the path instead of opening it; the file is read and
+deleted with its folder. Plain text is the fallback. `Scrollback.trimmed`
+treats a row of escape sequences alone as blank and drops unstyled trailing
+spaces; the launcher resets the style after the text.
 
 The final save runs once, at whichever comes first of the window closing and
 the app quitting: after the window closes its terminals are gone, and a later
-save would drop the text.
+save would drop the text. Before it, the autosave keeps copies (TERM-G5,
+`ScrollbackSnapshots`, `snapshotScrollback`): every 30 s a round reads up to
+four of `scrollbackPanes` — the same rule as the final save, so never an
+agent's or a Terraform-sensitive pane — those read longest ago first, and
+writes a pane's one file over in place only when its text changed. A pane
+no longer kept (closed, an agent's now, Terraform printed a secret in it)
+has its copy deleted at the next save (`pruneScrollbackSnapshots`, run by
+every autosave). The session then names the copies and `scrollbackSavedAt`,
+the oldest copy's read time; the final save writes its own files, deletes
+the copies and leaves that out. A session read back with it wasn't ended by
+a quit: each pane's line under its text is `Scrollback.crashNote` —
+"restored from 14:32: Overterm didn't quit cleanly…". The session also keeps
+a tab's text size when ⌘+/⌘− moved it off the configured one (`fontSize`,
+for every pane) and its zoomed pane (`zoomedPane`). Isolated runs take no
+copies on a timer; the `scrollback` scenario asks for its rounds.
 
 **Reopen Closed Tab** (⇧⌘T, File menu; TERM-G4) uses the same path. As a tab
 closes (`removeTab` → `rememberClosed`) the window keeps it as a `ClosedTab`

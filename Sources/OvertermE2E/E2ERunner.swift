@@ -4987,6 +4987,7 @@ package final class E2ERunner {
         await eventually(3) { tab.terminal.scrollbackText?.contains("marker-from-before\n") == true }
 
         let sessionFile = scratch.appendingPathComponent("session.json")
+        await scrollbackCrashCopyChecks(tab: tab)
         app.saveFinalSession(to: sessionFile)
         let state = SessionState.load(from: sessionFile)
         let saved = Scrollback.file(named: state?.tabs.first?.scrollback)
@@ -5015,6 +5016,79 @@ package final class E2ERunner {
         check("and reports its directory", followed, restored.workingDirectory ?? "nil")
         await runAndExpect("echo $0 > \(out("shell").path)", file: out("shell"), content: "-zsh", "as a login zsh")
         await reopenClosedTabChecks()
+    }
+
+    /// TERM-G5: the autosave's copy of a pane's text — with its colours —
+    /// comes back after a crash, its time said; a tab's text size and its
+    /// zoomed pane come back too. Run before the final save, after which
+    /// no copy is taken.
+    private func scrollbackCrashCopyChecks(tab: Tab) async {
+        // "red-" plain, "marker2" red: only the output has them joined.
+        await runAndExpect(
+            "printf '%s\\033[31m%s\\033[0m\\n' red- marker2; echo done > \(out("red").path)", file: out("red"), content: "done", "coloured output in the pane")
+        await eventually(3) { tab.terminal.scrollbackText?.contains("red-marker2") == true }
+        let coloured = "red-(\u{1b}\\[[0-9;:]*m)+marker2"
+        let styled = tab.terminal.styledScrollbackText ?? ""
+        check("the pane's text is read with its colours", styled.range(of: coloured, options: .regularExpression) != nil, styled.suffix(300).debugDescription)
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
+        let left = ((try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? []).filter {
+            FileManager.default.fileExists(atPath: tmp.appendingPathComponent($0).appendingPathComponent("screen.txt").path)
+        }
+        check("and Ghostty's dump is deleted after", left.isEmpty, "\(left)")
+
+        // A tab split, its second pane zoomed, the text bigger.
+        app.store.select(tab)
+        app.splitRight(nil)
+        guard tab.terminals.count == 2 else { return check("a split", false) }
+        app.toggleSplitZoom(tab.terminals[1])
+        tab.terminals[1].perform(binding: "increase_font_size:3")
+        let size = tab.terminals[1].inheritedSettings().fontSize
+
+        let crashFile = scratch.appendingPathComponent("crash-session.json")
+        check("a round writes the changed panes' copies", app.snapshotScrollback(to: crashFile, limit: 10))
+        // The split's new shell may still be printing its prompt; once quiet, a round writes nothing.
+        check("a round over unchanged panes writes nothing", await eventually(8) { !self.app.snapshotScrollback(to: crashFile, limit: 10) })
+        guard let crashed = SessionState.load(from: crashFile), let saved = crashed.tabs.first(where: { $0.panes != nil }) else {
+            return check("the autosave's session", false)
+        }
+        check("the session says its text is the autosave's copy", crashed.scrollbackSavedAt != nil)
+        let copies = saved.panes?.scrollbackFiles ?? []
+        check("pointing at the copies", !copies.isEmpty && copies.allSatisfy { Scrollback.file(named: $0) != nil }, "\(copies)")
+        check(
+            "with the text size and the zoomed pane", size != nil && saved.fontSize == size && saved.zoomedPane == 1,
+            "\(String(describing: saved.fontSize)) \(String(describing: size)) \(String(describing: saved.zoomedPane))")
+
+        // The next launch after a crash, in this window.
+        let before = Set(app.store.tabs.map(\.id))
+        app.restore(SessionState(tabs: [saved], scrollbackSavedAt: crashed.scrollbackSavedAt))
+        guard let back = app.store.tabs.first(where: { !before.contains($0.id) }), back.terminals.count == 2 else {
+            return check("the crashed session's tab", false)
+        }
+        app.store.select(back)
+        check("its pane comes back zoomed", back.zoomed === back.terminals[1])
+        check(
+            "at its text size", back.terminals[1].inheritedSettings().fontSize == size,
+            "\(String(describing: back.terminals[1].inheritedSettings().fontSize))")
+        let first = back.terminals[0]
+        let said = await eventually(10) { first.scrollbackText?.contains("didn't quit cleanly") == true }
+        check("the text comes back, its time said", said && first.scrollbackText?.contains("red-marker2") == true, first.scrollbackText?.suffix(400).description ?? "nil")
+        let colour = first.styledScrollbackText ?? ""
+        check("with its colours", colour.range(of: coloured, options: .regularExpression) != nil, colour.suffix(300).debugDescription)
+
+        // The restored panes get copies too; their tab closed, its copies go.
+        app.snapshotScrollback(to: crashFile, limit: 10)
+        let backCopies = back.terminals.compactMap { app.scrollbackSnapshots.files[ObjectIdentifier($0)] }
+        check("a restored pane is copied in its turn", !backCopies.isEmpty)
+        app.closeTabsWithoutAsking([back])
+        app.saveSession(to: crashFile)
+        check("a closed pane's copy is deleted at the next save", backCopies.allSatisfy { Scrollback.file(named: $0) == nil }, "\(backCopies)")
+
+        // Back as the scenario found it: one pane, the configured size.
+        app.store.select(tab)
+        tab.terminals[1].perform(binding: "reset_font_size")
+        app.toggleSplitZoom(tab.terminals[1])
+        app.removePane(tab.terminals[1], from: tab)
+        check("the split closed again", await eventually(5) { tab.terminals.count == 1 })
     }
 
     /// Finder's Open With and "New Overterm Tab Here": a folder becomes a
