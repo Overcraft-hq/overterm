@@ -4,7 +4,7 @@ import Foundation
 
 /// The pull request loop (P06): a failed check's log in the pane, the
 /// writes asked and sent (D-9 (c)), CI going red marking a tab with the
-/// Inbox's card and Ask Agent to Fix, green taking them back, and Create
+/// Inbox's card and Ask an Agent to Fix It, green taking them back, and Create
 /// Pull Request publishing a branch first. All against the scenario's
 /// stand-in gh: nothing reaches GitHub.
 extension E2ERunner {
@@ -105,12 +105,12 @@ extension E2ERunner {
         await app.worktrees.refreshPullRequests()
         check("the same red again is no news", featureTab.ciFailure != nil && featureTab.activity.mark == .failed)
 
-        // Ask Agent to Fix: the brief with the log's tail, masked, typed nowhere yet.
+        // Ask an Agent to Fix It: the brief with the log's tail, masked, typed nowhere yet.
         app.askAgentToFixCI(on: featureTab.id)
         let shown = await eventually(10) { self.window.attachedSheet != nil && self.app.askAgent.isOpen }
         let brief = app.askAgent.prompt(diff: nil)
         check(
-            "Ask Agent to Fix offers the brief: the check, its workflow file, its log, no token",
+            "Ask an Agent to Fix It offers the brief: the check, its workflow file, its log, no token",
             shown && brief.contains("Check: Lint — workflow CI (.github/workflows/ci.yml)") && brief.contains("error: lint failed")
                 && !brief.contains("ghp_e2eFakeTokenValue"), "\(brief.prefix(400))")
         app.askAgent.stop()

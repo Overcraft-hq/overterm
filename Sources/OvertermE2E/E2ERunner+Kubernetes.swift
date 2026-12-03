@@ -1503,7 +1503,7 @@ extension E2ERunner {
 
         model.select("fake-dev")
         check("the page on fake-dev's crashing pod", await reopen("shop/billing-7f") && model.selectedName == "fake-dev")
-        func askWhy(_ id: String) -> ResourceVerb? { page.verbs(for: [id]).first { $0.title == "Ask an Agent Why…" } }
+        func askWhy(_ id: String) -> ResourceVerb? { page.verbs(for: [id]).first { $0.title == "Ask Why" } }
         check("its menu asks an agent why", askWhy("shop/billing-7f")?.unavailable == nil && askWhy("shop/billing-7f")?.key == "a")
         check(
             "greyed with why on a pod that is fine", askWhy("shop/calm-1")?.unavailable == "pod/calm-1 isn't failing: Running, 1/1 ready.",
@@ -1564,7 +1564,7 @@ extension E2ERunner {
         // The detail's button.
         page.pressed("shop/billing-7f")
         _ = await eventually(10) { page.detail?.object != nil }
-        let button = page.detail.map { page.detailVerbs(for: $0.ref) }?.first { $0.title == "Ask an Agent Why…" }
+        let button = page.detail.map { page.detailVerbs(for: $0.ref) }?.first { $0.title == "Ask Why" }
         check("the detail has an Ask Why button", button?.place == .button && button?.unavailable == nil)
         check(
             "and Save Snapshot…",

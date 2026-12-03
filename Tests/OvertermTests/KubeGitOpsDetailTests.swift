@@ -313,7 +313,7 @@ final class KubeGitOpsAskWhyPageTests: XCTestCase {
         page.open(cron, from: .link)
         try await until("the detail read") { page.detail?.gitOps != nil }
         XCTAssertEqual(page.detail?.gitOps?.object.ref.name, "acme-cron")
-        let verb = page.detailVerbs(for: cron).first { $0.title == "Ask an Agent Why…" }
+        let verb = page.detailVerbs(for: cron).first { $0.title == "Ask Why" }
         XCTAssertNotNil(verb, "offered on a GitOps object")
         XCTAssertNil(verb?.unavailable, "it is Failed")
         verb?.perform()

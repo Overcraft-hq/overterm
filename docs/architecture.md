@@ -6416,7 +6416,7 @@ Failed, Blocked or Stuck has its own brief (A GitOps object's detail, below).
 - **Asked from** `a` (on the list's one selected pod or Deployment, or the
   detail's), ⌘L over the page (`WorkspacePage.askAboutSelection`; lines
   picked in a log answer it themselves), a failing pod's Why in its row
-  (Docker's Ask Why, a button), and Ask an Agent Why… on the menu and the
+  (Docker's Ask Why, a button), and Ask Why on the menu and the
   detail's buttons (a `ResourceVerb`). Production too: it only reads.
 - **The sheet** (`presentKubernetesBrief`): the Ask Agent sheet with the
   question typed, the subject the fixed chip, the parts their chips, and
@@ -7916,7 +7916,7 @@ cluster or the checkout.
 
 **Save Snapshot…** (K8S-N8: `KubeBriefSnapshot` (pure),
 `KubernetesPageModel+AskWhy`, `TerminalWindowController+KubernetesSnapshot`):
-beside Ask an Agent Why… on whatever it asks about — greyed with the same
+beside Ask Why on whatever it asks about — greyed with the same
 why — the same brief is read the same way (GETs, no Secret) and made into
 a Markdown note's text: the subject, the context (PRODUCTION said), the
 namespace and when, the question, the brief and each part fenced longer

@@ -1731,7 +1731,7 @@ extension E2ERunner {
         page.detailTab = .overview
         _ = await eventually(3) { self.app.dockerListHasKeyboard() }
 
-        func askWhy(_ verbs: [ResourceVerb]) -> ResourceVerb? { verbs.first { $0.title == "Ask an Agent Why…" } }
+        func askWhy(_ verbs: [ResourceVerb]) -> ResourceVerb? { verbs.first { $0.title == "Ask Why" } }
         // The sheet's SwiftUI buttons are no NSButtons to click: what each
         // runs, the sheet's own closures.
         func sheet() -> AskAgentView? { (window.attachedSheet?.contentViewController as? NSHostingController<AskAgentView>)?.rootView }

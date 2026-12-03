@@ -705,7 +705,7 @@ package struct KubernetesPageView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(TabColor.purple.color)
-        .help("Ask an Agent Why… (\(KubernetesKey.askWhy.key)) — the brief shown, scrubbed, before it is sent" as String)
+        .help("Ask Why (\(KubernetesKey.askWhy.key)) — the brief shown, scrubbed, before it is sent" as String)
         .accessibilityIdentifier("kubernetes.askWhy")
     }
 

@@ -92,7 +92,7 @@ package struct CheckSummary: Equatable {
     package var failed = 0
     package var pending = 0
     /// The ones that failed, as the rollup listed them: what a tab's CI
-    /// mark names, and what Ask Agent to Fix reads the logs of.
+    /// mark names, and what Ask an Agent to Fix It reads the logs of.
     package var failing: [Check] = []
     package var total: Int { passed + failed + pending }
 

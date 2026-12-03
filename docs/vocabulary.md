@@ -77,8 +77,15 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     page comes before the action. *Today:* uneven — CON-U8 (#60). *Not
     tested yet.*
 10. **Asking an agent**: "Ask Why" for a failure's summary, "Ask an Agent
-    About <This X>…" otherwise; one symbol, `sparkles`. *Today:* seven
-    labels, three symbols — CON-U4 (#60). *Not tested yet.*
+    About <This X>…" otherwise (This Process, These Lines, This Output,
+    This Chart…); one symbol, `sparkles`. A button's short label is "Ask
+    Why" or "Ask an Agent". Handing an agent a job rather than a question
+    is said as the job: "Ask an Agent to Fix It" (a CI failure), "Ask
+    <agent> to Resolve" (conflicts) — CON-U4 (#60). *Tested:*
+    `testAskingAnAgentIsSaidTwoWays` — "Ask an Agent Why…", a bare "Ask an
+    Agent…", "Ask an Agent About It…", "Ask Agent…" and the ask symbols
+    `questionmark.bubble` and `bubble.left.and.text.bubble.right` fail
+    anywhere in the sources.
 11. **A command that reaches a real system** is typed into a visible tab
     and the person presses Return. Titles: "Follow Logs in a Tab", "Shell
     in a Tab", "Terminal in This Root"; a button's short label is

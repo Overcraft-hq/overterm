@@ -67,7 +67,7 @@ package struct CIFailure: Equatable, Sendable {
     }
 }
 
-/// A failed job's log, as the pane and Ask Agent to Fix show it: `gh run
+/// A failed job's log, as the pane and Ask an Agent to Fix It show it: `gh run
 /// view --log-failed`'s lines, the job's and step's columns folded into a
 /// heading a step, the timestamps and escapes gone, every credential
 /// masked, the tail only — bounded in lines and bytes. Pure.

@@ -157,21 +157,45 @@ final class VocabularyTests: XCTestCase {
     ]
 
     func testATabsCommandIsTitledOneWay() throws {
-        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for (file, said) in try Self.sources(saying: Self.tabTitlesNoLongerSaid) {
+            XCTFail("\(file): \(said) — say \"Follow Logs in a Tab\" or \"Shell in a Tab\"")
+        }
+    }
+
+    /// Rule 10: asking an agent is "Ask Why" for a failure's summary and
+    /// "Ask an Agent About <This X>…" otherwise, under one symbol,
+    /// `sparkles` (CON-U4). The other ways it was said, and the other two
+    /// symbols, anywhere in the app's sources.
+    static let askingNoLongerSaid = [
+        #""[^"]*Ask an Agent Why"#, #""Ask an Agent…""#, #""Ask an Agent About It"#, #""Ask Agent\b"#, #"label: "Ask""#,
+        #""questionmark\.bubble"#, #""bubble\.left\.and\.text\.bubble\.right""#,
+    ]
+
+    func testAskingAnAgentIsSaidTwoWays() throws {
+        for (file, said) in try Self.sources(saying: Self.askingNoLongerSaid) {
+            XCTFail("\(file): \(said) — say \"Ask Why\" or \"Ask an Agent About <This X>…\", under sparkles")
+        }
+    }
+
+    /// Where the app's sources (not the E2E runner's) say what the
+    /// patterns match: the file and the words.
+    private static func sources(saying patterns: [String], file: StaticString = #filePath) throws -> [(String, String)] {
+        let sources = URL(fileURLWithPath: "\(file)").deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources")
         let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
-        let patterns = try Self.tabTitlesNoLongerSaid.map { try NSRegularExpression(pattern: $0) }
+        let expressions = try patterns.map { try NSRegularExpression(pattern: $0) }
+        var found: [(String, String)] = []
         var read = 0
         for case let url as URL in files where url.pathExtension == "swift" && !url.path.contains("/OvertermE2E/") {
             let text = try String(contentsOf: url, encoding: .utf8)
             read += 1
-            for pattern in patterns {
-                let range = NSRange(text.startIndex..., in: text)
-                for match in pattern.matches(in: text, range: range) {
-                    XCTFail("\(url.lastPathComponent): \((text as NSString).substring(with: match.range)) — say \"Follow Logs in a Tab\" or \"Shell in a Tab\"")
+            for expression in expressions {
+                for match in expression.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                    found.append((url.lastPathComponent, (text as NSString).substring(with: match.range)))
                 }
             }
         }
         XCTAssertGreaterThan(read, 100, "the sources were read")
+        return found
     }
 }

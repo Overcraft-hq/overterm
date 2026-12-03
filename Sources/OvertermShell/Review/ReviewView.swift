@@ -307,7 +307,7 @@ private struct ReviewNotesBar: View {
             }
             .help(KeyHints.text("Copy the picked lines — %@", command: "edit.copy", keys: keys) ?? "Copy the picked lines")
             .accessibilityIdentifier("review.notes.copy")
-            Button("Ask an Agent…") { actions.askAboutLines(model) }
+            Button("Ask an Agent About These Lines…") { actions.askAboutLines(model) }
                 .help(KeyHints.text("Ask an agent about these lines — %@", command: "agents.askSelection", keys: keys) ?? "Ask an agent about these lines")
             Button {
                 model.clearLineSelection()
