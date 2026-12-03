@@ -441,7 +441,7 @@ leaves a line alone doesn't redo it.
 
 ### Why each file changed
 
-Under each card's header, quiet: what Claude said when it edited the file —
+Under each card's header, quiet: what the agent said when it edited the file —
 two lines of the newest and when, `+N` for more; a click (`toggleWhy`) shows
 every one in full — and in Branch the commits that touched it
 (`BranchLog.byFile`). Nothing when there is nothing to say. The card shows
@@ -480,6 +480,27 @@ every one in full — and in Branch the commits that touched it
   one too. `ClaudeEdits.byFile` keys them by path in the checkout (symlinks
   resolved, a file's own name kept), newest first, one per reason, three per
   file.
+- **Each agent's reader** (GIT-G6, D-24): `DiffModel` reads every
+  `AgentEditsSource` it was given (`Sources/Overterm/Diff/AgentEdits.swift`)
+  and merges their `AgentEdit`s — Claude Code's transcripts
+  (`ClaudeEditsReader`) and Codex's rollouts (`CodexEditsReader`,
+  `Diff/CodexEdits.swift`, self-contained from the usage meter's). A Codex
+  rollout belongs to the checkout by its `session_meta` `cwd`; an edit is an
+  `apply_patch` call (the freeform tool's `custom_tool_call`, or the patch
+  handed to the shell tool in older rollouts) whose output says "Success.
+  Updated the following files:" (or a `patch_apply_end` with `success`), one
+  edit per file the patch names, relative paths against the turn's folder or
+  the call's `workdir`. Its reason is the last assistant `message` since the
+  prompt, else the prompt (Codex's own `<environment_context>` and AGENTS.md
+  messages are no prompt); reasoning never. A rollout records no line
+  numbers for a patch (its hunks are found by context), so By Reason gives a
+  Codex edit's file whole unless a legacy-mode `patch_apply_end` carries the
+  unified diff; and no session title. Each reason carries its `agent`: the
+  row's symbol and tooltip name Codex for a Codex edit. opencode's, pi's and
+  Gemini CLI's sessions aren't read (`Agent.editsAreRead`): a card with no
+  reason in a tab with one of them (`DiffModel.agents`, from the tab's
+  agent and each pane's `paneResumes`) says "pi's session isn't read: why
+  it changed isn't shown" (`FileWhy.unreadNote`), as does By Reason's list.
 - **By Reason** (GIT-N3; `ReasonGroups`, pure, and `DiffModel+Reasons`):
   Uncommitted's By Reason toggle (and Overgit's Changes ▸ By Reason) lists
   what is not staged as a card per reason instead of per file. One `git diff`

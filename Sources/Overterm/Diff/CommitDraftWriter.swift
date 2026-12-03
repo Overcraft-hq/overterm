@@ -1,7 +1,7 @@
 import Foundation
 
 /// The composer's Draft (GIT-N4): a commit message written here, from what
-/// the app already knows — why Claude made each change it is about to commit
+/// the app already knows — why the agent made each change it is about to commit
 /// (`DiffModel.reasons`, the cards' strips) and how this repository writes
 /// its subjects (the last commits': `area: what changed` or not, the case,
 /// a full stop). Nothing leaves the machine and no agent is asked: the
@@ -135,7 +135,7 @@ package enum CommitDraftWriter {
     /// as the subject, in the repository's style; the other reasons below
     /// it, a line each with its files. No reason at all: "update" and the
     /// files.
-    package static func draft(files paths: [String], reasons: [String: [ClaudeEdit]], recent: [RecentCommit]) -> String {
+    package static func draft(files paths: [String], reasons: [String: [AgentEdit]], recent: [RecentCommit]) -> String {
         guard !paths.isEmpty else { return "" }
         let style = style(of: recent.map(\.subject))
         // Each file's newest reason, as a subject, with the files it covers.

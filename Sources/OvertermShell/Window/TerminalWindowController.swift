@@ -117,7 +117,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package private(set) var split = WideDividerSplitViewController()
     package private(set) var sidebarItem: NSSplitViewItem?
     /// Reads the checkout's Claude transcripts for why each file changed.
-    package private(set) var diff = DiffModel(transcripts: ClaudeEditsReader())
+    package private(set) var diff = DiffModel(transcripts: [ClaudeEditsReader(), CodexEditsReader()])
     /// The right pane's switch (Changes / Pull Request) and the PR it shows.
     package let rightPane = RightPane()
     /// ⇧⌘A: every tab as a card.
@@ -367,6 +367,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var clusterNotices = 0
     /// Follows the selected tab's cwd into the file tree.
     private var cwdSubscription: AnyCancellable?
+    /// The selected tab's agents, for the changes pane's why (`DiffModel.agents`).
+    private var agentsSubscription: AnyCancellable?
 
     /// What this machine has run, for the palette.
     package let history = CommandHistory()
@@ -4759,6 +4761,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Tree, worktrees and diff show the tab's checkout: attached, else
         // where its agent works, else the shell's directory.
         bindSearchBar(to: selected.terminal)
+        agentsSubscription = selected.$paneResumes
+            .map { [agent = selected.agent] resumes in Set(resumes.values.map(\.agent) + (agent.map { [$0] } ?? [])) }
+            .removeDuplicates()
+            .sink { [weak self] agents in self?.diff.agents = agents }
         cwdSubscription = selected.$workingDirectory
             .combineLatest(selected.$agentDirectory, selected.$attachedCheckout)
             .map { [agent = selected.agent] cwd, agentDirectory, attached in

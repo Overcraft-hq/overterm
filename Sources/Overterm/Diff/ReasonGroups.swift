@@ -1,11 +1,11 @@
 import Foundation
 
 /// The changes pane's By Reason (GIT-N3): what is not staged yet, hunk by
-/// hunk, under the reason Claude gave for the edit that made it — so one
+/// hunk, under the reason the agent gave for the edit that made it — so one
 /// reason can be staged and committed alone, its message filled in.
 ///
 /// A hunk goes to the newest edit whose lines it touches. An edit's lines
-/// are where its patch put them then (`ClaudeEdit.hunks`, context
+/// are where its patch put them then (`AgentEdit.hunks`, context
 /// included), moved by the edits that came after it in the same file —
 /// approximate: an edit by hand, or one the transcript keeps no patch for
 /// (a subagent's), isn't counted. A file whose edits all lack a patch goes
@@ -47,7 +47,7 @@ package enum ReasonGroups {
 
     /// The hunks one reason made — or, `reason` nil, those none did.
     package struct Group: Equatable, Sendable, Identifiable {
-        package let reason: ClaudeEdit.Reason?
+        package let reason: AgentEdit.Reason?
         /// Its newest edit's.
         package let time: Date?
         package let items: [Item]
@@ -126,7 +126,7 @@ package enum ReasonGroups {
     /// Each edit's lines as they are in the file now: its own patch's,
     /// moved by every later edit that added or took lines above them.
     /// `edits` of one file, any order; the answer by index into it.
-    package static func currentLines(_ edits: [ClaudeEdit]) -> [[ClosedRange<Int>]] {
+    package static func currentLines(_ edits: [AgentEdit]) -> [[ClosedRange<Int>]] {
         let order = edits.indices.sorted { (edits[$0].time ?? .distantPast, $0) < (edits[$1].time ?? .distantPast, $1) }
         var lines: [[ClosedRange<Int>]] = Array(repeating: [], count: edits.count)
         for (position, index) in order.enumerated() {
@@ -145,10 +145,10 @@ package enum ReasonGroups {
 
     /// The groups, newest reason first, what nothing claims last. `edits`
     /// by path, every edit (`ClaudeEdits.byFile(distinct: false)`).
-    package static func groups(_ files: [FileChanges], edits: [String: [ClaudeEdit]]) -> [Group] {
-        var claimed: [String: (reason: ClaudeEdit.Reason, time: Date?, items: [Item])] = [:]
+    package static func groups(_ files: [FileChanges], edits: [String: [AgentEdit]]) -> [Group] {
+        var claimed: [String: (reason: AgentEdit.Reason, time: Date?, items: [Item])] = [:]
         var unmatched: [Item] = []
-        func add(_ item: Item, to edit: ClaudeEdit?) {
+        func add(_ item: Item, to edit: AgentEdit?) {
             guard let edit, let reason = edit.reason else { return unmatched.append(item) }
             var group = claimed[reason.text] ?? (reason, edit.time, [])
             if let time = edit.time, time > (group.time ?? .distantPast) { group.time = time }
