@@ -586,7 +586,7 @@
  {
   "group": "Notes",
   "name": "mermaid",
-  "version": "12.3.0",
+  "version": "12.4.1",
   "license": "MIT",
   "url": "https://mermaid.js.org",
   "file": "notes/vendor/licenses/mermaid.txt"
