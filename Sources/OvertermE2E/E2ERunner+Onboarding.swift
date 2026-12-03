@@ -20,6 +20,10 @@ extension E2ERunner {
     /// says how to start one. Read from the accessibility tree; nothing pressed.
     func onboardingSidebarChecks() async {
         guard let root = window.contentView else { return check("the window's content", false) }
+        // SwiftUI builds its accessibility tree only when asked: on, as an
+        // assistive app would — the nightly's runner has none.
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
         let keys = Keybindings.shared
         func help(_ id: String) -> [String] { Self.accessibilityHelps("sidebar.rail.\(id)", in: root) }
         func present(_ id: String) -> Bool { Self.accessibilityPress(id, in: root, press: false) }
