@@ -70,7 +70,7 @@ package struct DockerFolderList<Browser: DockerFolderBrowsing>: View {
                     Image(systemName: "square.and.arrow.down.on.square").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .buttonStyle(.borderless)
-                .help("Copy files or folders from the Mac into \(shown) — or drop them on the list")
+                .help("Copy files or folders from the Mac into \(shown) — or drop them on the list" as String)
                 .accessibilityIdentifier("docker.files.copyHere")
                 Button {
                     browser.open(shown)
@@ -274,7 +274,7 @@ package struct VolumeFilesPane: View {
         HStack(spacing: 8) {
             Button("Pull busybox") { session.pullShellImage() }
                 .disabled(session.pulling)
-                .help("docker pull \(DockerVolumeFiles.fallbackImage): a few MB, and only now")
+                .help("docker pull \(DockerVolumeFiles.fallbackImage): a few MB, and only now" as String)
                 .accessibilityIdentifier("docker.volume.files.pull")
             if session.pulling { ProgressView().controlSize(.small) }
             Text("A file can still be opened by its path.").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)

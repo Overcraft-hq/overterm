@@ -171,7 +171,7 @@ package struct ObservabilityTree: View {
                     }
                     .contextMenu {
                         if isMetric {
-                            Button("Graph by \(value)") { actions.run(connection, "sum by (\(value)) (\(name))") }
+                            Button("Graph by \(value)" as String) { actions.run(connection, "sum by (\(value)) (\(name))") }
                         } else {
                             Button("Query") { actions.run(connection, DatabaseSession.selector(connection.kind, name: name, value: value)) }
                         }

@@ -174,7 +174,7 @@ package struct KubeResourceRevert: View {
     package var body: some View {
         if resource.isEdited {
             Button("Revert") { resource.revert() }
-                .help("Drop your edits: the YAML as \(resource.ref.context) has it")
+                .help("Drop your edits: the YAML as \(resource.ref.context) has it" as String)
                 .fixedSize()
                 .accessibilityIdentifier("kubernetes.manifest.revert")
         }

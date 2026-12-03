@@ -360,7 +360,7 @@ package struct WorktreeRowView: View {
                 Image(systemName: "pin.fill").font(.system(size: ChromeMetrics.text(9))).help("Attached to this tab")
             case .agent(let agent):
                 Image(systemName: agent.symbol).font(.system(size: ChromeMetrics.text(9))).foregroundStyle(TabStatusStyle.signal)
-                    .help("\(agent.name) is working here")
+                    .help("\(agent.name) is working here" as String)
             default:
                 EmptyView()
             }
@@ -371,7 +371,7 @@ package struct WorktreeRowView: View {
                         .foregroundStyle(StatePill.color(pullRequest.state))
                 }
                 .fixedSize()
-                .help("#\(pullRequest.number) \(pullRequest.title)")
+                .help("#\(pullRequest.number) \(pullRequest.title)" as String)
             }
             if merged != nil {
                 Image(systemName: "arrow.triangle.merge").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(TabStatusStyle.merged)
@@ -457,16 +457,16 @@ package struct WorktreeRowView: View {
             Divider()
             Button("New Tab Here") { actions.newTab(worktree) }
             ForEach(Agent.allCases) { agent in
-                Button("New \(agent.name) Tab Here") { actions.newAgentTab(worktree, agent) }
+                Button("New \(agent.name) Tab Here" as String) { actions.newAgentTab(worktree, agent) }
             }
             if let pullRequest {
                 Divider()
-                if isCurrent { Button("Show Pull Request #\(pullRequest.number)") { actions.showPullRequest() } }
-                if let url = pullRequest.url { Button("Open #\(pullRequest.number) on GitHub") { NSWorkspace.shared.open(url) } }
+                if isCurrent { Button("Show Pull Request #\(pullRequest.number)" as String) { actions.showPullRequest() } }
+                if let url = pullRequest.url { Button("Open #\(pullRequest.number) on GitHub" as String) { NSWorkspace.shared.open(url) } }
             }
             if worktree.branch != nil && !worktree.isMain {
                 Divider()
-                Button("Update from \(WorktreeStatus.shortBase(status?.base))…") { actions.updateFromBase(worktree) }
+                Button("Update from \(WorktreeStatus.shortBase(status?.base))…" as String) { actions.updateFromBase(worktree) }
                 Button(status?.ahead == nil && pullRequest == nil ? "Push (Publish)" : "Push") { actions.push(worktree) }
                 Button(pullRequest.map { "Pull Request #\($0.number)" } ?? "Create Pull Request…") { actions.openPullRequest(worktree) }
                 Button("Review Its Changes") { actions.review(worktree) }

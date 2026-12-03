@@ -106,7 +106,7 @@ package struct KubeMarkedAppDetailView: View {
                 }
                 if let line = KubeMarkedSection.cliLine(key: ref.key) {
                     Button("Copy as argocd") { page.actions?.copy(line) }.controlSize(.small)
-                        .help("\(line) — against your Argo CD server; copied, never run (k)")
+                        .help("\(line) — against your Argo CD server; copied, never run (k)" as String)
                         .accessibilityIdentifier("kubernetes.gitops.marked.copyArgocd")
                 }
                 Button("Copy Name") { page.actions?.copy(detail.title) }.controlSize(.small)
@@ -306,7 +306,7 @@ private struct KubeMarkedNodeRow: View {
                     .font(.system(size: ChromeMetrics.text(12))).underline().foregroundStyle(dim ? theme.text3 : theme.accentText).lineLimit(1).truncationMode(.middle)
             }
             .buttonStyle(.plain)
-            .help("Open \(node.kind) \(node.namespace.map { "\($0)/" } ?? "")\(node.name) in its own list (↩ on it) — right-click to copy it")
+            .help("Open \(node.kind) \(node.namespace.map { "\($0)/" } ?? "")\(node.name) in its own list (↩ on it) — right-click to copy it" as String)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("kubernetes.gitops.marked.node.\(node.kind).\(node.name)")
             Text(verbatim: said).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(problem ? TabStatusStyle.failed : theme.text2).lineLimit(3)

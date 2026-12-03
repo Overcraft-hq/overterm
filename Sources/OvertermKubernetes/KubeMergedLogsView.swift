@@ -29,7 +29,7 @@ package struct KubeMergedLogsView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Text(verbatim: logs.selector).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1)
-                    .truncationMode(.middle).help("The pods \(logs.title) picks")
+                    .truncationMode(.middle).help("The pods \(logs.title) picks" as String)
                 Spacer(minLength: 4)
                 KubeOlderInLokiButton(page: page, theme: theme)
                 Button {

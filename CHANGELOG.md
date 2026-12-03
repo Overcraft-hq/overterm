@@ -8,7 +8,6 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
-- Asking an agent is said two ways: "Ask Why" on a failure (Docker, Kubernetes, the tab's mark) and "Ask an Agent About This Process…", "…These Lines…", "…This Output…" elsewhere; the CI card's is "Ask an Agent to Fix It"
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
 - Terraform's ⌃⌘E switcher lists the shown plan's addresses; ↩ selects that row in the plan and scrolls to it
@@ -128,6 +127,8 @@ version is tagged `v<version>`.
 - Docker's, Kubernetes' and Activity's pages share one detail pane with the same width limits everywhere (Activity's is no longer a fixed 300 pt), and one empty and error view: an error line offers Copy beside Dismiss or Try Again, and Docker says what it is connecting to
 - The detail beside Docker's, Kubernetes' and Activity's lists can be resized by dragging its edge (or with VoiceOver); each page remembers its width, and a double-click on the edge gives back the usual one
 - Docker's and Activity's lists have Kubernetes' Copy Rows as TSV/CSV and Export List as CSV… at the end of the rows' menu, built from the columns shown (Activity's commands masked as on screen); File ▸ Export List as CSV… exports whichever of the three pages is showing
+- Numbers in the app's words are no longer grouped by the system's language: Redis's MONITOR note says 2000 commands, a port 8080 and a pull request #1234 in Turkish too
+- Asking an agent is said two ways: "Ask Why" on a failure (Docker, Kubernetes, the tab's mark) and "Ask an Agent About This Process…", "…These Lines…", "…This Output…" elsewhere; the CI card's is "Ask an Agent to Fix It"
 
 ## 1.6.8 — 2026-11-26
 

@@ -295,7 +295,7 @@ private struct TerraformRunView: View {
                             Label(pane.compared == nil ? "Compare with…" : "Comparing", systemImage: "arrow.left.arrow.right").font(.system(size: ChromeMetrics.text(11)))
                         }
                         .menuStyle(.borderlessButton).fixedSize()
-                        .help("This plan beside another plan of \(run.card.name) @\(run.workspace) — here or in another worktree: what appeared, went or changed")
+                        .help("This plan beside another plan of \(run.card.name) @\(run.workspace) — here or in another worktree: what appeared, went or changed" as String)
                         .accessibilityIdentifier("terraform.plan.compare")
                     }
                 }
@@ -1053,7 +1053,7 @@ private struct TerraformRunsMenuBar: View {
                         Button(TerraformRunsView.mark(row) + " " + row.said) { pane.open(row) }.disabled(!row.opens)
                     }
                     Divider()
-                    Button("All Runs (\(rows.count))") { pane.showRuns() }
+                    Button("All Runs (\(rows.count))" as String) { pane.showRuns() }
                 } label: {
                     Label("Runs", systemImage: "clock.arrow.circlepath").font(.system(size: ChromeMetrics.text(11)))
                 }
@@ -1179,7 +1179,7 @@ struct TerraformLintSection: View {
                 row(finding)
             }
             if findings.count > 200, !showsAll {
-                Button("Show \(findings.count - 200) More") { showsAll = true }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
+                Button("Show \(findings.count - 200) More" as String) { showsAll = true }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
                     .accessibilityIdentifier("terraform.plan.lintShowAll")
             }
         }
