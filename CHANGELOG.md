@@ -146,6 +146,7 @@ version is tagged `v<version>`.
 - With macOS's Reduce Transparency on, the window and its terminals are drawn opaque whatever Settings ▸ Appearance ▸ Opacity says, and translucent again when it is off
 - VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
 - Kubernetes: with several rows picked, a verb that acts on one object stays in the menu greyed with "One object at a time, N selected", and its key says so over the list instead of doing nothing
+- Kubernetes: the list's filter takes `node:worker-1` (asked of the server as the pod's node) and `age:<10m`, beside `restarts:>3`
 
 ## 1.6.8 — 2026-11-26
 

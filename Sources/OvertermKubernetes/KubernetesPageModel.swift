@@ -1573,13 +1573,14 @@ package final class KubernetesPageModel: ObservableObject {
         filter.terms.removeAll { $0.key.isServers }
         let pods = isPods
         let hints = hasStatusHint
+        let anchors = model.anchors
+        let now = Date()
         let rows = model.rows.sorted.map {
             KubeListRow(
                 row: $0, summary: pods ? KubePodSummary(row: $0, columns: columns) : nil, hint: hints ? KubeDeploymentHint(row: $0, columns: columns) : nil)
         }
-        .filter { Self.matches($0, filter, columns: columns) }
+        .filter { Self.matches($0, filter, columns: columns, age: anchors[$0.row.id]?.age(at: now)) }
         guard let sort else { return rows }
-        let now = Date()
         return KubeSortOrder.sorted(rows, sort) { sortKey($0, sort.column, now: now) }
     }
 
@@ -1592,8 +1593,10 @@ package final class KubernetesPageModel: ObservableObject {
 
     /// Text matches the name, the namespace or the Status (a Deployment's
     /// read off its cells; for a kind with no Status, its Type: a Service's,
-    /// a Secret's, an event's).
-    package static func matches(_ row: KubeListRow, _ filter: ResourceFilter<KubeFilterKey>, columns: [KubeColumn]) -> Bool {
+    /// a Secret's, an event's). `age:` compares `age`, the seconds since the
+    /// object was made as the Age column counts them (K8S-U9); a row with
+    /// none, or a value that isn't a time, matches nothing.
+    package static func matches(_ row: KubeListRow, _ filter: ResourceFilter<KubeFilterKey>, columns: [KubeColumn], age: TimeInterval? = nil) -> Bool {
         filter.matchesAny { term in
             let namespace = row.row.id.namespace?.lowercased() ?? ""
             let status =
@@ -1610,7 +1613,10 @@ package final class KubernetesPageModel: ObservableObject {
                 default: return status.contains(term.value)
                 }
             case .restarts: return row.summary?.restarts.map { term.compare($0) } ?? false
-            case .label, .field: return true
+            case .age:
+                guard let age, let quantity = ResourceFilterQuantity(term.value, unit: .seconds) else { return false }
+                return quantity.holds(for: age)
+            case .label, .field, .node: return true
             }
         }
     }

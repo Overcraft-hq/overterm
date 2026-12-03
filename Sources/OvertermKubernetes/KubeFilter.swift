@@ -1,21 +1,23 @@
 import Foundation
 
 /// What a list's filter knows besides text: `name:`, `ns:`, `status:`,
-/// `is:` and `restarts:`, matched on the rows, and `label:` and `field:`,
-/// which go to the server (`KubeLabelSelector`, `KubeFieldSelector`) — a
-/// row is only cells, it has no labels or fields to match. The words
+/// `is:`, `restarts:` and `age:`, matched on the rows, and `label:`,
+/// `field:` and `node:`, which go to the server (`KubeLabelSelector`,
+/// `KubeFieldSelector`; `node:` is `field:spec.nodeName=` said short,
+/// K8S-U9) — a row is only cells, it has no labels or fields to match. The words
 /// every page shares (CON-U5): `status:` (`state:`, and `s:` as before)
 /// the lifecycle, `is:` a flag (`is:failing`; any other word read as a
 /// status), `a|b` either.
 package enum KubeFilterKey: ResourceFilterKey {
-    case text, name, namespace, status, flag, restarts, label, field
+    case text, name, namespace, status, flag, restarts, age, label, field, node
 
     package static let names: [String: KubeFilterKey] = [
         "name": .name, "n": .name,
         "ns": .namespace, "namespace": .namespace,
         "status": .status, "state": .status, "s": .status,
         "is": .flag,
-        "restarts": .restarts,
+        "restarts": .restarts, "age": .age,
+        "node": .node,
         "label": .label, "l": .label, "field": .field, "f": .field,
     ]
 
@@ -26,13 +28,15 @@ package enum KubeFilterKey: ResourceFilterKey {
             word(.status, "status", "its Status (or Type) holding it: crashloopbackoff, running, pending"),
             word(.flag, "is", "failing (a pod's container failing or exited); else a status"),
             word(.restarts, "restarts", "a pod's restarts compared: restarts:>3"),
+            word(.age, "age", "time since it was made, s m h d: age:<10m"),
             word(.label, "label", "asked of the server: label:app=web, -label:app"),
             word(.field, "field", "asked of the server: field:status.phase=Running"),
+            word(.node, "node", "a pod's node, asked of the server: node:worker-1"),
         ]
     }
 
     /// Whether the server reads it, not the rows.
-    package var isServers: Bool { self == .label || self == .field }
+    package var isServers: Bool { self == .label || self == .field || self == .node }
 }
 
 /// What a list is asked for with: the filter's `label:` words as a
@@ -83,6 +87,8 @@ package struct KubeListSelectors: Equatable, Sendable {
 ///     field:status.phase!=Running       status.phase!=Running
 ///     -field:status.phase=Running       status.phase!=Running
 ///     field:a=1,b=2                     a=1,b=2
+///     node:worker-1                     spec.nodeName=worker-1
+///     -node:worker-1                    spec.nodeName!=worker-1
 ///
 /// A field has no "exists" form, and "not (a and b)" is no selector: such
 /// a word (`field:spec`, `-field:a=1,b=2`, `field:a=b=c`) is `refused`.
@@ -92,7 +98,16 @@ package enum KubeFieldSelector {
     package static func read(_ filter: ResourceFilter<KubeFilterKey>) -> Reading {
         var read: [String] = []
         var refused: [String] = []
-        for term in filter.terms where term.key == .field {
+        for term in filter.terms where term.key == .field || term.key == .node {
+            if term.key == .node {
+                // A pod's node, said short: one name, as `field:spec.nodeName=` takes it.
+                if !term.raw.isEmpty, !term.raw.contains("|"), isValue(term.raw) {
+                    read.append("spec.nodeName\(term.negated ? "!=" : "=")\(term.raw)")
+                } else {
+                    refused.append((term.negated ? "-" : "") + "node:" + term.raw)
+                }
+                continue
+            }
             let parts = term.raw.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
             let requirements = term.negated && parts.count > 1 ? nil : parts.map { requirement($0, negated: term.negated) }
             if let requirements, !requirements.isEmpty, requirements.allSatisfy({ $0 != nil }) {
