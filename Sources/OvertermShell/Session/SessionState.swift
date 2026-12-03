@@ -42,11 +42,17 @@ package struct SessionState: Codable, Equatable {
         /// and Claude's conversation: every pane resumes its own. Absent
         /// in older session files — then the first pane resumes `agent`.
         package var paneAgents: [AgentResume?]? = nil
+        /// The tab's text size when it isn't the configured one (⌘+/⌘−),
+        /// for every pane (absent in older session files).
+        package var fontSize: Float? = nil
+        /// Which of `panes`, in reading order, was zoomed alone.
+        package var zoomedPane: Int? = nil
 
         package init(
             workingDirectory: String? = nil, customTitle: String? = nil, color: String? = nil, isPinned: Bool, agent: Agent? = nil, attachedCheckout: String? = nil, panes: PaneLayout? = nil,
             focusedPane: Int? = nil, scrollback: String? = nil, group: Int? = nil, browserURL: String? = nil, browserPages: [String]? = nil, browserPage: Int? = nil,
-            kubeContext: KubeTerminalPin? = nil, paneKubeContexts: [KubeTerminalPin?]? = nil, paneAgents: [AgentResume?]? = nil
+            kubeContext: KubeTerminalPin? = nil, paneKubeContexts: [KubeTerminalPin?]? = nil, paneAgents: [AgentResume?]? = nil,
+            fontSize: Float? = nil, zoomedPane: Int? = nil
         ) {
             self.workingDirectory = workingDirectory
             self.customTitle = customTitle
@@ -64,6 +70,8 @@ package struct SessionState: Codable, Equatable {
             self.kubeContext = kubeContext
             self.paneKubeContexts = paneKubeContexts
             self.paneAgents = paneAgents
+            self.fontSize = fontSize
+            self.zoomedPane = zoomedPane
         }
 
         /// What pane `index` (reading order) resumes. A file from before
@@ -157,11 +165,17 @@ package struct SessionState: Codable, Equatable {
     /// The islands, in strip order; a tab points at one by index. Absent
     /// in session files written before groups existed.
     package var groups: [GroupState]?
+    /// Set when the panes' saved text is the autosave's copy, not the
+    /// save at quit: no copy is older than this. A session read back with
+    /// it was not ended by a quit (a crash, the machine going down), and
+    /// each pane's line under its text says when (`Scrollback.crashNote`).
+    package var scrollbackSavedAt: Date? = nil
 
-    package init(tabs: [TabState], selectedIndex: Int? = nil, groups: [GroupState]? = nil) {
+    package init(tabs: [TabState], selectedIndex: Int? = nil, groups: [GroupState]? = nil, scrollbackSavedAt: Date? = nil) {
         self.tabs = tabs
         self.selectedIndex = selectedIndex
         self.groups = groups
+        self.scrollbackSavedAt = scrollbackSavedAt
     }
 
     package static let empty = SessionState(tabs: [], selectedIndex: nil)
