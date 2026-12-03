@@ -1144,6 +1144,20 @@ the readers it uses are in `Sources/Overterm/Git/`.
   and Abort above everything. The `overgitGit` scenario runs every command
   against a real remote.
 
+- **A failure said plainly** (GIT-U6, `GitFailure`, pure): git's stderr
+  read for the common failures — the remote ahead, diverged, no upstream,
+  a refused sign-in, a hook, local changes — each a sentence and its next
+  steps as the window's buttons (Pull then Push, Force Push with Lease…,
+  never on the default branch). The app's git can ask nobody
+  (`GIT_TERMINAL_PROMPT=0`, no terminal, stdin empty), so a key's
+  passphrase, a user name and password, or an unknown host's key fails it
+  (GIT-G8, `.needsTerminal`, told apart from a key or a token the remote
+  refused): said as such, with Run in a Terminal Tab — the same command
+  (`GitFailure.terminalLine`, quoted) typed into a new tab in the checkout
+  and left there, Return the person's, so the system's own git and ssh ask
+  there. Overterm never asks for, keeps or types a secret. A refused
+  sign-in on a command that reached a remote offers the same.
+
 - **The way back** (GIT-N8): a command that moves HEAD (pull, merge,
   rebase, cherry-pick, revert, a reset, a history edit, Reset Here…) reads
   HEAD before and after; when it moved, the overview shows `Undo <what>`
