@@ -132,6 +132,7 @@ version is tagged `v<version>`.
 - Docker's and Activity's lists have Kubernetes' Copy Rows as TSV/CSV and Export List as CSV… at the end of the rows' menu, built from the columns shown (Activity's commands masked as on screen); File ▸ Export List as CSV… exports whichever of the three pages is showing
 - Numbers in the app's words are no longer grouped by the system's language: Redis's MONITOR note says 2000 commands, a port 8080 and a pull request #1234 in Turkish too
 - Asking an agent is said two ways: "Ask Why" on a failure (Docker, Kubernetes, the tab's mark) and "Ask an Agent About This Process…", "…These Lines…", "…This Output…" elsewhere; the CI card's is "Ask an Agent to Fix It"
+- Docker and Activity have `:` as Kubernetes does: a section by name, then a filter — `:images`, `:containers status:running`, `:listening port:3000`, `:/web`
 - With macOS's Reduce Transparency on, the window and its terminals are drawn opaque whatever Settings ▸ Appearance ▸ Opacity says, and translucent again when it is off
 - VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
 

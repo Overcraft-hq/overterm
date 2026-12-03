@@ -17,7 +17,7 @@ import Foundation
 /// showing still goes there for 1.6.9 (`ActivityPageModel.press`). Pure.
 package enum ActivityKey: String, ResourceKey {
     case processes, listening, leftBehind
-    case showDetail, detail, closeDetail, goTo, filter, help
+    case showDetail, detail, closeDetail, goTo, filter, command, help
     case open, reveal, tabInfo, sample, terminal, files
     case tree, group, narrower, wider
     case follow, pause, mine, connections, free
@@ -37,7 +37,7 @@ package enum ActivityKey: String, ResourceKey {
     package var sheetGroup: String? {
         switch self {
         case .processes, .listening, .leftBehind: "Sections"
-        case .showDetail, .detail, .closeDetail, .goTo, .filter, .help: "Navigation"
+        case .showDetail, .detail, .closeDetail, .goTo, .filter, .command, .help: "Navigation"
         case .open, .reveal, .tabInfo, .sample, .terminal, .files, .ask: "The selection"
         case .tree, .group, .narrower, .wider, .follow, .pause, .mine, .connections, .sortCPU, .sortMemory, .sortTime, .sortPID, .invert: "The list"
         case .stop, .forceQuit, .signal, .suspend, .background, .lower, .free: "Verbs — each asked first"
@@ -54,6 +54,7 @@ package enum ActivityKey: String, ResourceKey {
         case .closeDetail: "Esc"
         case .goTo: "g"
         case .filter: "/"
+        case .command: ":"
         case .help: "?"
         case .open: "o"
         case .reveal: "r"
@@ -98,6 +99,7 @@ package enum ActivityKey: String, ResourceKey {
         case .closeDetail: "Close the detail"
         case .goTo: "Go to its tab and pane — a port: its process's row"
         case .filter: "Filter — name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root"
+        case .command: "A section by name, then a filter — :listening port:3000, :left, :/node the section shown"
         case .help: "These keys"
         case .open: "Open its port in its tab's browser column — ⌥o the default browser"
         case .reveal: "Reveal its executable in Finder — ⌥r its folder"

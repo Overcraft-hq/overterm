@@ -216,6 +216,8 @@ package final class ActivityPageModel: ObservableObject {
     @Published package var cheatSheet = false {
         didSet { if cheatSheet != oldValue { interacted(cheatSheet ? .menuOpened : .menuClosed, sheet: true) } }
     }
+    /// `:`: a section by name, then a filter (`ResourceCommandBar`, CON-G4).
+    @Published package var command: ResourceCommandBar?
     /// The detail beside the list (Space).
     @Published package var showsDetail = true
     /// `F`: the selection kept in view as its row moves.
@@ -554,6 +556,39 @@ package final class ActivityPageModel: ObservableObject {
         guard filter(section) != text else { return }
         filters[section] = text
         rebuild(asked: true)
+    }
+
+    // MARK: The command bar
+
+    /// The sections `:` names: `leftbehind`, or `left`.
+    package static let commandSections: [ResourceCommandBar.Section] = Section.allCases.map {
+        ResourceCommandBar.Section(name: $0.rawValue, title: $0.title, aliases: $0 == .leftBehind ? ["left", "left-behind"] : [])
+    }
+
+    /// `:`: the bar over the page.
+    package func openCommand() {
+        cheatSheet = false
+        command = ResourceCommandBar(sections: Self.commandSections)
+    }
+
+    /// Esc: closed, the list has the keyboard again.
+    package func closeCommand() {
+        command = nil
+        focusList += 1
+    }
+
+    /// ↩: the section and the filter the bar says; when it names no
+    /// section, why, the bar left open.
+    package func runCommand() {
+        guard var bar = command else { return }
+        guard let said = bar.command() else {
+            command = bar
+            return
+        }
+        let section = said.section.flatMap { name in Section.allCases.first { $0.rawValue.lowercased() == name } } ?? self.section
+        self.section = section
+        if let filter = said.filter { setFilter(filter, for: section) }
+        closeCommand()
     }
 
     // MARK: The columns
@@ -1018,6 +1053,7 @@ package final class ActivityPageModel: ObservableObject {
         case .section(let section): self.section = section
         case .help: cheatSheet = true
         case .filter: focusFilter += 1
+        case .key(.command): openCommand()
         case .key(let key): return press(key)
         }
         return true
