@@ -69,7 +69,7 @@ package struct GroupBarsView: View {
                         .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText.opacity(0.8))
                 }
                 ForEach(broadcast.heldProduction, id: \.self) { context in
-                    Button("Include \(context)…") { onIncludeProduction(context) }
+                    Button("Include \(context)…" as String) { onIncludeProduction(context) }
                         .buttonStyle(.link)
                         .font(.system(size: ChromeMetrics.text(11)))
                         .help("Its panes get every line too — asked, the context's name typed")

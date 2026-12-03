@@ -36,7 +36,7 @@ package struct TerraformChangesLine: View {
                         Spacer(minLength: 4)
                         Button("Plan") { plan(root) }
                             .controlSize(.small)
-                            .help("Plan \(root.name) — asked first where its class or its code asks")
+                            .help("Plan \(root.name) — asked first where its class or its code asks" as String)
                             .accessibilityIdentifier("diff.terraform.plan.\(root.path)")
                     }
                 }

@@ -170,7 +170,7 @@ package struct SettingsPageView: View {
                     }
                     .pickerStyle(.segmented)
                     .fixedSize()
-                    .help("Edit \(model.section.file) itself")
+                    .help("Edit \(model.section.file) itself" as String)
                 }
             }
             .padding(.horizontal, 32)
@@ -212,7 +212,7 @@ package struct SettingsPageView: View {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(list, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.callout) }
-                Button("Fix in \(model.section.file)") { model.mode = .json }
+                Button("Fix in \(model.section.file)" as String) { model.mode = .json }
             }
             .foregroundStyle(.orange)
             .padding(12)
@@ -588,7 +588,7 @@ private struct SettingEntriesSummary: View {
         let set = settings.value(spec.key)?.entries ?? [:]
         VStack(alignment: .leading, spacing: 6) {
             if set.isEmpty {
-                Text("No \(entries.noun) has settings of its own.").font(.callout).foregroundStyle(theme.dimText)
+                Text(verbatim: "No \(entries.noun) has settings of its own.").font(.callout).foregroundStyle(theme.dimText)
             }
             ForEach(set.keys.sorted(), id: \.self) { name in
                 VStack(alignment: .leading, spacing: 2) {
@@ -781,7 +781,7 @@ private struct SettingsJSONView: View {
             }
             if model.draftConflict {
                 HStack(spacing: 10) {
-                    Label("\(url.lastPathComponent) changed since you began typing.", systemImage: "exclamationmark.triangle")
+                    Label("\(url.lastPathComponent) changed since you began typing." as String, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                     Spacer()
                     Button("Reload") { model.reload(saved: saved) }

@@ -591,7 +591,7 @@ package struct TimeChartView: View {
             .padding(.horizontal, 3)
             .background(RoundedRectangle(cornerRadius: 3).fill(theme.border.opacity(0.6)))
             .position(x: plot.frame.minX + 30, y: plot.frame.maxY - 20)
-            .help("\(data.earlierMarkers) older change\(data.earlierMarkers == 1 ? "" : "s") in this window aren't marked: only the newest \(KubeChartMarker.cap) are")
+            .help("\(data.earlierMarkers) older change\(data.earlierMarkers == 1 ? "" : "s") in this window aren't marked: only the newest \(KubeChartMarker.cap) are" as String)
             .accessibilityIdentifier(data.identifier + ".earlier")
     }
 
@@ -602,7 +602,7 @@ package struct TimeChartView: View {
                 .font(.system(size: ChromeMetrics.text(9), weight: .medium)).foregroundStyle(Color.orange).lineLimit(1)
                 .frame(width: max(placed.maxX - placed.minX, 1), height: 12, alignment: .leading)
                 .clipped()
-                .help("\(placed.band.title) since \(TimeChartTime.clock(placed.band.start))")
+                .help("\(placed.band.title) since \(TimeChartTime.clock(placed.band.start))" as String)
                 .position(x: (placed.minX + placed.maxX) / 2, y: plot.frame.minY + 6)
                 .accessibilityIdentifier(data.identifier + ".band")
         }

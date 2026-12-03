@@ -157,7 +157,7 @@ package struct DockerPageView: View {
                 Menu {
                     ForEach([DockerRuntime.Action.start, .stop, .restart], id: \.self) { action in
                         if let command = docker.runtime.command(action, context: docker.endpoint?.context) {
-                            Button("\(action.rawValue.capitalized) \(docker.runtime.name)") { actions.run(command, nil) }
+                            Button("\(action.rawValue.capitalized) \(docker.runtime.name)" as String) { actions.run(command, nil) }
                         }
                     }
                     let extras = docker.runtime.extras(context: docker.endpoint?.context)
@@ -170,7 +170,7 @@ package struct DockerPageView: View {
                         ForEach(target.commands, id: \.title) { command in Button(command.title) { actions.run(command.command, nil) } }
                     } else {
                         Button("Edit Engine Settings…") { page.editEngineConfig() }
-                            .help("\(docker.runtime.configFile(context: docker.endpoint?.context)?.path ?? "") — applied when it restarts")
+                            .help("\(docker.runtime.configFile(context: docker.endpoint?.context)?.path ?? "") — applied when it restarts" as String)
                     }
                     Divider()
                     contexts
@@ -403,7 +403,7 @@ package struct DockerPageView: View {
             DockerListColumns(sort: $page.sort, theme: theme)
                 .padding(.horizontal, 20)
             if groups.isEmpty {
-                Text("Nothing matches “\(page.filter)”.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+                Text(verbatim: "Nothing matches “\(page.filter)”.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                     .padding(.horizontal, 20).padding(.vertical, 8)
                 Spacer(minLength: 0)
             } else {

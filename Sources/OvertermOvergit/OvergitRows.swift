@@ -384,8 +384,8 @@ package struct BranchRowView: View {
                 Button("New Worktree Here…") { actions.newWorktree(branch) }
                 if let current, !isCurrent, current != branch.name {
                     Divider()
-                    Button("Merge into \(current)") { actions.git(.merge(branch.name)) }
-                    Button("Rebase \(current) onto This") { actions.git(.rebase(onto: branch.name)) }
+                    Button("Merge into \(current)" as String) { actions.git(.merge(branch.name)) }
+                    Button("Rebase \(current) onto This" as String) { actions.git(.rebase(onto: branch.name)) }
                 }
                 Divider()
                 if isCurrent {
@@ -525,7 +525,7 @@ package struct StashRowView: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { actions.showStash(stash) }
-        .help("\(stash.subject)\nClick to see its changes before applying it (untracked files it holds aren't listed)")
+        .help("\(stash.subject)\nClick to see its changes before applying it (untracked files it holds aren't listed)" as String)
         .contextMenu {
             Button("Show Changes") { actions.showStash(stash) }
             Divider()

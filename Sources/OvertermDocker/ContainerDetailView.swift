@@ -147,7 +147,7 @@ package struct ContainerDetailView: View {
     @ViewBuilder private func conflictButtons(_ conflict: DockerPortConflict) -> some View {
         switch conflict.holder {
         case .container(let id, let name, _, _):
-            Button("Stop \(name) and Start This") {
+            Button("Stop \(name) and Start This" as String) {
                 Task {
                     try? await DockerModel.shared.perform(.stop, on: id)
                     // Its own Start: whoever shows it says if that fails.
@@ -172,7 +172,7 @@ package struct ContainerDetailView: View {
                     case .container, .unknown: actions.showInActivity(conflict.port, conflict.proto, nil, nil)
                     }
                 }
-                .help("Activity's Listening with :\(conflict.port) selected: who holds it, whose it is, and how to free it")
+                .help("Activity's Listening with :\(conflict.port) selected: who holds it, whose it is, and how to free it" as String)
                 .accessibilityIdentifier("docker.conflict.activity")
             case .container:
                 EmptyView()

@@ -115,7 +115,7 @@ package struct GraphQLSchemaView: View {
             .contentShape(Rectangle())
             .contextMenu {
                 Button("Copy Field") { copy(field.name) }
-                if let named = field.type.named { Button("Show \(named)") { open.insert(named) } }
+                if let named = field.type.named { Button("Show \(named)" as String) { open.insert(named) } }
             }
         }
         if !type.inputFields.isEmpty {

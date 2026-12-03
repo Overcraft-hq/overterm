@@ -115,7 +115,7 @@ private struct KubeTreeRow: View {
                 Text(verbatim: node.name).font(.system(size: ChromeMetrics.text(12))).underline().foregroundStyle(theme.accentText).lineLimit(1).truncationMode(.middle)
             }
             .buttonStyle(.plain)
-            .help("Open \(node.kind) \(node.namespace.map { "\($0)/" } ?? "")\(node.name) — right-click for its verbs")
+            .help("Open \(node.kind) \(node.namespace.map { "\($0)/" } ?? "")\(node.name) — right-click for its verbs" as String)
             .accessibilityIdentifier("kubernetes.detail.tree.node.\(node.kind).\(node.name)")
         } else {
             Text(verbatim: node.name).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)

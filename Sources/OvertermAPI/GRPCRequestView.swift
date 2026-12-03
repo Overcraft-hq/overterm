@@ -83,7 +83,7 @@ package struct GRPCRequestView: View {
                 ForEach(registry.services, id: \.fullName) { service in
                     Section(service.fullName) {
                         ForEach(service.methods, id: \.name) { method in
-                            Button("\(method.name)  ·  \(method.kind)") { pick("/\(service.fullName)/\(method.name)", method, registry) }
+                            Button("\(method.name)  ·  \(method.kind)" as String) { pick("/\(service.fullName)/\(method.name)", method, registry) }
                         }
                     }
                 }
@@ -159,7 +159,7 @@ package struct GRPCRequestView: View {
                         model.update { $0.grpcMessages = [.init(name: list.first?.name ?? "message 1", content: skeleton)] + Array(list.dropFirst()) }
                     }
                     .controlSize(.small)
-                    .help("Every field of \(method.input.dropFirst()), empty, to fill in")
+                    .help("Every field of \(method.input.dropFirst()), empty, to fill in" as String)
                 }
                 Spacer()
                 if streamsIn {
