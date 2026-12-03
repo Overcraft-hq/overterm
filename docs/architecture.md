@@ -262,6 +262,20 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.
+- A pane can be locked by hand against typing into it by accident
+  (TERM-N3, D-19 — opt-in, never automatic): the header's hand, its menu
+  or Panes ▸ Lock Pane Input (`splits.lockInput`, no key by default).
+  While `TerminalView.inputLocked`, every way in is refused and said in the
+  header's notice (`PaneInputLock`, pure): keys (`keyDown`, the IME's
+  `insertText`), a Ghostty binding unless it is one of Overterm's commands
+  that writes nothing — copy, select all, text size, splits; never the
+  paste nor Clear the Screen, nor Ghostty's own ⌘← that sends text —, Edit ▸
+  Paste and the middle button, a drop, and whatever Overterm types for
+  something else (`insertText(_:)` answers false: snippets, Rerun, Ask
+  Agent, `pressReturn`, `pressControlC`). A broadcast leaves the tab out
+  (`BroadcastModel.Held.locked`). The output keeps coming. The lock lives
+  in memory: a restored session's panes come back unlocked, and the mouse
+  a program reads (left clicks with mouse reporting on) still reaches it.
 
 ## Saved layouts
 
@@ -2016,6 +2030,23 @@ A tab in front of you is read only while such a question stands, to see
 it go. The cost, then: nothing for a tab you look at or one at its
 prompt; for a background agent that signals, one lookup at its start; for
 one that doesn't, a lookup every 10 s and a screen read every 3 s.
+
+**A quiet agent** (`AgentQuiet`, pure; `TerminalWindowController+AgentQuiet`,
+AGT-N8). Each screen-check round also asks of every tab not in front of
+you whether its agent has gone quiet: it says it works — its progress
+(`TabActivity.isWorking`, since `workingSince`) or, for one that sends no
+signal, "esc to interrupt"/"esc to cancel" on the screen the check read
+anyway — yet nothing new came for `notifications.quietMinutes` (10 by
+default, 0 never): no new lines in any pane (`PaneBlocks.linesChangedAt`,
+the scrollbar's total; never a title, which an agent may animate), no
+change in that screen's letters (`AgentQuiet.digest`: a ticking timer or a
+spinner is no change), and no write to Claude Code's newest transcript or
+Codex's rollout of the folder (a stat, at most every 10 s a tab, off the
+main thread). A tab waiting for you that long is quiet too. `Tab.quiet`
+puts a moon in the tab's corner, its tooltip saying how long; no screen is
+read for it that the check wouldn't read, and nothing else is. Told only
+with `notifications.quiet` on (off by default), once a spell, as any
+notice is (`GroupFocus` may hold it).
 
 **Their questions** (`AgentPrompt`): Claude Code's `❯ 1. Yes`, Codex's
 `› 1. Yes, proceed (y)` with the command between the question and the

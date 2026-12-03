@@ -10,6 +10,7 @@ version is tagged `v<version>`.
 
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
+- A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
 - A tab you can't see that starts waiting while Overterm is in front says so in a notice in the window, with Open; the notification sound can be switched off
 - build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
 - notes: mermaid 12.4.1 in the reading view
@@ -23,6 +24,7 @@ version is tagged `v<version>`.
 - Agents overview (⇧⌘A): a Codex card says what you asked and what it is doing from its session file, as Claude's does; opencode, pi and Gemini CLI cards show the last lines on their screen and say their session isn't read
 - Settings: every feature's agent switches read alike — "Agents can read …", "Agents can ask to change …" — and all are held when settings.json is edited outside the page
 - Terraform: the editor bar's Docs shows the arguments of the resource or data block under the caret from the installed provider's own schema, with a link to its registry page — read on the press, only where the lock file lets the providers start
+- A tab whose agent seems to be working but has shown nothing new for 10 minutes, or has waited for you that long, gets a quiet moon; Settings ▸ Notifications sets how long, and can notify (off by default)
 - An apply of a plan made at a pull request's head offers Post the Result to Pull Request…: how it ended, how long it ran and what failed, masked, shown before it is posted
 - Kubernetes: a pod's Files tab lists its container's folders through kubectl exec — exec access checked first, every listing asked on production and none in the background, an image without a shell said; a file copies out from its row
 - Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
