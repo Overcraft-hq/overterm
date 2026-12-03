@@ -57,6 +57,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The tip under the title bar (onboarding 7.6, D-3): hidden while no
     /// tip shows (TerminalWindowController+Start).
     package var tipBanner: TipBannerHostingView?
+    /// The notice for a tab out of sight that starts waiting while
+    /// Overterm is in front (AGT-U9; TerminalWindowController+InAppNotice).
+    package let inAppNotice = InAppNoticeModel()
+    package var inAppNoticeView: InAppNoticeHostingView?
+    /// Whether Overterm is in front: a scenario's say (its window is never key).
+    package var appIsActive: () -> Bool = { NSApp.isActive }
     /// The welcome sheet while it shows (`Welcome`; TerminalWindowController+Start).
     package var welcomeSheet: NSWindow?
     /// Notifications as macOS said when T1 took its place.
@@ -88,6 +94,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var agentScreenPanes: [String: AgentScreenPane] = [:]
     /// A round still reading: the next one skips.
     package var agentScreenInFlight = false
+    /// A quiet agent's log, as last stat'd (AGT-N8, `+AgentQuiet`), by tab.
+    package var agentQuietLogs: [UUID: AgentQuietLog] = [:]
+    /// The quiet spell each tab was last told about (its `since`).
+    package var agentQuietTold: [UUID: Date] = [:]
+    /// A scenario's "long", in seconds — a minute is the setting's least.
+    package var quietAfterOverride: TimeInterval?
     /// This window's readers' lookups in the app's census (`ProcessInspector`,
     /// docs/design/activity/analysis.md 7.8). It keeps nothing of its own:
     /// the CPU baselines and what was read of each process live with the
@@ -1064,6 +1076,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A tip: in the held banner's place, under it — a tip waits while
         // the held banner shows, which stands alone.
         installTipBanner(in: content, top: titleBottom, under: heldBanner, theme: theme)
+        installInAppNotice(in: content, top: titleBottom, theme: theme)
         installWelcome()
 
         // The palette floats over everything, hidden until ⌘P.

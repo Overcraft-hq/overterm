@@ -241,6 +241,7 @@ extension E2ERunner {
         check("and shows the wide columns", page.wide && page.columns.map(\.title).contains("IP") && page.columns.map(\.title).contains("Node"))
         _ = page.press("w")
         check("w again, the default ones", !page.wide && !page.columns.map(\.title).contains("IP"))
+        await kubernetesListLayoutChecks(page)
         page.filter = "worker"
         check("the filter's text picks rows", page.rows.map(\.id) == ["shop/worker-5c"], "\(page.rows.map(\.id))")
         page.filter = "status:oomkilled"
@@ -2105,6 +2106,17 @@ extension E2ERunner {
         check(
             "k copies the list as kubectl, its field selector with it",
             copied == "kubectl --context fake-dev get po -n shop --field-selector status.phase=Running", copied ?? "nothing")
+        // K8S-U9: node: is the pods' node, asked of the server; age: matched on the rows.
+        page.filter = "node:fake-node-1 age:<1h"
+        page.applySelector()
+        check(
+            "node: is asked as spec.nodeName",
+            await eventually(10) { fake.requests.contains { $0.query["fieldSelector"] == "spec.nodeName=fake-node-1" } && model.rows.count == 3 },
+            "\(fake.requests.suffix(3))")
+        check("age: keeps the new pods", await eventually(5) { page.rows.count == 3 }, "\(page.rows.map(\.id))")
+        check("and the page names the node", await shownText(15) { $0.contains("Asked of the server: field spec.nodeName=fake-node-1") } != nil)
+        page.filter = "age:>1d"
+        check("age:>1d none of them", page.rows.isEmpty, "\(page.rows.map(\.id))")
         page.filter = ""
         page.applySelector()
         fake.deletePod("migrate-1", namespace: "shop")
@@ -2222,7 +2234,8 @@ extension E2ERunner {
         check("its owner, a link", overview?.section("Owned by")?.items.first?.link?.name == "web-7d9f")
         check("drawn beside the list", await shownText(15) { $0.contains("web-7d9f") } != nil)
 
-        page.showTab(.yaml)
+        // K8S-U1: the tabs by their keys, as the list has the keyboard.
+        check("i shows the YAML tab", page.press("i") && page.detailTab == .yaml && page.detail === pod)
         check(
             "the YAML, without managedFields or the last-applied annotation",
             !pod.yaml.isEmpty && !pod.yaml.contains("managedFields") && !pod.yaml.contains(KubeObjectStrip.lastApplied) && pod.yaml.contains("image: nginx:1.27"),
@@ -2247,7 +2260,12 @@ extension E2ERunner {
         check("the toggle shows them", pod.yaml.contains("managedFields:") && pod.yaml.contains(KubeObjectStrip.lastApplied))
         pod.showsHidden = false
 
-        page.showTab(.events)
+        check("v shows the Events tab", page.press("v") && page.detailTab == .events)
+        let podTabs = KubeDetailTab.tabs(for: pod.ref)
+        if let at = podTabs.firstIndex(of: .events) {
+            check("} the tab after", page.press("}") && page.detailTab == podTabs[(at + 1) % podTabs.count])
+            check("{ the one before", page.press("{") && page.detailTab == .events)
+        }
         check("its events", await eventually(10) { pod.events.value?.map(\.reason) == ["Unhealthy", "Scheduled"] }, "\(pod.events)")
         check("the warning first, marked", pod.events.value?.first?.isWarning == true && pod.events.value?.first?.count == 4)
         let uid = fake.uid("pods", "web-7d9", namespace: "shop") ?? "?"
@@ -2308,6 +2326,9 @@ extension E2ERunner {
         check("and says so", await shownText(15) { $0.contains("exceeded its progress deadline") } != nil)
         page.selection = ["shop/web"]
         check("the detail follows the list", page.detail?.ref.name == "web")
+        check("C opens Compare with… on it", page.press("C") && page.compareRef == page.detail?.ref && page.picker != nil)
+        page.closePicker()
+        check("D is a node's: nothing on a deployment", !page.press("D"))
         Self.accessibilityTree(true)
         await resourceDetailPaneCheck("Kubernetes", page: "kubernetes", in: app.kubernetesView)
         Self.accessibilityTree(false)

@@ -392,6 +392,10 @@ package final class Settings: ObservableObject {
 
     package var notifications: Bool { bool("notifications.enabled") }
     package var dockBadge: Bool { bool("notifications.dockBadge") }
+    /// A notification's sound (AGT-U9).
+    package var notificationSound: Bool { bool("notifications.sound") }
+    /// A notice in the window for a tab out of sight that starts waiting (AGT-U9).
+    package var inAppNotices: Bool { bool("notifications.inApp") }
 
     /// Whether a mark of this kind sends a notification.
     package func notifies(_ mark: TabActivity.Mark) -> Bool {
