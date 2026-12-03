@@ -33,7 +33,9 @@ extension E2ERunner {
                     && text.contains("cursor-color = #ff8800") && text.contains("bold-color = bright")
             }, written())
 
-        // Translucent: the window, not the surfaces, paints the ground.
+        // Translucent: the window, not the surfaces, paints the ground —
+        // whatever this Mac's Reduce Transparency says.
+        ReduceTransparency.shared.override = false
         settings.set("appearance.backgroundOpacity", .double(0.8))
         check(
             "translucent: the window lets the desktop through",
@@ -48,6 +50,20 @@ extension E2ERunner {
         check("cut away under the terminal", ground?.holes().count == 1, "\(ground?.holes().count ?? -1) holes")
         check("a panel is only a veil over it", (app.sidebarCardFill?.alphaComponent ?? 1) < 0.1, "\(String(describing: app.sidebarCardFill))")
         await photo("translucent")
+        // A11Y-G5: macOS's Reduce Transparency makes the window and the
+        // surfaces opaque, the Opacity setting kept for when it is off.
+        ReduceTransparency.shared.override = true
+        check(
+            "Reduce Transparency: the window opaque, the setting kept",
+            await eventually(3) { self.window.isOpaque && self.app.theme?.isTranslucent == false && ground?.isHidden == true }
+                && settings.number("appearance.backgroundOpacity") == 0.8, "opaque \(window.isOpaque)")
+        check("and the surfaces too: no opacity written", await eventually(3) { !written().contains("background-opacity") }, written())
+        ReduceTransparency.shared.override = false
+        check(
+            "translucent again once it is off",
+            await eventually(3) { !self.window.isOpaque && self.app.theme?.isTranslucent == true && written().contains("background-opacity = 0.8") },
+            written())
+        ReduceTransparency.shared.override = nil
         settings.set("appearance.backgroundOpacity", nil)
         check(
             "opaque again", await eventually(3) { self.window.isOpaque && self.app.theme?.isTranslucent == false && ground?.isHidden == true })
