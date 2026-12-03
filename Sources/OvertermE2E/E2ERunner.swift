@@ -4745,6 +4745,11 @@ package final class E2ERunner {
         check("what you asked, and what it is doing", card?.claude?.lastPrompt == "make the login test pass" && card?.claude?.currentTool == "Bash: make test")
         check("and where", card?.branch == "feat/overview" && card?.directory.map { ($0 as NSString).lastPathComponent } == "agentproj")
         check("the plain tab is there too", app.overview.cards.contains { $0.id == shell.id && $0.agent == nil })
+        // How long it has waited, from the tab's own clock — whatever its agent (AGT-U7).
+        check(
+            "and how long it has waited",
+            card?.activity.waitingSince.map { TabActivity.waited(since: $0) } == "waiting <1 min", String(describing: card?.activity.waitingSince))
+        check("the chip's list puts it first too", AttentionWatch.waiting(in: app.store.tabs).first?.id == agentTab.id)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             await pause(0.8)
             app.captureWindow(to: png)
