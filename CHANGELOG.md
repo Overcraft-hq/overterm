@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
 - notes: mermaid 12.4.1 in the reading view
