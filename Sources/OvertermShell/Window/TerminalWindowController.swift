@@ -3651,7 +3651,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func showAgentOverview(_ sender: Any?) {
         guard let overviewView else { return }
         if !overviewView.isHidden { return hideAgentOverview() }
-        Task { await overview.refresh(store.tabs) }
+        Task { await refreshAgentOverview() }
         overviewView.isHidden = false
         window?.makeFirstResponder(overviewView)
         overviewEscape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -3662,8 +3662,18 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         overviewPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                Task { await self.overview.refresh(self.store.tabs) }
+                Task { await self.refreshAgentOverview() }
             }
+        }
+    }
+
+    /// The overview's cards again; a pane's screen read for a card only as
+    /// ⌘L's selection would be — scrubbed (`askSelection`) — and only
+    /// while the overview shows (AGT-U4).
+    package func refreshAgentOverview() async {
+        await overview.refresh(store.tabs) { [weak self] tab, pane in
+            guard let self, let text = pane.visibleText else { return nil }
+            return self.askSelection(text, of: pane, in: tab).text
         }
     }
 

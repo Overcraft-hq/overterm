@@ -627,6 +627,21 @@ Claude `ClaudeActivity` from the last 512 KB of the session transcript:
 reply, and the tool call after it if there is one — what it is doing now.
 A card selects its tab; Esc (the host takes the keyboard) closes.
 
+The other agents (AGT-U4, decision D-24 (b)): a Codex card reads its
+rollout the same way (`CodexSessionActivity`, `Sources/OvertermAgents/`) —
+the newest rollout of the last seven day folders whose `session_meta` names
+the card's folder (its first line's cwd kept by path), then the last 512 KB:
+`event_msg` `user_message`/`agent_message` for the prompt and the reply, a
+`response_item` `function_call`/`custom_tool_call`/`local_shell_call` after
+both for what it runs now (`bash -lc`'s script, `apply_patch`'s file).
+opencode, pi and Gemini CLI — and a Codex whose rollout isn't found — show
+the last four lines of their agent's pane (`PaneAgent.pane`, else the pane in
+front), a TUI's box drawing taken off (`AgentScreenLines`, pure), scrubbed as
+⌘L's selection is (`refreshAgentOverview` → `askSelection`), and a sentence
+saying the session isn't read (`Card.sessionNote`). The screen is read on
+the main actor only in a refresh, and refreshes run only while the
+overview shows.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
