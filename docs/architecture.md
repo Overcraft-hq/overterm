@@ -687,6 +687,19 @@ saying the session isn't read (`Card.sessionNote`). The screen is read on
 the main actor only in a refresh, and refreshes run only while the
 overview shows.
 
+The keyboard (AGT-U3, `AgentOverviewKeys`, pure): ← → ↑ ↓ and h j k l
+move a highlight (`AgentOverviewModel.highlighted`) a card or a row at a
+time — a row as many cards as the adaptive grid fits at the host's width
+(`columns(width:)`), in bounds, never wrapping —, ↩ goes to the highlighted
+card's tab, 1–9 to the nth card's (each card shows its digit), Esc closes;
+a key with ⌘, ⌃ or ⌥ goes on to the menus. The highlight starts on the
+first card, the most urgent, each time the overview opens. A waiting card
+offers its agent's own choices as buttons and in its context menu — read as
+the Inbox reads them (`askedChoices` → `InboxModel.choices`: only a choice
+marked, AGT-G1; never a Terraform write's) — and a press goes through the
+Inbox's `answer`, which types it only if the screen still asks that
+question; the overview stays open for the rest.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
