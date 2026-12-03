@@ -52,7 +52,7 @@ package final class TerraformDocsPopover: ObservableObject {
 package struct TerraformSchemaDocView: View {
     let state: TerraformDocsPopover.State
     @ObservedObject var theme: ChromeTheme
-    /// The registry's page, in the browser column; nil where none opens it.
+    /// The registry's page, opened as other links are; nil where none opens it.
     let openRegistry: ((URL) -> Void)?
 
     package var body: some View {
@@ -86,7 +86,7 @@ package struct TerraformSchemaDocView: View {
             if let url = answer.registryURL, let openRegistry {
                 Button("Registry") { openRegistry(url) }
                     .controlSize(.small)
-                    .help("Opens \(url.absoluteString) in the browser column" as String)
+                    .help("Opens \(url.absoluteString), where links open (Settings ▸ Browser)" as String)
                     .accessibilityIdentifier("terraform.docs.registry")
             }
         }

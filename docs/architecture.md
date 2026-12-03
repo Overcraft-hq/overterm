@@ -11017,7 +11017,11 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     in memory only: 3 roots, 48 MB, least recently used first, read again
     when the lock file changes, a failure kept a minute. The registry's page
     (registry.terraform.io only, at the lock file's version) is a link the
-    person opens in the browser column; nothing is fetched for it. The plan
+    person opens where links open (`openLink`: the system browser by
+    default, the browser column when Settings says so); nothing is fetched
+    for it. A read is shared only by presses on the same lock file;
+    failures are kept 16 at most, and a schema larger than 48 MB answers
+    its press without being kept. The plan
     rows have no Docs yet.
 
 - **The editor's part** (stage 0, Editor above): language servers hear of
