@@ -557,7 +557,7 @@ extension TerminalWindowController {
         let checkout = URL(fileURLWithPath: apply.marker.checkout).standardizedFileURL
         guard terraformPanel.checkout?.standardizedFileURL == checkout, let card = terraformPanel.roots.first(where: { $0.path == apply.marker.root }) else {
             return presentTerraformRefusal(
-                "Plan \(apply.marker.name) from the " + KeyHints.help("Terraform panel of \(apply.worktree)", command: "terraform.show") + ".")
+                "Plan \(apply.marker.name) from the " + KeyHints.help("Terraform panel of \(apply.worktree)" as String, command: "terraform.show") + ".")
         }
         planTerraformRoot(card, checkout: checkout)
     }

@@ -292,7 +292,7 @@ private struct MCPApprovalCard: View {
             .background(RoundedRectangle(cornerRadius: 6).fill(theme.term))
             .accessibilityIdentifier("inbox.approval.detail")
             if let name = confirmation.typedName {
-                TextField("Type \(name) to allow", text: $typed)
+                TextField("Type \(name) to allow" as String, text: $typed)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
                     .accessibilityIdentifier("inbox.approval.name")

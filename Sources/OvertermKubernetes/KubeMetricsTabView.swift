@@ -519,7 +519,7 @@ package struct KubeGPUAllocationView: View {
                         Text(verbatim: line).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
                     }
                     .buttonStyle(.plain)
-                    .help("Open \(pod.description)")
+                    .help("Open \(pod.description)" as String)
                     .accessibilityIdentifier("kubernetes.metrics.gpus.holder")
                 } else {
                     Text(verbatim: line).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)

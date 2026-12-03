@@ -88,7 +88,7 @@ package struct NotesDetailView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.text3)
-            .help("Open \(path)")
+            .help("Open \(path)" as String)
             .padding(.horizontal, 12)
             .padding(.bottom, 2)
             .accessibilityIdentifier("notesDetailSubject")

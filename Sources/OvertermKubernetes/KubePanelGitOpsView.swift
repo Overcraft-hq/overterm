@@ -182,7 +182,7 @@ package struct KubePanelGitOpsView: View {
                     Button(changed.text) { gitOps.reviewChanged(match) }
                         .buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
                         // No key: ⇧⌘R reviews the whole branch, not these files.
-                        .help("A review tab of these files, from where this branch left \(changed.against)")
+                        .help("A review tab of these files, from where this branch left \(changed.against)" as String)
                         .accessibilityIdentifier("kubernetes.panel.gitops.changed")
                 } else {
                     small(changed.text, failed: false, id: "kubernetes.panel.gitops.changed")

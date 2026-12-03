@@ -145,7 +145,7 @@ package struct NewTaskView: View {
                     HStack(spacing: 8) {
                         fieldNote((note, false)).accessibilityIdentifier("newTask.behind")
                         Button(fetching ? "Fetching…" : "Fetch") { fetch(behind) }.controlSize(.small).disabled(fetching)
-                        Button("Use \(behind.upstream)") { base = behind.upstream }.controlSize(.small)
+                        Button("Use \(behind.upstream)" as String) { base = behind.upstream }.controlSize(.small)
                     }
                 }
                 Picker("Start", selection: $agent) {
@@ -154,16 +154,16 @@ package struct NewTaskView: View {
                 }
                 if let agent {
                     TextField("Arguments", text: $arguments, prompt: Text(agent.argumentsPlaceholder))
-                        .help("Added after Settings ▸ Agents’ arguments for \(agent.name), for this task only")
+                        .help("Added after Settings ▸ Agents’ arguments for \(agent.name), for this task only" as String)
                         .accessibilityIdentifier("newTask.arguments")
                     // GIT-G11: what it is to do, typed into it once it is up.
-                    TextField("Task", text: $task, prompt: Text("What \(agent.name) should do — sent when it starts"), axis: .vertical)
+                    TextField("Task", text: $task, prompt: Text(verbatim: "What \(agent.name) should do — sent when it starts"), axis: .vertical)
                         .lineLimit(3...8)
-                        .help("Typed into \(agent.name) once it is ready, then Return. Leave it empty to start \(agent.name) as before.")
+                        .help("Typed into \(agent.name) once it is ready, then Return. Leave it empty to start \(agent.name) as before." as String)
                         .accessibilityIdentifier("newTask.task")
                 }
                 if let composeFile {
-                    Toggle("Start its compose stack (\(composeFile))", isOn: $startStack)
+                    Toggle("Start its compose stack (\(composeFile))" as String, isOn: $startStack)
                         .help("docker compose up -d in the new worktree, in a tab, beside the other worktrees' stacks. A port another one holds is offered elsewhere first.")
                 }
                 if let offer, !offer.choices.isEmpty || offer.note != nil {
@@ -190,7 +190,7 @@ package struct NewTaskView: View {
             }
 
             // D-7 (a): kept in Overterm's folder for this repository, never in it.
-            DisclosureGroup("Setup for \(repo.lastPathComponent)", isExpanded: $showsSetup) {
+            DisclosureGroup("Setup for \(repo.lastPathComponent)" as String, isExpanded: $showsSetup) {
                 Form {
                     TextField("Copy", text: $copyField, prompt: Text(".env, .env.local"))
                         .help("Untracked files of the repository copied into the new worktree — copied, never read. Only paths inside the repository.")
@@ -329,7 +329,7 @@ package struct NewTaskView: View {
                 }
                 .help("Keeps these fields — all but Branch — under a name, for this repository; the command palette offers New Task: <name>")
                 if let preset {
-                    Button("Delete “\(preset)”") { deletePreset(preset) }
+                    Button("Delete “\(preset)”" as String) { deletePreset(preset) }
                         .help("Forgets this preset")
                 }
             }

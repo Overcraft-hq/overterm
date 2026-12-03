@@ -37,7 +37,7 @@ package struct NewTabPrompt: View {
             HStack(spacing: 8) {
                 Button("Keep It Out", action: keepOut)
                     .keyboardShortcut(.cancelAction)
-                Button("Add to \(group.name)", action: join)
+                Button("Add to \(group.name)" as String, action: join)
                     .keyboardShortcut(.defaultAction)
             }
             Text("Asked once per group — Group Settings can change it later.")

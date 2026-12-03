@@ -84,7 +84,7 @@ package struct KubeDetailView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Copy as kubectl — \(page.detailKubectl ?? "")")
+                .help("Copy as kubectl — \(page.detailKubectl ?? "")" as String)
                 .accessibilityIdentifier("kubernetes.detail.copyKubectl")
                 Button {
                     page.closeDetail()
@@ -358,7 +358,7 @@ package struct KubeDetailView: View {
                                 }
                                 .buttonStyle(.link)
                                 .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
-                                .help("A review tab: what changed under \(checkout.pathspecs.joined(separator: ", ")) since the entry before")
+                                .help("A review tab: what changed under \(checkout.pathspecs.joined(separator: ", ")) since the entry before" as String)
                                 .accessibilityIdentifier("kubernetes.detail.gitops.history.diff.\(index)")
                             }
                         }
@@ -369,10 +369,10 @@ package struct KubeDetailView: View {
                         HStack(spacing: 8) {
                             Text(verbatim: "Roll back to:").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                             ForEach(older, id: \.self) { id in
-                                Button("entry \(String(id))") { page.runTabWrite(.argoRollback, on: session.ref, entry: id) }
+                                Button("entry \(String(id))" as String) { page.runTabWrite(.argoRollback, on: session.ref, entry: id) }
                                     .buttonStyle(.link)
                                     .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
-                                    .help("argocd app rollback to history entry \(String(id)), in a tab — asked first")
+                                    .help("argocd app rollback to history entry \(String(id)), in a tab — asked first" as String)
                                     .accessibilityIdentifier("kubernetes.detail.gitops.history.rollback.\(id)")
                             }
                         }
@@ -496,7 +496,7 @@ package struct KubeDetailView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Port-forward… to \(port.port)  \(KubernetesKey.portForward.key)")
+                .help("Port-forward… to \(port.port)  \(KubernetesKey.portForward.key)" as String)
                 .accessibilityIdentifier("kubernetes.detail.port.\(port.port)")
             }
         }
@@ -516,7 +516,7 @@ package struct KubeDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("\(link.kind) \(link.namespace.map { "\($0)/" } ?? "")\(link.name)")
+            .help("\(link.kind) \(link.namespace.map { "\($0)/" } ?? "")\(link.name)" as String)
             .accessibilityIdentifier("kubernetes.detail.link.\(link.kind).\(link.name)")
         } else {
             Text(verbatim: item.value).font(font).foregroundStyle(color(item.tone)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)

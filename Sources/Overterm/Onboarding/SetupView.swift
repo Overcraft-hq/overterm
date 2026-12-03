@@ -216,7 +216,7 @@ package struct SetupRowView: View {
             actions
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(row.title), \(row.detail)")
+        .accessibilityLabel("\(row.title), \(row.detail)" as String)
         .accessibilityIdentifier("setup.row.\(row.id.key)")
     }
 

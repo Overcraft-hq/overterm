@@ -360,7 +360,7 @@ extension TerminalWindowController {
             let location = Settings.shared.worktreeLocation
             let path = TaskCreator.worktreePath(repo: repo, branch: name, location: location)
             guard !FileManager.default.fileExists(atPath: path.path), !checkouts.contains(where: { Self.samePath($0.url, path) }) else {
-                return self.alert("\(path.lastPathComponent) already exists", "Open a tab there, or remove it, then Reload the review.")
+                return self.alert("\(path.lastPathComponent) already exists" as String, "Open a tab there, or remove it, then Reload the review.")
             }
             // The path goes before the ref: `git worktree add [--detach] <path> <ref>`.
             add.insert(path.path, at: add.count - 1)

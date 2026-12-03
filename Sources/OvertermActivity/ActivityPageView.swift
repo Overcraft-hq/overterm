@@ -479,7 +479,7 @@ package struct ActivitySidebar: View, Equatable {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("\(section.title) (\(section.key))")
+                .help("\(section.title) (\(section.key))" as String)
                 .accessibilityIdentifier("activity.section.\(section.rawValue)")
             }
             if !busiest.isEmpty {
