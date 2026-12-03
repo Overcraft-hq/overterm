@@ -161,6 +161,8 @@ private struct TerraformRunView: View {
     @ObservedObject var theme: ChromeTheme
     let actions: TerraformPlanActions
     @FocusState private var filterFocused: Bool
+    /// The unchanged outputs unfolded (TF-G10).
+    @State private var showsUnchangedOutputs = false
 
     private var red: Color { TerraformPanelView.production }
 
@@ -609,18 +611,40 @@ private struct TerraformRunView: View {
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
+    /// TF-G10: the changed outputs first, `before → after`; the rest folded.
     @ViewBuilder private var outputs: some View {
         if let plan = run.plan, !plan.outputs.isEmpty {
+            let lines = TerraformPlanText.outputLines(plan.outputs)
             VStack(alignment: .leading, spacing: 2) {
                 Text("OUTPUTS").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
-                ForEach(plan.outputs, id: \.name) { output in
-                    Text(verbatim: "\(output.name)  " + (output.sensitive ? "sensitive" : output.after.map { $0.said(cut: 120) } ?? "known after apply"))
-                        .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+                ForEach(lines.changed, id: \.name) { line in outputLine(line) }
+                if !lines.unchanged.isEmpty {
+                    Button {
+                        showsUnchangedOutputs.toggle()
+                    } label: {
+                        Label {
+                            Text(verbatim: "\(lines.unchanged.count) unchanged")
+                        } icon: {
+                            Image(systemName: showsUnchangedOutputs ? "chevron.down" : "chevron.right")
+                        }
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("terraform.plan.outputs.unchanged")
+                    if showsUnchangedOutputs { ForEach(lines.unchanged, id: \.name) { line in outputLine(line) } }
                 }
             }
             .padding(.horizontal, 12).padding(.top, 10)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("terraform.plan.outputs")
         }
+    }
+
+    private func outputLine(_ line: TerraformPlanText.OutputLine) -> some View {
+        Text(verbatim: "\(line.name)  \(line.text)")
+            .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(line.changes ? theme.text : theme.text2).lineLimit(1)
+            .truncationMode(.tail)
+            .accessibilityIdentifier("terraform.plan.output.\(line.name)")
     }
 
     private func button(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
