@@ -129,6 +129,12 @@ package struct TerraformPlan: Equatable, Sendable {
         package var sensitive: Bool
         /// Its value after, only when neither mirror marks it.
         package var after: TerraformValue?
+        /// Its value before (TF-G10), decoded through the same mirrors
+        /// and masks as `after`: only when neither mirror marks it.
+        package var before: TerraformValue? = nil
+
+        /// Whether the plan changes it: not a no-op.
+        package var changes: Bool { !actions.isEmpty && actions != ["no-op"] }
     }
 
     package struct Variable: Equatable, Sendable {
@@ -288,7 +294,10 @@ package struct TerraformPlan: Equatable, Sendable {
                         ? nil
                         : value(
                             change["after"], sensitive: change["after_sensitive"], unknown: change["after_unknown"], name: name, scrub: scrub, leaf: leaf,
-                            secrets: secrets, secretName: secretName))
+                            secrets: secrets, secretName: secretName),
+                    before: sensitive
+                        ? nil
+                        : value(change["before"], sensitive: change["before_sensitive"], name: name, scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName))
             }
         }
         if let prior = object["prior_state"] as? [String: Any] {
@@ -616,6 +625,41 @@ package enum TerraformPlanText {
             out += hidden ? String(format: "\\u{%04X}", value) : String(scalar)
         }
         return out
+    }
+
+    /// One output as the plan's slot says it (TF-G10).
+    package struct OutputLine: Equatable, Sendable {
+        package var name: String
+        /// `"a" → "b"` for a change, the value for one that stays; a
+        /// sensitive one only said to be.
+        package var text: String
+        package var changes: Bool
+    }
+
+    /// The plan's outputs, changed first — each `before → after`, both
+    /// decoded through the same mirrors and masks — then the unchanged
+    /// ones, which the slot folds. Names escaped, strings cut at `cut`.
+    package static func outputLines(_ outputs: [TerraformPlan.OutputChange], cut: Int = 120) -> (changed: [OutputLine], unchanged: [OutputLine]) {
+        var changed: [OutputLine] = []
+        var unchanged: [OutputLine] = []
+        for output in outputs {
+            let name = escaped(output.name)
+            guard output.changes else {
+                let text = output.sensitive ? "sensitive" : (output.after ?? output.before).map { $0.said(cut: cut) } ?? "(none)"
+                unchanged.append(OutputLine(name: name, text: text, changes: false))
+                continue
+            }
+            let text: String
+            if output.sensitive {
+                text = "sensitive · " + output.actions.joined(separator: ", ")
+            } else {
+                let before = output.actions.contains("create") && !output.actions.contains("delete") ? "(none)" : output.before.map { $0.said(cut: cut) } ?? "(none)"
+                let after = output.actions == ["delete"] ? "(removed)" : output.after.map { $0.said(cut: cut) } ?? "(none)"
+                text = before + " → " + after
+            }
+            changed.append(OutputLine(name: name, text: text, changes: true))
+        }
+        return (changed, unchanged)
     }
 
     /// `causes`: each risky row's cause chain, said, by address (3.1, 3.5).
