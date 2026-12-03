@@ -8,6 +8,8 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
+- notes: mermaid 12.4.1 in the reading view
 - The agent overview (⇧⌘A) works from the keyboard — arrows or h j k l, ↩, 1–9 — and a waiting agent's card answers its question with the agent's own choices
 - Inbox: A answers "don't ask again", the header lists every key and the one that gives the Inbox the keyboard, the keyboard goes back to the terminal after the last answer, and Clear Finished lets every finished entry go at once
 - A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
@@ -18,6 +20,7 @@ version is tagged `v<version>`.
 - Agents overview (⇧⌘A): a Codex card says what you asked and what it is doing from its session file, as Claude's does; opencode, pi and Gemini CLI cards show the last lines on their screen and say their session isn't read
 - Settings: every feature's agent switches read alike — "Agents can read …", "Agents can ask to change …" — and all are held when settings.json is edited outside the page
 - Terraform: the editor bar's Docs shows the arguments of the resource or data block under the caret from the installed provider's own schema, with a link to its registry page — read on the press, only where the lock file lets the providers start
+- A tab whose agent seems to be working but has shown nothing new for 10 minutes, or has waited for you that long, gets a quiet moon; Settings ▸ Notifications sets how long, and can notify (off by default)
 - An apply of a plan made at a pull request's head offers Post the Result to Pull Request…: how it ended, how long it ran and what failed, masked, shown before it is posted
 - Kubernetes: a pod's Files tab lists its container's folders through kubectl exec — exec access checked first, every listing asked on production and none in the background, an image without a shell said; a file copies out from its row
 - Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
@@ -146,7 +149,7 @@ version is tagged `v<version>`.
 - With macOS's Reduce Transparency on, the window and its terminals are drawn opaque whatever Settings ▸ Appearance ▸ Opacity says, and translucent again when it is off
 - VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
 - Kubernetes: with several rows picked, a verb that acts on one object stays in the menu greyed with "One object at a time, N selected", and its key says so over the list instead of doing nothing
-- A tab whose agent seems to be working but has shown nothing new for 10 minutes, or has waited for you that long, gets a quiet moon; Settings ▸ Notifications sets how long, and can notify (off by default)
+- Kubernetes: the list's filter takes `node:worker-1` (asked of the server as the pod's node) and `age:<10m`, beside `restarts:>3`
 
 ## 1.6.8 — 2026-11-26
 

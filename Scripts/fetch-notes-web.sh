@@ -18,7 +18,7 @@ PACKAGES=(
   "dompurify|dompurify/-/dompurify-3.5.0|faa5f2bfe2814384b83d6edb4ed66812fbfdb2a654b4d59edd4b12304058ec20"
   "katex|katex/-/katex-0.19.1|24da5a599eb2fcede2e270b99a6ff48bca816beecc95feeb84e8cccbd1bb34fd"
   "highlight.js|@highlightjs/cdn-assets/-/cdn-assets-11.12.0|b8a006d30f45afe783072569f3d69c5b60c0e7b9ca28cd474e12f2584e2a3bd9"
-  "mermaid|mermaid/-/mermaid-12.3.0|be0684e8d20bfc874df12c0f04927a5c482f57f2200eec54cca52a4583fd4040"
+  "mermaid|mermaid/-/mermaid-12.4.1|451500a73f3f24f6c973ba489dd12cdefa393511d14c3425037b5ba022a34dd6"
 )
 
 for entry in "${PACKAGES[@]}"; do
