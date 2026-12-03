@@ -126,12 +126,12 @@ final class ClaudeEditsTests: XCTestCase {
     private var session: String { t.session }
     private var base: Date { t.base }
 
-    private func parse(_ lines: [String]) -> [ClaudeEdit] {
+    private func parse(_ lines: [String]) -> [AgentEdit] {
         ClaudeEdits.parse(lines: lines.map { Data($0.utf8) }, session: session)
     }
 
-    private func reasons(_ edits: [ClaudeEdit]) -> [ClaudeEdit.Reason?] { edits.map(\.reason) }
-    private func said(_ text: String) -> ClaudeEdit.Reason { .init(text: text, source: .said) }
+    private func reasons(_ edits: [AgentEdit]) -> [AgentEdit.Reason?] { edits.map(\.reason) }
+    private func said(_ text: String) -> AgentEdit.Reason { .init(text: text, source: .said) }
 
     // MARK: Parsing
 
@@ -248,7 +248,7 @@ final class ClaudeEditsTests: XCTestCase {
 
     /// What Claude Code writes as the user that nobody typed.
     func testWhatIsAndIsNotAPrompt() {
-        func reason(after line: String) -> ClaudeEdit.Reason? {
+        func reason(after line: String) -> AgentEdit.Reason? {
             parse([
                 #"{"type":"ai-title","aiTitle":"Session","sessionId":"s"}"#,
                 t.prompt("first ask", at: 0), t.said("Earlier words.", at: 1), line,
@@ -297,8 +297,8 @@ final class ClaudeEditsTests: XCTestCase {
 
     // MARK: By file
 
-    private func made(_ path: String, _ text: String?, at second: Int, source: ClaudeEdit.Reason.Source = .said) -> ClaudeEdit {
-        ClaudeEdit(
+    private func made(_ path: String, _ text: String?, at second: Int, source: AgentEdit.Reason.Source = .said) -> AgentEdit {
+        AgentEdit(
             path: path, tool: "Edit", time: base.addingTimeInterval(TimeInterval(second)), session: session, hunks: [], created: false,
             reason: text.map { .init(text: $0, source: source) })
     }

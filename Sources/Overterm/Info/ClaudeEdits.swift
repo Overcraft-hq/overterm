@@ -1,46 +1,5 @@
 import Foundation
 
-/// A file edit Claude Code made, read from a session transcript, and why it
-/// made it (see `ClaudeEdits.Parser`).
-package struct ClaudeEdit: Equatable, Sendable {
-    package struct Reason: Equatable, Hashable, Sendable {
-        package enum Source: Equatable, Hashable, Sendable {
-            /// What Claude said last before the edit, in the same turn.
-            case said
-            /// It said nothing: the prompt that started the turn.
-            case asked
-            /// Neither: the session's title.
-            case title
-        }
-
-        package let text: String
-        package let source: Source
-    }
-
-    /// One hunk of the edit's patch.
-    package struct Hunk: Equatable, Sendable {
-        package let oldStart: Int
-        package let oldLines: Int
-        package let newStart: Int
-        package let newLines: Int
-    }
-
-    /// Absolute, as the tool was given it.
-    package let path: String
-    /// Edit, Write, MultiEdit or NotebookEdit.
-    package let tool: String
-    /// When its result came back: the file changed then.
-    package let time: Date?
-    /// The session it was made in; a subagent's edits belong to its session.
-    package let session: String
-    /// The patch, when the transcript keeps it: a session's does, a
-    /// subagent's doesn't.
-    package let hunks: [Hunk]
-    /// A Write that created the file.
-    package let created: Bool
-    package var reason: Reason?
-}
-
 /// Claude Code's edits and their reasons, from its session transcripts
 /// (~/.claude/projects/<cwd>/<session>.jsonl, and a session's subagents in
 /// <session>/subagents/agent-*.jsonl). Not a public format; measured on
@@ -65,9 +24,9 @@ package enum ClaudeEdits {
     package struct Parser: Sendable {
         package let session: String
         /// Edits whose result came back without an error, in order.
-        private var edits: [ClaudeEdit] = []
+        private var edits: [AgentEdit] = []
         /// Edits waiting for their result, by tool_use id.
-        private var pending: [String: ClaudeEdit] = [:]
+        private var pending: [String: AgentEdit] = [:]
         /// The turn so far, per conversation in the file: the session's own
         /// (""), or a subagent's (its agentId).
         private var turns: [String: Turn] = [:]
@@ -114,8 +73,8 @@ package enum ClaudeEdits {
         /// The edits so far, each with its reason — the title (or `fallback`,
         /// a subagent's session's) where it said and was asked nothing.
         /// Those with no reason at all are left out: nothing to show.
-        package func result(title fallback: String? = nil) -> [ClaudeEdit] {
-            let title = (self.title ?? fallback).map { ClaudeEdit.Reason(text: $0, source: .title) }
+        package func result(title fallback: String? = nil) -> [AgentEdit] {
+            let title = (self.title ?? fallback).map { AgentEdit.Reason(text: $0, source: .title) }
             return edits.compactMap { edit in
                 var edit = edit
                 if edit.reason == nil { edit.reason = title }
@@ -157,8 +116,8 @@ package enum ClaudeEdits {
                     else { continue }
                     let turn = turns[conversation] ?? Turn()
                     let reason =
-                        turn.said.map { ClaudeEdit.Reason(text: $0, source: .said) } ?? turn.asked.map { ClaudeEdit.Reason(text: $0, source: .asked) }
-                    pending[id] = ClaudeEdit(
+                        turn.said.map { AgentEdit.Reason(text: $0, source: .said) } ?? turn.asked.map { AgentEdit.Reason(text: $0, source: .asked) }
+                    pending[id] = AgentEdit(
                         path: path, tool: name, time: ClaudeEdits.date(object["timestamp"]), session: session, hunks: [], created: false,
                         reason: reason)
                 default:
@@ -179,7 +138,7 @@ package enum ClaudeEdits {
                     if failed { continue }
                     let result = object["toolUseResult"] as? [String: Any]
                     edits.append(
-                        ClaudeEdit(
+                        AgentEdit(
                             path: edit.path, tool: edit.tool, time: ClaudeEdits.date(object["timestamp"]) ?? edit.time, session: session,
                             hunks: ClaudeEdits.hunks(result?["structuredPatch"]), created: result?["type"] as? String == "create",
                             reason: edit.reason))
@@ -205,7 +164,7 @@ package enum ClaudeEdits {
     }
 
     /// Edits from `lines` of one transcript, oldest first.
-    package static func parse(lines: [Data], session: String = "") -> [ClaudeEdit] {
+    package static func parse(lines: [Data], session: String = "") -> [AgentEdit] {
         var parser = Parser(session: session)
         for line in lines { parser.consume(line) }
         return parser.result()
@@ -268,12 +227,12 @@ package enum ClaudeEdits {
     /// `distinct` false: every edit, each with its own hunks — what the
     /// changes pane's By Reason matches hunks against (GIT-N3).
     package static func byFile(
-        _ edits: [ClaudeEdit], root: URL, since: Date? = nil, limit: Int = 3, distinct: Bool = true
-    ) -> [String: [ClaudeEdit]] {
+        _ edits: [AgentEdit], root: URL, since: Date? = nil, limit: Int = 3, distinct: Bool = true
+    ) -> [String: [AgentEdit]] {
         let base = canonical(root.path)
         let prefix = base == "/" ? "/" : base + "/"
         var directories: [String: String] = [:]
-        var byPath: [String: [(order: Int, edit: ClaudeEdit)]] = [:]
+        var byPath: [String: [(order: Int, edit: AgentEdit)]] = [:]
         for (order, edit) in edits.enumerated() {
             guard edit.reason != nil else { continue }
             if let since, let time = edit.time, time < since { continue }
@@ -290,7 +249,7 @@ package enum ClaudeEdits {
             return Array(
                 list.sorted { ($0.edit.time ?? .distantPast, $0.order) > ($1.edit.time ?? .distantPast, $1.order) }
                     .map(\.edit)
-                    .filter { !distinct || seen.insert($0.reason?.text ?? "").inserted }
+                    .filter { !distinct || seen.insert(($0.reason?.agent.rawValue ?? "") + ":" + ($0.reason?.text ?? "")).inserted }
                     .prefix(limit))
         }
     }
@@ -347,16 +306,16 @@ package enum ClaudeEdits {
         return trimmed.count > maxReason ? String(trimmed.prefix(maxReason)) + "…" : trimmed
     }
 
-    private static func hunks(_ patch: Any?) -> [ClaudeEdit.Hunk] {
+    private static func hunks(_ patch: Any?) -> [AgentEdit.Hunk] {
         (patch as? [[String: Any]] ?? []).compactMap { hunk in
             guard let oldStart = hunk["oldStart"] as? Int, let oldLines = hunk["oldLines"] as? Int, let newStart = hunk["newStart"] as? Int,
                 let newLines = hunk["newLines"] as? Int
             else { return nil }
-            return ClaudeEdit.Hunk(oldStart: oldStart, oldLines: oldLines, newStart: newStart, newLines: newLines)
+            return AgentEdit.Hunk(oldStart: oldStart, oldLines: oldLines, newStart: newStart, newLines: newLines)
         }
     }
 
-    private static func date(_ stamp: Any?) -> Date? {
+    package static func date(_ stamp: Any?) -> Date? {
         guard let stamp = stamp as? String else { return nil }
         return (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(stamp)) ?? (try? Date.ISO8601FormatStyle().parse(stamp))
     }
@@ -394,7 +353,9 @@ package enum ClaudeEdits {
 /// Reads Claude Code's transcripts for edits, incrementally: a transcript
 /// only grows, so after the first read only what was appended is parsed.
 /// Blocking — call it off the main thread.
-package final class ClaudeEditsReader: @unchecked Sendable {
+package final class ClaudeEditsReader: AgentEditsSource, @unchecked Sendable {
+    package let agent = Agent.claude
+
     private struct Progress {
         var offset: UInt64 = 0
         var parser: ClaudeEdits.Parser
@@ -419,7 +380,7 @@ package final class ClaudeEditsReader: @unchecked Sendable {
     /// Edits in the transcripts of sessions started in `directories` or
     /// below them — `exactly`: in those alone — and their subagents',
     /// written since `since`; the newest `limit` sessions.
-    package func edits(in directories: [String], exactly: [String] = [], since: Date, limit: Int = 60) -> [ClaudeEdit] {
+    package func edits(in directories: [String], exactly: [String] = [], since: Date, limit: Int = 60) -> [AgentEdit] {
         lock.lock()
         defer { lock.unlock() }
         let projects = projects()
@@ -429,7 +390,7 @@ package final class ClaudeEditsReader: @unchecked Sendable {
             (ClaudeSessions.transcripts(in: spelled(directories), projects: projects).prefix { $0.updated >= since }.prefix(limit)
             + ClaudeSessions.transcripts(in: spelled(exactly), below: false, projects: projects).prefix { $0.updated >= since }.prefix(limit))
             .filter { seen.insert($0.file).inserted }
-        var edits: [ClaudeEdit] = []
+        var edits: [AgentEdit] = []
         for transcript in transcripts {
             let session = transcript.file.deletingPathExtension().lastPathComponent
             let own = read(transcript.file, session: session)
@@ -451,7 +412,7 @@ package final class ClaudeEditsReader: @unchecked Sendable {
         }
     }
 
-    private func read(_ file: URL, session: String, title: String? = nil) -> (edits: [ClaudeEdit], title: String?) {
+    private func read(_ file: URL, session: String, title: String? = nil) -> (edits: [AgentEdit], title: String?) {
         var state = progress[file] ?? Progress(parser: .init(session: session))
         if let handle = try? FileHandle(forReadingFrom: file) {
             defer { try? handle.close() }

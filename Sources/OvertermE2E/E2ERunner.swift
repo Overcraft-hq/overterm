@@ -1701,6 +1701,7 @@ package final class E2ERunner {
         diff.toggleWhy("a.txt")
         check("a second click shows the newest again", said("a.txt") == [reason])
         await reasonGroupChecks(worktree, reason: reason)
+        await codexWhyChecks()
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             await pause(0.8)
             app.captureWindow(to: png)

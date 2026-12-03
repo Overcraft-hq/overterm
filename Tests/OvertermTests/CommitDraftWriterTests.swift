@@ -7,8 +7,8 @@ import XCTest
 /// the repository's recent subjects — pure — then filled in for a real
 /// repository's changes.
 final class CommitDraftWriterTests: XCTestCase {
-    private func edit(_ reason: String, at second: TimeInterval = 0, path: String = "/r/a.txt") -> ClaudeEdit {
-        ClaudeEdit(
+    private func edit(_ reason: String, at second: TimeInterval = 0, path: String = "/r/a.txt") -> AgentEdit {
+        AgentEdit(
             path: path, tool: "Edit", time: Date(timeIntervalSince1970: 1_000 + second), session: "s", hunks: [], created: false,
             reason: .init(text: reason, source: .said))
     }

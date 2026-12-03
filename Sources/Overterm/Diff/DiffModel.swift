@@ -159,13 +159,14 @@ package final class DiffModel: ObservableObject {
     /// The last read failed because the folder is in no repository — git's
     /// own "not a git repository", not any failure (Files' home strip).
     @Published package private(set) var notARepository = false
-    /// Why each file changed, by path: what Claude said making its edits,
-    /// newest first (ClaudeEdits.byFile) — from the checkout's session
-    /// transcripts, read only while the panel is open.
-    @Published package private(set) var reasons: [String: [ClaudeEdit]] = [:]
+    /// Why each file changed, by path: what the agent said making its
+    /// edits, newest first (ClaudeEdits.byFile) — from the checkout's
+    /// sessions of every agent read (`AgentEditsSource`: Claude Code's
+    /// transcripts, Codex's rollouts), read only while the panel is open.
+    @Published package private(set) var reasons: [String: [AgentEdit]] = [:]
     /// Every edit of each file, with its hunks: what By Reason matches
     /// the hunks against (GIT-N3).
-    @Published package internal(set) var edits: [String: [ClaudeEdit]] = [:]
+    @Published package internal(set) var edits: [String: [AgentEdit]] = [:]
     /// By Reason: the uncommitted list as the reasons that made its hunks
     /// (GIT-N3), read only while it shows.
     @Published package var groupByReason = false {
@@ -213,15 +214,19 @@ package final class DiffModel: ObservableObject {
     /// Bumped per refresh, so a slow git answer for an old root can't
     /// overwrite a newer one.
     private var generation = 0
-    /// Reads Claude Code's transcripts for `reasons`; none, no reasons (a
-    /// unit test's model never reads ~/.claude).
-    private let transcripts: ClaudeEditsReader?
+    /// Read for `reasons`, each agent's own; none, no reasons (a unit
+    /// test's model never reads ~/.claude or ~/.codex).
+    private let transcripts: [any AgentEditsSource]
+    /// The agents in the shown tab's panes (the one it was opened for, and
+    /// each pane's as the census read it): one whose sessions aren't read
+    /// is named on a card with no reason, never an empty strip (D-24).
+    @Published package var agents: Set<Agent> = []
     /// Bumped per root, so reasons read for another checkout are dropped.
     private var reasonsGeneration = 0
     private var readingReasons = false
     private var readReasonsAgain = false
 
-    package init(defaults: UserDefaults = AppEnvironment.defaults, transcripts: ClaudeEditsReader? = nil) {
+    package init(defaults: UserDefaults = AppEnvironment.defaults, transcripts: [any AgentEditsSource] = []) {
         self.defaults = defaults
         self.transcripts = transcripts
         scope = defaults.string(forKey: Self.scopeKey).flatMap(Scope.init(rawValue:)) ?? .uncommitted
@@ -751,11 +756,18 @@ package final class DiffModel: ObservableObject {
 
     // MARK: Why
 
-    /// What a file's card says about why it changed: what Claude said making
+    /// What a file's card says about why it changed: what the agent said making
     /// its edits — the newest, or all once opened — and, in Branch, the
     /// commits that touched it.
     package func why(for path: String) -> FileWhy {
-        FileWhy(reasons: reasons[path] ?? [], commits: shownScope == .branch ? commitsByFile[path] ?? [] : [], open: openWhy.contains(path))
+        FileWhy(
+            reasons: reasons[path] ?? [], commits: shownScope == .branch ? commitsByFile[path] ?? [] : [], open: openWhy.contains(path),
+            unread: unreadAgents)
+    }
+
+    /// The shown tab's agents whose sessions aren't read, by name.
+    package var unreadAgents: [Agent] {
+        Agent.allCases.filter { agents.contains($0) && !$0.editsAreRead }
     }
 
     /// A click on a card's why: all of it, or back to the newest.
@@ -767,13 +779,13 @@ package final class DiffModel: ObservableObject {
     /// point (on the default branch, before the first commit).
     package nonisolated static let reasonsWindow: TimeInterval = 7 * 86_400
 
-    /// Reads, off the main thread, what the checkout's Claude sessions said
+    /// Reads, off the main thread, what the checkout's agent sessions said
     /// making their edits. One read at a time: asked again meanwhile, it
     /// reads once more when done — a burst of refreshes is two reads, and an
     /// agent writing all the time can't keep a slow first read from landing.
     /// Reads after the first parse only what the transcripts appended.
     private func readReasons() {
-        guard panelVisible, let root, let transcripts else { return }
+        guard panelVisible, let root, !transcripts.isEmpty else { return }
         guard !readingReasons else {
             readReasonsAgain = true
             return
@@ -781,12 +793,13 @@ package final class DiffModel: ObservableObject {
         readingReasons = true
         let ticket = reasonsGeneration
         let mergeBase = comparison?.mergeBase
+        let transcripts = transcripts
         Task {
             let since = await Self.reasonsSince(mergeBase: mergeBase, in: root)
             let main = await Self.mainWorktree(of: root)
             let read = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
-                    let edits = transcripts.edits(in: [root.path], exactly: main.map { [$0] } ?? [], since: since)
+                    let edits = transcripts.flatMap { $0.edits(in: [root.path], exactly: main.map { [$0] } ?? [], since: since, limit: 60) }
                     continuation.resume(
                         returning: (
                             ClaudeEdits.byFile(edits, root: root, since: since),
@@ -942,7 +955,7 @@ package final class DiffModel: ObservableObject {
     }
 
     /// Draft (GIT-N4): a message for what Commit would commit — the staged
-    /// files, or with none staged every one — from why Claude changed them
+    /// files, or with none staged every one — from why the agent changed them
     /// and how the last commits are written (`CommitDraftWriter`). Local:
     /// one `git log`, no agent and no network. Returns whether it filled
     /// the draft.
@@ -1061,19 +1074,30 @@ package final class DiffModel: ObservableObject {
 
 /// Why a file changed, as its card shows it.
 package struct FileWhy: Equatable {
-    /// What Claude said making its edits, newest first.
-    package let reasons: [ClaudeEdit]
+    /// What the agent said making its edits, newest first.
+    package let reasons: [AgentEdit]
     /// The branch's commits that touched it (Branch only), newest first.
     package let commits: [BranchCommit]
     /// Opened: every reason, in full; else the newest, in two lines.
     package let open: Bool
+    /// The tab's agents whose sessions aren't read: said when no reason is
+    /// found (D-24), never an empty space.
+    package var unread: [Agent] = []
 
     /// A card with no strip at all — a commit's files, for one.
     package static let none = FileWhy(reasons: [], commits: [], open: false)
 
     /// Nothing to say: no strip at all.
-    package var isEmpty: Bool { reasons.isEmpty && commits.isEmpty }
-    package var shownReasons: [ClaudeEdit] { open ? reasons : Array(reasons.prefix(1)) }
+    package var isEmpty: Bool { reasons.isEmpty && commits.isEmpty && unread.isEmpty }
+    /// "pi's session isn't read": a card no read session explains, with an
+    /// agent in the tab whose sessions Overterm doesn't read.
+    package var unreadNote: String? {
+        guard reasons.isEmpty, !unread.isEmpty else { return nil }
+        let names = unread.map(\.productName)
+        let who = names.count == 1 ? "\(names[0])'s session isn't" : "\(names.dropLast().joined(separator: ", ")) and \(names.last!)'s sessions aren't"
+        return "\(who) read: why it changed isn't shown"
+    }
+    package var shownReasons: [AgentEdit] { open ? reasons : Array(reasons.prefix(1)) }
     /// Reasons a click would show.
     package var hiddenReasons: Int { reasons.count - shownReasons.count }
 }

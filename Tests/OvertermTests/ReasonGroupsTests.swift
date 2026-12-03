@@ -8,11 +8,11 @@ import XCTest
 /// alone in a real repository, the other left as it was.
 final class ReasonGroupsTests: XCTestCase {
     private func edit(_ reason: String, _ hunks: [(Int, Int, Int, Int)], at second: TimeInterval, path: String = "/r/f.txt", created: Bool = false)
-        -> ClaudeEdit
+        -> AgentEdit
     {
-        ClaudeEdit(
+        AgentEdit(
             path: path, tool: "Edit", time: Date(timeIntervalSince1970: 1_000 + second), session: "s",
-            hunks: hunks.map { ClaudeEdit.Hunk(oldStart: $0.0, oldLines: $0.1, newStart: $0.2, newLines: $0.3) }, created: created,
+            hunks: hunks.map { AgentEdit.Hunk(oldStart: $0.0, oldLines: $0.1, newStart: $0.2, newLines: $0.3) }, created: created,
             reason: .init(text: reason, source: .said))
     }
 

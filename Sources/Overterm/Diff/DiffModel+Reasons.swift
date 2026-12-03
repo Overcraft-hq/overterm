@@ -1,6 +1,6 @@
 import Foundation
 
-/// By Reason (GIT-N3): the hunks not staged yet, under the reason Claude
+/// By Reason (GIT-N3): the hunks not staged yet, under the reason the agent
 /// gave for the edit that made them (`ReasonGroups`); one reason staged —
 /// into the index alone, the files never touched — and committed with its
 /// message filled in.

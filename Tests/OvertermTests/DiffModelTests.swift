@@ -648,7 +648,7 @@ final class DiffModelTests: XCTestCase {
                 moved.edit("toolu_2", worktree.path + "/a.txt", at: 7), moved.result("toolu_2", at: 8),
             ], to: projects, for: repo.path)
 
-        let model = DiffModel(defaults: defaults, transcripts: ClaudeEditsReader(projects: { projects }))
+        let model = DiffModel(defaults: defaults, transcripts: [ClaudeEditsReader(projects: { projects })])
         model.setRoot(worktree)
         try await eventually { model.files.count == 2 && model.commits.count == 1 }
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -688,7 +688,7 @@ final class DiffModelTests: XCTestCase {
                 t.prompt("start", at: 1), t.said("First pass.", at: 2), t.edit("toolu_1", path, at: 3), t.result("toolu_1", at: 4),
                 t.said("Second pass.", at: 5), t.edit("toolu_2", path, at: 6), t.result("toolu_2", at: 7),
             ], to: projects, for: repo.path)
-        let model = DiffModel(defaults: defaults, transcripts: ClaudeEditsReader(projects: { projects }))
+        let model = DiffModel(defaults: defaults, transcripts: [ClaudeEditsReader(projects: { projects })])
         model.panelVisible = true
         model.setRoot(repo)
         try await eventually { model.reasons["a.txt"]?.count == 2 }
@@ -699,6 +699,41 @@ final class DiffModelTests: XCTestCase {
         XCTAssertEqual(model.why(for: "a.txt").hiddenReasons, 0)
         model.toggleWhy("a.txt")
         XCTAssertEqual(model.why(for: "a.txt").shownReasons.count, 1)
+    }
+
+    /// GIT-G6: a Codex session's edits say why too, in Codex's name; an
+    /// agent whose sessions aren't read is named instead of an empty strip.
+    @MainActor
+    func testCodexEditsSayWhyAndAnUnreadAgentIsSaid() async throws {
+        let sessions = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-codex-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: sessions) }
+        try await git("init", "-q", "-b", "main")
+        try write("a.txt", "one\n")
+        try write("b.txt", "two\n")
+        var rollout = CodexRolloutFixture()
+        rollout.cwd = repo.path
+        rollout.base = Date()
+        try rollout.write(
+            [
+                rollout.meta(), rollout.turnContext(at: 0), rollout.user("Teach a to count", at: 1), rollout.assistant("a.txt counts now.", at: 2),
+                rollout.patch("call_1", CodexRolloutFixture.update("a.txt"), at: 3), rollout.success("call_1", ["a.txt"], at: 4),
+            ], to: sessions)
+        let model = DiffModel(defaults: defaults, transcripts: [CodexEditsReader(sessions: { sessions })])
+        model.panelVisible = true
+        model.setRoot(repo)
+        try await eventually { model.reasons["a.txt"]?.count == 1 }
+        let reason = model.why(for: "a.txt").shownReasons.first?.reason
+        XCTAssertEqual(reason?.text, "a.txt counts now.")
+        XCTAssertEqual(reason?.agent, .codex)
+        XCTAssertTrue(model.why(for: "b.txt").isEmpty, "no agent in the tab: nothing to say")
+
+        model.agents = [.codex, .pi]
+        XCTAssertEqual(model.why(for: "b.txt").unreadNote, "pi's session isn't read: why it changed isn't shown")
+        XCTAssertNil(model.why(for: "a.txt").unreadNote, "a reason found is shown, not the note")
+        model.agents = [.opencode, .gemini, .claude]
+        XCTAssertEqual(model.why(for: "b.txt").unreadNote, "opencode and Gemini CLI's sessions aren't read: why it changed isn't shown")
+        model.agents = [.claude, .codex]
+        XCTAssertTrue(model.why(for: "b.txt").isEmpty)
     }
 
     func testLineCount() throws {

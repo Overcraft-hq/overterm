@@ -261,7 +261,7 @@ package struct DiffPanelView: View {
                 }
                 .toggleStyle(.button)
                 .controlSize(.small)
-                .help("The changes not staged, under what Claude said making them — stage or commit one reason alone")
+                .help("The changes not staged, under what the agent said making them — stage or commit one reason alone")
                 .accessibilityIdentifier("changes.byReason")
                 Button {
                     model.composing.toggle()
@@ -325,10 +325,11 @@ package struct DiffPanelView: View {
     }
 }
 
-/// Under a card's header, quiet: why the file changed. Claude's words at its
-/// latest edit, two lines and when; a click shows them in full, and what it
-/// said at the edits before. In Branch, the commits that touched the file.
-/// Nothing when there is nothing to say.
+/// Under a card's header, quiet: why the file changed. The agent's words at
+/// its latest edit, two lines and when; a click shows them in full, and what
+/// it said at the edits before. In Branch, the commits that touched the file.
+/// With no reason and an agent in the tab whose sessions aren't read, that
+/// said plainly (D-24). Nothing when there is nothing to say.
 package struct WhyStrip: View {
     package let why: FileWhy
     @ObservedObject package var theme: ChromeTheme
@@ -340,6 +341,16 @@ package struct WhyStrip: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(why.shownReasons.enumerated()), id: \.offset) { index, edit in
                 ReasonRow(edit: edit, open: why.open, more: index == 0 ? why.hiddenReasons : 0, theme: theme)
+            }
+            if let note = why.unreadNote {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "eye.slash").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText).frame(width: 12)
+                    Text(verbatim: note)
+                        .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .help("Overterm reads Claude Code's and Codex's sessions for why a file changed; this agent's aren't read")
+                .accessibilityIdentifier("changes.why.unread")
             }
             ForEach(why.commits.prefix(Self.maxCommits)) { commit in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -368,10 +379,10 @@ package struct WhyStrip: View {
     private static func help(_ commit: BranchCommit) -> String { "\(commit.shortSHA), \(commit.date): \(commit.subject)" }
 }
 
-/// One reason: what it is (Claude's words, your prompt, the session's title),
+/// One reason: what it is (the agent's words, your prompt, the session's title),
 /// the text, and when.
 private struct ReasonRow: View {
-    let edit: ClaudeEdit
+    let edit: AgentEdit
     let open: Bool
     /// Reasons not shown until opened.
     let more: Int
@@ -399,17 +410,23 @@ private struct ReasonRow: View {
 
     private var symbol: String {
         switch edit.reason?.source {
-        case .said?: Agent.claude.symbol
+        case .said?: (edit.reason?.agent ?? .claude).symbol
         case .asked?: "person"
         case .title?, nil: "text.bubble"
         }
     }
 
-    private var help: String {
-        switch edit.reason?.source {
-        case .said?: "What Claude said making this edit (\(edit.tool))"
-        case .asked?: "What Claude was asked: it said nothing before this edit (\(edit.tool))"
-        case .title?, nil: "The session's title: nothing was said or asked before this edit (\(edit.tool))"
+    private var help: String { edit.reasonHelp }
+}
+
+extension AgentEdit {
+    /// A why row's tooltip, naming the agent whose session it was read from.
+    package var reasonHelp: String {
+        let agent = (reason?.agent ?? .claude).name
+        return switch reason?.source {
+        case .said?: "What \(agent) said making this edit (\(tool))"
+        case .asked?: "What \(agent) was asked: it said nothing before this edit (\(tool))"
+        case .title?, nil: "The session's title: nothing was said or asked before this edit (\(tool))"
         }
     }
 }
@@ -534,7 +551,7 @@ private struct CommitComposer: View {
                 Spacer()
                 Button("Draft") { Task { await model.draftCommitMessage() } }
                     .disabled(!model.canDraftMessage || committing)
-                    .help("Write a message from why Claude made these changes and how recent commits are worded — on this Mac, nothing sent")
+                    .help("Write a message from why the agent made these changes and how recent commits are worded — on this Mac, nothing sent")
                     .accessibilityIdentifier("changesCommitDraft")
                 Button("Cancel", action: onDone)
                     .help("Close the composer; the message stays as a draft")
@@ -558,7 +575,7 @@ private struct CommitComposer: View {
     }
 }
 
-/// By Reason (GIT-N3): the changes not staged, a card per reason Claude
+/// By Reason (GIT-N3): the changes not staged, a card per reason the agent
 /// gave making them — its words, when, its hunks by file and lines — with
 /// Stage and Commit Alone…; what no edit covers last, to stage by hand.
 private struct ReasonGroupList: View {
@@ -577,7 +594,10 @@ private struct ReasonGroupList: View {
                 if model.reasonGroups.isEmpty {
                     note("Nothing left unstaged.")
                 } else if model.reasonGroups.allSatisfy({ $0.reason == nil }) {
-                    note("No Claude session's edits cover these changes.")
+                    note("No agent session's edits cover these changes.")
+                }
+                if let unread = FileWhy(reasons: [], commits: [], open: false, unread: model.unreadAgents).unreadNote {
+                    note(unread + ".")
                 }
                 ForEach(Array(model.reasonGroups.enumerated()), id: \.element.id) { index, group in
                     card(group).accessibilityIdentifier("changes.reason.\(index)")
@@ -604,7 +624,7 @@ private struct ReasonGroupList: View {
                     .foregroundStyle(group.reason == nil ? theme.dimText : theme.text)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .help(group.reason?.text ?? "Changes no edit of a Claude session covers")
+                    .help(group.reason?.text ?? "Changes no edit of an agent session covers")
                 if let time = group.time {
                     Text(verbatim: ClaudeEdits.ago(time)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText).fixedSize()
                 }
@@ -641,7 +661,7 @@ private struct ReasonGroupList: View {
 
     private func symbol(_ group: ReasonGroups.Group) -> String {
         switch group.reason?.source {
-        case .said?: Agent.claude.symbol
+        case .said?: (group.reason?.agent ?? .claude).symbol
         case .asked?: "person"
         case .title?: "text.bubble"
         case nil: "questionmark.circle"
