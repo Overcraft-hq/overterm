@@ -114,7 +114,7 @@ package struct ActivityPageView: View {
                 .padding(.top, 70)
             }
         }
-        .onChange(of: page.focusFilter) { _ in filterFocused = true }
+        .onChange(of: page.focusFilter) { _, _ in filterFocused = true }
         // A container of its own: an identifier on the whole page would
         // otherwise be every child's, hiding the list's, the header's.
         .accessibilityElement(children: .contain)

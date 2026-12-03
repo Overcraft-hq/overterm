@@ -159,7 +159,7 @@ package struct HTTPKindFields: View {
             Text("DynamoDB Local, or another").tag(false)
         }
         TextField("Region", text: $connection.location, prompt: Text(verbatim: "us-east-1"))
-            .onChange(of: connection.location) { region in
+            .onChange(of: connection.location) { _, region in
                 if onAWS { connection.host = DynamoItems.endpoint(region: region) }
             }
         if !onAWS {

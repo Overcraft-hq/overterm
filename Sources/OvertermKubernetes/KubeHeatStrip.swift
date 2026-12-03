@@ -195,8 +195,8 @@ package struct KubeHeatStripView: View {
             .accessibilityLabel(Text(verbatim: summary))
             .accessibilityIdentifier(identifier)
             .onAppear { KubeHeatStripRegistry.shared.show(strip, identifier: identifier, token: token, window: window) }
-            .onChange(of: strip) { KubeHeatStripRegistry.shared.show($0, identifier: identifier, token: token, window: window) }
-            .onChange(of: identifier) { KubeHeatStripRegistry.shared.show(strip, identifier: $0, token: token, window: window) }
+            .onChange(of: strip) { KubeHeatStripRegistry.shared.show($1, identifier: identifier, token: token, window: window) }
+            .onChange(of: identifier) { KubeHeatStripRegistry.shared.show(strip, identifier: $1, token: token, window: window) }
             .onDisappear { KubeHeatStripRegistry.shared.hide(token) }
     }
 

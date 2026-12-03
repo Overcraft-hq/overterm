@@ -122,7 +122,7 @@ package struct SidebarView: View {
                     .padding(.vertical, 4)
                 }
                 // The row the keyboard picks is brought into view.
-                .onChange(of: tree.selection) { picked in
+                .onChange(of: tree.selection) { _, picked in
                     guard let picked else { return }
                     proxy.scrollTo(picked)
                 }
@@ -339,7 +339,7 @@ private struct SessionListView: View {
                         .padding(.bottom, 4)
                     }
                     // The row the keyboard picks is brought into view.
-                    .onChange(of: sidebar.sessionKey) { picked in
+                    .onChange(of: sidebar.sessionKey) { _, picked in
                         guard let picked else { return }
                         proxy.scrollTo(picked)
                     }
@@ -347,7 +347,7 @@ private struct SessionListView: View {
             }
         }
         .onAppear(perform: actions.refresh)
-        .onChange(of: worktrees.worktrees) { _ in actions.refresh() }
+        .onChange(of: worktrees.worktrees) { _, _ in actions.refresh() }
     }
 }
 
@@ -452,7 +452,7 @@ private struct SnippetListView: View {
                         }
                         .padding(.bottom, 4)
                     }
-                    .onChange(of: sidebar.snippetKey) { picked in
+                    .onChange(of: sidebar.snippetKey) { _, picked in
                         guard let picked else { return }
                         proxy.scrollTo(picked)
                     }

@@ -312,7 +312,7 @@ package struct DockerBuildStepsView: View {
                 .listStyle(.inset)
                 .scrollContentBackground(.hidden)
                 .accessibilityIdentifier("docker.build.steps")
-                .onChange(of: shown) { id in
+                .onChange(of: shown) { _, id in
                     // Kept in sight while it follows the build.
                     if session.picked == nil, let id { proxy.scrollTo(id) }
                 }

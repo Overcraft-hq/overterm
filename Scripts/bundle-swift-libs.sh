@@ -6,7 +6,7 @@
 #
 # Swift 6.2's toolchain (Xcode 26 and later) links back-deployment libraries
 # — libswiftCompatibilitySpan.dylib — by @rpath. macOS 26 has them in the
-# OS; macOS 13 to 15 don't, and an app that doesn't carry them is killed by
+# OS; macOS 15 doesn't, and an app that doesn't carry them is killed by
 # dyld at launch ("Library not loaded: @rpath/libswiftCompatibilitySpan
 # .dylib"). Xcode's app targets copy them; a SwiftPM build assembled by
 # hand (make-app.sh) must. 1.6.2 shipped without it and opened on no Mac

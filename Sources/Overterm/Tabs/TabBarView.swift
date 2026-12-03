@@ -727,7 +727,7 @@ private struct TabRenameField: View {
             }
             .onSubmit(commit)
             .onExitCommand(perform: finish)
-            .onChange(of: focused) { isFocused in
+            .onChange(of: focused) { _, isFocused in
                 // Clicking elsewhere commits, as in Chrome.
                 if !isFocused, store.renamingID == tab.id { commit() }
             }
@@ -1079,7 +1079,7 @@ package struct WhatsNewChip: View {
             GeometryReader { proxy in
                 Color.clear
                     .onAppear { Self.drawn = (version, proxy.frame(in: .global)) }
-                    .onChange(of: proxy.frame(in: .global)) { Self.drawn = (version, $0) }
+                    .onChange(of: proxy.frame(in: .global)) { Self.drawn = (version, $1) }
             }
         )
         .onDisappear { Self.drawn = nil }

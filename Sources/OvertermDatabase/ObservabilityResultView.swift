@@ -112,7 +112,7 @@ private struct SeriesView: View {
                     .onContinuousHover { phase in
                         switch phase {
                         case .active(let location):
-                            let x = location.x - geometry[proxy.plotAreaFrame].origin.x
+                            let x = location.x - (proxy.plotFrame.map { geometry[$0].origin.x } ?? 0)
                             hover = proxy.value(atX: x, as: Date.self)
                         case .ended:
                             hover = nil

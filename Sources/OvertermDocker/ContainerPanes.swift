@@ -36,7 +36,7 @@ package struct DockerFilesPane: View {
                 DockerFolderList(browser: session, source: .of(container), theme: theme, actions: actions, leading: AnyView(picker))
             }
         }
-        .onChange(of: showingChanges) { on in if on { session.loadChanges() } }
+        .onChange(of: showingChanges) { _, on in if on { session.loadChanges() } }
     }
 
     private var picker: some View {

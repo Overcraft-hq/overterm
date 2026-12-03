@@ -313,12 +313,12 @@ package struct TimeChartView: View {
         .onDisappear { state.disappear() }
         // `$plot` emits before the property is set: the emitted one registered.
         .onReceive(state.$plot) { plot in register(plot: plot) }
-        .onChange(of: data.version) { _ in
+        .onChange(of: data.version) { _, _ in
             register()
             want()
         }
-        .onChange(of: hidden) { _ in want() }
-        .onChange(of: hideReferences) { _ in want() }
+        .onChange(of: hidden) { _, _ in want() }
+        .onChange(of: hideReferences) { _, _ in want() }
     }
 
     /// The window it is in, as the registry and the draw counter know it.
@@ -505,7 +505,7 @@ package struct TimeChartView: View {
                 state.want(data, size: geometry.size, hidden: hidden, hideReferences: hideReferences)
                 register(size: geometry.size)
             }
-            .onChange(of: geometry.size) { new in
+            .onChange(of: geometry.size) { _, new in
                 size = new
                 state.want(data, size: new, hidden: hidden, hideReferences: hideReferences)
                 register(size: new)

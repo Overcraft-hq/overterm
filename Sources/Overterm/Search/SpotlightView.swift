@@ -102,7 +102,7 @@ package struct SpotlightView: View {
             // A ScrollView takes all the height it may; size it to the rows so
             // two results don't sit in an empty 380 pt box.
             .frame(height: min(CGFloat(model.rows.count) * 46 + 12, 380))
-            .onChange(of: model.selectedIndex) { index in
+            .onChange(of: model.selectedIndex) { _, index in
                 if model.rows.indices.contains(index) { proxy.scrollTo(model.rows[index].id) }
             }
         }

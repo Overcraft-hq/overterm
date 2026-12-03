@@ -332,7 +332,7 @@ package struct APIPairsEditor: View {
         }
         // Rows that came from elsewhere (the URL, the file reloaded) get theirs.
         .onAppear { ids = rowIDs }
-        .onChange(of: pairs.count) { _ in if ids.count != pairs.count { ids = rowIDs } }
+        .onChange(of: pairs.count) { _, _ in if ids.count != pairs.count { ids = rowIDs } }
     }
 
     private var rows: some View {
