@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- The agent overview (⇧⌘A) works from the keyboard — arrows or h j k l, ↩, 1–9 — and a waiting agent's card answers its question with the agent's own choices
 - Ask Agent offers every agent seen running in a pane — one started by hand in a plain shell too — and types into the pane it runs in, not the shell beside it
 - The changes pane says why a file changed for Codex's edits too, read from its own session files and named as Codex's; a tab whose agent's sessions aren't read (opencode, pi, Gemini CLI) says so on the card instead of leaving it blank
 - Notes: the drawing editor's bundled Excalidraw dependencies raised past their published advisories (nanoid, lodash-es, cross-spawn)
