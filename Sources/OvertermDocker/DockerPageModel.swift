@@ -200,6 +200,8 @@ package final class DockerPageModel: ObservableObject {
     @Published package var busy: Set<String> = []
     /// `?`: the keys.
     @Published package var cheatSheet = false
+    /// `:`: a section by name, then a filter (`ResourceCommandBar`, CON-G4).
+    @Published package var command: ResourceCommandBar?
     /// Bumped to put the keyboard in the filter field (`/`).
     @Published package var focusFilter = 0
     /// The other sections' selections: image ids, volume names, network ids.
@@ -805,6 +807,40 @@ package final class DockerPageModel: ObservableObject {
         return true
     }
 
+    // MARK: The command bar
+
+    /// The sections `:` names: those the sidebar lists.
+    package var commandSections: [ResourceCommandBar.Section] {
+        Section.allCases.filter { $0 != .apple || apple.isInstalled }.map {
+            ResourceCommandBar.Section(name: $0.rawValue, title: $0.title, aliases: [])
+        }
+    }
+
+    /// `:`: the bar over the page.
+    package func openCommand() {
+        cheatSheet = false
+        command = ResourceCommandBar(sections: commandSections)
+    }
+
+    /// Esc: closed, the list has the keyboard again.
+    package func closeCommand() {
+        command = nil
+        focusList += 1
+    }
+
+    /// ↩: the section and the filter the bar says; when it names no
+    /// section, why, the bar left open.
+    package func runCommand() {
+        guard var bar = command else { return }
+        guard let said = bar.command() else {
+            command = bar
+            return
+        }
+        if let name = said.section, let section = Section(rawValue: name) { self.section = section }
+        if let filter = said.filter { self.filter = filter }
+        closeCommand()
+    }
+
     package func pauseOrUnpause() {
         let containers = selectedContainers.filter { $0.state == .running || $0.state == .paused }
         guard !containers.isEmpty else { return }
@@ -852,6 +888,9 @@ package final class DockerPageModel: ObservableObject {
         case .key(let pressed): key = pressed
         }
         switch key {
+        case .command:
+            openCommand()
+            return true
         case .closeDetail:
             // Esc: the detail goes; with none, the key is the list's.
             guard showDetail else { return false }

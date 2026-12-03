@@ -45,6 +45,7 @@ final class VocabularyTests: XCTestCase {
         KeyRow(key: "⌫", meaning: "the page's destructive verb, asked", cases: [.docker: "remove", .kubernetes: "delete", .activity: "stop"]),
         KeyRow(key: "/", meaning: "the filter", cases: [.docker: "filter", .kubernetes: "filter", .activity: "filter"]),
         KeyRow(key: "?", meaning: "the keys", cases: [.docker: "help", .kubernetes: "help", .activity: "help"]),
+        KeyRow(key: ":", meaning: "the command bar", cases: [.docker: "command", .kubernetes: "command", .activity: "command"]),
         KeyRow(key: "G", meaning: "the next grouping", cases: [.docker: nil, .kubernetes: "groupBy", .activity: "group"]),
     ]
 

@@ -27,8 +27,11 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    there in 1.6.9). *Tested:* `testTheStructuralKeysAreTheSameOnEveryList`.
 2. **⌫ is the page's destructive verb**, asked as the verb asks: Docker's
    Remove, Kubernetes' Delete, Activity's Stop (`k`'s). *Tested:* same.
-3. **`/` the filter, `?` the keys, `G` the next grouping**, on every list
-   that has them; a list without grouping leaves `G` free (Docker).
+3. **`/` the filter, `?` the keys, `:` the command bar, `G` the next
+   grouping**, on every list that has them; a list without grouping
+   leaves `G` free (Docker). `:` names a section, then a filter
+   (`ResourceCommandBar`, CON-G4) — Kubernetes' names a kind, its
+   sections' kinds, and a context (k9s's).
    *Tested:* same. Inside the filter, a name means one thing on every
    page: `status:` the lifecycle, `is:` the flags, `name:` the name, `a|b`
    either, `-word` not. *Exceptions kept* when CON-U5 unified the filters

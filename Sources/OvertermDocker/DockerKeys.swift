@@ -8,7 +8,7 @@ import Foundation
 /// the raw view — Inspect here, `i` as before. Pure.
 package enum DockerKey: String, ResourceKey {
     case details, toggleDetail, closeDetail, startStop, restart, pause, logs, followLogs, shell, debugShell, client, askAgent, inspect, files, open, database, vulnerabilities, settings, remove,
-        composeUp, composeUpFreePorts, composeDown, checkUpdates, rebuild, watch, run, filter, cleanUp, containers, images, volumes, networks, builds, models,
+        composeUp, composeUpFreePorts, composeDown, checkUpdates, rebuild, watch, run, filter, command, cleanUp, containers, images, volumes, networks, builds, models,
         apple, help
 
     /// The section a digit goes to.
@@ -28,7 +28,7 @@ package enum DockerKey: String, ResourceKey {
     /// The heading `?` lists it under (DISC-U6).
     package var sheetGroup: String? {
         switch self {
-        case .details, .toggleDetail, .closeDetail, .filter, .help: "Navigation"
+        case .details, .toggleDetail, .closeDetail, .filter, .command, .help: "Navigation"
         case .containers, .images, .volumes, .networks, .builds, .models, .apple: "Sections"
         case .composeUp, .composeUpFreePorts, .composeDown, .rebuild, .watch: "Compose"
         case .run, .checkUpdates, .cleanUp: "The page"
@@ -68,6 +68,7 @@ package enum DockerKey: String, ResourceKey {
         case .rebuild: "b"
         case .watch: "w"
         case .filter: "/"
+        case .command: ":"
         case .cleanUp: "c"
         case .containers: "1"
         case .images: "2"
@@ -112,6 +113,7 @@ package enum DockerKey: String, ResourceKey {
         case .rebuild: "Rebuild and start its service — a project's row, all of them — in a terminal tab"
         case .watch: "Compose watch, in a terminal tab — when a service has develop.watch"
         case .filter: "Filter — status:running|paused project:api port:5432 is:test"
+        case .command: "A section by name, then a filter — :images, :containers status:running, :/web the section shown"
         case .cleanUp: "Clean Up… — what is unused, listed before it goes"
         case .containers: "Containers"
         case .images: "Images"

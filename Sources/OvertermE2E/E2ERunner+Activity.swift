@@ -118,6 +118,18 @@ extension E2ERunner {
         await activitySignalChecks(tab: tab)
         await activitySuspendChecks(tab: tab)
         await activityListenerSourceChecks(tab: tab)
+        // `:` (CON-G4): a section by name, then a filter, drawn over the page.
+        check(": opens the command bar", page.press(":") && page.command != nil)
+        let barDrawn = await eventually(5) { self.app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.command", in: $0) } != nil }
+        check("drawn over the page", barDrawn)
+        page.command?.text = "listen"
+        check("the word completes to its section", page.command?.results.first?.text == "listening", "\(page.command?.results.map(\.text) ?? [])")
+        page.command?.text = "listening port:\(port)"
+        page.runCommand()
+        check(
+            ":listening port:N goes to Listening, filtered", page.command == nil && page.section == .listening && page.filter(.listening) == "port:\(port)",
+            "\(page.section) \(page.filter(.listening))")
+        page.setFilter("", for: .listening)
         check("1 is Processes again", page.press("1") && page.section == .processes)
 
         // Hidden again: its want given back, no full tick for 3 s.
