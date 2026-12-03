@@ -31,6 +31,8 @@ package final class BroadcastModel: ObservableObject {
         case terraform
         /// Suspended: the line would wait, then run on Resume.
         case suspended
+        /// Locked by hand against typing (TERM-N3).
+        case locked
 
         package var said: String {
             switch self {
@@ -38,6 +40,7 @@ package final class BroadcastModel: ObservableObject {
             case .asking: "its agent asks"
             case .terraform: "terraform asks"
             case .suspended: "suspended"
+            case .locked: "input locked"
             }
         }
     }

@@ -1456,7 +1456,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             showInActivity: { [weak self, weak tab] port in
                 // 6.12: Listening with that port selected — its holder's row.
                 self?.showInActivity(.port(port.port, proto: port.proto, pid: port.pid > 0 ? port.pid : nil, tab: tab?.id))
-            })
+            },
+            toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
@@ -3522,7 +3523,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             target.focus(pane)
             refreshHost(target)
         }
-        pane.insertText(prompt.text)
+        // A pane locked by hand takes nothing (TERM-N3): its header says so.
+        guard pane.insertText(prompt.text) else { return false }
         window?.makeFirstResponder(pane)
         return true
     }
@@ -4832,6 +4834,27 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func equalizePanes(_ sender: Any?) { equalizeSplits(nil) }
     @objc package func togglePaneZoom(_ sender: Any?) { toggleSplitZoom(nil) }
 
+    /// Panes ▸ Lock Pane Input (TERM-N3): the pane with the keyboard.
+    @objc package func togglePaneInputLock(_ sender: Any?) {
+        guard let pane = store.selected?.terminal else { return }
+        setInputLock(!pane.inputLocked, on: pane)
+    }
+
+    /// Locks `pane` against typing, or unlocks it (`PaneInputLock`): its
+    /// header shows the lock, and says what a locked pane refused.
+    package func setInputLock(_ locked: Bool, on pane: TerminalView) {
+        guard let tab = tab(containing: pane), pane.inputLocked != locked else { return }
+        pane.inputLocked = locked
+        pane.onLockedInput =
+            locked
+            ? { [weak self, weak pane] attempt in
+                guard let self, let pane else { return }
+                self.blocks(of: pane).say(PaneInputLock.refusal(attempt), done: false)
+            } : nil
+        tab.objectWillChange.send()
+        blocks(of: pane).say(locked ? "Input locked: nothing typed reaches this pane" : "Input unlocked", done: true)
+    }
+
     @objc package func toggleDiff(_ sender: Any?) {
         guard let diffItem else { return }
         let show = diffItem.isCollapsed
@@ -5179,6 +5202,10 @@ extension TerminalWindowController: NSMenuItemValidation {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
+        if menuItem.action == #selector(togglePaneInputLock(_:)) {
+            menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
+            return store.selected != nil
+        }
         let compose: [Selector] = [#selector(composeUp(_:)), #selector(composeDown(_:)), #selector(composeRestart(_:)), #selector(composeWatch(_:))]
         if let action = menuItem.action, compose.contains(action), !Settings.shared.dockerEnabled { return false }
         if let action = menuItem.action, Self.gitCommandSelectors.contains(action) {

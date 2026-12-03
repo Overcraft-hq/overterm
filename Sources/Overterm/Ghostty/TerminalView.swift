@@ -31,6 +31,24 @@ package final class TerminalView: NSView {
     /// value (5.6 rule 6): saved at quit without its text, and ⌘L over it
     /// scrubbed. Never cleared while the pane lives.
     package var terraformSensitive = false
+    /// Locked by hand against typing into it (TERM-N3, `PaneInputLock`):
+    /// keys, pastes, drops and whatever Overterm would type for something
+    /// else are refused while its output keeps coming. Memory only.
+    package var inputLocked = false
+    /// What a locked pane says when it refused something (the window's:
+    /// its header's notice).
+    package var onLockedInput: ((PaneInputLock.Attempt) -> Void)?
+    /// A bound command passing a locked pane on its way to `keyDown`.
+    private var lockPassing = false
+
+    /// Refuses `attempt` when the pane is locked — said, with a beep.
+    @discardableResult
+    package func refusesInput(_ attempt: PaneInputLock.Attempt) -> Bool {
+        guard inputLocked else { return false }
+        NSSound.beep()
+        onLockedInput?(attempt)
+        return true
+    }
     /// An agent started here and how Terraform's writes were guarded at
     /// its launch (`TerraformAgentGuard`, 3.4): its header says when not.
     package var terraformAgentGuardStorage: Any?
@@ -309,17 +327,19 @@ package final class TerminalView: NSView {
 
     /// Types `text` into the terminal as if pasted (bracketed-paste aware),
     /// without pressing return.
-    package func insertText(_ text: String) {
-        guard let surface else { return }
+    @discardableResult
+    package func insertText(_ text: String) -> Bool {
+        guard !refusesInput(.typed), let surface else { return false }
         text.withCString { ptr in
             ghostty_surface_text(surface, ptr, UInt(text.utf8.count))
         }
+        return true
     }
 
     /// Presses Return. Needed to run something typed with insertText: with
     /// bracketed paste on, a newline inside the pasted text is literal.
     package func pressReturn() {
-        guard let surface else { return }
+        guard !refusesInput(.typed), let surface else { return }
         var ev = ghostty_input_key_s()
         ev.keycode = 0x24  // kVK_Return
         ev.mods = GHOSTTY_MODS_NONE
@@ -337,7 +357,7 @@ package final class TerminalView: NSView {
     /// program that reads ⌃C as a byte gets the byte. Never a SIGINT to
     /// the group from here.
     package func pressControlC() {
-        guard let surface else { return }
+        guard !refusesInput(.typed), let surface else { return }
         var ev = ghostty_input_key_s()
         ev.keycode = 0x08  // kVK_ANSI_C
         ev.mods = GHOSTTY_MODS_CTRL
@@ -531,6 +551,8 @@ package final class TerminalView: NSView {
     }
 
     package override func otherMouseDown(with event: NSEvent) {
+        // The middle button pastes the selection.
+        if event.buttonNumber == 2, refusesInput(.paste) { return }
         sendMouseButton(GHOSTTY_MOUSE_PRESS, GhosttyInput.mouseButton(event.buttonNumber), event)
     }
 
@@ -606,6 +628,7 @@ package final class TerminalView: NSView {
     package override func keyDown(with event: NSEvent) {
         // Nobody would read it until Resume — then all at once.
         if isSuspended { return NSSound.beep() }
+        if !lockPassing, refusesInput(.key) { return }
         guard let surface else {
             interpretKeyEvents([event])
             return
@@ -700,6 +723,7 @@ package final class TerminalView: NSView {
     /// comes back via doCommand and we route it to keyDown by timestamp.
     package override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown, focused, let surface else { return false }
+        if inputLocked { return lockedKeyEquivalent(event, surface: surface) }
 
         // The paste key with only a picture to paste, into an agent: ⌃V,
         // which is how Claude Code, Codex, pi and Gemini CLI take an image (ImagePaste).
@@ -805,7 +829,34 @@ package final class TerminalView: NSView {
     // MARK: Edit menu
 
     @objc package func copy(_ sender: Any?) { performBinding("copy_to_clipboard") }
-    @objc package func paste(_ sender: Any?) { performBinding("paste_from_clipboard") }
+    @objc package func paste(_ sender: Any?) {
+        if refusesInput(.paste) { return }
+        performBinding("paste_from_clipboard")
+    }
+
+    /// A locked pane's ⌘/⌃ keys: a Ghostty binding passes only when it is
+    /// one of Overterm's commands that writes nothing (`PaneInputLock`);
+    /// any other goes to the menu, whose items guard themselves.
+    private func lockedKeyEquivalent(_ event: NSEvent, surface: ghostty_surface_t) -> Bool {
+        var isBinding = false
+        var ghosttyEvent = event.ghosttyKeyEvent(GHOSTTY_ACTION_PRESS)
+        (event.characters ?? "").withCString { ptr in
+            ghosttyEvent.text = ptr
+            var flags = ghostty_binding_flags_e(0)
+            isBinding = ghostty_surface_key_is_binding(surface, ghosttyEvent, &flags)
+        }
+        guard isBinding else { return false }
+        let keys = Keybindings.shared
+        let bound = KeyCommands.all.map { (id: $0.id, key: keys.key(for: $0)) }
+        guard PaneInputLock.passes(KeyCombo(event: event), bound: bound) else {
+            refusesInput(isPasteKey(event) ? .paste : .key)
+            return true
+        }
+        lockPassing = true
+        defer { lockPassing = false }
+        keyDown(with: event)
+        return true
+    }
 
     /// Whether `event` is the key Paste is on (⌘V, unless rebound).
     private func isPasteKey(_ event: NSEvent) -> Bool {
@@ -1033,6 +1084,8 @@ extension TerminalView: @preconcurrency NSTextInputClient {
         case let v as String: chars = v
         default: return
         }
+        // Dictation, the emoji picker: typing all the same.
+        if !lockPassing, keyTextAccumulator == nil, refusesInput(.key) { return }
         unmarkText()
         if keyTextAccumulator != nil {
             keyTextAccumulator?.append(chars)
@@ -1059,6 +1112,11 @@ extension TerminalView {
     /// A drag comes over the pane: highlight it, saying what a drop does —
     /// and look at what runs here, which decides that.
     package override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // Said as it hovers, so the drop isn't let go of for nothing.
+        if inputLocked {
+            onLockedInput?(.drop)
+            return []
+        }
         guard let payload = TerminalDrop.payload(from: sender.draggingPasteboard) else { return [] }
         dropPayload = payload
         showDropHighlight()
@@ -1096,6 +1154,7 @@ extension TerminalView {
     package override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let plain = Self.dropModifierFlags().contains(.option)
         endDropHover()
+        if refusesInput(.drop) { return false }
         guard surface != nil, let payload = TerminalDrop.payload(from: sender.draggingPasteboard) else { return false }
         window?.makeFirstResponder(self)
         switch payload {

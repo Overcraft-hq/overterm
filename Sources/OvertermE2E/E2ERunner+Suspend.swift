@@ -6,6 +6,7 @@ import AppKit
 /// continues, and a suspended tab closes cleanly.
 extension E2ERunner {
     package func suspendScenario() async {
+        await paneInputLockChecks()
         app.newTab(in: scratch)
         guard let tab = app.store.selected, let pane = app.store.selected?.terminal else { return check("a tab", false) }
         check("the shell is up", await eventually { pane.shellReported })

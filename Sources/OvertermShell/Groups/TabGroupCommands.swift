@@ -331,6 +331,7 @@ extension TerminalWindowController {
     /// terraform's or its agent's.
     package static func broadcastHold(_ tab: Tab) -> BroadcastModel.Held? {
         let pane = tab.terminal
+        if pane.inputLocked { return .locked }
         if pane.isSuspended { return .suspended }
         if tab.terraformAsk != nil { return .terraform }
         if tab.activity.mark == .waiting { return .asking }
