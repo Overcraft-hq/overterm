@@ -2689,6 +2689,7 @@ package final class E2ERunner {
         check("focusing again starts clean", app.focus.isFocusing && app.focus.held.isEmpty)
         app.toggleFocus(on: group)
         app.store.select(loose)
+        await inAppNoticeChecks(out: second, on: loose)
 
         // Broadcast types one line into every tab of the island.
         app.beginBroadcast(to: group)

@@ -117,6 +117,7 @@ keeps its lines as they were.
 - The **tab strip is 52 pt** (`TabStripHostingView.height`). The unified toolbar's title bar measures 66, but AppKit centres the traffic lights in the top 52 — so the strip is that row and the tabs line up with the lights; the 14 pt below is title bar the cards take.
 - Every terminal pane carries a **38 pt header** (`PaneHeaderView`): what is running there, its island, its status, its ports, and split / split / zoom / close. The terminal gives up the room, not the pane's share of the tab. The host frames it; the window supplies it (`SplitHostView.makeHeader`), because what goes in it needs the tab and the window's actions.
 - **A mark is the pane's that raised it** (TERM-U8): a pane's bell, notification, progress or long command that raises the tab's mark records that pane (`Tab.marked(by:)`), with the mark and its note — a mark raised another way since (a cluster's, a CI run's, cleared and raised again) isn't the pane's (`markedTerminal`). That pane's header says the tab's state (`statusTerminal`, else the focused pane's), and going to the tab — the Inbox, the attention chip, ⌥⌘↓, a notification — focuses it (`reveal(tabID:)`), else the pane that last asked.
+- **A tab out of sight that starts waiting says so in the window** (AGT-U9): macOS shows Overterm's notifications only while it is in the background, so in front the strip's mark was all there was. `notifyUnlessHeld` — past a group's focus, as the system's notification is — hands the mark to `noticeInApp` (`TerminalWindowController+InAppNotice`), which puts up `InAppNotice` in that window's top right corner when `InAppNotice.shows` (pure) says so: the mark `.waiting`, Overterm in front (`appIsActive`, a scenario's by hand), the tab not the one on screen and `notifications.inApp` on. It names the tab and its agent and says the question on its screen (`askedChoices`), else its note; Open reveals the tab and gives its terminal the keyboard, and it goes after 12 s, at ×, or once its tab is selected. It never takes the keyboard (`InAppNoticeHostingView`) and offers no answer — an answer is typed only from a card that reads the screen again. `notifications.sound` switches the system notification's sound. The `groups` scenario checks it (`E2ERunner+InAppNotice`).
 - Colours come from `ChromeTheme`, one object per window built from libghostty's background and foreground and held by every SwiftUI root. Three grounds a step apart — `win` (between the cards), `card` (a panel), `term` (the terminal) — then text in three weights, fills, and the status colours. A theme picked in Settings ▸ Themes reloads the config, and `TerminalWindowController.applyTerminalColors` recomputes the object: the views observe it, and the layers nobody binds (the window's background, the cards' fills, the pane dividers) are repainted by hand.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
 - Sidebar, diff panel, tab strip, pane headers, palette: SwiftUI in `NSHostingView`/`NSHostingController`. Terminal, editor text, editor header: AppKit.
@@ -261,6 +262,20 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.
+- A pane can be locked by hand against typing into it by accident
+  (TERM-N3, D-19 — opt-in, never automatic): the header's hand, its menu
+  or Panes ▸ Lock Pane Input (`splits.lockInput`, no key by default).
+  While `TerminalView.inputLocked`, every way in is refused and said in the
+  header's notice (`PaneInputLock`, pure): keys (`keyDown`, the IME's
+  `insertText`), a Ghostty binding unless it is one of Overterm's commands
+  that writes nothing — copy, select all, text size, splits; never the
+  paste nor Clear the Screen, nor Ghostty's own ⌘← that sends text —, Edit ▸
+  Paste and the middle button, a drop, and whatever Overterm types for
+  something else (`insertText(_:)` answers false: snippets, Rerun, Ask
+  Agent, `pressReturn`, `pressControlC`). A broadcast leaves the tab out
+  (`BroadcastModel.Held.locked`). The output keeps coming. The lock lives
+  in memory: a restored session's panes come back unlocked, and the mouse
+  a program reads (left clicks with mouse reporting on) still reaches it.
 
 ## Saved layouts
 
@@ -2015,6 +2030,23 @@ A tab in front of you is read only while such a question stands, to see
 it go. The cost, then: nothing for a tab you look at or one at its
 prompt; for a background agent that signals, one lookup at its start; for
 one that doesn't, a lookup every 10 s and a screen read every 3 s.
+
+**A quiet agent** (`AgentQuiet`, pure; `TerminalWindowController+AgentQuiet`,
+AGT-N8). Each screen-check round also asks of every tab not in front of
+you whether its agent has gone quiet: it says it works — its progress
+(`TabActivity.isWorking`, since `workingSince`) or, for one that sends no
+signal, "esc to interrupt"/"esc to cancel" on the screen the check read
+anyway — yet nothing new came for `notifications.quietMinutes` (10 by
+default, 0 never): no new lines in any pane (`PaneBlocks.linesChangedAt`,
+the scrollbar's total; never a title, which an agent may animate), no
+change in that screen's letters (`AgentQuiet.digest`: a ticking timer or a
+spinner is no change), and no write to Claude Code's newest transcript or
+Codex's rollout of the folder (a stat, at most every 10 s a tab, off the
+main thread). A tab waiting for you that long is quiet too. `Tab.quiet`
+puts a moon in the tab's corner, its tooltip saying how long; no screen is
+read for it that the check wouldn't read, and nothing else is. Told only
+with `notifications.quiet` on (off by default), once a spell, as any
+notice is (`GroupFocus` may hold it).
 
 **Their questions** (`AgentPrompt`): Claude Code's `❯ 1. Yes`, Codex's
 `› 1. Yes, proceed (y)` with the command between the question and the
@@ -5622,7 +5654,16 @@ whose Table has no Status, a Status of the page's before Age
 (`KubeDeploymentHint`, pure, off the row's Ready, Up-to-date and Available:
 Available, Rolling out 1/3, Unavailable 0/1 in red, Not ready, Scaled to 0
 — the conditions aren't in a row; the detail's Rollout says why) — sorted by any column (numbers as numbers, ages
-— `Age`, or a CRD's `Created At` — by age) or by namespace and name, filtered by text (the name, the
+— `Age`, or a CRD's `Created At` — by age) or by namespace and name — each kind's sort, its
+`w` and the columns its header's menu took out kept a kind apiece (K8S-U5:
+`KubeListLayout`/`KubeListLayouts`, pure, by the kind's full name and the
+list's column ids — a server column's place in the Table, `c3`; the app's
+`KubernetesModel.listLayout`, kept in `AppEnvironment.defaults` under
+`kubernetes.page.lists.v1`, none in a unit test; a list left as it came is
+no entry, the oldest of 200 goes first), so Pods sorted by Restarts are so
+after a look at Deployments; the header's right-click menu offers every
+column, wide's too — one picked while the list isn't wide makes it so —,
+never Name —, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
 (`state:`, `s:`), `is:failing`, `restarts:>3`, `age:<10m` (K8S-U9: the
 seconds the Age column counts, s m h d as Activity's `age:` reads them —
@@ -7992,6 +8033,18 @@ and its pods. A quota with a resource at its limit is K403 (error) in the
 namespace's health report, from `resourcequotas` listed whole — the quota's
 own status, never the pods summed. Checked by `KubePolicyOverviewTests`,
 `kubernetesNetwork` and the health scenario.
+
+**The detail's keys** (K8S-U1: `KubernetesPageModel+DetailKeys`): `i`
+shows the YAML tab and `v` the Events tab — the detail's, or the selected
+row's detail opened on it —, `{` and `}` step to the tab before and after
+(round the end, only the object's own tabs, `KubeDetailTab.step`, pure),
+`C` is Compare with…, `F` Quick Forward and `D` Drain (a node's, by
+`runTabWrite`'s one guarded path), each on the detail's object or the
+list's one selected row. They are `KubernetesKey` cases, so `?` lists them
+and the verbs' menu items and the tabs' tooltips name them
+(`KubeDetailTab.key`). `i` is the design's YAML key and Docker's raw view
+alias; none is a section's digit or `g`. Checked by `KubeDetailKeysTests`
+and the `kubernetes` scenario.
 
 **Quick look** (K8S-N10: `KubeQuickLook` (pure), `KubeQuickLookSession`,
 `KubeQuickLookView`, `KubernetesPageModel+QuickLook`): Space on a list's

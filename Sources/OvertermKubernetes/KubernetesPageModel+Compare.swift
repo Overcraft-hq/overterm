@@ -17,7 +17,10 @@ extension KubernetesPageModel {
         let why: String? =
             model.contexts.context(named: ref.context) == nil
             ? "The context is gone." : !others && !ref.kind.namespaced ? "There is no other context to compare it with." : nil
-        return ResourceVerb(title: Self.compareTitle, label: "Compare", symbol: "arrow.left.arrow.right.square", unavailable: why, group: 4) {
+        return ResourceVerb(
+            title: Self.compareTitle, label: "Compare", symbol: "arrow.left.arrow.right.square", key: KubernetesKey.compare.key, unavailable: why,
+            group: 4
+        ) {
             [weak self] in self?.openCompare(ref)
         }
     }

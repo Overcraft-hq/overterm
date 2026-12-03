@@ -257,6 +257,81 @@ final class KubernetesPageTests: XCTestCase {
         XCTAssertEqual(refused.contexts, [])
     }
 
+    // MARK: Each kind's list as it was left (K8S-U5)
+
+    func testListLayoutsKeepEachKindsAndForgetTheDefault() throws {
+        var layouts = KubeListLayouts()
+        XCTAssertEqual(layouts.layout(of: "pods"), KubeListLayout())
+        XCTAssertTrue(layouts.set(KubeListLayout(sortColumn: "c3", ascending: false, hidden: ["c1"]), for: "pods"))
+        XCTAssertFalse(layouts.set(KubeListLayout(sortColumn: "c3", ascending: false, hidden: ["c1"]), for: "pods"), "nothing changed")
+        XCTAssertTrue(layouts.set(KubeListLayout(wide: true), for: "deployments.apps"))
+        XCTAssertEqual(layouts.layout(of: "pods").sortColumn, "c3")
+        XCTAssertTrue(layouts.layout(of: "deployments.apps").wide)
+        XCTAssertTrue(layouts.set(KubeListLayout(), for: "deployments.apps"))
+        XCTAssertNil(layouts.kinds["deployments.apps"], "a list back to its way is no entry")
+        XCTAssertEqual(layouts.order, ["pods"])
+
+        for index in 0..<(KubeListLayouts.limit + 5) { layouts.set(KubeListLayout(wide: true), for: "kind\(index)") }
+        XCTAssertEqual(layouts.kinds.count, KubeListLayouts.limit)
+        XCTAssertNil(layouts.kinds["pods"], "the oldest change goes first")
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "KubeListLayouts.\(UUID().uuidString)"))
+        layouts.save(defaults)
+        XCTAssertEqual(KubeListLayouts.load(defaults), layouts)
+        defaults.set(Data("not json".utf8), forKey: KubeListLayouts.key)
+        XCTAssertEqual(KubeListLayouts.load(defaults), KubeListLayouts(), "an unreadable one is none")
+    }
+
+    func testTheListKeepsEachKindsSortWideAndColumns() async throws {
+        let model = model([Self.context("fake-dev", namespace: "shop", settings: KubeContextSettings(writable: false))])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "KubeListLayouts.\(UUID().uuidString)"))
+        model.defaults = defaults
+        model.remembersSelection = true
+        let page = KubernetesPageModel(model: model)
+        model.show()
+        defer { model.hide() }
+        try await until(5, "listed") { model.rows.count == 2 }
+
+        let restarts = try XCTUnwrap(page.columns.first { $0.title == "Restarts" })
+        let ready = try XCTUnwrap(page.columns.first { $0.title == "Ready" })
+        XCTAssertFalse(page.columnChoices.contains { $0.title == "Name" }, "Name is always shown")
+        XCTAssertTrue(page.columnChoices.contains { $0.title == "IP" }, "wide's are offered too")
+        page.sort = ResourceSort(column: restarts.id, ascending: false)
+        page.toggleColumn(ready.id)
+        XCTAssertFalse(page.columns.contains { $0.id == ready.id }, "hidden")
+        XCTAssertEqual(page.rows.map(\.id), ["shop/api-1", "shop/web-1"])
+
+        page.showKind(.deployments)
+        XCTAssertNil(page.sort, "Deployments' own: never sorted")
+        XCTAssertTrue(page.hiddenColumns.isEmpty)
+        page.wide = true
+        page.showKind(.pods)
+        XCTAssertEqual(page.sort, ResourceSort(column: restarts.id, ascending: false), "Pods' sort back")
+        XCTAssertFalse(page.wide, "Pods were never wide")
+        XCTAssertEqual(page.hiddenColumns, [ready.id])
+        XCTAssertFalse(page.columns.contains { $0.id == ready.id })
+
+        // Another page — the next launch — reads them from the defaults.
+        let next = KubernetesModel(proxies: KubeProxies())
+        next.defaults = defaults
+        next.remembersSelection = true
+        XCTAssertEqual(next.listLayout(of: KubeResourceKind.pods.fullName).sortColumn, restarts.id)
+        XCTAssertTrue(next.listLayout(of: KubeResourceKind.deployments.fullName).wide)
+
+        // Shown again; a wide column picked while not wide makes it so.
+        try await until(5, "Pods listed again") { model.rows.count == 2 && !model.rows.columns.isEmpty }
+        page.toggleColumn(ready.id)
+        XCTAssertTrue(page.columns.contains { $0.id == ready.id })
+        let ip = try XCTUnwrap(page.columnChoices.first { $0.title == "IP" })
+        page.toggleColumn(ip.id)
+        XCTAssertTrue(page.wide)
+        page.toggleColumn(ip.id)
+        XCTAssertFalse(page.columns.contains { $0.id == ip.id }, "hidden while wide")
+        let name = try XCTUnwrap(page.columns.first { $0.title == "Name" })
+        page.toggleColumn(name.id)
+        XCTAssertTrue(page.columns.contains { $0.id == name.id }, "Name can't be hidden")
+    }
+
     func testWhichContextThePageOpensOn() {
         let list = KubeContextList(contexts: [Self.context("a"), Self.context("b"), Self.context("c")], current: "c")
         XCTAssertEqual(KubernetesModel.choose(in: list, kept: "a", remembered: "b", pinned: []), "a")
@@ -429,7 +504,7 @@ final class KubernetesPageTests: XCTestCase {
         XCTAssertEqual(KubernetesKey.of("n"), .namespace)
         XCTAssertEqual(KubernetesKey.of("c"), .context)
         XCTAssertEqual(KubernetesKey.of("N"), .newNamespace, "case matters: n is the picker, N a new namespace")
-        XCTAssertNil(KubernetesKey.of("C"), "case matters")
+        XCTAssertEqual(KubernetesKey.of("C"), .compare, "case matters: c is the context picker, C Compare with…")
         XCTAssertEqual(KubernetesKey.of("p"), .pause)
         XCTAssertEqual(KubernetesKey.of("s"), .trigger)
         XCTAssertEqual(KubernetesKey.of("u"), .cordon)

@@ -1096,6 +1096,23 @@ package enum SettingsSchema {
             key: "notifications.failed", section: .notifications, group: "When a tab needs you", title: "…when something fails",
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
         SettingSpec(
+            key: "notifications.sound", section: .notifications, group: "When a tab needs you", title: "Play a sound with a notification",
+            kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
+        SettingSpec(
+            key: "notifications.inApp", section: .notifications, group: "While Overterm is in front",
+            title: "Show a notice when a tab you can't see starts waiting",
+            help: "The tab, its agent, what it asks and Open, in the window's corner. Held as notifications are while a group has focus.",
+            kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "notifications.quietMinutes", section: .notifications, group: "Quiet agents", title: "An agent is quiet after",
+            help:
+                "An agent that seems to be working but has shown nothing new this long — no new lines, no change on its screen, nothing written to its log — or that has waited for you this long, has a moon on its tab. 0 never marks one.",
+            kind: .integer(0...240, step: 1, unit: "min"), defaultValue: .int(AgentQuiet.defaultMinutes)),
+        SettingSpec(
+            key: "notifications.quiet", section: .notifications, group: "Quiet agents", title: "Notify when an agent goes quiet",
+            help: "Once each time, while Overterm is in the background.", kind: .toggle, defaultValue: .bool(false),
+            requires: "notifications.enabled"),
+        SettingSpec(
             key: "notifications.dockBadge", section: .notifications, group: "Dock", title: "Count tabs that need you on the Dock icon",
             kind: .toggle, defaultValue: .bool(true)),
     ]

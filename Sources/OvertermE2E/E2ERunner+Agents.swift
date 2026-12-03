@@ -164,6 +164,43 @@ extension E2ERunner {
         try? Data().write(to: go)
         check("opencode's too", await eventually(15) { opencodeTab.activity.mark == .none && opencodeTab.screenAsk == nil })
         if let elsewhere { app.store.select(elsewhere) }
+        await quietAgentChecks(bin: bin, piTab: piTab)
+    }
+
+    /// AGT-N8: an agent that says it works — its timer ticking — with
+    /// nothing new on its screen goes quiet; new words take it back; an
+    /// idle one (pi at its prompt) never is.
+    func quietAgentChecks(bin: URL, piTab: Tab) async {
+        app.quietAfterOverride = 6
+        defer { app.quietAfterOverride = nil }
+        let next = bin.appendingPathComponent("quiet-next")
+        let script = """
+            echo 'Running the migration'
+            i=0
+            while [ ! -f '\(next.path)' ]; do i=$((i+1)); printf '\\r⠋ Working (%ss • esc to interrupt)' "$i"; sleep 1; done
+            printf '\\nMigration applied\\n'
+            while :; do i=$((i+1)); printf '\\r⠙ Working (%ss • esc to interrupt)' "$i"; sleep 1; done
+            """
+        try? script.write(to: bin.appendingPathComponent("working.sh"), atomically: true, encoding: .utf8)
+        app.newTab(in: scratch, agent: .opencode, startAgent: false)
+        guard let tab = app.store.selected else { return check("a working agent's tab", false) }
+        _ = await eventually(15) { tab.terminal.shellReported }
+        await pause(0.5)
+        tab.terminal.insertText("(exec -a opencode /bin/bash \(bin.path)/working.sh)")
+        tab.terminal.pressReturn()
+        app.newTab(in: scratch)
+        let elsewhere = app.store.selected
+
+        check(
+            "a working agent with nothing new goes quiet", await eventually(40) { tab.quiet?.kind == .stalled },
+            "\(String(describing: tab.quiet))")
+        let words = tab.quiet.map { $0.text(agent: "opencode", now: Date()) } ?? ""
+        check("and says so", words.hasPrefix("opencode seems to be working, but nothing new for"), words)
+        check("told nobody: the notification is off by default", !Settings.shared.bool("notifications.quiet"))
+        check("an idle agent is never quiet", piTab.quiet == nil, "\(String(describing: piTab.quiet))")
+        try? Data().write(to: next)
+        check("new words on its screen take it back", await eventually(20) { tab.quiet == nil }, "\(String(describing: tab.quiet))")
+        if let elsewhere { app.store.select(elsewhere) }
     }
 }
 #endif
