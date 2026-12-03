@@ -886,7 +886,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             rootView: InboxView(
                 model: inbox, theme: theme,
                 actions: InboxActions(
-                    answer: { [weak self] id, choice in self?.answer(choice, in: id) },
+                    answer: { [weak self] id, choice in self?.answerFromInbox(choice, in: id) },
                     open: { [weak self] id in self?.reveal(tabID: id) },
                     askWhy: { [weak self] id in
                         guard let self, let tab = self.store.tabs.first(where: { $0.id == id }) else { return }
@@ -896,6 +896,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     showCILog: { [weak self] id in self?.showCILog(on: id) },
                     fixCI: { [weak self] id in self?.askAgentToFixCI(on: id) },
                     dismiss: { [weak self] id in self?.dismissInboxEntry(id) },
+                    clearFinished: { [weak self] in self?.clearFinishedInboxEntries() },
                     close: { [weak self] in self?.toggleInbox(nil) })))
         inboxView.onKey = { [weak self] key in self?.inboxKey(key) ?? false }
         let inboxPanel = NSViewController()
@@ -1104,8 +1105,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.hideAgentOverview()
                     self.openLink(url, for: tab)
                 },
+                onAnswer: { [weak self] card, choice in self?.answerOverviewCard(card, choice) },
                 onDismiss: { [weak self] in self?.hideAgentOverview() }))
         overviewView.onEscape = { [weak self] in self?.hideAgentOverview() }
+        overviewView.onKey = { [weak self] in self?.overviewKey($0) }
         overviewView.translatesAutoresizingMaskIntoConstraints = false
         overviewView.isHidden = true
         content.addSubview(overviewView)
@@ -3623,22 +3626,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }, approval: { [weak self] in self?.approval(of: $0) })
     }
 
-    /// J, K, Return and Esc, while the panel has the keyboard.
+    /// The Inbox's keys, while the panel has the keyboard: J and K move,
+    /// Return answers with the card's default, A with its "don't ask
+    /// again", ⌫ with its Deny (AGT-U1) — each through `answer`, as the
+    /// buttons are, so a Terraform ask is never answered —, X lets a
+    /// finished entry go, Esc closes.
     private func inboxKey(_ key: String) -> Bool {
         switch key {
         case "j": inbox.move(1)
         case "k": inbox.move(-1)
-        case "return":
-            guard let id = inbox.highlighted,
-                let choice = inbox.entries.first(where: { $0.id == id })?.prompt?.default
-            else { return false }
-            answer(choice, in: id)
-        case "delete":
-            // The Deny the card shows (AGT-U1): its own choice, never the default's.
-            guard let id = inbox.highlighted, let prompt = inbox.entries.first(where: { $0.id == id })?.prompt, let deny = prompt.deny,
-                deny != prompt.default
-            else { return false }
-            answer(deny, in: id)
+        case "return", "a", "delete":
+            let which: InboxModel.InboxKey = key == "return" ? .answer : key == "a" ? .always : .deny
+            guard let (id, choice) = inbox.choice(for: which) else { return false }
+            answerFromInbox(choice, in: id)
         case "x":
             guard let id = inbox.highlighted, let entry = inbox.entries.first(where: { $0.id == id }), InboxModel.dismissable(entry) else { return false }
             dismissInboxEntry(id)
@@ -3646,6 +3646,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         default: return false
         }
         return true
+    }
+
+    /// An answer given in the Inbox — a key or a button. While the Inbox
+    /// has the keyboard, it goes back to the terminal after the answer
+    /// unless another entry still waits to be answered (AGT-U2).
+    package func answerFromInbox(_ choice: AgentPrompt.Choice, in id: Tab.ID) {
+        answer(choice, in: id)
+        if focusedColumn == .inbox, !inbox.othersWait(besides: id) { focusSelectedTerminal() }
+    }
+
+    /// Clear Finished: every entry Dismiss could let go of, at once (AGT-U6).
+    package func clearFinishedInboxEntries() {
+        for id in inbox.finished { dismissInboxEntry(id) }
     }
 
     /// A finished or failed entry let go of without going to its tab
@@ -3724,12 +3737,20 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func showAgentOverview(_ sender: Any?) {
         guard let overviewView else { return }
         if !overviewView.isHidden { return hideAgentOverview() }
+        overview.highlightFirst()
         Task { await refreshAgentOverview() }
         overviewView.isHidden = false
         window?.makeFirstResponder(overviewView)
+        // The overview's keys whatever has the keyboard under it (a
+        // terminal can take it back as a tab is selected): Esc, and the
+        // cards' (AGT-U3).
         overviewEscape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53, let self, event.window === self.window, self.overviewView?.isHidden == false else { return event }
-            self.hideAgentOverview()
+            guard let self, event.window === self.window, let view = self.overviewView, !view.isHidden,
+                let action = AgentOverviewKeys.action(
+                    keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags,
+                    columns: AgentOverviewKeys.columns(width: view.bounds.width))
+            else { return event }
+            self.overviewKey(action)
             return nil
         }
         overviewPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -3747,7 +3768,33 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         await overview.refresh(store.tabs) { [weak self] tab, pane in
             guard let self, let text = pane.visibleText else { return nil }
             return self.askSelection(text, of: pane, in: tab).text
+        } choices: { [weak self] tab in
+            self?.askedChoices(tab)
         }
+    }
+
+    /// The overview's keys (AGT-U3): the highlight moved, its card's tab,
+    /// or the nth card's.
+    package func overviewKey(_ action: AgentOverviewKeys.Action) {
+        switch action {
+        case .move(let offset): overview.move(offset)
+        case .choose:
+            guard let id = overview.highlighted else { return NSSound.beep() }
+            chooseOverviewCard(id)
+        case .chooseNth(let index):
+            guard overview.cards.indices.contains(index) else { return NSSound.beep() }
+            chooseOverviewCard(overview.cards[index].id)
+        case .close: hideAgentOverview()
+        }
+    }
+
+    /// A waiting card's answer (AGT-U3): typed as the Inbox's is — only if
+    /// its agent's screen still asks what the card shows — and the
+    /// overview stays, read again.
+    package func answerOverviewCard(_ card: AgentOverviewModel.Card, _ choice: AgentPrompt.Choice) {
+        guard let prompt = card.prompt else { return NSSound.beep() }
+        answer(choice, in: card.id, asked: prompt)
+        Task { await refreshAgentOverview() }
     }
 
     /// A card clicked: its tab, with the keyboard.
