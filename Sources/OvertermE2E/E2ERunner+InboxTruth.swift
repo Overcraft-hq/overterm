@@ -53,6 +53,14 @@ extension E2ERunner {
         app.askAboutSelection(nil)
         check("⌘L with nothing selected says so", said == "Select some text first", said ?? "nothing said")
         check("the new tab Ask Agent offers is New Task's agent", TerminalWindowController.newTabAgent == (Agent(rawValue: Settings.shared.taskAgent) ?? .claude))
+        // The targets are the agents the census saw in the panes: a plain
+        // shell's pane running one counts (AGT-U8).
+        check("the agent's tab is a target", agent.askableAgent?.pane === agent.terminal)
+        let key = ObjectIdentifier(shell.terminal)
+        let before = shell.paneResumes[key]
+        shell.paneResumes[key] = AgentResume(agent: .codex)
+        check("a shell whose pane runs an agent is a target", shell.askableAgent?.agent == .codex && shell.askableAgent?.pane === shell.terminal)
+        shell.paneResumes[key] = before
     }
 }
 #endif

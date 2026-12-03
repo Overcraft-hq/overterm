@@ -37,7 +37,7 @@ extension TerminalWindowController {
         }
         let count = conflicts.unresolved.count
         presentAskAgent(
-            text: brief, command: nil, folder: root.path, targets: agents.isEmpty ? store.tabs.filter { $0.agent != nil && !terraformAsking($0) } : agents,
+            text: brief, command: nil, folder: root.path, targets: agents.isEmpty ? store.tabs.filter { $0.askableAgent != nil && !terraformAsking($0) } : agents,
             subject: count == 1 ? "1 conflicted file" : "\(count) conflicted files", diff: false, showsBrief: true)
     }
 
