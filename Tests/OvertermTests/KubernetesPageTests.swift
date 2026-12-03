@@ -420,7 +420,7 @@ final class KubernetesPageTests: XCTestCase {
         XCTAssertEqual(KubernetesKey.of("n"), .namespace)
         XCTAssertEqual(KubernetesKey.of("c"), .context)
         XCTAssertEqual(KubernetesKey.of("N"), .newNamespace, "case matters: n is the picker, N a new namespace")
-        XCTAssertNil(KubernetesKey.of("C"), "case matters")
+        XCTAssertEqual(KubernetesKey.of("C"), .compare, "case matters: c is the context picker, C Compare with…")
         XCTAssertEqual(KubernetesKey.of("p"), .pause)
         XCTAssertEqual(KubernetesKey.of("s"), .trigger)
         XCTAssertEqual(KubernetesKey.of("u"), .cordon)

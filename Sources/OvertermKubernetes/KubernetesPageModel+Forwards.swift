@@ -51,7 +51,9 @@ extension KubernetesPageModel {
                 title: "Port-forward…", label: "Forward", symbol: "arrow.left.arrow.right", place: .button, key: KubernetesKey.portForward.key,
                 unavailable: why, group: 5
             ) { [weak self] in self?.portForward(ref) },
-            ResourceVerb(title: "Quick Forward", symbol: "bolt.horizontal", unavailable: why, group: 5) { [weak self] in self?.quickForward(ref) },
+            ResourceVerb(
+                title: "Quick Forward", symbol: "bolt.horizontal", key: KubernetesKey.quickForward.key, unavailable: why, group: 5
+            ) { [weak self] in self?.quickForward(ref) },
         ]
         if let running = forwards(of: ref).first {
             verbs.append(
