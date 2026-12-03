@@ -886,48 +886,55 @@ package final class KubernetesPageModel: ObservableObject {
         case .help: cheatSheet = true
         case .filter: focusFilter += 1
         case .key(let key):
-            switch key {
-            case .open: return openSelected()
-            case .quickLook: return toggleQuickLook()
-            case .back: goBack()
-            case .forward: goForward()
-            case .close:
-                guard detail != nil else { return false }
-                // A custom window over the charts goes first.
-                if resetMetricsWindow() { return true }
-                closeDetail()
-            case .command: openCommand()
-            case .namespace: openPicker(.namespace)
-            case .context: openPicker(.context)
-            case .wide: wide.toggle()
-            case .allNamespaces: model.setScope(.all)
-            case .copyKubectl: copyKubectl()
-            case .logs: return openLogs()
-            case .history: return openHistory()
-            case .tree: return openTree()
-            case .metrics: return openMetrics()
-            case .earlierRange: return stepMetricsRange(-1)
-            case .laterRange: return stepMetricsRange(1)
-            case .followInTab: return runPodCommand(.followLogs)
-            case .shell: return runPodCommand(.shell)
-            case .attach: return runPodCommand(.attach)
-            case .portForward: return portForward()
-            case .openForward: return openForward()
-            case .database: return openInDatabase()
-            case .askWhy: return askWhy()
-            case .restart: return restartKey()
-            case .scaleUp: return scaleKey(.by(1))
-            case .scaleDown: return scaleKey(.by(-1))
-            case .scaleTo: return scaleKey(nil)
-            case .pause: return pauseKey()
-            case .trigger: return triggerKey()
-            case .cordon: return cordonKey()
-            case .newNamespace: return openNamespaceSheet()
-            case .debug: return debugKey()
-            case .delete: return deleteKey()
-            case .edit: return editKey()
-            default: return false
-            }
+            if keyPress(key) { return true }
+            return oneAtATimeKey(key)
+        }
+        return true
+    }
+
+    /// A key of the list's own: true when it meant something.
+    private func keyPress(_ key: KubernetesKey) -> Bool {
+        switch key {
+        case .open: return openSelected()
+        case .quickLook: return toggleQuickLook()
+        case .back: goBack()
+        case .forward: goForward()
+        case .close:
+            guard detail != nil else { return false }
+            // A custom window over the charts goes first.
+            if resetMetricsWindow() { return true }
+            closeDetail()
+        case .command: openCommand()
+        case .namespace: openPicker(.namespace)
+        case .context: openPicker(.context)
+        case .wide: wide.toggle()
+        case .allNamespaces: model.setScope(.all)
+        case .copyKubectl: copyKubectl()
+        case .logs: return openLogs()
+        case .history: return openHistory()
+        case .tree: return openTree()
+        case .metrics: return openMetrics()
+        case .earlierRange: return stepMetricsRange(-1)
+        case .laterRange: return stepMetricsRange(1)
+        case .followInTab: return runPodCommand(.followLogs)
+        case .shell: return runPodCommand(.shell)
+        case .attach: return runPodCommand(.attach)
+        case .portForward: return portForward()
+        case .openForward: return openForward()
+        case .database: return openInDatabase()
+        case .askWhy: return askWhy()
+        case .restart: return restartKey()
+        case .scaleUp: return scaleKey(.by(1))
+        case .scaleDown: return scaleKey(.by(-1))
+        case .scaleTo: return scaleKey(nil)
+        case .pause: return pauseKey()
+        case .trigger: return triggerKey()
+        case .cordon: return cordonKey()
+        case .newNamespace: return openNamespaceSheet()
+        case .debug: return debugKey()
+        case .delete: return deleteKey()
+        case .edit: return editKey()
+        default: return false
         }
         return true
     }
@@ -1658,7 +1665,18 @@ package final class KubernetesPageModel: ObservableObject {
                 if let list { self?.actions?.copy(list) }
             },
         ]
-        var verbs: [ResourceVerb] = copies
+        guard picked.count == 1 else {
+            // Several: what they take together, then what one object takes,
+            // greyed with why rather than gone (K8S-U4).
+            let together = copies + bulkWriteVerbs(for: picked)
+            return together + Self.oneAtATime(oneObjectVerbs(for: [picked[0]]), besides: together, count: picked.count)
+        }
+        return copies + oneObjectVerbs(for: picked)
+    }
+
+    /// What one row picked takes besides the copies.
+    private func oneObjectVerbs(for picked: [KubeRow]) -> [ResourceVerb] {
+        var verbs: [ResourceVerb] = []
         if let terminal = terminalVerb(for: picked) { verbs.append(terminal) }
         verbs += askWhyVerbs(for: picked)
         verbs += saveSnapshotVerbs(for: picked)
@@ -1673,6 +1691,41 @@ package final class KubernetesPageModel: ObservableObject {
         verbs += tabWriteVerbs(for: picked)
         verbs += snippetVerbs(for: picked)
         return verbs
+    }
+
+    /// Why a verb of one object is greyed while several rows are picked.
+    package static func oneAtATimeReason(_ count: Int) -> String { "One object at a time, \(count) selected" }
+
+    /// One object's verbs, greyed with why for `count` rows picked: those
+    /// the rows take together (`besides` — a key they share, ⌫ and `r`,
+    /// is theirs) left out, a submenu's items dropped, the reason itself
+    /// the menu's first line so it is read without hovering. Pure.
+    package static func oneAtATime(_ single: [ResourceVerb], besides together: [ResourceVerb], count: Int) -> [ResourceVerb] {
+        let keys = Set(together.compactMap(\.key))
+        let titles = Set(together.map(\.title))
+        let why = oneAtATimeReason(count)
+        let greyed = single.filter { !titles.contains($0.title) && ($0.key.map { !keys.contains($0) } ?? true) }.map { verb in
+            var verb = verb
+            verb.unavailable = why
+            verb.children = []
+            verb.note = nil
+            verb.perform = {}
+            return verb
+        }
+        guard !greyed.isEmpty else { return [] }
+        return [ResourceVerb(title: why, symbol: "info.circle", place: .button, unavailable: why, group: -1)] + greyed
+    }
+
+    /// A key that acts on one object, pressed with several rows picked and
+    /// nothing else taking it: said over the list, not ignored (K8S-U4).
+    /// True when it was said.
+    package func oneAtATimeKey(_ key: KubernetesKey) -> Bool {
+        guard section != .gitops, detail == nil, selection.count > 1,
+            let first = model.rows.sorted.first(where: { selection.contains($0.id.description) }),
+            oneObjectVerbs(for: [first]).contains(where: { $0.key == key.key })
+        else { return false }
+        writeStatus = .failed(Self.oneAtATimeReason(selection.count))
+        return true
     }
 
     /// A pod's tab verbs, for the one pod picked in the pod list.
