@@ -474,7 +474,7 @@
  {
   "group": "Swift packages",
   "name": "swift-nio",
-  "version": "2.105.1",
+  "version": "2.105.3",
   "license": "Apache-2.0",
   "url": "https://github.com/apple/swift-nio",
   "file": "licenses/swift-nio.txt"
@@ -490,7 +490,7 @@
  {
   "group": "Swift packages",
   "name": "swift-nio-ssl",
-  "version": "2.37.7",
+  "version": "2.37.8",
   "license": "Apache-2.0",
   "url": "https://github.com/apple/swift-nio-ssl",
   "file": "licenses/swift-nio-ssl.txt"
@@ -586,7 +586,7 @@
  {
   "group": "Notes",
   "name": "mermaid",
-  "version": "12.3.0",
+  "version": "12.4.1",
   "license": "MIT",
   "url": "https://mermaid.js.org",
   "file": "notes/vendor/licenses/mermaid.txt"
