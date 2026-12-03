@@ -8,6 +8,8 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
+- notes: mermaid 12.4.1 in the reading view
 - The agent overview (⇧⌘A) works from the keyboard — arrows or h j k l, ↩, 1–9 — and a waiting agent's card answers its question with the agent's own choices
 - Inbox: A answers "don't ask again", the header lists every key and the one that gives the Inbox the keyboard, the keyboard goes back to the terminal after the last answer, and Clear Finished lets every finished entry go at once
 - A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
