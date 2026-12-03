@@ -241,6 +241,7 @@ extension E2ERunner {
         check("and shows the wide columns", page.wide && page.columns.map(\.title).contains("IP") && page.columns.map(\.title).contains("Node"))
         _ = page.press("w")
         check("w again, the default ones", !page.wide && !page.columns.map(\.title).contains("IP"))
+        await kubernetesListLayoutChecks(page)
         page.filter = "worker"
         check("the filter's text picks rows", page.rows.map(\.id) == ["shop/worker-5c"], "\(page.rows.map(\.id))")
         page.filter = "status:oomkilled"
