@@ -794,7 +794,7 @@ package final class DockerPageModel: ObservableObject {
         return DockerAttention.trouble(of: container, detail: known)
     }
 
-    /// Ask an Agent Why…: the window reads it, then opens the sheet.
+    /// Ask Why: the window reads it, then opens the sheet.
     package func askWhy(_ container: ContainerSummary) { actions?.askAgent(.failure(container)) }
 
     /// `a`, and ⌘L while the page shows: the first selected container that

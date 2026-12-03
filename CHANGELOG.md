@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Terraform: the editor bar's Docs shows the arguments of the resource or data block under the caret from the installed provider's own schema, with a link to its registry page — read on the press, only where the lock file lets the providers start
+- Kubernetes: a pod's Files tab lists its container's folders through kubectl exec — exec access checked first, every listing asked on production and none in the background, an image without a shell said; a file copies out from its row
 - Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
@@ -130,7 +131,9 @@ version is tagged `v<version>`.
 - The detail beside Docker's, Kubernetes' and Activity's lists can be resized by dragging its edge (or with VoiceOver); each page remembers its width, and a double-click on the edge gives back the usual one
 - Docker's and Activity's lists have Kubernetes' Copy Rows as TSV/CSV and Export List as CSV… at the end of the rows' menu, built from the columns shown (Activity's commands masked as on screen); File ▸ Export List as CSV… exports whichever of the three pages is showing
 - Numbers in the app's words are no longer grouped by the system's language: Redis's MONITOR note says 2000 commands, a port 8080 and a pull request #1234 in Turkish too
+- Asking an agent is said two ways: "Ask Why" on a failure (Docker, Kubernetes, the tab's mark) and "Ask an Agent About This Process…", "…These Lines…", "…This Output…" elsewhere; the CI card's is "Ask an Agent to Fix It"
 - With macOS's Reduce Transparency on, the window and its terminals are drawn opaque whatever Settings ▸ Appearance ▸ Opacity says, and translucent again when it is off
+- VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
 
 ## 1.6.8 — 2026-11-26
 

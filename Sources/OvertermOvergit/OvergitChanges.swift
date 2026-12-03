@@ -108,7 +108,7 @@ package struct OvergitChanges: View {
                     .accessibilityIdentifier("overgitConflictCounter")
                 Spacer(minLength: 0)
                 if !conflicts.unresolved.isEmpty {
-                    Button(agentName.map { "Ask \($0) to Resolve" } ?? "Ask an Agent…") { onAskToResolve() }
+                    Button(agentName.map { "Ask \($0) to Resolve" } ?? "Ask an Agent About These Conflicts…") { onAskToResolve() }
                         .buttonStyle(.plain)
                         .font(.system(size: ChromeMetrics.text(10.5), weight: .medium))
                         .foregroundStyle(theme.accentText)

@@ -12,7 +12,7 @@ package struct InboxActions {
     package var showLeftBehind: (Tab.ID) -> Void = { _ in }
     /// A CI card's Show Log: the pull request in the pane, the failed logs open.
     package var showCILog: (Tab.ID) -> Void = { _ in }
-    /// A CI card's Ask Agent to Fix: the brief typed into the tab's agent, not sent.
+    /// A CI card's Ask an Agent to Fix It: the brief typed into the tab's agent, not sent.
     package var fixCI: (Tab.ID) -> Void = { _ in }
     /// Dismiss (X): a finished or failed entry let go of without going to its tab (AGT-U6).
     package var dismiss: (Tab.ID) -> Void = { _ in }
@@ -183,7 +183,7 @@ private struct InboxCard: View {
                     if entry.leftBehind { button("Show") { actions.showLeftBehind(entry.id) } }
                     if entry.ci != nil {
                         button("Show Log") { actions.showCILog(entry.id) }
-                        button("Ask Agent to Fix") { actions.fixCI(entry.id) }
+                        button("Ask an Agent to Fix It") { actions.fixCI(entry.id) }
                     }
                     if InboxModel.dismissable(entry) {
                         button("Dismiss  X") { actions.dismiss(entry.id) }.accessibilityIdentifier("inbox.dismiss")

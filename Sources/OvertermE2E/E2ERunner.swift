@@ -2520,6 +2520,11 @@ package final class E2ERunner {
         guard let bad = blocks.ledger.locatedFailures.last else { return }
         check("with its exit code in its detail", bad.detail.hasPrefix("exit 3"), bad.detail)
         check("and ⌥⌘↓ finds it", blocks.ledger.nextFailure(after: 0)?.id == bad.id)
+        // A11Y-G6: the map says what it draws to VoiceOver.
+        let said = blocks.ledger.accessibilitySummary
+        check(
+            "the map says its commands and the failure", said.hasPrefix("\(blocks.ledger.blocks.count) commands, \(blocks.ledger.failures.count) failed"),
+            said)
 
         // ⌘R types it again without running it: a destructive command is
         // still yours to press Return on.

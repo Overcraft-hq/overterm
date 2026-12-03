@@ -1145,6 +1145,7 @@ package final class KubernetesPageModel: ObservableObject {
         if detailTab == .logs && !ref.hasLogs { detailTab = ref == runOpenedFrom ? .runs : .overview }
         if detailTab == .runs && !ref.isCronJob { detailTab = .overview }
         if detailTab == .network && !ref.hasNetwork { detailTab = .overview }
+        if detailTab == .files && !ref.isPod { detailTab = .overview }
         runFocus = nil
         if detailTab == .history && !ref.hasHistory { detailTab = .overview }
         if detailTab == .metrics && !ref.hasMetrics { detailTab = .overview }
@@ -1165,6 +1166,7 @@ package final class KubernetesPageModel: ObservableObject {
         if detailTab == .history { session.showHistory() }
         if detailTab == .runs { session.showRuns() }
         if detailTab == .network { session.showNetwork() }
+        if detailTab == .files { showPodFiles() }
         if detailTab == .overview { session.showTree() }
         updateLogsReading()
     }
@@ -1206,6 +1208,7 @@ package final class KubernetesPageModel: ObservableObject {
         if tab == .history { detail?.showHistory() }
         if tab == .runs { detail?.showRuns() }
         if tab == .network { detail?.showNetwork() }
+        if tab == .files { showPodFiles() }
         if tab != .runs { runFocus = nil }
         if tab == .overview { detail?.showTree() }
         updateLogsReading()

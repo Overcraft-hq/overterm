@@ -1,7 +1,7 @@
 import Foundation
 
 /// A chart said as text an agent reads (docs/design/kubernetes/metrics.md,
-/// 7; stage M11): `k8s_metrics`' answer, Ask Why's Usage part, "Ask Agent
+/// 7; stage M11): `k8s_metrics`' answer, Ask Why's Usage part, "Ask an Agent
 /// About This Chart". For each usage series of a chart: its min, p50, p95,
 /// max and last, the min's, max's and last's times; the last against each
 /// reference line (request, limit, allocatable, capacity, quota), as a

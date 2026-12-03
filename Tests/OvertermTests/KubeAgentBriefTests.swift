@@ -823,7 +823,7 @@ final class KubeAskWhyPageTests: XCTestCase {
     }
 
     private func askWhy(_ page: KubernetesPageModel, _ id: String) -> ResourceVerb? {
-        page.verbs(for: [id]).first { $0.title == "Ask an Agent Why…" }
+        page.verbs(for: [id]).first { $0.title == "Ask Why" }
     }
 
     func testAOnAFailingPodHandsTheBriefToTheWindow() async throws {
@@ -861,7 +861,7 @@ final class KubeAskWhyPageTests: XCTestCase {
         page.selection = ["shop/worker-1"]
         page.pressed("shop/worker-1")
         try await until("the detail read") { page.detail?.object != nil }
-        let button = page.detailVerbs(for: page.detail!.ref).first { $0.title == "Ask an Agent Why…" }
+        let button = page.detailVerbs(for: page.detail!.ref).first { $0.title == "Ask Why" }
         XCTAssertEqual(button?.place, .button, "a button on the detail")
         XCTAssertNil(button?.unavailable)
         button?.perform()

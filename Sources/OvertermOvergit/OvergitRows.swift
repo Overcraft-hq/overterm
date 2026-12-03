@@ -226,7 +226,7 @@ package struct CommitRowView<Extra: View>: View {
     package var body: some View {
         HStack(spacing: 6) {
             if let row {
-                GraphGutter(row: row, lanes: lanes, height: OvergitView.commitRowHeight)
+                GraphGutter(row: row, lanes: lanes, height: OvergitView.commitRowHeight).accessibilityHidden(true)
             } else {
                 Color.clear.frame(width: GraphGutter.width(lanes: lanes))
             }
@@ -267,6 +267,9 @@ package struct CommitRowView<Extra: View>: View {
         .onHover { hovering = $0 }
         .onTapGesture(perform: onOpen)
         .help(CommitRowRefs.help(commit))
+        // A11Y-G6: the row said as one element — the graph's lanes in words.
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(CommitRowRefs.accessibilityLabel(commit, row: row))
         .contextMenu {
             Button("Show This Commit", action: onOpen)
             Button("Copy SHA") {
@@ -290,6 +293,26 @@ package struct CommitRowView<Extra: View>: View {
 package enum CommitRowRefs {
     package static func leading(_ refs: [CommitRef]) -> CommitRef? {
         refs.first { $0.isHead } ?? refs.first { $0.kind == .branch } ?? refs.first { $0.kind == .tag } ?? refs.first
+    }
+
+    /// A commit row as VoiceOver says it (A11Y-G6): the subject, who and
+    /// when, its branches and tags, and what the graph draws beside it — a
+    /// merge, branches joining, a branch starting.
+    package static func accessibilityLabel(_ commit: Commit, row: GraphRow?) -> String {
+        var parts = [commit.subject, "\(commit.shortSHA) by \(commit.author), \(commit.relative)"]
+        let branches = commit.refs.filter { $0.kind == .branch || $0.kind == .head }.map(\.name)
+        let remotes = commit.refs.filter { $0.kind == .remote }.map(\.name)
+        let tags = commit.refs.filter { $0.kind == .tag }.map(\.name)
+        if commit.refs.contains(where: \.isHead) { parts.append("HEAD") }
+        if !branches.isEmpty { parts.append((branches.count == 1 ? "branch " : "branches ") + branches.joined(separator: ", ")) }
+        if !remotes.isEmpty { parts.append("on " + remotes.joined(separator: ", ")) }
+        if !tags.isEmpty { parts.append((tags.count == 1 ? "tag " : "tags ") + tags.joined(separator: ", ")) }
+        if commit.isMerge { parts.append("merge of \(commit.parents.count) parents") }
+        if let row {
+            if row.incoming.count > 1 { parts.append("\(row.incoming.count) branches join here") }
+            if row.incoming.isEmpty { parts.append("a branch's newest commit") }
+        }
+        return parts.joined(separator: ", ")
     }
 
     package static func help(_ commit: Commit) -> String {

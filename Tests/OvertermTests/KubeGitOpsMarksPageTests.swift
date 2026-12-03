@@ -200,7 +200,7 @@ final class KubeGitOpsMarksPageTests: XCTestCase {
         XCTAssertFalse(box.copied.last?.contains("--core") ?? true)
         XCTAssertFalse(box.copied.last?.contains("--kube-context") ?? true)
         let verbs = page.gitOpsVerbs(for: [row.id])
-        XCTAssertEqual(verbs.map(\.title), ["Open", "Ask an Agent Why…", "Copy as argocd (against your Argo CD server)", "Copy Name"])
+        XCTAssertEqual(verbs.map(\.title), ["Open", "Ask Why", "Copy as argocd (against your Argo CD server)", "Copy Name"])
         let writes = Set(KubernetesPageModel.writeVerbOrder.map(\.title))
         XCTAssertTrue(verbs.allSatisfy { !writes.contains($0.title) && $0.place != .remove }, "no write in its menu")
         verbs[2].perform()
@@ -215,7 +215,7 @@ final class KubeGitOpsMarksPageTests: XCTestCase {
     /// Failed under Argo CD's rules): its brief read by GETs, handed to the
     /// window, the sentinel in nothing of it; one failing Deployment its
     /// own brief with the app named; a Ready one says why not and asks
-    /// nothing. Its menu's Ask an Agent Why… is greyed with why on a Ready
+    /// nothing. Its menu's Ask Why is greyed with why on a Ready
     /// one, and the detail's button asks the same. Nothing written.
     func testAAsksAnAgentWhyOnADerivedAppProgressingToo() async throws {
         let (page, box) = try await page(current: "fake-prod")
@@ -242,7 +242,7 @@ final class KubeGitOpsMarksPageTests: XCTestCase {
         // The stalled rollout: one failing Deployment, its own brief, the app named.
         let stalled = try derivedRow(page, spoke.stalled)
         page.gitOpsView.selection = [stalled.id]
-        XCTAssertNil(page.gitOpsVerbs(for: [stalled.id]).first { $0.title == "Ask an Agent Why…" }?.unavailable)
+        XCTAssertNil(page.gitOpsVerbs(for: [stalled.id]).first { $0.title == "Ask Why" }?.unavailable)
         XCTAssertTrue(page.press("a"))
         try await until("its Deployment's brief") { box.briefs.count == 2 }
         XCTAssertEqual(box.briefs.last?.subject, "deploy/acme-cart ProgressDeadlineExceeded")
@@ -252,7 +252,7 @@ final class KubeGitOpsMarksPageTests: XCTestCase {
         // A Ready one: why not, over the list; nothing asked.
         let ready = try XCTUnwrap(page.gitOps.rows.shown.first { $0.isMarked && $0.state == .ready })
         page.gitOpsView.selection = [ready.id]
-        let verb = try XCTUnwrap(page.gitOpsVerbs(for: [ready.id]).first { $0.title == "Ask an Agent Why…" })
+        let verb = try XCTUnwrap(page.gitOpsVerbs(for: [ready.id]).first { $0.title == "Ask Why" })
         XCTAssertEqual(verb.unavailable?.hasSuffix("Ask Why is for one that isn't."), true, verb.unavailable ?? "")
         XCTAssertTrue(page.press("a"))
         XCTAssertEqual(page.commandProblem?.hasSuffix("Ask Why is for one that isn't."), true, page.commandProblem ?? "")

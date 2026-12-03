@@ -101,7 +101,7 @@ package struct KubeMarkedAppDetailView: View {
                     let why = page.askWhyMarkedUnavailable(ranked)
                     Button("Ask Why") { page.askWhyMarked(ranked, context: ref.context) }.controlSize(.small)
                         .disabled(why != nil)
-                        .help(why ?? "Ask an Agent Why… (\(KubernetesKey.askWhy.key)) — the brief shown, scrubbed, before it is sent")
+                        .help(why ?? "Ask Why (\(KubernetesKey.askWhy.key)) — the brief shown, scrubbed, before it is sent")
                         .accessibilityIdentifier("kubernetes.gitops.marked.askWhy")
                 }
                 if let line = KubeMarkedSection.cliLine(key: ref.key) {

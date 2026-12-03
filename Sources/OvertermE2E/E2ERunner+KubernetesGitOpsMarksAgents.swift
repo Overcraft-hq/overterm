@@ -73,7 +73,7 @@ extension E2ERunner {
         guard let ledger = row(made.statefulSet) else { return check("the StatefulSet's app row", false) }
         check("a StatefulSet 0/3's app Progressing, never Failed", ledger.state == .progressing, ledger.state.word)
         check(
-            "its menu asks an agent why", page.gitOpsVerbs(for: [ledger.id]).first { $0.title == "Ask an Agent Why…" }.map { $0.unavailable == nil && $0.key == "a" } == true)
+            "its menu asks an agent why", page.gitOpsVerbs(for: [ledger.id]).first { $0.title == "Ask Why" }.map { $0.unavailable == nil && $0.key == "a" } == true)
         page.gitOpsView.selection = [ledger.id]
         page.giveListTheKeyboard()
         spoke.forgetRequests()

@@ -38,8 +38,11 @@ extension KubernetesPageModel {
         return podFileVerbs(for: ref)
     }
 
-    /// `verb` (`.copyOut`, `.copyIn`) on the pod, by the path above.
-    package func copyFiles(_ verb: KubeProcessVerb, on ref: KubeObjectRef) {
+    /// `verb` (`.copyOut`, `.copyIn`) on the pod, by the path above. From
+    /// the Files tab (K8S-G4): `container` already picked, a copy out's
+    /// `remote` path already known — its save panel next —, a copy in
+    /// offered into `folder`.
+    package func copyFiles(_ verb: KubeProcessVerb, on ref: KubeObjectRef, container picked: String? = nil, remote: String? = nil, folder: String? = nil) {
         guard writeChecking == nil else { return }
         writeStatus = nil
         guard let direction = KubePodCopy.direction(of: verb), ref.isPod, let namespace = ref.namespace else {
@@ -77,7 +80,8 @@ extension KubernetesPageModel {
             let directories: [String: String]
             do {
                 let pod = try await client.object(ref.kind, namespace: namespace, name: ref.name).json
-                pick = KubeContainerPick.of(pod, for: .shell)
+                let found = KubeContainerPick.of(pod, for: .shell)
+                pick = picked.map { name in KubePodContainers.of(pod).contains { $0.name == name } ? .one(name) : found } ?? found
                 directories = KubePodCopy.workingDirectories(pod)
             } catch {
                 self?.writeStatus = .failed("Couldn't read pod \(namespace)/\(ref.name): \(KubernetesModel.said(error))")
@@ -88,13 +92,15 @@ extension KubernetesPageModel {
             self.writeStatus = nil
             self.choose(pick, verb, context: context, namespace: namespace, pod: ref.name) { [weak self] container in
                 self?.askCopyPaths(
-                    direction, pod: ref.name, namespace: namespace, container: container, directory: container.flatMap { directories[$0] }, in: context)
+                    direction, pod: ref.name, namespace: namespace, container: container, directory: container.flatMap { directories[$0] }, in: context,
+                    remote: remote, folder: folder)
             }
         }
     }
 
     private func askCopyPaths(
-        _ direction: KubePodCopy.Direction, pod: String, namespace: String, container: String?, directory: String?, in context: KubeContext
+        _ direction: KubePodCopy.Direction, pod: String, namespace: String, container: String?, directory: String?, in context: KubeContext,
+        remote known: String? = nil, folder: String? = nil
     ) {
         let target = "pod \(namespace)/\(pod)" + (container.map { ", container \($0)" } ?? "") + " in \(context.displayName)"
         let finish = { [weak self] (remote: String, local: String) in
@@ -107,6 +113,10 @@ extension KubernetesPageModel {
         }
         switch direction {
         case .out:
+            if let known {
+                actions?.pickSave(KubePodCopy.suggestedName(for: known)) { url in finish(known, url.path) }
+                return
+            }
             actions?.askText(
                 "Copy what out of the container?",
                 "A file or folder in \(target): absolute, or relative to its working directory. Where it goes on this Mac is asked next.",
@@ -119,7 +129,7 @@ extension KubernetesPageModel {
                 self?.actions?.askText(
                     "Copy \(url.lastPathComponent) where in the container?",
                     "A path in \(target): what is there is overwritten.",
-                    KubePodCopy.suggestedRemote(for: url.path)
+                    folder.map { DockerFiles.join($0, url.lastPathComponent) } ?? KubePodCopy.suggestedRemote(for: url.path)
                 ) { remote in finish(remote, url.path) }
             }
         }

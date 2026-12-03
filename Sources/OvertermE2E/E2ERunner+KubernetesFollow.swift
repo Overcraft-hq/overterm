@@ -69,7 +69,7 @@ extension E2ERunner {
         check("failed, with something to ask about", stuck?.failed == true && stuck?.asksWhy == true, stuck?.text ?? "none")
         check("the tab marked failed", origin.activity.mark == .failed)
         check("Ask Why on the mark, in the follow's words", origin.kubeAlerts.first?.note == stuck?.text, origin.kubeAlerts.first?.note ?? "none")
-        check("its menu offers it", app.kubernetesAttentionMenuItem(for: origin)?.title.hasPrefix("Ask an Agent Why… (deploy/stalls") == true)
+        check("its menu offers it", app.kubernetesAttentionMenuItem(for: origin)?.title.hasPrefix("Ask Why (deploy/stalls") == true)
 
         // From the page, and after a write.
         page.followRollout(ref)
