@@ -1,5 +1,5 @@
 {
-  "originHash" : "7863862233db00636f96d2f246df66abcbdb0c5ea060a90cac57f068202e4f2d",
+  "originHash" : "9a2f1b2fa27bca71e062b4c46a998d7b769900ab220b307ead5976ac269c31d6",
   "pins" : [
     {
       "identity" : "mysql-nio",
@@ -105,8 +105,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio.git",
       "state" : {
-        "revision" : "ae78c343cde1fad5aad88f0bf59cc7a91dfec0e5",
-        "version" : "2.105.1"
+        "revision" : "7b21dca05cdb80b9806b3000ccc375d3306544e5",
+        "version" : "2.105.3"
       }
     },
     {
