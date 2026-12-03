@@ -66,6 +66,11 @@ package struct ScrollMapView: View {
         .allowsHitTesting(blocks.showMap)
         .onHover { blocks.hoverMap($0) }
         .help("The scrollback — a mark for each command, red where one failed")
+        // A11Y-G6: one element, the map in words; its marks are drawn only.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Scrollback map")
+        .accessibilityValue(ledger.accessibilitySummary)
+        .accessibilityHidden(!blocks.showMap)
     }
 
     private struct Mark: Identifiable {

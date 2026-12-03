@@ -245,3 +245,17 @@ package struct CommandLedger: Equatable {
         return start...Swift.max(start, end)
     }
 }
+
+extension CommandLedger {
+    /// What the scroll map says to VoiceOver (A11Y-G6): how many commands
+    /// the scrollback holds, how many failed, one still running — the map
+    /// drawn as words. Counts as written, never by the locale.
+    package var accessibilitySummary: String {
+        guard !blocks.isEmpty else { return "No commands yet" }
+        var parts = [blocks.count == 1 ? "1 command" : "\(blocks.count) commands"]
+        let failed = failures.count
+        parts.append(failed == 0 ? "none failed" : "\(failed) failed")
+        if running != nil { parts.append("1 running") }
+        return parts.joined(separator: ", ")
+    }
+}
