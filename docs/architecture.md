@@ -933,6 +933,21 @@ takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
 
+**Its keys** (AGT-U1, AGT-U2), listed in its header with the key that
+gives it the keyboard (Focus the Inbox, `columns.inbox` — it never takes
+the keyboard on its own): J/K move, Return answers with the card's
+default, A with its "don't ask again", ⌫ with its Deny, X dismisses, Esc
+closes. A key gives exactly the button its card shows
+(`InboxModel.choice(for:)`) and goes the buttons' way (`answerFromInbox` →
+`answer`), so a Terraform ask is refused there as on a button. After an
+answer given while the Inbox has the keyboard, the keyboard goes back to
+the terminal unless another entry still waits (`othersWait`). A finished
+or failed entry is let go of with Dismiss, or every one with Clear
+Finished (AGT-U6) — the tab marked seen, its notification withdrawn;
+never a waiting one, nor a mark that goes on its own
+(`InboxModel.goesOnItsOwn`: a cluster's, Terraform's, the screen check's,
+Left Behind's, CI's, an MCP write's).
+
 Also the Dock badge (as before) and, while anything waits, a menu bar
 item — which goes again when nothing does.
 
@@ -5655,7 +5670,13 @@ close it and go on to the bar and the filter; any other key does nothing
 under it. The right-click menu
 only copies — names, Copy as kubectl, Copy List as kubectl, Copy Rows as
 TSV or CSV — and exports the list, and has the object's writes, each
-greyed with why where it can't be done (Writes, below).
+greyed with why where it can't be done (Writes, below). Several rows
+picked (K8S-U4): what they take together — the copies, Delete N and
+Restart N (`KubeBulkWrite`) — then one object's verbs, the first row's,
+greyed with "One object at a time, N selected", that sentence the menu's
+first line (`KubernetesPageModel.oneAtATime`, pure); a key of one
+object's (`+`, `s`, `e`, ⌫ on a kind with no bulk delete…) says the same
+over the list instead of doing nothing (`oneAtATimeKey`).
 
 **Copy as kubectl** (`k`, the right-click menu, the header's and the
 detail's buttons; `KubectlLine`, pure, docs/design/kubernetes/analysis.md

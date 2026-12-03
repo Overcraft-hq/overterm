@@ -16,6 +16,8 @@ package struct InboxActions {
     package var fixCI: (Tab.ID) -> Void = { _ in }
     /// Dismiss (X): a finished or failed entry let go of without going to its tab (AGT-U6).
     package var dismiss: (Tab.ID) -> Void = { _ in }
+    /// Clear Finished: every entry Dismiss could let go of (AGT-U6).
+    package var clearFinished: () -> Void = {}
     package var close: () -> Void
 }
 
@@ -32,12 +34,26 @@ package struct InboxView: View {
             HStack {
                 Text("Inbox").font(.system(size: ChromeMetrics.text(13), weight: .bold)).foregroundStyle(theme.text)
                 Spacer()
-                Text(verbatim: KeyHints.text("J / K to move · %@ to close", command: "inbox.show", keys: keys) ?? "J / K to move")
-                    .font(.system(size: ChromeMetrics.text(11)))
-                    .foregroundStyle(theme.text3)
+                if !model.finished.isEmpty {
+                    // Every finished or failed entry let go of at once (AGT-U6).
+                    Button("Clear Finished", action: actions.clearFinished)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("inbox.clearFinished")
+                }
             }
             .padding(.horizontal, 4)
             .padding(.top, 2)
+            // Every key the Inbox takes, and how to give it the keyboard (AGT-U1, AGT-U2).
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(
+                    InboxModel.keyLegend(focus: KeyHints.key("columns.inbox", keys: keys), close: KeyHints.key("inbox.show", keys: keys)), id: \.self
+                ) { line in
+                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                }
+            }
+            .padding(.horizontal, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("inbox.keys")
 
             if model.isEmpty {
                 Spacer()
@@ -168,7 +184,7 @@ private struct InboxCard: View {
                         button(answer.label.prefix(18) + "  ↩", filled: true) { actions.answer(entry.id, answer) }
                     }
                     if let always = prompt.always, always != prompt.default {
-                        button(String(always.label.prefix(24))) { actions.answer(entry.id, always) }
+                        button(always.label.prefix(24) + "  A") { actions.answer(entry.id, always) }.accessibilityIdentifier("inbox.always")
                     }
                     if let deny = prompt.deny, deny != prompt.default {
                         button("Deny  ⌫") { actions.answer(entry.id, deny) }.accessibilityIdentifier("inbox.deny")
@@ -226,8 +242,9 @@ private struct InboxCard: View {
     }
 }
 
-/// The inbox's panel, which takes the keyboard when you click into it so
-/// J and K mean something.
+/// The inbox's panel, which takes the keyboard when you click into it, or
+/// with Focus the Inbox (`columns.inbox`, its header says the key), so J
+/// and K mean something.
 ///
 /// It does not take it on its own: the inbox is a column you leave open,
 /// and a panel that grabbed focus whenever it appeared would stop you

@@ -41,6 +41,10 @@ package final class InboxModel: ObservableObject {
         /// card shows it whole, with Allow and Don't — the name typed first
         /// where the write asks for it.
         package var approval: MCPApprovals.Request? = nil
+        /// Its mark goes on its own once what raised it has — a cluster's,
+        /// Terraform's, the screen check's, Left Behind's, CI's, an MCP
+        /// write's —, so the list never lets go of it by hand (AGT-U6).
+        package var goesOnItsOwn = false
 
         /// What the card is called: the tab, and what it is asking for.
         package var headline: String {
@@ -52,7 +56,7 @@ package final class InboxModel: ObservableObject {
 
         package static func == (a: Entry, b: Entry) -> Bool {
             a.id == b.id && a.mark == b.mark && a.note == b.note && a.prompt == b.prompt && a.asksWhy == b.asksWhy && a.terraform == b.terraform
-                && a.leftBehind == b.leftBehind && a.ci == b.ci && a.approval == b.approval
+                && a.leftBehind == b.leftBehind && a.ci == b.ci && a.approval == b.approval && a.goesOnItsOwn == b.goesOnItsOwn
         }
     }
 
@@ -99,7 +103,8 @@ package final class InboxModel: ObservableObject {
                 prompt: Self.choices(for: tab, asked: asked[tab.id] != nil, screen: { screen(tab) }),
                 // Since it began to wait, not since the list was read (AGT-U7).
                 since: tab.activity.mark == .waiting ? tab.activity.waitingSince ?? now : nil, asksWhy: !tab.kubeAlerts.isEmpty, terraform: tab.terraformAsk,
-                leftBehind: tab.activity.fromLeftBehind, ci: tab.ciFailure, approval: asked[tab.id])
+                leftBehind: tab.activity.fromLeftBehind, ci: tab.ciFailure, approval: asked[tab.id],
+                goesOnItsOwn: Self.goesOnItsOwn(tab.activity))
         }
         if built != entries { entries = built }
         if highlighted == nil || !built.contains(where: { $0.id == highlighted }) { highlighted = built.first?.id }
@@ -140,12 +145,56 @@ package final class InboxModel: ObservableObject {
         return hours < 24 ? "waiting \(hours) h \(minutes % 60) min" : "waiting \(hours / 24) d"
     }
 
+    /// Whether a tab's mark goes on its own once what raised it has: a
+    /// cluster's, Terraform's, the screen check's, Left Behind's, CI's, an
+    /// agent's MCP write's (AGT-U6). Pure.
+    package nonisolated static func goesOnItsOwn(_ activity: TabActivity) -> Bool {
+        activity.fromCluster || activity.fromTerraform || activity.fromScreen || activity.fromLeftBehind || activity.fromCI || activity.fromMCP
+    }
+
     /// Whether an entry can be let go of from the list (AGT-U6): a tab
     /// that finished or failed — not one that waits for an answer, nor a
     /// card that goes on its own (CI's until it is green, Terraform's ask,
-    /// an agent's write asked).
+    /// an agent's write asked, a cluster's, Left Behind's).
     package nonisolated static func dismissable(_ entry: Entry) -> Bool {
-        (entry.mark == .done || entry.mark == .failed) && entry.ci == nil && entry.terraform == nil && entry.approval == nil
+        (entry.mark == .done || entry.mark == .failed) && entry.ci == nil && entry.terraform == nil && entry.approval == nil && !entry.asksWhy
+            && !entry.leftBehind && !entry.goesOnItsOwn
+    }
+
+    /// The entries "Clear Finished" lets go of: every one Dismiss could (AGT-U6).
+    package var finished: [Tab.ID] { entries.filter(Self.dismissable).map(\.id) }
+
+    /// The highlighted entry's choice for an Inbox key (AGT-U1): Return
+    /// the default, A the "don't ask again" one, ⌫ the Deny — each only
+    /// where its card shows that button, never a guess at a position.
+    package func choice(for key: InboxKey) -> (Tab.ID, AgentPrompt.Choice)? {
+        guard let id = highlighted, let prompt = entries.first(where: { $0.id == id })?.prompt else { return nil }
+        let choice: AgentPrompt.Choice?
+        switch key {
+        case .answer: choice = prompt.default
+        case .always: choice = prompt.always.flatMap { $0 == prompt.default ? nil : $0 }
+        case .deny: choice = prompt.deny.flatMap { $0 == prompt.default ? nil : $0 }
+        }
+        return choice.map { (id, $0) }
+    }
+
+    /// Which of a card's answers a key gives.
+    package enum InboxKey { case answer, always, deny }
+
+    /// Whether anything but `answered` still waits for an answer: after an
+    /// answer from the Inbox the keyboard goes back to the terminal unless
+    /// another question is there to answer next (AGT-U2).
+    package func othersWait(besides answered: Tab.ID) -> Bool {
+        entries.contains { $0.id != answered && $0.mark == .waiting }
+    }
+
+    /// The Inbox's keys, as its header lists them (AGT-U1, AGT-U2):
+    /// `focus` the key that gives it the keyboard, `close` the one that
+    /// closes it — each left out while unbound. Pure.
+    package nonisolated static func keyLegend(focus: String?, close: String?) -> [String] {
+        let keys = "J / K move · ↩ answer · A always · ⌫ deny · X dismiss"
+        let reach = [focus.map { "\($0) gives the Inbox the keyboard" }, close.map { "\($0) closes" }].compactMap { $0 }
+        return reach.isEmpty ? [keys] : [keys, reach.joined(separator: " · ")]
     }
 
     /// J / K, wrapping.
