@@ -189,3 +189,56 @@ package struct ResourceFilterComparison: Equatable, Sendable {
         }
     }
 }
+
+/// A filter value read as a number compared, with a unit (6.6): `>1g`,
+/// `<5m`, `>=12.5`. Its operators are `ResourceFilterComparison`'s.
+/// Activity's `mem:` and `age:`, Kubernetes' `age:`. Pure.
+package struct ResourceFilterQuantity: Equatable, Sendable {
+    package enum Unit: Sendable {
+        /// Plain: as it is.
+        case plain
+        /// Bytes; a bare number is MB (`mem:>500`), else k, m, g, t.
+        case bytes
+        /// Seconds; a bare number is seconds, else s, m, h, d.
+        case seconds
+    }
+
+    package var op: ResourceFilterComparison.Operator
+    package var value: Double
+
+    package init?(_ text: String, unit: Unit) {
+        let ops: [ResourceFilterComparison.Operator] = [.lessOrEqual, .greaterOrEqual, .less, .greater, .equal]
+        let op = ops.first { text.hasPrefix($0.rawValue) } ?? .equal
+        let rest = text.hasPrefix(op.rawValue) ? Substring(text.dropFirst(op.rawValue.count)) : Substring(text)
+        let split = rest.firstIndex(where: \.isLetter) ?? rest.endIndex
+        let digits = rest[..<split]
+        let suffix = String(rest[split...])
+        let scale: Double
+        switch (unit, suffix) {
+        case (.plain, ""): scale = 1
+        case (.bytes, ""), (.bytes, "m"), (.bytes, "mb"): scale = 1024 * 1024
+        case (.bytes, "b"): scale = 1
+        case (.bytes, "k"), (.bytes, "kb"): scale = 1024
+        case (.bytes, "g"), (.bytes, "gb"): scale = 1024 * 1024 * 1024
+        case (.bytes, "t"), (.bytes, "tb"): scale = 1024 * 1024 * 1024 * 1024
+        case (.seconds, ""), (.seconds, "s"): scale = 1
+        case (.seconds, "m"), (.seconds, "min"): scale = 60
+        case (.seconds, "h"): scale = 3_600
+        case (.seconds, "d"): scale = 86_400
+        default: return nil
+        }
+        guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }), let number = Double(digits) else { return nil }
+        self.op = op
+        self.value = number * scale
+    }
+
+    package func holds(for value: Double) -> Bool {
+        switch op {
+        case .less: value < self.value
+        case .lessOrEqual: value <= self.value
+        case .equal: value == self.value
+        case .greaterOrEqual: value >= self.value
+        case .greater: value > self.value
+        }
+    }
+}
