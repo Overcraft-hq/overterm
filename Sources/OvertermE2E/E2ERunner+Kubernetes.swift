@@ -2221,6 +2221,8 @@ extension E2ERunner {
         check("its container's image", overview?.section("Containers")?.items.first?.detail == "nginx:1.27")
         check("its owner, a link", overview?.section("Owned by")?.items.first?.link?.name == "web-7d9f")
         check("drawn beside the list", await shownText(15) { $0.contains("web-7d9f") } != nil)
+        // K8S-U2: the Overview follows the object while it shows, by the YAML's one watch.
+        check("the Overview is followed while it shows", await eventually(10) { pod.isFollowed })
 
         page.showTab(.yaml)
         check(
@@ -2256,6 +2258,9 @@ extension E2ERunner {
             fake.requests.contains { $0.path == "/api/v1/namespaces/shop/events" && $0.query["fieldSelector"]?.contains("involvedObject.uid=\(uid)") == true },
             "\(fake.requests.suffix(3))")
         check("drawn", await shownText(15) { $0.contains("Readiness probe failed") } != nil)
+        let ageDrawn = await shownText(15) { $0.contains("read just now") } != nil
+        check("asked again while shown, its age said", pod.eventsReadAt != nil && ageDrawn)
+        check("the Events tab follows no object", !pod.isFollowed)
         page.showTab(.overview)
 
         // Links: the ReplicaSet, then its Deployment.

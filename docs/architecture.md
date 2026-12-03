@@ -5759,7 +5759,8 @@ detail is its pattern): beside the list, opened by ↩ on the selected row
 or a plain click on one (`ResourceTable.pressed`), and once open it
 follows the list's one selected row. A `KubeObjectRef` (context, kind,
 namespace, name) is what it shows; it reads that object with one GET as
-it opens — nothing is watched — and drops the session, and all it read,
+it opens — then, while its Overview or YAML shows, follows it by the
+YAML's one watch (K8S-U2, below) — and drops the session, and all it read,
 when it moves on. A Secret is never asked for by the detail (`isSecret`,
 and an answer that is one is dropped): its object is every value at
 once, so only its Show reads it (**Secrets**, below); its events are read
@@ -7954,6 +7955,20 @@ and its pods. A quota with a resource at its limit is K403 (error) in the
 namespace's health report, from `resourcequotas` listed whole — the quota's
 own status, never the pods summed. Checked by `KubePolicyOverviewTests`,
 `kubernetesNetwork` and the health scenario.
+
+**An open detail kept current** (K8S-U2: `KubeDetailSession`,
+`KubernetesPageModel+DetailFollow`): while the Overview or the YAML shows
+(the page and its window on screen), the object is followed by its
+resource buffer's one watch by name (`KubeResourceBuffer`); each object
+the buffer reads itself is handed to the detail (`onRead`, never a
+Secret's) and made into the Overview, its health, its GitOps header and
+the YAML again (`reread`) — no second watch. Where nothing follows it
+(another tab, a watch not running), the object's row moving in the list
+shown, or a write landing (`writeStatus` done), reads it again after 1 s
+(`refreshSoon`, a burst one GET). The Events tab is asked again every
+30 s while it shows, the list kept meanwhile, and says how old it is
+(`KubeReadAge`). A Secret is never followed nor read again. Checked by
+`KubeDetailFollowTests` and the `kubernetes` scenario.
 
 **Quick look** (K8S-N10: `KubeQuickLook` (pure), `KubeQuickLookSession`,
 `KubeQuickLookView`, `KubernetesPageModel+QuickLook`): Space on a list's
