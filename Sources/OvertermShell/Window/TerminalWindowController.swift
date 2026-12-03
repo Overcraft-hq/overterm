@@ -1111,8 +1111,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.hideAgentOverview()
                     self.openLink(url, for: tab)
                 },
+                onAnswer: { [weak self] card, choice in self?.answerOverviewCard(card, choice) },
                 onDismiss: { [weak self] in self?.hideAgentOverview() }))
         overviewView.onEscape = { [weak self] in self?.hideAgentOverview() }
+        overviewView.onKey = { [weak self] in self?.overviewKey($0) }
         overviewView.translatesAutoresizingMaskIntoConstraints = false
         overviewView.isHidden = true
         content.addSubview(overviewView)
@@ -3741,12 +3743,20 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func showAgentOverview(_ sender: Any?) {
         guard let overviewView else { return }
         if !overviewView.isHidden { return hideAgentOverview() }
+        overview.highlightFirst()
         Task { await refreshAgentOverview() }
         overviewView.isHidden = false
         window?.makeFirstResponder(overviewView)
+        // The overview's keys whatever has the keyboard under it (a
+        // terminal can take it back as a tab is selected): Esc, and the
+        // cards' (AGT-U3).
         overviewEscape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53, let self, event.window === self.window, self.overviewView?.isHidden == false else { return event }
-            self.hideAgentOverview()
+            guard let self, event.window === self.window, let view = self.overviewView, !view.isHidden,
+                let action = AgentOverviewKeys.action(
+                    keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags,
+                    columns: AgentOverviewKeys.columns(width: view.bounds.width))
+            else { return event }
+            self.overviewKey(action)
             return nil
         }
         overviewPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -3764,7 +3774,33 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         await overview.refresh(store.tabs) { [weak self] tab, pane in
             guard let self, let text = pane.visibleText else { return nil }
             return self.askSelection(text, of: pane, in: tab).text
+        } choices: { [weak self] tab in
+            self?.askedChoices(tab)
         }
+    }
+
+    /// The overview's keys (AGT-U3): the highlight moved, its card's tab,
+    /// or the nth card's.
+    package func overviewKey(_ action: AgentOverviewKeys.Action) {
+        switch action {
+        case .move(let offset): overview.move(offset)
+        case .choose:
+            guard let id = overview.highlighted else { return NSSound.beep() }
+            chooseOverviewCard(id)
+        case .chooseNth(let index):
+            guard overview.cards.indices.contains(index) else { return NSSound.beep() }
+            chooseOverviewCard(overview.cards[index].id)
+        case .close: hideAgentOverview()
+        }
+    }
+
+    /// A waiting card's answer (AGT-U3): typed as the Inbox's is — only if
+    /// its agent's screen still asks what the card shows — and the
+    /// overview stays, read again.
+    package func answerOverviewCard(_ card: AgentOverviewModel.Card, _ choice: AgentPrompt.Choice) {
+        guard let prompt = card.prompt else { return NSSound.beep() }
+        answer(choice, in: card.id, asked: prompt)
+        Task { await refreshAgentOverview() }
     }
 
     /// A card clicked: its tab, with the keyboard.
