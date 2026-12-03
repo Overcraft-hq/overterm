@@ -10651,7 +10651,14 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     Terragrunt's folders labelled, examples folded. ⌃⌘E is the palette on
     `PaletteItem.Group.terraform`: the roots (↩ in the panel, ⌥↩ a
     terminal), then other checkouts read (`TerraformCheckouts`); opened
-    before the read lands, it is restocked when the roots do.
+    before the read lands, it is restocked when the roots do. The plan in
+    the slot adds its addresses (TF-G3, `terraformPlanAddressItems`): a
+    row each of the plan's rows whatever the filter shows
+    (`switcherRows`, at most 2,000, a data source row only when it names
+    one), address and words escaped as the summary escapes them
+    (`TerraformPlanText.escaped`); ↩ shows the plan and selects the row
+    (`select(row:)` — the filter and chips cleared only when they hide
+    it), which scrolls the list to it.
   - **Terminal in this root** (4.9): a shell tab at the root with no
     `TF_WORKSPACE` — the root's `.terraform/environment` selects —, its
     panes' `terraformRoot` making it `TabKind.terraform` and its header say

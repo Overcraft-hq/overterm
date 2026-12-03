@@ -190,6 +190,18 @@ extension E2ERunner {
             }, "\(pane.rows.first.map { pane.causes($0).map { "\($0.text)\($0.changed ? "*" : "")" } } ?? [])")
         await terraformUsedByChecks(pane, root: root)
         await terraformLineRowsChecks(pane, root: root)
+        // TF-G3: ⌃⌘E lists the shown plan's addresses; one picked is selected.
+        let planItems = app.terraformPaletteItems().filter { $0.id.hasPrefix("tf.address.") }
+        check(
+            "⌃⌘E lists the plan's addresses", planItems.contains { $0.title == "terraform_data.acme" && $0.group == .terraform },
+            "\(planItems.map(\.title))")
+        pane.filter = "nothing-matches-this"
+        planItems.first { $0.title == "terraform_data.acme" }?.perform(true, [:])
+        check(
+            "picked: the plan in the slot, the row selected, the filter cleared",
+            app.rightPane.mode == .terraformPlan && pane.selectedRow?.address == "terraform_data.acme" && pane.filter.isEmpty,
+            "\(pane.selectedRow?.address ?? "none") \(pane.filter)")
+        pane.selected = nil
         await terraformLintChecks(pane, root: root, card: devCard, checkout: checkout, sentinel: sentinels[1])
         check("the inputs named: the var file", run.varFiles == ["dev.tfvars"])
         check("the plan file was 0600, held by its descriptor", record.file.mode == 0o600 && record.file.sha256.count == 64, String(record.file.mode, radix: 8))
