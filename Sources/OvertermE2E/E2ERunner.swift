@@ -2446,7 +2446,10 @@ package final class E2ERunner {
         // Nothing run yet: ⇧⌘C and ⌘R say so in the header rather than nothing (TERM-U6).
         app.copyOutput(of: pane)
         check("⇧⌘C with nothing run says so", blocks.notice == PaneBlocks.Notice(text: "No command recorded here", done: false), blocks.notice?.text ?? "nothing said")
+        // SwiftUI builds its accessibility tree only when asked: on, as an assistive app would.
+        Self.accessibilityTree(true)
         check("drawn in the header", await eventually(5) { Self.accessibilityPress("pane.notice", in: self.app.window!.contentView!, press: false) })
+        Self.accessibilityTree(false)
         check(
             "the scrollbar is reported at all",
             await eventually(8) {
