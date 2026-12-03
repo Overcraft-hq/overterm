@@ -31,9 +31,19 @@ extension KubernetesPageModel {
         return KubeTabWrite.verbs.filter { KubeTabWrite.offered($0, on: ref.kind) }.map { verb in
             ResourceVerb(
                 title: KubeTabWrite.title(verb), label: KubeTabWrite.label(verb), symbol: KubeTabWrite.symbol(verb), place: .more,
-                key: verb == .debug || verb == .nodeShell ? KubernetesKey.debug.key : verb == .argoSync ? KubernetesKey.trigger.key : nil, unavailable: tabWriteUnavailable(verb, context, ref),
+                key: tabWriteKey(verb), unavailable: tabWriteUnavailable(verb, context, ref),
                 group: 6
             ) { [weak self] in self?.runTabWrite(verb, on: ref) }
+        }
+    }
+
+    /// The page's key for a tab write, as its menu item says it.
+    private func tabWriteKey(_ verb: KubeProcessVerb) -> String? {
+        switch verb {
+        case .debug, .nodeShell: KubernetesKey.debug.key
+        case .argoSync: KubernetesKey.trigger.key
+        case .drain: KubernetesKey.drain.key
+        default: nil
         }
     }
 

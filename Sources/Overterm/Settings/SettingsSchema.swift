@@ -1096,6 +1096,14 @@ package enum SettingsSchema {
             key: "notifications.failed", section: .notifications, group: "When a tab needs you", title: "…when something fails",
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
         SettingSpec(
+            key: "notifications.sound", section: .notifications, group: "When a tab needs you", title: "Play a sound with a notification",
+            kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
+        SettingSpec(
+            key: "notifications.inApp", section: .notifications, group: "While Overterm is in front",
+            title: "Show a notice when a tab you can't see starts waiting",
+            help: "The tab, its agent, what it asks and Open, in the window's corner. Held as notifications are while a group has focus.",
+            kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "notifications.dockBadge", section: .notifications, group: "Dock", title: "Count tabs that need you on the Dock icon",
             kind: .toggle, defaultValue: .bool(true)),
     ]
