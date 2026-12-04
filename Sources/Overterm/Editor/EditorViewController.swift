@@ -256,7 +256,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let breadcrumb = EditorBreadcrumbView(background: theme.background, text: theme.text)
         breadcrumb.onClick = { [weak self] in self?.goToSymbol() }
         let statusBar = EditorStatusBar(background: chrome.stripNS, text: theme.text)
-        statusBar.onProblems = { [weak self] in self?.goToProblem(forward: true) }
+        statusBar.onProblems = { [weak self] in self?.showProblems() }
         statusBar.onBlame = { [weak self] in self?.showBlamedCommit() }
 
         let preview = MarkdownPreviewView(theme: theme)

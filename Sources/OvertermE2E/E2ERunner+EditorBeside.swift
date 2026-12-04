@@ -240,6 +240,7 @@ extension E2ERunner {
 
         await editorTabMenuChecks(editor, main: main, readme: readme)
         await editorPaletteChecks(editor, main: main)
+        await editorProblemsChecks(editor, main: main)
     }
 
     /// EDIT-U7: a file tab's right-click menu — its closes through the
@@ -295,6 +296,33 @@ extension E2ERunner {
             editor.buffers.contains { $0.url == main } && editor.buffers.contains { $0.url == readme } && editor.document.isDirty,
             "\(editor.buffers.map(\.name))")
         if let buffer = editor.active, buffer.url == main { editor.reloadFromDisk(buffer) }
+    }
+
+    /// EDIT-U9: the status bar's counts open the file's problems as a list,
+    /// filtered as typed; the one chosen is gone to.
+    private func editorProblemsChecks(_ editor: EditorViewController, main: URL) async {
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        let text = editor.textView.string as NSString
+        let first = text.range(of: "two").location
+        let last = text.range(of: "print").location
+        editor.active?.serverDiagnostics = [
+            EditorDiagnostic(range: NSRange(location: last, length: 5), severity: .warning, message: "an e2e warning", source: "e2e"),
+            EditorDiagnostic(range: NSRange(location: first, length: 3), severity: .error, message: "an e2e error", source: "e2e"),
+        ]
+        editor.refreshChrome()
+        let counts = Self.find(NSButton.self, in: editor.statusBar) { $0.identifier?.rawValue == "editorProblems" }
+        check("the status bar counts the problems", counts?.accessibilityLabel() == "1 errors, 1 warnings", counts?.accessibilityLabel() ?? "no button")
+        counts?.performClick(nil)
+        let picker = editor.picker
+        check("pressing them opens the file's problems", picker?.identifier?.rawValue == "problems", picker?.identifier?.rawValue ?? "nothing")
+        check("by line, each its message", picker?.itemTitles == ["an e2e error", "an e2e warning"], "\(picker?.itemTitles ?? [])")
+        picker?.setQuery("warning")
+        check("typing filters them", picker?.itemTitles == ["an e2e warning"], "\(picker?.itemTitles ?? [])")
+        picker?.chooseSelected()
+        check("the one chosen is gone to", editor.picker == nil && editor.selectedLine == 4, "line \(editor.selectedLine)")
+        editor.active?.serverDiagnostics = []
+        editor.closeHover()
     }
 
     /// EDIT-U8: the editor's commands in ⌘K while a file is open, their

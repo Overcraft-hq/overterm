@@ -5,7 +5,7 @@ import XCTest
 @testable import OvertermCore
 
 /// Issue #80's editor items: a file tab's right-click menu (EDIT-U7), the
-/// editor's commands in ⌘K (EDIT-U8).
+/// editor's commands in ⌘K (EDIT-U8), the file's problems as a list (EDIT-U9).
 @MainActor
 final class EditorTabsAndProblemsTests: XCTestCase {
     private var folder: URL!
@@ -158,5 +158,69 @@ final class EditorTabsAndProblemsTests: XCTestCase {
         let row = PaletteItem(id: "a.editor.\(command.id)", group: .action, title: command.title, subtitle: "Editor", symbol: "", command: command.id) { _, _ in }
         let key = try XCTUnwrap(Keybindings.shared.key(for: command)?.display)
         XCTAssertEqual(PaletteCommands.withLiveKeys([row]).first?.subtitle, "Editor  \(key)")
+    }
+
+    // MARK: EDIT-U9
+
+    private let problems = [
+        EditorDiagnostic(range: NSRange(location: 14, length: 1), severity: .warning, message: "never used", source: nil),
+        EditorDiagnostic(range: NSRange(location: 16, length: 1), severity: .error, message: "cannot find 'b' in scope\nsecond line", source: "sourcekit"),
+        EditorDiagnostic(range: NSRange(location: 2, length: 0), severity: .hint, message: "could be a let", source: "sourcekit"),
+        EditorDiagnostic(range: NSRange(location: 14, length: 1), severity: .error, message: "type mismatch", source: "sourcekit"),
+    ]
+
+    func testTheProblemsListIsByLineAndColumnWorstFirst() {
+        // "let a = 1\n" then "print(b)\n": line 2 starts at 10.
+        let rows = EditorViewController.problemRows(problems, lineStarts: [0, 10, 19])
+        XCTAssertEqual(rows.map(\.diagnostic.message), ["could be a let", "type mismatch", "never used", "cannot find 'b' in scope\nsecond line"])
+        XCTAssertEqual(rows.map(\.line), [1, 2, 2, 2])
+        XCTAssertEqual(rows.map(\.column), [3, 5, 5, 7])
+    }
+
+    func testTheProblemsListFiltersByEveryWordTyped() {
+        let rows = EditorViewController.problemRows(problems, lineStarts: [0, 10, 19])
+        func messages(_ query: String) -> [String] { EditorViewController.problemRows(rows, matching: query).map(\.diagnostic.message) }
+        XCTAssertEqual(messages("").count, 4)
+        XCTAssertEqual(messages("error"), ["type mismatch", "cannot find 'b' in scope\nsecond line"])
+        XCTAssertEqual(messages("SCOPE"), ["cannot find 'b' in scope\nsecond line"])
+        XCTAssertEqual(messages("2:5"), ["type mismatch", "never used"])
+        XCTAssertEqual(messages("warning never"), ["never used"])
+        XCTAssertEqual(messages("sourcekit hint"), ["could be a let"])
+        XCTAssertTrue(messages("nothing like it").isEmpty)
+    }
+
+    func testAProblemsRowSaysItsSeverityLineAndFirstLine() {
+        let theme = EditorViewController.makeTheme(background: .black)
+        let rows = EditorViewController.problemRows(problems, lineStarts: [0, 10, 19])
+        let error = EditorViewController.problemItem(rows[3], theme: theme)
+        XCTAssertEqual(error.title, "cannot find 'b' in scope")
+        XCTAssertEqual(error.detail, "Line 2:7 · sourcekit")
+        XCTAssertEqual(error.badge, "err")
+        let warning = EditorViewController.problemItem(rows[2], theme: theme)
+        XCTAssertEqual(warning.detail, "Line 2:5")
+        XCTAssertEqual(warning.badge, "warn")
+    }
+
+    func testTheStatusBarsCountsOpenTheListAndAChoiceGoesThere() async throws {
+        let editor = makeEditor()
+        let url = folder.appendingPathComponent("main.swift")
+        try "let a = 1\nprint(b)\nlet c = 3\n".write(to: url, atomically: true, encoding: .utf8)
+        let opened = await withCheckedContinuation { done in editor.open(url) { done.resume(returning: $0) } }
+        XCTAssertTrue(opened)
+        editor.statusBar.onProblems?()
+        XCTAssertNil(editor.picker, "no problems: nothing to list")
+        editor.active?.serverDiagnostics = [
+            EditorDiagnostic(range: NSRange(location: 16, length: 1), severity: .error, message: "cannot find 'b' in scope", source: nil),
+            EditorDiagnostic(range: NSRange(location: 23, length: 1), severity: .warning, message: "never used", source: nil),
+        ]
+        editor.statusBar.onProblems?()
+        let picker = try XCTUnwrap(editor.picker)
+        XCTAssertEqual(picker.identifier?.rawValue, "problems")
+        XCTAssertEqual(picker.itemTitles, ["cannot find 'b' in scope", "never used"])
+        picker.setQuery("never")
+        XCTAssertEqual(picker.itemTitles, ["never used"])
+        picker.chooseSelected()
+        XCTAssertNil(editor.picker)
+        XCTAssertEqual(editor.selectedLine, 3)
     }
 }

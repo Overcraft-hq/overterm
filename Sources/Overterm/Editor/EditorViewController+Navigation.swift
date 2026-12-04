@@ -1,5 +1,19 @@
 import AppKit
 
+/// One of a file's problems as the problems list shows it (EDIT-U9):
+/// where it is, its line and column 1-based.
+package struct EditorProblemRow: Equatable {
+    package let diagnostic: EditorDiagnostic
+    package let line: Int
+    package let column: Int
+
+    package init(diagnostic: EditorDiagnostic, line: Int, column: Int) {
+        self.diagnostic = diagnostic
+        self.line = line
+        self.column = column
+    }
+}
+
 /// Where you were before a jump, for ⌃- and ⌃⇧- (Zed's Go Back/Forward).
 package struct NavigationHistory {
     package struct Entry: Equatable {
@@ -366,6 +380,66 @@ extension EditorViewController {
     }
 
     // MARK: Problems
+
+    /// The status bar's counts (EDIT-U9): the file's problems in a list —
+    /// severity, line and message, filtered as you type — and the one
+    /// chosen gone to, as F8 goes to the next.
+    package func showProblems() {
+        guard let buffer = active, !buffer.diagnostics.isEmpty else { return NSSound.beep() }
+        let rows = Self.problemRows(buffer.diagnostics, lineStarts: gutter.lineStarts)
+        let theme = self.theme
+        let picker = EditorPicker(
+            placeholder: "Problems in \(buffer.name) — filter by text, line or severity", theme: theme, showsList: true,
+            provider: { query in Self.problemRows(rows, matching: query).map { Self.problemItem($0, theme: theme) } },
+            choose: { [weak self] row, text in
+                let shown = Self.problemRows(rows, matching: text)
+                guard let self, shown.indices.contains(row), self.active === buffer else { return }
+                let location = min(shown[row].diagnostic.range.location, (self.textView.string as NSString).length)
+                self.recordPosition()
+                self.reveal(NSRange(location: location, length: 0), flash: false)
+                self.showHover(at: location, fromKeyboard: true)
+            })
+        picker.identifier = NSUserInterfaceItemIdentifier("problems")
+        showPicker(picker)
+    }
+
+    /// A file's problems as the list has them: by line, then column, the
+    /// worst first where two share a place. Pure.
+    package static func problemRows(_ diagnostics: [EditorDiagnostic], lineStarts: [Int]) -> [EditorProblemRow] {
+        let starts = lineStarts.isEmpty ? [0] : lineStarts
+        return diagnostics.map { diagnostic in
+            let line = LineIndex.line(of: diagnostic.range.location, in: starts)
+            let column = diagnostic.range.location - starts[line - 1] + 1
+            return EditorProblemRow(diagnostic: diagnostic, line: line, column: max(1, column))
+        }
+        .sorted { ($0.line, $0.column, $0.diagnostic.severity.rawValue) < ($1.line, $1.column, $1.diagnostic.severity.rawValue) }
+    }
+
+    /// The rows every word of `query` is found in — its severity, its
+    /// `line:column`, its message or its source. Pure.
+    package static func problemRows(_ rows: [EditorProblemRow], matching query: String) -> [EditorProblemRow] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return rows }
+        return rows.filter { row in
+            let text = "\(severityName(row.diagnostic.severity)) \(row.line):\(row.column) \(row.diagnostic.message) \(row.diagnostic.source ?? "")"
+            return words.allSatisfy { text.localizedCaseInsensitiveContains($0) }
+        }
+    }
+
+    package static func problemItem(_ row: EditorProblemRow, theme: EditorTheme) -> EditorListItem {
+        let diagnostic = row.diagnostic
+        let (badge, color): (String, NSColor) =
+            switch diagnostic.severity {
+            case .error: ("err", .systemRed)
+            case .warning: ("warn", .systemYellow)
+            case .info: ("info", theme.info)
+            case .hint: ("hint", theme.text.withAlphaComponent(0.5))
+            }
+        let message = diagnostic.message.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? diagnostic.message
+        let place = "Line \(row.line):\(row.column)"
+        return EditorListItem(
+            title: message, detail: diagnostic.source.map { "\(place) · \($0)" } ?? place, badge: badge, badgeColor: color)
+    }
 
     package func goToProblem(forward: Bool) {
         guard let buffer = active, !buffer.diagnostics.isEmpty else { return NSSound.beep() }

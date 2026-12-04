@@ -456,7 +456,7 @@ package final class EditorStatusBar: NSView {
         problems.isBordered = false
         problems.target = self
         problems.action = #selector(showProblems)
-        problems.toolTip = "Next Problem — F8"
+        problems.toolTip = "Problems in This File"
         problems.identifier = NSUserInterfaceItemIdentifier("editorProblems")
         blame.isBordered = false
         blame.target = self

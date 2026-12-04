@@ -64,7 +64,7 @@ extension EditorViewController {
             folder: root ?? (virtual ? nil : url.deletingLastPathComponent()))
     }
 
-    private static func severityName(_ severity: EditorDiagnostic.Severity) -> String {
+    package static func severityName(_ severity: EditorDiagnostic.Severity) -> String {
         switch severity {
         case .error: "error"
         case .warning: "warning"
