@@ -30,6 +30,7 @@ version is tagged `v<version>`.
 - Inbox: A answers "don't ask again", the header lists every key and the one that gives the Inbox the keyboard, the keyboard goes back to the terminal after the last answer, and Clear Finished lets every finished entry go at once
 - How long a tab has waited for you shows on the attention chip's rows and every Agents card as on the Inbox's, and all three put the longest waiting first
 - Inbox: an agent that asks in words, with no choices to press, takes a one-line reply from its card, typed into the pane that asked with Return
+- A waiting agent's notification answers it without bringing Overterm forward: its own choices as buttons where Overterm read them, a Reply field where the Inbox takes one, and Open — typed only while its screen still asks the same question, never at a Terraform write; Settings ▸ Notifications can turn it off
 - A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
 - A push or fetch that failed because git wanted a passphrase, a password or a host key confirmed says so plainly and offers Run in a Terminal Tab: the same command typed in the checkout's new tab, Return left to you, where git and ssh ask
 - Agents overview (⇧⌘A) and Tab Info: two Claude tabs in one folder each show their own conversation, never both the folder's newest
