@@ -4787,6 +4787,23 @@ package final class E2ERunner {
             "and how long it has waited",
             card?.activity.waitingSince.map { TabActivity.waited(since: $0) } == "waiting <1 min", String(describing: card?.activity.waitingSince))
         check("the chip's list puts it first too", AttentionWatch.waiting(in: app.store.tabs).first?.id == agentTab.id)
+        // One count in one set of words: the overview's header, the strip's
+        // chip and the Inbox say "1 waiting" alike (AGT-U5).
+        let said = AttentionSummary(marks: AttentionWatch.waiting(in: app.store.tabs).map(\.activity.mark)).text
+        app.refreshInbox()
+        check("the Inbox says it in the same words", app.inbox.summary == said, "\(app.inbox.summary) / \(said)")
+        Self.accessibilityTree(true)
+        if let view = app.overviewView {
+            let header = await eventually(3) { Self.accessibilityElement("overview.summary", in: view)?.text.hasPrefix(said + " · ") == true }
+            check("the overview's header says it in the Inbox's words", header, Self.accessibilityElement("overview.summary", in: view)?.text ?? "not shown")
+        }
+        if let strip = window.toolbar?.items.first?.view {
+            let chip = await eventually(3) { Self.accessibilityElement("strip.attention", in: strip)?.text.contains(said) == true }
+            check("and the strip's chip", chip, Self.accessibilityElement("strip.attention", in: strip)?.text ?? "not shown")
+        } else {
+            check("the strip is in the toolbar", false)
+        }
+        Self.accessibilityTree(false)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             await pause(0.8)
             app.captureWindow(to: png)

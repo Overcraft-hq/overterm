@@ -59,6 +59,8 @@ package struct AttentionChip: View {
     }
 
     private var waiting: [Tab] { attention.waiting }
+    /// "2 waiting · 1 failed": the Inbox's and the overview's words (AGT-U5).
+    private var summary: String { AttentionSummary(marks: waiting.map(\.activity.mark)).text }
 
     package var body: some View {
         if !waiting.isEmpty {
@@ -67,7 +69,7 @@ package struct AttentionChip: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "exclamationmark.circle.fill").font(.system(size: ChromeMetrics.text(11)))
-                    Text(verbatim: "\(waiting.count) need you")
+                    Text(verbatim: summary)
                         .font(.system(size: ChromeMetrics.text(12), weight: .semibold))
                 }
                 .foregroundStyle(theme.orangeText)
@@ -79,12 +81,12 @@ package struct AttentionChip: View {
             .buttonStyle(.plain)
             // A11Y-G2: a chip says what it counts, and how many.
             .accessibilityLabel(Text(verbatim: StripElement.chip("Tabs that need you", count: waiting.count).label))
-            .accessibilityValue(Text(verbatim: StripElement.chip("Tabs that need you", count: waiting.count).value))
+            .accessibilityValue(Text(verbatim: summary))
             .accessibilityIdentifier("strip.attention")
             .help(KeyHints.text("Tabs that need you — %@ for the next one", command: "tabs.nextAttention", keys: keys) ?? "Tabs that need you")
             .popover(isPresented: $showing, arrowEdge: .bottom) {
                 AttentionList(
-                    tabs: waiting, store: store, theme: theme, next: KeyHints.key("tabs.nextAttention", keys: keys),
+                    tabs: waiting, summary: summary, store: store, theme: theme, next: KeyHints.key("tabs.nextAttention", keys: keys),
                     select: { tab in
                         showing = false
                         select(tab)
@@ -96,6 +98,7 @@ package struct AttentionChip: View {
 
 private struct AttentionList: View {
     let tabs: [Tab]
+    let summary: String
     @ObservedObject var store: TabStore
     @ObservedObject var theme: ChromeTheme
     /// Next Failure or Tab That Needs You's key now; nil while unbound.
@@ -104,7 +107,7 @@ private struct AttentionList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Needs you")
+            Text(verbatim: summary)
                 .font(.system(size: ChromeMetrics.text(11), weight: .semibold))
                 .foregroundStyle(theme.text2)
                 .padding(.horizontal, 10)
