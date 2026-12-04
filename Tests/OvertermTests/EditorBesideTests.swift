@@ -229,6 +229,10 @@ final class EditorBesideTests: XCTestCase {
             EditorViewController.diskComparison(name: "a.txt", disk: "a\nend", mine: "b\nend"),
             "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,2 +1,2 @@\n-a\n+b\n end\n\\ No newline at end of file\n",
             "unterminated on both sides: one marker, after the context line")
+        // A CRLF file ends in a newline too: no marker.
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "x\r\nold\r\n", mine: "x\r\nnew\r\n"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,2 +1,2 @@\n x\r\n-old\r\n+new\r\n")
         // An empty side is placed at line 0.
         XCTAssertEqual(
             EditorViewController.diskComparison(name: "a.txt", disk: "", mine: "x\n"),
@@ -241,6 +245,7 @@ final class EditorBesideTests: XCTestCase {
         _ = editor.view
         let titles = Self.buttons(in: editor.diskBar).map(\.title)
         XCTAssertEqual(titles, ["Compare", "Reload", "Keep Mine"])
+        editor.diskBar.isHidden = false
         var pressed: [String] = []
         editor.diskBar.onCompare = { pressed.append("compare") }
         Self.buttons(in: editor.diskBar).first?.performClick(nil)

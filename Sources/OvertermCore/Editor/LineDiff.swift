@@ -56,8 +56,9 @@ package enum LineDiff {
     package static func unified(before: String, after: String, from: String, to: String, context: Int = 3) -> (text: String, added: Int, removed: Int) {
         let old = lines(before)
         let new = lines(after)
-        let oldOpen = !before.isEmpty && !before.hasSuffix("\n")
-        let newOpen = !after.isEmpty && !after.hasSuffix("\n")
+        // By byte: "\r\n" is one Character, so `hasSuffix("\n")` misses a CRLF file's end.
+        let oldOpen = !before.isEmpty && before.utf8.last != 0x0A
+        let newOpen = !after.isEmpty && after.utf8.last != 0x0A
         var a = lineHashes(before)
         var b = lineHashes(after)
         if oldOpen, !a.isEmpty { a[a.count - 1] ^= unterminated }
