@@ -60,11 +60,52 @@ final class ClipboardConfirmationTests: XCTestCase {
         XCTAssertTrue(read.message(tab: "zsh").contains("“zsh”"), "a short title stays whole")
     }
 
-    /// A background tab, or a program asking again while a sheet is up, is
-    /// refused without asking: only the tab you look at asks, one at a time.
-    func testOnlyTheSelectedTabAsksAndOneAtATime() {
-        XCTAssertTrue(ClipboardConfirmation.shouldAsk(fromSelectedTab: true, alreadyAsking: false))
-        XCTAssertFalse(ClipboardConfirmation.shouldAsk(fromSelectedTab: false, alreadyAsking: false))
-        XCTAssertFalse(ClipboardConfirmation.shouldAsk(fromSelectedTab: true, alreadyAsking: true))
+    /// TERM-U13: the tab in front asks at once; a tab out of sight, or a
+    /// request while a sheet is up, is kept to be asked when you look — one
+    /// a pane, and never a paste, which is refused.
+    func testOnlyTheTabInFrontAsksTheRestWait() {
+        func decide(_ selected: Bool, asking: Bool = false, holding: Bool = false, _ kind: ClipboardConfirmation.Kind = .read)
+            -> ClipboardConfirmation.Decision
+        {
+            ClipboardConfirmation.decide(fromSelectedTab: selected, alreadyAsking: asking, alreadyHolding: holding, kind: kind)
+        }
+        XCTAssertEqual(decide(true), .ask)
+        XCTAssertEqual(decide(true, .paste), .ask)
+        XCTAssertEqual(decide(true, .write), .ask)
+        XCTAssertEqual(decide(false), .hold, "a background read waits for you")
+        XCTAssertEqual(decide(false, .write), .hold)
+        XCTAssertEqual(decide(true, asking: true), .hold, "behind another sheet: asked once it closes")
+        XCTAssertEqual(decide(false, holding: true), .refuse, "one waiting a pane: a program can't pile them up")
+        XCTAssertEqual(decide(true, asking: true, .paste), .refuse, "a paste is never kept")
+        XCTAssertEqual(decide(false, .paste), .refuse)
+    }
+
+    func testAWriteAsksWithWhatItWouldPut() {
+        let write = ClipboardConfirmation(write: "from the program")
+        XCTAssertEqual(write.kind, .write)
+        XCTAssertEqual(write.title, "Allow Setting the Clipboard?")
+        XCTAssertTrue(write.message(tab: "nvim").contains("put the text below on the clipboard"))
+        XCTAssertEqual(write.reply(allowed: true), .hand("from the program"))
+        XCTAssertEqual(write.reply(allowed: false), .deny)
+        XCTAssertEqual(write.allowTitle, "Allow")
+    }
+
+    func testWhatAWaitingOrRefusedRequestSays() throws {
+        let read = try XCTUnwrap(ClipboardConfirmation(request: GHOSTTY_CLIPBOARD_REQUEST_OSC_52_READ, text: "x"))
+        XCTAssertEqual(read.refusedWord, "Asked to read the clipboard, refused in the background")
+        XCTAssertEqual(read.heldWord, "Asked to read the clipboard — look here to answer")
+        XCTAssertEqual(read.tabNote, "Wants to read the clipboard")
+        XCTAssertEqual(ClipboardConfirmation(write: "x").refusedWord, "Asked to set the clipboard, refused in the background")
+    }
+
+    /// Its tab's mark is the request's own: answered, it goes; another's stays.
+    func testAKeptRequestMarksItsTab() {
+        var activity = TabActivity()
+        XCTAssertTrue(activity.clipboardAsked("Wants to read the clipboard", visible: false), "out of sight: the moment to notify")
+        XCTAssertEqual(activity.mark, .waiting)
+        XCTAssertEqual(activity.note, "Wants to read the clipboard")
+        XCTAssertFalse(activity.clipboardAnswered("Wants to set the clipboard"), "another's note: not this one")
+        XCTAssertTrue(activity.clipboardAnswered("Wants to read the clipboard"))
+        XCTAssertEqual(activity.mark, .none)
     }
 }

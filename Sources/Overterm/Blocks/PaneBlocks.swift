@@ -27,6 +27,22 @@ package final class PaneBlocks: ObservableObject {
     private var noticeClearing: Task<Void, Never>?
     package static let noticeLasts: Duration = .seconds(4)
 
+    /// What a clipboard request of this pane's came to while nobody looked
+    /// (TERM-U13): kept until its tab is looked at, or refused — said in
+    /// the header until then, since a refusal is otherwise silent.
+    @Published package var clipboardWord: ClipboardWord?
+
+    package struct ClipboardWord: Equatable {
+        package var text: String
+        /// Still waiting to be asked; else refused.
+        package var held: Bool
+
+        package init(text: String, held: Bool) {
+            self.text = text
+            self.held = held
+        }
+    }
+
     package struct Notice: Equatable {
         package var text: String
         /// Done as asked, or nothing to do it on.
