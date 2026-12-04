@@ -74,7 +74,10 @@ package final class SpotlightModel: ObservableObject {
         didSet {
             guard scope != oldValue else { return }
             // The notes' and the files' tabs read further than All does.
-            if Self.readsWide(scope) || Self.readsWide(oldValue) { search() } else { rebuild() }
+            // The rows and the line under the chips follow at once: until the
+            // wider read comes in, what is held already is shown in this scope.
+            if Self.readsWide(scope) || Self.readsWide(oldValue) { search() }
+            rebuild()
         }
     }
 
