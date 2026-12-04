@@ -211,12 +211,7 @@ private struct FileRowView: View {
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture {
-            // The keyboard to the tree first (EDIT-U1): a file then takes
-            // it on to the editor.
-            tree.clicked(row)
-            activate()
-        }
+        .onTapGesture { press() }
         // Simultaneous, so a plain click isn't held back for the double-click
         // interval. A folder already toggled on the single clicks; a file
         // already opened in the editor, and double-click hands it to the app
@@ -237,10 +232,14 @@ private struct FileRowView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: row.accessibilityLabel(mark: mark)))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction {
-            tree.selection = row.id
-            activate()
-        }
+        .accessibilityAction { press() }
+    }
+
+    /// A click, and VoiceOver's press: the keyboard to the tree first
+    /// (EDIT-U1) — a file then takes it on to the editor.
+    private func press() {
+        tree.clicked(row)
+        activate()
     }
 
     /// A folder opened or closed, a file in the editor: a click's, ↩'s.
