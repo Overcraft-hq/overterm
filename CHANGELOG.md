@@ -18,6 +18,7 @@ version is tagged `v<version>`.
 - The agent overview (⇧⌘A) works from the keyboard — arrows or h j k l, ↩, 1–9 — and a waiting agent's card answers its question with the agent's own choices
 - Inbox: A answers "don't ask again", the header lists every key and the one that gives the Inbox the keyboard, the keyboard goes back to the terminal after the last answer, and Clear Finished lets every finished entry go at once
 - How long a tab has waited for you shows on the attention chip's rows and every Agents card as on the Inbox's, and all three put the longest waiting first
+- Inbox: an agent that asks in words, with no choices to press, takes a one-line reply from its card, typed into the pane that asked with Return
 - A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
 - A push or fetch that failed because git wanted a passphrase, a password or a host key confirmed says so plainly and offers Run in a Terminal Tab: the same command typed in the checkout's new tab, Return left to you, where git and ssh ask
 - Ask Agent offers every agent seen running in a pane — one started by hand in a plain shell too — and types into the pane it runs in, not the shell beside it

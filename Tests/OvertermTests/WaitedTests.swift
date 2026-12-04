@@ -58,4 +58,18 @@ final class WaitedTests: XCTestCase {
         }
         XCTAssertEqual(AgentOverviewModel.ordered([card(a), card(b)]).map(\.title), ["b", "a"])
     }
+
+    func testAWaitBegunAgainIsCountedFromItsNewStart() throws {
+        let tab = waiting("agent")
+        let inbox = InboxModel()
+        inbox.refresh(tabs: [tab], group: { _ in nil }, screen: { _ in "" })
+        let first = try XCTUnwrap(inbox.entries.first?.since)
+        tab.activity.seen()
+        usleep(2000)
+        tab.activity.handle(.bell, visible: false)
+        inbox.refresh(tabs: [tab], group: { _ in nil }, screen: { _ in "" })
+        let again = try XCTUnwrap(inbox.entries.first?.since)
+        XCTAssertGreaterThan(again, first, "an entry otherwise the same still takes the new start")
+        XCTAssertEqual(again, tab.activity.waitingSince)
+    }
 }
