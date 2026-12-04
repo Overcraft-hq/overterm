@@ -5256,7 +5256,17 @@ entry's class — saved as remote or local is asked first, in red in the
 sheet (`lessStrict`, `lessStrictSaid`: its changes no longer asked as
 production's, the band gone, agents if ticked), its name typed
 (`typedName`). `writable` is a field like any other on every class:
-Read-only writes `writable: false`, the default takes the field out. `kubernetes.proxyIdleMinutes` (10) and
+Read-only writes `writable: false`, the default takes the field out.
+The sheet also holds what used to need settings.json by hand (K8S-U7):
+`displayName` (Shown as; empty: its own name) and `favouriteNamespaces`
+(typed comma- or space-separated, each a namespace's name, kept in order
+and once — first in the `n` picker, marked), and Pinned —
+`kubernetes.pinnedContexts`, as the sidebar context row's Pin Context /
+Unpin Context does: written at once through `Settings.set`, not by Save
+(`KubernetesPageModel.setPinned`; appended after those pinned before, the
+others' order kept; a file that doesn't parse writes nothing and says
+so). `kubernetes.contexts` stays held when edited outside the page; these
+writes are the page's own. `kubernetes.proxyIdleMinutes` (10) and
 `kubernetes.kubectlPath` (empty: found) are the proxies'
 (`Settings.kubernetesProxyConfiguration`). `kubernetes.agentAccess` (on)
 gives agents the `k8s_` tools (Agents' tools, below);
