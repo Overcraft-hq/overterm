@@ -4098,6 +4098,8 @@ package final class E2ERunner {
         try? FileManager.default.createDirectory(at: repo.appendingPathComponent("src"), withIntermediateDirectories: true)
         try? "let a = 1\n\nlet needleword = 3\n".write(to: repo.appendingPathComponent("src/main.swift"), atomically: true, encoding: .utf8)
         try? "meeting notes\n".write(to: repo.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
+        // More lines than All (3 a file) or Files (10) keep: EDIT-U5's.
+        try? (1...12).map { "cutword \($0)\n" }.joined().write(to: repo.appendingPathComponent("src/many.txt"), atomically: true, encoding: .utf8)
         try? await git(["init", "-q", "-b", "main"], in: repo)
         app.newTab(in: repo)
         guard let tab = app.store.selected else { return check("a tab", false) }
@@ -4156,6 +4158,7 @@ package final class E2ERunner {
         pressReturn()
         check("Return on a file opens it", await eventually(3) { self.app.editor?.document.url?.lastPathComponent == "notes.md" })
         await searchFromTheEditorChecks()
+        await cutShortChecks(from: tab)
 
         app.showSpotlight(for: tab.terminal, needle: "needleword")
         check("a needle can come in", app.spotlight.query == "needleword")
@@ -4218,6 +4221,25 @@ package final class E2ERunner {
         check("from the editor it opens the overlay", await eventually(2) { self.app.spotlightView?.isHidden == false })
         check("with the editor's selection as the query", app.spotlight.query == "meeting", app.spotlight.query)
         check("and the keyboard in its field", await eventually(2) { self.spotlightHasKeyboard })
+        app.hideSpotlight(keepTerminalSearch: false)
+    }
+
+    /// EDIT-U5: a search cut at a limit says so — the chip "N+", All's
+    /// more row, and the Files tab, which reads wider, ends with the refine
+    /// row. src/many.txt has 12 lines of it.
+    private func cutShortChecks(from tab: Tab) async {
+        app.showSpotlight(for: tab.terminal, needle: "cutword")
+        check(
+            "All keeps 3 lines a file, and its Files chip says there are more",
+            await eventually(5) { self.app.spotlight.countLabel(of: .files) == "3+" },
+            "\(app.spotlight.countLabel(of: .files) ?? "nil") \(app.spotlight.rows.map(\.id))")
+        check("All's more row says so too", app.spotlight.rows.contains(.more(.files, count: 3, cut: true)), "\(app.spotlight.rows.map(\.id))")
+        app.spotlight.scope = .files
+        check(
+            "the Files tab reads wider, and ends with the refine row",
+            await eventually(5) { self.app.spotlight.countLabel(of: .files) == "10+" && self.app.spotlight.rows.last == .refine(.files) },
+            "\(app.spotlight.countLabel(of: .files) ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.scope = .all
         app.hideSpotlight(keepTerminalSearch: false)
     }
 

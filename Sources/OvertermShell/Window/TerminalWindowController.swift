@@ -2313,8 +2313,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             let needle = spotlight.query
             hideSpotlight(keepTerminalSearch: false)
             showSearchMatch(match, needle: needle)
-        case .more(let scope, _):
+        case .more(let scope, _, _):
             spotlight.scope = scope
+        case .refine:
+            break
         }
     }
 

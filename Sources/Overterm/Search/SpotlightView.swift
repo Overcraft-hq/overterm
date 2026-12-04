@@ -56,8 +56,8 @@ package struct SpotlightView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(scope.title).font(.system(size: ChromeMetrics.text(12), weight: selected ? .semibold : .regular))
-                        if let count = model.count(of: scope) {
-                            Text(verbatim: "\(count)").font(.system(size: ChromeMetrics.text(11))).monospacedDigit()
+                        if let count = model.countLabel(of: scope) {
+                            Text(verbatim: count).font(.system(size: ChromeMetrics.text(11))).monospacedDigit()
                                 .foregroundStyle(selected ? theme.text : theme.text3)
                         }
                     }
@@ -79,7 +79,9 @@ package struct SpotlightView: View {
 
     /// A "more" row opens its tab; the rest are the window's to open.
     private func choose(_ row: SpotlightModel.Row) {
-        if case .more(let scope, _) = row { return model.scope = scope }
+        if case .more(let scope, _, _) = row { return model.scope = scope }
+        // The refine row asks for a narrower query; it opens nothing.
+        if case .refine = row { return }
         onChoose(row)
     }
 
@@ -134,11 +136,15 @@ package struct SpotlightView: View {
                 title(match.title, subtitle: match.context ?? "its lines aren't shown: it printed Terraform's secrets")
                 Spacer()
                 tag(match.lines == 1 ? "1 line" : "\(match.lines) lines")
-            case .more(let scope, let count):
+            case .more(let scope, let count, let cut):
                 icon("ellipsis.circle")
-                title("All \(count) in \(scope.title)", subtitle: "")
+                title(cut ? "\(count)+ in \(scope.title)" : "All \(count) in \(scope.title)", subtitle: "")
                 Spacer()
                 tag("⇥ \(scope.title)")
+            case .refine:
+                icon("line.3.horizontal.decrease.circle")
+                title(SpotlightModel.refineTitle, subtitle: "Only the first matches are shown")
+                Spacer()
             case .note(let match):
                 icon("note.text")
                 title(

@@ -181,6 +181,7 @@ version is tagged `v<version>`.
 - Editor: a click on the status bar's error and warning counts lists the file's problems — severity, line and message, filtered as you type — and goes to the one you pick; F8 still steps to the next
 - Editor: a file it can't show (binary, too large, not UTF-8) has Open in <its app> and Reveal in Finder under the message, the app being the one Finder would open it in
 - Search: Edit ▸ Search Terminal & Files… has a key of its own, ⌥⌘F, that works from the editor and any other focus — the editor's selection becomes the query (⌘F in the terminal is unchanged; ⇧⌘F stays Ghostty's)
+- Search: a list cut short says so — the scope's chip shows "50+", All's row "N+ in Files", and Files and Notes end with "More matches — refine the search"; the Files scope reads the checkout wider (100 names, 10 lines a file, 300 lines), as Notes does its vault
 
 ## 1.6.8 — 2026-11-26
 
