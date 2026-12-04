@@ -49,6 +49,17 @@ package final class SpotlightModel: ObservableObject {
         }
     }
 
+    /// A selection as a query (EDIT-U4): trimmed, one line and not too long
+    /// to be one — else nil, and the search opens empty. Pure.
+    package nonisolated static func needle(fromSelection text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isNewline), trimmed.count <= needleLimit else { return nil }
+        return trimmed
+    }
+
+    /// The longest selection taken as a query.
+    package nonisolated static let needleLimit = 200
+
     /// How many of each kind All shows before its "more" row.
     package nonisolated static let allLimit = 5
 

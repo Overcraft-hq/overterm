@@ -2265,10 +2265,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// ⌘F with the terminal focused comes through Ghostty's own binding;
-    /// this is the menu's way in.
+    /// this is the menu's way in, and its key's (⌥⌘F) from any focus. From
+    /// the editor, its selection is the query (EDIT-U4).
     @objc package func findInTerminal(_ sender: Any?) {
         guard let terminal = store.selected?.terminal else { return }
-        showSpotlight(for: terminal, needle: nil)
+        let needle = editor.flatMap { $0.hasKeyboard ? $0.searchNeedle : nil }
+        showSpotlight(for: terminal, needle: needle)
     }
 
     /// The ⌘F overlay for `terminal`, searching it and its tab's checkout.

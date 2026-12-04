@@ -52,4 +52,15 @@ final class SpotlightScopeTests: XCTestCase {
         XCTAssertTrue(all.contains(.more(.tabs, count: 7)))
         XCTAssertEqual(SpotlightModel.rows(scope: .tabs, query: "match", terminalTotal: 4, names: [], contents: [], notes: [], panes: panes).count, 7)
     }
+
+    /// EDIT-U4: the editor's selection is the query — one line of it.
+    func testASelectionIsTheQueryWhenItIsOneLine() {
+        XCTAssertEqual(SpotlightModel.needle(fromSelection: "needleword"), "needleword")
+        XCTAssertEqual(SpotlightModel.needle(fromSelection: "  let x = 1 \n"), "let x = 1", "trimmed, a line's end too")
+        XCTAssertNil(SpotlightModel.needle(fromSelection: "one\ntwo"), "two lines aren't a query")
+        XCTAssertNil(SpotlightModel.needle(fromSelection: " \t\n"))
+        XCTAssertNil(SpotlightModel.needle(fromSelection: ""))
+        XCTAssertNil(SpotlightModel.needle(fromSelection: String(repeating: "a", count: SpotlightModel.needleLimit + 1)))
+        XCTAssertNotNil(SpotlightModel.needle(fromSelection: String(repeating: "a", count: SpotlightModel.needleLimit)))
+    }
 }

@@ -120,6 +120,32 @@ final class KeybindingsTests: XCTestCase {
         XCTAssertFalse(search?.menu == true)
     }
 
+    /// EDIT-U4: Search Terminal & Files has a key of its own that works
+    /// from any focus — the editor's ⌘F is its find bar. ⇧⌘F stays
+    /// Ghostty's end_search (D-21: a new default takes a free key, none
+    /// moves), so it is ⌥⌘F, which no other command and no Ghostty
+    /// v1.4.0 macOS default holds.
+    @MainActor
+    func testSearchTerminalAndFilesHasAFreeKeyOfItsOwn() throws {
+        let command = try XCTUnwrap(KeyCommands.byID["search.files"])
+        XCTAssertEqual(command.defaultKey, "alt+cmd+f")
+        XCTAssertTrue(command.menu, "a menu item's key works from any focus")
+        XCTAssertFalse(command.editor)
+        XCTAssertNil(command.ghostty)
+        let combo = KeyCombo("alt+cmd+f")
+        let others = KeyCommands.all.filter { $0.id != command.id && $0.defaultKey.flatMap(KeyCombo.init) == combo }
+        XCTAssertEqual(others.map(\.id), [], "⌥⌘F is taken")
+        XCTAssertEqual(Keybindings.performableDefaults["end_search"], "shift+cmd+f", "⇧⌘F is Ghostty's, not moved")
+        XCTAssertFalse(Keybindings.performableDefaults.values.contains { KeyCombo($0) == combo })
+        // Ghostty is told to let go of it, so the terminal passes it to the menu.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let keys = Keybindings(url: dir.appendingPathComponent("keybindings.json"), ghosttyDefault: { _ in nil }, watch: false)
+        XCTAssertTrue(keys.ghosttyLines.contains("keybind = alt+super+f=unbind"), "\(keys.ghosttyLines)")
+        XCTAssertEqual(keys.key(for: KeyCommands.byID["search.terminal"]!)?.text, "cmd+f", "⌘F stays the terminal's")
+    }
+
     /// Ghostty doesn't report the key of a "performable" binding (⌘F,
     /// start_search): ⌘F must still stay the terminal's, not be unbound for
     /// the editor's Find….

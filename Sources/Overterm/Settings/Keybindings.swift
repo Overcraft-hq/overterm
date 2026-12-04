@@ -426,7 +426,8 @@ package enum KeyCommands {
         .init("pullRequest.create", "Create Pull Request…", group: "Panels"),
         .init("browser.toggle", "Browser", group: "Panels", key: "shift+cmd+b"),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
-        .init("search.terminal", "Search Terminal & Files", group: "Panels", ghostty: "start_search", menu: false),
+        // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
+        .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),
         // Editing
         // Undo and Redo are Ghostty's own actions on its own keys, so the
         // terminal keeps what it did with them; the menu items reach the
@@ -439,6 +440,13 @@ package enum KeyCommands {
         .init("edit.selectAll", "Select All", group: "Editing", key: "cmd+a", ghostty: "select_all"),
         .init("agents.askSelection", "Ask an Agent About the Selection", group: "Editing", key: "cmd+l"),
         .init("edit.find", "Find in the Editor", group: "Editing", key: "cmd+f"),
+        // EDIT-U4: the same search from any focus — the editor's ⌘F is its
+        // find bar. Not ⇧⌘F: Ghostty v1.4.0 binds it (end_search, a
+        // performable binding that takes it while a terminal search runs),
+        // and D-21 gives a new default only a free key. ⌥⌘F is none of
+        // KeyCommands' and none of Ghostty's macOS defaults (⌥⌘ only W, I
+        // and the arrows).
+        .init("search.files", "Search Terminal & Files", group: "Editing", key: "alt+cmd+f"),
         .init("file.save", "Save (the editor)", group: "Editing", key: "cmd+s"),
         // Terminal
         .init("terminal.clear", "Clear the Screen", group: "Terminal", key: "shift+cmd+k", ghostty: "clear_screen", menu: false),

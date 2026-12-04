@@ -78,10 +78,8 @@ final class MainMenuTests: XCTestCase {
     /// named, each with why.
     func testEveryMenuItemWithAnActionIsACommand() {
         let exceptions: [String: String] = [
-            // Its key is Ghostty's start_search (`search.terminal`, menu: false).
-            "Search Terminal & Files…": "search.terminal",
             // Help's mirror of the app menu's item: a key belongs on one item.
-            "View Latest Changelog": "app.changelog",
+            "View Latest Changelog": "app.changelog"
         ]
         var missing: [String] = []
         for item in items(of: MainMenu.build()) where item.action != nil && item.submenu == nil && !item.isSeparatorItem {

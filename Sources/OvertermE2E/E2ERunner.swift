@@ -4155,6 +4155,7 @@ package final class E2ERunner {
         if let i = app.spotlight.rows.firstIndex(of: .file("notes.md")) { app.spotlight.selectedIndex = i }
         pressReturn()
         check("Return on a file opens it", await eventually(3) { self.app.editor?.document.url?.lastPathComponent == "notes.md" })
+        await searchFromTheEditorChecks()
 
         app.showSpotlight(for: tab.terminal, needle: "needleword")
         check("a needle can come in", app.spotlight.query == "needleword")
@@ -4196,6 +4197,28 @@ package final class E2ERunner {
         key(53, "\u{1b}")
         check("Escape closes the overlay", await eventually(2) { self.app.spotlightView?.isHidden == true })
         await searchAllTabsChecks(from: tab)
+    }
+
+    /// EDIT-U4: Search Terminal & Files has a key of its own in the menu,
+    /// so it opens from the editor (whose ⌘F is its find bar), with the
+    /// editor's selection as the query. The item is chosen as the menu
+    /// does, from the editor's keyboard.
+    private func searchFromTheEditorChecks() async {
+        guard let editor = app.editor, let textView = editor.textView else { return check("an editor", false) }
+        guard let item = menuItem("search.files") else { return check("Edit ▸ Search Terminal & Files…", false) }
+        check(
+            "Search Terminal & Files… carries ⌥⌘F", item.keyEquivalent == "f" && item.keyEquivalentModifierMask == [.option, .command],
+            "\(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue)")
+        window.makeFirstResponder(textView)
+        let word = (textView.string as NSString).range(of: "meeting")
+        guard word.location != NSNotFound else { return check("the note says meeting", false, textView.string) }
+        textView.setSelectedRange(word)
+        check("the editor has the keyboard", await eventually(2) { editor.hasKeyboard })
+        perform(item)
+        check("from the editor it opens the overlay", await eventually(2) { self.app.spotlightView?.isHidden == false })
+        check("with the editor's selection as the query", app.spotlight.query == "meeting", app.spotlight.query)
+        check("and the keyboard in its field", await eventually(2) { self.spotlightHasKeyboard })
+        app.hideSpotlight(keepTerminalSearch: false)
     }
 
     /// ⌘F's Tabs (TERM-N4): another tab's split pane printed it — its row

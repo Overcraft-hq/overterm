@@ -73,6 +73,16 @@ extension EditorViewController {
         }
     }
 
+    /// The selection as Search Terminal & Files' query (EDIT-U4): one line
+    /// of it, else nil.
+    package var searchNeedle: String? {
+        guard isViewLoaded, let textView else { return nil }
+        let range = textView.selectedRange()
+        let string = textView.string as NSString
+        guard range.length > 0, NSMaxRange(range) <= string.length else { return nil }
+        return SpotlightModel.needle(fromSelection: string.substring(with: range))
+    }
+
     /// Whether the editor's text has the window's keyboard.
     package var hasKeyboard: Bool {
         guard isViewLoaded, let textView else { return false }
