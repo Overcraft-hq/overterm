@@ -72,8 +72,8 @@ extension E2ERunner {
         app.reviewWorktree(worktree)
         check("Review opens a review of its branch", await eventually(5) { self.app.shownReview != nil })
         if let tab = app.store.selected, app.shownReview != nil { app.closeTabsWithoutAsking([tab]) }
-        try? await git(["worktree", "remove", "--force", path.path], in: repo)
-        await app.worktrees.refresh()
+        // AGT-N2: Finish Task winds it down, removing it last.
+        await finishTaskChecks(worktree: worktree, repo: repo)
     }
 
     /// GIT-N7: a trial merge says which worktrees would conflict — with the

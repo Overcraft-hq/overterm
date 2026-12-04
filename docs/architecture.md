@@ -350,6 +350,21 @@ Overgit resolves it), Push (its upstream, or published as `PushRemote`
 picks), its Pull Request (shown, or Create Pull Request… once its checkout
 is the tab's), Review Its Changes (a review tab against the base), Remove.
 
+Finish Task… (AGT-N2: a row's menu, a linked worktree's tab menu) winds a
+task down from the right slot (`RightPane.Mode.finish`,
+`TerminalWindowController+FinishTask`): its review, its pull request, its
+compose stack, its tabs and the worktree, in that order. `FinishTask`
+(pure) says each step from `FinishTask.Facts` — what the window already
+holds: `WorktreeModel`'s status, pull request and merged reason, the tabs
+in it, Docker's projects — to do, done or blocked with why; the worktree
+is never offered while a tab is in it, nor for the main checkout. Its
+model reads again on those models' changes, debounced, only while it
+shows. Every button is the verb that exists (Review Its Changes, Create
+Pull Request…, Compose Down asked, `closeTabs`, `removeWorktree`) and
+asks as it always has: nothing goes without that question's yes, and the
+branch is never deleted here. A worktree gone is said removed, its branch
+kept.
+
 Would worktrees conflict (GIT-N7): with the statuses, `readConflicts` runs a
 trial merge — `git merge-tree --write-tree --name-only --no-messages -z`, in
 git's object store, no checkout touched — of every branch with commits of

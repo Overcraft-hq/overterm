@@ -29,6 +29,7 @@ version is tagged `v<version>`.
 - Kubernetes: a pod's Files tab lists its container's folders through kubectl exec — exec access checked first, every listing asked on production and none in the background, an image without a shell said; a file copies out from its row
 - An agent tab's menu has Ask Another Agent to Review…: its branch's commits and diff since it left its base, and what Claude Code or Codex was asked and said last, handed to another agent tab through the Ask Agent sheet, the whole prompt shown first
 - Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
+- Finish Task… (a worktree's menu, its tab's menu) winds a task down in the right slot, step by step — review, pull request, its compose stack, its tabs, the worktree — each saying what's left and asking as it always has; the branch is kept
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
 - Terraform's ⌃⌘E switcher lists the shown plan's addresses; ↩ selects that row in the plan and scrolls to it
