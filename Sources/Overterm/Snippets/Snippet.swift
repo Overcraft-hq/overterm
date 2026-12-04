@@ -69,6 +69,9 @@ package final class SnippetStore: ObservableObject {
     /// list stays as it was, and nothing is changed or written until it
     /// reads again — a save would write over what it holds.
     package private(set) var readFailed = false
+    /// Where an unreadable file goes before a save (a test's stand-in
+    /// fails); nil: it couldn't be moved, and nothing is written over it.
+    package var setAside: (URL) -> URL? = { UnreadableFile.setAside($0) }
     private var watcher: DirectoryWatcher?
 
     package static var defaultURL: URL {
@@ -118,9 +121,10 @@ package final class SnippetStore: ObservableObject {
             // Nothing written until there is a snippet to write.
         } else {
             // Unreadable: set aside, so the next save doesn't write over what
-            // was in it; the list starts empty.
-            UnreadableFile.setAside(url)
-            known = nil
+            // was in it; the list starts empty. Not moved: the next write
+            // tries again first, and writes nothing while it can't.
+            unreadable = setAside(url) == nil
+            known = unreadable ? data : nil
         }
         if watch {
             // FSEvents follows a folder that exists (Settings' reason).
@@ -198,8 +202,7 @@ package final class SnippetStore: ObservableObject {
     package func upsert(_ snippet: Snippet) {
         // An outside edit the watcher hasn't reported yet is read first:
         // this write keeps it.
-        reload()
-        guard !readFailed else { return }
+        guard readyToWrite() else { return }
         if let i = snippets.firstIndex(where: { $0.id == snippet.id }) {
             snippets[i] = snippet
         } else {
@@ -209,8 +212,7 @@ package final class SnippetStore: ObservableObject {
     }
 
     package func delete(_ snippet: Snippet) {
-        reload()
-        guard !readFailed else { return }
+        guard readyToWrite() else { return }
         snippets.removeAll { $0.id == snippet.id }
         save()
     }
@@ -238,8 +240,7 @@ package final class SnippetStore: ObservableObject {
 
     /// The panel's drag (EDIT-U11): the saved order is the list's.
     package func move(_ id: UUID, onto target: UUID) {
-        reload()
-        guard !readFailed else { return }
+        guard readyToWrite() else { return }
         let moved = Self.moving(id, onto: target, in: snippets)
         guard moved != snippets else { return }
         snippets = moved
@@ -263,12 +264,23 @@ package final class SnippetStore: ObservableObject {
         return true
     }
 
-    private func save() {
-        if unreadable {
-            // What the file holds now can't be read: kept beside it, not lost.
-            UnreadableFile.setAside(url)
-            unreadable = false
+    /// Before a change: the file read again, and — when what it holds
+    /// can't be decoded — set aside, kept beside it rather than lost.
+    /// False when it couldn't be read, or couldn't be moved while still
+    /// there: then nothing changes, and nothing is written over it.
+    private func readyToWrite() -> Bool {
+        reload()
+        guard !readFailed else { return false }
+        guard unreadable else { return true }
+        if setAside(url) == nil, FileManager.default.fileExists(atPath: url.path) {
+            GhosttyRuntime.logger.error("snippets.json can't be decoded nor set aside: nothing is saved over it")
+            return false
         }
+        unreadable = false
+        return true
+    }
+
+    private func save() {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()

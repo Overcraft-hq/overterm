@@ -176,6 +176,42 @@ final class SnippetTests: XCTestCase {
         XCTAssertFalse(SnippetStore.isMissing(POSIXError(.EACCES)))
     }
 
+    /// An unreadable file that can't be set aside is not written over:
+    /// the change waits, and goes once it can be moved.
+    @MainActor
+    func testAnUnreadableFileThatCantBeSetAsideIsNotWrittenOver() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-snip-\(UUID().uuidString)/snippets.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = SnippetStore(url: url, watch: false)
+        store.upsert(Snippet(name: "mine", command: "make test"))
+        try Data("[{\"half".utf8).write(to: url, options: .atomic)
+        store.setAside = { _ in nil }
+        store.upsert(Snippet(name: "next", command: "ls"))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "[{\"half", "kept as it was")
+        XCTAssertEqual(store.snippets.map(\.name), ["mine"], "nothing changed")
+
+        store.setAside = { UnreadableFile.setAside($0) }
+        store.upsert(Snippet(name: "next", command: "ls"))
+        XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["mine", "next"])
+    }
+
+    /// Two set aside in the same second both keep what they held.
+    func testTwoSetAsideInOneSecondAreBothKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-aside-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("snippets.json")
+        let now = Date()
+        try Data("first".utf8).write(to: url)
+        let first = try XCTUnwrap(UnreadableFile.setAside(url, now: now))
+        try Data("second".utf8).write(to: url)
+        let second = try XCTUnwrap(UnreadableFile.setAside(url, now: now))
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(second.pathExtension, "json")
+        XCTAssertEqual(try String(contentsOf: first, encoding: .utf8), "first")
+        XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), "second")
+    }
+
     /// EDIT-U10: Delete… asks, naming the snippet, and nothing is deleted —
     /// in the list or the file — until the answer is yes.
     @MainActor
