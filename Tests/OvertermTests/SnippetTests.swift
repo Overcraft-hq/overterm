@@ -212,6 +212,23 @@ final class SnippetTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), "second")
     }
 
+    /// EDIT-U11: a row's drag carries its snippet's id, and a drop reads
+    /// the id from the drag itself — never from one that ended elsewhere.
+    func testASnippetsDragCarriesItsID() async throws {
+        let snippet = Snippet(name: "mine", command: "make test")
+        let provider = SnippetDrag.provider(for: snippet)
+        XCTAssertTrue(provider.hasItemConformingToTypeIdentifier(SnippetDrag.mark))
+        let expected = snippet.id
+        let delivered = expectation(description: "the id read from the drop")
+        SnippetDrag.loadID(from: provider) { id in
+            XCTAssertEqual(id, expected)
+            delivered.fulfill()
+        }
+        await fulfillment(of: [delivered], timeout: 5)
+        XCTAssertNil(SnippetDrag.id(from: Data("not an id".utf8)))
+        XCTAssertFalse(NSItemProvider(object: "ls" as NSString).hasItemConformingToTypeIdentifier(SnippetDrag.mark), "text from elsewhere")
+    }
+
     /// EDIT-U10: Delete… asks, naming the snippet, and nothing is deleted —
     /// in the list or the file — until the answer is yes.
     @MainActor

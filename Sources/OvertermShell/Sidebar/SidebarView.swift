@@ -512,8 +512,6 @@ private struct SnippetListView: View {
     let group: TabGroup?
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
-    /// The row being dragged, while it is: what a drop on a row moves.
-    @State private var dragging: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -549,16 +547,14 @@ private struct SnippetListView: View {
                                     .accessibilityIdentifier("snippets.noMatch")
                             }
                             ForEach(shown) { snippet in
+                                let target = snippet.id
                                 SnippetRowView(
                                     snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions,
                                     // Dragged onto another row, it takes that row's place: the saved order is the list's.
-                                    drag: { dragging = snippet.id },
-                                    drop: {
-                                        guard let moving = dragging else { return false }
-                                        dragging = nil
-                                        guard moving != snippet.id else { return false }
-                                        store.move(moving, onto: snippet.id)
-                                        return true
+                                    // The snippet is the one the drag names, and only if this list has it.
+                                    drop: { [store] moving in
+                                        guard moving != target, store.snippets.contains(where: { $0.id == moving }) else { return }
+                                        store.move(moving, onto: target)
                                     }
                                 )
                                 .id(snippet.id)
@@ -582,11 +578,8 @@ private struct SnippetRowView: View {
     var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
-    /// A drag starting here; a drop on this row (true: taken).
-    let drag: () -> Void
-    let drop: () -> Bool
-    /// What a snippet's own drag carries beside its text (`onDrag`).
-    static let dragMark = "io.github.overcraft-hq.overterm.snippet-row"
+    /// A list drag dropped on this row: the snippet it carries.
+    let drop: @MainActor @Sendable (UUID) -> Void
     @State private var hovering = false
     @State private var targeted = false
 
@@ -612,23 +605,11 @@ private struct SnippetRowView: View {
         .onTapGesture { actions.use(snippet, false) }
         // The drag carries the command, as a file's carries its path: on a
         // terminal it is typed in; on another row it moves there.
-        .onDrag {
-            drag()
-            let provider = NSItemProvider(object: snippet.command as NSString)
-            // Marked as this list's own: a drop on a row moves a snippet only
-            // when the drag says it is one — never for text dragged in from
-            // elsewhere after a drag that ended off the list. On the drag
-            // pasteboard like any type (the drop's provider is made from it);
-            // it holds the snippet's id, nothing of its command.
-            let id = Data(snippet.id.uuidString.utf8)
-            provider.registerDataRepresentation(forTypeIdentifier: Self.dragMark, visibility: .all) { done in
-                done(id, nil)
-                return nil
-            }
-            return provider
-        }
+        .onDrag { SnippetDrag.provider(for: snippet) }
         .onDrop(of: [.plainText], isTargeted: $targeted) { providers in
-            providers.contains { $0.hasItemConformingToTypeIdentifier(Self.dragMark) } ? drop() : false
+            guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(SnippetDrag.mark) }) else { return false }
+            SnippetDrag.loadID(from: provider, then: drop)
+            return true
         }
         .contextMenu {
             Button("Run") { actions.use(snippet, true) }
@@ -639,6 +620,42 @@ private struct SnippetRowView: View {
             Button("Delete…") { actions.delete(snippet) }
         }
         .help(snippet.command)
+    }
+}
+
+/// A snippet row's drag (EDIT-U11): the command, as text, and a mark
+/// holding the snippet's id — what a drop on another row moves.
+enum SnippetDrag {
+    /// The mark's type. A drop on a row moves a snippet only when the drag
+    /// has it — never for text dragged in from elsewhere. On the drag
+    /// pasteboard like any type (the drop's provider is made from it); it
+    /// holds the snippet's id, nothing of its command.
+    static let mark = "io.github.overcraft-hq.overterm.snippet-row"
+
+    static func provider(for snippet: Snippet) -> NSItemProvider {
+        let provider = NSItemProvider(object: snippet.command as NSString)
+        let id = Data(snippet.id.uuidString.utf8)
+        provider.registerDataRepresentation(forTypeIdentifier: mark, visibility: .all) { done in
+            done(id, nil)
+            return nil
+        }
+        return provider
+    }
+
+    /// The id a mark holds. Pure.
+    static func id(from data: Data) -> UUID? {
+        UUID(uuidString: String(decoding: data, as: UTF8.self))
+    }
+
+    /// The dropped drag's snippet, read from the drop's own provider —
+    /// never what a drag that ended elsewhere left behind — and handed to
+    /// `deliver` on the main actor. Nonisolated: the provider answers on a
+    /// queue of its own, where a main-actor closure traps (CLAUDE.md).
+    nonisolated static func loadID(from provider: NSItemProvider, then deliver: @escaping @MainActor @Sendable (UUID) -> Void) {
+        _ = provider.loadDataRepresentation(forTypeIdentifier: mark) { data, _ in
+            guard let data, let snippet = Self.id(from: data) else { return }
+            Task { @MainActor in deliver(snippet) }
+        }
     }
 }
 
