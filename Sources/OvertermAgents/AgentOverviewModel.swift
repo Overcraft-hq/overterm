@@ -214,7 +214,11 @@ package final class AgentOverviewModel: ObservableObject {
             if card.activity.mark == .done { return 3 }
             return card.agent != nil ? 4 : 5
         }
-        return cards.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        // Among the waiting, the one that has waited longest first (AGT-U7).
+        func since(_ card: Card) -> Date { card.activity.mark == .waiting ? card.activity.waitingSince ?? .distantFuture : .distantFuture }
+        return cards.enumerated().sorted {
+            (rank($0.element), since($0.element), $0.offset) < (rank($1.element), since($1.element), $1.offset)
+        }.map(\.element)
     }
 }
 

@@ -119,7 +119,8 @@ package final class InboxModel: ObservableObject {
         return TerraformPrompt.parse(text) == nil ? AgentPrompt.question(in: text) : nil
     }
 
-    /// Blocked first, then failed, then finished, tab order inside each —
+    /// Blocked first — the longest waiting first —, then failed, then
+    /// finished, tab order inside each —
     /// the order you want to deal with them in, which is the same rank the
     /// agent overview uses.
     package static func ordered(_ tabs: [Tab]) -> [Tab] {
@@ -132,17 +133,16 @@ package final class InboxModel: ObservableObject {
             case .none: tab.ciFailure != nil ? 1 : 3
             }
         }
-        return tabs.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        // Among the waiting, the one that has waited longest first (AGT-U7).
+        func since(_ tab: Tab) -> Date { tab.activity.mark == .waiting ? tab.activity.waitingSince ?? .distantFuture : .distantFuture }
+        return tabs.enumerated().sorted {
+            (rank($0.element), since($0.element), $0.offset) < (rank($1.element), since($1.element), $1.offset)
+        }.map(\.element)
     }
 
     /// "waiting 4 min": how long an entry has waited, from `since` (AGT-U7). Pure.
     package nonisolated static func waited(since: Date, now: Date = Date()) -> String {
-        let seconds = max(0, now.timeIntervalSince(since))
-        if seconds < 60 { return "waiting <1 min" }
-        let minutes = Int(seconds / 60)
-        if minutes < 60 { return "waiting \(minutes) min" }
-        let hours = minutes / 60
-        return hours < 24 ? "waiting \(hours) h \(minutes % 60) min" : "waiting \(hours / 24) d"
+        TabActivity.waited(since: since, now: now)
     }
 
     /// Whether a tab's mark goes on its own once what raised it has: a

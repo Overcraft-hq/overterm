@@ -979,6 +979,15 @@ takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
 
+**How long it has waited** (AGT-U7): a waiting tab's wait is counted
+from when its mark went up (`TabActivity.waitingSince`), not from when a
+list was read, and said one way — `TabActivity.waited`, "waiting 12 min" —
+on the Inbox's cards, the attention chip's rows and the Agents cards
+(whatever the agent: the tab's clock, not a transcript's), each read again
+every half minute. The three lists put the longest waiting first among the
+waiting (`TabActivity.comesFirst`, `InboxModel.ordered`,
+`AgentOverviewModel.ordered`), tab order otherwise.
+
 **Its keys** (AGT-U1, AGT-U2), listed in its header with the key that
 gives it the keyboard (Focus the Inbox, `columns.inbox` — it never takes
 the keyboard on its own): J/K move, Return answers with the card's

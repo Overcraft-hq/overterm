@@ -174,6 +174,14 @@ private struct AgentCard: View {
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(12), weight: .medium))
                     .foregroundStyle(card.activity.mark == .failed ? TabStatusStyle.failed : TabStatusStyle.signal).lineLimit(2)
             }
+            // How long it has waited, whatever its agent (AGT-U7): the tab's own clock, not a transcript's.
+            if card.activity.mark == .waiting, let since = card.activity.waitingSince {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    Text(verbatim: TabActivity.waited(since: since, now: context.date))
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.signal).lineLimit(1)
+                        .accessibilityIdentifier("overview.waited")
+                }
+            }
             if let prompt = card.prompt, let onAnswer { answers(prompt, onAnswer) }
             if let claude = card.claude {
                 if let title = claude.title {

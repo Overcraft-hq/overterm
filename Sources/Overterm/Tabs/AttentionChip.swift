@@ -7,8 +7,8 @@ import SwiftUI
 /// and its list, read afresh when opened, empty.
 @MainActor
 package final class AttentionWatch: ObservableObject {
-    /// Blocked first, then failed, then finished — the order you want to
-    /// deal with them in. `Mark` is already ordered by urgency.
+    /// Blocked first — the longest waiting first —, then failed, then
+    /// finished: the order you want to deal with them in.
     @Published package private(set) var waiting: [Tab] = []
     private var subscription: AnyCancellable?
 
@@ -26,8 +26,11 @@ package final class AttentionWatch: ObservableObject {
             }
     }
 
+    /// The longest waiting first among the waiting (AGT-U7), tab order otherwise.
     package static func waiting(in tabs: [Tab]) -> [Tab] {
-        tabs.filter(\.activity.needsAttention).sorted { $0.activity.mark > $1.activity.mark }
+        tabs.filter(\.activity.needsAttention).enumerated().sorted {
+            TabActivity.comesFirst($0.element.activity, $1.element.activity) ?? ($0.offset < $1.offset)
+        }.map(\.element)
     }
 }
 
@@ -145,10 +148,20 @@ private struct AttentionRow: View {
                     .frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tab.title).font(.system(size: ChromeMetrics.text(13))).foregroundStyle(theme.text).lineLimit(1)
-                    Text(detail)
-                        .font(.system(size: ChromeMetrics.text(11)))
-                        .foregroundStyle(tab.activity.mark == .waiting ? theme.orangeText : theme.text3)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(detail)
+                            .font(.system(size: ChromeMetrics.text(11)))
+                            .foregroundStyle(tab.activity.mark == .waiting ? theme.orangeText : theme.text3)
+                            .lineLimit(1)
+                        // How long it has waited (AGT-U7), read again every half minute.
+                        if tab.activity.mark == .waiting, let since = tab.activity.waitingSince {
+                            TimelineView(.periodic(from: .now, by: 30)) { context in
+                                Text(verbatim: TabActivity.waited(since: since, now: context.date))
+                                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
+                                    .fixedSize()
+                            }
+                        }
+                    }
                 }
                 Spacer(minLength: 8)
                 if let group {
