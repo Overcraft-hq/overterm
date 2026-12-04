@@ -83,7 +83,8 @@ final class DiscoverabilityTests: XCTestCase {
         XCTAssertEqual(ReviewKey.of("?"), .help)
         XCTAssertNil(ReviewKey.of("x"))
         let rows = ReviewKey.groups { _ in nil }.flatMap(\.rows).map(\.key)
-        XCTAssertEqual(Array(rows.prefix(6)), ["j", "k", "n", "p", "v", "?"])
+        XCTAssertEqual(Array(rows.prefix(7)), ["j", "k", "n", "p", "v", "/", "?"])
+        XCTAssertEqual(ReviewKey.of("/"), .filter)
     }
 
     /// DISC-N1: each surface's sheet, from the commands and the bindings now.

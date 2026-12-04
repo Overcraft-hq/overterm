@@ -4,7 +4,7 @@ import Foundation
 /// it took them (`ReviewHostingView.keyDown`), and what `?` lists
 /// (DISC-U5). Pure.
 package enum ReviewKey: String, CaseIterable, Sendable {
-    case nextFile, previousFile, nextChange, previousChange, viewed, help
+    case nextFile, previousFile, nextChange, previousChange, viewed, filter, help
 
     package var key: String {
         switch self {
@@ -13,6 +13,7 @@ package enum ReviewKey: String, CaseIterable, Sendable {
         case .nextChange: "n"
         case .previousChange: "p"
         case .viewed: "v"
+        case .filter: "/"
         case .help: "?"
         }
     }
@@ -24,6 +25,7 @@ package enum ReviewKey: String, CaseIterable, Sendable {
         case .nextChange: "Next change in the file"
         case .previousChange: "Previous change in the file"
         case .viewed: "Mark the file as viewed, or not"
+        case .filter: "Filter the files — words of the path, is:unviewed"
         case .help: "These keys"
         }
     }

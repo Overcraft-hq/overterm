@@ -16,6 +16,8 @@ package struct ReviewActions {
     package var addressThread: (ReviewModel, ReviewThread) -> Void = { _, _ in }
     /// The comments kept, posted with a decision as one review — asked first (GIT-G3).
     package var submitReview: (ReviewModel) -> Void = { _ in }
+    /// The keyboard back to the page, from the file filter (Esc, Return).
+    package var focusPage: () -> Void = {}
     package var terraform = TerraformReviewActions()
 }
 
@@ -56,12 +58,11 @@ package struct ReviewView: View {
                 note("Nothing changed.")
             case .loaded:
                 HStack(spacing: 0) {
-                    ReviewFileTable(
-                        rows: model.listRows, selected: model.selected, viewed: model.viewed, theme: theme,
-                        select: { model.select($0) }, toggleViewed: { model.toggleViewed($0) }
-                    )
-                    .frame(width: 290)
+                    ReviewFileList(model: model, theme: theme, actions: actions)
+                        .frame(width: model.listWidth)
                     Rectangle().fill(theme.border).frame(width: 1)
+                        .overlay { ReviewListDivider(model: model) }
+                        .zIndex(1)
                     ReviewFilePane(model: model, theme: theme, actions: actions)
                 }
                 ReviewNotesBar(model: model, theme: theme, actions: actions)
@@ -86,6 +87,107 @@ package struct ReviewView: View {
             .font(.system(size: ChromeMetrics.text(12)))
             .foregroundStyle(theme.dimText)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The file list with its filter over it (GIT-U11): words of the path,
+/// `is:unviewed`, `is:viewed`; `/` takes the field, Esc clears it, then
+/// gives the keyboard back to the page.
+private struct ReviewFileList: View {
+    @ObservedObject var model: ReviewModel
+    @ObservedObject var theme: ChromeTheme
+    let actions: ReviewActions
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText)
+                    .accessibilityHidden(true)
+                TextField("Filter files — is:unviewed", text: $model.fileQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: ChromeMetrics.text(11.5)))
+                    .focused($focused)
+                    .onSubmit { leave() }
+                    .onExitCommand {
+                        if model.fileQuery.isEmpty { leave() } else { model.fileQuery = "" }
+                    }
+                    .accessibilityLabel("Filter Files")
+                    .accessibilityIdentifier("review.filter")
+                if !model.fileQuery.isEmpty {
+                    let shown = model.shownFiles.count
+                    Text(verbatim: "\(shown) of \(model.files.count)").font(.system(size: ChromeMetrics.text(10), design: .monospaced))
+                        .foregroundStyle(theme.dimText).fixedSize()
+                    Button {
+                        model.fileQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: ChromeMetrics.text(10)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.dimText)
+                    .help("Clear the filter")
+                    .accessibilityLabel("Clear the Filter")
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 6).fill(theme.selected.opacity(0.5)))
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            if model.shownFiles.isEmpty {
+                Text(verbatim: "No file matches")
+                    .font(.system(size: ChromeMetrics.text(11.5)))
+                    .foregroundStyle(theme.dimText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ReviewFileTable(
+                    rows: model.shownListRows, selected: model.selected, viewed: model.viewed, theme: theme,
+                    select: { model.select($0) }, toggleViewed: { model.toggleViewed($0) }
+                )
+            }
+        }
+        .onAppear { takeFocusIfAsked() }
+        .onChange(of: model.wantsFilterFocus) { _, _ in takeFocusIfAsked() }
+    }
+
+    private func takeFocusIfAsked() {
+        guard model.wantsFilterFocus else { return }
+        model.wantsFilterFocus = false
+        focused = true
+    }
+
+    private func leave() {
+        focused = false
+        actions.focusPage()
+    }
+}
+
+/// A band over the line between the list and the file: drag it to widen
+/// the list, double-click it for the width it started with.
+private struct ReviewListDivider: View {
+    @ObservedObject var model: ReviewModel
+    @State private var dragStart: CGFloat?
+
+    var body: some View {
+        Color.clear
+            .frame(width: 9)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = dragStart ?? model.listWidth
+                        if dragStart == nil { dragStart = start }
+                        model.listWidth = ReviewModel.clampedListWidth(start + drag.translation.width)
+                    }
+                    .onEnded { _ in dragStart = nil }
+            )
+            .onTapGesture(count: 2) { model.listWidth = ReviewModel.listWidthDefault }
+            .help("Drag to resize the file list; double-click for its usual width")
+            .accessibilityIdentifier("reviewListDivider")
     }
 }
 
@@ -780,6 +882,7 @@ package final class ReviewHostingView: NSHostingView<ReviewPageView> {
         case .nextChange: review.moveToChange(by: 1)
         case .previousChange: review.moveToChange(by: -1)
         case .viewed: review.toggleViewed()
+        case .filter: review.wantsFilterFocus = true
         case .help: review.showsKeys = true
         case nil: super.keyDown(with: event)
         }
