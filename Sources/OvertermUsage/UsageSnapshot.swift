@@ -122,6 +122,8 @@ package struct UsageSnapshot: Equatable, Sendable, Identifiable {
     package var plan: String?
     package var meters: [UsageMeter] = []
     package var spend = UsageSpend()
+    /// The same spend by log: its session and folder (AGT-N3).
+    package var breakdown = UsageBreakdown()
     /// When the provider's own figures were taken. Nil when the numbers are
     /// ours, read from the logs just now.
     package var metersAsOf: Date?

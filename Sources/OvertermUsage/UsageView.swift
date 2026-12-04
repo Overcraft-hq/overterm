@@ -30,6 +30,7 @@ package struct UsageView: View {
                             card(provider)
                         }
                         if showsCost, model.providers.count > 1 { total }
+                        if showsCost, !model.breakdown.isEmpty { breakdown }
                         footnote
                     }
                     .padding(12)
@@ -210,6 +211,102 @@ package struct UsageView: View {
                     .foregroundStyle(theme.text)
             }
             .padding(.horizontal, 10)
+        }
+    }
+
+    /// Where the spend went (AGT-N3): a day's bars, or the worktrees,
+    /// sessions and models it went to — from the logs already read.
+    @ViewBuilder private var breakdown: some View {
+        let offered = UsageCut.offered(for: model.scope)
+        let cut = offered.contains(model.cut) ? model.cut : .worktree
+        let all = model.breakdown
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Where it went").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text)
+                Spacer(minLength: 0)
+                Picker("", selection: $model.cut) {
+                    ForEach(offered) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            if cut == .day {
+                days(all.byDay(from: model.scope.start()))
+            } else {
+                let rows: [UsageBreakdown.Row] =
+                    switch cut {
+                    case .session: all.bySession(roots: model.worktreeRoots)
+                    case .model: all.byModel()
+                    default: all.byWorktree(roots: model.worktreeRoots)
+                    }
+                ForEach(rows.prefix(Self.shownRows)) { row in breakdownRow(row) }
+                if rows.count > Self.shownRows {
+                    Text(verbatim: "and \(rows.count - Self.shownRows) more")
+                        .font(.system(size: ChromeMetrics.text(10)))
+                        .foregroundStyle(theme.text3)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("usage.breakdown")
+    }
+
+    private static let shownRows = 8
+
+    private func breakdownRow(_ row: UsageBreakdown.Row) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let provider = row.provider {
+                Image(systemName: provider.symbol).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(provider.tint).frame(width: 14)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: row.title).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+                if let detail = row.detail {
+                    Text(verbatim: detail).font(.system(size: ChromeMetrics.text(9))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(verbatim: row.spend.dollars.map(UsageFormat.money) ?? "\(TokenCount.text(row.spend.tokens.total)) tokens")
+                .font(.system(size: ChromeMetrics.text(11), weight: .medium, design: .monospaced))
+                .foregroundStyle(theme.text)
+        }
+        .help(row.last.map { "Last spent \(UsageFormat.age($0))" } ?? "")
+        .accessibilityIdentifier("usage.row.\(row.id)")
+    }
+
+    private func days(_ days: [UsageBreakdown.Day]) -> some View {
+        let dollars = UsageBreakdown.barsInDollars(days)
+        let top = max(days.map { $0.value(inDollars: dollars) }.max() ?? 0, 0.000_001)
+        let label = DateFormatter()
+        label.setLocalizedDateFormatFromTemplate(days.count > 8 ? "d" : "EEE")
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: days.count > 8 ? 2 : 6) {
+                ForEach(days) { day in
+                    VStack(spacing: 2) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(theme.accentText.opacity(day.spend.tokens.total > 0 ? 0.85 : 0.2))
+                            .frame(height: max(2, 60 * day.value(inDollars: dollars) / top))
+                        if days.count <= 8 || Calendar.current.component(.weekday, from: day.day) == 2 {
+                            Text(verbatim: label.string(from: day.day)).font(.system(size: ChromeMetrics.text(8))).foregroundStyle(theme.text3)
+                        } else {
+                            Text(verbatim: " ").font(.system(size: ChromeMetrics.text(8)))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .help(
+                        "\(label.string(from: day.day)): "
+                            + (day.spend.dollars.map(UsageFormat.money) ?? "") + " \(TokenCount.text(day.spend.tokens.total)) tokens")
+                }
+            }
+            .frame(height: 76, alignment: .bottom)
+            .accessibilityIdentifier("usage.days")
+            Text(verbatim: dollars ? "Each day at list prices." : "Tokens a day: some have no price here.")
+                .font(.system(size: ChromeMetrics.text(10)))
+                .foregroundStyle(theme.text3)
         }
     }
 
