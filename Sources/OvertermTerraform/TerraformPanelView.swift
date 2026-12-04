@@ -129,6 +129,9 @@ package struct TerraformPanelView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
+        // A container: its identifier its own, never laid over each element
+        // inside it (the Open Folder… button lost `terraform.openFolder` so).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terraform.panel")
     }
 
