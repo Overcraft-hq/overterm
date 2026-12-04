@@ -616,12 +616,14 @@ private struct SnippetRowView: View {
         .onDrag {
             drag()
             let provider = NSItemProvider(object: snippet.command as NSString)
-            // Marked as this list's own, inside the app only: a drop on a
-            // row moves a snippet only when the drag says it is one —
-            // never for text dragged in from elsewhere after a drag that
-            // ended off the list.
-            provider.registerDataRepresentation(forTypeIdentifier: Self.dragMark, visibility: .ownProcess) { done in
-                done(Data(snippet.id.uuidString.utf8), nil)
+            // Marked as this list's own: a drop on a row moves a snippet only
+            // when the drag says it is one — never for text dragged in from
+            // elsewhere after a drag that ended off the list. On the drag
+            // pasteboard like any type (the drop's provider is made from it);
+            // it holds the snippet's id, nothing of its command.
+            let id = Data(snippet.id.uuidString.utf8)
+            provider.registerDataRepresentation(forTypeIdentifier: Self.dragMark, visibility: .all) { done in
+                done(id, nil)
                 return nil
             }
             return provider
