@@ -169,7 +169,15 @@ libghostty → `GhosttyRuntime.perform(target:action:)` → the surface's
 | `OPEN_URL` | ⌘-click on a link libghostty matched: `FileLink` (shell dir, then checkout; `:line[:col]`, `(line,col)`) → the editor at that line; URLs, directories, binaries → system opener |
 | `MOUSE_SHAPE`, `QUIT` | handled directly |
 | `NEW_SPLIT`, `GOTO_SPLIT`, `RESIZE_SPLIT`, `EQUALIZE_SPLITS`, `TOGGLE_SPLIT_ZOOM` | the tab's splits (Ghostty's defaults: ⌘D, ⇧⌘D, ⌘[ ⌘], ⌥⌘arrows, ⌃⌘arrows, ⌃⌘=, ⇧⌘↩) |
-| anything else (new window, …) | returns false: unhandled |
+| `TOGGLE_FULLSCREEN`, `RELOAD_CONFIG` | the window's full screen (⌘⏎); the config read again, "Reloaded the terminal's configuration" in the pane's header (⇧⌘,; a soft reload says nothing) |
+| `NEW_WINDOW`, `INSPECTOR` | not Overterm's (one window — D-10; no inspector): the pane's header says so, so ⌘N and ⌥⌘I are never swallowed silently (TERM-U9) |
+| anything else | returns false: unhandled |
+
+Every Ghostty macOS default the app is asked to carry out is listed in
+`GhosttyDefaultKeys` with its answer — handled, unbound for a menu command
+(⌃⌘F, Focus on This Group), or said to be unavailable — and its test is tied
+to the Ghostty pin, so an upgrade's new default is a decision, not a dead key
+(docs/ghostty.md, Keybind collisions).
 
 `close_surface_cb` (shell exited, or Ghostty's ⌘W) → `closeTab` (pinned tabs
 ignore it unless the process actually exited).
@@ -1164,6 +1172,16 @@ cost every pane two columns forever for something you look at while
 scrolling. It follows the system's scrollbar rule: visible while you
 scroll, unless you have asked for scrollbars always. While invisible it
 takes no clicks, or selecting text at the edge of a pane would hit it.
+
+The map is pressed as a scrollbar is (TERM-U7): a click puts what was
+under it at the top — a mark within 4 pt of the pointer counts as hit,
+so its command goes there —, and a drag keeps the viewport centred under
+the pointer (`CommandLedger.row(atFraction:)`, `offset(centredOn:)`,
+`offset(top:)`, pure). libghostty reports the scroll a frame later, so
+each step of a drag is counted from where the map last asked to be
+(`PaneBlocks.mapScroll`), not from the ledger's offset, or every step
+would be scrolled twice. Each mark is its own tooltip,
+`CommandBlock.mapLabel` — "make test — exit 2 · 8.1 s".
 
 A failed command gets a ring over its rows (`Blocks/BlockFrameView`,
 AppKit and inert — it lies over live text), and the three things you then
