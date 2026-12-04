@@ -544,6 +544,16 @@ package final class DiffModel: ObservableObject {
         return files
     }
 
+    /// What a branch in `root` is compared with — Branch's base and their
+    /// merge-base —, or nil where there is none to use (AGT-N6: the work an
+    /// agent did, handed to another for a review).
+    package static func branchComparison(in root: URL) async -> (base: String, mergeBase: String)? {
+        let head = (try? await Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let branch = head == nil || head == "HEAD" || head?.isEmpty == true ? nil : head
+        guard case .since(let mergeBase, let base) = await comparison(in: root, hasHead: head != nil, branch: branch) else { return nil }
+        return (base, mergeBase)
+    }
+
     /// The merge-base of HEAD and the default branch (see `branchBase`) —
     /// or why there is none to use.
     private static func comparison(in root: URL, hasHead: Bool, branch: String?) async -> BranchComparison {
