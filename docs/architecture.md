@@ -169,7 +169,15 @@ libghostty → `GhosttyRuntime.perform(target:action:)` → the surface's
 | `OPEN_URL` | ⌘-click on a link libghostty matched: `FileLink` (shell dir, then checkout; `:line[:col]`, `(line,col)`) → the editor at that line; URLs, directories, binaries → system opener |
 | `MOUSE_SHAPE`, `QUIT` | handled directly |
 | `NEW_SPLIT`, `GOTO_SPLIT`, `RESIZE_SPLIT`, `EQUALIZE_SPLITS`, `TOGGLE_SPLIT_ZOOM` | the tab's splits (Ghostty's defaults: ⌘D, ⇧⌘D, ⌘[ ⌘], ⌥⌘arrows, ⌃⌘arrows, ⌃⌘=, ⇧⌘↩) |
-| anything else (new window, …) | returns false: unhandled |
+| `TOGGLE_FULLSCREEN`, `RELOAD_CONFIG` | the window's full screen (⌘⏎); the config read again, "Reloaded the terminal's configuration" in the pane's header (⇧⌘,; a soft reload says nothing) |
+| `NEW_WINDOW`, `INSPECTOR` | not Overterm's (one window — D-10; no inspector): the pane's header says so, so ⌘N and ⌥⌘I are never swallowed silently (TERM-U9) |
+| anything else | returns false: unhandled |
+
+Every Ghostty macOS default the app is asked to carry out is listed in
+`GhosttyDefaultKeys` with its answer — handled, unbound for a menu command
+(⌃⌘F, Focus on This Group), or said to be unavailable — and its test is tied
+to the Ghostty pin, so an upgrade's new default is a decision, not a dead key
+(docs/ghostty.md, Keybind collisions).
 
 `close_surface_cb` (shell exited, or Ghostty's ⌘W) → `closeTab` (pinned tabs
 ignore it unless the process actually exited).

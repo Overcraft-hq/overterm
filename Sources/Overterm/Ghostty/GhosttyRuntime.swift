@@ -448,6 +448,40 @@ package final class GhosttyRuntime {
             DispatchQueue.main.async { NSApp.terminate(nil) }
             return true
 
+        // Ghostty's defaults the app is asked to carry out
+        // (`GhosttyDefaultKeys`): none may leave its key doing nothing.
+        // ⌘⏎ is Ghostty's full screen; the window's own.
+        case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
+            guard let window = window?.window else { return false }
+            DispatchQueue.main.async { [weak window] in window?.toggleFullScreen(nil) }
+            return true
+
+        // ⇧⌘, — the user's Ghostty config read again. A soft reload is
+        // libghostty's own (the config it has, handed on): nothing to say.
+        // Deferred: the config is swapped under the surfaces, and this runs
+        // inside libghostty's tick.
+        case GHOSTTY_ACTION_RELOAD_CONFIG:
+            let soft = action.action.reload_config.soft
+            let host = window ?? Self.frontHost
+            let pane = view ?? host?.store.selected?.terminal
+            DispatchQueue.main.async { [weak host, weak pane] in
+                GhosttyRuntime.shared.reloadConfig()
+                guard !soft, let host else { return }
+                host.blocks(of: pane).say(GhosttyDefaultKeys.reloaded, done: true)
+            }
+            return true
+
+        // ⌘N and ⌥⌘I: a second window (decision D-10) and Ghostty's
+        // inspector aren't Overterm's. Said in the pane's header rather
+        // than swallowed silently.
+        case GHOSTTY_ACTION_NEW_WINDOW, GHOSTTY_ACTION_INSPECTOR:
+            let name = action.tag == GHOSTTY_ACTION_NEW_WINDOW ? "new_window" : "inspector"
+            guard let host = window ?? Self.frontHost,
+                let words = GhosttyDefaultKeys.unavailable(name)
+            else { return false }
+            host.blocks(of: view ?? host.store.selected?.terminal).say(words, done: false)
+            return true
+
         case GHOSTTY_ACTION_SET_TITLE:
             guard let view, let title = action.action.set_title.title else { return false }
             view.title = String(cString: title)
@@ -546,6 +580,17 @@ package final class GhosttyRuntime {
         default:
             return false
         }
+    }
+
+    /// The window in front, for an action aimed at the app rather than a
+    /// pane (⇧⌘, reloads for the app): the key window's, else the first
+    /// terminal window in front-to-back order.
+    private static var frontHost: TerminalWindowHost? {
+        if let host = NSApp.keyWindow?.windowController as? TerminalWindowHost { return host }
+        for window in NSApp.orderedWindows {
+            if let host = window.windowController as? TerminalWindowHost { return host }
+        }
+        return nil
     }
 
     // MARK: Clipboard

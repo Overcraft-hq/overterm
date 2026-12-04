@@ -43,6 +43,36 @@ extension E2ERunner {
                 _ = await eventually(2) { self.window.attachedSheet == nil }
             }
         }
+        await ghosttyDefaultKeyChecks()
+    }
+
+    /// TERM-U9: Ghostty's defaults with no counterpart in Overterm say so in
+    /// the pane's header instead of swallowing the key.
+    private func ghosttyDefaultKeyChecks() async {
+        guard let tab = app.store.selected else { return check("a tab for ⌘N", false) }
+        let pane = tab.terminal
+        window.makeFirstResponder(pane)
+        let blocks = app.blocks(of: pane)
+        let commandN = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "n", charactersIgnoringModifiers: "n", isARepeat: false,
+            keyCode: 45)!
+        let tabs = app.store.tabs.count
+        let taken = window.performKeyEquivalent(with: commandN) || NSApp.mainMenu?.performKeyEquivalent(with: commandN) == true
+        let said = await eventually(3) { blocks.notice?.text == GhosttyDefaultKeys.unavailable("new_window") }
+        check("⌘N says a second window isn't available", taken && said, "taken \(taken), said \(blocks.notice?.text ?? "nothing")")
+        check("and opens nothing", app.store.tabs.count == tabs && NSApp.windows.filter { $0.windowController is TerminalWindowHost }.count == 1)
+
+        pane.perform(binding: "inspector:toggle")
+        check(
+            "Ghostty's inspector says it isn't part of Overterm",
+            await eventually(3) { blocks.notice?.text == GhosttyDefaultKeys.unavailable("inspector") }, blocks.notice?.text ?? "nothing said")
+
+        pane.perform(binding: "reload_config")
+        check(
+            "⇧⌘,'s reload says it was done",
+            await eventually(3) { blocks.notice == PaneBlocks.Notice(text: GhosttyDefaultKeys.reloaded, done: true) },
+            blocks.notice?.text ?? "nothing said")
     }
 }
 #endif
