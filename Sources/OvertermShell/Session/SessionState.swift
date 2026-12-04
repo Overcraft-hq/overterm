@@ -170,12 +170,19 @@ package struct SessionState: Codable, Equatable {
     /// it was not ended by a quit (a crash, the machine going down), and
     /// each pane's line under its text says when (`Scrollback.crashNote`).
     package var scrollbackSavedAt: Date? = nil
+    /// The editor's open files, which showed, caret and scroll (EDIT-G2):
+    /// paths only, never a buffer's text. Absent in older session files,
+    /// and when no file was open; an older version ignores it.
+    package var editor: EditorSession? = nil
 
-    package init(tabs: [TabState], selectedIndex: Int? = nil, groups: [GroupState]? = nil, scrollbackSavedAt: Date? = nil) {
+    package init(
+        tabs: [TabState], selectedIndex: Int? = nil, groups: [GroupState]? = nil, scrollbackSavedAt: Date? = nil, editor: EditorSession? = nil
+    ) {
         self.tabs = tabs
         self.selectedIndex = selectedIndex
         self.groups = groups
         self.scrollbackSavedAt = scrollbackSavedAt
+        self.editor = editor
     }
 
     package static let empty = SessionState(tabs: [], selectedIndex: nil)

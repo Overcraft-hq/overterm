@@ -2765,6 +2765,21 @@ like Zed needs a GPU renderer.
   come back to, problems and git marks. A file opens in a tab after the one
   showing; ⌘W in the editor closes a tab (asking about edits), not the
   terminal.
+- **With the session** (EDIT-G2, `EditorSession`,
+  `EditorViewController+Session`): the window's open files are saved in
+  `session.json` under `editor` — each path, caret, selection and scroll,
+  which one showed, whether the column was open. Paths only: an unsaved
+  buffer's edits are written nowhere, and what is no file (a cluster
+  object's YAML or Overterm's copy of one, a pane's output, a comparison,
+  a new request not saved — the API client's `ephemeral` hook) is never
+  kept. The key is optional, so older files read as no editor and an older
+  version ignores it. At launch only the file that showed is read; the
+  others are named in their tabs (`EditorDocument.isPending`, which refuses
+  a save, so an unread buffer never writes over its file) and read when
+  first shown. A file gone from disk is left out and said in the bar over
+  the editor, with an OK — the column opens for that sentence even when no
+  file came back. Autosaved when a tab opens, closes or is shown
+  (`filesChanged`); the caret's moves wait for the next save.
 - **Zoom**: a file opens beside the terminal; ⇧⎋ or the header's ⤢ shuts
   the terminal, inbox and changes columns (Settings ▸ Editor can open every
   file that way). ⇧⎋ or ⤢ again, choosing a tab,
