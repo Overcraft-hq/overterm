@@ -280,6 +280,9 @@ package enum KeyCommands {
         .init("layouts.open", "Open Layout…", group: "Tabs"),
         // CON-G6: in the menu and ⌘K, bindable; no key by default.
         .init("tabs.pin", "Pin / Unpin Tab", group: "Tabs"),
+        // TERM-U4: Suspend Tab and Resume Tab as one command, in the menu
+        // and ⌘K, bindable; no key by default.
+        .init("tabs.suspend", "Suspend / Resume Tab", group: "Tabs"),
         .init("worktrees.cleanUp", "Clean Up Merged Worktrees…", group: "Tabs"),
         .init("tabs.close", "Close (the pane, or the tab)", group: "Tabs", key: "cmd+w", ghostty: "close_surface"),
         // The last tab closed in the window, its text printed again (TERM-G4).

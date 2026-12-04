@@ -56,6 +56,14 @@ extension TerminalWindowController {
         if store.selected === tab { tab.terminal.window?.makeFirstResponder(tab.terminal) }
     }
 
+    /// Suspend / Resume Tab (TERM-U4): the selected tab, by its menu item,
+    /// ⌘K's row or a key bound to `tabs.suspend` — the same paths as its
+    /// right-click menu's Suspend Tab and Resume Tab.
+    @objc package func toggleSuspendTab(_ sender: Any?) {
+        guard let tab = store.selected else { return NSSound.beep() }
+        tab.isSuspended ? resumeTab(tab) : suspendTab(tab)
+    }
+
     /// The cover's Resume: the tab of the pane it covers.
     @objc package func resumeTabOfPane(_ sender: NSView) {
         var view: NSView? = sender

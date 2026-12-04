@@ -35,6 +35,28 @@ extension E2ERunner {
             login.flatMap(ProcessInspector.foregroundGroup(of:)) == ProcessInspector.processGroup(of: sleep.pid),
             "foreground \(String(describing: login.flatMap(ProcessInspector.foregroundGroup(of:)))), sleep's \(String(describing: ProcessInspector.processGroup(of: sleep.pid)))")
 
+        // TERM-U4: File ▸ Suspend / Resume Tab — and ⌘K's row, made from it —
+        // does the same to the selected tab, ticked while it is suspended.
+        if let item = menuItem("File", "Suspend / Resume Tab") {
+            check("Suspend / Resume Tab is in the File menu, as a command", item.identifier?.rawValue == "tabs.suspend" && item.keyEquivalent == "")
+            perform(item)
+            check("the menu item suspends the selected tab", await eventually(5) { tab.isSuspended && Self.isStopped(sleep.pid) })
+            _ = app.validateMenuItem(item)
+            check("its item is ticked while it is suspended", item.state == .on)
+            perform(item)
+            check("and resumes it", await eventually(5) { !tab.isSuspended && !Self.isStopped(sleep.pid) })
+            _ = app.validateMenuItem(item)
+            check("unticked again", item.state == .off)
+        } else {
+            check("Suspend / Resume Tab is in the File menu", false)
+        }
+        app.showPalette(nil)
+        app.palette.query = "suspend resume"
+        check(
+            "⌘K offers it, from the menu", await eventually(5) { self.app.palette.results.contains { $0.id == "menu.tabs.suspend" } },
+            "\(app.palette.results.prefix(5).map(\.id))")
+        app.hidePalette()
+
         // Suspend Other Tabs, from a second tab: the first stops, this one
         // runs; the strip counts what is stopped.
         app.newTab(in: scratch)
