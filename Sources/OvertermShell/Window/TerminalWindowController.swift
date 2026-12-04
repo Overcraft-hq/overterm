@@ -4110,6 +4110,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 }
             }
         }
+        items += editorPaletteItems()
         items += [
             PaletteItem(id: "a.diff", group: .action, title: "Changes", subtitle: "Changed files and their diffs", symbol: "plusminus", command: "changes.toggle") {
                 [weak self] _, _ in self?.toggleDiff(nil)

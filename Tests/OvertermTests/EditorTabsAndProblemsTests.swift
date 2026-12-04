@@ -4,7 +4,8 @@ import XCTest
 @testable import Overterm
 @testable import OvertermCore
 
-/// Issue #80's editor items: a file tab's right-click menu (EDIT-U7).
+/// Issue #80's editor items: a file tab's right-click menu (EDIT-U7), the
+/// editor's commands in ⌘K (EDIT-U8).
 @MainActor
 final class EditorTabsAndProblemsTests: XCTestCase {
     private var folder: URL!
@@ -122,5 +123,40 @@ final class EditorTabsAndProblemsTests: XCTestCase {
         XCTAssertEqual(finished, true)
         XCTAssertEqual(editor.buffers.map(\.name), ["b.swift"])
         XCTAssertTrue(editor.active === opened[1])
+    }
+
+    // MARK: EDIT-U8
+
+    func testThePalettesEditorCommandsAreTheOnesThatApplyHere() async throws {
+        let editor = makeEditor()
+        XCTAssertTrue(editor.paletteCommands.isEmpty, "no file open, no rows")
+        _ = try await open(["a.swift"], in: editor)
+        let ids = editor.paletteCommands.map(\.id)
+        XCTAssertTrue(ids.allSatisfy { KeyCommands.byID[$0]?.editor == true })
+        for id in ["editor.goToLine", "editor.goToSymbol", "editor.toggleComment", "editor.format", "editor.closeFile", "editor.toggleZoom"] {
+            XCTAssertTrue(ids.contains(id), id)
+        }
+        XCTAssertFalse(ids.contains("editor.goToFile"), "⌘K has its own row for it")
+        for id in ["editor.markdownPreview", "editor.nextConflict", "editor.acceptOurs", "editor.markResolved", "terraform.validate", "editor.nextFile"] {
+            XCTAssertFalse(ids.contains(id), "\(id) does nothing here")
+        }
+        // In the order of the Shortcuts list.
+        XCTAssertEqual(ids, KeyCommands.all.map(\.id).filter { ids.contains($0) })
+
+        _ = try await open(["b.md"], in: editor)
+        XCTAssertTrue(editor.paletteCommands.map(\.id).contains("editor.markdownPreview"))
+        XCTAssertTrue(editor.paletteCommands.map(\.id).contains("editor.nextFile"), "two files open")
+
+        editor.openReadOnly("output\n", name: "zsh output")
+        let readOnly = editor.paletteCommands.map(\.id)
+        XCTAssertTrue(readOnly.contains("editor.goToLine"))
+        XCTAssertFalse(readOnly.contains("editor.toggleComment") || readOnly.contains("editor.deleteLine"), "nothing edits a read-only tab")
+    }
+
+    func testAnEditorRowShowsItsKeyAsBoundNow() throws {
+        let command = try XCTUnwrap(KeyCommands.byID["editor.toggleComment"])
+        let row = PaletteItem(id: "a.editor.\(command.id)", group: .action, title: command.title, subtitle: "Editor", symbol: "", command: command.id) { _, _ in }
+        let key = try XCTUnwrap(Keybindings.shared.key(for: command)?.display)
+        XCTAssertEqual(PaletteCommands.withLiveKeys([row]).first?.subtitle, "Editor  \(key)")
     }
 }

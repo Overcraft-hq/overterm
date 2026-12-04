@@ -177,6 +177,7 @@ version is tagged `v<version>`.
 - Snippets: the panel has a filter over names and commands, and a snippet dragged onto another takes its place — the order is saved
 - Files: a click gives the tree the keyboard, and it goes on by keys — Space types the path into the terminal, F2 renames, ⌘⌫ moves to the Trash after asking — and VoiceOver says each row's name, whether a folder is open and what git says of it
 - Editor: a file's tab has a right-click menu — Close, Close Others, Close to the Right, Close Saved (each asking about unsaved edits as the tab's ✕ does), Copy Path, Copy Relative Path, Reveal in Finder and Open With
+- Editor: while a file is open, ⌘K lists the editor's commands that apply to it — Go to Line, Toggle Line Comment, Format Document… — with their keys; chosen, the keyboard goes back to the editor and the command runs there
 
 ## 1.6.8 — 2026-11-26
 

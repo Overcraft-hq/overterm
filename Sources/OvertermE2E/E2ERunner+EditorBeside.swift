@@ -239,6 +239,7 @@ extension E2ERunner {
         editor.saveDocument(nil)
 
         await editorTabMenuChecks(editor, main: main, readme: readme)
+        await editorPaletteChecks(editor, main: main)
     }
 
     /// EDIT-U7: a file tab's right-click menu — its closes through the
@@ -294,6 +295,33 @@ extension E2ERunner {
             editor.buffers.contains { $0.url == main } && editor.buffers.contains { $0.url == readme } && editor.document.isDirty,
             "\(editor.buffers.map(\.name))")
         if let buffer = editor.active, buffer.url == main { editor.reloadFromDisk(buffer) }
+    }
+
+    /// EDIT-U8: the editor's commands in ⌘K while a file is open, their
+    /// keys beside them; chosen, the keyboard goes back to the editor first.
+    private func editorPaletteChecks(_ editor: EditorViewController, main: URL) async {
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        app.focusColumn(.terminal)
+        app.showPalette(nil)
+        app.palette.query = "Toggle Line Comment"
+        let id = "a.editor.editor.toggleComment"
+        let listed = await eventually(3) { self.app.palette.results.contains { $0.id == id } }
+        let row = app.palette.results.first { $0.id == id }
+        let key = KeyCommands.byID["editor.toggleComment"].flatMap { Keybindings.shared.key(for: $0)?.display } ?? "none"
+        check("⌘K lists the editor's commands while a file is open", listed, "\(app.palette.results.prefix(5).map(\.id))")
+        check("each with its key as bound now", row?.subtitle == "Editor  \(key)", row?.subtitle ?? "no row")
+        let before = editor.textView.string
+        // What the palette does with a chosen row: closed, then the row's own action.
+        app.hidePalette()
+        row?.perform(true, [:])
+        check("choosing one gives the keyboard back to the editor", window.firstResponder === editor.textView, String(describing: window.firstResponder))
+        check(
+            "and runs the command there", editor.textView.string.hasPrefix("// ") && editor.textView.string != before,
+            editor.textView.string.prefix(30).debugDescription)
+        if let buffer = editor.active, buffer.url == main { editor.reloadFromDisk(buffer) }
+        check(
+            "Go to File keeps its own row, never a second", !app.editorPaletteItems().contains { $0.id == "a.editor.editor.goToFile" })
     }
 }
 extension NSView {
