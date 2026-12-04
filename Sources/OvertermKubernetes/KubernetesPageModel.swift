@@ -485,6 +485,10 @@ package final class KubernetesPageModel: ObservableObject {
     /// The kind last shown in each section.
     private var lastKind: [KubeSection: String] = [:]
     private var selectionWatch: AnyCancellable?
+    /// The list's rows, for the detail's object's row moving (K8S-U2).
+    private var detailRowWatch: AnyCancellable?
+    /// The detail's object's row as last seen in the list.
+    package var detailRowSeen: (ref: KubeObjectRef, row: KubeRow?)?
     private var contextWatch: AnyCancellable?
     private var scopeWatch: AnyCancellable?
 
@@ -510,6 +514,8 @@ package final class KubernetesPageModel: ObservableObject {
     /// is said to VoiceOver too (A11Y-G4, `KubeWriteStatus.announcement`).
     @Published package var writeStatus: KubeWriteStatus? {
         didSet {
+            // A write landed: the detail read again where nothing follows it (K8S-U2).
+            if writeStatus != oldValue, case .done? = writeStatus { detail?.refreshSoon() }
             guard writeStatus != oldValue, let (text, priority) = writeStatus?.announcement else { return }
             Announcer.shared.announce(text, priority: priority)
         }
@@ -670,6 +676,10 @@ package final class KubernetesPageModel: ObservableObject {
                 guard let self, self.detail != nil, ids.count == 1, let id = ids.first, let ref = self.ref(for: id) else { return }
                 self.open(ref, from: .list)
             }
+        // The detail's object's row moved while nothing follows it: read
+        // again (the emitted value: the property isn't set yet).
+        detailRowWatch = model.$rows.dropFirst()
+            .sink { [weak self] rows in self?.detailRowMoved(rows) }
         // Another context: its objects aren't this one's — the detail and
         // its history go.
         // Another context or namespace: the last command's problem was

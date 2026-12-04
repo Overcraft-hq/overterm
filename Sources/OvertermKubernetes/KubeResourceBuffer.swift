@@ -71,6 +71,10 @@ package final class KubeResourceBuffer: ObservableObject {
     package var onSettled: ((KubeResourceBuffer) -> Void)?
 
     private var watchers: Set<ObjectIdentifier> = []
+    /// Who is told of each object it reads itself (its GET, the follow's):
+    /// the detail showing it, whose Overview is made from the same answer
+    /// — so a followed Overview opens no second watch (K8S-U2).
+    private var readers: [ObjectIdentifier: (Data) -> Void] = [:]
     private var following: Task<Void, Never>?
     /// The follow ended (the proxy closed for idle or for a writes switch,
     /// the socket reopened) or couldn't start while somebody still shows
@@ -235,6 +239,8 @@ package final class KubeResourceBuffer: ObservableObject {
                 throw KubeManifestProblem("\(spoken)'s answer couldn't be read.")
             }
             take(object)
+            // Never a Secret's answer: its values are in it.
+            if !ref.isSecret, !KubeObjectStrip.isSecret(object) { for reader in readers.values { reader(body) } }
         } catch let error as KubeAPIError where error.isNotFound {
             deleted()
             if state != .loaded { throw error }
@@ -265,6 +271,11 @@ package final class KubeResourceBuffer: ObservableObject {
     package func watch(by who: AnyObject) {
         watchers.insert(ObjectIdentifier(who))
         startFollowing()
+    }
+
+    /// `who` is told of each object read here (nil: no longer).
+    package func onRead(by who: AnyObject, _ reader: ((Data) -> Void)?) {
+        readers[ObjectIdentifier(who)] = reader
     }
 
     package func unwatch(by who: AnyObject) {
@@ -338,6 +349,7 @@ package final class KubeResourceBuffer: ObservableObject {
         reading?.cancel()
         reading = nil
         watchers = []
+        readers = [:]
         session.close()
         for editor in buffer.relay.editors.allObjects {
             if let index = editor.buffers.firstIndex(where: { $0 === buffer }) { editor.removeBuffer(at: index) }

@@ -263,11 +263,15 @@ extension E2ERunner {
         check("its own sync and health", argo?.root.status == "OutOfSync · Degraded" && argo?.root.health == .bad, argo?.root.status ?? "none")
         // A port-forward the forwards scenario left running looks at its pod now and then: not the tree's.
         let forwarded = Set(KubeForwards.shared.forwards.compactMap(\.pod).map { "/pods/" + $0 })
+        // The Overview follows its object while it shows (K8S-U2): that watch's
+        // own list, by name, and the object read again — its object still.
         check(
             "from its object alone",
-            fake.requests.filter { $0.query["watch"] == nil }.map(\.path).filter { path in !forwarded.contains { path.hasSuffix($0) } } == [
-                "/apis/argoproj.io/v1alpha1/namespaces/shop/applications/tree-shop"
-            ], "\(fake.requests.map(\.path))")
+            Set(
+                fake.requests.filter { $0.query["watch"] == nil && $0.query["fieldSelector"] != "metadata.name=tree-shop" }.map(\.path)
+                    .filter { path in !forwarded.contains { path.hasSuffix($0) } }) == [
+                    "/apis/argoproj.io/v1alpha1/namespaces/shop/applications/tree-shop"
+                ], "\(fake.requests.map { "\($0.path) \($0.query)" })")
         if let managed = argo?.root.children.first(where: { $0.kind == "Deployment" }) {
             check("a managed object opens", page.treeVerbs(for: managed).first?.title == "Open")
         }
