@@ -162,6 +162,52 @@ final class SnippetTests: XCTestCase {
         XCTAssertTrue(SnippetStore(url: url, watch: false).snippets.isEmpty)
     }
 
+    /// EDIT-U11: the filter's words in the name or the command, the order kept.
+    func testTheFilterMatchesNameAndCommand() {
+        let snippets = [
+            Snippet(name: "Deploy API", command: "deploy.sh api"),
+            Snippet(name: "Tests", command: "make test"),
+            Snippet(name: "Logs", command: "kubectl logs -f deploy/api"),
+        ]
+        XCTAssertEqual(SnippetStore.matching(snippets, filter: "").map(\.name), ["Deploy API", "Tests", "Logs"])
+        XCTAssertEqual(SnippetStore.matching(snippets, filter: "  ").map(\.name), ["Deploy API", "Tests", "Logs"])
+        XCTAssertEqual(SnippetStore.matching(snippets, filter: "deploy").map(\.name), ["Deploy API", "Logs"])
+        XCTAssertEqual(SnippetStore.matching(snippets, filter: "MAKE").map(\.name), ["Tests"])
+        XCTAssertEqual(SnippetStore.matching(snippets, filter: "logs api").map(\.name), ["Logs"])
+        XCTAssertTrue(SnippetStore.matching(snippets, filter: "terraform").isEmpty)
+    }
+
+    /// EDIT-U11: a row dropped on another takes its place, from either side.
+    func testMovingOntoARowTakesItsPlace() {
+        let a = Snippet(name: "a", command: "a")
+        let b = Snippet(name: "b", command: "b")
+        let c = Snippet(name: "c", command: "c")
+        let list = [a, b, c]
+        XCTAssertEqual(SnippetStore.moving(a.id, onto: c.id, in: list).map(\.name), ["b", "c", "a"])
+        XCTAssertEqual(SnippetStore.moving(c.id, onto: a.id, in: list).map(\.name), ["c", "a", "b"])
+        XCTAssertEqual(SnippetStore.moving(a.id, onto: b.id, in: list).map(\.name), ["b", "a", "c"])
+        XCTAssertEqual(SnippetStore.moving(b.id, onto: b.id, in: list).map(\.name), ["a", "b", "c"])
+        XCTAssertEqual(SnippetStore.moving(UUID(), onto: b.id, in: list).map(\.name), ["a", "b", "c"])
+    }
+
+    /// The order moved is the saved order.
+    @MainActor
+    func testAMoveIsSaved() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-snip-\(UUID().uuidString)/snippets.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = SnippetStore(url: url, watch: false)
+        let first = Snippet(name: "first", command: "1")
+        let last = Snippet(name: "last", command: "3")
+        store.upsert(first)
+        store.upsert(Snippet(name: "middle", command: "2"))
+        store.upsert(last)
+        store.move(last.id, onto: first.id)
+        XCTAssertEqual(store.snippets.map(\.name), ["last", "first", "middle"])
+        XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["last", "first", "middle"])
+        store.filter = "i"
+        XCTAssertEqual(store.shown.map(\.name), ["first", "middle"])
+    }
+
     /// Open Snippets File on a first run: an empty list made for the editor.
     @MainActor
     func testTheFileForEditingIsMadeWhenThereIsNone() throws {

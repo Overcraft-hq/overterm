@@ -187,8 +187,8 @@ extension TerminalWindowController {
             }
         case .snippets:
             switch key {
-            case .down: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: 1, in: snippets.snippets.map(\.id))
-            case .up: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: -1, in: snippets.snippets.map(\.id))
+            case .down: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: 1, in: snippets.shown.map(\.id))
+            case .up: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: -1, in: snippets.shown.map(\.id))
             case .open:
                 // As a click: typed in, not run — Return stays yours.
                 guard let snippet = keySnippet else { return false }
@@ -204,7 +204,7 @@ extension TerminalWindowController {
     /// The session the keyboard stands on in Sessions, while it is listed.
     package var keySession: AgentSession? { sessions.shown.first { $0.id == sidebarPanel.sessionKey } }
     /// The snippet the keyboard stands on in Snippets, while it is there.
-    package var keySnippet: Snippet? { snippets.snippets.first { $0.id == sidebarPanel.snippetKey } }
+    package var keySnippet: Snippet? { snippets.shown.first { $0.id == sidebarPanel.snippetKey } }
     /// Worktrees' rows as Overgit draws them, for the keyboard.
     package var overgitWorktreeItems: [OvergitModel.KeyItem] { worktrees.worktrees.map { .worktree($0.path.path) } }
 

@@ -67,6 +67,35 @@ extension E2ERunner {
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
         check("Delete deletes it", await confirmed.value && !store.snippets.contains { $0.id == doomed.id }, "\(store.snippets.map(\.name))")
 
+        // The filter and the order (EDIT-U11): by name and command, and a
+        // row dropped on another saved where it went.
+        if app.sidebarItem?.isCollapsed == true { app.toggleFileTree(nil) }
+        app.sidebarPanel.panel = .snippets
+        store.filter = "by-hand"
+        check("the filter finds a snippet by its command", store.shown.map(\.name) == [byHand.name], "\(store.shown.map(\.name))")
+        store.filter = "UNSEEN"
+        check("and by its name, case ignored", store.shown.map(\.name) == [unseen.name], "\(store.shown.map(\.name))")
+        app.sidebarPanel.snippetKey = byHand.id
+        check("the keyboard stands only on what is shown", app.keySnippet == nil, "\(String(describing: app.keySnippet?.name))")
+        app.sidebarPanel.snippetKey = unseen.id
+        check("…and on a shown one", app.keySnippet?.id == unseen.id)
+        app.sidebarPanel.snippetKey = nil
+        if let root = window.contentView {
+            Self.accessibilityTree(true)
+            check(
+                "the panel has its filter field", await eventually(3) { Self.accessibilityPress("snippets.filter", in: root, press: false) })
+            store.filter = "zzz-nothing"
+            check(
+                "a filter matching none says so", await eventually(3) { Self.accessibilityPress("snippets.noMatch", in: root, press: false) })
+            Self.accessibilityTree(false)
+        }
+        store.filter = ""
+        store.move(unseen.id, onto: first.id)
+        let order = (try? Data(contentsOf: store.url)).flatMap { try? JSONDecoder().decode([Snippet].self, from: $0) }?.map(\.name) ?? []
+        check(
+            "a row moved onto the first is first, in the list and the file",
+            store.snippets.first?.id == unseen.id && order.first == unseen.name, "\(store.snippets.map(\.name)) \(order)")
+
         if let index = app.editor?.buffers.firstIndex(where: { $0.url?.standardizedFileURL.path == path }) {
             app.editor?.closeBuffer(at: index)
         }

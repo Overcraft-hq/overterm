@@ -174,6 +174,7 @@ version is tagged `v<version>`.
 - Editor: the bar over a file rewritten on disk under your edits has Compare — the disk's version against yours, a diff in a tab of its own; a problem's hover has Ask an Agent, which hands its line and the problem to the Ask Agent sheet
 - Snippets: ⌘K's Open Snippets File opens it in Overterm's editor, and an edit to the file shows in the panel at once — a save from the panel no longer writes over it
 - Snippets: Delete… (and ⌫ in the panel) asks first, naming the snippet, instead of deleting it at once
+- Snippets: the panel has a filter over names and commands, and a snippet dragged onto another takes its place — the order is saved
 
 ## 1.6.8 — 2026-11-26
 

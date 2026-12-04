@@ -54,6 +54,12 @@ package final class SnippetStore: ObservableObject {
     @Published package private(set) var snippets: [Snippet] = []
     package let url: URL
 
+    /// The panel's filter (EDIT-U11): this window's, never saved.
+    @Published package var filter = ""
+    /// What the panel lists, in the saved order: every snippet, or those
+    /// the filter matches. The keyboard walks these.
+    package var shown: [Snippet] { Self.matching(snippets, filter: filter) }
+
     /// The file as last read or written, to tell an outside edit from our own.
     private var known: Data?
     /// The file on disk doesn't decode (an edit half made, a typo): the list
@@ -155,6 +161,36 @@ package final class SnippetStore: ObservableObject {
     package func delete(_ snippet: Snippet) {
         reload()
         snippets.removeAll { $0.id == snippet.id }
+        save()
+    }
+
+    /// Each word of `filter` in the name or the command, case and accents
+    /// ignored; the order kept. Pure.
+    package static func matching(_ snippets: [Snippet], filter: String) -> [Snippet] {
+        let words = filter.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return snippets }
+        return snippets.filter { snippet in
+            words.allSatisfy { snippet.name.localizedStandardContains($0) || snippet.command.localizedStandardContains($0) }
+        }
+    }
+
+    /// `id` put where `target` stands — after it when it came from above,
+    /// before it when from below: a row dropped on another. Pure.
+    package static func moving(_ id: UUID, onto target: UUID, in snippets: [Snippet]) -> [Snippet] {
+        guard id != target, let from = snippets.firstIndex(where: { $0.id == id }), let to = snippets.firstIndex(where: { $0.id == target })
+        else { return snippets }
+        var result = snippets
+        let moved = result.remove(at: from)
+        result.insert(moved, at: to)
+        return result
+    }
+
+    /// The panel's drag (EDIT-U11): the saved order is the list's.
+    package func move(_ id: UUID, onto target: UUID) {
+        reload()
+        let moved = Self.moving(id, onto: target, in: snippets)
+        guard moved != snippets else { return }
+        snippets = moved
         save()
     }
 

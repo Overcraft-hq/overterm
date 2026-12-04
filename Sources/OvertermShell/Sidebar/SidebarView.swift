@@ -384,18 +384,21 @@ private struct SessionListView: View {
 }
 
 /// The Sessions panel's filter: words in a session's title, last prompt,
-/// folder or agent (`AgentSessionFilter`).
+/// folder or agent (`AgentSessionFilter`); the Snippets panel's the same
+/// way, over a snippet's name and command (EDIT-U11).
 private struct SessionFilterField: View {
     @Binding var text: String
     @ObservedObject var theme: ChromeTheme
+    var prompt = "Filter sessions"
+    var identifier = "sessions.filter"
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText)
-            TextField("Filter sessions", text: $text)
+            TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: ChromeMetrics.text(12)))
-                .accessibilityIdentifier("sessions.filter")
+                .accessibilityIdentifier(identifier)
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -492,6 +495,8 @@ private struct SnippetListView: View {
     let group: TabGroup?
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
+    /// The row being dragged, while it is: what a drop on a row moves.
+    @State private var dragging: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -514,12 +519,30 @@ private struct SnippetListView: View {
                 .padding(.top, 8)
                 Spacer()
             } else {
+                // By name and command (EDIT-U11).
+                SessionFilterField(text: $store.filter, theme: theme, prompt: "Filter snippets", identifier: "snippets.filter")
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
-                            ForEach(store.snippets) { snippet in
+                            let shown = store.shown
+                            if shown.isEmpty {
+                                Text(verbatim: "No snippet matches “\(store.filter)”.")
+                                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(12)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityIdentifier("snippets.noMatch")
+                            }
+                            ForEach(shown) { snippet in
                                 SnippetRowView(
-                                    snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions
+                                    snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions,
+                                    // Dragged onto another row, it takes that row's place: the saved order is the list's.
+                                    drag: { dragging = snippet.id },
+                                    drop: {
+                                        guard let moving = dragging else { return false }
+                                        dragging = nil
+                                        guard moving != snippet.id else { return false }
+                                        store.move(moving, onto: snippet.id)
+                                        return true
+                                    }
                                 )
                                 .id(snippet.id)
                             }
@@ -542,7 +565,11 @@ private struct SnippetRowView: View {
     var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
+    /// A drag starting here; a drop on this row (true: taken).
+    let drag: () -> Void
+    let drop: () -> Bool
     @State private var hovering = false
+    @State private var targeted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -559,11 +586,18 @@ private struct SnippetRowView: View {
         .background(
             RoundedRectangle(cornerRadius: 5).fill(hovering || keyed ? theme.hover : .clear).padding(.horizontal, 4)
         )
-        .overlay { if keyed { SidebarKeyRing(theme: theme) } }
+        .overlay { if keyed || targeted { SidebarKeyRing(theme: theme) } }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // A click types it in without running: Return stays your call.
         .onTapGesture { actions.use(snippet, false) }
+        // The drag carries the command, as a file's carries its path: on a
+        // terminal it is typed in; on another row it moves there.
+        .onDrag {
+            drag()
+            return NSItemProvider(object: snippet.command as NSString)
+        }
+        .onDrop(of: [.plainText], isTargeted: $targeted) { _ in drop() }
         .contextMenu {
             Button("Run") { actions.use(snippet, true) }
             Button("Insert") { actions.use(snippet, false) }
