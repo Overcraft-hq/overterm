@@ -1173,6 +1173,16 @@ scrolling. It follows the system's scrollbar rule: visible while you
 scroll, unless you have asked for scrollbars always. While invisible it
 takes no clicks, or selecting text at the edge of a pane would hit it.
 
+The map is pressed as a scrollbar is (TERM-U7): a click puts what was
+under it at the top — a mark within 4 pt of the pointer counts as hit,
+so its command goes there —, and a drag keeps the viewport centred under
+the pointer (`CommandLedger.row(atFraction:)`, `offset(centredOn:)`,
+`offset(top:)`, pure). libghostty reports the scroll a frame later, so
+each step of a drag is counted from where the map last asked to be
+(`PaneBlocks.mapScroll`), not from the ledger's offset, or every step
+would be scrolled twice. Each mark is its own tooltip,
+`CommandBlock.mapLabel` — "make test — exit 2 · 8.1 s".
+
 A failed command gets a ring over its rows (`Blocks/BlockFrameView`,
 AppKit and inert — it lies over live text), and the three things you then
 want are in the pane header, which does not scroll away.

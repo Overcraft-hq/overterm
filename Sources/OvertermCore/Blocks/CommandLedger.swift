@@ -247,6 +247,51 @@ package struct CommandLedger: Equatable {
 }
 
 extension CommandLedger {
+    /// The row a point on the scroll map stands for, `fraction` of the
+    /// way down it (TERM-U7).
+    package func row(atFraction fraction: Double) -> UInt64 {
+        guard total > 0 else { return 0 }
+        let clamped = Swift.min(Swift.max(fraction, 0), 1)
+        return Swift.min(UInt64((clamped * Double(total)).rounded(.down)), total - 1)
+    }
+
+    /// The deepest the viewport's top row can be: libghostty stops there.
+    package var lastOffset: UInt64 { total > rows ? total - rows : 0 }
+
+    /// The viewport's top row that puts `row` at the top, as far as the
+    /// scrollback lets it — what a click on the map asks for.
+    package func offset(top row: UInt64) -> UInt64 { Swift.min(row, lastOffset) }
+
+    /// The viewport's top row that puts `row` in its middle — what a drag
+    /// asks for: the thumb follows the pointer, as a scrollbar's does.
+    package func offset(centredOn row: UInt64) -> UInt64 {
+        Swift.min(row > rows / 2 ? row - rows / 2 : 0, lastOffset)
+    }
+
+    /// The command whose mark is nearest `fraction` of the way down the
+    /// map, if one is within `tolerance` of it — what the pointer is on.
+    package func block(nearFraction fraction: Double, tolerance: Double) -> CommandBlock? {
+        var best: (block: CommandBlock, distance: Double)?
+        for block in blocks {
+            guard let position = position(of: block) else { continue }
+            let distance = abs(position.lowerBound - fraction)
+            guard distance <= tolerance, distance < best?.distance ?? .infinity else { continue }
+            best = (block, distance)
+        }
+        return best?.block
+    }
+}
+
+extension CommandBlock {
+    /// What a mark on the scroll map says under the pointer: the command,
+    /// then how it went — "make test — exit 2 · 8.1 s".
+    package var mapLabel: String {
+        let command = command.count > 120 ? String(command.prefix(119)) + "…" : command
+        return "\(command) — \(detail)"
+    }
+}
+
+extension CommandLedger {
     /// What the scroll map says to VoiceOver (A11Y-G6): how many commands
     /// the scrollback holds, how many failed, one still running — the map
     /// drawn as words. Counts as written, never by the locale.

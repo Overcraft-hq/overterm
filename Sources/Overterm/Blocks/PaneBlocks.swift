@@ -166,6 +166,33 @@ package final class PaneBlocks: ObservableObject {
     /// the next command.
     package var latestCommand: String? { ledger.blocks.last?.command }
 
+    /// Where the map last asked the viewport to be, while a press on it
+    /// lasts. libghostty reports the scroll a frame later, so a drag's
+    /// next step counted from the ledger's offset would count the last
+    /// step twice and overshoot.
+    private var mapOffset: UInt64?
+
+    /// How many rows to scroll for a press on the scroll map `fraction` of
+    /// the way down it (TERM-U7): a mark under the pointer puts its
+    /// command at the top, a click elsewhere that row, and a drag keeps
+    /// the viewport centred under the pointer. Positive is down.
+    package func mapScroll(toFraction fraction: Double, dragging: Bool, tolerance: Double = 0) -> Int {
+        let target: UInt64
+        if dragging {
+            target = ledger.offset(centredOn: ledger.row(atFraction: fraction))
+        } else if let mark = ledger.block(nearFraction: fraction, tolerance: tolerance) {
+            target = ledger.offset(top: mark.startRow)
+        } else {
+            target = ledger.offset(top: ledger.row(atFraction: fraction))
+        }
+        let from = mapOffset ?? ledger.offset
+        mapOffset = target
+        return Int(clamping: Int64(bitPattern: target) - Int64(bitPattern: from))
+    }
+
+    /// The press on the map is over: the ledger's offset is the truth again.
+    package func mapScrollEnded() { mapOffset = nil }
+
     /// Shown while the pointer is over the right edge, as a scrollbar is.
     package func hoverMap(_ inside: Bool) {
         hiding?.cancel()
