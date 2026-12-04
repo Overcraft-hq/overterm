@@ -172,7 +172,10 @@ libghostty → `GhosttyRuntime.perform(target:action:)` → the surface's
 | `NEW_SPLIT`, `GOTO_SPLIT`, `RESIZE_SPLIT`, `EQUALIZE_SPLITS`, `TOGGLE_SPLIT_ZOOM` | the tab's splits (Ghostty's defaults: ⌘D, ⇧⌘D, ⌘[ ⌘], ⌥⌘arrows, ⌃⌘arrows, ⌃⌘=, ⇧⌘↩) |
 | `TOGGLE_FULLSCREEN`, `RELOAD_CONFIG` | the window's full screen (⌘⏎); the config read again, "Reloaded the terminal's configuration" in the pane's header (⇧⌘,; a soft reload says nothing) |
 | `NEW_WINDOW`, `INSPECTOR` | not Overterm's (one window — D-10; no inspector): the pane's header says so, so ⌘N and ⌥⌘I are never swallowed silently (TERM-U9) |
-| anything else | returns false: unhandled |
+| `SELECTION_CHANGED` | the selection bar follows a selection made without the mouse (⌘A, a search) — a drag's steps are left to its release (TERM-G9) |
+| `RENDERER_HEALTH` | "Drawing Failed" in the pane's header while libghostty's renderer is unhealthy (`PaneBlocks.rendererUnhealthy`) |
+| `KEY_SEQUENCE` | a multi-key binding's first keys in the pane's header, "⌃A … waiting for the next key", until the sequence ends (`PaneBlocks.pendingKeys`) |
+| anything else | returns false: unhandled — `COLOR_CHANGE` among them on purpose: the chrome's colours are one `ChromeTheme` per window, not a pane's OSC 10/11 |
 
 Every Ghostty macOS default the app is asked to carry out is listed in
 `GhosttyDefaultKeys` with its answer — handled, unbound for a menu command

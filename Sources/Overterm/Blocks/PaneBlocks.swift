@@ -99,6 +99,37 @@ package final class PaneBlocks: ObservableObject {
 
     package nonisolated static let noIntegration = "No commands recorded here. Shell integration isn't loaded"
 
+    /// libghostty's renderer said it is unhealthy (TERM-G9): what is drawn
+    /// may be stale. Said in the header until it says it is well again.
+    @Published package private(set) var rendererUnhealthy = false
+    /// The keys of a multi-key binding typed so far ("⌃A"), while Ghostty
+    /// waits for the next one (TERM-G9); nil when none is pending.
+    @Published package private(set) var pendingKeys: String?
+
+    package func rendererHealth(healthy: Bool) {
+        if rendererUnhealthy == healthy { rendererUnhealthy = !healthy }
+    }
+
+    package func keySequence(active: Bool, key: String?) {
+        let next = Self.pendingKeys(after: pendingKeys, active: active, key: key)
+        if next != pendingKeys { pendingKeys = next }
+    }
+
+    /// What is pending after one `KEY_SEQUENCE`: an active one adds its key
+    /// (a sequence may be longer than two); an ended one clears them all.
+    package nonisolated static func pendingKeys(after current: String?, active: Bool, key: String?) -> String? {
+        guard active else { return nil }
+        let key = key ?? "a key"
+        guard let current else { return key }
+        return current + " " + key
+    }
+
+    /// The header's words while a sequence waits.
+    package nonisolated static func waiting(for keys: String) -> String { "\(keys) … waiting for the next key" }
+
+    /// The header's words while the renderer is unhealthy.
+    package nonisolated static let unhealthy = "Drawing failed: the terminal's output may be out of date"
+
     /// Told when a command finishes, so the palette's history gets it.
     package var onCommandFinished: ((CommandBlock) -> Void)?
 
