@@ -20,6 +20,13 @@ extension EditorViewController {
         return url
     }
 
+    /// The button under a file the editor can't show names the app it
+    /// opens in now: at activation, and again when Open With's pick changes.
+    package func updateUnshownOpenTitle() {
+        guard let unshownOpen, let buffer = active, buffer.document.unavailable != nil, let file = fileURL(of: buffer) else { return }
+        unshownOpen.title = OpenWith.openTitle(opener.unshownApp(for: file))
+    }
+
     /// Under a file the editor can't show (EDIT-U13): Open in its app.
     @objc package func openUnshownFile() {
         guard let buffer = active, buffer.document.unavailable != nil, let file = fileURL(of: buffer) else { return NSSound.beep() }

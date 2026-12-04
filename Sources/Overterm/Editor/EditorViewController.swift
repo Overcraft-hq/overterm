@@ -383,6 +383,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         self.unshownView = unshown
         self.unshownActions = unshownActions
         self.unshownOpen = openUnshown
+        // Open With's pick changes the button's app when the file has none
+        // of its own. The pick is in the defaults before `current` emits.
+        opener.$current
+            .dropFirst()
+            .sink { [weak self] _ in self?.updateUnshownOpenTitle() }
+            .store(in: &cancellables)
         view = root
         header.setZoomed(isZoomed)
         observeDiagnostics()
@@ -607,7 +613,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         // Elsewhere only for a file: never a pane's output or a comparison.
         let file = unavailable == nil ? nil : fileURL(of: buffer)
         unshownActions.isHidden = file == nil
-        if let file { unshownOpen.title = OpenWith.openTitle(opener.unshownApp(for: file)) }
+        updateUnshownOpenTitle()
         updatePreview()
         textView.indentWidth = buffer.usesTabs ? Settings.shared.editorTabSize : buffer.indentWidth
         textView.tabWidth = Settings.shared.editorTabSize

@@ -266,6 +266,12 @@ final class EditorTabsAndProblemsTests: XCTestCase {
         // No app of its own: the one Open With would use.
         apps.defaultBundleID = nil
         XCTAssertEqual(editor.opener.unshownApp(for: image), zed)
+
+        // Another app picked through Open With: the button names it at once.
+        let nova = ExternalApp(bundleID: "test.overterm.nova", name: "Nova", url: folder.appendingPathComponent("Nova.app"))
+        apps.installed.append(nova)
+        editor.opener.open(image, with: nova)
+        XCTAssertEqual(editor.unshownOpen.title, "Open in Nova")
     }
 
     func testATextFileOrAPanesOutputHasNoneOfIt() async throws {
