@@ -2379,6 +2379,14 @@ package final class E2ERunner {
             app.inbox.entries.first { $0.id == agent.id }.map { $0.prompt == nil } == true,
             (app.inbox.entries.first?.prompt?.question ?? "no entry") + " / " + String((agent.terminal.visibleText ?? "").suffix(400)).debugDescription)
 
+        // AGT-U11: the card's glyph says its state in words, not only its colour.
+        if let column = app.inboxItem?.viewController.view {
+            Self.accessibilityTree(true)
+            let stated = await eventually(3) { Self.accessibilityElement("inbox.state", in: column)?.text == "Waiting for you" }
+            check("the card's glyph says its state in words", stated, Self.accessibilityElement("inbox.state", in: column)?.text ?? "not shown")
+            Self.accessibilityTree(false)
+        }
+
         await inboxTruthChecks(agent: agent, shell: shell)
         await inboxKeysChecks(agent: agent, shell: shell)
         await inboxReplyChecks(agent: agent, shell: shell)
@@ -4802,6 +4810,26 @@ package final class E2ERunner {
         } else {
             check("the strip is in the toolbar", false)
         }
+        // AGT-U11: each card one element, its state in words — never only a
+        // coloured dot — and what it asks; the plain tab says it is a shell.
+        if let view = app.overviewView {
+            let cardID = "overview.card.\(agentTab.id.uuidString)"
+            let spoken = await eventually(3) {
+                Self.accessibilityActions(cardID, in: view)?.text.contains("Claude, waiting for you") == true
+            }
+            let element = Self.accessibilityActions(cardID, in: view)
+            check(
+                "an Agents card is one element that says its state in words",
+                spoken && element?.text.contains("needs your permission") == true && element?.text.contains("on feat/overview") == true,
+                element?.text ?? "no card element")
+            check(
+                "and nothing of it is said again inside it",
+                Self.accessibilityElement("overview.waited", in: view) == nil && Self.accessibilityElement("overview.keys", in: view) != nil)
+            check(
+                "the shell's card says what it is",
+                Self.accessibilityActions("overview.card.\(shell.id.uuidString)", in: view)?.text.contains(", shell, idle") == true,
+                Self.accessibilityActions("overview.card.\(shell.id.uuidString)", in: view)?.text ?? "no card element")
+        }
         Self.accessibilityTree(false)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             await pause(0.8)
@@ -4947,9 +4975,10 @@ package final class E2ERunner {
         // Only the Gemini card has either: Claude's and Codex's are read.
         Self.accessibilityTree(true)
         defer { Self.accessibilityTree(false) }
+        // The card is one element (AGT-U11): the sentence and its screen's last line are in its summary.
         let drawn = await eventually(4) {
-            self.app.overviewView.map {
-                Self.accessibilityPress("overview.sessionNote", in: $0, press: false) && Self.accessibilityPress("overview.screen", in: $0, press: false)
+            self.app.overviewView.flatMap { Self.accessibilityActions("overview.card.\(geminiTab.id.uuidString)", in: $0) }.map {
+                $0.text.contains("isn't read here") && $0.text.contains("gemini-said-this")
             } == true
         }
         check(
@@ -5336,6 +5365,23 @@ package final class E2ERunner {
         check("View ▸ Usage is ⌥⌘U", item.keyEquivalent == "u" && item.keyEquivalentModifierMask == [.command, .option])
         check("it opens the pane where the changes open", perform(item) && app.diffItem?.isCollapsed == false && app.rightPane.mode == .usage)
         check("and the model is told it is showing", app.usage.visible)
+        // AGT-U11: a gauge says its reading, its colour's meaning and its
+        // reset in words; the pane's icon buttons have names; so does the strip's gauge.
+        if let pane = app.diffItem?.viewController.view {
+            Self.accessibilityTree(true)
+            let worded = await eventually(6) { Self.accessibilityElement("usage.meter", in: pane)?.text.contains("% used") == true }
+            check("each gauge says its reading in words", worded, Self.accessibilityElement("usage.meter", in: pane)?.text ?? "not shown")
+            check(
+                "the pane's icon buttons have names",
+                Self.accessibilityElement("usage.refresh", in: pane)?.text.contains("Refresh Usage") == true
+                    && Self.accessibilityElement("usage.close", in: pane)?.text.contains("Close Usage") == true,
+                Self.accessibilityElementTexts(pane).prefix(12).joined(separator: " | "))
+            if let strip = app.window?.toolbar?.items.first?.view {
+                let chip = Self.accessibilityElement("strip.usage", in: strip)?.text ?? "not shown"
+                check("the strip's gauge is named Usage and says 88% near the limit", chip.contains("Usage") && chip.contains("88% used, near the limit"), chip)
+            }
+            Self.accessibilityTree(false)
+        }
 
         check("both agents are found", await eventually(6) { self.app.usage.providers.map(\.provider) == [.claude, .codex] }, "\(app.usage.providers.map(\.provider))")
         let claudeUsage = app.usage.providers.first { $0.provider == .claude }

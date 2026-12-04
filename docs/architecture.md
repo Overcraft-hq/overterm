@@ -996,6 +996,23 @@ when nothing does; the overview adds what is working and how many agents
 and tabs after it. The column is called "Inbox": it lists a long shell
 command, a container or a cluster that failed too, not only agents.
 
+**Said, not only drawn** (AGT-U11): what a colour, a glyph or a bar
+shows is given to assistive apps in words. `StatusWords` (Core, pure)
+names a mark ("Waiting for you", "Failed", "Finished") — the strip's
+`WaitingDot`, `ResultMark` and `WorkingGlyph` carry it, as do the Inbox's
+card glyph (`inbox.state`) and the attention list's rows — and a button
+without the key drawn after it ("Deny", not "Deny ⌫"). A usage gauge is
+one element: the meter's name, its value `UsageMeter.spoken` ("88% used,
+near the limit, resets in 2 h"; a rolled-over window no percentage); the
+strip's gauge is "Usage" with the same value. Icon buttons have names
+(Refresh Usage, Close Usage, Ask an Agent). An Agents card is one element
+(`overview.card.<tab id>`) whose label is
+`AgentOverviewModel.spokenSummary` (pure: the tab, its agent and state,
+what it asks, how long it waited, where, what it does, its usage); its
+buttons are its named actions (Show in Activity, each answer, Open port
+N), and its press goes to the tab. The scenarios read these off the tree
+(`accessibilityActions`, `E2ERunner+SettingsHeld`).
+
 **Its keys** (AGT-U1, AGT-U2), listed in its header with the key that
 gives it the keyboard (Focus the Inbox, `columns.inbox` — it never takes
 the keyboard on its own): J/K move, Return answers with the card's

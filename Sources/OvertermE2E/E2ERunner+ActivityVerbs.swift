@@ -454,9 +454,18 @@ extension E2ERunner {
         let agent = app.overview.cards.first { $0.id == tab.id }?.agentProcess
         // Its numbers (6.12): the agent and what it started, from the census.
         let usage = app.overview.cards.first { $0.id == tab.id }?.usage
-        let usageShown = await eventually(5) { self.app.overviewView.map { Self.accessibilityPress("overview.usage", in: $0, press: false) } == true }
-        check("an Agents card: its agent's memory and CPU, from the census", usage.map { $0.footprint > 0 } == true && usageShown)
-        let cardPressed = carded && app.overviewView.map { Self.accessibilityPress("overview.showInActivity", in: $0) } == true
+        // The card is one element (AGT-U11): its usage in its summary, its button a named action.
+        let cardID = "overview.card.\(tab.id.uuidString)"
+        Self.accessibilityTree(true)
+        let usageShown = await eventually(5) {
+            self.app.overviewView.flatMap { Self.accessibilityActions(cardID, in: $0) }?.text.contains("CPU ") == true
+        }
+        check(
+            "an Agents card: its agent's memory and CPU, from the census", usage.map { $0.footprint > 0 } == true && usageShown,
+            app.overviewView.flatMap { Self.accessibilityActions(cardID, in: $0) }?.text ?? "no card element")
+        let cardPressed =
+            carded && app.overviewView.flatMap { Self.accessibilityActions(cardID, in: $0, perform: "Show Its Agent in Activity") }?.performed == true
+        Self.accessibilityTree(false)
         let atAgent = await eventually(15) { page.section == .processes && agent.map { page.selection == [$0.id] } == true }
         check("an Agents card: Show in Activity, its agent selected", cardPressed && atAgent, "agent pid \(agent?.pid ?? -1)")
         check("the overview put away", app.overviewView?.isHidden == true)

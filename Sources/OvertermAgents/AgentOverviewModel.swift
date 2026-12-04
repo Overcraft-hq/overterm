@@ -221,6 +221,59 @@ package final class AgentOverviewModel: ObservableObject {
         return parts.joined(separator: " · ")
     }
 
+    /// A card as one spoken summary (AGT-U11): VoiceOver reads the card as
+    /// one element — its tab, the agent and its state in words (never a
+    /// colour), what it asks, how long it has waited, where, what it is
+    /// doing, its usage — and its buttons are the element's named actions.
+    /// `pullRequest`: the branch's pull request's number, if any. Pure.
+    package nonisolated static func spokenSummary(of card: Card, pullRequest: Int? = nil, now: Date = Date()) -> String {
+        var parts: [String] = []
+        let state = StatusWords.state(card.activity)
+        if let agent = card.agent {
+            let running = card.agentRunning || card.activity.mark != .none || card.activity.isWorking
+            parts.append("\(card.title), \(agent.name), " + (running ? state.lowercased() : "not running"))
+        } else {
+            parts.append("\(card.title), shell, " + (card.activity.mark == .none && card.activity.isWorking ? "a command is running" : state.lowercased()))
+        }
+        if let note = card.activity.note, card.activity.mark == .waiting || card.activity.mark == .failed { parts.append(oneLine(note)) }
+        if card.activity.mark == .waiting, let since = card.activity.waitingSince { parts.append(TabActivity.waited(since: since, now: now)) }
+        if let prompt = card.prompt {
+            parts.append("It asks: \(oneLine(prompt.question)); answers " + prompt.choices.map(\.label).joined(separator: ", "))
+        }
+        var place: [String] = []
+        if let directory = card.directory { place.append("in \((directory as NSString).lastPathComponent)") }
+        if let branch = card.branch { place.append("on \(branch)") }
+        if let pullRequest { place.append("pull request \(pullRequest)") }
+        if card.panes > 1 { place.append("\(card.panes) panes") }
+        if !place.isEmpty { parts.append(place.joined(separator: " ")) }
+        if let claude = card.claude {
+            if let title = claude.title { parts.append(oneLine(title)) }
+            if let prompt = claude.lastPrompt { parts.append("You asked: \(oneLine(prompt))") }
+            if let tool = claude.currentTool { parts.append("Now: \(oneLine(tool))") } else if let reply = claude.lastReply { parts.append("It said: \(oneLine(reply))") }
+        } else if let codex = card.codex {
+            if let prompt = codex.lastPrompt { parts.append("You asked: \(oneLine(prompt))") }
+            if let tool = codex.currentTool { parts.append("Now: \(oneLine(tool))") } else if let reply = codex.lastReply { parts.append("It said: \(oneLine(reply))") }
+        } else if card.readsScreen {
+            if let note = card.sessionNote { parts.append(note) }
+            let lines = card.screen.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if !lines.isEmpty { parts.append("Its screen: " + oneLine(lines.joined(separator: " / "), limit: 400)) }
+        }
+        if let usage = card.usage {
+            var said = "CPU \(InfoText.cpu(usage.cpu)), memory \(InfoText.memory(usage.footprint))"
+            if !usage.servers.isEmpty { said += ", listening on " + usage.servers.map { "port \($0.port)" }.joined(separator: ", ") }
+            parts.append(said)
+        }
+        if card.left > 0 { parts.append("left \(card.left) behind") }
+        return parts.joined(separator: ". ")
+    }
+
+    /// A long text said on one line, shortened: a card's summary is a gist.
+    private nonisolated static func oneLine(_ text: String, limit: Int = 160) -> String {
+        let line = text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return line.count > limit ? String(line.prefix(limit)) + "…" : line
+    }
+
     /// Waiting for you first, then failed, working, done; tabs without an
     /// agent last. The tab order otherwise.
     package nonisolated static func ordered(_ cards: [Card]) -> [Card] {

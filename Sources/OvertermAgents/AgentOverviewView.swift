@@ -51,6 +51,8 @@ package struct AgentOverviewView: View {
                                 )
                                 .id(card.id)
                                 .onTapGesture { onChoose(card.id) }
+                                // VoiceOver's press does what a click does: to the tab (AGT-U11).
+                                .accessibilityAction { onChoose(card.id) }
                                 .contextMenu {
                                     if let prompt = card.prompt, let onAnswer {
                                         ForEach(prompt.choices, id: \.key) { choice in
@@ -247,6 +249,27 @@ private struct AgentCard: View {
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        // A11Y (AGT-U11): the card is one element with one spoken summary;
+        // its buttons are its named actions, its press goes to the tab.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: AgentOverviewModel.spokenSummary(of: card, pullRequest: pullRequest?.number)))
+        .accessibilityAddTraits(highlighted ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("overview.card.\(card.id.uuidString)")
+        .accessibilityActions {
+            if let onActivity {
+                Button(card.agentProcess == nil ? "Show the Tab in Activity" : "Show Its Agent in Activity", action: onActivity)
+            }
+            if let prompt = card.prompt, let onAnswer {
+                ForEach(prompt.choices, id: \.key) { choice in
+                    Button("Answer: \(choice.label)" as String) { onAnswer(choice) }
+                }
+            }
+            if let usage = card.usage, let onOpen {
+                ForEach(usage.servers.prefix(4)) { server in
+                    if let url = server.url { Button("Open port \(server.port)" as String) { onOpen(url) } }
+                }
+            }
+        }
     }
 
     /// A waiting agent's own choices, read off its screen as the Inbox

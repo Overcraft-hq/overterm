@@ -53,12 +53,16 @@ package struct UsageView: View {
             .buttonStyle(.plain)
             .foregroundStyle(theme.dimText)
             .help("Ask the agents again")
+            .accessibilityLabel(Text(verbatim: "Refresh Usage"))
+            .accessibilityIdentifier("usage.refresh")
             Button(action: onClose) {
                 Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(10), weight: .medium))
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.dimText)
             .help("Close")
+            .accessibilityLabel(Text(verbatim: "Close Usage"))
+            .accessibilityIdentifier("usage.close")
         }
         .padding(.horizontal, 12)
         .frame(height: ChromeMetrics.row(30))
@@ -165,6 +169,10 @@ package struct UsageView: View {
             .frame(height: 5)
             Text(verbatim: meter.resets()).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
         }
+        // A11Y (AGT-U11): one gauge, its name and what the bar and its colour say.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(meter.name): \(meter.spoken())"))
+        .accessibilityIdentifier("usage.meter")
     }
 
     private func colour(_ meter: UsageMeter) -> Color {

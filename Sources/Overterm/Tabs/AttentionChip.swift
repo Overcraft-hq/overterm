@@ -181,5 +181,7 @@ private struct AttentionRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        // A11Y (AGT-U11): the dot's colour in words, on the row's one element.
+        .accessibilityValue(Text(verbatim: StatusWords.state(tab.activity)))
     }
 }

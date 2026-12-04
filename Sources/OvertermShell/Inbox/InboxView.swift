@@ -119,6 +119,13 @@ private struct InboxCard: View {
         }
     }
 
+    /// The glyph in words (AGT-U11): a write asked, Terraform's ask, else the mark's.
+    private var glyphWords: String {
+        if let approval = entry.approval { return approval.confirmation.production ? "Asks for a write on production" : "Asks for a write" }
+        if let ask = entry.terraform { return ask.isProduction ? "Terraform write on production asked" : "Terraform write asked" }
+        return StatusWords.mark(entry.mark) ?? "No mark"
+    }
+
     /// A question gets a card; anything else is a line.
     private var isQuestion: Bool { entry.prompt != nil }
 
@@ -126,6 +133,9 @@ private struct InboxCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: glyph.0).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(glyph.1)
+                    // A11Y (AGT-U11): what the glyph and its colour say.
+                    .accessibilityLabel(Text(verbatim: glyphWords))
+                    .accessibilityIdentifier("inbox.state")
                 Text(entry.headline).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Spacer(minLength: 6)
                 if let since = entry.since {
@@ -246,6 +256,8 @@ private struct InboxCard: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(filled ? Color.white : theme.text)
+        // Its name without the key drawn after it: "Deny", not "Deny delete left" (AGT-U11).
+        .accessibilityLabel(Text(verbatim: StatusWords.buttonName(String(title))))
     }
 }
 
