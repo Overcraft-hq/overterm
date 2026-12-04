@@ -77,7 +77,7 @@ keeps its lines as they were.
 ## Window layout
 
 ```
-┌─ tab strip (SwiftUI, in the title bar) ──── 3 need you ─ ± +N −M ─┐
+┌─ tab strip (SwiftUI, in the title bar) ──── 3 waiting ── ± +N −M ─┐
 │  ╭──────────╮ ╭──────────────────────────╮ ╭─────────╮ ╭────────╮ │
 │  │ sidebar  │ │ pane header  ⊞ ⊟ ⤢ ✕     │ │ editor  │ │ right  │ │
 │  │ Files /  │ ├──────────────────────────┤ │ pane    │ │ pane   │ │
@@ -987,6 +987,14 @@ on the Inbox's cards, the attention chip's rows and the Agents cards
 every half minute. The three lists put the longest waiting first among the
 waiting (`TabActivity.comesFirst`, `InboxModel.ordered`,
 `AgentOverviewModel.ordered`), tab order otherwise.
+
+**One count, one set of words** (AGT-U5): the strip's chip, the
+Inbox, the Agents overview's header and the menu bar's tooltip all say
+what waits as `AttentionSummary` (`Sources/OvertermCore/Tabs/`, pure)
+counts the marks — "2 waiting · 1 failed · 1 finished", "Nothing waiting"
+when nothing does; the overview adds what is working and how many agents
+and tabs after it. The column is called "Inbox": it lists a long shell
+command, a container or a cluster that failed too, not only agents.
 
 **Its keys** (AGT-U1, AGT-U2), listed in its header with the key that
 gives it the keyboard (Focus the Inbox, `columns.inbox` — it never takes

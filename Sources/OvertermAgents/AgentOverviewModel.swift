@@ -204,6 +204,23 @@ package final class AgentOverviewModel: ObservableObject {
         return nil
     }
 
+    /// The header's line: what waits on you in the Inbox's words
+    /// (`AttentionSummary`, AGT-U5), then what is working, how many agents
+    /// and tabs — "1 waiting · 2 working · 3 agents · 5 tabs". Pure.
+    package nonisolated static func summary(of cards: [Card]) -> String {
+        summary(
+            attention: AttentionSummary(marks: cards.map(\.activity.mark)), working: cards.count { $0.activity.isWorking },
+            agents: cards.count { $0.agent != nil }, tabs: cards.count)
+    }
+
+    package nonisolated static func summary(attention: AttentionSummary, working: Int, agents: Int, tabs: Int) -> String {
+        var parts = attention.parts
+        if working > 0 { parts.append("\(working) working") }
+        parts.append(agents == 1 ? "1 agent" : "\(agents) agents")
+        parts.append(tabs == 1 ? "1 tab" : "\(tabs) tabs")
+        return parts.joined(separator: " · ")
+    }
+
     /// Waiting for you first, then failed, working, done; tabs without an
     /// agent last. The tab order otherwise.
     package nonisolated static func ordered(_ cards: [Card]) -> [Card] {

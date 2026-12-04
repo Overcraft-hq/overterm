@@ -71,18 +71,12 @@ package final class InboxModel: ObservableObject {
 
     package var isEmpty: Bool { entries.isEmpty }
 
-    /// "2 waiting · 1 finished" — what the header and the menu bar say.
-    package var summary: String {
-        let waiting = entries.count { $0.mark == .waiting }
-        let failed = entries.count { $0.mark == .failed }
-        let done = entries.count { $0.mark == .done }
-        let parts = [
-            waiting > 0 ? "\(waiting) waiting" : nil,
-            failed > 0 ? "\(failed) failed" : nil,
-            done > 0 ? "\(done) finished" : nil,
-        ].compactMap { $0 }
-        return parts.isEmpty ? "Nothing waiting" : parts.joined(separator: " · ")
-    }
+    /// "2 waiting · 1 finished" — what the menu bar's tooltip says, in
+    /// the words the strip's chip and the Agents overview use (AGT-U5).
+    package var summary: String { attention.text }
+
+    /// The entries' marks counted (AGT-U5).
+    package var attention: AttentionSummary { AttentionSummary(marks: entries.map(\.mark)) }
 
     /// Rebuilt from the tabs that want something — and those a Terraform
     /// ask marked, whatever their mark says now. `screen` reads a pane's
