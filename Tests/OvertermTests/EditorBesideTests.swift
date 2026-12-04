@@ -218,6 +218,12 @@ final class EditorBesideTests: XCTestCase {
         XCTAssertEqual(
             EditorViewController.diskComparison(name: "a.txt", disk: "same\n", mine: "same\n"),
             "No differences: “a.txt” on disk has the same text as yours.\n")
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "same", mine: "same\n"),
+            "Only the end differs: “a.txt” ends in a newline in yours, not on disk.\n")
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "same\n", mine: "same"),
+            "Only the end differs: “a.txt” ends in a newline on disk, not in yours.\n")
     }
 
     func testTheBarOffersCompareReloadAndKeepMine() throws {

@@ -188,7 +188,7 @@ extension E2ERunner {
         _ = await eventually(5) { self.window.attachedSheet == nil }
 
         // A problem's hover: Ask an Agent hands on its line and the problem.
-        let problemAt = (textView.string as NSString).range(of: "three + ").location
+        let problemAt = (textView.string as NSString).range(of: "+ three").location
         editor.active?.serverDiagnostics = [
             EditorDiagnostic(range: NSRange(location: problemAt, length: 0), severity: .error, message: "an e2e problem", source: "e2e")
         ]

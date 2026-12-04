@@ -808,10 +808,16 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             unsaveable: "A comparison, in memory only — nothing to save")
     }
 
-    /// The comparison's text: a unified diff, or a line saying there is none. Pure.
+    /// The comparison's text: a unified diff, or a line saying there is
+    /// none — or that only the last newline differs, which a diff by lines
+    /// can't show. Pure.
     package nonisolated static func diskComparison(name: String, disk: String, mine: String) -> String {
         let diff = LineDiff.unified(before: disk, after: mine, from: "\(name) (on disk)", to: "\(name) (yours)")
-        return diff.text.isEmpty ? "No differences: “\(name)” on disk has the same text as yours.\n" : diff.text
+        guard diff.text.isEmpty else { return diff.text }
+        // The diff reads a last newline as ending the last line: only that may differ.
+        return disk == mine
+            ? "No differences: “\(name)” on disk has the same text as yours.\n"
+            : "Only the end differs: “\(name)” \(mine.hasSuffix("\n") ? "ends in a newline in yours, not on disk" : "ends in a newline on disk, not in yours").\n"
     }
 
     /// Whether the active file has edits here and a newer version on disk
