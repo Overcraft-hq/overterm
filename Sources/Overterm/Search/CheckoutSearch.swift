@@ -72,11 +72,17 @@ package enum CheckoutSearch {
         package let items: [Item]
         /// Cut at a limit: more matched than `items` (EDIT-U5).
         package let cut: Bool
+        /// The search itself failed: `items` is empty for that, not
+        /// because nothing matched.
+        package let failed: Bool
 
-        package init(_ items: [Item], cut: Bool) {
+        package init(_ items: [Item], cut: Bool, failed: Bool = false) {
             self.items = items
             self.cut = cut
+            self.failed = failed
         }
+
+        package static var failure: Found { Found([], cut: false, failed: true) }
 
         package static var nothing: Found { Found([], cut: false) }
     }
@@ -119,11 +125,18 @@ package enum CheckoutSearch {
     package static func search(_ query: String, in root: URL, limits: Limits) async -> Found<ContentMatch> {
         guard query.count >= 2 else { return .nothing }
         // -z: NUL between path, line and text, so any file name survives;
-        // exit 1 means no matches. Cancelling the task stops git.
-        var output =
-            (try? await Git.run(
+        // exit 1 means no matches, any other exit a failure. Cancelling the
+        // task stops git.
+        var output: String
+        do {
+            output = try await Git.run(
                 ["grep", "-z", "-n", "-I", "-F", "-i", "--no-color", "--untracked", "--max-count=\(limits.perFile + 1)", "-e", query],
-                in: root, success: [0, 1], outputLimit: limits.output)) ?? ""
+                in: root, success: [0, 1], outputLimit: limits.output)
+        } catch is CancellationError {
+            return .nothing
+        } catch {
+            return .failure
+        }
         // Stopped mid-line: the last record may be cut.
         let stopped = output.utf8.count >= limits.output
         if stopped, let end = output.lastIndex(of: "\n") { output = String(output[...end]) }

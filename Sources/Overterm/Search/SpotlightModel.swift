@@ -145,6 +145,8 @@ package final class SpotlightModel: ObservableObject {
     private var noteRows: [ContentMatch] = []
     private var namesCut = false
     private var contentsCut = false
+    /// The last content search failed (git did), rather than found nothing.
+    private var contentsFailed = false
     private var notesCut = false
     private var paneRows: [PaneMatch] = []
     /// The window's other panes, their text read once an open — on the
@@ -168,6 +170,7 @@ package final class SpotlightModel: ObservableObject {
         noteRows = []
         namesCut = false
         contentsCut = false
+        contentsFailed = false
         notesCut = false
         paneRows = []
         paneSources = nil
@@ -233,6 +236,7 @@ package final class SpotlightModel: ObservableObject {
         if query.count < 2 {
             contents = []
             contentsCut = false
+            contentsFailed = false
         }
         let vault = notes?()
         hasVault = vault != nil
@@ -278,6 +282,7 @@ package final class SpotlightModel: ObservableObject {
                 guard !Task.isCancelled, self.query == query else { return }
                 self.contents = found.items
                 self.contentsCut = found.cut
+                self.contentsFailed = found.failed
                 self.searching.remove(.files)
                 self.rebuild()
             }
@@ -305,12 +310,14 @@ package final class SpotlightModel: ObservableObject {
             default: false
             }
         let looking = searching.contains(scope) || (scope == .files && listing == .reading)
-        let failure: String? = scope == .files && listing == .failed ? Self.listingFailed : nil
+        let failure: String? =
+            scope != .files ? nil : listing == .failed ? Self.listingFailed : contentsFailed ? Self.searchFailed : nil
         status = Self.status(scope: scope, query: query, rows: rows, searching: looking, unavailable: unavailable, failure: failure)
     }
 
-    /// Files' line when git failed to list a checkout's files.
+    /// Files' line when git failed in a checkout: its list, or its search.
     package nonisolated static let listingFailed = "Couldn't list the files (git failed)"
+    package nonisolated static let searchFailed = "Couldn't search the files (git failed)"
 
     /// The line under the chips (EDIT-U6): only Files and Notes, only with
     /// a query and nothing to show — nothing to search in, still looking,

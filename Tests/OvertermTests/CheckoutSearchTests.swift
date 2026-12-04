@@ -71,6 +71,19 @@ final class CheckoutSearchTests: XCTestCase {
         XCTAssertEqual(nothing, .files([]), "a checkout with no files is listed, empty")
     }
 
+    /// A grep that finds nothing is no failure (git exits 1); one git
+    /// refuses is, and says so rather than "nothing matches".
+    func testASearchThatFailsIsToldFromOneThatFoundNothing() async throws {
+        let nothing = await CheckoutSearch.search("zzqqnomatch", in: repo, limits: .all)
+        XCTAssertEqual(nothing, CheckoutSearch.Found([], cut: false))
+        let plain = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-plain-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: plain) }
+        let failed = await CheckoutSearch.search("needleword", in: plain, limits: .all)
+        XCTAssertTrue(failed.failed)
+        XCTAssertTrue(failed.items.isEmpty)
+    }
+
     func testShortQueriesDontGrep() async {
         let none = await CheckoutSearch.grep("n", in: repo)
         XCTAssertTrue(none.isEmpty)
