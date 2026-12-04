@@ -406,6 +406,7 @@ header picks what it lists, remembered (`diffScope` in `AppEnvironment.defaults`
 |---|---|---|
 | Uncommitted | HEAD (the empty tree before the first commit) | `status --porcelain=v1 -z` + `diff --numstat -z HEAD`. Stage, discard and commit act here only |
 | Branch | `merge-base(HEAD, base)` | `diff --name-status -z -M <mb>` + its `--numstat` (committed, staged and unstaged; renames paired), untracked files from status; above the cards the commits `<mb>..HEAD`, newest first (`BranchLog`: subject and short SHA; a click shows the date, message and files) |
+| Since Checkpoint | one of the checkout's checkpoints | the checkout as a tree in the checkpoints' store, `diff-tree -M` (Checkpoints, below); no stage or discard, Restore… instead |
 
 - The base is `MergedWorktrees.base`: origin/HEAD, else the main worktree's
   branch — the one merged worktrees are judged by. Where that is missing or
@@ -454,6 +455,65 @@ header picks what it lists, remembered (`diffScope` in `AppEnvironment.defaults`
   folds are the checkout's, in either scope; another checkout, or coming
   back, starts afresh.
 
+### Checkpoints (Since Checkpoint)
+
+ERA-N2, decision D-20 (c). When an agent's turn ends in a tab — its
+progress went away, or it sent its waiting notification
+(`Checkpoint.endsTurn`, from the pane's event path) — and before Overterm
+types into an agent's tab (`type(_:intoAgent:)`: Ask Agent, Ask Why, Send
+to Agent; an Inbox reply), the checkout where the agent works is
+checkpointed (`TerminalWindowController+Checkpoints`, never waited for).
+`agents.checkpoints` (on by default) switches it off.
+
+- **Where**: a bare repository of Overterm's for each checkout under the
+  support folder's `Checkpoints/` (`Checkpoints`, `CheckpointPlace`; an
+  isolated run's own), never in the user's repository. Its
+  `objects/info/alternates` names the repository's objects, so nothing git
+  already has is copied; `info/exclude` is the repository's, laid again at
+  each checkpoint; `info/attributes` unsets `text`, `filter`, `ident` and
+  `working-tree-encoding`, so a checkpoint is the files' bytes as they are
+  and a Restore writes those back. Every call is `Git.run` with
+  `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE` (the store's own index — the
+  user's index and stash list are never touched), `GIT_CONFIG_GLOBAL=/dev/null`
+  and `GIT_CONFIG_NOSYSTEM`; of the user's config only `core.excludesFile` is
+  read. A checkpoint is `add -A` (untracked files in, ignored out),
+  `write-tree`, `commit-tree` and a ref `refs/checkpoints/<n>` in the store;
+  its message carries the reason, the turn and the agent. A tree the same as
+  the newest checkpoint's makes none. The store has no remote: nothing is
+  pushed.
+- **Bounds**: skipped while the user's own git holds `index.lock` or
+  `HEAD.lock` in the checkout's git folder; skipped over 100,000 new or
+  changed files or 1 GB of them (`CheckpointCap`, sized from `ls-files -m -o
+  --exclude-standard` before anything is read) — the pane says why. 50 kept
+  a checkout and none older than 7 days but the newest (`Checkpoint.expired`,
+  then `prune --expire=1.hour.ago` in the store), well under the two weeks
+  after which git may prune an unreachable object of the user's that a
+  checkpoint borrows. A store goes with its worktree: after the window
+  removes one, and at launch for any whose folder is gone
+  (`Checkpoints.pruneGone`, by the store's `overterm-worktree` file).
+- **Since Checkpoint**, the pane's third scope: the checkout as it is now
+  made a tree in the store, `diff-tree -M` against the checkpoint's
+  (`Checkpoints.read`), read only while it shows. It starts on the newest
+  checkpoint that isn't the checkout as it is now — right after a turn, the
+  one before it, so the turn's changes show (`Checkpoint.defaultPick`); a
+  menu picks another ("After turn 4 · Claude · 14:32").
+- **Restore…** asks, listing each file and what happens to it
+  (`CheckpointRestorePlan.summary`), then takes a checkpoint of the checkout
+  as it is ("Before Restore", unless the newest already is it), writes back
+  each file that differs (`checkout-index` from a scratch index of the
+  checkpoint's tree) and removes those made since, and their empty folders.
+  A folder where the checkpoint had a file stops it, said. HEAD, the index
+  and the stashes are left alone: git status shows what it changed.
+- **The trial** (D-20's), on a synthetic checkout of 40,013 tracked files
+  (544 MB, `.git` 327 MB packed, 20,000 ignored files beside it), M1 Max,
+  git 2.56: the first checkpoint, which reads every file, 2.6 s; then 0.13
+  s with nothing changed, 0.14 s after a turn of a dozen files; Since
+  Checkpoint's read 0.10 s; the store 3.5 MB after four checkpoints (its
+  index); the user's `.git` unchanged. The same commit made in the
+  repository under `refs/overterm/checkpoints/` (option b) cost 0.14 s too —
+  (c) costs nothing more, so it is (c).
+
+### How a diff reads
 ### How a diff reads
 
 As in the Claude Code desktop app: in the editor's colours, with what

@@ -561,6 +561,8 @@ package final class Settings: ObservableObject {
     /// Agents' `git_task_status`, `pr_threads` and `ci_failed_log` (GitMCP,
     /// GIT-N9): read only, held when edited outside the page.
     package var gitAgentAccess: Bool { bool("agents.gitAccess") }
+    /// Per-turn checkpoints of agents' checkouts (ERA-N2).
+    package var checkpoints: Bool { bool("agents.checkpoints") }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).
     package var kubernetesAgentAccess: Bool { kubernetesEnabled && bool("kubernetes.agentAccess") }

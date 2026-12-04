@@ -671,6 +671,11 @@ package enum SettingsSchema {
                     "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, through MCP (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked and capped; what people wrote on GitHub comes as data.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
+                key: "agents.checkpoints", section: .agents, group: "Checkpoints", title: "Checkpoint the checkout at each agent turn",
+                help:
+                    "When an agent's turn ends, and before Overterm types into an agent's tab, the working tree — untracked files too, ignored ones not — is saved for Changes ▸ Since Checkpoint and its Restore…. Kept in Overterm's own folder, never in your repository: nothing is pushed, your index and stashes are untouched, and they go when the worktree does.",
+                kind: .toggle, defaultValue: .bool(true)),
+            SettingSpec(
                 key: "agents.newTaskBase", section: .agents, group: "New Task", title: "New branches start from",
                 help: "Empty: the main worktree's branch.", kind: .text(placeholder: "the main worktree's branch", monospaced: true),
                 defaultValue: .string("")),

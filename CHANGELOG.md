@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Changes: Since Checkpoint — the checkout is checkpointed when an agent's turn ends and before Overterm types into its tab (untracked files too, in Overterm's own folder, never your repository), the pane lists what changed since any checkpoint, and Restore… puts it back after asking, keeping how it was first
 - Accessibility: the Inbox, the Agents overview, Usage and Ask an Agent name their icon buttons and say a state mark or a usage gauge in words; each Agents card is read as one summary, its buttons as actions
 - Kubernetes: the context list shows pinned contexts first, then the rest grouped as production, remote and local; a context can be hidden from its menu, and Show Hidden brings them back
 - Agents: Settings ▸ Agents has a row per agent made from its launch — the line Overterm types with your arguments, whether it gets Overterm's tools, how it says it's waiting, whether the Inbox can answer it, and Terraform's guard

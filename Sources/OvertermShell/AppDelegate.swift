@@ -28,6 +28,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             exit(1)
         }
         AppEnvironment.carryOverFormerDefaults()
+        // Checkpoints of worktrees removed while Overterm wasn't running.
+        Checkpoints.shared.pruneGone()
         // Before anything writes (onboarding 7.2): the session's autosave and
         // the update check below would make a first launch look like an update.
         Self.launch = FirstRun.read(
