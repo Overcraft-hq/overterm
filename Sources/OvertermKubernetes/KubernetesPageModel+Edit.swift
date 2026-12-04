@@ -87,7 +87,12 @@ extension KubernetesPageModel {
     /// the object followed so a change on the cluster reaches it.
     package func updateYAMLReading() {
         guard let detail else { return }
-        let onScreen = visible && windowVisible && detailTab == .yaml
+        let shown = visible && windowVisible
+        // The Events tab: asked again while it shows (K8S-U2).
+        if shown && detailTab == .events { detail.showEvents() } else { detail.hideEvents() }
+        // The Overview is made from the same follow as the YAML: one watch
+        // of the object while either shows — never a Secret's (K8S-U2).
+        let onScreen = shown && (detailTab == .yaml || (detailTab == .overview && !detail.ref.isSecret))
         if onScreen {
             let resource = detail.openResource(in: model.resourceBuffers)
             resource.watch(by: detail)

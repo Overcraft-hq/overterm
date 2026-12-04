@@ -247,6 +247,7 @@ package struct KubernetesPageView: View {
         .contextMenu {
             Button("Terminal in This Context") { page.openTerminal(in: context) }
             Button("Context Settings…") { page.openContextSettings(context) }
+            Button(page.isPinned(context.name) ? "Unpin Context" : "Pin Context") { page.setPinned(context.name, !page.isPinned(context.name)) }
             Button("My Access…") { page.openMyAccess(context) }
         }
         .accessibilityIdentifier("kubernetes.context.\(context.name)")
@@ -521,7 +522,7 @@ package struct KubernetesPageView: View {
                 copy: {
                     let names = page.selectedNames
                     if !names.isEmpty { page.actions?.copy(names.joined(separator: "\n")) }
-                }, accessibilityIdentifier: "kubernetes.list", pressed: { page.pressed($0) },
+                }, accessibilityIdentifier: KubernetesPageModel.kindTable, pressed: { page.pressed($0) },
                 accessibilityLabel: { [kind = model.kind.kind, columns = model.rows.columns, anchors = model.anchors] row in
                     KubeRowLabel.said(row, kind: kind, columns: columns, age: anchors[row.row.id]?.age(at: Date()))
                 }

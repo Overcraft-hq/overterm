@@ -3117,6 +3117,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             menu.addItem(ClosureMenuItem("Show in Activity") { [weak self] in self?.showInActivity(.tab(tab.id)) })
         }
         if let askWhy = kubernetesAttentionMenuItem(for: tab) { menu.addItem(askWhy) }
+        if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
         if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
         menu.addItem(
             tab.isSuspended
@@ -3481,7 +3482,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package static var newTabAgent: Agent { Agent(rawValue: Settings.shared.taskAgent) ?? .claude }
 
     /// A short word on the window, for a key that has nothing to act on.
-    private func askAgentHint(_ title: String, _ detail: String) {
+    package func askAgentHint(_ title: String, _ detail: String) {
         if let askAgentHintRecorder { return askAgentHintRecorder(title) }
         guard let window else { return }
         let alert = NSAlert()

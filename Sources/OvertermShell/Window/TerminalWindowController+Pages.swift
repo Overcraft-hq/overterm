@@ -38,13 +38,18 @@ extension TerminalWindowController {
 
     /// The keyboard to a showing page's list — AppKit's way, since SwiftUI's
     /// focus wouldn't take it back from a filter field. The table exists
-    /// only once SwiftUI has laid the list out: tried again shortly.
+    /// only once SwiftUI has laid the list out: a `ResourceTable`'s is given
+    /// it when it comes into the window (`WorkspacePages.focusList`),
+    /// however late; another page's table is tried again shortly.
     package func focusPageList(_ overlay: WorkspaceOverlay, attempts: Int = 10) {
-        guard store.showingOverlay == overlay, pages[overlay]?.hasList == true, pages.view(overlay) != nil else { return }
-        if let table = pages.list(overlay) {
-            window?.makeFirstResponder(table)
-        } else if attempts > 0 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.focusPageList(overlay, attempts: attempts - 1) }
+        guard store.showingOverlay == overlay, pages[overlay]?.hasList == true, pages.view(overlay) != nil else {
+            pages.cancelListFocus(overlay)
+            return
+        }
+        guard !pages.focusList(overlay, in: window), pages.pendingListFocus == overlay, attempts > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard self?.pages.pendingListFocus == overlay else { return }
+            self?.focusPageList(overlay, attempts: attempts - 1)
         }
     }
 

@@ -43,7 +43,7 @@ package struct KubeGitOpsSectionView: View {
                     copy: {
                         let names = rows.filter { page.gitOpsView.selection.contains($0.id) }.map(\.ref.description)
                         if !names.isEmpty { page.actions?.copy(names.joined(separator: "\n")) }
-                    }, accessibilityIdentifier: "kubernetes.gitops", accessibilityLabel: { KubeRowLabel.said($0) }
+                    }, accessibilityIdentifier: KubernetesPageModel.gitOpsTable, accessibilityLabel: { KubeRowLabel.said($0) }
                 )
                 .clipShape(RoundedRectangle(cornerRadius: ResourceCard.radius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: ResourceCard.radius, style: .continuous).strokeBorder(theme.border))

@@ -858,6 +858,23 @@ the shell beside it in a split. Until the light tick has read a tab, the
 agent it was opened for stands. A new tab opens with New Task's agent
 (`agents.newTaskAgent`), and ⌘L with nothing selected says so.
 
+**Ask Another Agent to Review…** (AGT-N6, an agent tab's menu) hands one
+agent's work to another without a copy and paste
+(`TerminalWindowController+AgentReview`, `AgentReviewBrief`, pure). The
+work is read off the main thread when it is asked for, never before: the
+checkout of the pane its agent runs in, its branch, the commits since it
+left its base and the diff against their merge-base — Branch's base,
+`DiffModel.branchComparison` — what isn't committed included (on the base
+itself, only what isn't committed), capped at `maxDiffBytes`; and what
+the agent was asked and said last, from the files it already writes
+(Claude Code's transcript, Codex's rollout; D-24: the others' are said
+not to be read). The sheet is the Ask Agent one with its whole prompt
+shown (`showsBrief`), the question already typed — a review, no file
+changed — and each part a chip. The reviewers offered are the other agent
+tabs, a different agent in the same checkout first; the tab itself never.
+Outside a checkout, or with nothing committed or changed, it says there
+is nothing to review.
+
 ## Live ports and links
 
 A pane's header shows what anything in its process tree is listening on
@@ -5271,7 +5288,17 @@ entry's class — saved as remote or local is asked first, in red in the
 sheet (`lessStrict`, `lessStrictSaid`: its changes no longer asked as
 production's, the band gone, agents if ticked), its name typed
 (`typedName`). `writable` is a field like any other on every class:
-Read-only writes `writable: false`, the default takes the field out. `kubernetes.proxyIdleMinutes` (10) and
+Read-only writes `writable: false`, the default takes the field out.
+The sheet also holds what used to need settings.json by hand (K8S-U7):
+`displayName` (Shown as; empty: its own name) and `favouriteNamespaces`
+(typed comma- or space-separated, each a namespace's name, kept in order
+and once — first in the `n` picker, marked), and Pinned —
+`kubernetes.pinnedContexts`, as the sidebar context row's Pin Context /
+Unpin Context does: written at once through `Settings.set`, not by Save
+(`KubernetesPageModel.setPinned`; appended after those pinned before, the
+others' order kept; a file that doesn't parse writes nothing and says
+so). `kubernetes.contexts` stays held when edited outside the page; these
+writes are the page's own. `kubernetes.proxyIdleMinutes` (10) and
 `kubernetes.kubectlPath` (empty: found) are the proxies'
 (`Settings.kubernetesProxyConfiguration`). `kubernetes.agentAccess` (on)
 gives agents the `k8s_` tools (Agents' tools, below);
@@ -5871,7 +5898,8 @@ detail is its pattern): beside the list, opened by ↩ on the selected row
 or a plain click on one (`ResourceTable.pressed`), and once open it
 follows the list's one selected row. A `KubeObjectRef` (context, kind,
 namespace, name) is what it shows; it reads that object with one GET as
-it opens — nothing is watched — and drops the session, and all it read,
+it opens — then, while its Overview or YAML shows, follows it by the
+YAML's one watch (K8S-U2, below) — and drops the session, and all it read,
 when it moves on. A Secret is never asked for by the detail (`isSecret`,
 and an answer that is one is dropped): its object is every value at
 once, so only its Show reads it (**Secrets**, below); its events are read
@@ -8066,6 +8094,20 @@ and its pods. A quota with a resource at its limit is K403 (error) in the
 namespace's health report, from `resourcequotas` listed whole — the quota's
 own status, never the pods summed. Checked by `KubePolicyOverviewTests`,
 `kubernetesNetwork` and the health scenario.
+
+**An open detail kept current** (K8S-U2: `KubeDetailSession`,
+`KubernetesPageModel+DetailFollow`): while the Overview or the YAML shows
+(the page and its window on screen), the object is followed by its
+resource buffer's one watch by name (`KubeResourceBuffer`); each object
+the buffer reads itself is handed to the detail (`onRead`, never a
+Secret's) and made into the Overview, its health, its GitOps header and
+the YAML again (`reread`) — no second watch. Where nothing follows it
+(another tab, a watch not running), the object's row moving in the list
+shown, or a write landing (`writeStatus` done), reads it again after 1 s
+(`refreshSoon`, a burst one GET). The Events tab is asked again every
+30 s while it shows, the list kept meanwhile, and says how old it is
+(`KubeReadAge`). A Secret is never followed nor read again. Checked by
+`KubeDetailFollowTests` and the `kubernetes` scenario.
 
 **The detail's keys** (K8S-U1: `KubernetesPageModel+DetailKeys`): `i`
 shows the YAML tab and `v` the Events tab — the detail's, or the selected
