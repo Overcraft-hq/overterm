@@ -3552,6 +3552,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func hideSelectionBar() { selectionBar?.isHidden = true }
+    /// Whether the selection bar shows — the scenarios' check (TERM-G9).
+    package var selectionBarShown: Bool { selectionBar?.isHidden == false }
 
     private func copySelection(asMarkdown: Bool) {
         guard let text = store.selected?.terminal.selectionText else { return }

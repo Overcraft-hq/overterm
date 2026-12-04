@@ -14,6 +14,7 @@ version is tagged `v<version>`.
 - Agents: Settings ▸ Agents has a row per agent made from its launch — the line Overterm types with your arguments, whether it gets Overterm's tools, how it says it's waiting, whether the Inbox can answer it, and Terraform's guard
 - Terminal: ⌘N and ⌥⌘I no longer do nothing silently — the pane's header says a second window and Ghostty's inspector aren't part of Overterm; ⌘⏎ toggles full screen and ⇧⌘, reloads the terminal's configuration
 - Terminal: Copy Last Output, Rerun and Last Output to Note say why they have nothing to act on — shell integration isn't loaded, or a command such as ssh is still running and what runs inside it isn't recorded — once a pane in full
+- Terminal: ⌘A and other selections made without the mouse show the selection bar; a key sequence's first key and a renderer that failed to draw are said in the pane's header
 - Inbox: the strip's chip, the Inbox, the Agents overview and the menu bar's tooltip count what waits in the same words — "2 waiting · 1 failed · 1 finished"
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart

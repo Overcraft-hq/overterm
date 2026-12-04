@@ -122,6 +122,19 @@ package struct PaneHeaderView: View {
                 .accessibilityLabel("Input Locked")
                 .accessibilityIdentifier("pane.inputLocked")
             }
+            if blocks.rendererUnhealthy {
+                // libghostty's renderer said it failed (TERM-G9): what shows
+                // may be stale until it says it recovered.
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text("Drawing Failed").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                }
+                .foregroundStyle(theme.orangeText)
+                .help(PaneBlocks.unhealthy)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(PaneBlocks.unhealthy)
+                .accessibilityIdentifier("pane.rendererUnhealthy")
+            }
             Spacer(minLength: 4)
             if let link = blocks.hoveredLink {
                 // Where the pointer is, since libghostty gives no rectangle
@@ -150,6 +163,17 @@ package struct PaneHeaderView: View {
                 )
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("pane.clipboard")
+            } else if let keys = blocks.pendingKeys {
+                // A multi-key binding's first key was pressed (TERM-G9): the
+                // terminal waits for the next one instead of typing it.
+                HStack(spacing: 5) {
+                    Image(systemName: "keyboard").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text(verbatim: PaneBlocks.waiting(for: keys)).font(.system(size: ChromeMetrics.text(11.5))).lineLimit(1).truncationMode(.middle)
+                }
+                .foregroundStyle(theme.accentText)
+                .layoutPriority(1)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pane.keySequence")
             } else if let notice = blocks.notice {
                 // What ⇧⌘C or ⌘R just did, or why they did nothing (TERM-U6).
                 HStack(spacing: 5) {
