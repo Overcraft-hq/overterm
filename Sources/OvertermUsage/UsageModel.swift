@@ -35,6 +35,15 @@ package final class UsageModel: ObservableObject {
     /// Asked again while a read was running.
     private var again = false
 
+    /// The window's worktrees: a log's folder counts under the one it is in
+    /// (AGT-N3). Set by the window from its `WorktreeModel`.
+    @Published package var worktreeRoots: [String] = []
+    /// Which cut of the spend the pane shows.
+    @Published package var cut: UsageCut = .worktree
+
+    /// Every provider's logs together.
+    package var breakdown: UsageBreakdown { providers.map(\.breakdown).reduce(UsageBreakdown(), +) }
+
     /// Whether anything was found on this Mac to track at all.
     package var isAvailable: Bool { !providers.isEmpty }
 
@@ -56,6 +65,22 @@ package final class UsageModel: ObservableObject {
                 guard NSApplication.shared.isActive || AppEnvironment.isIsolated else { return }
                 self?.refresh()
             }
+        }
+    }
+
+    /// The windows already said nearly used, app-wide: every window's
+    /// model reads the same figures, and one notice is enough (AGT-N3).
+    package static var alerted: Set<String> = []
+    /// Where a notice goes; a scenario's own in a test.
+    package static var post: (UsageAlert.Notice) -> Void = { notice in
+        AttentionNotifier.notifyUsage(title: notice.title, body: notice.body, identifier: notice.key)
+    }
+
+    /// Notifies of the windows past Settings' threshold, once each.
+    package static func alert(_ providers: [UsageSnapshot], now: Date = Date()) {
+        for notice in UsageAlert.notices(providers, threshold: Settings.shared.usageWarnAt, sent: alerted, now: now) {
+            alerted.insert(notice.key)
+            post(notice)
         }
     }
 
@@ -103,6 +128,7 @@ package final class UsageModel: ObservableObject {
             }
             guard let self else { return }
             self.providers = read
+            Self.alert(read)
             self.reading = false
             self.isRefreshing = false
             if self.again {

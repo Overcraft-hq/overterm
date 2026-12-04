@@ -5297,6 +5297,7 @@ package final class E2ERunner {
         check("its windows too", codex?.meters.map(\.name).sorted() == ["5-hour", "Weekly"], "\(codex?.meters.map(\.name) as Any)")
         check("and the five-hour one is the session", codex?.meters.first { $0.isSession }?.name == "5-hour")
         check("and the turn's own tokens, not the session's running total", codex?.spend.tokens.total == 600, "\(codex?.spend.tokens as Any)")
+        await usageBreakdownChecks()
 
         app.toggleDiff(nil)
         check("closing the pane stops the walking", !app.usage.visible && app.diffItem?.isCollapsed == true)

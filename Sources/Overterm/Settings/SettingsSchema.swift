@@ -386,6 +386,14 @@ package enum SettingsSchema {
                 "Prices the tokens in the agents' own logs at list API rates. An estimate of what the work would cost on the API — not your bill.",
             kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "general.usageWarnAt", section: .general, group: "Usage", title: "Notify when a limit is nearly used",
+            help:
+                "Once a window, when an agent's own figures say it is past this much. Never for a window that has started again since they were written, and the notification says how old they are.",
+            kind: .choice([
+                .init(value: "off", label: "Off"), .init(value: "80", label: "At 80%"), .init(value: "90", label: "At 90%"),
+                .init(value: "95", label: "At 95%"),
+            ]), defaultValue: .string("off")),
+        SettingSpec(
             key: "general.overgitCommits", section: .general, group: "Overgit", title: "Commits the panel reads",
             help: "How far back the history and its graph go. More is a longer read on a repository with a long history.",
             kind: .integer(50...2000, step: 50, unit: "commits"), defaultValue: .int(300)),

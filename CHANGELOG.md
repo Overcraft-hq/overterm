@@ -26,6 +26,7 @@ version is tagged `v<version>`.
 - An apply of a plan made at a pull request's head offers Post the Result to Pull Request…: how it ended, how long it ran and what failed, masked, shown before it is posted
 - Kubernetes: a pod's Files tab lists its container's folders through kubectl exec — exec access checked first, every listing asked on production and none in the background, an image without a shell said; a file copies out from its row
 - Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
+- Usage (⌥⌘U) says where the spend went — by worktree, session, model, and a bar a day over 7 or 30 days — from the agents' own logs on this Mac; Settings can notify when a limit is nearly used (off by default), once a window, saying how old the figures are
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
 - Terraform's ⌃⌘E switcher lists the shown plan's addresses; ↩ selects that row in the plan and scrolls to it

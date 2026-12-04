@@ -217,13 +217,19 @@ package enum ClaudeUsageSource {
 
     /// What was spent since `since`, over every project.
     package static func spend(since: Date, scanner: UsageTailScanner) -> UsageSpend {
-        var byModel = [String: UsageTokens]()
-        for file in transcripts(since: since) {
-            for (key, tokens) in scanner.slices(of: file, since: since, parse: line) {
-                byModel[key.model] = (byModel[key.model] ?? UsageTokens()) + tokens
-            }
-        }
-        return UsageSpend.of(byModel)
+        breakdown(since: since, scanner: scanner).spend
+    }
+
+    /// The same, a transcript at a time: its session and the folder it ran
+    /// in (AGT-N3).
+    package static func breakdown(since: Date, scanner: UsageTailScanner) -> UsageBreakdown {
+        UsageBreakdown(
+            entries: transcripts(since: since).compactMap { file in
+                let slices = scanner.slices(of: file, since: since, parse: line)
+                guard !slices.isEmpty else { return nil }
+                return UsageBreakdown.Entry(
+                    provider: .claude, session: UsageLogHeads.claudeSession(of: file), folder: UsageLogHeads.folder(of: file), slices: slices)
+            })
     }
 
     /// How old the figures may be before the agent is asked again. Its
@@ -247,7 +253,10 @@ package enum ClaudeUsageSource {
         guard isPresent() else { return nil }
         var snapshot = UsageSnapshot(provider: .claude)
         (snapshot.meters, snapshot.metersAsOf) = meters()
-        if cost { snapshot.spend = spend(since: scope.start(now), scanner: scanner) }
+        if cost {
+            snapshot.breakdown = breakdown(since: scope.start(now), scanner: scanner)
+            snapshot.spend = snapshot.breakdown.spend
+        }
         if snapshot.meters.isEmpty {
             snapshot.note = "No limits written down yet — Claude Code saves them once it has asked."
         }

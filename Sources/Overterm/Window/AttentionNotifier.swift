@@ -161,6 +161,29 @@ package enum AttentionNotifier {
         }
     }
 
+    /// The usage notices an isolated run would have posted (AGT-N3), by title.
+    package static var usagePosted: [String] = []
+
+    /// A quota window nearly used (AGT-N3): posted whether or not Overterm
+    /// is in front — it is about every tab — under Notifications' switch.
+    package static func notifyUsage(title: String, body: String, identifier: String) {
+        guard Settings.shared.notifications else { return }
+        if AppEnvironment.isIsolated {
+            usagePosted.append(title)
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = Settings.shared.notificationSound ? .default : nil
+        let request = UNNotificationRequest(identifier: "usage-" + identifier, content: content, trigger: nil)
+        if Start.shared.holdsNotificationAsk {
+            postUnlessNotAsked(request, options: [.alert, .sound])
+        } else {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound], completionHandler: authorized(then: request))
+        }
+    }
+
     /// A notice beside the tab's own (`notify(tab:note:mark:)`).
     private static func sideIdentifier(_ tab: Tab) -> String { tab.id.uuidString + "-cluster" }
 

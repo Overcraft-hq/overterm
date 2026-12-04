@@ -436,6 +436,8 @@ package final class Settings: ObservableObject {
     package var usageAsk: Bool { bool("general.usageAsk") }
     /// Whether the usage pane puts a price on the tokens it counts.
     package var usageCost: Bool { bool("general.usageCost") }
+    /// The percentage a quota window notifies at (AGT-N3); nil, never.
+    package var usageWarnAt: Int? { Int(string("general.usageWarnAt")) }
 
     /// How many commits Overgit's history and graph read.
     package var overgitCommits: Int { Int(number("general.overgitCommits") ?? 300) }

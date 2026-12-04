@@ -173,14 +173,20 @@ package enum CodexUsageSource {
     }
 
     package static func spend(since: Date, scanner: UsageTailScanner) -> UsageSpend {
-        var byModel = [String: UsageTokens]()
-        for file in rollouts(since: since) {
-            let model = model(of: file)
-            for (key, tokens) in scanner.slices(of: file, since: since, parse: { line(_: $0, model: model) }) {
-                byModel[key.model] = (byModel[key.model] ?? UsageTokens()) + tokens
-            }
-        }
-        return UsageSpend.of(byModel)
+        breakdown(since: since, scanner: scanner).spend
+    }
+
+    /// The same, a rollout at a time: its session and the folder it ran in
+    /// (AGT-N3).
+    package static func breakdown(since: Date, scanner: UsageTailScanner) -> UsageBreakdown {
+        UsageBreakdown(
+            entries: rollouts(since: since).compactMap { file in
+                let model = model(of: file)
+                let slices = scanner.slices(of: file, since: since, parse: { line(_: $0, model: model) })
+                guard !slices.isEmpty else { return nil }
+                return UsageBreakdown.Entry(
+                    provider: .codex, session: UsageLogHeads.codexSession(of: file), folder: UsageLogHeads.folder(of: file), slices: slices)
+            })
     }
 
     package static func snapshot(scope: UsageScope, scanner: UsageTailScanner, cost: Bool, now: Date = Date()) -> UsageSnapshot? {
@@ -191,7 +197,10 @@ package enum CodexUsageSource {
             snapshot.plan = found.plan
             snapshot.metersAsOf = found.at
         }
-        if cost { snapshot.spend = spend(since: scope.start(now), scanner: scanner) }
+        if cost {
+            snapshot.breakdown = breakdown(since: scope.start(now), scanner: scanner)
+            snapshot.spend = snapshot.breakdown.spend
+        }
         if snapshot.meters.isEmpty {
             snapshot.note = "No limits in the rollouts yet — Codex writes them as it works."
         }

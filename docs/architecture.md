@@ -2119,6 +2119,23 @@ part taken out and charged at the cache rate).
 `UsageModel` reads in two tiers: the meters whenever the app is in front
 (for the strip's gauge), the walk over the logs only while the pane shows.
 
+Where it went (AGT-N3): the same walk, kept a log at a time —
+`UsageBreakdown.Entry`: its provider, its session (a transcript's name, a
+subagent's under the session that started it; a rollout's id) and the
+folder its agent ran in (`UsageLogHeads`: the first `"cwd":"…"` in its
+first 256 KB, an absolute path only, kept by path) — and cut by
+`UsageBreakdown` (pure): by worktree (a folder under the deepest of the
+window's worktrees, `UsageModel.worktreeRoots`, else itself), by session,
+by model, and a bar a day for 7 or 30 days (money only when every token
+has a price, else tokens). No log is read twice for it, and no file is
+read but the agents' own logs. Settings ▸ General ▸ Usage ▸ Notify when a
+limit is nearly used (`general.usageWarnAt`, off by default): `UsageAlert`
+(pure) picks the windows past it from the meters as read — never one whose
+reset has passed, nor one with no reset to tell — once a window (by its
+reset, `UsageModel.alerted`, app-wide), and the notice says how old the
+figures are (`AttentionNotifier.notifyUsage`, under Notifications'
+switch).
+
 ## Opening from Finder
 
 `Info.plist` (`Scripts/make-app.sh`) declares folders and text/source/any
