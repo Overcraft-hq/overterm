@@ -347,6 +347,51 @@ final class ReviewModelTests: XCTestCase {
         XCTAssertTrue(model.notes.isEmpty)
     }
 
+    /// GIT-U11: the filter keeps the paths holding its words and
+    /// `is:unviewed`; `j`/`k` and viewed's next stay among what it shows.
+    func testTheFilterKeepsWhatItNamesAndTheKeysStayInside() async throws {
+        let model = await loaded(.range(base: "main", head: "feat"))
+        XCTAssertEqual(model.shownFiles.map(\.path), ["a.txt", "c.txt"])
+        model.fileQuery = "C.TX"
+        XCTAssertEqual(model.shownFiles.map(\.path), ["c.txt"], "a word of the path, either case")
+        XCTAssertEqual(model.shownListRows.compactMap(\.path), ["c.txt"])
+        model.selectFile(by: 1)
+        XCTAssertEqual(model.selected, "c.txt", "the one picked filtered out: j goes to the first shown")
+        model.fileQuery = ""
+        model.select("a.txt")
+        model.fileQuery = "is:unviewed"
+        model.toggleViewed()
+        XCTAssertEqual(model.shownFiles.map(\.path), ["c.txt"], "viewed, it leaves the unviewed list")
+        XCTAssertEqual(model.selected, "c.txt")
+        model.fileQuery = "is:viewed"
+        XCTAssertEqual(model.shownFiles.map(\.path), ["a.txt"])
+        model.fileQuery = "zzz"
+        XCTAssertTrue(model.shownFiles.isEmpty)
+        XCTAssertTrue(model.shownListRows.isEmpty)
+    }
+
+    func testTheFilterReadsWordsAndViewed() {
+        let filter = ReviewFileFilter("  Sources/ is:unviewed  view ")
+        XCTAssertEqual(filter.words, ["sources/", "view"])
+        XCTAssertEqual(filter.viewed, .unviewed)
+        XCTAssertTrue(ReviewFileFilter("").isEmpty)
+        let renamed = ChangedFile(path: "new/name.swift", originalPath: "old/thing.swift", kind: .renamed, isStaged: false, hasUnstaged: true)
+        XCTAssertTrue(ReviewFileFilter("thing").matches(renamed, viewed: []), "a rename is found by its old path too")
+        XCTAssertFalse(ReviewFileFilter("is:viewed").matches(renamed, viewed: []))
+        XCTAssertTrue(ReviewFileFilter("is:viewed name").matches(renamed, viewed: ["new/name.swift"]))
+    }
+
+    func testTheListWidthIsRememberedWithinItsRange() {
+        let model = ReviewModel(root: repo, source: .range(base: "main", head: "feat"), defaults: defaults)
+        XCTAssertEqual(model.listWidth, ReviewModel.listWidthDefault)
+        model.listWidth = ReviewModel.clampedListWidth(5000)
+        XCTAssertEqual(model.listWidth, ReviewModel.listWidthRange.upperBound)
+        model.listWidth = 420
+        XCTAssertEqual(ReviewModel(root: repo, source: .pullRequest(number: 1), defaults: defaults).listWidth, 420)
+        defaults.set(10.0, forKey: ReviewModel.listWidthKey)
+        XCTAssertEqual(ReviewModel(root: repo, source: .pullRequest(number: 1), defaults: defaults).listWidth, ReviewModel.listWidthRange.lowerBound)
+    }
+
     func testTheLayoutIsRemembered() {
         let model = ReviewModel(root: repo, source: .range(base: "main", head: "feat"), defaults: defaults)
         XCTAssertEqual(model.layout, .split)
