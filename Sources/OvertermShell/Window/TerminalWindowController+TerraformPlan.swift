@@ -477,35 +477,62 @@ extension TerminalWindowController {
     // MARK: Workspace
 
     /// The chip's menu (4.9): the backend's workspaces; Select writes the
-    /// checkout's `.terraform/environment`.
-    package func chooseTerraformWorkspace(_ card: TerraformRootCard, checkout: URL? = nil) {
+    /// checkout's `.terraform/environment`. A remote backend's list read
+    /// before shows at once, with Read Again (TF-U12); else the chip says
+    /// it is reading until `workspace list` answers. The menu opens under
+    /// the chip, not wherever the mouse went meanwhile.
+    package func chooseTerraformWorkspace(_ card: TerraformRootCard, checkout: URL? = nil, readAgain: Bool = false) {
         guard let checkout = checkout ?? terraformPanel.checkout else { return }
+        if !readAgain, let names = TerraformWorkspaces.remembered(card) {
+            return presentTerraformWorkspaceMenu(card, checkout: checkout, names: names, remembered: true)
+        }
+        let panel = terraformPanel
+        guard !panel.workspaceReading.contains(card.path) else { return }
+        panel.workspaceReading.insert(card.path)
         let settingPath = Settings.shared.terraformPath
-        let hasVersionFile = card.facts.hasVersionFile
-        let root = card.folder
         Task { @MainActor [weak self] in
-            let answer = await TerraformPanelModel.blocking {
-                TerraformWorkspaces.list(root: root, checkout: checkout, settingPath: settingPath, hasVersionFile: hasVersionFile)
-            }
+            let answer = await TerraformWorkspaces.read(card, checkout: checkout, settingPath: settingPath, binary: self?.terraformWorkspaceBinary)
+            panel.workspaceReading.remove(card.path)
             guard let self else { return }
             switch answer {
             case .failed(let why): self.presentTerraformRefusal(why)
             case .names(let names):
-                let menu = NSMenu()
-                let header = NSMenuItem(title: "Select writes \(card.name)/.terraform/environment: every terminal there follows it", action: nil, keyEquivalent: "")
-                header.isEnabled = false
-                menu.addItem(header)
-                menu.addItem(.separator())
-                for name in names {
-                    menu.addItem(
-                        ClosureMenuItem(name, state: name == card.workspace ? .on : .off) { [weak self] in
-                            self?.selectTerraformWorkspace(name, card: card)
-                        })
-                }
-                guard let view = self.window?.contentView else { return }
-                let point = view.convert(self.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
-                menu.popUp(positioning: nil, at: point, in: view)
+                self.presentTerraformWorkspaceMenu(card, checkout: checkout, names: names, remembered: TerraformWorkspaces.remembers(card.facts.backend))
             }
+        }
+    }
+
+    private func presentTerraformWorkspaceMenu(_ card: TerraformRootCard, checkout: URL, names: [String], remembered: Bool) {
+        let entries = TerraformWorkspaces.menu(names: names, current: card.workspace, rootName: card.name, remembered: remembered)
+        let anchor = terraformPanel.workspaceAnchors[card.path]?.view
+        let anchored = anchor?.window != nil
+        if let recorder = terraformWorkspaceMenuRecorder { return recorder(entries, anchored) }
+        let menu = NSMenu()
+        for entry in entries {
+            switch entry {
+            case .note(let text):
+                let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+                item.isEnabled = false
+                menu.addItem(item)
+            case .separator: menu.addItem(.separator())
+            case .workspace(let name, let current):
+                menu.addItem(
+                    ClosureMenuItem(name, state: current ? .on : .off) { [weak self] in
+                        self?.selectTerraformWorkspace(name, card: card)
+                    })
+            case .readAgain:
+                menu.addItem(
+                    ClosureMenuItem("Read Again") { [weak self] in
+                        self?.chooseTerraformWorkspace(card, checkout: checkout, readAgain: true)
+                    })
+            }
+        }
+        if let anchor, anchored {
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 2), in: anchor)
+        } else if let view = window?.contentView {
+            // The chip off screen (the panel hidden meanwhile): where the mouse is.
+            let point = view.convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+            menu.popUp(positioning: nil, at: point, in: view)
         }
     }
 
