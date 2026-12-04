@@ -226,6 +226,13 @@ final class EditorTabsAndProblemsTests: XCTestCase {
         picker.chooseSelected()
         XCTAssertNil(editor.picker)
         XCTAssertEqual(editor.selectedLine, 3)
+
+        // The text changed under the list (a reload): its offsets are of
+        // the text before, so the list is put away.
+        editor.statusBar.onProblems?()
+        XCTAssertEqual(editor.picker?.identifier?.rawValue, "problems")
+        EditorViewController.replaceWhole(try XCTUnwrap(editor.active), with: "// reloaded\nlet a = 1\nprint(b)\n")
+        XCTAssertNil(editor.picker, "no row reveals an offset of the text before")
     }
 
     // MARK: EDIT-U13

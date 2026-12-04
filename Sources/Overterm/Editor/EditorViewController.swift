@@ -550,10 +550,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package func storageEdited(_ buffer: EditorBuffer) {
         // Any change to the text showing — typed, another editor's, a
         // reload, a cluster object followed — puts the hover away: its
-        // problem's range, and its Ask, describe the text before.
+        // problem's range, and its Ask, describe the text before. So does
+        // the problems list (EDIT-U9): its rows hold the offsets of then.
         if buffer === active {
             editedElsewhere = true
             closeHover()
+            if let picker, picker.identifier?.rawValue == "problems" { picker.dismiss() }
         }
         scheduleFlush()
     }
