@@ -369,6 +369,8 @@ extension E2ERunner {
     private func editorPaletteChecks(_ editor: EditorViewController, main: URL) async {
         app.openInEditor(main)
         _ = await eventually(3) { editor.active?.url == main }
+        // The caret on the first line: the comment is checked there.
+        editor.textView.setSelectedRange(NSRange(location: 0, length: 0))
         app.focusColumn(.terminal)
         app.showPalette(nil)
         app.palette.query = "Toggle Line Comment"
