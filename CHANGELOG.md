@@ -175,6 +175,7 @@ version is tagged `v<version>`.
 - Snippets: ⌘K's Open Snippets File opens it in Overterm's editor, and an edit to the file shows in the panel at once — a save from the panel no longer writes over it
 - Snippets: Delete… (and ⌫ in the panel) asks first, naming the snippet, instead of deleting it at once
 - Snippets: the panel has a filter over names and commands, and a snippet dragged onto another takes its place — the order is saved
+- Files: a click gives the tree the keyboard, and it goes on by keys — Space types the path into the terminal, F2 renames, ⌘⌫ moves to the Trash after asking — and VoiceOver says each row's name, whether a folder is open and what git says of it
 
 ## 1.6.8 — 2026-11-26
 

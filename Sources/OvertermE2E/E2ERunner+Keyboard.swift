@@ -69,6 +69,9 @@ extension E2ERunner {
         press(53, "\u{1b}")
         check("Esc gives the keyboard back to the terminal", app.window?.firstResponder === app.store.selected?.terminal)
 
+        // Files' own keys (EDIT-U1), asked of the window as the key view asks.
+        await fileTreeKeyChecks(repo: repo, terminal: terminal, keys: keys)
+
         // Overgit the same way: a commit stood on and opened.
         app.sidebarPanel.panel = .git
         if !app.overgit.isExpanded(.commits) { app.overgit.toggle(.commits) }

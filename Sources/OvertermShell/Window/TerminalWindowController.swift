@@ -671,6 +671,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A click on an Overgit row puts the keyboard there (GIT-U1).
         overgit.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         terraformPanel.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        // …and on a Files row (EDIT-U1).
+        tree.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         Self.installPaneMenu()
         Self.installPaneAccessibility()
         let sidebarItem = NSSplitViewItem(

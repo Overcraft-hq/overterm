@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import Combine
 
@@ -293,5 +294,64 @@ extension FileTreeTests {
         XCTAssertEqual(tree.selectedRow?.entry.name, "README.md", "the last row stays the last")
         tree.moveSelection(by: -9)
         XCTAssertEqual(tree.selectedRow?.entry.name, "src")
+    }
+
+    /// EDIT-U1: ← on a closed folder goes to its parent, as on a file.
+    @MainActor
+    func testLeftOnAClosedFolderGoesToItsParent() throws {
+        try mkdir("src/inner")
+        let tree = FileTreeModel()
+        tree.setRoot(dir)
+        tree.moveSelection(by: 1)
+        tree.expandSelection()
+        tree.expandSelection()
+        XCTAssertEqual(tree.selectedRow?.entry.name, "inner")
+        XCTAssertEqual(tree.selectedRow?.isExpanded, false)
+        tree.collapseSelection()
+        XCTAssertEqual(tree.selectedRow?.entry.name, "src")
+    }
+
+    /// EDIT-U1: Space, F2 and ⌘⌫ (⌘⌦ too) are Files' own; anything else held
+    /// with them is not.
+    func testFilesOwnKeys() {
+        XCTAssertEqual(FileTreeKey(keyCode: 49, modifiers: []), .insertPath)
+        XCTAssertEqual(FileTreeKey(keyCode: 120, modifiers: [.function]), .rename)
+        XCTAssertEqual(FileTreeKey(keyCode: 51, modifiers: [.command]), .trash)
+        XCTAssertEqual(FileTreeKey(keyCode: 117, modifiers: [.command, .function]), .trash)
+        XCTAssertNil(FileTreeKey(keyCode: 51, modifiers: []), "⌫ alone deletes nothing")
+        XCTAssertNil(FileTreeKey(keyCode: 51, modifiers: [.command, .shift]))
+        XCTAssertNil(FileTreeKey(keyCode: 49, modifiers: [.control]))
+        XCTAssertNil(FileTreeKey(keyCode: 120, modifiers: [.option]))
+        XCTAssertNil(FileTreeKey(keyCode: 36, modifiers: []), "↩ is SidebarKey's")
+    }
+
+    /// EDIT-U1: a click picks the row and gives the tree the keyboard.
+    @MainActor
+    func testAClickTakesTheKeyboard() throws {
+        touch("README.md")
+        let tree = FileTreeModel()
+        tree.setRoot(dir)
+        var taken = 0
+        tree.takeKeyboard = { taken += 1 }
+        guard let row = tree.rows.first else { return XCTFail("a row") }
+        tree.clicked(row)
+        XCTAssertEqual(tree.selection, row.id)
+        XCTAssertEqual(taken, 1)
+    }
+
+    /// EDIT-U1: what VoiceOver says of a row.
+    func testARowSaysWhatItIs() {
+        let folder = FileRow(
+            entry: FileEntry(url: URL(fileURLWithPath: "/r/src"), isDirectory: true), depth: 0, isExpanded: true, isIgnored: false)
+        XCTAssertEqual(folder.accessibilityLabel(mark: nil), "src, folder, expanded")
+        XCTAssertEqual(folder.accessibilityLabel(mark: .modified), "src, folder, expanded, has changes")
+        let file = FileRow(
+            entry: FileEntry(url: URL(fileURLWithPath: "/r/build.log"), isDirectory: false), depth: 1, isExpanded: false, isIgnored: true)
+        XCTAssertEqual(file.accessibilityLabel(mark: .untracked), "build.log, untracked, ignored")
+        var link = FileEntry(url: URL(fileURLWithPath: "/r/shared"), isDirectory: false)
+        link.linkTarget = "../gone"
+        link.isBrokenLink = true
+        XCTAssertEqual(
+            FileRow(entry: link, depth: 0, isExpanded: false, isIgnored: false).accessibilityLabel(mark: nil), "shared, link to ../gone, missing")
     }
 }

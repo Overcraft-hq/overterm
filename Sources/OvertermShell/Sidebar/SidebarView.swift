@@ -116,7 +116,9 @@ package struct SidebarView: View {
                         ForEach(tree.visibleRows) { row in
                             FileRowView(
                                 row: row, mark: tree.marks.mark(for: row.entry.url, isDirectory: row.entry.isDirectory), tree: tree, opener: opener,
-                                theme: theme, actions: actions)
+                                theme: theme, actions: actions
+                            )
+                            .id(row.id)
                         }
                     }
                     .padding(.vertical, 4)
@@ -210,13 +212,10 @@ private struct FileRowView: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture {
-            tree.selection = row.id
-            if row.entry.isDirectory {
-                // "Changed only" keeps every folder open.
-                if !tree.changedOnly { tree.toggle(row) }
-            } else {
-                actions.openInEditor(row.entry.url)
-            }
+            // The keyboard to the tree first (EDIT-U1): a file then takes
+            // it on to the editor.
+            tree.clicked(row)
+            activate()
         }
         // Simultaneous, so a plain click isn't held back for the double-click
         // interval. A folder already toggled on the single clicks; a file
@@ -232,7 +231,26 @@ private struct FileRowView: View {
         .onDrag { FileTreeDrag.item(for: row.entry.url) }
         .contextMenu { menu }
         .help(
-            row.entry.linkTarget.map { "\(row.entry.url.path) → \($0)\(row.entry.isBrokenLink ? " (missing)" : "")" } ?? row.entry.url.path)
+            row.entry.linkTarget.map { "\(row.entry.url.path) → \($0)\(row.entry.isBrokenLink ? " (missing)" : "")" } ?? row.entry.url.path
+        )
+        // One element a row, said whole (EDIT-U1); its action a click's.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.accessibilityLabel(mark: mark)))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction {
+            tree.selection = row.id
+            activate()
+        }
+    }
+
+    /// A folder opened or closed, a file in the editor: a click's, ↩'s.
+    private func activate() {
+        if row.entry.isDirectory {
+            // "Changed only" keeps every folder open.
+            if !tree.changedOnly { tree.toggle(row) }
+        } else {
+            actions.openInEditor(row.entry.url)
+        }
     }
 
     @ViewBuilder private var menu: some View {
