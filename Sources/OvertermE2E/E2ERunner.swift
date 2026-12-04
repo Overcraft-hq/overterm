@@ -2485,7 +2485,7 @@ package final class E2ERunner {
         let blocks = app.blocks(of: pane)
         // Nothing run yet: ⇧⌘C and ⌘R say so in the header rather than nothing (TERM-U6).
         app.copyOutput(of: pane)
-        check("⇧⌘C with nothing run says so", blocks.notice == PaneBlocks.Notice(text: "No command recorded here", done: false), blocks.notice?.text ?? "nothing said")
+        check("⇧⌘C with nothing run says so", blocks.notice == PaneBlocks.Notice(text: "No command recorded here yet", done: false), blocks.notice?.text ?? "nothing said")
         // SwiftUI builds its accessibility tree only when asked: on, as an assistive app would.
         Self.accessibilityTree(true)
         check("drawn in the header", await eventually(5) { Self.accessibilityPress("pane.notice", in: self.app.window!.contentView!, press: false) })
@@ -2582,6 +2582,7 @@ package final class E2ERunner {
         await paneAccessibilityChecks(pane)
         await secureInputChecks(pane)
         await paneOutputChecks(pane)
+        await nothingRecordedChecks()
     }
 
     /// Islands in the strip: making one, what it does to the order, the

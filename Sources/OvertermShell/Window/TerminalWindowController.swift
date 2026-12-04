@@ -3350,7 +3350,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     package func copyOutput(of pane: TerminalView) {
         let blocks = blocks(of: pane)
-        guard let block = blocks.ledger.lastFinished else { return blocks.say("No command recorded here", done: false) }
+        guard let block = blocks.ledger.lastFinished else { return blocks.sayNothingRecorded(shellReported: pane.shellReported) }
         guard let text = output(of: block, in: pane), !text.isEmpty else {
             return blocks.say("\(PaneCommandList.short(block.command)) printed nothing to copy", done: false)
         }
@@ -3380,7 +3380,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func rerun(in pane: TerminalView) {
-        guard let block = blocks(of: pane).ledger.lastFinished else { return blocks(of: pane).say("No command recorded here", done: false) }
+        guard let block = blocks(of: pane).ledger.lastFinished else {
+            return blocks(of: pane).sayNothingRecorded(shellReported: pane.shellReported)
+        }
         pane.insertText(block.command)
         window?.makeFirstResponder(pane)
     }
@@ -3471,9 +3473,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// The last command's output into today's note.
     @objc package func lastOutputToNote(_ sender: Any?) {
-        guard let pane = store.selected?.terminal, let block = blocks(of: pane).ledger.lastFinished,
-            let text = output(of: block, in: pane), !text.isEmpty
-        else { return NSSound.beep() }
+        guard let pane = store.selected?.terminal else { return NSSound.beep() }
+        guard let block = blocks(of: pane).ledger.lastFinished else {
+            return blocks(of: pane).sayNothingRecorded(shellReported: pane.shellReported)
+        }
+        guard let text = output(of: block, in: pane), !text.isEmpty else {
+            return blocks(of: pane).say("\(PaneCommandList.short(block.command)) printed nothing to put in the note", done: false)
+        }
         appendToTodaysNote(text, command: block.command, folder: pane.workingDirectory)
     }
 

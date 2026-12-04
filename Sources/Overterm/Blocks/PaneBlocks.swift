@@ -48,6 +48,41 @@ package final class PaneBlocks: ObservableObject {
         }
     }
 
+    /// Whether this pane has said once why it records nothing (TERM-G8).
+    package private(set) var explainedIntegration = false
+
+    /// A block command (Copy Last Output, Rerun, Last Output to Note) with
+    /// no finished command to act on: says why in the header rather than
+    /// nothing — once a pane in full, then briefly.
+    package func sayNothingRecorded(shellReported: Bool) {
+        let words = Self.nothingRecorded(ledger: ledger, shellReported: shellReported, explained: explainedIntegration)
+        if words.explains { explainedIntegration = true }
+        say(words.text, done: false)
+    }
+
+    /// What a block command says when the ledger has no finished command.
+    ///
+    /// The ledger is as good as shell integration (`CommandLedger`): with
+    /// none — a shell started without it, a server reached by ssh — it stays
+    /// empty, or holds only the command still running (`ssh host`), and
+    /// what runs inside that is never recorded. Said in full once a pane;
+    /// a shell whose integration reported (`TerminalView.shellReported`)
+    /// and has run nothing yet just says so.
+    package nonisolated static func nothingRecorded(
+        ledger: CommandLedger, shellReported: Bool, explained: Bool
+    ) -> (text: String, explains: Bool) {
+        if let running = ledger.running {
+            let name = PaneCommandList.short(running.command)
+            if explained { return ("Nothing finished here yet: \(name) is still running", false) }
+            return ("Nothing finished here yet: \(name) is still running. What runs inside it isn't recorded without shell integration", true)
+        }
+        if shellReported, ledger.blocks.isEmpty { return ("No command recorded here yet", false) }
+        if explained { return ("No command recorded here", false) }
+        return (noIntegration, true)
+    }
+
+    package nonisolated static let noIntegration = "No commands recorded here. Shell integration isn't loaded"
+
     /// Told when a command finishes, so the palette's history gets it.
     package var onCommandFinished: ((CommandBlock) -> Void)?
 
