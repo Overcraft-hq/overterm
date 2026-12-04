@@ -19,14 +19,29 @@ package struct ContentMatch: Hashable, Sendable {
 package enum CheckoutSearch {
     /// Tracked plus untracked-but-not-ignored files, relative to `root`.
     package static func files(in root: URL) async -> [String] {
-        await listing(in: root) ?? []
+        if case .files(let files) = await listing(in: root) { return files }
+        return []
     }
 
-    /// `files`', nil when git can't list them — not a checkout — which an
-    /// empty checkout is not (EDIT-U6).
-    package static func listing(in root: URL) async -> [String]? {
-        guard let output = try? await Git.run(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: root) else { return nil }
-        return Array(Set(output.split(separator: "\0").map(String.init))).sorted()
+    /// What git said of a checkout's files (EDIT-U6): the files — none in
+    /// an empty checkout —, not a checkout, or git failed otherwise (a
+    /// timeout, a broken repository).
+    package enum Listing: Equatable, Sendable {
+        case files([String])
+        case notACheckout
+        case failed
+    }
+
+    /// `files`', telling a folder that is no checkout from a git that
+    /// failed in one.
+    package static func listing(in root: URL) async -> Listing {
+        do {
+            let output = try await Git.run(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: root)
+            return .files(Array(Set(output.split(separator: "\0").map(String.init))).sorted())
+        } catch {
+            // Git's "not a git repository", as the changes pane tells it.
+            return DiffModel.isNotARepository(error) ? .notACheckout : .failed
+        }
     }
 
     /// How far ⌘F reads a checkout: All a few of each, the Files scope

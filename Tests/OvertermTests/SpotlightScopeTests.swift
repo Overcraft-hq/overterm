@@ -141,9 +141,10 @@ final class SpotlightScopeTests: XCTestCase {
     // MARK: Why nothing shows (EDIT-U6)
 
     private func status(
-        _ scope: SpotlightModel.Scope, rows: [SpotlightModel.Row] = [], searching: Bool = false, unavailable: Bool = false, query: String = "match"
+        _ scope: SpotlightModel.Scope, rows: [SpotlightModel.Row] = [], searching: Bool = false, unavailable: Bool = false,
+        failure: String? = nil, query: String = "match"
     ) -> String? {
-        SpotlightModel.status(scope: scope, query: query, rows: rows, searching: searching, unavailable: unavailable)
+        SpotlightModel.status(scope: scope, query: query, rows: rows, searching: searching, unavailable: unavailable, failure: failure)
     }
 
     /// Files and Notes with nothing under the chips say one line of why:
@@ -153,6 +154,8 @@ final class SpotlightScopeTests: XCTestCase {
         XCTAssertEqual(status(.files), "No files or lines match")
         XCTAssertEqual(status(.files, unavailable: true), "Not a git checkout")
         XCTAssertEqual(status(.files, searching: true, unavailable: true), "Not a git checkout", "no checkout is never 'searching'")
+        XCTAssertEqual(status(.files, failure: SpotlightModel.listingFailed), "Couldn't list the files (git failed)", "git failed in a checkout")
+        XCTAssertEqual(status(.files, searching: true, failure: SpotlightModel.listingFailed), "Searching…")
         XCTAssertEqual(status(.notes, searching: true), "Searching…")
         XCTAssertEqual(status(.notes), "No notes or lines match")
         XCTAssertEqual(status(.notes, unavailable: true), "No notes to search")

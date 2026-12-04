@@ -129,9 +129,9 @@ package final class SpotlightModel: ObservableObject {
     /// (EDIT-U6) — still searching, nothing matches, nothing to search.
     @Published package private(set) var status: String?
 
-    /// How far the checkout's file list got: `failed`, git couldn't list
-    /// it — not a checkout.
-    private enum Listing { case noRoot, reading, failed, read }
+    /// How far the checkout's file list got: `notACheckout`, git said the
+    /// folder is none; `failed`, git failed otherwise.
+    private enum Listing { case noRoot, reading, notACheckout, failed, read }
     private var listing = Listing.noRoot
     /// The kinds whose search is still going for this query.
     private var searching: Set<Scope> = []
@@ -189,8 +189,17 @@ package final class SpotlightModel: ObservableObject {
             Task { [weak self] in
                 let list = await CheckoutSearch.listing(in: root)
                 guard let self, self.root == root else { return }
-                self.files = list ?? []
-                self.listing = list == nil ? .failed : .read
+                switch list {
+                case .files(let files):
+                    self.files = files
+                    self.listing = .read
+                case .notACheckout:
+                    self.files = []
+                    self.listing = .notACheckout
+                case .failed:
+                    self.files = []
+                    self.listing = .failed
+                }
                 self.search()
             }
         }
@@ -291,21 +300,27 @@ package final class SpotlightModel: ObservableObject {
         selectedIndex = rows.firstIndex { $0.id == before } ?? 0
         let unavailable: Bool =
             switch scope {
-            case .files: listing == .noRoot || listing == .failed
+            case .files: listing == .noRoot || listing == .notACheckout
             case .notes: !hasVault
             default: false
             }
         let looking = searching.contains(scope) || (scope == .files && listing == .reading)
-        status = Self.status(scope: scope, query: query, rows: rows, searching: looking, unavailable: unavailable)
+        let failure: String? = scope == .files && listing == .failed ? Self.listingFailed : nil
+        status = Self.status(scope: scope, query: query, rows: rows, searching: looking, unavailable: unavailable, failure: failure)
     }
+
+    /// Files' line when git failed to list a checkout's files.
+    package nonisolated static let listingFailed = "Couldn't list the files (git failed)"
 
     /// The line under the chips (EDIT-U6): only Files and Notes, only with
     /// a query and nothing to show — nothing to search in, still looking,
-    /// or nothing matched. Pure.
-    package nonisolated static func status(scope: Scope, query: String, rows: [Row], searching: Bool, unavailable: Bool) -> String? {
+    /// git failed (`failure`, Files' line for it), or nothing matched. Pure.
+    package nonisolated static func status(
+        scope: Scope, query: String, rows: [Row], searching: Bool, unavailable: Bool, failure: String? = nil
+    ) -> String? {
         guard !query.isEmpty, rows.isEmpty else { return nil }
         switch scope {
-        case .files: return unavailable ? "Not a git checkout" : searching ? "Searching…" : "No files or lines match"
+        case .files: return unavailable ? "Not a git checkout" : searching ? "Searching…" : failure ?? "No files or lines match"
         case .notes: return unavailable ? "No notes to search" : searching ? "Searching…" : "No notes or lines match"
         case .all, .terminal, .tabs: return nil
         }

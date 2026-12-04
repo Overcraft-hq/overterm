@@ -51,16 +51,16 @@ final class CheckoutSearchTests: XCTestCase {
     }
 
     /// EDIT-U6: a folder git can't list is told apart from a checkout
-    /// with nothing in it.
-    func testListingIsNilOutsideACheckout() async throws {
+    /// with nothing in it, and from a git that failed in a checkout.
+    func testListingTellsAFolderOutsideACheckout() async throws {
         let listed = await CheckoutSearch.listing(in: repo)
-        XCTAssertEqual(listed, [".gitignore", "notes.md", "src/main.swift"])
+        XCTAssertEqual(listed, .files([".gitignore", "notes.md", "src/main.swift"]))
         // The temporary folder is never inside a checkout.
         let plain = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-plain-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: plain) }
         let none = await CheckoutSearch.listing(in: plain)
-        XCTAssertNil(none, "not a checkout")
+        XCTAssertEqual(none, .notACheckout)
         let files = await CheckoutSearch.files(in: plain)
         XCTAssertEqual(files, [], "files' answer stays empty, as the editor's Go to File reads it")
         let empty = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-empty-\(UUID().uuidString)")
@@ -68,7 +68,7 @@ final class CheckoutSearchTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: empty) }
         _ = try await Git.run(["init", "-q", "-b", "main"], in: empty)
         let nothing = await CheckoutSearch.listing(in: empty)
-        XCTAssertEqual(nothing, [], "a checkout with no files is listed, empty")
+        XCTAssertEqual(nothing, .files([]), "a checkout with no files is listed, empty")
     }
 
     func testShortQueriesDontGrep() async {
