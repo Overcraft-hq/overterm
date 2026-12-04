@@ -48,6 +48,14 @@ package struct UsageChip: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
+            // A11Y (AGT-U11): the gauge's name, and its reading in words.
+            .accessibilityLabel(Text(verbatim: "Usage"))
+            .accessibilityValue(
+                Text(
+                    verbatim: shown.map { "\($0.snapshot.provider.name) \($0.meter.name): \($0.meter.spoken())" }
+                        ?? "every window the agents reported has started again since")
+            )
+            .accessibilityIdentifier("strip.usage")
             .help(
                 shown.map { shown in
                     "\(shown.snapshot.provider.name) · \(shown.meter.name) \(shown.meter.reading()), \(shown.meter.resets()) — " + usage

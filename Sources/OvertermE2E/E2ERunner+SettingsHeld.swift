@@ -107,5 +107,36 @@ extension E2ERunner {
         // It answers a BOOL: called through Objective-C's own declaration, not `perform`.
         return (element as AnyObject).accessibilityPerformPress?() ?? false
     }
+
+    /// The element `identifier` names under `root`: its label and value, and
+    /// its named actions (VoiceOver's Actions rotor) — and, with `perform`,
+    /// the one of that name performed as the rotor would. Nil when no
+    /// element has the identifier.
+    package static func accessibilityActions(_ identifier: String, in root: NSView, perform: String? = nil) -> (text: String, actions: [String], performed: Bool)? {
+        func get(_ object: NSObject, _ key: String) -> Any? { object.responds(to: Selector(key)) ? object.value(forKey: key) : nil }
+        var walked: Set<ObjectIdentifier> = []
+        func find(_ object: NSObject, depth: Int) -> NSObject? {
+            guard depth < 80, walked.insert(ObjectIdentifier(object)).inserted else { return nil }
+            if let view = object as? NSView, view.isHiddenOrHasHiddenAncestor { return nil }
+            if get(object, "accessibilityIdentifier") as? String == identifier { return object }
+            var children = (get(object, "accessibilityChildren") as? [Any] ?? []).compactMap { $0 as? NSObject }
+            if let view = object as? NSView { children += view.subviews }
+            for child in children { if let found = find(child, depth: depth + 1) { return found } }
+            return nil
+        }
+        guard let element = find(root, depth: 0) else { return nil }
+        let text = ["accessibilityLabel", "accessibilityValue"].compactMap { get(element, $0) as? String }.filter { !$0.isEmpty }.joined(separator: " | ")
+        let custom = (get(element, "accessibilityCustomActions") as? [NSAccessibilityCustomAction]) ?? []
+        var performed = false
+        if let perform, let action = custom.first(where: { $0.name == perform }) {
+            if let handler = action.handler {
+                performed = handler()
+            } else if let target = action.target as? NSObject, let selector = action.selector {
+                _ = target.perform(selector, with: action)
+                performed = true
+            }
+        }
+        return (text, custom.map(\.name), performed)
+    }
 }
 #endif

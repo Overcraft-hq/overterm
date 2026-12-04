@@ -53,6 +53,9 @@ package struct WorkingGlyph: View {
         LoopingStatus(kind: .breathing(symbol: symbol, size: size), animated: !motion.reduced)
             .fixedSize()
             .help("Working")
+            // A11Y (AGT-U11): the state in words, not only a breathing glyph.
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: "Working"))
     }
 }
 
@@ -68,6 +71,8 @@ package struct WaitingDot: View {
     package var body: some View {
         LoopingStatus(kind: .ringing(size: size), animated: !motion.reduced)
             .frame(width: size * 2.4, height: size * 2.4)
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: StatusWords.mark(.waiting) ?? ""))
     }
 }
 
@@ -102,6 +107,7 @@ package struct ResultMark: View {
         Image(systemName: failed ? "xmark.circle.fill" : "checkmark.circle.fill")
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(failed ? TabStatusStyle.failed : TabStatusStyle.done)
+            .accessibilityLabel(Text(verbatim: StatusWords.mark(failed ? .failed : .done) ?? ""))
     }
 }
 

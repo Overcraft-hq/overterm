@@ -67,6 +67,23 @@ package struct UsageMeter: Equatable, Sendable, Identifiable {
         return "resets in \(hours / 24) d\(hours % 24 > 0 ? " \(hours % 24) h" : "")"
     }
 
+    /// What the gauge's value says aloud (AGT-U11): "90% used, near the
+    /// limit, resets in 2 h" — the bar's length and colour in words; a
+    /// window that has started again says so and gives no percentage.
+    /// The meter's `name` is the gauge's label.
+    package func spoken(_ now: Date = Date()) -> String {
+        guard !isSpent(now) else { return "rolled over — no reading yet for the window running now" }
+        var words = ["\(Int(usedPercent.rounded()))% used"]
+        switch level(now) {
+        case .spent: words.append("at the limit")
+        case .close: words.append("near the limit")
+        case .easy: break
+        }
+        let resets = resets(now)
+        if !resets.isEmpty { words.append(resets) }
+        return words.joined(separator: ", ")
+    }
+
     /// How a meter reads as a warning: the chip and the bar take their
     /// colour from it.
     package enum Level { case easy, close, spent }

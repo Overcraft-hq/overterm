@@ -53,6 +53,9 @@ package struct SelectionBar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(TabColor.purple.color)
+            // A11Y (AGT-U11): its name, not the sparkle or the key drawn beside it.
+            .accessibilityLabel(Text(verbatim: "Ask an Agent"))
+            .accessibilityIdentifier("askAgent.ask")
             plain("Copy", actions.copy)
             plain("Copy as Markdown", actions.copyAsMarkdown)
             plain("Search the Web", actions.search)
@@ -123,6 +126,8 @@ package struct AskAgentView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(model.chosen == target.id ? Color.white : theme.text)
+                    // Which one is chosen, said and not only filled (AGT-U11).
+                    .accessibilityAddTraits(model.chosen == target.id ? .isSelected : [])
                 }
             }
             label("Include")
@@ -242,5 +247,9 @@ package struct AskAgentView: View {
         }
         .buttonStyle(.plain)
         .opacity(fixed ? 0.75 : 1)
+        // A checkbox drawn as a glyph: its state in words (AGT-U11).
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: on.wrappedValue ? "On" : "Off"))
+        .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
     }
 }
