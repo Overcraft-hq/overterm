@@ -88,6 +88,9 @@ package final class AgentOverviewModel: ObservableObject {
         /// Its panes' tags, in the tab's order.
         package let tags: [String]
         package let panes: Int
+        /// Each pane's Claude conversation, by its tag, as the census last
+        /// read it (`Tab.paneResumes`): which transcript the card reads.
+        package var sessions: [String: String] = [:]
     }
 
     /// Every card again: each tab's agent a lookup in the app's census
@@ -111,13 +114,15 @@ package final class AgentOverviewModel: ObservableObject {
         let snapshots = tabs.map { tab in
             Snapshot(
                 id: tab.id, title: tab.title, color: tab.color, agent: tab.agent, activity: tab.activity,
-                directory: tab.agentDirectory ?? tab.workingDirectory, tags: tab.terminals.map(\.processTag), panes: tab.terminals.count)
+                directory: tab.agentDirectory ?? tab.workingDirectory, tags: tab.terminals.map(\.processTag), panes: tab.terminals.count,
+                sessions: Self.sessions(of: tab))
         }
         // A pane not paired yet is paired from the lookup's snapshot and
         // read again (`PaneAgent.pairing`).
         let cards = await PaneAgent.pairing(census: census) {
             let (agents, snapshot) = PaneAgent.lookupAndSnapshot(snapshots.map { ($0.id, $0.tags) }, census: census, folders: true)
-            return (snapshots.map { Self.card(for: $0, agent: agents[$0.id], snapshot: snapshot) }, snapshot)
+            let transcripts = ClaudeTranscriptPairing.pair(snapshots.compactMap { Self.claude(of: $0, agent: agents[$0.id]) })
+            return (snapshots.map { Self.card(for: $0, agent: agents[$0.id], snapshot: snapshot, transcripts: transcripts) }, snapshot)
         }
         // What its agents' runs left that still runs (6.9).
         let ledger = LeftBehindLedger.shared
@@ -138,14 +143,44 @@ package final class AgentOverviewModel: ObservableObject {
         if highlighted == nil || !self.cards.contains(where: { $0.id == highlighted }) { highlighted = self.cards.first?.id }
     }
 
+    /// Each pane's Claude conversation, by its tag (`Tab.paneResumes`).
+    package static func sessions(of tab: Tab) -> [String: String] {
+        var sessions: [String: String] = [:]
+        for pane in tab.terminals {
+            guard let resume = tab.resume(of: pane), resume.agent == .claude, let session = resume.session else { continue }
+            sessions[pane.processTag] = session
+        }
+        return sessions
+    }
+
+    /// A tab's Claude as `ClaudeTranscriptPairing` pairs it: where it
+    /// works and, when known, its conversation — its pane's, else the one
+    /// its `--resume` named; a Claude tab whose Claude isn't running, its
+    /// first pane's. Nil for any other agent. Pure.
+    package nonisolated static func claude(of snapshot: Snapshot, agent running: PaneAgent?) -> ClaudeTranscriptPairing.Claude? {
+        guard (running?.kind ?? snapshot.agent) == .claude, let folder = running?.folder ?? snapshot.directory else { return nil }
+        let session: String?
+        if let running {
+            session = running.pane.flatMap { snapshot.sessions[$0] } ?? running.resumes
+        } else {
+            session = snapshot.tags.first { snapshot.sessions[$0] != nil }.flatMap { snapshot.sessions[$0] }
+        }
+        return ClaudeTranscriptPairing.Claude(tab: snapshot.id, folder: folder, session: session)
+    }
+
     /// A tab's card, with the agent the census found running in it — and,
-    /// from `census`, what that agent spends.
-    package nonisolated static func card(for snapshot: Snapshot, agent running: PaneAgent?, snapshot census: ActivitySnapshot? = nil) -> Card {
+    /// from `census`, what that agent spends. `transcripts`: each tab's
+    /// Claude transcript as `ClaudeTranscriptPairing` paired them across
+    /// the tabs; nil, this tab's paired alone.
+    package nonisolated static func card(
+        for snapshot: Snapshot, agent running: PaneAgent?, snapshot census: ActivitySnapshot? = nil, transcripts: [Tab.ID: URL]? = nil
+    ) -> Card {
         let agent = running?.kind ?? snapshot.agent
         let directory = running?.folder ?? snapshot.directory
-        let claude =
-            agent == .claude
-            ? directory.flatMap(ClaudeUsageReader.latestSession(for:)).flatMap { ClaudeActivity.read($0) } : nil
+        let transcript =
+            transcripts.map { $0[snapshot.id] }
+            ?? claude(of: snapshot, agent: running).flatMap { ClaudeTranscriptPairing.pair([$0])[snapshot.id] }
+        let claude = agent == .claude ? transcript.flatMap { ClaudeActivity.read($0) } : nil
         let codex = agent == .codex ? directory.flatMap { CodexSessionActivity.latest(for: $0) }.flatMap { $0.isEmpty ? nil : $0 } : nil
         return Card(
             id: snapshot.id, title: snapshot.title, color: snapshot.color, agent: agent, agentRunning: running != nil,
