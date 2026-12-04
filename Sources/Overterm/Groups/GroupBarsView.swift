@@ -8,8 +8,11 @@ package struct GroupBarsView: View {
     @ObservedObject package var focus: GroupFocus
     @ObservedObject package var store: TabStore
     @ObservedObject package var theme: ChromeTheme
+    /// Mirror Keys (TERM-N8): where keys go, and Stop.
+    @ObservedObject package var mirror: KeyMirrorModel
     /// The keys it names, as bound now.
     @ObservedObject var keys = Keybindings.shared
+    package let onStopMirror: () -> Void
     package let onSend: () -> Void
     package let onStopBroadcast: () -> Void
     package let onLeaveFocus: () -> Void
@@ -17,9 +20,12 @@ package struct GroupBarsView: View {
     package var onIncludeProduction: (String) -> Void = { _ in }
 
     package init(
-        broadcast: BroadcastModel, focus: GroupFocus, store: TabStore, theme: ChromeTheme, onSend: @escaping () -> Void, onStopBroadcast: @escaping () -> Void, onLeaveFocus: @escaping () -> Void,
+        broadcast: BroadcastModel, focus: GroupFocus, store: TabStore, theme: ChromeTheme, mirror: KeyMirrorModel = KeyMirrorModel(),
+        onStopMirror: @escaping () -> Void = {}, onSend: @escaping () -> Void, onStopBroadcast: @escaping () -> Void, onLeaveFocus: @escaping () -> Void,
         onIncludeProduction: @escaping (String) -> Void = { _ in }
     ) {
+        self._mirror = ObservedObject(wrappedValue: mirror)
+        self.onStopMirror = onStopMirror
         self.onIncludeProduction = onIncludeProduction
         self._broadcast = ObservedObject(wrappedValue: broadcast)
         self._focus = ObservedObject(wrappedValue: focus)
@@ -38,6 +44,7 @@ package struct GroupBarsView: View {
             Color.clear.allowsHitTesting(false)
             if focus.isFocusing { focusBar }
             if broadcast.isOpen { broadcastBar }
+            if mirror.isOn { mirrorBar }
         }
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
@@ -81,6 +88,38 @@ package struct GroupBarsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.strip)
         .overlay(alignment: .top) { Rectangle().fill(TabStatusStyle.signal.opacity(0.5)).frame(height: 1) }
+    }
+
+    // MARK: Mirror Keys
+
+    private var mirrorBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "keyboard.badge.ellipsis")
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(SplitHostView.mirrorSwiftUIColor)
+            Text(verbatim: mirror.summary)
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(theme.text)
+                .lineLimit(2)
+                .accessibilityIdentifier("mirror.summary")
+            Spacer(minLength: 0)
+            Text(verbatim: "Pastes and ⌘ keys stay in the pane they're typed in")
+                .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText.opacity(0.7))
+            Button("Stop") { onStopMirror() }
+                .buttonStyle(.plain)
+                .font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                .foregroundStyle(theme.dimText)
+                .accessibilityIdentifier("mirror.stop")
+            if let key = KeyHints.key("splits.mirrorKeys", keys: keys) {
+                Text(verbatim: key).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText.opacity(0.7))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(minHeight: ChromeMetrics.row(26))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.strip)
+        .overlay(alignment: .top) { Rectangle().fill(SplitHostView.mirrorSwiftUIColor.opacity(0.6)).frame(height: 1) }
     }
 
     // MARK: Focus

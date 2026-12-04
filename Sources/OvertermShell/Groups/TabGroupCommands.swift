@@ -204,6 +204,11 @@ extension TerminalWindowController {
             })
         menu.addItem(ClosureMenuItem("New Tab in Group") { [weak self] in self?.newTab(in: group) })
         menu.addItem(ClosureMenuItem("Broadcast Input to Group…") { [weak self] in self?.beginBroadcast(to: group) })
+        let mirroring = keyMirror.scope == .group(group.id)
+        menu.addItem(
+            ClosureMenuItem(mirroring ? "Stop Mirroring Keys" : "Mirror Keys to Group") { [weak self] in
+                mirroring ? self?.stopKeyMirror() : self?.beginKeyMirror(.group(group.id))
+            })
         let idle = tabs.filter { !$0.activity.isWorking && !$0.isPinned }.count
         if idle > 0 {
             menu.addItem(ClosureMenuItem("Close Idle Tabs (\(idle))") { [weak self] in self?.closeIdleTabs(in: group) })
@@ -323,7 +328,7 @@ extension TerminalWindowController {
 
     /// The bars take room only while one of them is on.
     package func updateGroupBars() {
-        groupBars?.isHidden = !(broadcast.isOpen || focus.isFocusing)
+        groupBars?.isHidden = !(broadcast.isOpen || focus.isFocusing || keyMirror.isOn)
     }
 
     /// Why a broadcast leaves `tab` out (TERM-G1): its focused pane
@@ -337,6 +342,88 @@ extension TerminalWindowController {
         if tab.activity.mark == .waiting { return .asking }
         if let pin = pane.kubePin, pin.isProduction { return .production(context: pin.context) }
         return nil
+    }
+
+    /// Why Mirror Keys leaves `pane` out (TERM-N8): broadcast's guard, a
+    /// pane at a time — its own lock, suspension and production pin (a
+    /// Kubernetes context, or a terraform running on a production root),
+    /// a terraform question on its screen or its tab's, and its tab's
+    /// agent asking when it is the asking pane or one an agent runs in.
+    package static func mirrorHold(_ pane: TerminalView, in tab: Tab) -> BroadcastModel.Held? {
+        if pane.inputLocked { return .locked }
+        if pane.isSuspended { return .suspended }
+        if let pin = pane.kubePin, pin.isProduction { return .production(context: pin.context) }
+        if let warning = TerraformPaneMonitor.shared.warnings[pane.processTag], warning.isProduction {
+            return .production(context: "terraform " + warning.root)
+        }
+        if tab.terraformAsk != nil || TerraformPaneMonitor.shared.asks[pane.processTag] != nil { return .terraform }
+        if tab.activity.mark == .waiting, tab.askingTerminal === pane || tab.resume(of: pane) != nil || tab.terminals.count == 1 {
+            return .asking
+        }
+        return nil
+    }
+
+    // MARK: Mirror Keys
+
+    /// Panes ▸ Mirror Keys (TERM-N8): on for the selected tab's panes when
+    /// it is split, else for its island; off when on.
+    @objc package func toggleKeyMirror(_ sender: Any?) {
+        if keyMirror.isOn { return stopKeyMirror() }
+        guard let tab = store.selected else { return }
+        if tab.isSplit {
+            beginKeyMirror(.tab(tab.id))
+        } else if let group = store.group(of: tab) {
+            beginKeyMirror(.group(group.id))
+        } else {
+            blocks(of: tab.terminal).say("Mirror Keys needs a split tab or a group of tabs", done: false)
+        }
+    }
+
+    /// Mirror Keys on for `scope`, its panes framed and the bar saying
+    /// where keys go and which panes are held.
+    package func beginKeyMirror(_ scope: KeyMirrorModel.Scope) {
+        keyMirror.members = { [weak self] scope in self?.keyMirrorMembers(scope) }
+        keyMirror.hold = { pane, tab in Self.mirrorHold(pane, in: tab) }
+        keyMirror.onChange = { [weak self] panes in self?.keyMirrorChanged(panes) }
+        let name: String
+        switch scope {
+        case .tab(let id): name = store.tabs.first { $0.id == id }?.title ?? "this tab"
+        case .group(let id): name = store.groups.first { $0.id == id }?.name ?? "the group"
+        }
+        if !keyMirror.begin(scope, name: name), let tab = store.selected {
+            blocks(of: tab.terminal).say("Mirror Keys needs two panes to mirror between", done: false)
+        }
+        updateGroupBars()
+    }
+
+    package func stopKeyMirror() {
+        keyMirror.stop()
+        updateGroupBars()
+    }
+
+    /// The scope's panes: a tab's every pane, an island's tabs' focused
+    /// ones. Nil once the tab or island is gone.
+    private func keyMirrorMembers(_ scope: KeyMirrorModel.Scope) -> [KeyMirrorModel.Member]? {
+        switch scope {
+        case .tab(let id):
+            guard let tab = store.tabs.first(where: { $0.id == id }) else { return nil }
+            return tab.terminals.map { pane in
+                KeyMirrorModel.Member(pane: pane, tab: tab, title: pane.title.map(Tab.shortened).flatMap { $0.isEmpty ? nil : $0 } ?? tab.title)
+            }
+        case .group(let id):
+            guard let group = store.groups.first(where: { $0.id == id }) else { return nil }
+            let tabs = store.tabs(in: group)
+            return tabs.isEmpty ? nil : tabs.map { KeyMirrorModel.Member(pane: $0.terminal, tab: $0, title: $0.title) }
+        }
+    }
+
+    /// The panes framed or unframed: their tabs' headers and hosts.
+    private func keyMirrorChanged(_ panes: [TerminalView]) {
+        for pane in panes {
+            guard let tab = tab(containing: pane) else { continue }
+            tab.objectWillChange.send()
+            host(of: tab)?.needsLayout = true
+        }
     }
 
     /// The bar's Include…: a production context's panes in this broadcast,

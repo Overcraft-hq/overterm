@@ -2712,6 +2712,7 @@ package final class E2ERunner {
         app.broadcast.refresh()
         check("answered, it is a target again", app.broadcast.targets.count == 2, app.broadcast.summary)
         app.stopBroadcast()
+        await keyMirrorChecks(group: group, first: first, second: second)
 
         // Stashing takes the island out of the strip and leaves it running.
         let running = app.store.tabs(in: group).count
