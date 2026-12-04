@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Agents: Settings ▸ Agents has a row per agent made from its launch — the line Overterm types with your arguments, whether it gets Overterm's tools, how it says it's waiting, whether the Inbox can answer it, and Terraform's guard
 - Inbox: the strip's chip, the Inbox, the Agents overview and the menu bar's tooltip count what waits in the same words — "2 waiting · 1 failed · 1 finished"
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart

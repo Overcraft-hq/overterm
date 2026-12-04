@@ -5530,6 +5530,7 @@ package final class E2ERunner {
         app.settingsPage.search = "kubectl"
         check("and by which kubectl its proxies run", app.settingsPage.sections.contains(.kubernetes), "\(app.settingsPage.sections)")
         await accessibilitySettingsChecks()
+        await agentTableChecks()
         app.settingsPage.search = ""
         app.settingsPage.show(.kubernetes)
         await pause(0.3)

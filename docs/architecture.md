@@ -2157,6 +2157,22 @@ opencode 1.18.31 (its `--help` and the strings of its binary), pi 0.73.1
 (its npm package's README, docs and dist), Gemini CLI 0.40.1 (`--help` and
 its installed bundle). None was run: a session reaches its model provider.
 
+Settings ▸ Agents shows all of it side by side (AGT-N7, `AgentCapabilities`,
+pure but for its hook): a row an agent, made from the launch code rather
+than written out — the line `AgentLaunch` types with Settings' arguments;
+the bridge as what a launch adds when it serves against one that doesn't
+(the variable or the flag named; Gemini's held where a real system
+defaults file is installed); waiting as the switch a launch turns on (pi's
+`-e`, Gemini's defaults file), else the agent's own OSC, else the screen
+read; the Inbox's buttons for the agents whose questions `AgentPrompt`
+reads (Claude Code, Codex, Gemini CLI), a typed reply for the rest; and
+Terraform's guard from `TerraformAgentGuard.support` — the guard's own
+`launch` decision, set as a hook by `TerraformFeature` (guarded: opencode,
+Gemini CLI; unverified: Claude Code, its rules checked against its
+splitter, not run; not possible: Codex, pi, Gemini under an
+administrator's policies). The installed CLI's version is left out: no
+version is kept in the code, and asking each CLI would run it.
+
 ## Usage
 
 What is left of each agent's quota, and what the work would have cost, in

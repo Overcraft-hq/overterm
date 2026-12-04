@@ -233,8 +233,58 @@ package struct SettingsPageView: View {
         default:
             SpecRows(section: model.section, model: model, settings: settings, theme: theme)
             if model.section == .appearance || model.section == .terminal { GhosttyNote(theme: theme) }
-            if model.section == .agents { AgentToolsOverview(settings: settings, theme: theme) }
+            if model.section == .agents {
+                AgentCapabilitiesTable(settings: settings, theme: theme)
+                AgentToolsOverview(settings: settings, theme: theme)
+            }
         }
+    }
+}
+
+/// Settings ▸ Agents: what each agent gets, side by side (AGT-N7) — made
+/// from the launch code (`AgentCapabilities`), never written by hand: the
+/// line Overterm types, the bridge, how it says it waits, the Inbox,
+/// Terraform's guard.
+private struct AgentCapabilitiesTable: View {
+    @ObservedObject var settings: Settings
+    @ObservedObject var theme: ChromeTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("What each agent gets").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText)
+                .padding(.bottom, 4)
+            Text("Made from what Overterm types to start each one, with your arguments above.")
+                .font(.caption).foregroundStyle(theme.dimText).padding(.bottom, 6)
+            ForEach(AgentCapabilities.all(settings: settings)) { row in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Image(systemName: row.agent.symbol).foregroundStyle(theme.dimText).frame(width: 16).accessibilityHidden(true)
+                        Text(verbatim: row.agent.productName).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
+                    }
+                    Text(verbatim: row.launchLine)
+                        .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
+                        .lineLimit(3).truncationMode(.middle).textSelection(.enabled)
+                        .help(row.launchLine)
+                    fact("Overterm's tools", row.bridgeHow)
+                    fact("Says it's waiting", row.waiting)
+                    fact("Answered from the Inbox", row.inbox)
+                    fact("Terraform guard", row.terraform.map { "\($0.word) — \(row.terraformNote)" } ?? row.terraformNote)
+                }
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("settings.agentTable.\(row.agent.rawValue)")
+                Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
+            }
+        }
+        .padding(.bottom, 16)
+    }
+
+    private func fact(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: label).foregroundStyle(theme.dimText).frame(width: 150, alignment: .leading)
+            Text(verbatim: value).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: ChromeMetrics.text(11)))
     }
 }
 
