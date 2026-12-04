@@ -320,12 +320,16 @@ private struct SessionListView: View {
                 SessionFilterField(text: $model.filter, theme: theme)
             }
             if model.sessions.isEmpty {
-                Text(model.loading ? "" : "No agent sessions in \(group?.name ?? "this folder") yet")
+                Text(verbatim: model.loading ? "" : SessionsModel.empty(in: group?.name ?? "this folder"))
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(12)
+                    .accessibilityIdentifier("sessions.empty")
                 if !model.loading {
                     KeyHint(EmptyStates.sessions, command: Agent.claude.newTabCommand, unbound: EmptyStates.sessionsUnbound, color: theme.text3)
                         .padding(.horizontal, 12)
                         .accessibilityIdentifier("sessions.emptyHint")
+                    Text(verbatim: SessionsModel.unread)
+                        .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                        .padding(.horizontal, 12).padding(.top, 8)
                 }
                 Spacer()
             } else {
@@ -334,7 +338,7 @@ private struct SessionListView: View {
                         LazyVStack(alignment: .leading, spacing: 2) {
                             let shown = model.shown
                             if shown.isEmpty {
-                                Text(verbatim: "No session matches “\(model.filter)”")
+                                Text(verbatim: SessionsModel.noMatch(model.filter))
                                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(12)
                             }
                             ForEach(shown) { session in
@@ -347,6 +351,18 @@ private struct SessionListView: View {
                             }
                         }
                         .padding(.bottom, 4)
+                        // The list came back full: older ones a page at a time.
+                        if model.canShowOlder {
+                            Button("Show older") {
+                                model.showOlder()
+                                actions.refresh()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: ChromeMetrics.text(11)))
+                            .foregroundStyle(theme.dimText)
+                            .padding(.horizontal, 12).padding(.bottom, 6)
+                            .accessibilityIdentifier("sessions.showOlder")
+                        }
                         // What isn't read, said once (D-24).
                         Text(verbatim: SessionsModel.unread)
                             .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)

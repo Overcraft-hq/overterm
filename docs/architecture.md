@@ -1337,6 +1337,14 @@ when opened and on its Reload only. opencode's says its conversation isn't
 read here. Resume and Resume in New Tab sit over it, as the row's menu has
 them; a click on a row still resumes.
 
+What the panel says when it has nothing (AGT-U10): its empty state names
+the agents it reads (`SessionsModel.empty`, "No Claude, Codex or opencode
+sessions in …"), with the unread line under it too; a filter that keeps
+nothing names the agent a word of it named (`SessionsModel.noMatch`: "No
+Claude sessions here", or "pi's conversations aren't listed here."). The
+list is read 60 at a time (`SessionsModel.limit`); when it comes back full
+a Show older button under it reads a page more.
+
 ## Review tabs (⇧⌘R)
 
 A branch, some commits or a pull request read as a reviewer reads them, in a
@@ -2207,6 +2215,13 @@ reset has passed, nor one with no reset to tell — once a window (by its
 reset, `UsageModel.alerted`, app-wide), and the notice says how old the
 figures are (`AttentionNotifier.notifyUsage`, under Notifications'
 switch).
+
+What isn't read is said (AGT-U10, `UsageReadability`, pure): a line an
+agent the app starts — Claude Code's and Codex's what is read and from
+where, opencode's, pi's and Gemini CLI's "usage not readable" and why.
+The empty pane lists all five; with cards shown, "Not shown here" lists
+the agents without one (a readable one that has written nothing yet says
+so).
 
 ## Opening from Finder
 

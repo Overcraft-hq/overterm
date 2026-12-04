@@ -37,6 +37,13 @@ extension E2ERunner {
         check("every word must match", app.sessions.shown.isEmpty)
         app.sessions.filter = ""
         check("an empty filter keeps them all", app.sessions.shown.count == app.sessions.sessions.count)
+        // AGT-U10: what the panel says when it has none, by agent.
+        app.sessions.filter = "codex nowhere-at-all"
+        check(
+            "a filter naming Codex that keeps nothing says so", app.sessions.shown.isEmpty && SessionsModel.noMatch(app.sessions.filter) == "No Codex session matches “nowhere-at-all”")
+        app.sessions.filter = ""
+        check("the empty panel names the agents it reads", SessionsModel.empty(in: "sessrepo").hasPrefix("No Claude, Codex or opencode sessions"))
+        check("a short list offers no older page", !app.sessions.canShowOlder && app.sessions.limit == SessionsModel.page)
 
         // Its transcript, read only, in the right slot.
         guard let row else { return }
