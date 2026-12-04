@@ -519,8 +519,7 @@ private struct SnippetListView: View {
                         VStack(spacing: 0) {
                             ForEach(store.snippets) { snippet in
                                 SnippetRowView(
-                                    snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions,
-                                    onDelete: { store.delete(snippet) }
+                                    snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions
                                 )
                                 .id(snippet.id)
                             }
@@ -543,7 +542,6 @@ private struct SnippetRowView: View {
     var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
-    let onDelete: () -> Void
     @State private var hovering = false
 
     var body: some View {
@@ -571,7 +569,8 @@ private struct SnippetRowView: View {
             Button("Insert") { actions.use(snippet, false) }
             Divider()
             Button("Edit…") { actions.edit(snippet) }
-            Button("Delete") { onDelete() }
+            // Asked first, naming it: there is no undo (EDIT-U10).
+            Button("Delete…") { actions.delete(snippet) }
         }
         .help(snippet.command)
     }

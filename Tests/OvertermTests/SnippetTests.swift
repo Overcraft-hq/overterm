@@ -130,6 +130,38 @@ final class SnippetTests: XCTestCase {
         XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["mine", "next"])
     }
 
+    /// EDIT-U10: Delete… asks, naming the snippet, and nothing is deleted —
+    /// in the list or the file — until the answer is yes.
+    @MainActor
+    func testDeletingAsksAndNothingGoesUntilConfirmed() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-snip-\(UUID().uuidString)/snippets.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = SnippetStore(url: url, watch: false)
+        let deploy = Snippet(name: "Deploy api", command: "deploy.sh api")
+        store.upsert(deploy)
+
+        var asked: WriteConfirmation?
+        var whileAsking: [String] = []
+        let refused = await store.delete(deploy) { question in
+            asked = question
+            whileAsking = SnippetStore(url: url, watch: false).snippets.map(\.name) + store.snippets.map(\.name)
+            return false
+        }
+        XCTAssertFalse(refused)
+        XCTAssertEqual(whileAsking, ["Deploy api", "Deploy api"], "nothing deleted while the question is up")
+        XCTAssertEqual(store.snippets.map(\.name), ["Deploy api"])
+        XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["Deploy api"])
+        XCTAssertEqual(asked?.title, "Delete the snippet “Deploy api”?")
+        XCTAssertEqual(asked?.button, "Delete")
+        XCTAssertEqual(asked?.destroys, true)
+        XCTAssertTrue(asked?.detail.contains("deploy.sh api") == true)
+
+        let deleted = await store.delete(deploy) { _ in true }
+        XCTAssertTrue(deleted)
+        XCTAssertTrue(store.snippets.isEmpty)
+        XCTAssertTrue(SnippetStore(url: url, watch: false).snippets.isEmpty)
+    }
+
     /// Open Snippets File on a first run: an empty list made for the editor.
     @MainActor
     func testTheFileForEditingIsMadeWhenThereIsNone() throws {

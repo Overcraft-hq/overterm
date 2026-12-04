@@ -122,7 +122,8 @@ extension TerminalWindowController {
     /// A key while the sidebar has the keyboard: ↑↓ (k j) move, → (l)
     /// opens, ← (h) closes, ↩ opens what is picked, Esc gives the keyboard
     /// back to the terminal. Files, Overgit (its worktrees too), Sessions
-    /// (⇧↩ a new tab), Snippets (↩ types it in, `r` runs, `e` edits) and
+    /// (⇧↩ a new tab), Snippets (↩ types it in, `r` runs, `e` edits, ⌫
+    /// deletes after asking) and
     /// Terraform (`TerraformPanelKey`); the other panels Esc alone.
     /// Overgit's Changes: Space stages, unstages or marks resolved, `c`
     /// goes to the commit message, `m` opens the row's menu.
@@ -140,6 +141,15 @@ extension TerminalWindowController {
                 return true
             }
             if letter == "r" { useSnippet(snippet, run: true) } else { editSnippet(snippet) }
+            return true
+        }
+        // ⌫: Delete…, asked as the row's menu asks (EDIT-U10).
+        if sidebarPanel.panel == .snippets, event.keyCode == 51 {
+            guard let snippet = keySnippet else {
+                NSSound.beep()
+                return true
+            }
+            Task { _ = await deleteSnippet(snippet) }
             return true
         }
         guard let key = SidebarKey(event) else { return false }

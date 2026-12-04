@@ -3,7 +3,7 @@ import AppKit
 
 /// The Snippets panel and its file (EDIT-U12): ⌘K's Open Snippets File in
 /// Overterm's own editor, an edit to the file followed, and a save from the
-/// panel that keeps an edit it hadn't read yet.
+/// panel that keeps an edit it hadn't read yet; Delete… asked (EDIT-U10).
 extension E2ERunner {
     package func snippetsPanelChecks() async {
         let store = app.snippets
@@ -43,6 +43,29 @@ extension E2ERunner {
         check(
             "a save from the panel keeps the edit it hadn't read",
             saved == [first.name, byHand.name, unseen.name, added.name], "\(saved)")
+
+        // Delete… (EDIT-U10): asked, naming it; nothing goes until the button.
+        let doomed = added
+        func sheetTexts() -> [String] {
+            guard let root = window.attachedSheet?.contentView else { return [] }
+            var texts: [String] = []
+            func walk(_ view: NSView) {
+                if let field = view as? NSTextField { texts.append(field.stringValue) }
+                view.subviews.forEach(walk)
+            }
+            walk(root)
+            return texts
+        }
+        let refused = Task { await self.app.deleteSnippet(doomed) }
+        check("Delete… asks first", await eventually(5) { self.window.attachedSheet != nil })
+        check("naming the snippet", sheetTexts().contains { $0.contains("“\(doomed.name)”") }, "\(sheetTexts())")
+        check("and nothing is deleted while it asks", store.snippets.contains { $0.id == doomed.id })
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+        check("Cancel deletes nothing", await refused.value == false && store.snippets.contains { $0.id == doomed.id })
+        let confirmed = Task { await self.app.deleteSnippet(doomed) }
+        _ = await eventually(5) { self.window.attachedSheet != nil }
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
+        check("Delete deletes it", await confirmed.value && !store.snippets.contains { $0.id == doomed.id }, "\(store.snippets.map(\.name))")
 
         if let index = app.editor?.buffers.firstIndex(where: { $0.url?.standardizedFileURL.path == path }) {
             app.editor?.closeBuffer(at: index)

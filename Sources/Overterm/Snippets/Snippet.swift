@@ -158,6 +158,23 @@ package final class SnippetStore: ObservableObject {
         save()
     }
 
+    /// Delete…'s question (EDIT-U10): the snippet named, its command shown,
+    /// Return on Cancel — there is no undo.
+    package static func deleteQuestion(for snippet: Snippet) -> WriteConfirmation {
+        WriteConfirmation(
+            title: "Delete the snippet “\(snippet.name)”?",
+            detail: "\(snippet.command)\n\nIt is removed from snippets.json; there is no undo.", button: "Delete", destroys: true)
+    }
+
+    /// The panel's Delete…: `ask` answers the question, and nothing goes
+    /// before it says yes. Whether it went.
+    @discardableResult
+    package func delete(_ snippet: Snippet, asking ask: @MainActor (WriteConfirmation) async -> Bool) async -> Bool {
+        guard await ask(Self.deleteQuestion(for: snippet)) else { return false }
+        delete(snippet)
+        return true
+    }
+
     private func save() {
         if unreadable {
             // What the file holds now can't be read: kept beside it, not lost.

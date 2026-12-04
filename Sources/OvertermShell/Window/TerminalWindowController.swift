@@ -636,7 +636,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 overgitActions: overgitActions,
                 snippetActions: SnippetActions(
                     use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
-                    edit: { [weak self] in self?.editSnippet($0) }
+                    edit: { [weak self] in self?.editSnippet($0) },
+                    delete: { [weak self] snippet in Task { _ = await self?.deleteSnippet(snippet) } }
                 ),
                 sessionActions: SessionActions(
                     resume: { [weak self] in self?.resume($0) },
@@ -4345,6 +4346,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 },
                 onCancel: close)
         }
+    }
+
+    /// The Snippets panel's Delete… (EDIT-U10): asked on the window, the
+    /// snippet named; nothing deleted before the button. Whether it went.
+    @discardableResult
+    package func deleteSnippet(_ snippet: Snippet) async -> Bool {
+        let window = window
+        return await snippets.delete(snippet) { question in await question.ask(on: window) != nil }
     }
 
     /// Shows a SwiftUI view as a sheet; the builder gets the closure that
