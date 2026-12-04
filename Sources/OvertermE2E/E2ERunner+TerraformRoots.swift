@@ -278,6 +278,45 @@ extension E2ERunner {
         app.hidePalette()
         await hcpRootChecks(in: empty, panel: panel)
         await openTofuRootChecks(in: empty, panel: panel)
+        await workspaceChipChecks(in: empty, panel: panel)
+    }
+
+    /// TF-U12: a remote root's workspace chip says it is reading while
+    /// `workspace list` runs, its menu opens under the chip, and the list
+    /// read once shows at once next time — with Read Again, which reads.
+    private func workspaceChipChecks(in checkout: URL, panel: TerraformPanelModel) async {
+        try? "terraform {\n  backend \"http\" {\n    address = \"http://127.0.0.1:9/state/acme-qa\"\n  }\n}\n".write(
+            to: checkout.appendingPathComponent("envs/qa/main.tf").creatingFolder(), atomically: true, encoding: .utf8)
+        let standIn = out("terraform-workspaces-stand-in/terraform")
+        guard (try? TerraformRecorder.writeStandIn(at: standIn, stdout: "* default\n  acme-stage\n")) != nil,
+            let recorder = try? TerraformRecorder.make(in: out("terraform-workspaces-recorder"), target: standIn.path)
+        else { return check("TF-U12: the stand-in and its wrapper", false) }
+        app.terraformWorkspaceBinary = recorder.wrapper
+        var menus: [([TerraformWorkspaces.MenuEntry], Bool)] = []
+        app.terraformWorkspaceMenuRecorder = { menus.append(($0, $1)) }
+        defer {
+            app.terraformWorkspaceBinary = nil
+            app.terraformWorkspaceMenuRecorder = nil
+        }
+        app.showTerraformPanel(nil)
+        var card: TerraformRootCard? { panel.roots.first { $0.path == "envs/qa" } }
+        check("TF-U12: a remote root is listed", await eventually(15) { card != nil }, "\(panel.roots.map(\.path))")
+        guard let card else { return }
+        check("its chip is on screen to open under", await eventually(5) { panel.workspaceAnchors[card.path]?.view?.window != nil })
+        app.chooseTerraformWorkspace(card, checkout: checkout)
+        check("the chip says it is reading at once", panel.workspaceReading.contains(card.path))
+        check("its menu comes with the list", await eventually(10) { menus.count == 1 }, "\(menus.count)")
+        check("reading said no more", !panel.workspaceReading.contains(card.path))
+        check("the menu opens under the chip", menus.first?.1 == true)
+        check(
+            "the backend's workspaces, Read Again below",
+            menus.first?.0.contains(.workspace("acme-stage", current: false)) == true && menus.first?.0.last == .readAgain, "\(menus.first?.0 ?? [])")
+        check("one workspace list ran", recorder.calls().map(\.arguments) == [TerraformCommands.workspaceList], "\(recorder.calls().map(\.arguments))")
+        app.chooseTerraformWorkspace(card, checkout: checkout)
+        check("the next press shows the list read before, at once", menus.count == 2 && !panel.workspaceReading.contains(card.path))
+        check("and runs nothing", recorder.calls().count == 1)
+        app.chooseTerraformWorkspace(card, checkout: checkout, readAgain: true)
+        check("Read Again reads", await eventually(10) { menus.count == 3 && recorder.calls().count == 2 }, "\(recorder.calls().count)")
     }
 
     /// TF-G8: an OpenTofu root — a `.tofu` file, `registry.opentofu.org` in
