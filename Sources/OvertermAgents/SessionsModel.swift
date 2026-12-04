@@ -15,6 +15,50 @@ package final class SessionsModel: ObservableObject {
     /// session's title, last prompt, folder and agent (`AgentSessionFilter`).
     @Published package var filter = ""
 
+    /// How many sessions are listed: a page more each "Show older".
+    @Published package private(set) var limit = SessionsModel.page
+    package nonisolated static let page = 60
+
+    /// Whether older sessions may be left out: the list came back full.
+    package var canShowOlder: Bool { sessions.count >= limit }
+
+    /// One page more at the next read (the caller reads again).
+    package func showOlder() { limit += Self.page }
+
+    /// The agents whose conversations the panel lists, in the app's order.
+    package nonisolated static let listed: [Agent] = [.claude, .codex, .opencode]
+
+    /// The panel with nothing in it: whose sessions it looked for, by name
+    /// (AGT-U10).
+    package nonisolated static func empty(in folder: String) -> String {
+        "No \(names(listed)) sessions in \(folder) yet"
+    }
+
+    /// The filter kept nothing. A word naming an agent says whose sessions
+    /// there are none of — "No Claude sessions" —; an agent the panel
+    /// doesn't read says so instead. Pure.
+    package nonisolated static func noMatch(_ filter: String) -> String {
+        let words = filter.split(whereSeparator: \.isWhitespace).map(String.init)
+        let agents = words.compactMap(agent(named:))
+        let rest = words.filter { agent(named: $0) == nil }.joined(separator: " ")
+        guard let agent = agents.first else { return "No session matches “\(filter)”" }
+        guard listed.contains(agent) else { return "\(agent.productName)'s conversations aren't listed here." }
+        return rest.isEmpty ? "No \(agent.name) sessions here" : "No \(agent.name) session matches “\(rest)”"
+    }
+
+    /// An agent by the word a person would type for it: its name or command.
+    nonisolated static func agent(named word: String) -> Agent? {
+        let word = word.lowercased()
+        return Agent.allCases.first { $0.name.lowercased() == word || $0.rawValue == word }
+    }
+
+    /// "Claude, Codex or opencode".
+    nonisolated static func names(_ agents: [Agent]) -> String {
+        let names = agents.map(\.name)
+        guard names.count > 1 else { return names.first ?? "agent" }
+        return names.dropLast().joined(separator: ", ") + " or " + names[names.count - 1]
+    }
+
     /// The sessions the filter keeps.
     package var shown: [AgentSession] { sessions.filter { AgentSessionFilter.matches($0, filter) } }
 
@@ -61,7 +105,8 @@ package final class SessionsModel: ObservableObject {
                     + Self.running(asked.map(\.id), codexes, kind: .codex), snapshot
             )
         }
-        let sessions = await PaneAgent.offMain { Self.list(in: directories) }
+        let limit = limit
+        let sessions = await PaneAgent.offMain { Self.list(in: directories, limit: limit) }
         self.sessions = sessions
         self.running = Self.running(sessions, claudes)
     }
