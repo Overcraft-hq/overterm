@@ -388,6 +388,15 @@ package struct TabActivity: Equatable {
         return true
     }
 
+    /// A clipboard request kept for this tab until you look (TERM-U13):
+    /// marked as an MCP ask is — waiting, with what it asks — and its mark
+    /// goes the same way once it is asked or refused.
+    @discardableResult
+    package mutating func clipboardAsked(_ text: String, visible: Bool) -> Bool { mcpAsked(text, visible: visible) }
+
+    @discardableResult
+    package mutating func clipboardAnswered(_ text: String) -> Bool { mcpAnswered(text) }
+
     package mutating func seen() {
         fromMCP = false
         mark = .none

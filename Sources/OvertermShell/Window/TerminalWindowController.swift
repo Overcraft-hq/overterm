@@ -1654,6 +1654,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The selected tab has been seen once the window is in front.
     private func markSelectedSeen() {
         showSelectedApproval()
+        showHeldClipboard()
         guard let tab = store.selected, isVisible(tab), tab.activity.needsAttention else { return }
         Start.shared.note(.waitingTabSelected(tab.id))
         tab.activity.seen()
@@ -1803,19 +1804,112 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A sheet is asking about a clipboard request: one at a time.
     private var askingClipboard = false
 
+    /// A clipboard request kept unanswered for a tab out of sight
+    /// (TERM-U13), until its tab is looked at or `clipboardHoldLimit`.
+    private struct HeldClipboard {
+        let id = UUID()
+        weak var pane: TerminalView?
+        let confirmation: ClipboardConfirmation
+        let answer: @MainActor (Bool) -> Void
+        var expiry: Task<Void, Never>?
+    }
+    private var heldClipboard: [HeldClipboard] = []
+
+    /// How long a request is kept for a tab nobody looks at; a scenario
+    /// shortens it to see one run out.
+    package var clipboardHoldLimit = ClipboardConfirmation.holdLimit
+
     /// libghostty wants `confirmation` confirmed for `terminal`: a paste that
-    /// could run commands, or a program reading the clipboard. Asks in a
-    /// sheet — for the selected tab only, one at a time; anything else is
-    /// refused at once — and tells `answer` whether it's allowed.
+    /// could run commands, or a program reading or setting the clipboard.
+    /// Asks in a sheet over the tab in front, one at a time. A request from
+    /// a tab out of sight — or made while a sheet is up — is kept, said in
+    /// its pane's header and on its tab, and asked when you look; refused
+    /// if nobody does within `clipboardHoldLimit`. Never answered silently.
     package func confirmClipboard(_ confirmation: ClipboardConfirmation, from terminal: TerminalView, answer: @escaping @MainActor (Bool) -> Void) {
-        let fromSelectedTab = store.selected?.terminals.contains { $0 === terminal } == true
-        guard let window, ClipboardConfirmation.shouldAsk(fromSelectedTab: fromSelectedTab, alreadyAsking: askingClipboard) else {
-            return answer(false)
+        let fromSelectedTab = store.selected?.terminals.contains { $0 === terminal } == true && window != nil
+        let decision = ClipboardConfirmation.decide(
+            fromSelectedTab: fromSelectedTab, alreadyAsking: askingClipboard,
+            alreadyHolding: heldClipboard.contains { $0.pane === terminal }, kind: confirmation.kind)
+        switch decision {
+        case .ask:
+            askClipboard(confirmation, from: terminal, answer: answer)
+        case .refuse:
+            blocks(of: terminal).clipboardWord = .init(text: confirmation.refusedWord, held: false)
+            answer(false)
+        case .hold:
+            holdClipboard(confirmation, from: terminal, answer: answer)
         }
+    }
+
+    private func holdClipboard(_ confirmation: ClipboardConfirmation, from terminal: TerminalView, answer: @escaping @MainActor (Bool) -> Void) {
+        var held = HeldClipboard(pane: terminal, confirmation: confirmation, answer: answer)
+        let id = held.id
+        let limit = clipboardHoldLimit
+        held.expiry = Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled else { return }
+            self?.expireHeldClipboard(id)
+        }
+        heldClipboard.append(held)
+        blocks(of: terminal).clipboardWord = .init(text: confirmation.heldWord, held: true)
+        if let tab = tab(containing: terminal) {
+            if tab.activity.clipboardAsked(confirmation.tabNote, visible: isVisible(tab)) { notifyUnlessHeld(tab) }
+            updateAttentionBadge()
+        }
+        // In front already, behind another sheet: asked once that one closes.
+    }
+
+    /// Nobody looked in time: refused, and said where it asked.
+    private func expireHeldClipboard(_ id: UUID) {
+        guard let index = heldClipboard.firstIndex(where: { $0.id == id }) else { return }
+        let held = heldClipboard.remove(at: index)
+        release(held)
+        if let pane = held.pane { blocks(of: pane).clipboardWord = .init(text: held.confirmation.refusedWord, held: false) }
+        held.answer(false)
+    }
+
+    /// Its tab's mark goes with it.
+    private func release(_ held: HeldClipboard) {
+        held.expiry?.cancel()
+        guard let pane = held.pane, let tab = tab(containing: pane) else { return }
+        if tab.activity.clipboardAnswered(held.confirmation.tabNote) { AttentionNotifier.withdraw(tab: tab) }
+        updateAttentionBadge()
+    }
+
+    /// The tab in front was looked at, or a sheet closed: the first request
+    /// kept for its panes is asked now. A refusal said there goes after a
+    /// while, now that it has been seen.
+    package func showHeldClipboard() {
+        heldClipboard.removeAll { held in
+            guard held.pane == nil else { return false }
+            held.expiry?.cancel()
+            return true
+        }
+        guard let tab = store.selected, window?.attachedSheet == nil, !askingClipboard else { return }
+        for pane in tab.terminals {
+            let blocks = blocks(of: pane)
+            guard let word = blocks.clipboardWord, !word.held else { continue }
+            Task { [weak blocks] in
+                try? await Task.sleep(for: PaneBlocks.noticeLasts * 2)
+                if blocks?.clipboardWord == word { blocks?.clipboardWord = nil }
+            }
+        }
+        guard let index = heldClipboard.firstIndex(where: { held in tab.terminals.contains { $0 === held.pane } }),
+            let pane = heldClipboard[index].pane
+        else { return }
+        let held = heldClipboard.remove(at: index)
+        release(held)
+        blocks(of: pane).clipboardWord = nil
+        askClipboard(held.confirmation, from: pane, answer: held.answer)
+    }
+
+    /// The sheet: deny first, only a click hands anything over.
+    private func askClipboard(_ confirmation: ClipboardConfirmation, from terminal: TerminalView, answer: @escaping @MainActor (Bool) -> Void) {
+        guard let window else { return answer(false) }
         askingClipboard = true
         let alert = NSAlert()
         alert.messageText = confirmation.title
-        alert.informativeText = confirmation.message(tab: store.selected?.title ?? "this tab")
+        alert.informativeText = confirmation.message(tab: tab(containing: terminal)?.title ?? "this tab")
         alert.accessoryView = Self.clipboardPreview(confirmation.preview())
         // Deny (Cancel) first: Return answers no, and handing anything over
         // takes a click. A Return already on its way to the terminal must
@@ -1826,6 +1920,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         alert.beginSheetModal(for: window) { [weak self] response in
             self?.askingClipboard = false
             answer(response == .alertSecondButtonReturn)
+            // The next one kept for this tab, after this sheet has gone.
+            DispatchQueue.main.async { self?.showHeldClipboard() }
         }
     }
 

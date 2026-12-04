@@ -6461,7 +6461,16 @@ package final class E2ERunner {
             "Paste hands it over", await eventually { contents(pasted) == "first line\nsecond line\n" },
             contents(pasted)?.debugDescription ?? "missing")
 
-        // A program in a tab you aren't looking at is refused without a sheet.
+        await clipboardBackgroundChecks(reader: reader, contents: contents)
+    }
+
+    /// TERM-U13: a program in a tab you aren't looking at is neither
+    /// answered nor refused silently — kept, said in its pane's header and
+    /// on its tab, asked when you look; refused, and said, if nobody does
+    /// in time.
+    private func clipboardBackgroundChecks(reader: URL, contents: (URL) -> String?) async {
+        guard let asking = app.store.selected else { return check("a tab to ask from", false) }
+        let blocks = app.blocks(of: asking.terminal)
         let background = out("background")
         let waiting = out("background-waiting")
         check(
@@ -6470,10 +6479,46 @@ package final class E2ERunner {
                 FileManager.default.fileExists(atPath: waiting.path)
             })
         app.newTab(nil)
-        await eventually(15) { contents(background) != nil }
         check(
-            "a background tab's read is refused without asking", window.attachedSheet == nil && contents(background) == "\u{1b}]52;c;\u{1b}\\",
-            "sheet: \(window.attachedSheet != nil), reply: \(contents(background)?.debugDescription ?? "none")")
+            "a background tab's read is kept, said in its pane's header",
+            await eventually(15) { blocks.clipboardWord?.held == true }, blocks.clipboardWord?.text ?? "nothing said")
+        check("with no sheet over the tab in front", window.attachedSheet == nil)
+        check("and nothing answered yet", contents(background) == nil, contents(background)?.debugDescription ?? "")
+        check(
+            "its tab is marked as waiting for you", asking.activity.mark == .waiting && asking.activity.note == "Wants to read the clipboard",
+            "\(asking.activity.mark) \(asking.activity.note ?? "")")
+        app.store.select(asking)
+        check("looking at it asks", await eventually(5) { self.window.attachedSheet != nil })
+        check("the header's word goes once asked", blocks.clipboardWord == nil, blocks.clipboardWord?.text ?? "")
+        check("Allow answers it", clickSheetButton("Allow"))
+        let encoded = Data((GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD)?.string(forType: .string) ?? "").utf8).base64EncodedString()
+        await eventually { contents(background) != nil }
+        check(
+            "the program gets the clipboard once you allowed it", contents(background) == "\u{1b}]52;c;\(encoded)\u{1b}\\",
+            contents(background)?.debugDescription ?? "no reply")
+
+        // Nobody looks in time: refused, and said — never silently.
+        app.clipboardHoldLimit = .seconds(2)
+        let late = out("background-late")
+        let lateWaiting = out("background-late-waiting")
+        check(
+            "another reader waits in this tab",
+            await run("touch \(lateWaiting.path); sleep 2; python3 \(reader.path) \(late.path)") {
+                FileManager.default.fileExists(atPath: lateWaiting.path)
+            })
+        app.newTab(nil)
+        await eventually(15) { contents(late) != nil }
+        check(
+            "unlooked at, it is refused in time", window.attachedSheet == nil && contents(late) == "\u{1b}]52;c;\u{1b}\\",
+            "sheet: \(window.attachedSheet != nil), reply: \(contents(late)?.debugDescription ?? "none")")
+        check(
+            "and its pane's header says so", blocks.clipboardWord == .init(text: "Asked to read the clipboard, refused in the background", held: false),
+            blocks.clipboardWord?.text ?? "nothing said")
+        check("its tab's mark went with it", asking.activity.note != "Wants to read the clipboard", asking.activity.note ?? "")
+        app.store.select(asking)
+        await pause(0.5)
+        check("looking at it shows the word, no sheet", window.attachedSheet == nil && blocks.clipboardWord?.held == false)
+        app.clipboardHoldLimit = ClipboardConfirmation.holdLimit
     }
 
     /// The attached sheet's preview: the text view in its accessory.
