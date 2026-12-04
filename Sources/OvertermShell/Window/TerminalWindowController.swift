@@ -4116,8 +4116,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             },
             PaletteItem(id: "a.snippetsFile", group: .action, title: "Open Snippets File", subtitle: snippets.url.path, symbol: "doc.text") {
                 [weak self] _, _ in
+                // In Overterm's editor; the store follows what is saved there.
                 guard let self else { return }
-                NSWorkspace.shared.open(self.snippets.url)
+                self.openInEditor(self.snippets.fileForEditing())
             },
         ]
         items += store.tabs.map { tab in

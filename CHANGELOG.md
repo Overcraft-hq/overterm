@@ -172,6 +172,7 @@ version is tagged `v<version>`.
 - Kubernetes: Context Settings… sets the name a context is shown by and its favourite namespaces, and a context is pinned from its menu or the sheet — no editing settings.json by hand
 - build: macOS 15 is now the oldest macOS Overterm runs on (it was 13)
 - Editor: the bar over a file rewritten on disk under your edits has Compare — the disk's version against yours, a diff in a tab of its own; a problem's hover has Ask an Agent, which hands its line and the problem to the Ask Agent sheet
+- Snippets: ⌘K's Open Snippets File opens it in Overterm's editor, and an edit to the file shows in the panel at once — a save from the panel no longer writes over it
 
 ## 1.6.8 — 2026-11-26
 

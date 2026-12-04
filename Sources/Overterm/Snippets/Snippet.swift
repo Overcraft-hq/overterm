@@ -45,11 +45,21 @@ package struct Snippet: Codable, Identifiable, Equatable {
     }
 }
 
-/// Snippets, kept as a JSON file you can also edit by hand.
+/// Snippets, kept as a JSON file you can also edit by hand — in Overterm's
+/// editor (⌘K's Open Snippets File) or anywhere else: the file is watched,
+/// as settings.json is, and a save from the panel reads an edit it hasn't
+/// seen yet first, so it never writes over one.
 @MainActor
 package final class SnippetStore: ObservableObject {
     @Published package private(set) var snippets: [Snippet] = []
     package let url: URL
+
+    /// The file as last read or written, to tell an outside edit from our own.
+    private var known: Data?
+    /// The file on disk doesn't decode (an edit half made, a typo): the list
+    /// stays as it was, and the next save sets the file aside first.
+    private var unreadable = false
+    private var watcher: DirectoryWatcher?
 
     package static var defaultURL: URL {
         AppEnvironment.supportDirectory.appendingPathComponent("snippets.json")
@@ -73,23 +83,67 @@ package final class SnippetStore: ObservableObject {
         snippets.filter { !planted.contains([$0.name, $0.command]) }
     }
 
-    package init(url: URL = defaultURL) {
+    /// `watch`: follow the file on disk (the app's stores; a test reads it
+    /// again with `reload()`). Its folder is the support folder — an
+    /// isolated run's own.
+    package init(url: URL = defaultURL, watch: Bool = true) {
         self.url = url
-        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([Snippet].self, from: data) {
+        let data = try? Data(contentsOf: url)
+        known = data
+        if let data, let saved = try? JSONDecoder().decode([Snippet].self, from: data) {
             snippets = Self.withoutPlanted(saved)
             // Only when it dropped something: a save on every launch would
             // rewrite a file the user may be editing by hand.
             if snippets.count != saved.count { save() }
-        } else if !FileManager.default.fileExists(atPath: url.path) {
+        } else if data == nil {
             // Nothing written until there is a snippet to write.
         } else {
             // Unreadable: set aside, so the next save doesn't write over what
             // was in it; the list starts empty.
             UnreadableFile.setAside(url)
+            known = nil
+        }
+        if watch {
+            // FSEvents follows a folder that exists (Settings' reason).
+            let directory = url.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            watcher = DirectoryWatcher(root: directory, latency: 0.2) { [weak self] _ in self?.reload() }
         }
     }
 
+    /// Reads the file again when it changed since it was last read or
+    /// written: what the watcher does, and every write first.
+    package func reload() {
+        let data = try? Data(contentsOf: url)
+        guard data != known else { return }
+        known = data
+        guard let data else {
+            // Removed by hand: nothing left to keep.
+            unreadable = false
+            if !snippets.isEmpty { snippets = [] }
+            return
+        }
+        guard let saved = try? JSONDecoder().decode([Snippet].self, from: data) else {
+            unreadable = true
+            return
+        }
+        unreadable = false
+        let kept = Self.withoutPlanted(saved)
+        if kept != snippets { snippets = kept }
+    }
+
+    /// The file for the editor: made, an empty list, when nothing has been
+    /// written yet.
+    package func fileForEditing() -> URL {
+        reload()
+        if !FileManager.default.fileExists(atPath: url.path) { save() }
+        return url
+    }
+
     package func upsert(_ snippet: Snippet) {
+        // An outside edit the watcher hasn't reported yet is read first:
+        // this write keeps it.
+        reload()
         if let i = snippets.firstIndex(where: { $0.id == snippet.id }) {
             snippets[i] = snippet
         } else {
@@ -99,16 +153,24 @@ package final class SnippetStore: ObservableObject {
     }
 
     package func delete(_ snippet: Snippet) {
+        reload()
         snippets.removeAll { $0.id == snippet.id }
         save()
     }
 
     private func save() {
+        if unreadable {
+            // What the file holds now can't be read: kept beside it, not lost.
+            UnreadableFile.setAside(url)
+            unreadable = false
+        }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(snippets).write(to: url, options: .atomic)
+            let data = try encoder.encode(snippets)
+            try data.write(to: url, options: .atomic)
+            known = data
         } catch {
             GhosttyRuntime.logger.error("snippets save failed: \(error.localizedDescription, privacy: .public)")
         }

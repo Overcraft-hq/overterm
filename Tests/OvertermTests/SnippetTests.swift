@@ -83,6 +83,64 @@ final class SnippetTests: XCTestCase {
         XCTAssertEqual(try aside.first.map { try String(contentsOf: $0, encoding: .utf8) }, "[{broken")
         XCTAssertEqual(SnippetStore(url: url).snippets.map(\.name), ["new"])
     }
+
+    /// EDIT-U12: the file edited outside the panel is read again, and a save
+    /// from the panel never writes over an edit it hasn't read yet.
+    @MainActor
+    func testAnOutsideEditIsReadAndNeverWrittenOver() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-snip-\(UUID().uuidString)/snippets.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = SnippetStore(url: url, watch: false)
+        let mine = Snippet(name: "mine", command: "make test")
+        store.upsert(mine)
+
+        let byHand = Snippet(name: "by hand", command: "ls -la")
+        try JSONEncoder().encode([mine, byHand]).write(to: url, options: .atomic)
+        store.reload()
+        XCTAssertEqual(store.snippets.map(\.name), ["mine", "by hand"])
+
+        // Edited again, and saved from the panel before anything read it.
+        let unseen = Snippet(name: "unseen", command: "git status")
+        try JSONEncoder().encode([mine, byHand, unseen]).write(to: url, options: .atomic)
+        store.upsert(Snippet(name: "added", command: "echo added"))
+        XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["mine", "by hand", "unseen", "added"])
+
+        // Deleting too: the outside edit stays.
+        try JSONEncoder().encode([mine, byHand, unseen, Snippet(name: "late", command: "true")]).write(to: url, options: .atomic)
+        store.delete(mine)
+        XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["by hand", "unseen", "late"])
+    }
+
+    /// An edit half made doesn't empty the list, and the next save keeps
+    /// what the file held beside it rather than writing over it.
+    @MainActor
+    func testAnUnreadableOutsideEditIsKeptAside() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-snip-\(UUID().uuidString)/snippets.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = SnippetStore(url: url, watch: false)
+        store.upsert(Snippet(name: "mine", command: "make test"))
+        try Data("[{\"half".utf8).write(to: url, options: .atomic)
+        store.reload()
+        XCTAssertEqual(store.snippets.map(\.name), ["mine"])
+
+        store.upsert(Snippet(name: "next", command: "ls"))
+        let aside = try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("snippets.unreadable-") }
+        XCTAssertEqual(aside.count, 1)
+        XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["mine", "next"])
+    }
+
+    /// Open Snippets File on a first run: an empty list made for the editor.
+    @MainActor
+    func testTheFileForEditingIsMadeWhenThereIsNone() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-snip-\(UUID().uuidString)/snippets.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = SnippetStore(url: url, watch: false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(store.fileForEditing(), url)
+        let data = try Data(contentsOf: url)
+        XCTAssertEqual(try JSONDecoder().decode([Snippet].self, from: data), [])
+    }
 }
 
 final class FuzzyMatchTests: XCTestCase {
