@@ -771,7 +771,12 @@ package final class ResourceTableView: NSTableView {
         super.viewDidMoveToWindow()
         // A window opened under a resting pointer: not a move either.
         pointerSeen = window == nil ? nil : NSEvent.mouseLocation
+        // A page waiting to give its list the keyboard hears it came (`WorkspacePages.focusList`).
+        if window != nil { NotificationCenter.default.post(name: Self.enteredWindow, object: self) }
     }
+
+    /// Posted when a table comes into a window, on the main thread.
+    package static let enteredWindow = Notification.Name("OvertermResourceTableEnteredWindow")
 
     package override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)

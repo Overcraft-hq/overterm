@@ -41,7 +41,10 @@ extension E2ERunner {
         let keyed = await eventually(2) { self.window.firstResponder === right }
         check("selected, with the keyboard", app.store.selectedID == moved.id && keyed)
         check("the old tab keeps the other pane, whole", tab.terminals == [left] && !tab.isSplit)
-        check("its shell and text came with it", (right.scrollbackText ?? "").contains("moved-pane-42"))
+        // Its text is read off the surface, which is put in its new tab's host first: wait for it.
+        check(
+            "its shell and text came with it", await eventually(2) { (right.scrollbackText ?? "").contains("moved-pane-42") },
+            String((right.scrollbackText ?? "").suffix(120)).debugDescription)
         right.insertText("echo still-alive-$((6*7))")
         right.pressReturn()
         check("and it still runs", await eventually(8) { (right.scrollbackText ?? "").contains("still-alive-42") })

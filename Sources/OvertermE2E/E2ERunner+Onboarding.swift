@@ -20,6 +20,10 @@ extension E2ERunner {
     /// says how to start one. Read from the accessibility tree; nothing pressed.
     func onboardingSidebarChecks() async {
         guard let root = window.contentView else { return check("the window's content", false) }
+        // SwiftUI builds its accessibility tree only when asked: on, as an
+        // assistive app would — the nightly's runner has none.
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
         let keys = Keybindings.shared
         func help(_ id: String) -> [String] { Self.accessibilityHelps("sidebar.rail.\(id)", in: root) }
         func present(_ id: String) -> Bool { Self.accessibilityPress(id, in: root, press: false) }
@@ -165,6 +169,11 @@ extension E2ERunner {
         let start = Start.shared
         check("the onboarding scenario wakes Start in an isolated run", start.active)
         guard start.active else { return }
+        // Every press here goes through the accessibility tree, which SwiftUI
+        // builds only when asked: on, as an assistive app would — the
+        // nightly's runner has none.
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
         func present(_ id: String) -> Bool { Self.accessibilityPress(id, in: root, press: false) }
         func press(_ id: String) -> Bool { Self.accessibilityPress(id, in: root) }
         func keyboardStays(_ after: String) async {
@@ -351,15 +360,22 @@ extension E2ERunner {
         _ = await eventually(2) { self.window.firstResponder === other.terminal }
         let strip = app.tabBarView.map { bar in bar.convert(NSPoint(x: bar.bounds.maxX - 24, y: bar.bounds.midY), to: nil) }
         let stripBefore = strip.map { Self.answering(window, at: $0) }
-        func notify(_ tab: Tab) {
-            tab.terminal.insertText("printf '\\033]777;notify;Claude;needs your permission\\a'")
+        // Ghostty shows one notification a second, and drops one identical
+        // to the last within five (Surface.showDesktopNotification): each
+        // has its own words, and the next waits out the second.
+        var notified = Date.distantPast
+        func notify(_ tab: Tab, _ body: String) async {
+            let since = Date().timeIntervalSince(notified)
+            if since < 1.2 { await pause(1.2 - since) }
+            tab.terminal.insertText("printf '\\033]777;notify;Claude;\(body)\\a'")
             tab.terminal.pressReturn()
         }
         // The live decision `AttentionNotifier.notify` asks: a fresh first
         // launch, tips on, T1 not seen — the question waits for T1.
         check("before the first mark, the notification ask is held for T1", Start.shared.holdsNotificationAsk)
-        notify(worked)
+        await notify(worked, "needs your permission")
         check("the task's tab is marked waiting", await eventually(10) { worked.activity.mark == .waiting }, "\(worked.activity.mark)")
+        notified = Date()
         func showsT1() -> Bool {
             if case .needsYou(_, .waiting, _)? = start.state.banner { return true }
             return false
@@ -406,8 +422,8 @@ extension E2ERunner {
         // 11. Another mark: no tip — each shows once.
         worked.activity.seen()
         app.updateAttentionBadge()
-        notify(worked)
-        check("the tab is marked again", await eventually(10) { worked.activity.mark == .waiting })
+        await notify(worked, "needs your permission again")
+        check("the tab is marked again", await eventually(10) { worked.activity.mark == .waiting }, "\(worked.activity.mark)")
         await pause(0.3)
         check("and no tip comes", start.state.banner == nil && start.state.waiting.isEmpty && !present("tip.banner"))
         await keyboardStays("a second mark")
@@ -551,9 +567,10 @@ extension E2ERunner {
             page.flatMap { page in (window.firstResponder as? NSView)?.isDescendant(of: page) } ?? false, "\(String(describing: window.firstResponder))")
         let rows = SetupCheck.rows(facts: facts)
         check("its rows are the injected facts'", await eventually(5) { self.app.setupPage.rows == rows }, "\(String(describing: self.app.setupPage.rows))")
+        // The rows are the model's first, drawn a moment later: each waited for.
         for row in rows {
-            let shown = Self.accessibilityElement("setup.detail.\(row.id.key)", in: root)?.text ?? ""
-            check("\(row.title) says “\(row.detail)”", shown.contains(row.detail), shown)
+            func shown() -> String { Self.accessibilityElement("setup.detail.\(row.id.key)", in: root)?.text ?? "" }
+            check("\(row.title) says “\(row.detail)”", await eventually(3) { shown().contains(row.detail) }, shown())
         }
         check(
             "Claude Code: where it is, used here before",
@@ -562,7 +579,7 @@ extension E2ERunner {
             "the GitHub CLI: what needs it, and its command",
             rows.first { $0.id == .gh }.map { row in row.detail == "not found · pull requests, CI and update checks need it" && row.action == .command("brew install gh") }
                 ?? false)
-        check("Notifications not asked: Allow… is offered", present("setup.allow.notifications"))
+        check("Notifications not asked: Allow… is offered", await eventually(3) { present("setup.allow.notifications") })
         check("the page says no tool was run", Self.accessibilityElement("setup.note", in: root)?.text.contains("No tool was run.") == true)
         let steps = Self.accessibilityElement("setup.steps", in: root)?.text ?? ""
         check("Getting started has the person's own step times", steps.contains("pened a repository"), steps)
@@ -571,7 +588,7 @@ extension E2ERunner {
         // Put in a New Tab: the command typed, never run.
         var typed: [String] = []
         app.setupTabRecorder = { command in typed.append(command) }
-        check("Put in a New Tab pressed", Self.accessibilityPress("setup.newTab.gh", in: root))
+        check("Put in a New Tab pressed", await eventually(3) { Self.accessibilityPress("setup.newTab.gh", in: root) })
         check("it types the row's command, and nothing presses Return", await eventually(2) { typed == ["brew install gh"] }, "\(typed)")
         app.setupTabRecorder = nil
 
@@ -756,7 +773,10 @@ extension E2ERunner {
         // Fresh, no docker, kubectl or terraform — Terraform's switch the
         // person's own already, in settings.json, and on: Docker and
         // Kubernetes hidden, Terraform's left on though its tool is missing.
-        settings.set("terraform.enabled", .bool(true))
+        // Written into the file as the person would: `set` stores nothing for
+        // a value equal to the default (on), which would leave it unset.
+        if let text = SettingsJSON.setting(settings.fileText, key: "terraform.enabled", json: SettingValue.bool(true).json) { settings.save(text: text) }
+        check("Terraform's switch is the person's, in settings.json", settings.isSet("terraform.enabled") && settings.bool("terraform.enabled"))
         let hidden = await FreshInstallSetup.decidePanels(.fresh)
         check("no docker, kubectl or terraform: Docker and Kubernetes hidden", hidden == [.docker, .kubernetes], "\(hidden)")
         check("their switches off in settings.json", !settings.bool("docker.enabled") && !settings.bool("kubernetes.enabled"))

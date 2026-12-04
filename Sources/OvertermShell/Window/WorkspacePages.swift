@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// A page over the window's body (`WorkspaceOverlay`), as the window wires
 /// it: what it makes, what it does when it shows or goes, what of the window
@@ -20,6 +21,12 @@ package struct WorkspacePage {
     /// Whether it has a list — its first table — that takes the keyboard
     /// when it opens from the menu and when a sheet over it closes.
     package var hasList = false
+    /// The accessibility identifier of the table that is its list now, for
+    /// a page whose sections show different tables (Kubernetes' GitOps
+    /// section has its own): while another table is still on screen — the
+    /// section before's, on its way out — that one isn't the list. Nil: its
+    /// first table.
+    package var listIdentifier: (@MainActor () -> String?)?
     /// A key down while its list has the keyboard, with no ⌘, ⌃ or ⌥ (those
     /// are menus'): true when the key meant something there. A page reads
     /// it by its own table (`ResourceKey.press`); false lets it go on to
@@ -60,6 +67,25 @@ package final class WorkspacePages {
     /// Where a page made later goes: the window's content, under the strip.
     private weak var content: NSView?
     private var top: NSLayoutYAxisAnchor?
+    /// A page whose list was given the keyboard before its table was in the
+    /// window: the keyboard goes to the table when it comes (`focusList`).
+    package private(set) var pendingListFocus: WorkspaceOverlay?
+    private weak var pendingWindow: NSWindow?
+    private var tableObserver: AnyCancellable?
+
+    package init() {
+        tableObserver = Self.observeTables { [weak self] table in self?.tableEnteredWindow(table) }
+    }
+
+    /// Built outside the main actor: the subscription's block is the
+    /// center's, so it can't be a main-actor closure (CLAUDE.md). Posted on
+    /// the main thread, by a table moved into a window.
+    private nonisolated static func observeTables(_ entered: @escaping @MainActor (NSTableView) -> Void) -> AnyCancellable {
+        NotificationCenter.default.publisher(for: ResourceTableView.enteredWindow).sink { note in
+            guard let table = note.object as? NSTableView, Thread.isMainThread else { return }
+            MainActor.assumeIsolated { entered(table) }
+        }
+    }
 
     package func declare(_ page: WorkspacePage) { declared[page.overlay] = page }
 
@@ -104,15 +130,58 @@ package final class WorkspacePages {
     /// A page's list: its first table, depth first — the one that takes the
     /// keyboard, not a table in a detail (a build's steps).
     package func list(_ overlay: WorkspaceOverlay) -> NSTableView? {
-        guard declared[overlay]?.hasList == true, let view = views[overlay] else { return nil }
+        guard let page = declared[overlay], page.hasList, let view = views[overlay] else { return nil }
+        if let identifier = page.listIdentifier?() { return Self.firstTable(in: view, identifier: identifier) }
         return Self.firstTable(in: view)
     }
 
-    package static func firstTable(in view: NSView) -> NSTableView? {
-        if let table = view as? NSTableView { return table }
+    package static func firstTable(in view: NSView, identifier: String? = nil) -> NSTableView? {
+        if let table = view as? NSTableView, identifier == nil || table.accessibilityIdentifier() == identifier { return table }
         for subview in view.subviews {
-            if let table = firstTable(in: subview) { return table }
+            if let table = firstTable(in: subview, identifier: identifier) { return table }
         }
         return nil
+    }
+
+    /// Gives `overlay`'s list the keyboard in `window` — at once when its
+    /// table is there; else as soon as the table comes into the window, on
+    /// a slow machine well after the section that shows it was picked.
+    /// True when it took the keyboard now.
+    @discardableResult
+    package func focusList(_ overlay: WorkspaceOverlay, in window: NSWindow?) -> Bool {
+        guard let window, declared[overlay]?.hasList == true, views[overlay] != nil else {
+            cancelListFocus(overlay)
+            return false
+        }
+        if let table = list(overlay), table.window === window {
+            pendingListFocus = nil
+            return window.makeFirstResponder(table)
+        }
+        pendingListFocus = overlay
+        pendingWindow = window
+        return false
+    }
+
+    /// The keyboard no longer wanted for `overlay`'s list (it stopped showing).
+    package func cancelListFocus(_ overlay: WorkspaceOverlay) {
+        if pendingListFocus == overlay { pendingListFocus = nil }
+    }
+
+    /// A table came into a window: the waiting list's, if it is that page's
+    /// list, on screen — unless a field is being typed in meanwhile (its
+    /// editor, an NSText, has the keyboard): that keeps it.
+    private func tableEnteredWindow(_ table: NSTableView) {
+        guard let overlay = pendingListFocus, let window = pendingWindow, table.window === window, let view = views[overlay],
+            table.isDescendant(of: view), !view.isHiddenOrHasHiddenAncestor
+        else { return }
+        guard !(window.firstResponder is NSText) else {
+            pendingListFocus = nil
+            return
+        }
+        // Laid out first: the table is put in the window in the middle of SwiftUI's update.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.pendingListFocus == overlay else { return }
+            self.focusList(overlay, in: window)
+        }
     }
 }
