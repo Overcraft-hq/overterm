@@ -1,5 +1,6 @@
 #if E2E
 import AppKit
+import GhosttyKit
 import SwiftUI
 
 /// Issue #31's third patch, the editor beside an agent: Undo/Redo/Cut by
@@ -236,6 +237,63 @@ extension E2ERunner {
         check("with nothing selected, ⌘L opens no Ask Agent sheet", window.attachedSheet == nil && !app.askAgent.isOpen)
         check("and says to select something", said == "Select some text first", said ?? "nothing said")
         editor.saveDocument(nil)
+
+        await editorTabMenuChecks(editor, main: main, readme: readme)
+    }
+
+    /// EDIT-U7: a file tab's right-click menu — its closes through the
+    /// tab's own unsaved-changes question, its path, Finder.
+    private func editorTabMenuChecks(_ editor: EditorViewController, main: URL, readme: URL) async {
+        app.openInEditor(readme)
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        func tabs(in view: NSView) -> [NSView] {
+            (view.identifier?.rawValue == "editorTab" ? [view] : []) + view.subviews.flatMap { tabs(in: $0) }
+        }
+        let shown = tabs(in: editor.view)
+        let rightClick = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        let menu = shown.indices.contains(editor.activeIndex) ? rightClick.flatMap { shown[editor.activeIndex].menu(for: $0) } : nil
+        check(
+            "a file tab's right-click is its menu",
+            shown.count == editor.buffers.count
+                && menu?.items.map(\.title) == [
+                    "Close", "Close Others", "Close to the Right", "Close Saved", "", "Copy Path", "Copy Relative Path", "", "Reveal in Finder", "Open With",
+                ], "\(shown.count) tabs, \(menu?.items.map(\.title) ?? [])")
+        func choose(_ title: String, in menu: NSMenu?) {
+            guard let item = menu?.items.first(where: { $0.title == title }), let action = item.action else { return }
+            _ = (item.target as? NSObject)?.perform(action, with: item)
+        }
+        choose("Copy Relative Path", in: menu)
+        let board = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD)
+        check(
+            "Copy Relative Path is the file's path in the checkout", board?.string(forType: .string) == "Sources/App/main.swift",
+            board?.string(forType: .string) ?? "nothing")
+        var revealed: [URL] = []
+        let reveal = EditorViewController.revealInFinder
+        EditorViewController.revealInFinder = { revealed.append($0) }
+        choose("Reveal in Finder", in: menu)
+        EditorViewController.revealInFinder = reveal
+        check("Reveal in Finder shows the file", revealed == [main], "\(revealed)")
+
+        // Close Others from another tab: the file with edits is asked about, and Cancel stops there.
+        let textView = editor.textView!
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        textView.insertText("// unsaved\n", replacementRange: textView.selectedRange())
+        guard let readmeIndex = editor.buffers.firstIndex(where: { $0.url == readme }) else { return check("README.md has a tab", false) }
+        choose("Close Others", in: editor.tabMenu(at: readmeIndex))
+        let asked = await eventually(3) { self.window.attachedSheet != nil }
+        check(
+            "Close Others asks about the file with edits, as its tab's close does",
+            asked && sheetTexts().contains("Save changes to “main.swift”?"), sheetTexts().joined(separator: " | "))
+        clickSheetButton("Cancel")
+        _ = await eventually(3) { self.window.attachedSheet == nil }
+        check(
+            "Cancel keeps it, its edits and the tabs not closed yet",
+            editor.buffers.contains { $0.url == main } && editor.buffers.contains { $0.url == readme } && editor.document.isDirty,
+            "\(editor.buffers.map(\.name))")
+        if let buffer = editor.active, buffer.url == main { editor.reloadFromDisk(buffer) }
     }
 }
 extension NSView {

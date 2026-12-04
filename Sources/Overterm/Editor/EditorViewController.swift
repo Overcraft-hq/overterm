@@ -59,11 +59,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var document: EditorDocument { active?.document ?? emptyDocument }
     /// Files with unsaved edits, and cluster objects' YAML with edits not
     /// applied (never saved: closing loses them).
-    package var unsavedNames: [String] {
-        buffers.filter {
-            ($0.document.isDirty && $0.document.unsaveable == nil) || $0.resourcePart?.isEdited == true || ($0.consolePart?.unsavedEdits() ?? 0) > 0
-        }.map(\.name)
-    }
+    package var unsavedNames: [String] { buffers.filter { hasUnsavedEdits($0) }.map(\.name) }
     /// The Kubernetes detail's YAML tab (`KubeResourceYAMLView`): one
     /// buffer at a time — the resource's, shared with the window's editor —
     /// no tabs, no breadcrumb, its bar drawn over it by the page.
@@ -166,6 +162,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             .store(in: &cancellables)
         header.onSelect = { [weak self] in self?.activate($0) }
         header.onCloseTab = { [weak self] in self?.closeBuffer(at: $0) }
+        header.tabMenu = { [weak self] in self?.tabMenu(at: $0) }
         header.onZoom = { [weak self] in self?.onToggleZoom?() }
         header.onPreview = { [weak self] in self?.toggleMarkdownPreview() }
         header.onReveal = { [weak self] in
