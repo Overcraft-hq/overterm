@@ -557,6 +557,7 @@ extension TerminalWindowController {
         // picked in a log view answer it themselves: `LogLinesTextView`).
         page.askAboutSelection = { [weak self] in self?.dockerPage.askWhySelected() ?? false }
         page.paletteItems = { [weak self] in self?.dockerPaletteItems() ?? [] }
+        page.selectedVerbs = { [weak self] in self?.dockerPage.selectedVerbs() }
         page.occlusionChanged = { [weak self] in
             self?.updateDockerWindowVisible()
             self?.updateDockerVisibility()

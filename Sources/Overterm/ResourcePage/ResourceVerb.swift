@@ -51,6 +51,20 @@ package struct ResourceVerb: Identifiable {
     }
 }
 
+/// A page's selected row and its verbs, as its right-click menu has them:
+/// what ⌘K offers while the page shows (`PaletteItem.verbs(of:page:)`).
+/// `subject` names the row as the palette says it — `web-1`, `Pod
+/// default/api-0`, `node (4120)`.
+package struct ResourceSelection {
+    package var subject: String
+    package var verbs: [ResourceVerb]
+
+    package init(subject: String, verbs: [ResourceVerb]) {
+        self.subject = subject
+        self.verbs = verbs
+    }
+}
+
 /// A detail's verbs under its title: the used ones as labelled buttons,
 /// the rest behind ⋯, removal last as a red bin — those two as icons
 /// always, so the words fit a detail's 420 pt. Narrower, the last

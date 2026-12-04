@@ -614,6 +614,7 @@ extension E2ERunner {
         check("connects one", await eventually(5) { members() == [container.name] }, "\(members()) \(page.error ?? "")")
         let removal = docker.networks.first { $0.Name == "ot-net" }.flatMap { page.verbs(for: $0).first { $0.place == .remove } }
         check("a network in use can't be removed, and says why", removal?.unavailable == "\(container.name) is on it.", removal?.unavailable ?? "available")
+        await paletteVerbChecks(fake, container: container)
         await capture("network")
         if let network = docker.networks.first(where: { $0.Name == "ot-net" }) { page.disconnect(container, from: network) }
         check("and Disconnect takes it off", await eventually(5) { members().isEmpty }, "\(members())")
@@ -624,6 +625,45 @@ extension E2ERunner {
         panelVerbs.first { $0.title == "Restart" }?.perform()
         check("and act through it", await eventually(5) { fake.requests.contains { $0.contains("/containers/\(container.Id)/restart") } })
         page.press("1")
+    }
+
+    /// ⌘K over the page (SET-N1): the selected row's verbs first, as its
+    /// right-click menu has them — one that can't be done greyed with why,
+    /// Return on it keeping the palette; one that can done as the menu does.
+    private func paletteVerbChecks(_ fake: FakeDockerEngine, container: ContainerSummary) async {
+        let page = app.dockerPage
+        if app.store.showingOverlay != .docker { app.showOverlay(.docker) }
+        // The network in use, selected: its Remove… greyed with why.
+        app.openPalette(countingTip: false)
+        let rows = app.palette.results.filter { $0.group == .selection }
+        check(
+            "⌘K lists the selected network's verbs first", app.palette.results.first?.group == .selection && rows.contains { $0.title == "Copy Name" }, "\(app.palette.results.prefix(8).map(\.id))")
+        let remove = rows.first { $0.title == "Remove…" }
+        check("its Remove… greyed with why", remove?.unavailable == "\(container.name) is on it." && remove?.subtitle?.contains("is on it") == true, remove?.subtitle ?? "no row")
+        if let remove {
+            check("Return on it does nothing, the palette stays", !app.choosePaletteItem(remove, run: true) && app.paletteView?.isHidden == false)
+        }
+        app.hidePalette()
+        // A container, selected: Restart from ⌘K restarts it.
+        page.press("1")
+        page.selection = [container.Id]
+        app.openPalette(countingTip: false)
+        app.palette.query = "restart"
+        let restart = app.palette.results.first { $0.id == "v.Docker.Restart" }
+        check(
+            "\"restart\" in ⌘K finds the selected container's Restart", restart?.id == "v.Docker.Restart" && restart?.subtitle?.hasPrefix(container.name) == true,
+            "\(app.palette.results.prefix(5).map(\.id))")
+        let before = fake.requests.filter { $0.contains("/containers/\(container.Id)/restart") }.count
+        if let restart { app.choosePaletteItem(restart, run: true) }
+        check(
+            "chosen, it restarts the container as the menu does",
+            await eventually(5) { fake.requests.filter { $0.contains("/containers/\(container.Id)/restart") }.count > before }
+                && app.paletteView?.isHidden == true)
+        page.selection = []
+        app.openPalette(countingTip: false)
+        check("nothing selected: no row's verbs", !app.palette.results.contains { $0.group == .selection })
+        app.hidePalette()
+        page.press("4")
     }
 
     /// Docker Scout's Vulnerabilities tab, as a stub `docker` plays Scout:

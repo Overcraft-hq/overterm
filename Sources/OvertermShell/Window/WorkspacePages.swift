@@ -45,6 +45,10 @@ package struct WorkspacePage {
     package var askAboutSelection: (@MainActor () -> Bool)?
     /// What it offers the palette, after the snippets and before history.
     package var paletteItems: (@MainActor () -> [PaletteItem])?
+    /// The row selected in its list and that row's verbs, as its
+    /// right-click menu has them: ⌘K lists them first while the page shows
+    /// (`PaletteItem.verbs(of:page:)`). Nil, or nothing selected: none.
+    package var selectedVerbs: (@MainActor () -> ResourceSelection?)?
     /// The window was covered, uncovered, minimized or brought back.
     package var occlusionChanged: (@MainActor () -> Void)?
     /// The window is closing: what it holds goes with it.

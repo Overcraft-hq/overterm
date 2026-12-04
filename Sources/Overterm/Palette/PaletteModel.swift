@@ -17,6 +17,9 @@ package struct PaletteItem: Identifiable {
         case activity = "Activity"
         /// Settings, each opening ⌘, on its row.
         case setting = "Setting"
+        /// The verbs of the row selected on the page that shows (Docker's,
+        /// Kubernetes', Activity's): its right-click menu as rows.
+        case selection = "Selected"
 
         /// The scopes the field offers, in the order the designs have them.
         package static let scopes: [Group] = [.history, .snippet, .action, .setting, .container, .kubernetes, .terraform, .activity]
@@ -42,6 +45,9 @@ package struct PaletteItem: Identifiable {
     package let perform: @MainActor (_ run: Bool, _ values: [String: String]) -> Void
     /// A history row's Forget: out of the history.
     package var forget: (@MainActor () -> Void)?
+    /// Why it can't be done now (a row's verb greyed in its menu): drawn
+    /// dimmed with the reason, and Return does nothing but beep.
+    package var unavailable: String?
 
     package init(
         id: String, group: Group, title: String, subtitle: String?, symbol: String, detail: String? = nil, failed: Bool? = nil, placeholders: [String] = [],
@@ -128,7 +134,10 @@ package final class PaletteModel: ObservableObject {
                 // A setting comes after an action or a tab of the same
                 // title — "changes" is the Changes pane before the gutter's
                 // setting — and still before anything matched by subtitle only.
-                let penalty = item.group == .history ? 500_000 : item.group == .setting ? 300_000 : 0
+                // A selected row's verb ranks as an action, but gives way
+                // to one matched as well — a page's own command for the
+                // selection, a longer title — rather than win on length.
+                let penalty = item.group == .history ? 500_000 : item.group == .setting ? 300_000 : item.group == .selection ? 1_000 : 0
                 return (item, best - penalty)
             }
             .sorted { $0.1 > $1.1 }
