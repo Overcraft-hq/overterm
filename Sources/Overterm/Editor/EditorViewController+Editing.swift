@@ -178,7 +178,8 @@ extension EditorViewController: CodeTextViewHost {
 
     /// The editor's commands ⌘K lists while a file is open (EDIT-U8), each
     /// only where `perform` would do it: a conflict's only in a file with
-    /// conflicts, Markdown's preview only in Markdown, Validate Terraform
+    /// conflicts, Toggle Comment only in a language with comments,
+    /// Markdown's preview only in Markdown, Validate Terraform
     /// only in a Terraform file, the edits not in a read-only tab, Next and
     /// Previous File only with another open. Go to File is left out: ⌘K has
     /// its own row for it, with or without a file open.
@@ -197,6 +198,7 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.nextConflict", "editor.previousConflict", "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth":
                 return !conflictHunks.isEmpty
             case "editor.markResolved": return activeIsConflicted
+            case "editor.toggleComment": return commentStyle(for: buffer) != nil
             case "editor.markdownPreview": return buffer.language?.id == "markdown"
             case "terraform.validate": return buffer.terraformPart != nil
             case "editor.nextFile", "editor.previousFile": return buffers.count > 1

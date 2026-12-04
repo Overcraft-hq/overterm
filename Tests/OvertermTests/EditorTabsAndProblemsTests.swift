@@ -144,6 +144,9 @@ final class EditorTabsAndProblemsTests: XCTestCase {
         // In the order of the Shortcuts list.
         XCTAssertEqual(ids, KeyCommands.all.map(\.id).filter { ids.contains($0) })
 
+        _ = try await open(["notes.txt"], in: editor)
+        XCTAssertFalse(editor.paletteCommands.map(\.id).contains("editor.toggleComment"), "plain text has no comment to toggle")
+
         _ = try await open(["b.md"], in: editor)
         XCTAssertTrue(editor.paletteCommands.map(\.id).contains("editor.markdownPreview"))
         XCTAssertTrue(editor.paletteCommands.map(\.id).contains("editor.nextFile"), "two files open")
