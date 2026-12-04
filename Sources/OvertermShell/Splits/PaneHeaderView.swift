@@ -24,6 +24,8 @@ package struct PaneHeaderActions {
     package var showInActivity: (ListeningPort) -> Void = { _ in }
     /// Lock or unlock the pane against typing (TERM-N3).
     package var toggleLock: (TerminalView) -> Void = { _ in }
+    /// Mirror Keys off (TERM-N8): the label on every mirrored pane.
+    package var stopMirror: () -> Void = {}
 }
 
 /// The bar across the top of every terminal pane: what is running here,
@@ -85,6 +87,23 @@ package struct PaneHeaderView: View {
                     .accessibilityElement()
                     .accessibilityLabel("Secure Keyboard Entry")
                     .accessibilityIdentifier("pane.secureInput")
+            }
+            if pane.isMirrored {
+                // Says where what is typed here also goes; a click stops it.
+                Button {
+                    actions.stopMirror()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "keyboard.badge.ellipsis").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                        Text("Mirroring Keys").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                    }
+                    .foregroundStyle(SplitHostView.mirrorSwiftUIColor)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(KeyHints.help("Keys typed here go to the other framed panes too — click to stop", command: "splits.mirrorKeys", keys: keys))
+                .accessibilityLabel("Mirroring Keys")
+                .accessibilityIdentifier("pane.mirroring")
             }
             if pane.inputLocked {
                 // Says why nothing typed arrives; a click unlocks.

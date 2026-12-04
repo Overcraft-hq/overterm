@@ -196,6 +196,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let focus = GroupFocus()
     /// ⌥⌘I: one line typed into every tab of an island.
     package let broadcast = BroadcastModel()
+    /// Mirror Keys (TERM-N8): keys typed in one pane go live to the others.
+    package let keyMirror = KeyMirrorModel()
     /// The broadcast and focus bars, under the terminal.
     package private(set) var groupBars: NSHostingView<GroupBarsView>?
     /// ⌃⌘G: the islands and their tabs.
@@ -763,6 +765,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let groupBars = NSHostingView(
             rootView: GroupBarsView(
                 broadcast: broadcast, focus: focus, store: store, theme: theme,
+                mirror: keyMirror, onStopMirror: { [weak self] in self?.stopKeyMirror() },
                 onSend: { [weak self] in self?.broadcast.send() },
                 onStopBroadcast: { [weak self] in self?.stopBroadcast() },
                 onLeaveFocus: { [weak self] in self?.leaveFocus() },
@@ -1281,6 +1284,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             tab.focus(pane)
             self.refreshHost(tab)
             if self.store.selectedID == tab.id { self.bindSearchBar(to: pane) }
+            // An island's mirror follows each tab's focused pane.
+            self.keyMirror.refresh()
         }
         pane.onTouches = { [weak self] fingers, y, ended in
             guard let self, self.peek.wantsTouches(fingers) else { return false }
@@ -1486,7 +1491,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 // 6.12: Listening with that port selected — its holder's row.
                 self?.showInActivity(.port(port.port, proto: port.proto, pid: port.pid > 0 ? port.pid : nil, tab: tab?.id))
             },
-            toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) })
+            toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) },
+            stopMirror: { [weak self] in self?.stopKeyMirror() })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
@@ -1536,6 +1542,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         tab.setSplits(rest)
         refreshHost(tab)
         if wasFocused, store.selectedID == tab.id { window?.makeFirstResponder(tab.terminal) }
+        keyMirror.refresh()
+        updateGroupBars()
     }
 
     /// Opens a tab after the selected one, starting in `directory` — and
@@ -4867,6 +4875,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         hosts[tab.id]?.removeFromSuperview()
         hosts[tab.id] = nil
         store.remove(tab)
+        keyMirror.refresh()
+        updateGroupBars()
         updateAttentionBadge()
         peek.relayout()
         guard store.tabs.isEmpty else { return }
@@ -5392,6 +5402,10 @@ extension TerminalWindowController: NSMenuItemValidation {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
+        if menuItem.action == #selector(toggleKeyMirror(_:)) {
+            menuItem.state = keyMirror.isOn ? .on : .off
+            return keyMirror.isOn || store.selected.map { $0.isSplit || store.group(of: $0) != nil } == true
+        }
         if menuItem.action == #selector(togglePaneInputLock(_:)) {
             menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
             return store.selected != nil
