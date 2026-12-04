@@ -333,18 +333,29 @@ private struct RootRow: View {
                     classPill
                 }
                 HStack(spacing: 6) {
+                    let reading = panel.workspaceReading.contains(card.path)
                     Button {
                         actions.chooseWorkspace(card)
                     } label: {
                         // The name alone: "workspace " cut it to "workspac…" in a rail's width.
-                        Text(verbatim: "\(card.workspace) ▾").font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
-                            .padding(.horizontal, 5).frame(height: 17)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowSel))
-                            .foregroundStyle(theme.text2)
-                            .contentShape(Rectangle())
+                        HStack(spacing: 3) {
+                            Text(verbatim: card.workspace)
+                            // Waiting for `workspace list` (TF-U12): up to a minute on a remote backend.
+                            if reading { ProgressView().controlSize(.mini).scaleEffect(0.7).frame(width: 10, height: 10) } else { Text(verbatim: "▾") }
+                        }
+                        .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                        .padding(.horizontal, 5).frame(height: 17)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowSel))
+                        .background(TerraformWorkspaceAnchor(panel: panel, path: card.path))
+                        .foregroundStyle(theme.text2)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Select a workspace: it writes \(card.name)/.terraform/environment, which every terminal there follows" as String)
+                    .help(
+                        reading
+                            ? "Reading this root's workspaces (terraform workspace list)…"
+                            : "Select a workspace: it writes \(card.name)/.terraform/environment, which every terminal there follows" as String
+                    )
                     .accessibilityIdentifier("terraform.panel.workspace.\(card.path)")
                     // A local state file that isn't there yet is said so: the
                     // path alone read as if there were a state.
@@ -691,5 +702,31 @@ struct TerraformLintLineView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A view held weakly: a chip's, gone when its card is.
+package struct TerraformWeakView {
+    package weak var view: NSView?
+}
+
+/// Behind a card's workspace chip: the view its menu opens under.
+package struct TerraformWorkspaceAnchor: NSViewRepresentable {
+    package let panel: TerraformPanelModel
+    package let path: String
+
+    package init(panel: TerraformPanelModel, path: String) {
+        self.panel = panel
+        self.path = path
+    }
+
+    package func makeNSView(context: Context) -> NSView { FlippedAnchorView() }
+
+    package func updateNSView(_ view: NSView, context: Context) { panel.workspaceAnchors[path] = TerraformWeakView(view: view) }
+
+    /// Flipped: the menu's top left at the chip's bottom left.
+    package final class FlippedAnchorView: NSView {
+        override package var isFlipped: Bool { true }
+        override package func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }

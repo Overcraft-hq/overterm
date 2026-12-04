@@ -12251,6 +12251,14 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   file's one path the same way while the bar shows it; the bar shows its
   root's class, workspace and Plan — in a module, Plan a Caller, the roots
   that call it (`TerraformEditorHost.planFromEditor`).
+- **The workspace chip** (TF-U12): a remote backend's `workspace list`
+  is kept in the registry (`workspaceLists`, the list a run checks its
+  workspace against, by `TerraformWorkspaces.listKey`) and the chip's next
+  press shows it at once, with Read Again; a local backend's folders are
+  read each time. While a list is read the chip shows a spinner
+  (`TerraformPanelModel.workspaceReading`) and a second press waits with
+  it; the menu (`TerraformWorkspaces.menu`, pure) opens under the chip
+  (`TerraformWorkspaceAnchor`), not wherever the mouse went meanwhile.
 
 ### OpenTofu roots (TF-G8)
 

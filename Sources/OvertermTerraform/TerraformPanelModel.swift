@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -139,6 +140,11 @@ package final class TerraformPanelModel: ObservableObject {
     /// The root the keyboard stands on (TF-U1): ↑↓ move it, ↩ opens its
     /// card, a letter runs its verb. A click puts it there too.
     @Published package var keyPath: String?
+    /// Roots whose workspace chip waits for `workspace list` (TF-U12): the
+    /// chip says so, and a second press waits with it.
+    @Published package var workspaceReading: Set<String> = []
+    /// Each card's workspace chip, by root: the chip's menu opens under it.
+    package var workspaceAnchors: [String: TerraformWeakView] = [:]
     /// The window's: the keyboard to the sidebar, so a click on a card is
     /// followed by its keys.
     package var takeKeyboard: () -> Void = {}
