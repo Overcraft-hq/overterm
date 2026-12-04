@@ -5353,6 +5353,20 @@ package final class E2ERunner {
         check("its windows too", codex?.meters.map(\.name).sorted() == ["5-hour", "Weekly"], "\(codex?.meters.map(\.name) as Any)")
         check("and the five-hour one is the session", codex?.meters.first { $0.isSession }?.name == "5-hour")
         check("and the turn's own tokens, not the session's running total", codex?.spend.tokens.total == 600, "\(codex?.spend.tokens as Any)")
+        // AGT-U10: the agents without a card are said, opencode and pi
+        // plainly not readable.
+        let missing = UsageReadability.missing(shown: app.usage.providers.map(\.provider))
+        check("opencode, pi and Gemini CLI have no card and say why", missing.map(\.agent) == [.opencode, .pi, .gemini], "\(missing.map(\.agent))")
+        if let view = app.diffItem?.viewController.view {
+            Self.accessibilityTree(true)
+            check(
+                "…drawn under the cards: \"usage not readable\"",
+                await eventually(5) {
+                    Self.accessibilityElementTexts(view).contains { $0 == UsageReadability.line(.pi).text }
+                        && Self.accessibilityElementTexts(view).contains { $0 == UsageReadability.line(.opencode).text }
+                })
+            Self.accessibilityTree(false)
+        }
         await usageBreakdownChecks()
 
         app.toggleDiff(nil)

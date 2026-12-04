@@ -31,6 +31,7 @@ package struct UsageView: View {
                         }
                         if showsCost, model.providers.count > 1 { total }
                         if showsCost, !model.breakdown.isEmpty { breakdown }
+                        unreadable
                         footnote
                     }
                     .padding(12)
@@ -69,12 +70,16 @@ package struct UsageView: View {
             Text("Nothing to track yet")
                 .font(.system(size: ChromeMetrics.text(12), weight: .medium))
                 .foregroundStyle(theme.text2)
-            Text("Claude Code and Codex are read from their own logs on this Mac. Run one and its limits show up here.")
+            Text("Run an agent whose usage is read here and its limits show up.")
                 .font(.system(size: ChromeMetrics.text(11)))
                 .foregroundStyle(theme.text3)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
+            readability(UsageReadability.all)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .accessibilityIdentifier("usage.readability")
             Spacer()
         }
         .padding(.top, 40)
@@ -308,6 +313,41 @@ package struct UsageView: View {
                 .font(.system(size: ChromeMetrics.text(10)))
                 .foregroundStyle(theme.text3)
         }
+    }
+
+    /// The agents without a card: a readable one that wrote nothing yet,
+    /// the rest plainly "usage not readable" (AGT-U10).
+    @ViewBuilder private var unreadable: some View {
+        let lines = UsageReadability.missing(shown: model.providers.map(\.provider))
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Not shown here")
+                    .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    .foregroundStyle(theme.text2)
+                readability(lines)
+            }
+            .accessibilityIdentifier("usage.unreadable")
+        }
+    }
+
+    /// One line an agent, a tick for what is read and a dash for what isn't.
+    private func readability(_ lines: [UsageReadability.Line]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(lines) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: line.readable ? "checkmark" : "minus")
+                        .font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                        .foregroundStyle(theme.text3)
+                        .frame(width: 10)
+                        .accessibilityHidden(true)
+                    Text(verbatim: line.text)
+                        .font(.system(size: ChromeMetrics.text(10)))
+                        .foregroundStyle(theme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var footnote: some View {
