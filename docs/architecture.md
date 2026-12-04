@@ -367,6 +367,18 @@ agent works), uncommitted changes, locked. It runs
 `git worktree remove` without `--force` and, if ticked, `git branch -D`
 (`-d` refuses a squash-merged branch). The Worktrees reload button fetches too.
 
+What a worktree leaves besides its processes (FLOW-G8, `WorktreeLeftovers`,
+pure): its compose projects (Docker's, by folder), the ports of its own kept
+in `Compose/Ports`, its Kubernetes binding. Remove Worktree… (and Finish
+Task's last step) lists them in the same question as its processes, a
+checkbox each — the stack's `docker compose down` and the records ticked,
+`--volumes` not —, and `WorktreeRemoval` runs them in order: each down first,
+run here through `DockerCLI` with `ComposePortStore.arguments` and waited for
+(never a tab, which would sit in the folder; a failure removes nothing), then
+`git worktree remove`, then the override forgotten and the binding removed.
+Clean Up Merged keeps a worktree with a stack ("its stack “x” is up") and
+offers to forget what Overterm keeps for the ones it removes.
+
 Each worktree's own state (GIT-N6) is a line under its row: how far it is
 ahead of and behind `MergedWorktrees.base`, its uncommitted `+/−` against
 HEAD, its last commit's age, its pull request's review verdict and its

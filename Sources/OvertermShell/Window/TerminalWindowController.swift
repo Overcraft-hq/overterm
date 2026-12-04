@@ -2506,38 +2506,34 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     private func confirmRemoveWorktree(_ worktree: Worktree, force: Bool, repo: URL, on window: NSWindow) {
+        let leftovers = worktreeLeftovers(worktree)
         let alert = NSAlert()
         alert.messageText = force ? "Force-remove “\(worktree.displayName)”?" : "Remove worktree “\(worktree.displayName)”?"
         alert.informativeText =
-            force
-            ? "It has uncommitted or untracked changes. Force-removing deletes them. The branch is kept."
-            : "Deletes \(worktree.path.path). The branch is kept."
+            (force
+                ? "It has uncommitted or untracked changes. Force-removing deletes them. The branch is kept."
+                : "Deletes \(worktree.path.path). The branch is kept.") + (leftovers.isEmpty ? "" : "\n\n" + leftovers.paragraph)
         alert.addButton(withTitle: force ? "Force Remove" : "Remove")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = force ? .critical : .warning
+        // FLOW-G8: its stack and records, each a checkbox.
+        let boxes = Self.leftoverBoxes(leftovers)
+        if let boxes {
+            alert.accessoryView = boxes.view
+            // A stack taken down too: Return on Cancel, Remove takes a click.
+            if !leftovers.stacks.isEmpty { DestructiveKeys.install(on: alert, field: nil, name: nil) }
+        }
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
-            self?.performRemoveWorktree(worktree, force: force, repo: repo)
+            self?.performRemoveWorktree(worktree, force: force, repo: repo, leftovers: boxes?.choice() ?? .none)
         }
     }
 
-    /// `git worktree remove`, the dirty case offered with --force.
-    package func performRemoveWorktree(_ worktree: Worktree, force: Bool, repo: URL) {
+    /// `git worktree remove`, the dirty case offered with --force; what
+    /// was ticked of its stack and records with it (FLOW-G8).
+    package func performRemoveWorktree(_ worktree: Worktree, force: Bool, repo: URL, leftovers: WorktreeLeftovers.Choice = .none) {
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                _ = try await Git.run(["worktree", "remove"] + (force ? ["--force"] : []) + [worktree.path.path], in: repo)
-                // Its checkpoints go with it.
-                Checkpoints.shared.pruneGone()
-                await self.worktrees.refresh()
-            } catch {
-                // git refuses a dirty worktree without --force; offer it.
-                if !force, (error as? GitError)?.stderr.contains("--force") == true {
-                    self.removeWorktree(worktree, force: true)
-                } else {
-                    self.showAlert("Couldn’t remove the worktree", error.localizedDescription)
-                }
-            }
+            await self?.removeWorktree(worktree, force: force, repo: repo, leftovers: leftovers)
         }
     }
 
@@ -2559,6 +2555,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     kept.append((worktree, "locked"))
                 } else if !self.tabs(in: worktree).isEmpty {
                     kept.append((worktree, "open in a tab"))
+                } else if let stack = self.worktreeLeftovers(worktree).keptReason {
+                    // FLOW-G8: never removed under its stack; Remove
+                    // Worktree… offers to take it down.
+                    kept.append((worktree, stack))
                 } else if let running = await self.runningInWorktree(worktree) {
                     // 6.9: never removed under what runs in it, nor when
                     // that couldn't be read; removing it alone lists them.
@@ -2581,11 +2581,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         return read.complete ? nil : "what runs in it couldn’t be read"
     }
 
-    private static func hasChanges(_ path: URL) async -> Bool {
-        let status = try? await Git.run(["status", "--porcelain"], in: path)
-        // Unreadable counts as changed: never delete what we couldn't check.
-        return status.map { !$0.isEmpty } ?? true
-    }
+    private static func hasChanges(_ path: URL) async -> Bool { await worktreeHasChanges(path) }
 
     private func confirmCleanUp(removable: [Worktree], kept: [(Worktree, String)], repo: URL) {
         guard let window else { return }
@@ -2611,11 +2607,35 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
             return "• \(worktree.displayName) — \(why)"
         }
+        // FLOW-G8: what Overterm keeps for the ones going — ports of their
+        // own, Kubernetes bindings —, listed and offered.
+        let records = removable.compactMap { worktree -> (worktree: Worktree, leftovers: WorktreeLeftovers)? in
+            let leftovers = worktreeLeftovers(worktree)
+            return leftovers.hasRecords ? (worktree, leftovers) : nil
+        }
+        let recordLines = records.map { record in
+            "• \(record.worktree.displayName) — "
+                + ((record.leftovers.portFolders.isEmpty ? [] : ["ports of its own"])
+                + (record.leftovers.binding.map { ["Kubernetes binding (\($0))"] } ?? [])).joined(separator: ", ")
+        }
+        let stackKept = kept.contains { worktreeLeftovers($0.0).keptReason == $0.1 }
         let alert = NSAlert()
         alert.messageText =
             removable.count == 1 ? "Remove 1 merged worktree?" : "Remove \(removable.count) merged worktrees?"
         alert.informativeText =
-            goingLines.joined(separator: "\n") + (kept.isEmpty ? "" : "\n\nKept:\n" + keptLines.joined(separator: "\n"))
+            goingLines.joined(separator: "\n")
+            + (records.isEmpty ? "" : "\n\nOverterm keeps for them:\n" + recordLines.joined(separator: "\n"))
+            + (kept.isEmpty ? "" : "\n\nKept:\n" + keptLines.joined(separator: "\n"))
+            + (stackKept ? "\nRemove Worktree… offers to bring a stack down." : "")
+        var forgetBox: NSButton?
+        if !records.isEmpty {
+            let box = NSButton(checkboxWithTitle: "Also forget what Overterm keeps for them", target: nil, action: nil)
+            box.state = .on
+            box.setAccessibilityIdentifier("cleanup.forgetRecords")
+            box.sizeToFit()
+            alert.accessoryView = box
+            forgetBox = box
+        }
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = "Also delete their branches"
         alert.suppressionButton?.state = .on
@@ -2628,14 +2648,28 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
             let deleteBranches = alert.suppressionButton?.state == .on
+            let forget: [String: WorktreeLeftovers.Choice] =
+                forgetBox?.state == .on
+                ? Dictionary(
+                    records.map { ($0.worktree.path.path, $0.leftovers.choice(ticked: [.ports, .binding])) }, uniquingKeysWith: { first, _ in first })
+                : [:]
             Task { @MainActor [weak self] in
-                await self?.cleanUp(removable, deleteBranches: deleteBranches, repo: repo)
+                await self?.cleanUp(removable, deleteBranches: deleteBranches, forget: forget, repo: repo)
             }
         }
     }
 
-    private func cleanUp(_ removable: [Worktree], deleteBranches: Bool, repo: URL) async {
+    private func cleanUp(_ removable: [Worktree], deleteBranches: Bool, forget: [String: WorktreeLeftovers.Choice] = [:], repo: URL) async {
         var failures: [String] = []
+        // Bindings by their keys now, while the folders still resolve.
+        let bound = Dictionary(
+            removable.compactMap { worktree in KubeBindingStore.shared.binding(for: worktree.path).map { (worktree.path.path, $0.checkout) } },
+            uniquingKeysWith: { first, _ in first })
+        func forgetRecords(_ worktree: Worktree) {
+            guard let choice = forget[worktree.path.path] else { return }
+            for folder in choice.forgetPorts { ComposePortStore.shared.forget(folder) }
+            if choice.unbind, let key = bound[worktree.path.path] { KubeBindingStore.shared.remove(URL(fileURLWithPath: key)) }
+        }
         for worktree in removable where !worktree.isPrunable {
             do {
                 // No --force: anything dirty since the check makes git refuse.
@@ -2644,6 +2678,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 failures.append("\(worktree.displayName): \(error.localizedDescription)")
                 continue
             }
+            forgetRecords(worktree)
             if deleteBranches, let branch = worktree.branch {
                 // -D: a squash-merged branch isn't an ancestor, so -d refuses it;
                 // merged-ness was decided above.
@@ -2654,6 +2689,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         if removable.contains(where: \.isPrunable) {
             _ = try? await Git.run(["worktree", "prune"], in: repo)
+            for worktree in removable where worktree.isPrunable { forgetRecords(worktree) }
             if deleteBranches {
                 for branch in removable.filter(\.isPrunable).compactMap(\.branch) where worktrees.merged[branch] != nil {
                     _ = try? await Git.run(["branch", "-D", branch], in: repo)

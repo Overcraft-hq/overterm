@@ -143,6 +143,26 @@ package final class ComposePortStore: ObservableObject {
         return DockerCommands.compose(project, verb, services: services, profiles: profiles, endpoint: endpoint, files: files(for: project))
     }
 
+    /// The same command as `docker`'s arguments, for one Overterm runs
+    /// itself rather than types into a tab — a worktree's stack taken down
+    /// before its removal (FLOW-G8): the project, the files exactly as
+    /// `command` passes them (none for a verb that finds it by name), the
+    /// verb's words. The engine is the runner's (`DockerCLI`'s environment).
+    package func arguments(_ project: ComposeProject, _ verb: [String]) -> [String] {
+        let said = verb.joined(separator: " ")
+        let name: String?
+        let files: [String]
+        if project.planned {
+            let kept = override(of: project)
+            name = kept?.project
+            files = kept == nil ? [] : self.files(for: project)
+        } else {
+            name = project.name
+            files = DockerCommands.needsFiles(said) ? self.files(for: project) : []
+        }
+        return ["compose"] + (name.map { ["-p", $0] } ?? []) + files.flatMap { ["-f", $0] } + verb
+    }
+
     // MARK: As the files are now
 
     /// Its base files and their folder's `.env` by size and date, a link
