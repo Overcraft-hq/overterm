@@ -69,6 +69,35 @@ extension KubernetesPageModel {
         }
     }
 
+    // MARK: Pinned (K8S-U7)
+
+    package static let pinnedKey = "kubernetes.pinnedContexts"
+
+    /// Whether `kubernetes.pinnedContexts` names `context`, as the file has it.
+    package func isPinned(_ context: String) -> Bool {
+        (settingsStore.fileValue(Self.pinnedKey) ?? settingsStore.value(Self.pinnedKey))?.list?.contains(context) ?? false
+    }
+
+    /// `context` pinned — last, after those pinned before — or not:
+    /// `kubernetes.pinnedContexts` written through the store, in place, the
+    /// others' order kept. A file that doesn't parse is the user's to fix:
+    /// nothing written, said.
+    package func setPinned(_ context: String, _ pinned: Bool) {
+        guard let current = settingsStore.fileValue(Self.pinnedKey) else {
+            writeStatus = .failed("settings.json doesn't parse, so \(context) wasn't \(pinned ? "pinned" : "unpinned"): fix it in Settings ▸ Kubernetes first.")
+            return
+        }
+        let names = current.list ?? []
+        let next = pinned ? (names.contains(context) ? names : names + [context]) : names.filter { $0 != context }
+        guard next != names else { return }
+        if let spec = SettingsSchema.byKey[Self.pinnedKey], let problem = spec.problem(with: .list(next)) {
+            writeStatus = .failed(problem)
+            return
+        }
+        objectWillChange.send()
+        settingsStore.set(Self.pinnedKey, .list(next))
+    }
+
     /// Settings ▸ Kubernetes, for what the sheet doesn't hold.
     package func openKubernetesSettings() {
         contextSettingsDraft = nil

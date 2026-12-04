@@ -3,13 +3,14 @@ import Foundation
 /// A context's settings in one place (the context card, the sidebar
 /// context row's menu): its `kubernetes.contexts` entry — class, writable,
 /// metrics and the Prometheus Service, the node shell and its image, the
-/// default namespace —, whether `kubernetes.agentWrites` names it, and
+/// default namespace, the name it is shown by and its favourite
+/// namespaces (K8S-U7) —, whether `kubernetes.agentWrites` names it, and
 /// `applyOnProduction`. Edited here, written back as settings.json's two
 /// keys (`Settings.set`, through `SettingsJSON` — in place, the file's
 /// comments kept, an entry's with it), the fields it writes checked by
 /// `SettingsSchema` first. Built on the file's own values
 /// (`Settings.fileValue`, not fitted), so the entry's other fields
-/// (displayName, debugImage, the namespace lists…, and fields this build
+/// (debugImage, accessibleNamespaces…, and fields this build
 /// doesn't know) and every other entry are kept as they are. A production
 /// context made less strict — its class by name or by its entry
 /// production, saved as another — needs its name typed (`typedName`).
@@ -32,6 +33,10 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
     package var nodeShell: Bool
     package var nodeShellImage: String
     package var defaultNamespace: String
+    /// The name the page, its tabs and the picker show it by; empty: its own.
+    package var displayName: String
+    /// First in the namespace picker, marked: comma- or space-separated.
+    package var favouriteNamespaces: String
     package var agentWrites: Bool
     package var applyOnProduction: Bool
     /// Why Save didn't write, until something is changed.
@@ -66,6 +71,8 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
         nodeShell = settings.nodeShell ?? false
         nodeShellImage = settings.nodeShellImage ?? ""
         defaultNamespace = settings.defaultNamespace ?? ""
+        displayName = settings.displayName ?? ""
+        favouriteNamespaces = settings.favouriteNamespaces.joined(separator: ", ")
         self.agentWrites = agentWrites.contains(context.name)
         applyOnProduction = settings.applyOnProduction ?? false
         opened = fields
@@ -87,10 +94,21 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
             "nodeShell": nodeShell ? .bool(true) : nil,
             "nodeShellImage": text(nodeShellImage),
             "defaultNamespace": text(defaultNamespace),
+            "displayName": text(displayName),
+            "favouriteNamespaces": favourites.isEmpty ? nil : .list(favourites),
             "applyOnProduction": applyOnProduction ? .bool(true) : nil,
         ]
         said["writable"] = .some(writable.map { .bool($0) })
         return said
+    }
+
+    /// The favourite namespaces typed, in order, each once.
+    package var favourites: [String] {
+        var names: [String] = []
+        for name in favouriteNamespaces.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init) where !names.contains(name) {
+            names.append(name)
+        }
+        return names
     }
 
     /// The class it will have.
@@ -142,6 +160,9 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
         if !image.isEmpty, DockerImageReference(image) == nil { return "\(image) isn't an image reference (name[:tag][@digest])." }
         let namespace = defaultNamespace.trimmingCharacters(in: .whitespaces)
         if !namespace.isEmpty, let problem = KubeNamespaceName.problem(namespace) { return "Default namespace: \(problem)" }
+        for name in favourites {
+            if let problem = KubeNamespaceName.problem(name) { return "Favourite namespaces: \(problem)" }
+        }
         return nil
     }
 

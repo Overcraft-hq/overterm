@@ -621,7 +621,11 @@ package struct KubeDetailView: View {
     private var events: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(verbatim: eventsNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
+                // Asked again while it shows; how old the list is, said (K8S-U2).
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    Text(verbatim: eventsNote + (KubeReadAge.said(session.eventsReadAt, now: context.date).map { " · " + $0 } ?? ""))
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
+                }
                 Spacer(minLength: 4)
                 Button("Refresh") { session.loadEvents(again: true) }.font(.system(size: ChromeMetrics.text(11.5))).disabled(session.events == .loading)
             }

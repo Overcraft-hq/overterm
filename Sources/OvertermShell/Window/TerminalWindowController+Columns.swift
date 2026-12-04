@@ -163,12 +163,16 @@ extension TerminalWindowController {
             return overgitKey(key)
         case .sessions:
             switch key {
-            case .down: sidebarPanel.sessionKey = SidebarKeyList.move(from: keySession?.id, by: 1, in: sessions.sessions.map(\.id))
-            case .up: sidebarPanel.sessionKey = SidebarKeyList.move(from: keySession?.id, by: -1, in: sessions.sessions.map(\.id))
+            case .down: sidebarPanel.sessionKey = SidebarKeyList.move(from: keySession?.id, by: 1, in: sessions.shown.map(\.id))
+            case .up: sidebarPanel.sessionKey = SidebarKeyList.move(from: keySession?.id, by: -1, in: sessions.shown.map(\.id))
             case .open:
                 guard let session = keySession else { return false }
                 // ⇧↩ always a new tab, as the row's menu offers.
                 resume(session, inNewTab: event.modifierFlags.contains(.shift))
+            case .toggle:
+                // Space: its transcript in the right slot (AGT-N5).
+                guard let session = keySession else { return false }
+                showSessionTranscript(session)
             default: return false
             }
         case .snippets:
@@ -188,7 +192,7 @@ extension TerminalWindowController {
     }
 
     /// The session the keyboard stands on in Sessions, while it is listed.
-    package var keySession: AgentSession? { sessions.sessions.first { $0.id == sidebarPanel.sessionKey } }
+    package var keySession: AgentSession? { sessions.shown.first { $0.id == sidebarPanel.sessionKey } }
     /// The snippet the keyboard stands on in Snippets, while it is there.
     package var keySnippet: Snippet? { snippets.snippets.first { $0.id == sidebarPanel.snippetKey } }
     /// Worktrees' rows as Overgit draws them, for the keyboard.
@@ -279,7 +283,7 @@ extension TerminalWindowController {
 /// and characters.
 package enum SidebarKey: Equatable {
     case up, down, left, right, open, escape
-    /// Space: stage, unstage, mark resolved.
+    /// Space: stage, unstage, mark resolved; a session's transcript.
     case toggle
     /// `c`: the commit message.
     case commitMessage

@@ -136,6 +136,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let overview = AgentOverviewModel()
     /// The Sessions panel's Claude conversations.
     package let sessions = SessionsModel()
+    /// The session whose transcript the right slot shows (AGT-N5).
+    package let sessionTranscript = SessionTranscriptModel()
     /// The API panel's collections, and the requests open in the editor.
     package let apiWorkspace = APIWorkspace()
     /// Agents in tabs on other checkouts than the panel's: theirs, by path.
@@ -632,7 +634,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 sessionActions: SessionActions(
                     resume: { [weak self] in self?.resume($0) },
                     resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) },
-                    refresh: { [weak self] in self?.refreshSessions() }
+                    refresh: { [weak self] in self?.refreshSessions() },
+                    show: { [weak self] in self?.showSessionTranscript($0) }
                 ),
                 apiActions: APIActions(
                     open: { [weak self] in self?.openInEditor($0) },
@@ -864,7 +867,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     pane: kubernetesManifest, page: kubernetesPage, theme: theme, onClose: { [weak self] in self?.toggleDiff(nil) },
                     onOpen: { [weak self] in self?.openInEditor($0) }, onShowPage: { [weak self] in self?.showKubernetesExpandedSource($0) }),
                 kubernetes: KubeSlotView(panel: kubernetesPanel, theme: theme, runInTerminal: { [weak self] in self?.runDockerCommand($0, in: nil) }),
-                terraformPlan: TerraformPlanPaneView(pane: terraformPlanPane, theme: theme, actions: terraformPlanActions, stateActions: terraformStateActions)))
+                terraformPlan: TerraformPlanPaneView(pane: terraformPlanPane, theme: theme, actions: terraformPlanActions, stateActions: terraformStateActions),
+                session: SessionTranscriptView(
+                    model: sessionTranscript, theme: theme, resume: { [weak self] in self?.resume($0) },
+                    resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) })))
         diffPanel.sizingOptions = []
         let diffItem = NSSplitViewItem(
             viewController: CardColumnController(diffPanel, fill: .panel, theme: theme))
@@ -1754,6 +1760,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         guard let command = session.resumeCommand(Settings.shared.launch(for: session.agent)) else { return }
         newTab(in: URL(fileURLWithPath: session.directory), agent: session.agent, startAgent: start, command: command)
+    }
+
+    /// A session's transcript in the right slot, read only (AGT-N5): it
+    /// joins the slot as every pane there does.
+    package func showSessionTranscript(_ session: AgentSession) {
+        sessionTranscript.open(session)
+        if zoomedColumn != nil { setZoomed(nil) }
+        rightPane.sessionOpened = true
+        rightPane.mode = .session
+        if diffItem?.isCollapsed == true { toggleDiff(nil) }
+        updateRightPaneVisibility()
     }
 
     // MARK: Clipboard confirmations

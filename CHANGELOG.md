@@ -8,7 +8,8 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
-- build: macOS 15 is now the oldest macOS Overterm runs on (it was 13)
+- Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
+- Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
 - A tab you can't see that starts waiting while Overterm is in front says so in a notice in the window, with Open; the notification sound can be switched off
 - build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
@@ -30,6 +31,7 @@ version is tagged `v<version>`.
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
 - Terraform's ⌃⌘E switcher lists the shown plan's addresses; ↩ selects that row in the plan and scrolls to it
+- Sessions lists Codex's conversations too, filters them by title and prompt, and shows a session's transcript in the right-hand pane with Resume and Resume in New Tab
 - Docker: a build's log and a project's logs in a tab are titled "Follow Logs in a Tab", as everywhere else
 - Kubernetes' GitOps section, read from Argo CD's marks, no longer says it has read them all while the last list's apps are still being added
 - Kubernetes: the page's follows take their longest wait between retries from the model (`maxBackoff`), as tests set it
@@ -93,6 +95,7 @@ version is tagged `v<version>`.
 - ⇧⌘C and ⌘R say what they did in the pane's header — "Copied 12 lines of make test", or "No command recorded here" — instead of nothing
 - Create Pull Request's base is picked from origin's branches, the default first, instead of typed
 - Kubernetes' Sizing hands a workload's suggestion to the bound checkout's agent (Write to Checkout…, a diff for review, never the cluster), and on a namespace ranks its workloads by requests over the week's need, saved as CSV
+- Kubernetes: an open detail's Overview follows the object while it shows (the YAML's own watch), is read again when its row moves or a write lands, and its Events tab is asked again while it shows and says how old it is
 - Every command a pane ran, not just the last: ⇧⌘H (or the pane's menu) lists them newest first, failures filterable — jump to one, type it again, copy its output, ask an agent why it failed, put it in today's note; ⌥⌘↓ and the scroll map's press scroll to a command again
 - A Terraform plan's replace or delete says what uses the resource: the resources and outputs reading it, what depends on it in a state read of the last 15 minutes, and the other roots reading this root's state — agents' `tf_plan_resource` too
 - A Terraform plan can be compared with another plan of the same root and workspace — the last one here or another worktree's: what appeared, went, changed action (riskier first) or values, masked — and agents get `tf_plan_diff` for what their last edit changed in the plan
@@ -155,6 +158,8 @@ version is tagged `v<version>`.
 - Kubernetes: with several rows picked, a verb that acts on one object stays in the menu greyed with "One object at a time, N selected", and its key says so over the list instead of doing nothing
 - Kubernetes: the list's filter takes `node:worker-1` (asked of the server as the pod's node) and `age:<10m`, beside `restarts:>3`
 - Kubernetes: each kind's list keeps its sort, wide view and hidden columns — after a look at another kind and across launches — and the list's header has a right-click menu to show or hide columns
+- Kubernetes: Context Settings… sets the name a context is shown by and its favourite namespaces, and a context is pinned from its menu or the sheet — no editing settings.json by hand
+- build: macOS 15 is now the oldest macOS Overterm runs on (it was 13)
 
 ## 1.6.8 — 2026-11-26
 

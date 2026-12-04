@@ -1244,8 +1244,26 @@ opencode (its folder waited for as Claude's is) is the session its
 `--session`/`-s` names (`ProcessArguments.opencodeSession`), else the newest
 of its sessions in its folder; a click opens
 `opencode --session <id>` with its launch (`ses_` and letters and digits
-only), Terraform's guard as any opencode launch has it. Codex, pi and Gemini
-CLI aren't listed yet.
+only), Terraform's guard as any opencode launch has it.
+
+Codex's are listed too (AGT-N5, `CodexSessions`, `SessionsModel.list`):
+its rollouts of the last 60 day folders (400 at most looked at; the
+isolated run's own folder), kept when their `session_meta`'s cwd is in the
+checkout and something was typed — the id the UUID ending the file's name,
+resumed with `codex resume <id>` (UUIDs only). pi's and Gemini CLI's aren't
+read, and the panel says so in a line under the list (D-24). A field over
+the list filters it (`AgentSessionFilter`, pure: every word in the title,
+last prompt, folder or agent's name, case and accents aside); ↑↓ move over
+what it keeps. A row's button, its menu's Show Transcript or Space opens
+the conversation read only in the right slot (`RightPane.Mode.session`,
+`SessionTranscriptModel`/`View`, joining the slot as its other panes do):
+`AgentTranscript` (pure but for its read) reads Claude Code's transcript
+or Codex's rollout from the end — 4 MB, 400 entries, each cut at 6,000
+characters, "earlier turns left out" said — as what you typed, what it
+said and the tools it called (never a tool's output or its thinking); read
+when opened and on its Reload only. opencode's says its conversation isn't
+read here. Resume and Resume in New Tab sit over it, as the row's menu has
+them; a click on a row still resumes.
 
 ## Review tabs (⇧⌘R)
 
@@ -5238,7 +5256,17 @@ entry's class — saved as remote or local is asked first, in red in the
 sheet (`lessStrict`, `lessStrictSaid`: its changes no longer asked as
 production's, the band gone, agents if ticked), its name typed
 (`typedName`). `writable` is a field like any other on every class:
-Read-only writes `writable: false`, the default takes the field out. `kubernetes.proxyIdleMinutes` (10) and
+Read-only writes `writable: false`, the default takes the field out.
+The sheet also holds what used to need settings.json by hand (K8S-U7):
+`displayName` (Shown as; empty: its own name) and `favouriteNamespaces`
+(typed comma- or space-separated, each a namespace's name, kept in order
+and once — first in the `n` picker, marked), and Pinned —
+`kubernetes.pinnedContexts`, as the sidebar context row's Pin Context /
+Unpin Context does: written at once through `Settings.set`, not by Save
+(`KubernetesPageModel.setPinned`; appended after those pinned before, the
+others' order kept; a file that doesn't parse writes nothing and says
+so). `kubernetes.contexts` stays held when edited outside the page; these
+writes are the page's own. `kubernetes.proxyIdleMinutes` (10) and
 `kubernetes.kubectlPath` (empty: found) are the proxies'
 (`Settings.kubernetesProxyConfiguration`). `kubernetes.agentAccess` (on)
 gives agents the `k8s_` tools (Agents' tools, below);
@@ -5838,7 +5866,8 @@ detail is its pattern): beside the list, opened by ↩ on the selected row
 or a plain click on one (`ResourceTable.pressed`), and once open it
 follows the list's one selected row. A `KubeObjectRef` (context, kind,
 namespace, name) is what it shows; it reads that object with one GET as
-it opens — nothing is watched — and drops the session, and all it read,
+it opens — then, while its Overview or YAML shows, follows it by the
+YAML's one watch (K8S-U2, below) — and drops the session, and all it read,
 when it moves on. A Secret is never asked for by the detail (`isSecret`,
 and an answer that is one is dropped): its object is every value at
 once, so only its Show reads it (**Secrets**, below); its events are read
@@ -8033,6 +8062,20 @@ and its pods. A quota with a resource at its limit is K403 (error) in the
 namespace's health report, from `resourcequotas` listed whole — the quota's
 own status, never the pods summed. Checked by `KubePolicyOverviewTests`,
 `kubernetesNetwork` and the health scenario.
+
+**An open detail kept current** (K8S-U2: `KubeDetailSession`,
+`KubernetesPageModel+DetailFollow`): while the Overview or the YAML shows
+(the page and its window on screen), the object is followed by its
+resource buffer's one watch by name (`KubeResourceBuffer`); each object
+the buffer reads itself is handed to the detail (`onRead`, never a
+Secret's) and made into the Overview, its health, its GitOps header and
+the YAML again (`reread`) — no second watch. Where nothing follows it
+(another tab, a watch not running), the object's row moving in the list
+shown, or a write landing (`writeStatus` done), reads it again after 1 s
+(`refreshSoon`, a burst one GET). The Events tab is asked again every
+30 s while it shows, the list kept meanwhile, and says how old it is
+(`KubeReadAge`). A Secret is never followed nor read again. Checked by
+`KubeDetailFollowTests` and the `kubernetes` scenario.
 
 **The detail's keys** (K8S-U1: `KubernetesPageModel+DetailKeys`): `i`
 shows the YAML tab and `v` the Events tab — the detail's, or the selected

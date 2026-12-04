@@ -178,6 +178,58 @@ final class KubeContextSettingsDraftTests: XCTestCase {
         XCTAssertNil(page.contextSettingsDraft, "Esc closes it")
     }
 
+    /// K8S-U7: the name it is shown by and its favourite namespaces, set in
+    /// the sheet rather than by hand in settings.json.
+    func testDisplayNameAndFavouritesWrittenBack() throws {
+        let contexts = SettingValue.entries(["kind-fake": ["displayName": .string("Kind"), "favouriteNamespaces": .list(["shop"]), "debugImage": .string("busybox")]])
+        var draft = KubeContextSettingsDraft(context: context("kind-fake", KubeContextSettings(), false), contexts: contexts, agentWrites: [])
+        XCTAssertEqual(draft.displayName, "Kind")
+        XCTAssertEqual(draft.favouriteNamespaces, "shop")
+        draft.displayName = "  Local kind "
+        draft.favouriteNamespaces = "shop, payments shop  ,"
+        XCTAssertEqual(draft.favourites, ["shop", "payments"], "in order, each once")
+        var entry = try XCTUnwrap(try draft.applied(contexts: contexts, agentWrites: []).get().contexts.entries?["kind-fake"])
+        XCTAssertEqual(entry["displayName"]?.string, "Local kind")
+        XCTAssertEqual(entry["favouriteNamespaces"], .list(["shop", "payments"]))
+        XCTAssertEqual(entry["debugImage"]?.string, "busybox", "a field the sheet doesn't hold kept")
+
+        draft.favouriteNamespaces = "shop, Not_A_Namespace"
+        guard case .failure(let refused) = draft.applied(contexts: contexts, agentWrites: []) else { return XCTFail("a bad namespace written") }
+        XCTAssertTrue(refused.reason.hasPrefix("Favourite namespaces: "), refused.reason)
+
+        draft.displayName = ""
+        draft.favouriteNamespaces = ""
+        entry = try XCTUnwrap(try draft.applied(contexts: contexts, agentWrites: []).get().contexts.entries?["kind-fake"])
+        XCTAssertNil(entry["displayName"], "empty: its own name")
+        XCTAssertNil(entry["favouriteNamespaces"])
+    }
+
+    /// K8S-U7: pinned from the context's menu or the sheet, through the store —
+    /// settings.json edited in place, the others' order kept.
+    func testPinnedThroughTheStore() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "{\n  // mine\n  \"kubernetes.pinnedContexts\": [\"fake-prod\"]\n}\n".write(to: url, atomically: true, encoding: .utf8)
+        let settings = Settings(url: url, watch: false)
+        let page = page(settings, [context("fake-dev", KubeContextSettings(), false), context("kind-fake", KubeContextSettings(), false)])
+        XCTAssertFalse(page.isPinned("kind-fake"))
+        XCTAssertTrue(page.isPinned("fake-prod"))
+        page.setPinned("kind-fake", true)
+        XCTAssertTrue(page.isPinned("kind-fake"))
+        XCTAssertEqual(settings.kubernetesPinnedContexts, ["fake-prod", "kind-fake"], "after those pinned before")
+        XCTAssertTrue(text().contains("// mine"), text())
+        page.setPinned("kind-fake", true)
+        XCTAssertEqual(settings.kubernetesPinnedContexts, ["fake-prod", "kind-fake"], "once")
+        page.setPinned("fake-prod", false)
+        XCTAssertEqual(settings.kubernetesPinnedContexts, ["kind-fake"])
+
+        try "{ not json".write(to: url, atomically: true, encoding: .utf8)
+        settings.reload()
+        page.setPinned("fake-dev", true)
+        XCTAssertEqual(text(), "{ not json", "a file that doesn't parse is the user's to fix")
+        guard case .failed(let why) = page.writeStatus else { return XCTFail("not said") }
+        XCTAssertTrue(why.contains("doesn't parse"), why)
+    }
+
     private func page(_ settings: Settings, _ contexts: [KubeContext]) -> KubernetesPageModel {
         let model = KubernetesModel(proxies: KubeProxies())
         let list = KubeContextList(contexts: contexts, current: contexts[0].name)
