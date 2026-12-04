@@ -355,7 +355,7 @@ extension E2ERunner {
         page.giveListTheKeyboard()
         await detailRead("↩ on the stalled app", page, spoke) { await self.pressKubernetesKey("\r", keyCode: 36) && page.markedDetail?.key == key }
         // Read again on purpose — what part 2 read may be younger than 30 s —: the detail's own, every member.
-        await detailRead("Read again", page, spoke, everyMember: true) { await self.pressOnce("kubernetes.gitops.marked.readAgain") }
+        await detailRead("Read again", page, spoke, everyMember: true) { await self.pressReadAgain(page) }
         let absentSentence = "Sync, Refresh, Rollback and Diff act on the Application, which is in Argo CD's cluster — not in your kubeconfig. Use Argo CD there."
         let whole = await overviewElement("kubernetes.gitops.marked.detail", timeout: 10)?.text ?? ""
         check(
@@ -407,7 +407,7 @@ extension E2ERunner {
                 page.openMarkedApp(KubeMarkedDetailRef(context: "fake-dev", key: hooked))
                 return page.markedDetail?.key == hooked
             }
-            await detailRead("the hooked app read again", page, spoke, everyMember: true) { await self.pressOnce("kubernetes.gitops.marked.readAgain") }
+            await detailRead("the hooked app read again", page, spoke, everyMember: true) { await self.pressReadAgain(page) }
             let hooks = await overviewElement("kubernetes.gitops.marked.hooks", timeout: 10)
             check("its hook apart, not counted", hooks?.text.contains("acme-orders-migrate") == true && hooks?.text.contains("not counted, as in Argo CD") == true, hooks?.text ?? "none")
             check("its app Ready all the same", page.markedDetailShown?.word == "Ready")
@@ -421,7 +421,7 @@ extension E2ERunner {
                 return page.markedDetail?.key == blue
             }
             // Its Rollout's own GET among them, its lists by its Deployment's selector.
-            await detailRead("the Rollout's app read again", page, spoke, everyMember: true) { await self.pressOnce("kubernetes.gitops.marked.readAgain") }
+            await detailRead("the Rollout's app read again", page, spoke, everyMember: true) { await self.pressReadAgain(page) }
             check(
                 "the Rollout read by a GET of its own", page.markedRead.asked.contains("/apis/argoproj.io/v1alpha1/namespaces/team-1/rollouts/acme-blue"),
                 "\(page.markedRead.asked)")
@@ -490,6 +490,18 @@ extension E2ERunner {
 
     /// The element `identifier` names under the page, found (SwiftUI builds
     /// its accessibility tree a moment later), then pressed once.
+    /// The detail's Read again (↻), pressed once its button can be: it is
+    /// disabled while a read is on its way — the section's own reads can
+    /// start one just after the last ended —, and a disabled button's press
+    /// does nothing. Pressed again until the press is taken.
+    private func pressReadAgain(_ page: KubernetesPageModel) async -> Bool {
+        Self.accessibilityTree(true)
+        return await eventually(15) {
+            guard page.markedRead.state != .loading, let root = self.app.kubernetesView else { return false }
+            return Self.accessibilityPress("kubernetes.gitops.marked.readAgain", in: root)
+        }
+    }
+
     package func pressOnce(_ identifier: String) async -> Bool {
         Self.accessibilityTree(true)
         guard await eventually(10, { self.app.kubernetesView.map { Self.accessibilityPress(identifier, in: $0, press: false) } ?? false }),
@@ -506,6 +518,8 @@ extension E2ERunner {
     private func detailRead(_ what: String, _ page: KubernetesPageModel, _ spoke: FakeKubeAPI, everyMember: Bool = false, _ open: () async -> Bool) async {
         let marked = page.gitOps.marked
         let read = page.markedRead
+        // A read already on its way ends first: its GETs aren't this one's.
+        _ = await eventually(15) { read.state != .loading }
         // The section's GETs while the detail reads: asked from here, and those waiting or in flight now.
         let sectionAsked = marked.getsAsked
         let sectionQueued = marked.getsQueued
