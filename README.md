@@ -234,7 +234,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌘R / ⇧⌘C | Run the last command again / copy its output |
 | ⇧⌘H | Every command the pane ran: jump to one, rerun, copy its output, ask an agent |
 | ⌘L | Ask an agent about the selection |
-| ⌘F | Search the terminal and the files |
+| ⌘F · ⌥⌘F | Search the terminal and the files: ⌘F in the terminal, ⌥⌘F from anywhere — the editor's selection is the query |
 | ⇧⌘R | Review the branch |
 | ⌘B / ⌥⌘D | Sidebar / changes |
 | ⌥⌘G · ⌥⌘N · ⌥⌘R · ⌥⌘B | Overgit · notes · API client · database |

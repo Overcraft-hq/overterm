@@ -116,7 +116,9 @@ package struct SidebarView: View {
                         ForEach(tree.visibleRows) { row in
                             FileRowView(
                                 row: row, mark: tree.marks.mark(for: row.entry.url, isDirectory: row.entry.isDirectory), tree: tree, opener: opener,
-                                theme: theme, actions: actions)
+                                theme: theme, actions: actions
+                            )
+                            .id(row.id)
                         }
                     }
                     .padding(.vertical, 4)
@@ -209,15 +211,7 @@ private struct FileRowView: View {
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture {
-            tree.selection = row.id
-            if row.entry.isDirectory {
-                // "Changed only" keeps every folder open.
-                if !tree.changedOnly { tree.toggle(row) }
-            } else {
-                actions.openInEditor(row.entry.url)
-            }
-        }
+        .onTapGesture { press() }
         // Simultaneous, so a plain click isn't held back for the double-click
         // interval. A folder already toggled on the single clicks; a file
         // already opened in the editor, and double-click hands it to the app
@@ -232,7 +226,30 @@ private struct FileRowView: View {
         .onDrag { FileTreeDrag.item(for: row.entry.url) }
         .contextMenu { menu }
         .help(
-            row.entry.linkTarget.map { "\(row.entry.url.path) → \($0)\(row.entry.isBrokenLink ? " (missing)" : "")" } ?? row.entry.url.path)
+            row.entry.linkTarget.map { "\(row.entry.url.path) → \($0)\(row.entry.isBrokenLink ? " (missing)" : "")" } ?? row.entry.url.path
+        )
+        // One element a row, said whole (EDIT-U1); its action a click's.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.accessibilityLabel(mark: mark)))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { press() }
+    }
+
+    /// A click, and VoiceOver's press: the keyboard to the tree first
+    /// (EDIT-U1) — a file then takes it on to the editor.
+    private func press() {
+        tree.clicked(row)
+        activate()
+    }
+
+    /// A folder opened or closed, a file in the editor: a click's, ↩'s.
+    private func activate() {
+        if row.entry.isDirectory {
+            // "Changed only" keeps every folder open.
+            if !tree.changedOnly { tree.toggle(row) }
+        } else {
+            actions.openInEditor(row.entry.url)
+        }
     }
 
     @ViewBuilder private var menu: some View {
@@ -384,18 +401,21 @@ private struct SessionListView: View {
 }
 
 /// The Sessions panel's filter: words in a session's title, last prompt,
-/// folder or agent (`AgentSessionFilter`).
+/// folder or agent (`AgentSessionFilter`); the Snippets panel's the same
+/// way, over a snippet's name and command (EDIT-U11).
 private struct SessionFilterField: View {
     @Binding var text: String
     @ObservedObject var theme: ChromeTheme
+    var prompt = "Filter sessions"
+    var identifier = "sessions.filter"
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.dimText)
-            TextField("Filter sessions", text: $text)
+            TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: ChromeMetrics.text(12)))
-                .accessibilityIdentifier("sessions.filter")
+                .accessibilityIdentifier(identifier)
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -514,13 +534,28 @@ private struct SnippetListView: View {
                 .padding(.top, 8)
                 Spacer()
             } else {
+                // By name and command (EDIT-U11).
+                SessionFilterField(text: $store.filter, theme: theme, prompt: "Filter snippets", identifier: "snippets.filter")
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
-                            ForEach(store.snippets) { snippet in
+                            let shown = store.shown
+                            if shown.isEmpty {
+                                Text(verbatim: "No snippet matches “\(store.filter)”.")
+                                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(12)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityIdentifier("snippets.noMatch")
+                            }
+                            ForEach(shown) { snippet in
+                                let target = snippet.id
                                 SnippetRowView(
                                     snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions,
-                                    onDelete: { store.delete(snippet) }
+                                    // Dragged onto another row, it takes that row's place: the saved order is the list's.
+                                    // The snippet is the one the drag names, and only if this list has it.
+                                    drop: { [store] moving in
+                                        guard moving != target, store.snippets.contains(where: { $0.id == moving }) else { return }
+                                        store.move(moving, onto: target)
+                                    }
                                 )
                                 .id(snippet.id)
                             }
@@ -543,8 +578,10 @@ private struct SnippetRowView: View {
     var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
-    let onDelete: () -> Void
+    /// A list drag dropped on this row: the snippet it carries.
+    let drop: @MainActor @Sendable (UUID) -> Void
     @State private var hovering = false
+    @State private var targeted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -561,19 +598,64 @@ private struct SnippetRowView: View {
         .background(
             RoundedRectangle(cornerRadius: 5).fill(hovering || keyed ? theme.hover : .clear).padding(.horizontal, 4)
         )
-        .overlay { if keyed { SidebarKeyRing(theme: theme) } }
+        .overlay { if keyed || targeted { SidebarKeyRing(theme: theme) } }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // A click types it in without running: Return stays your call.
         .onTapGesture { actions.use(snippet, false) }
+        // The drag carries the command, as a file's carries its path: on a
+        // terminal it is typed in; on another row it moves there.
+        .onDrag { SnippetDrag.provider(for: snippet) }
+        .onDrop(of: [.plainText], isTargeted: $targeted) { providers in
+            guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(SnippetDrag.mark) }) else { return false }
+            SnippetDrag.loadID(from: provider, then: drop)
+            return true
+        }
         .contextMenu {
             Button("Run") { actions.use(snippet, true) }
             Button("Insert") { actions.use(snippet, false) }
             Divider()
             Button("Edit…") { actions.edit(snippet) }
-            Button("Delete") { onDelete() }
+            // Asked first, naming it: there is no undo (EDIT-U10).
+            Button("Delete…") { actions.delete(snippet) }
         }
         .help(snippet.command)
+    }
+}
+
+/// A snippet row's drag (EDIT-U11): the command, as text, and a mark
+/// holding the snippet's id — what a drop on another row moves.
+enum SnippetDrag {
+    /// The mark's type. A drop on a row moves a snippet only when the drag
+    /// has it — never for text dragged in from elsewhere. On the drag
+    /// pasteboard like any type (the drop's provider is made from it); it
+    /// holds the snippet's id, nothing of its command.
+    static let mark = "io.github.overcraft-hq.overterm.snippet-row"
+
+    static func provider(for snippet: Snippet) -> NSItemProvider {
+        let provider = NSItemProvider(object: snippet.command as NSString)
+        let id = Data(snippet.id.uuidString.utf8)
+        provider.registerDataRepresentation(forTypeIdentifier: mark, visibility: .all) { done in
+            done(id, nil)
+            return nil
+        }
+        return provider
+    }
+
+    /// The id a mark holds. Pure.
+    static func id(from data: Data) -> UUID? {
+        UUID(uuidString: String(decoding: data, as: UTF8.self))
+    }
+
+    /// The dropped drag's snippet, read from the drop's own provider —
+    /// never what a drag that ended elsewhere left behind — and handed to
+    /// `deliver` on the main actor. Nonisolated: the provider answers on a
+    /// queue of its own, where a main-actor closure traps (CLAUDE.md).
+    nonisolated static func loadID(from provider: NSItemProvider, then deliver: @escaping @MainActor @Sendable (UUID) -> Void) {
+        _ = provider.loadDataRepresentation(forTypeIdentifier: mark) { data, _ in
+            guard let data, let snippet = Self.id(from: data) else { return }
+            Task { @MainActor in deliver(snippet) }
+        }
     }
 }
 

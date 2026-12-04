@@ -636,7 +636,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 overgitActions: overgitActions,
                 snippetActions: SnippetActions(
                     use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
-                    edit: { [weak self] in self?.editSnippet($0) }
+                    edit: { [weak self] in self?.editSnippet($0) },
+                    delete: { [weak self] snippet in Task { _ = await self?.deleteSnippet(snippet) } }
                 ),
                 sessionActions: SessionActions(
                     resume: { [weak self] in self?.resume($0) },
@@ -670,6 +671,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A click on an Overgit row puts the keyboard there (GIT-U1).
         overgit.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         terraformPanel.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        // …and on a Files row (EDIT-U1).
+        tree.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         Self.installPaneMenu()
         Self.installPaneAccessibility()
         let sidebarItem = NSSplitViewItem(
@@ -2262,10 +2265,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// ⌘F with the terminal focused comes through Ghostty's own binding;
-    /// this is the menu's way in.
+    /// this is the menu's way in, and its key's (⌥⌘F) from any focus. From
+    /// the editor, its selection is the query (EDIT-U4).
     @objc package func findInTerminal(_ sender: Any?) {
         guard let terminal = store.selected?.terminal else { return }
-        showSpotlight(for: terminal, needle: nil)
+        let needle = editor.flatMap { $0.hasKeyboard ? $0.searchNeedle : nil }
+        showSpotlight(for: terminal, needle: needle)
     }
 
     /// The ⌘F overlay for `terminal`, searching it and its tab's checkout.
@@ -2308,8 +2313,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             let needle = spotlight.query
             hideSpotlight(keepTerminalSearch: false)
             showSearchMatch(match, needle: needle)
-        case .more(let scope, _):
+        case .more(let scope, _, _):
             spotlight.scope = scope
+        case .refine:
+            break
         }
     }
 
@@ -4107,6 +4114,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 }
             }
         }
+        items += editorPaletteItems()
         items += [
             PaletteItem(id: "a.diff", group: .action, title: "Changes", subtitle: "Changed files and their diffs", symbol: "plusminus", command: "changes.toggle") {
                 [weak self] _, _ in self?.toggleDiff(nil)
@@ -4116,8 +4124,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             },
             PaletteItem(id: "a.snippetsFile", group: .action, title: "Open Snippets File", subtitle: snippets.url.path, symbol: "doc.text") {
                 [weak self] _, _ in
+                // In Overterm's editor; the store follows what is saved there.
                 guard let self else { return }
-                NSWorkspace.shared.open(self.snippets.url)
+                self.openInEditor(self.snippets.fileForEditing())
             },
         ]
         items += store.tabs.map { tab in
@@ -4339,11 +4348,37 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 snippet: snippet ?? Snippet(name: "", command: ""),
                 isNew: snippet == nil,
                 onSave: { [weak self] edited in
-                    self?.snippets.upsert(edited)
-                    close()
+                    guard let self else { return close() }
+                    if self.snippets.upsert(edited) { return close() }
+                    // Not saved: the sheet stays, with what was typed, and says why.
+                    self.snippetNotSaved()
                 },
                 onCancel: close)
         }
+    }
+
+    /// A snippet the store refused to save — snippets.json can't be read,
+    /// or what it holds couldn't be set aside — said over the sheet, which
+    /// stays open with what was typed.
+    private func snippetNotSaved() {
+        let alert = NSAlert()
+        alert.messageText = Self.snippetNotSavedTitle
+        alert.informativeText = Self.snippetNotSavedDetail(snippets.url.path)
+        alert.addButton(withTitle: "OK")
+        if let sheet = window?.attachedSheet { alert.beginSheetModal(for: sheet) } else { NSSound.beep() }
+    }
+
+    package static let snippetNotSavedTitle = "The snippet wasn't saved"
+    package static func snippetNotSavedDetail(_ path: String) -> String {
+        "\(path) can't be read, or couldn't be set aside, so nothing was written to it. Check the file, then press Save again."
+    }
+
+    /// The Snippets panel's Delete… (EDIT-U10): asked on the window, the
+    /// snippet named; nothing deleted before the button. Whether it went.
+    @discardableResult
+    package func deleteSnippet(_ snippet: Snippet) async -> Bool {
+        let window = window
+        return await snippets.delete(snippet) { question in await question.ask(on: window) != nil }
     }
 
     /// Shows a SwiftUI view as a sheet; the builder gets the closure that

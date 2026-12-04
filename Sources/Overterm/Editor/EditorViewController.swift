@@ -59,11 +59,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var document: EditorDocument { active?.document ?? emptyDocument }
     /// Files with unsaved edits, and cluster objects' YAML with edits not
     /// applied (never saved: closing loses them).
-    package var unsavedNames: [String] {
-        buffers.filter {
-            ($0.document.isDirty && $0.document.unsaveable == nil) || $0.resourcePart?.isEdited == true || ($0.consolePart?.unsavedEdits() ?? 0) > 0
-        }.map(\.name)
-    }
+    package var unsavedNames: [String] { buffers.filter { hasUnsavedEdits($0) }.map(\.name) }
     /// The Kubernetes detail's YAML tab (`KubeResourceYAMLView`): one
     /// buffer at a time — the resource's, shared with the window's editor —
     /// no tabs, no breadcrumb, its bar drawn over it by the page.
@@ -105,6 +101,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package private(set) var requestHost: NSHostingView<AnyView>!
     private var pendingPreview: DispatchWorkItem?
     private var messageLabel: NSTextField!
+    /// What a file the editor can't show says, and the buttons under it (EDIT-U13).
+    package private(set) var unshownView: NSStackView!
+    package private(set) var unshownActions: NSStackView!
+    package private(set) var unshownOpen: NSButton!
     package private(set) var lineHeight: EditorLineHeight!
     private var cancellables: Set<AnyCancellable> = []
     private var documentObservers: Set<AnyCancellable> = []
@@ -166,6 +166,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             .store(in: &cancellables)
         header.onSelect = { [weak self] in self?.activate($0) }
         header.onCloseTab = { [weak self] in self?.closeBuffer(at: $0) }
+        header.tabMenu = { [weak self] in self?.tabMenu(at: $0) }
         header.onZoom = { [weak self] in self?.onToggleZoom?() }
         header.onPreview = { [weak self] in self?.toggleMarkdownPreview() }
         header.onReveal = { [weak self] in
@@ -259,7 +260,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let breadcrumb = EditorBreadcrumbView(background: theme.background, text: theme.text)
         breadcrumb.onClick = { [weak self] in self?.goToSymbol() }
         let statusBar = EditorStatusBar(background: chrome.stripNS, text: theme.text)
-        statusBar.onProblems = { [weak self] in self?.goToProblem(forward: true) }
+        statusBar.onProblems = { [weak self] in self?.showProblems() }
         statusBar.onBlame = { [weak self] in self?.showBlamedCommit() }
 
         let preview = MarkdownPreviewView(theme: theme)
@@ -302,9 +303,20 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let message = NSTextField(labelWithString: "")
         message.textColor = theme.text.withAlphaComponent(0.6)
         message.alignment = .center
-        message.isHidden = true
+        // Under what the editor can't show (EDIT-U13): somewhere it can be.
+        let openUnshown = NSButton(title: OpenWith.openTitle(nil), target: self, action: #selector(openUnshownFile))
+        openUnshown.setAccessibilityIdentifier("editor.unshown.open")
+        let revealUnshown = NSButton(title: "Reveal in Finder", target: self, action: #selector(revealUnshownFile))
+        revealUnshown.setAccessibilityIdentifier("editor.unshown.reveal")
+        let unshownActions = NSStackView(views: [openUnshown, revealUnshown])
+        unshownActions.spacing = 8
+        let unshown = NSStackView(views: [message, unshownActions])
+        unshown.orientation = .vertical
+        unshown.alignment = .centerX
+        unshown.spacing = 14
+        unshown.isHidden = true
 
-        for view in [header, breadcrumb, diskBar, conflictBar, scrollView, preview, requestHost, consoleHost, statusBar, message] as [NSView] {
+        for view in [header, breadcrumb, diskBar, conflictBar, scrollView, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -342,9 +354,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             statusBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             statusBar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             statusBar.heightAnchor.constraint(equalToConstant: 24),
-            message.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
-            message.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
-            message.widthAnchor.constraint(lessThanOrEqualTo: scrollView.widthAnchor, constant: -32),
+            unshown.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
+            unshown.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
+            unshown.widthAnchor.constraint(lessThanOrEqualTo: scrollView.widthAnchor, constant: -32),
         ])
         if embedded {
             header.isHidden = true
@@ -368,6 +380,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         self.preview = preview
         self.requestHost = requestHost
         self.messageLabel = message
+        self.unshownView = unshown
+        self.unshownActions = unshownActions
+        self.unshownOpen = openUnshown
+        // Open With's pick changes the button's app when the file has none
+        // of its own. The pick is in the defaults before `current` emits.
+        opener.$current
+            .dropFirst()
+            .sink { [weak self] _ in self?.updateUnshownOpenTitle() }
+            .store(in: &cancellables)
         view = root
         header.setZoomed(isZoomed)
         observeDiagnostics()
@@ -529,10 +550,19 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package func storageEdited(_ buffer: EditorBuffer) {
         // Any change to the text showing — typed, another editor's, a
         // reload, a cluster object followed — puts the hover away: its
-        // problem's range, and its Ask, describe the text before.
+        // problem's range, and its Ask, describe the text before. So does
+        // the problems list (EDIT-U9): its rows hold the offsets of then.
         if buffer === active {
             editedElsewhere = true
             closeHover()
+            // After this edit has been laid out: closing it gives the text
+            // view the keyboard, whose selection may still be past the new end.
+            if let picker, picker.identifier?.rawValue == "problems" {
+                DispatchQueue.main.async { [weak self, weak picker] in
+                    guard let picker, self?.picker === picker else { return }
+                    picker.dismiss()
+                }
+            }
         }
         scheduleFlush()
     }
@@ -587,8 +617,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         for hook in Self.hooks.show { hook(self, buffer) }
         let unavailable = buffer.document.unavailable
         messageLabel.stringValue = unavailable ?? ""
-        messageLabel.isHidden = unavailable == nil
+        unshownView.isHidden = unavailable == nil
         scrollView.isHidden = unavailable != nil
+        // Elsewhere only for a file: never a pane's output or a comparison.
+        let file = unavailable == nil ? nil : fileURL(of: buffer)
+        unshownActions.isHidden = file == nil
+        updateUnshownOpenTitle()
         updatePreview()
         textView.indentWidth = buffer.usesTabs ? Settings.shared.editorTabSize : buffer.indentWidth
         textView.tabWidth = Settings.shared.editorTabSize

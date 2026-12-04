@@ -1,5 +1,6 @@
 #if E2E
 import AppKit
+import GhosttyKit
 import SwiftUI
 
 /// Issue #31's third patch, the editor beside an agent: Undo/Redo/Cut by
@@ -236,6 +237,160 @@ extension E2ERunner {
         check("with nothing selected, ⌘L opens no Ask Agent sheet", window.attachedSheet == nil && !app.askAgent.isOpen)
         check("and says to select something", said == "Select some text first", said ?? "nothing said")
         editor.saveDocument(nil)
+
+        await editorTabMenuChecks(editor, main: main, readme: readme)
+        await editorPaletteChecks(editor, main: main)
+        await editorProblemsChecks(editor, main: main)
+        await editorUnshownChecks(editor, repo: repo)
+    }
+
+    /// EDIT-U7: a file tab's right-click menu — its closes through the
+    /// tab's own unsaved-changes question, its path, Finder.
+    private func editorTabMenuChecks(_ editor: EditorViewController, main: URL, readme: URL) async {
+        app.openInEditor(readme)
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        func tabs(in view: NSView) -> [NSView] {
+            (view.identifier?.rawValue == "editorTab" ? [view] : []) + view.subviews.flatMap { tabs(in: $0) }
+        }
+        let shown = tabs(in: editor.view)
+        let rightClick = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        let menu = shown.indices.contains(editor.activeIndex) ? rightClick.flatMap { shown[editor.activeIndex].menu(for: $0) } : nil
+        check(
+            "a file tab's right-click is its menu",
+            shown.count == editor.buffers.count
+                && menu?.items.map(\.title) == [
+                    "Close", "Close Others", "Close to the Right", "Close Saved", "", "Copy Path", "Copy Relative Path", "", "Reveal in Finder", "Open With",
+                ], "\(shown.count) tabs, \(menu?.items.map(\.title) ?? [])")
+        func choose(_ title: String, in menu: NSMenu?) {
+            guard let item = menu?.items.first(where: { $0.title == title }), let action = item.action else { return }
+            _ = (item.target as? NSObject)?.perform(action, with: item)
+        }
+        choose("Copy Relative Path", in: menu)
+        let board = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD)
+        check(
+            "Copy Relative Path is the file's path in the checkout", board?.string(forType: .string) == "Sources/App/main.swift",
+            board?.string(forType: .string) ?? "nothing")
+        var revealed: [URL] = []
+        let reveal = EditorViewController.revealInFinder
+        EditorViewController.revealInFinder = { revealed.append($0) }
+        choose("Reveal in Finder", in: menu)
+        EditorViewController.revealInFinder = reveal
+        check("Reveal in Finder shows the file", revealed == [main], "\(revealed)")
+
+        // Close Others from another tab: the file with edits is asked about, and Cancel stops there.
+        let textView = editor.textView!
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        textView.insertText("// unsaved\n", replacementRange: textView.selectedRange())
+        guard let readmeIndex = editor.buffers.firstIndex(where: { $0.url == readme }) else { return check("README.md has a tab", false) }
+        choose("Close Others", in: editor.tabMenu(at: readmeIndex))
+        let asked = await eventually(3) { self.window.attachedSheet != nil }
+        check(
+            "Close Others asks about the file with edits, as its tab's close does",
+            asked && sheetTexts().contains("Save changes to “main.swift”?"), sheetTexts().joined(separator: " | "))
+        clickSheetButton("Cancel")
+        _ = await eventually(3) { self.window.attachedSheet == nil }
+        check(
+            "Cancel keeps it, its edits and the tabs not closed yet",
+            editor.buffers.contains { $0.url == main } && editor.buffers.contains { $0.url == readme } && editor.document.isDirty,
+            "\(editor.buffers.map(\.name))")
+        if let buffer = editor.active, buffer.url == main { editor.reloadFromDisk(buffer) }
+    }
+
+    /// EDIT-U13: a file the editor can't show says why, with Open in its
+    /// app and Reveal in Finder under it. Nothing is launched: an isolated
+    /// run's apps are stand-ins that only record.
+    private func editorUnshownChecks(_ editor: EditorViewController, repo: URL) async {
+        guard let apps = app.opener.apps as? IsolatedApps else { return check("an isolated run has stand-in apps", false) }
+        let (installed, defaultID) = (apps.installed, apps.defaultBundleID)
+        defer { (apps.installed, apps.defaultBundleID) = (installed, defaultID) }
+        let viewer = ExternalApp(bundleID: "e2e.overterm.viewer", name: "Viewer", url: scratch.appendingPathComponent("Viewer.app"))
+        apps.installed = installed + [viewer]
+        apps.defaultBundleID = viewer.bundleID
+        let image = repo.appendingPathComponent("logo.png")
+        try? Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x01]).write(to: image)
+        app.openInEditor(image)
+        _ = await eventually(3) { editor.active?.url == image }
+        let open = editor.view.button(accessibility: "editor.unshown.open")
+        let reveal = editor.view.button(accessibility: "editor.unshown.reveal")
+        check(
+            "a binary file says so, with Open in its app and Reveal in Finder under it",
+            editor.document.unavailable == "Binary file." && editor.unshownView.isHidden == false && open?.title == "Open in Viewer"
+                && reveal?.title == "Reveal in Finder", "\(editor.document.unavailable ?? "shown") \(open?.title ?? "no button")")
+        let remembered = AppEnvironment.defaults.string(forKey: OpenWith.rememberedKey)
+        let before = apps.opened.count
+        open?.performClick(nil)
+        check(
+            "Open in Viewer opens it there",
+            await eventually(3) { apps.opened.count == before + 1 } && apps.opened.last == .init(file: image, bundleID: viewer.bundleID),
+            "\(apps.opened)")
+        check("without changing Open With's pick", AppEnvironment.defaults.string(forKey: OpenWith.rememberedKey) == remembered)
+        var revealed: [URL] = []
+        let finder = EditorViewController.revealInFinder
+        EditorViewController.revealInFinder = { revealed.append($0) }
+        reveal?.performClick(nil)
+        EditorViewController.revealInFinder = finder
+        check("Reveal in Finder shows it", revealed == [image], "\(revealed)")
+        if let index = editor.buffers.firstIndex(where: { $0.url == image }) { editor.closeBuffer(at: index) }
+        try? FileManager.default.removeItem(at: image)
+    }
+
+    /// EDIT-U9: the status bar's counts open the file's problems as a list,
+    /// filtered as typed; the one chosen is gone to.
+    private func editorProblemsChecks(_ editor: EditorViewController, main: URL) async {
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        let text = editor.textView.string as NSString
+        let first = text.range(of: "two").location
+        let last = text.range(of: "print").location
+        editor.active?.serverDiagnostics = [
+            EditorDiagnostic(range: NSRange(location: last, length: 5), severity: .warning, message: "an e2e warning", source: "e2e"),
+            EditorDiagnostic(range: NSRange(location: first, length: 3), severity: .error, message: "an e2e error", source: "e2e"),
+        ]
+        editor.refreshChrome()
+        let counts = Self.find(NSButton.self, in: editor.statusBar) { $0.identifier?.rawValue == "editorProblems" }
+        check("the status bar counts the problems", counts?.accessibilityLabel() == "1 errors, 1 warnings", counts?.accessibilityLabel() ?? "no button")
+        counts?.performClick(nil)
+        let picker = editor.picker
+        check("pressing them opens the file's problems", picker?.identifier?.rawValue == "problems", picker?.identifier?.rawValue ?? "nothing")
+        check("by line, each its message", picker?.itemTitles == ["an e2e error", "an e2e warning"], "\(picker?.itemTitles ?? [])")
+        picker?.setQuery("warning")
+        check("typing filters them", picker?.itemTitles == ["an e2e warning"], "\(picker?.itemTitles ?? [])")
+        picker?.chooseSelected()
+        check("the one chosen is gone to", editor.picker == nil && editor.selectedLine == 4, "line \(editor.selectedLine)")
+        editor.active?.serverDiagnostics = []
+        editor.closeHover()
+    }
+
+    /// EDIT-U8: the editor's commands in ⌘K while a file is open, their
+    /// keys beside them; chosen, the keyboard goes back to the editor first.
+    private func editorPaletteChecks(_ editor: EditorViewController, main: URL) async {
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        // The caret on the first line: the comment is checked there.
+        editor.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        app.focusColumn(.terminal)
+        app.showPalette(nil)
+        app.palette.query = "Toggle Line Comment"
+        let id = "a.editor.editor.toggleComment"
+        let listed = await eventually(3) { self.app.palette.results.contains { $0.id == id } }
+        let row = app.palette.results.first { $0.id == id }
+        let key = KeyCommands.byID["editor.toggleComment"].flatMap { Keybindings.shared.key(for: $0)?.display } ?? "none"
+        check("⌘K lists the editor's commands while a file is open", listed, "\(app.palette.results.prefix(5).map(\.id))")
+        check("each with its key as bound now", row?.subtitle == "Editor  \(key)", row?.subtitle ?? "no row")
+        let before = editor.textView.string
+        // What the palette does with a chosen row: closed, then the row's own action.
+        app.hidePalette()
+        row?.perform(true, [:])
+        check("choosing one gives the keyboard back to the editor", window.firstResponder === editor.textView, String(describing: window.firstResponder))
+        check(
+            "and runs the command there", editor.textView.string.hasPrefix("// ") && editor.textView.string != before,
+            editor.textView.string.prefix(30).debugDescription)
+        if let buffer = editor.active, buffer.url == main { editor.reloadFromDisk(buffer) }
+        check(
+            "Go to File keeps its own row, never a second", !app.editorPaletteItems().contains { $0.id == "a.editor.editor.goToFile" })
     }
 }
 extension NSView {

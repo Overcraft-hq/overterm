@@ -841,7 +841,10 @@ conditional on the user having changed anything, which is what the old
 code assumed; a key Overterm always wanted elsewhere never looked
 "changed" and the line was never written. It is still not written for a
 key a terminal command deliberately shares (⌘F is the editor's find *and*
-the terminal's search).
+the terminal's search). The same search from any focus is Edit ▸ Search
+Terminal & Files… on ⌥⌘F (`search.files`, EDIT-U4): ⇧⌘F, the usual
+"find in files", is Ghostty's `end_search`, and a new default takes only
+a free key (D-21). From the editor its selection is the query.
 
 ## Asking an agent about a selection (⌘L)
 

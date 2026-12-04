@@ -30,6 +30,28 @@ package struct FileRow: Identifiable, Hashable {
     /// Matched by .gitignore — shown dimmed, not hidden.
     package let isIgnored: Bool
     package var id: URL { entry.url }
+
+    /// What VoiceOver says of the row (EDIT-U1): its name, a folder open or
+    /// closed, what git says of it, a link's target, ignored. Pure.
+    package func accessibilityLabel(mark: FileMark?) -> String {
+        var parts = [entry.name]
+        if entry.isDirectory { parts.append(isExpanded ? "folder, expanded" : "folder, collapsed") }
+        if let mark {
+            if entry.isDirectory {
+                parts.append("has changes")
+            } else {
+                switch mark {
+                case .modified: parts.append("modified")
+                case .added: parts.append("added")
+                case .untracked: parts.append("untracked")
+                case .conflicted: parts.append("conflicted")
+                }
+            }
+        }
+        if let target = entry.linkTarget { parts.append("link to \(target)" + (entry.isBrokenLink ? ", missing" : "")) }
+        if isIgnored { parts.append("ignored") }
+        return parts.joined(separator: ", ")
+    }
 }
 
 /// The file tree for one root directory. Folders are listed lazily, when
@@ -203,6 +225,16 @@ package final class FileTreeModel: ObservableObject {
 
     /// The selected row, if it is on screen.
     package var selectedRow: FileRow? { visibleRows.first { $0.id == selection } }
+
+    /// Gives the sidebar the keyboard — the window's (EDIT-U1).
+    package var takeKeyboard: () -> Void = {}
+
+    /// A click on a row: picked, and the keyboard to the tree, as a click
+    /// on an Overgit row does — so the arrows go on from there.
+    package func clicked(_ row: FileRow) {
+        selection = row.id
+        takeKeyboard()
+    }
 
     /// ↓/↑ (j/k): the next or previous row — the first when none is picked.
     package func moveSelection(by step: Int) {

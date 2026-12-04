@@ -77,6 +77,9 @@ extension E2ERunner {
         check("…or the one Settings names", SidebarModel().panel == .files)
         Settings.shared.set("general.sidebarStartPanel", nil)
 
+        // The Snippets panel and its file.
+        await snippetsPanelChecks()
+
         // Onboarding stage 1: the rail's keys, and the panels outside a repository.
         await onboardingSidebarChecks()
     }

@@ -8,14 +8,22 @@ package enum UnreadableFile {
     private static let logger = Logger(subsystem: AppEnvironment.bundleIdentifier, category: "state")
 
     /// `snippets.json` → `snippets.unreadable-2026-09-27-143005.json`, next to
-    /// it. Returns where it went (nil if it couldn't be moved).
+    /// it — `…-143005-2.json` when one was set aside that second already.
+    /// Returns where it went (nil if it couldn't be moved).
     @discardableResult
     package static func setAside(_ url: URL, now: Date = Date()) -> URL? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HHmmss"
-        let name = url.deletingPathExtension().lastPathComponent + ".unreadable-" + formatter.string(from: now)
-        let aside = url.deletingLastPathComponent().appendingPathComponent(name).appendingPathExtension(url.pathExtension)
+        let stem = url.deletingPathExtension().lastPathComponent + ".unreadable-" + formatter.string(from: now)
+        let folder = url.deletingLastPathComponent()
+        let taken = { (name: String) -> Bool in
+            let path = folder.appendingPathComponent(name).appendingPathExtension(url.pathExtension).path
+            return FileManager.default.fileExists(atPath: path)
+        }
+        // Bounded: a hundred in one second is no hand edit.
+        let name = ([stem] + (2...100).map { "\(stem)-\($0)" }).first { !taken($0) } ?? stem
+        let aside = folder.appendingPathComponent(name).appendingPathExtension(url.pathExtension)
         do {
             try FileManager.default.moveItem(at: url, to: aside)
             logger.error("\(url.lastPathComponent, privacy: .public) unreadable, kept as \(aside.lastPathComponent, privacy: .public)")
