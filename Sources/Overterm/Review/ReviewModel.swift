@@ -40,6 +40,19 @@ package final class ReviewModel: ObservableObject, Identifiable {
     }
     /// The list's rows: folders over their files, laid out once per change.
     package private(set) var listRows: [ReviewListRow] = []
+    /// The file list's filter (GIT-U11): words of the path, `is:unviewed`,
+    /// `is:viewed` — `ReviewFileFilter`. This review's alone.
+    @Published package var fileQuery = ""
+    /// `/`: the filter field is asked for the keyboard — taken by the field
+    /// once drawn, then cleared.
+    @Published package var wantsFilterFocus = false
+    /// The file list's width, its divider dragged — kept for every review after.
+    @Published package var listWidth: CGFloat {
+        didSet { defaults.set(Double(listWidth), forKey: Self.listWidthKey) }
+    }
+    package static let listWidthKey = "reviewListWidth"
+    package static let listWidthDefault: CGFloat = 290
+    package static let listWidthRange: ClosedRange<CGFloat> = 180...640
     @Published package private(set) var diffs: [String: DiffModel.FileDiff] = [:]
     /// Each file's diff side by side, laid out once.
     package private(set) var rows: [String: [SplitDiff.Row]] = [:]
@@ -94,6 +107,8 @@ package final class ReviewModel: ObservableObject, Identifiable {
         layout = Layout(rawValue: defaults.string(forKey: Self.layoutKey) ?? "") ?? .split
         let fraction = defaults.double(forKey: Self.splitKey)
         splitFraction = fraction == 0 ? 0.5 : min(max(CGFloat(fraction), Self.splitRange.lowerBound), Self.splitRange.upperBound)
+        let width = defaults.double(forKey: Self.listWidthKey)
+        listWidth = width == 0 ? Self.listWidthDefault : Self.clampedListWidth(CGFloat(width))
     }
 
     package var title: String {
@@ -104,6 +119,19 @@ package final class ReviewModel: ObservableObject, Identifiable {
     package var added: Int { files.reduce(0) { $0 + ($1.added ?? 0) } }
     package var removed: Int { files.reduce(0) { $0 + ($1.removed ?? 0) } }
     package var selectedFile: ChangedFile? { files.first { $0.path == selected } }
+
+    package static func clampedListWidth(_ width: CGFloat) -> CGFloat {
+        min(max(width.rounded(), listWidthRange.lowerBound), listWidthRange.upperBound)
+    }
+
+    package var fileFilter: ReviewFileFilter { ReviewFileFilter(fileQuery) }
+    /// The files the list shows: all of them, or those the filter keeps.
+    package var shownFiles: [ChangedFile] { fileFilter.files(files, viewed: viewed) }
+    /// The list's rows as shown: laid out again only while a filter is set.
+    package var shownListRows: [ReviewListRow] {
+        let filter = fileFilter
+        return filter.isEmpty ? listRows : ReviewListRow.rows(filter.files(files, viewed: viewed))
+    }
 
     // MARK: Loading
 
@@ -262,16 +290,20 @@ package final class ReviewModel: ObservableObject, Identifiable {
         }
     }
 
+    /// Among the files shown: a filter keeps `j`/`k` to what the list has.
     private func neighbour(of path: String, by step: Int) -> String? {
-        guard let index = files.firstIndex(where: { $0.path == path }) else { return nil }
+        let shown = shownFiles
+        guard let index = shown.firstIndex(where: { $0.path == path }) else { return nil }
         let next = index + step
-        return files.indices.contains(next) ? files[next].path : nil
+        return shown.indices.contains(next) ? shown[next].path : nil
     }
 
-    /// `j`/`k`: the next or previous file.
+    /// `j`/`k`: the next or previous file of those shown; the first shown
+    /// when the one picked is filtered out.
     package func selectFile(by step: Int) {
-        guard let selected else {
-            if let first = files.first { select(first.path) }
+        let shown = shownFiles
+        guard let selected, shown.contains(where: { $0.path == selected }) else {
+            if let first = shown.first { select(first.path) }
             return
         }
         if let next = neighbour(of: selected, by: step) { select(next) }
@@ -288,7 +320,8 @@ package final class ReviewModel: ObservableObject, Identifiable {
         viewed.insert(path)
         guard path == selected, let index = files.firstIndex(where: { $0.path == path }) else { return }
         let after = files[(index + 1)...] + files[..<index]
-        if let next = after.first(where: { !viewed.contains($0.path) }) { select(next.path) }
+        let filter = fileFilter
+        if let next = after.first(where: { !viewed.contains($0.path) && filter.matches($0, viewed: viewed) }) { select(next.path) }
     }
 
     /// Where each change in the shown file starts: a run of added or removed

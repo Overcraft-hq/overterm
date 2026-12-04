@@ -126,8 +126,8 @@ A paste libghostty flags (a line break no bracketed paste frames, or the
 bracketed-paste end sequence inside it) and a program reading the clipboard
 (OSC 52, under the default `clipboard-read = ask`) come to
 `confirm_read_clipboard_cb`. `ClipboardConfirmation` says what to ask, and
-the window asks in a sheet: for the selected tab only, one sheet at a time —
-anything else is refused at once — and only a click hands anything over
+the window asks in a sheet over the selected tab, one sheet at a time, and
+only a click hands anything over
 (Return answers Deny, Esc answers Cancel). Allowed, the request is completed
 *confirmed* with the text the sheet showed; denied, it is denied
 (`ghostty_surface_deny_clipboard_request`, Ghostty 1.4): a denied OSC 52
@@ -136,7 +136,20 @@ Before 1.4 there was no deny — a denial was completed confirmed with `""`,
 since completed unconfirmed libghostty asks again at once, and Overterm once
 looped that way until the stack overflowed. A read serves `text/plain`
 alone (files as their quoted paths).
-A write with `confirm = true` (`clipboard-write = ask`) is still dropped.
+A write with `confirm = true` (`clipboard-write = ask`) is asked about the
+same way (`ClipboardConfirmation(write:)`); allowed, exactly the text the
+sheet showed is written, refused, nothing is.
+
+A request from a tab out of sight, or one made while a sheet is up, is
+neither asked about nor refused silently (TERM-U13,
+`ClipboardConfirmation.decide`): it is kept unanswered — its pane's header
+and its tab say so (`PaneBlocks.clipboardWord`, `TabActivity.clipboardAsked`)
+— and asked when its tab is looked at (`showHeldClipboard`, from
+`markSelectedSeen` and after each sheet). Nobody looks within
+`ClipboardConfirmation.holdLimit` (60 s), it is denied and the header says
+"refused in the background". One request a pane is kept; another from it,
+or a paste behind a sheet, is denied at once and said — a paste handed over
+later would land in whatever runs then.
 
 The macOS "selection clipboard" is a private named pasteboard. An isolated
 run (E2E) gets a private standard clipboard too, so tests never touch the

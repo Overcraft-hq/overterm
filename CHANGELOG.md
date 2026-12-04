@@ -13,10 +13,12 @@ version is tagged `v<version>`.
 - Kubernetes: the context list shows pinned contexts first, then the rest grouped as production, remote and local; a context can be hidden from its menu, and Show Hidden brings them back
 - Agents: Settings ▸ Agents has a row per agent made from its launch — the line Overterm types with your arguments, whether it gets Overterm's tools, how it says it's waiting, whether the Inbox can answer it, and Terraform's guard
 - Terminal: ⌘N and ⌥⌘I no longer do nothing silently — the pane's header says a second window and Ghostty's inspector aren't part of Overterm; ⌘⏎ toggles full screen and ⇧⌘, reloads the terminal's configuration
+- Terminal: Copy Last Output, Rerun and Last Output to Note say why they have nothing to act on — shell integration isn't loaded, or a command such as ssh is still running and what runs inside it isn't recorded — once a pane in full
 - Inbox: the strip's chip, the Inbox, the Agents overview and the menu bar's tooltip count what waits in the same words — "2 waiting · 1 failed · 1 finished"
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
+- Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
 - Terminal: Mirror Keys (⌃⌘M) sends every key typed in one pane live to the others of a split tab or a group, framed; production, suspended, locked panes and those whose agent asks are left out and named
@@ -100,6 +102,8 @@ version is tagged `v<version>`.
 - Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
 - Accessibility: rows in Overgit, the changes pane, the Pull Request pane and a review are each read as one button — the file and what happened to it, whether it is staged or viewed, a branch's ahead and behind, a pull request's review and CI — with their menu's verbs as actions; icon buttons are named for what they do
 - Terminal: the scroll map on a pane's right edge can be dragged to scroll, and each command's mark says the command and how it went when the pointer is on it; a click near a mark goes to its command
+- Review: the file list has a filter — words of a path, and is:unviewed — that `/` reaches, and the line beside it drags the list wider, remembered for the next review
+- Terminal: a program in a tab you aren't looking at that asks to read or set the clipboard waits for you instead of being refused unseen — its tab is marked, its pane's header says so, and the question is asked when you look; after a minute it is refused and the header says that. A write the Ghostty config asks about (`clipboard-write = ask`) is asked too, instead of dropped
 - Terraform: a root's workspace chip shows a spinner while it reads the backend's workspaces, opens its menu under the chip, and shows a list read before at once, with Read Again
 - Kubernetes: the detail's YAML (`i`) and Events (`v`) tabs, the tab before and after (`{` `}`), Compare with… (`C`), Quick Forward (`F`) and Drain (`D`) have keys, listed in `?` and named in their menu items
 - Terraform: a plan's, an apply's and a test's log shows every line it kept in a log view you can filter, select across and copy — the lines the cap let go are counted, never cut without a word

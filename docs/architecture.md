@@ -236,6 +236,11 @@ them still asks. Suspend Other Tabs asks once, listing the tabs (an action
 on several targets lists them, Activity's rule); Suspend Tab alone still
 acts at once — and neither stops a terraform write: refused in Activity's
 words, the other tabs' question says which it leaves running.
+Suspend Tab and Resume Tab are also one command, `tabs.suspend` (TERM-U4):
+File ▸ Suspend / Resume Tab, ticked while the selected tab is suspended,
+⌘K's row made from that item, and no key by default — one bound in
+keybindings.json lands on the item. It goes through the same
+`suspendTab`/`resumeTab` as the tab's menu (`toggleSuspendTab`).
 
 **Broadcast Input to Group** (⌥⌘I, `BroadcastModel`) types a line and a
 Return into each of the island's tabs, so it leaves out the panes where a
@@ -1200,6 +1205,17 @@ word in the pane's header for `noticeLasts` — "Copied N lines of
 here" — and the last command's output is read as every command's is,
 up to the next command's line.
 
+With no finished command to act on, ⇧⌘C, ⌘R and Last Output to Note say
+why (TERM-G8, `PaneBlocks.sayNothingRecorded` over the pure
+`nothingRecorded`): the ledger is only as good as shell integration, so
+the first time in a pane it says "No commands recorded here. Shell
+integration isn't loaded" — or, when a command is still running (`ssh
+host`, a shell inside a shell), that it is and that what runs inside it
+isn't recorded — and after that just "No command recorded here"; a shell
+that has reported (`TerminalView.shellReported`) and run nothing yet says
+"No command recorded here yet". Integration snippets for ssh servers stay
+out of scope.
+
 **A pane's commands** (TERM-N1: `PaneCommandList` (pure),
 `TerminalWindowController+PaneCommands`): ⇧⌘H, Edit ▸ Commands Run in
 This Pane…, the pane's menu and ⌘K list the whole ledger, newest first —
@@ -1501,6 +1517,15 @@ one slot and a card wide, and a review side by side needs the width.
   j/k next and previous file, n/p next and previous change (past the last,
   the next file), v viewed — which moves on to the next file not viewed.
   Viewed marks belong to the review tab, not to the repository.
+- **The file list's filter and width** (GIT-U11): the field above the list
+  (`/` gives it the keyboard; Esc clears it, then leaves; ↩ leaves) keeps
+  the files whose path — or old path — holds every word, any case, and
+  `is:unviewed` / `is:viewed` by the Viewed mark (`ReviewFileFilter`, pure).
+  j/k, `v`'s next file and the first file shown all walk the filtered list
+  (`ReviewModel.shownFiles`), "N of M" beside the field, "No file matches"
+  when nothing does. The line between the list and the diff drags the
+  list's width (`ReviewListDivider`, 180–640 pt, double-click for 290),
+  kept as `reviewListWidth` in `AppEnvironment.defaults`.
 - **Opened from** View ▸ Review Branch (⇧⌘R) and the palette (Review Branch,
   Review Pull Request), the changes pane's Review (Branch scope), Overgit
   (a commit's Review Commit / Select as Start of Review, a branch's Review

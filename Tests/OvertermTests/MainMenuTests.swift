@@ -90,10 +90,25 @@ final class MainMenuTests: XCTestCase {
         }
         XCTAssertEqual(missing, [], "menu items with an action but no command id")
         let ids = Set(items(of: MainMenu.build()).compactMap { $0.identifier?.rawValue })
-        for id in ["tabs.pin", "pullRequest.show", "worktrees.cleanUp", "files.show", "sessions.show", "snippets.show", "docker.panel", "kubernetes.panel"] {
+        for id in ["tabs.pin", "tabs.suspend", "pullRequest.show", "worktrees.cleanUp", "files.show", "sessions.show", "snippets.show", "docker.panel", "kubernetes.panel"] {
             XCTAssertTrue(ids.contains(id), id)
             XCTAssertNil(KeyCommands.byID[id]?.defaultKey, "\(id) has no default key")
         }
+    }
+
+    /// TERM-U4: Suspend Tab has a command of its own, in the File menu
+    /// beside Pin / Unpin Tab, with no default key.
+    func testSuspendTabIsAMenuCommand() throws {
+        let command = try XCTUnwrap(KeyCommands.byID["tabs.suspend"])
+        XCTAssertEqual(command.title, "Suspend / Resume Tab")
+        XCTAssertEqual(command.group, "Tabs")
+        XCTAssertNil(command.defaultKey)
+        let file = try XCTUnwrap(MainMenu.build().items.first { $0.submenu?.title == "File" }?.submenu)
+        let item = try XCTUnwrap(file.items.first { $0.identifier?.rawValue == "tabs.suspend" })
+        XCTAssertEqual(item.title, command.title)
+        XCTAssertEqual(item.action, #selector(TerminalWindowController.toggleSuspendTab(_:)))
+        let pin = try XCTUnwrap(file.items.firstIndex { $0.identifier?.rawValue == "tabs.pin" })
+        XCTAssertEqual(file.index(of: item), pin + 1, "beside Pin / Unpin Tab")
     }
 
     // MARK: Help and View's submenus (DISC-U1, DISC-U2)
