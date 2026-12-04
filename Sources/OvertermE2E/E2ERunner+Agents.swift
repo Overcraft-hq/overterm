@@ -165,6 +165,7 @@ extension E2ERunner {
         check("opencode's too", await eventually(15) { opencodeTab.activity.mark == .none && opencodeTab.screenAsk == nil })
         if let elsewhere { app.store.select(elsewhere) }
         await quietAgentChecks(bin: bin, piTab: piTab)
+        await agentReviewChecks(piTab: piTab)
     }
 
     /// AGT-N8: an agent that says it works — its timer ticking — with

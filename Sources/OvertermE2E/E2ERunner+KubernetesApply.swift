@@ -196,7 +196,25 @@ extension E2ERunner {
             .compactMap { $0 }.joined(separator: "\n")
         check("no value in what is shown", !values.contains { shownSecret.contains($0) })
         check("drawn masked", await shownText(15) { $0.contains("*** (before)") } != nil)
-        check("drawn without its value", await shownText(3) { line in values.contains { line.contains($0) } } == nil)
+        // The file itself, open in the editor, is the person's own text and
+        // says its value: in a wide enough window Vision reads it there. What
+        // must not draw it is everything else — the diff, the bar, the slot.
+        let fileText: NSView = editor.textView.enclosingScrollView ?? editor.textView
+        let fileArea = fileText.convert(fileText.bounds, to: nil)
+        var drawnElsewhere = 0
+        var readLines = 0
+        let until = Date().addingTimeInterval(3)
+        repeat {
+            let lines = await readWindow() + readWindow(tiled: true, halves: true)
+            readLines = max(readLines, lines.count)
+            drawnElsewhere =
+                lines.filter { line in
+                    !fileArea.contains(CGPoint(x: line.frame.midX, y: line.frame.midY)) && values.contains { line.text.contains($0) }
+                }.count
+            if drawnElsewhere == 0 { await pause(0.3) }
+        } while drawnElsewhere == 0 && Date() < until
+        // Never the lines themselves: they would print the value.
+        check("drawn without its value", drawnElsewhere == 0, "\(drawnElsewhere) of \(readLines) lines read outside the file's own text")
         check("the Secret unchanged", (fake.object("secrets", "api-creds", namespace: "shop")?["data"] as? [String: String])?["token"] == values[2])
         withholdPictures = false
 

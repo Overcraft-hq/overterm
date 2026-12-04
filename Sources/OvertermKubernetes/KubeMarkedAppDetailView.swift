@@ -35,7 +35,7 @@ package struct KubeMarkedAppDetailView: View {
                 Rectangle().fill(theme.border).frame(height: 1)
                 ScrollViewReader { scroller in
                     ScrollView { content(detail).padding(14) }
-                        .onChange(of: selected) { id in
+                        .onChange(of: selected) { _, id in
                             if let id { scroller.scrollTo(id) }
                         }
                 }

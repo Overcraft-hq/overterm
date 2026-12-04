@@ -41,7 +41,7 @@ package struct DatabaseConnectionForm: View {
                 Picker("Database", selection: $connection.kind) {
                     ForEach(DatabaseKind.allCases) { Text($0.title).tag($0) }
                 }
-                .onChange(of: connection.kind) { kind in
+                .onChange(of: connection.kind) { _, kind in
                     connection.port = kind.defaultPort
                     // Redis doesn't negotiate TLS: Prefer would be plain, said as Off.
                     if (kind == .redis || kind.isObservability || kind.isSearch || kind.consoleText != nil || kind == .mongodb), connection.sslMode == .prefer { connection.sslMode = .disable }
@@ -469,9 +469,9 @@ package struct DatabaseConnectionForm: View {
         Picker("Provider", selection: $connection.provider) {
             ForEach(StorageProvider.allCases) { Text($0.title).tag($0) }
         }
-        .onChange(of: connection.provider) { provider in connection.apply(provider) }
+        .onChange(of: connection.provider) { _, provider in connection.apply(provider) }
         TextField("Region", text: $connection.location)
-            .onChange(of: connection.location) { region in
+            .onChange(of: connection.location) { _, region in
                 // A region names the endpoint for these.
                 if [.aws, .digitalocean, .backblaze, .wasabi].contains(connection.provider) {
                     connection.host = connection.provider.endpoint(region: region)

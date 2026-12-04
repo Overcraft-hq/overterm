@@ -138,6 +138,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let sessions = SessionsModel()
     /// The session whose transcript the right slot shows (AGT-N5).
     package let sessionTranscript = SessionTranscriptModel()
+    /// Finish Task's worktree, in the right slot (AGT-N2).
+    package let finishTaskModel = FinishTaskModel()
+    /// Its reads wired, once.
+    package var finishTaskWired = false
     /// The API panel's collections, and the requests open in the editor.
     package let apiWorkspace = APIWorkspace()
     /// Agents in tabs on other checkouts than the panel's: theirs, by path.
@@ -624,6 +628,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     actions.push = { [weak self] in self?.pushWorktree($0) }
                     actions.openPullRequest = { [weak self] in self?.openWorktreePullRequest($0) }
                     actions.review = { [weak self] in self?.reviewWorktree($0) }
+                    actions.finish = { [weak self] in self?.finishTask($0) }
                     actions.stack = { [weak self] in self?.worktreeStack($0) }
                 },
                 overgitActions: overgitActions,
@@ -870,7 +875,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 terraformPlan: TerraformPlanPaneView(pane: terraformPlanPane, theme: theme, actions: terraformPlanActions, stateActions: terraformStateActions),
                 session: SessionTranscriptView(
                     model: sessionTranscript, theme: theme, resume: { [weak self] in self?.resume($0) },
-                    resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) })))
+                    resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) }),
+                finish: FinishTaskView(model: finishTaskModel, theme: theme)))
         diffPanel.sizingOptions = []
         let diffItem = NSSplitViewItem(
             viewController: CardColumnController(diffPanel, fill: .panel, theme: theme))
@@ -2338,7 +2344,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Tabs whose shell is in `worktree` — or whose agent works there
     /// (Claude Code moves into a worktree on its own): Clean Up and Remove
     /// must not pull a worktree from under a running agent.
-    private func tabs(in worktree: Worktree) -> [Tab] {
+    package func tabs(in worktree: Worktree) -> [Tab] {
         store.tabs.filter { tab in
             [tab.workingDirectory, tab.agentDirectory].contains { directory in
                 directory.flatMap { Worktree.containing($0, in: worktrees.worktrees) } == worktree
@@ -2896,10 +2902,20 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// The composited window, as on screen: its frame, at its backing scale.
+    /// For the README's pictures and the scenarios' pixel checks only.
     package func windowImage(_ window: NSWindow? = nil) -> CGImage? {
-        guard let window = window ?? self.window else { return nil }
-        return CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution])
+        guard let window = window ?? self.window, let capture = Self.windowListCreateImage else { return nil }
+        return capture(.null, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber), CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue)?
+            .takeRetainedValue()
     }
+
+    /// `CGWindowListCreateImage`, looked up: the macOS 15 SDK marks it
+    /// unavailable (ScreenCaptureKit instead, which asks for Screen
+    /// Recording even for the app's own window), but CoreGraphics still
+    /// has it and it still takes the app's own windows without asking.
+    private typealias WindowListCreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private static let windowListCreateImage: WindowListCreateImage? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
+        .map { unsafeBitCast($0, to: WindowListCreateImage.self) }
 
     // MARK: Tab context menu
 
@@ -3111,6 +3127,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             menu.addItem(ClosureMenuItem("Show in Activity") { [weak self] in self?.showInActivity(.tab(tab.id)) })
         }
         if let askWhy = kubernetesAttentionMenuItem(for: tab) { menu.addItem(askWhy) }
+        if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
+        if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
         menu.addItem(
             tab.isSuspended
                 ? ClosureMenuItem("Resume Tab") { [weak self] in self?.resumeTab(tab) }
@@ -3474,7 +3492,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package static var newTabAgent: Agent { Agent(rawValue: Settings.shared.taskAgent) ?? .claude }
 
     /// A short word on the window, for a key that has nothing to act on.
-    private func askAgentHint(_ title: String, _ detail: String) {
+    package func askAgentHint(_ title: String, _ detail: String) {
         if let askAgentHintRecorder { return askAgentHintRecorder(title) }
         guard let window else { return }
         let alert = NSAlert()
@@ -5107,6 +5125,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         redisSlot.visible = shown && rightPane.mode == .redis
         databaseSlot.visible = shown && rightPane.mode == .database
         kubernetesPanel.slotVisible = shown && rightPane.mode == .kubernetes
+        // Finish Task reads again as it comes back into view.
+        if shown, rightPane.mode == .finish { finishTaskModel.refresh() }
         // An expanded chart reads (its tab's reads) only while the slot shows it.
         kubernetesPage.expandedChartOnScreen =
             shown && rightPane.mode == .manifest && kubernetesManifest.shown == .chart && kubernetesManifest.chart != nil

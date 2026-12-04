@@ -42,7 +42,7 @@ package final class E2EGRPCServer: @unchecked Sendable {
         channel = server.channel
         port = server.channel.localAddress?.port ?? 0
         Task {
-            // macOS 13: no discarding task groups — a task a connection, a task a stream.
+            // A task a connection, a task a stream (written for macOS 13, which had no discarding task groups).
             try? await server.executeThenClose { connections in
                 for try await multiplexer in connections {
                     Task {

@@ -556,7 +556,7 @@ private struct TerraformRunView: View {
                     },
                     copy: { pane.copyAddress() })
             )
-            .onChange(of: pane.selected) { id in
+            .onChange(of: pane.selected) { _, id in
                 if let id { scroller.scrollTo(id) }
             }
         }
@@ -570,7 +570,7 @@ private struct TerraformRunView: View {
                     .font(.system(size: ChromeMetrics.text(11)))
                     .frame(maxWidth: 300).accessibilityIdentifier("terraform.plan.filter")
                     .focused($filterFocused)
-                    .onChange(of: pane.filterFocus) { _ in filterFocused = true }
+                    .onChange(of: pane.filterFocus) { _, _ in filterFocused = true }
                 Spacer(minLength: 0)
                 Menu {
                     ForEach(TerraformPlanRows.Grouping.allCases, id: \.self) { grouping in

@@ -65,6 +65,9 @@ package struct KubernetesPanelView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
+        // A container: its identifier its own, never laid over each element
+        // inside it (the Open Folder… button lost `kubernetes.openFolder` so).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("kubernetes.panel")
     }
 

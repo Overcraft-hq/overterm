@@ -42,7 +42,7 @@ package final class EditorGutter: NSRulerView {
         // Since macOS 14 views don't clip by default, and the ruler's
         // content is as tall as the document: unclipped, its fill painted
         // over the editor header above it.
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
     }
 
     package required init(coder: NSCoder) {

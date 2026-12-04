@@ -350,6 +350,21 @@ Overgit resolves it), Push (its upstream, or published as `PushRemote`
 picks), its Pull Request (shown, or Create Pull Request… once its checkout
 is the tab's), Review Its Changes (a review tab against the base), Remove.
 
+Finish Task… (AGT-N2: a row's menu, a linked worktree's tab menu) winds a
+task down from the right slot (`RightPane.Mode.finish`,
+`TerminalWindowController+FinishTask`): its review, its pull request, its
+compose stack, its tabs and the worktree, in that order. `FinishTask`
+(pure) says each step from `FinishTask.Facts` — what the window already
+holds: `WorktreeModel`'s status, pull request and merged reason, the tabs
+in it, Docker's projects — to do, done or blocked with why; the worktree
+is never offered while a tab is in it, nor for the main checkout. Its
+model reads again on those models' changes, debounced, only while it
+shows. Every button is the verb that exists (Review Its Changes, Create
+Pull Request…, Compose Down asked, `closeTabs`, `removeWorktree`) and
+asks as it always has: nothing goes without that question's yes, and the
+branch is never deleted here. A worktree gone is said removed, its branch
+kept.
+
 Would worktrees conflict (GIT-N7): with the statuses, `readConflicts` runs a
 trial merge — `git merge-tree --write-tree --name-only --no-messages -z`, in
 git's object store, no checkout touched — of every branch with commits of
@@ -842,6 +857,23 @@ shell is a target too, and the prompt goes into the pane it runs in, never
 the shell beside it in a split. Until the light tick has read a tab, the
 agent it was opened for stands. A new tab opens with New Task's agent
 (`agents.newTaskAgent`), and ⌘L with nothing selected says so.
+
+**Ask Another Agent to Review…** (AGT-N6, an agent tab's menu) hands one
+agent's work to another without a copy and paste
+(`TerminalWindowController+AgentReview`, `AgentReviewBrief`, pure). The
+work is read off the main thread when it is asked for, never before: the
+checkout of the pane its agent runs in, its branch, the commits since it
+left its base and the diff against their merge-base — Branch's base,
+`DiffModel.branchComparison` — what isn't committed included (on the base
+itself, only what isn't committed), capped at `maxDiffBytes`; and what
+the agent was asked and said last, from the files it already writes
+(Claude Code's transcript, Codex's rollout; D-24: the others' are said
+not to be read). The sheet is the Ask Agent one with its whole prompt
+shown (`showsBrief`), the question already typed — a review, no file
+changed — and each part a chip. The reviewers offered are the other agent
+tabs, a different agent in the same checkout first; the tab itself never.
+Outside a checkout, or with nothing committed or changed, it says there
+is nothing to review.
 
 ## Live ports and links
 
@@ -3392,7 +3424,7 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
 ### Kafka
 
 - **No client library** (`KafkaWire`, `KafkaDriver`): `swift-kafka-client`
-  1.0.0 wants macOS 15 (the app runs from 13) and swift-tools 6.2.3, the
+  1.0.0 wanted macOS 15 (the app then ran from 13) and swift-tools 6.2.3, the
   last that builds for 13 (1.0.0-alpha.9) links the system's OpenSSL and
   reads no metadata — so the protocol is spoken here on SwiftNIO, as
   MongoDB's and Redis' are (issue-tracker#134). The APIs the panel uses —
@@ -5057,8 +5089,8 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   beside `y`, Activity's ⌫ beside `k`. What the pages share — keys,
   filter words, confirmations, agent settings — is written in
   docs/vocabulary.md and held as tables by `VocabularyTests` (CON-N1). The window's key monitor
-  (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` is macOS 14,
-  and an AppKit table would eat letters for type-select.
+  (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` was macOS 14
+  when this was built (the app now needs 15), and an AppKit table would eat letters for type-select.
 - **The switcher** (⇧⌥⌘P): the palette scoped to its Docker group —
   every container and compose project (`dockerPaletteItems`), restocked as
   they come and go. ↩ shows one on the page, selected and unfolded; ⌥↩ is

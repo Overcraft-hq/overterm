@@ -453,7 +453,7 @@ package final class BrowserBackground: NSView {
         self.color = color
         self.radius = radius
         super.init(frame: .zero)
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
     }
 
     package required init?(coder: NSCoder) {
@@ -513,7 +513,7 @@ package final class BrowserTabStrip: NSView {
         self.chrome = chrome
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier("browserTabStrip")
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
         stack.orientation = .horizontal
         stack.spacing = 2
         stack.distribution = .fillEqually

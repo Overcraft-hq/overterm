@@ -487,6 +487,7 @@ extension TerminalWindowController {
             self?.kubernetesPage.selection = []
         }
         page.hasList = true
+        page.listIdentifier = { [weak self] in self?.kubernetesPage.listIdentifier }
         page.press = { [weak self] characters in self?.kubernetesPage.press(characters) ?? false }
         page.commandPress = { [weak self] characters in self?.kubernetesPage.commandPress(characters) ?? false }
         // ⌘L over the page: Ask Why on the pod or Deployment shown or

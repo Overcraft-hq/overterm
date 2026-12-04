@@ -636,7 +636,10 @@ package final class E2ERunner {
         check("it shows the file", editor.document.url == file && editor.document.text.hasPrefix("let greeting"))
         let textView = Self.find(NSTextView.self, in: editor.view) { _ in true }
         check("the text is in the text view", textView?.string.hasPrefix("let greeting") == true)
-        check("the text is laid out (not a 0-wide container)", (textView?.frame.width ?? 0) > 100, "\(textView?.frame.width ?? 0)")
+        // The pane is uncollapsed before it is laid out at its width: wait for the layout.
+        check(
+            "the text is laid out (not a 0-wide container)", await eventually(3) { (textView?.frame.width ?? 0) > 100 },
+            "\(textView?.frame.width ?? 0)")
         check("the header names the file", await eventually(2) { Self.find(NSTextField.self, in: editor.view) { $0.stringValue == "hello.swift" } != nil })
         // Colours come from tree-sitter, off the main thread: a moment later.
         let colored = await eventually(3) {
@@ -1914,8 +1917,17 @@ package final class E2ERunner {
         // them, 20 pt, in the middle of the window.
         app.toggleDiff(nil)
         // Uncollapsing is published before the pane is laid out; its frame
-        // is .null until then, and .null insets to infinity.
-        await eventually(3) { (self.app.diffItem?.viewController.view.superview?.frame.width ?? 0) > 1 }
+        // is .null until then, and .null insets to infinity — and on a slow
+        // machine it is next given a width before its place: 0 pt tall, at
+        // the window's left. Laid out is tall, and right of every card shown
+        // before it.
+        let laidOut = await eventually(3) {
+            guard let item = self.app.diffItem, let frame = item.viewController.view.superview?.frame, !frame.isNull else { return false }
+            let others = self.app.split.splitViewItems.filter { $0 !== item && !$0.isCollapsed }
+            let left = others.compactMap { $0.viewController.view.superview?.frame.maxX }.max() ?? 0
+            return frame.width > 1 && frame.height > 0 && frame.minX >= left
+        }
+        check("the changes pane's column is laid out", laidOut, "\(String(describing: app.diffItem?.viewController.view.superview?.frame))")
         let opened = cards()
         check("a column opening beyond a shut one keeps the gap", gaps(opened).allSatisfy { abs($0 - CardColumn.gap) < 0.5 }, gaps(opened).map { "\($0)" }.joined(separator: ", "))
         check(
@@ -1976,9 +1988,27 @@ package final class E2ERunner {
         let chip = WhatsNewChip.drawn?.frame.offsetBy(dx: stripX, dy: 0)
         let backdrops = Self.stripBackdrops(app.tabBarView)
         check("nothing is drawn behind the strip", backdrops.isEmpty, backdrops.joined(separator: ", "))
+        // The empty space is the strip's own, read from its frames: past the
+        // tabs' row and before the chips at its right end (where the tabs'
+        // scroll view stops). A fraction of the window's width landed on the
+        // chips in a narrow window — CI's is 1024 pt wide.
+        func extent(_ role: StripExtentNSView.Role) -> CGRect? {
+            func find(_ view: NSView) -> StripExtentNSView? {
+                if let extent = view as? StripExtentNSView, extent.role == role { return extent }
+                for child in view.subviews { if let found = find(child) { return found } }
+                return nil
+            }
+            return app.tabBarView.flatMap(find).map { $0.convert($0.bounds, to: nil) }
+        }
+        let row = extent(.row)
+        let scroller = extent(.scroller)
+        let empty = (row?.maxX ?? 0)...max(row?.maxX ?? 0, scroller?.maxX ?? 0)
+        check(
+            "the strip has empty space between its tabs and its chips", empty.upperBound - empty.lowerBound > 60,
+            "row \(String(describing: row)), scroller \(String(describing: scroller)) in \(window.frame.width)")
         var dragArea: WindowDragView?
         for fraction in [0.35, 0.55, 0.75] {
-            let point = NSPoint(x: window.frame.width * fraction, y: lights.midY)
+            let point = NSPoint(x: empty.lowerBound + (empty.upperBound - empty.lowerBound) * fraction, y: lights.midY)
             if let chip, (chip.minX - 8...chip.maxX + 8).contains(point.x) { continue }
             let onTop = window.contentView?.superview?.hitTest(point)
             dragArea = dragArea ?? onTop as? WindowDragView
@@ -2446,7 +2476,10 @@ package final class E2ERunner {
         // Nothing run yet: ⇧⌘C and ⌘R say so in the header rather than nothing (TERM-U6).
         app.copyOutput(of: pane)
         check("⇧⌘C with nothing run says so", blocks.notice == PaneBlocks.Notice(text: "No command recorded here", done: false), blocks.notice?.text ?? "nothing said")
+        // SwiftUI builds its accessibility tree only when asked: on, as an assistive app would.
+        Self.accessibilityTree(true)
         check("drawn in the header", await eventually(5) { Self.accessibilityPress("pane.notice", in: self.app.window!.contentView!, press: false) })
+        Self.accessibilityTree(false)
         check(
             "the scrollbar is reported at all",
             await eventually(8) {
@@ -6474,11 +6507,7 @@ package final class E2ERunner {
         let highlight = shell.dropHighlight
         check("the pane is highlighted", highlight?.superview === host && highlight?.isHidden == false)
         check("saying what a drop does", await eventually(3) { highlight?.text == "Drop to insert 3 paths" }, highlight?.text ?? "nil")
-        let clips: Bool = {
-            guard let highlight else { return false }
-            if #available(macOS 14, *) { return highlight.clipsToBounds }
-            return highlight.layer?.masksToBounds == true
-        }()
+        let clips = highlight?.clipsToBounds == true
         check("drawn over the pane only", highlight?.frame == shell.frame && clips, "\(String(describing: highlight?.frame)) vs \(shell.frame)")
         check("it doesn't take the keyboard", window.firstResponder === firstResponder && !(highlight?.acceptsFirstResponder ?? true))
         shell.draggingExited(files)

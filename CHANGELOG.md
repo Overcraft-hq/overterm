@@ -8,6 +8,8 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
+- Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
+- Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
 - A tab you can't see that starts waiting while Overterm is in front says so in a notice in the window, with Open; the notification sound can be switched off
 - build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
@@ -25,7 +27,9 @@ version is tagged `v<version>`.
 - A tab whose agent seems to be working but has shown nothing new for 10 minutes, or has waited for you that long, gets a quiet moon; Settings ▸ Notifications sets how long, and can notify (off by default)
 - An apply of a plan made at a pull request's head offers Post the Result to Pull Request…: how it ended, how long it ran and what failed, masked, shown before it is posted
 - Kubernetes: a pod's Files tab lists its container's folders through kubectl exec — exec access checked first, every listing asked on production and none in the background, an image without a shell said; a file copies out from its row
+- An agent tab's menu has Ask Another Agent to Review…: its branch's commits and diff since it left its base, and what Claude Code or Codex was asked and said last, handed to another agent tab through the Ask Agent sheet, the whole prompt shown first
 - Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
+- Finish Task… (a worktree's menu, its tab's menu) winds a task down in the right slot, step by step — review, pull request, its compose stack, its tabs, the worktree — each saying what's left and asking as it always has; the branch is kept
 - Usage (⌥⌘U) says where the spend went — by worktree, session, model, and a bar a day over 7 or 30 days — from the agents' own logs on this Mac; Settings can notify when a limit is nearly used (off by default), once a window, saying how old the figures are
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
@@ -158,6 +162,7 @@ version is tagged `v<version>`.
 - Kubernetes: the list's filter takes `node:worker-1` (asked of the server as the pod's node) and `age:<10m`, beside `restarts:>3`
 - Kubernetes: each kind's list keeps its sort, wide view and hidden columns — after a look at another kind and across launches — and the list's header has a right-click menu to show or hide columns
 - Kubernetes: Context Settings… sets the name a context is shown by and its favourite namespaces, and a context is pinned from its menu or the sheet — no editing settings.json by hand
+- build: macOS 15 is now the oldest macOS Overterm runs on (it was 13)
 
 ## 1.6.8 — 2026-11-26
 

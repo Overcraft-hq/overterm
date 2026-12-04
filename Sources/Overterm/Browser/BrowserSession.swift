@@ -71,7 +71,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         // Safari's Web Inspector, from the toolbar or a right-click.
-        if #available(macOS 13.3, *) { webView.isInspectable = true }
+        webView.isInspectable = true
         webView.setAccessibilityIdentifier("browserWebView")
         watcher = KeyValueWatcher(webView, ["URL", "title", "canGoBack", "canGoForward", "loading", "estimatedProgress"]) { [weak self] in
             MainActor.assumeIsolated { self?.syncState() }

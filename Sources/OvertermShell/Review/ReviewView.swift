@@ -566,7 +566,7 @@ private struct ReviewDiffView: View {
                 // Lines are picked by their numbers instead, and copied
                 // from the pick (⌘C).
             }
-            .onChange(of: target) { target in
+            .onChange(of: target) { _, target in
                 guard let target else { return }
                 proxy.scrollTo(target, anchor: UnitPoint(x: 0, y: 0.2))
             }

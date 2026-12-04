@@ -39,10 +39,10 @@ package struct NotesGraphView: View {
         }
         .onAppear { relayout() }
         // Every reload: a link added between two notes changes no name.
-        .onChange(of: model.revision) { _ in relayout() }
-        .onChange(of: model.current) { _ in if local { relayout() } }
-        .onChange(of: local) { _ in relayout() }
-        .onChange(of: depth) { _ in relayout() }
+        .onChange(of: model.revision) { _, _ in relayout() }
+        .onChange(of: model.current) { _, _ in if local { relayout() } }
+        .onChange(of: local) { _, _ in relayout() }
+        .onChange(of: depth) { _, _ in relayout() }
     }
 
     private var controls: some View {

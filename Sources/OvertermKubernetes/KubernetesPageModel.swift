@@ -315,10 +315,9 @@ package final class KubernetesPageModel: ObservableObject {
             updateOverviewReading()
             updateMetricsWanted()
             // GitOps' table stands in for the list's: the keyboard to
-            // whichever shows, once it is laid out.
-            if section == .gitops || oldValue == .gitops {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.giveListTheKeyboard() }
-            }
+            // whichever shows (`listIdentifier`), once it is in the window —
+            // the table before may still be there, on its way out.
+            if section == .gitops || oldValue == .gitops { giveListTheKeyboard() }
         }
     }
     /// `:`: the command bar over the page.
@@ -1435,6 +1434,18 @@ package final class KubernetesPageModel: ObservableObject {
     }
 
     package func giveListTheKeyboard() { focusList += 1 }
+
+    /// The accessibility identifier of the table that is the page's list
+    /// now — the one given the keyboard (`WorkspacePage.listIdentifier`):
+    /// GitOps' own in its section, the pinned contexts' across them, else
+    /// the kind's.
+    package var listIdentifier: String {
+        if section == .gitops { return Self.gitOpsTable }
+        return allPinnedShows ? Self.allPinnedTable : Self.kindTable
+    }
+    package static let kindTable = "kubernetes.list"
+    package static let gitOpsTable = "kubernetes.gitops"
+    package static let allPinnedTable = "kubernetes.allPinned.list"
 
     /// The keyboard to the list, unless something has it (the filter, the palette).
     package func offerListTheKeyboard() { offerList += 1 }
