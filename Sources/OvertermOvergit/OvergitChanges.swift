@@ -284,6 +284,7 @@ private struct ConflictRow: View {
             }
             .buttonStyle(.plain)
             .help("Mark Resolved (git add)")
+            .accessibilityLabel(Text(verbatim: "Mark Resolved"))
             .accessibilityIdentifier("resolve-\(file.path)")
             Text(verbatim: "!").font(.system(size: ChromeMetrics.text(10), weight: .bold, design: .monospaced)).foregroundStyle(DiffColors.removed).frame(width: 10)
             Text(verbatim: (file.path as NSString).lastPathComponent).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1)
@@ -299,6 +300,14 @@ private struct ConflictRow: View {
         .onTapGesture(perform: onOpen)
         .help(file.path)
         .contextMenu { OvergitMenuEntries(menu) }
+        // GIT-U15: one element, a button that opens it at its first conflict;
+        // the box and the menu are its named actions.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: GitRowSpeech.conflict(file, detail: detail)))
+        .accessibilityAddTraits(highlighted ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onOpen)
+        .overgitRowActions(menu)
+        .accessibilityIdentifier("overgit.conflict.\(file.path)")
     }
 }
 
@@ -335,6 +344,8 @@ private struct ChangeRow: View {
             }
             .buttonStyle(.plain)
             .help(staged ? "Unstage" : "Stage")
+            .accessibilityLabel(Text(verbatim: staged ? "Unstage" : "Stage"))
+            .accessibilityValue(Text(verbatim: GitRowSpeech.stage(staged ? .full : .none)))
             .accessibilityIdentifier("stage-\(file.path)")
             Text(verbatim: letter.0).font(.system(size: ChromeMetrics.text(10), weight: .bold, design: .monospaced)).foregroundStyle(letter.1).frame(width: 10)
             Text(verbatim: (file.path as NSString).lastPathComponent).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1)
@@ -355,6 +366,15 @@ private struct ChangeRow: View {
         .onTapGesture(perform: onOpen)
         .help(file.path)
         .contextMenu { OvergitMenuEntries(menu) }
+        // GIT-U15: one element, a button that opens its diff, whose value
+        // is the box's state; Stage or Unstage and the menu its actions.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: GitRowSpeech.file(file)))
+        .accessibilityValue(Text(verbatim: GitRowSpeech.stage(staged ? .full : .none)))
+        .accessibilityAddTraits(highlighted ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onOpen)
+        .overgitRowActions(menu)
+        .accessibilityIdentifier("overgit.change.\(staged ? "staged" : "unstaged").\(file.path)")
     }
 }
 

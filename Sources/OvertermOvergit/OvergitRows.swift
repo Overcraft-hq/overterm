@@ -270,6 +270,9 @@ package struct CommitRowView<Extra: View>: View {
         // A11Y-G6: the row said as one element — the graph's lanes in words.
         .accessibilityElement(children: .combine)
         .accessibilityLabel(CommitRowRefs.accessibilityLabel(commit, row: row))
+        // GIT-U15: a button that shows the commit.
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onOpen)
         .contextMenu {
             Button("Show This Commit", action: onOpen)
             Button("Copy SHA") {
@@ -391,15 +394,16 @@ package struct BranchRowView: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? theme.rowHover : .clear).padding(.horizontal, 4))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture {
-            // A folder opens; a branch compares with the checked-out one (GIT-U3).
-            switch OvergitRowTap.branch(isFolder: node.isFolder, branch: node.branch?.name, current: current) {
-            case .toggle: onToggle()
-            case .compare(let base, let head): actions.compare(base, head)
-            case .none: break
-            }
-        }
+        .onTapGesture(perform: press)
         .help(node.branch.map { "\($0.name)\n\($0.sha) · \($0.subject)" } ?? node.id)
+        // GIT-U15: one element, a button — a folder opens, a branch compares
+        // with the checked-out one; its verbs are named actions.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: GitRowSpeech.branch(node, isCurrent: isCurrent, isOpen: isOpen)))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, press)
+        .overgitRowActions(accessibilityVerbs)
+        .accessibilityIdentifier("overgit.branch.\(node.id)")
         .contextMenu {
             if let branch = node.branch {
                 if !isCurrent { Button("Check Out") { actions.checkOut(branch) } }
@@ -427,6 +431,27 @@ package struct BranchRowView: View {
                 Button("Review Branch") { actions.reviewBranch(branch.name) }
                 CompareMenuItems(ref: branch.name, model: model, actions: actions)
             }
+        }
+    }
+
+    /// A branch's verbs for VoiceOver's Actions rotor (GIT-U15).
+    private var accessibilityVerbs: [OvergitMenuEntry] {
+        guard let branch = node.branch else { return [] }
+        var verbs: [OvergitMenuEntry] = []
+        if !isCurrent { verbs.append(.item("Check Out") { actions.checkOut(branch) }) }
+        verbs += [
+            .item("Review Branch") { actions.reviewBranch(branch.name) }, .item("New Worktree Here…") { actions.newWorktree(branch) },
+            .item("New Branch From Here…") { actions.git(.newBranch(from: branch.name)) },
+        ]
+        return verbs
+    }
+
+    /// A folder opens; a branch compares with the checked-out one (GIT-U3).
+    private func press() {
+        switch OvergitRowTap.branch(isFolder: node.isFolder, branch: node.branch?.name, current: current) {
+        case .toggle: onToggle()
+        case .compare(let base, let head): actions.compare(base, head)
+        case .none: break
         }
     }
 
@@ -492,6 +517,18 @@ package struct PullRequestRowView: View {
             Button("New Task from This Pull Request…", action: onNewTask)
             Button("Open on GitHub", action: onOpenExternally)
         }
+        // GIT-U15: one element, a button that opens it; the marks and CI said.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            Text(verbatim: GitRowSpeech.pullRequest(pullRequest, isCurrent: isCurrent, marks: Self.marks(pullRequest, me: me).map(\.help)))
+        )
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, onOpen)
+        .overgitRowActions([
+            .item("Review Changes") { onReview() }, .item("New Task from This Pull Request…") { onNewTask() },
+            .item("Open on GitHub") { onOpenExternally() },
+        ])
+        .accessibilityIdentifier("overgit.pullRequest.\(pullRequest.number)")
     }
 }
 
@@ -556,6 +593,16 @@ package struct StashRowView: View {
             Button("Apply") { actions.applyStash(stash) }
             Button("Drop…", role: .destructive) { actions.dropStash(stash) }
         }
+        // GIT-U15: one element, a button that shows its changes.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: GitRowSpeech.stash(stash)))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { actions.showStash(stash) }
+        .overgitRowActions([
+            .item("Pop") { actions.git(.popStash(stash)) }, .item("Apply") { actions.applyStash(stash) },
+            .item("Drop…", destructive: true) { actions.dropStash(stash) },
+        ])
+        .accessibilityIdentifier("overgit.stash.\(stash.ref)")
     }
 }
 

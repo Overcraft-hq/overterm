@@ -252,6 +252,9 @@ package struct PullRequestView: View {
             }
             .buttonStyle(.plain)
             .help(job == nil ? (check.url?.absoluteString ?? "") : "Its failed step's log")
+            // GIT-U15: the check by name and state, and what pressing it does.
+            .accessibilityLabel(Text(verbatim: GitRowSpeech.checkRow(check)))
+            .accessibilityHint(Text(verbatim: job == nil ? "Opens its page" : (log == nil ? "Shows its failed step's log" : "Hides its log")))
             .accessibilityIdentifier("pullRequest.check.\(check.name)")
             if let job {
                 iconButton("arrow.counterclockwise", help: "Re-run Failed Jobs…") { onWrite(.rerunFailed(run: job.run)) }
@@ -491,6 +494,8 @@ package struct PullRequestView: View {
         .buttonStyle(.plain)
         .foregroundStyle(theme.dimText)
         .help(help)
+        // GIT-U15: named for what it does, not its symbol's name.
+        .accessibilityLabel(Text(verbatim: help))
     }
 }
 
@@ -534,6 +539,10 @@ package struct CIGlyph: View {
     }
 
     package var body: some View {
+        glyph.accessibilityLabel(Text(verbatim: spoken))
+    }
+
+    @ViewBuilder private var glyph: some View {
         switch overall {
         case .passing: Image(systemName: "checkmark").foregroundStyle(DiffColors.added)
         case .failing: Image(systemName: "xmark").foregroundStyle(DiffColors.removed)
@@ -543,10 +552,19 @@ package struct CIGlyph: View {
     }
 }
 
+extension CIGlyph {
+    /// The glyph in words (GIT-U15), wherever it stands alone.
+    package var spoken: String { GitRowSpeech.checks(overall) ?? "" }
+}
+
 private struct CheckGlyph: View {
     let state: Check.State
 
     var body: some View {
+        glyph.accessibilityLabel(Text(verbatim: GitRowSpeech.check(state)))
+    }
+
+    @ViewBuilder private var glyph: some View {
         switch state {
         case .success: Image(systemName: "checkmark").foregroundStyle(DiffColors.added)
         case .failure: Image(systemName: "xmark").foregroundStyle(DiffColors.removed)

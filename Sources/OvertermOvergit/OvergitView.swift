@@ -637,5 +637,10 @@ package struct OvergitPlainRow: View {
         .onHover { hovering = $0 }
         .onTapGesture { onTap?() }
         .help(help ?? title)
+        // GIT-U15: one element; a button where it does something.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [title, detail, trailing ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityAddTraits(onTap == nil ? [] : .isButton)
+        .accessibilityAction { onTap?() }
     }
 }

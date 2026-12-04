@@ -88,6 +88,34 @@ package indirect enum OvergitMenuEntry {
     }
 }
 
+extension OvergitMenuEntry {
+    /// Every item, depth first, a submenu's named "Submenu ▸ Item" — a
+    /// row's menu as VoiceOver's Actions rotor offers it (GIT-U15).
+    package static func actions(_ entries: [OvergitMenuEntry]) -> [(title: String, action: @MainActor () -> Void)] {
+        entries.flatMap { entry -> [(title: String, action: @MainActor () -> Void)] in
+            switch entry {
+            case .item(let title, _, let action): [(title, action)]
+            case .divider: []
+            case .submenu(let title, let children): actions(children).map { ("\(title) ▸ \($0.title)", $0.action) }
+            }
+        }
+    }
+}
+
+extension View {
+    /// A row's menu entries as its named accessibility actions.
+    package func overgitRowActions(_ entries: [OvergitMenuEntry]) -> some View {
+        // SwiftUI hands the actions to AppKit last first: built backwards,
+        // the Actions rotor lists them in the menu's order.
+        let items = Array(OvergitMenuEntry.actions(entries).reversed())
+        return accessibilityActions {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                Button(item.title as String, action: item.action)
+            }
+        }
+    }
+}
+
 /// The entries as SwiftUI menu content.
 package struct OvergitMenuEntries: View {
     package let entries: [OvergitMenuEntry]
