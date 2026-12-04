@@ -134,6 +134,22 @@ package struct PaneHeaderView: View {
                 }
                 .foregroundStyle(theme.accentText)
                 .layoutPriority(1)
+            } else if let word = blocks.clipboardWord {
+                // A clipboard request this pane made out of sight (TERM-U13).
+                HStack(spacing: 5) {
+                    Image(systemName: word.held ? "doc.on.clipboard" : "hand.raised").font(
+                        .system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text(verbatim: word.text).font(.system(size: ChromeMetrics.text(11.5))).lineLimit(1).truncationMode(.middle)
+                }
+                .foregroundStyle(theme.orangeText)
+                .layoutPriority(1)
+                .help(
+                    word.held
+                        ? "A program here asked about the clipboard while you were elsewhere. It waits for your answer until you look at this tab"
+                        : "Nothing was read or written: nobody was looking when it asked"
+                )
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pane.clipboard")
             } else if let notice = blocks.notice {
                 // What ⇧⌘C or ⌘R just did, or why they did nothing (TERM-U6).
                 HStack(spacing: 5) {

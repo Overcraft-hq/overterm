@@ -183,12 +183,16 @@ package final class GhosttyRuntime {
                     GhosttyRuntime.confirmClipboard(userdata: userdata, text: text, state: state, request: request)
                 }
             },
-            write_clipboard_cb: { _, location, content, count, confirm in
-                // `confirm` means the config asks for a prompt (clipboard-write =
-                // ask). No prompt UI yet, so that write is dropped, not allowed.
-                guard !confirm else { return }
-                nonisolated(unsafe) let content = content
-                MainActor.assumeIsolated { GhosttyRuntime.writeClipboard(location, content: content, count: count) }
+            write_clipboard_cb: { userdata, location, content, count, confirm in
+                nonisolated(unsafe) let (userdata, content) = (userdata, content)
+                guard confirm else {
+                    return MainActor.assumeIsolated { GhosttyRuntime.writeClipboard(location, content: content, count: count) }
+                }
+                // `confirm`: the config asks first (clipboard-write = ask). The
+                // text lives only for this call: read now, and the answer
+                // writes exactly that (TERM-U13).
+                let text = GhosttyRuntime.plainText(content, count: count)
+                MainActor.assumeIsolated { GhosttyRuntime.confirmWrite(userdata: userdata, location: location, text: text) }
             },
             close_surface_cb: { userdata, processAlive in
                 nonisolated(unsafe) let userdata = userdata
@@ -641,6 +645,30 @@ package final class GhosttyRuntime {
         }
         guard let confirmation, let window = view.window?.windowController as? TerminalWindowHost else { return complete(false) }
         window.confirmClipboard(confirmation, from: view, answer: complete)
+    }
+
+    /// An OSC 52 write the config wants confirmed: the terminal's window
+    /// asks, as it does a read; allowed, exactly the text it showed is
+    /// written; refused, nothing is. A write needs no reply.
+    private static func confirmWrite(userdata: UnsafeMutableRawPointer?, location: ghostty_clipboard_e, text: String?) {
+        guard let text, let view = TerminalView.from(userdata: userdata),
+            let window = view.window?.windowController as? TerminalWindowHost
+        else { return }
+        window.confirmClipboard(ClipboardConfirmation(write: text), from: view) { allowed in
+            guard allowed, let pasteboard = pasteboard(location) else { return }
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+        }
+    }
+
+    /// A write's text/plain contents, if it has any.
+    nonisolated private static func plainText(_ content: UnsafePointer<ghostty_clipboard_content_s>?, count: Int) -> String? {
+        guard let content else { return nil }
+        for i in 0..<count where content[i].mime != nil && content[i].data != nil {
+            guard String(cString: content[i].mime) == "text/plain" else { continue }
+            return String(decoding: UnsafeRawBufferPointer(start: content[i].data, count: content[i].len), as: UTF8.self)
+        }
+        return nil
     }
 
     /// Completes a request with `text` as its one text/plain contents, and
