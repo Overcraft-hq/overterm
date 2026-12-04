@@ -46,94 +46,14 @@ package enum OvergitChangeList {
     }
 }
 
-/// One entry of a row's menu, drawn by SwiftUI for the right click and by
-/// AppKit for the keyboard's `m` — the same list, never two.
-package indirect enum OvergitMenuEntry {
-    case item(String, destructive: Bool = false, action: @MainActor () -> Void)
-    case divider
-    case submenu(String, [OvergitMenuEntry])
-
-    package var title: String? {
-        switch self {
-        case .item(let title, _, _), .submenu(let title, _): title
-        case .divider: nil
-        }
-    }
-
-    /// The titles, depth first — what the tests read.
-    package static func titles(_ entries: [OvergitMenuEntry]) -> [String] {
-        entries.flatMap { entry -> [String] in
-            switch entry {
-            case .item(let title, _, _): [title]
-            case .divider: ["—"]
-            case .submenu(let title, let children): [title] + titles(children).map { "\(title) ▸ \($0)" }
-            }
-        }
-    }
-
-    @MainActor package static func menu(_ entries: [OvergitMenuEntry]) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for entry in entries {
-            switch entry {
-            case .item(let title, _, let action): menu.addItem(ClosureMenuItem(title) { MainActor.assumeIsolated { action() } })
-            case .divider: menu.addItem(.separator())
-            case .submenu(let title, let children):
-                let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-                item.submenu = Self.menu(children)
-                menu.addItem(item)
-            }
-        }
-        return menu
-    }
-}
-
-extension OvergitMenuEntry {
-    /// Every item, depth first, a submenu's named "Submenu ▸ Item" — a
-    /// row's menu as VoiceOver's Actions rotor offers it (GIT-U15).
-    package static func actions(_ entries: [OvergitMenuEntry]) -> [(title: String, action: @MainActor () -> Void)] {
-        entries.flatMap { entry -> [(title: String, action: @MainActor () -> Void)] in
-            switch entry {
-            case .item(let title, _, let action): [(title, action)]
-            case .divider: []
-            case .submenu(let title, let children): actions(children).map { ("\(title) ▸ \($0.title)", $0.action) }
-            }
-        }
-    }
-}
+/// A row's menu entry: the sidebar's one kind (`RowMenuEntry`), Overgit's
+/// rows the first to draw theirs from one list.
+package typealias OvergitMenuEntry = RowMenuEntry
+package typealias OvergitMenuEntries = RowMenuEntries
 
 extension View {
     /// A row's menu entries as its named accessibility actions.
-    package func overgitRowActions(_ entries: [OvergitMenuEntry]) -> some View {
-        // SwiftUI hands the actions to AppKit last first: built backwards,
-        // the Actions rotor lists them in the menu's order.
-        let items = Array(OvergitMenuEntry.actions(entries).reversed())
-        return accessibilityActions {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                Button(item.title as String, action: item.action)
-            }
-        }
-    }
-}
-
-/// The entries as SwiftUI menu content.
-package struct OvergitMenuEntries: View {
-    package let entries: [OvergitMenuEntry]
-
-    package init(_ entries: [OvergitMenuEntry]) { self.entries = entries }
-
-    package var body: some View {
-        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-            switch entry {
-            case .item(let title, let destructive, let action):
-                Button(title, role: destructive ? .destructive : nil, action: action)
-            case .divider:
-                Divider()
-            case .submenu(let title, let children):
-                Menu(title) { OvergitMenuEntries(children) }
-            }
-        }
-    }
+    package func overgitRowActions(_ entries: [OvergitMenuEntry]) -> some View { rowMenuActions(entries) }
 }
 
 /// What each row's menu holds.

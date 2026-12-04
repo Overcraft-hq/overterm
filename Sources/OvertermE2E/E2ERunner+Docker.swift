@@ -3788,6 +3788,13 @@ extension E2ERunner {
         fake.set(db, state: .exited, exitCode: 1)
         check("an exit is seen without asking", await eventually(5) { docker.container(db)?.exitCode == 1 })
         check("and the project shows the failure", docker.projects.first?.failing.map(\.Id) == [db])
+        // A key that can't act says why, in its verb's words (rule 6).
+        page.selection = [db]
+        check("e on a stopped container says why", page.press("e") && page.keySaid == "It isn't running.", page.keySaid ?? "nothing said")
+        let saidDrawn = await eventually(5) { self.app.dockerView.flatMap { Self.accessibilityElement("docker.keySaid", in: $0) }?.text == "It isn't running." }
+        check("in the page's header", saidDrawn)
+        page.selection = []
+        check("gone with the selection", page.keySaid == nil)
 
         // The filter.
         page.filter = "status:running"

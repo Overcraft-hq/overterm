@@ -292,7 +292,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A scenario's: where a conflict would open in the editor (path, line).
     package var conflictOpenRecorder: ((String, Int?) -> Void)?
     /// The tests' stand-in for `m`'s menu: the titles it would show (GIT-U1).
-    package var overgitMenuRecorder: (([String]) -> Bool)?
+    package var sidebarMenuRecorder: (([String]) -> Bool)?
 
     /// What Overgit asks of the window — its rows, its keyboard's menu.
     package var overgitActions: OvergitActions {
@@ -607,18 +607,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 store: store,
                 opener: opener,
                 theme: theme,
-                actions: FileTreeActions(
-                    insertPath: { [weak self] in self?.insertPath($0) },
-                    openInEditor: { [weak self] in self?.openInEditor($0) },
-                    openExternally: { [weak self] in self?.openExternally($0) },
-                    newTab: { [weak self] in self?.newTab(in: $0) },
-                    relativePath: { [weak self] in self?.relativePath($0) ?? $0.path },
-                    newFile: { [weak self] in self?.createItem(in: $0, folder: false) },
-                    newFolder: { [weak self] in self?.createItem(in: $0, folder: true) },
-                    rename: { [weak self] in self?.renameItem($0) },
-                    trash: { [weak self] in self?.trashItem($0) },
-                    fileHistory: { [weak self] in self?.showFileHistory($0) }
-                ),
+                actions: fileTreeActions,
                 worktreeActions: WorktreeActions(
                     open: { [weak self] in self?.openWorktree($0) },
                     newTab: { [weak self] in self?.newTab(in: $0.path) },
@@ -639,17 +628,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     actions.stack = { [weak self] in self?.worktreeStack($0) }
                 },
                 overgitActions: overgitActions,
-                snippetActions: SnippetActions(
-                    use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
-                    edit: { [weak self] in self?.editSnippet($0) },
-                    delete: { [weak self] snippet in Task { _ = await self?.deleteSnippet(snippet) } }
-                ),
-                sessionActions: SessionActions(
-                    resume: { [weak self] in self?.resume($0) },
-                    resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) },
-                    refresh: { [weak self] in self?.refreshSessions() },
-                    show: { [weak self] in self?.showSessionTranscript($0) }
-                ),
+                snippetActions: snippetActions,
+                sessionActions: sessionActions,
                 apiActions: APIActions(
                     open: { [weak self] in self?.openInEditor($0) },
                     prompt: { [weak self] title, initial, done in self?.askForAPIName(title: title, initial: initial, done: done) },

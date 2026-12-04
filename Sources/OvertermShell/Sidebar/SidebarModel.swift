@@ -32,6 +32,10 @@ package final class SidebarModel: ObservableObject {
     @Published package var sessionKey: String?
     @Published package var snippetKey: UUID?
 
+    /// The view behind the row the keyboard stands on in Files, Sessions or
+    /// Snippets: where `m` opens its menu.
+    package let keyAnchor = RowMenuAnchor.Holder()
+
     package init() {
         let last = SidebarPanel(stored: AppEnvironment.defaults.string(forKey: Self.panelKey))
         // Settings' "A new window opens on": a panel, or the last one open.

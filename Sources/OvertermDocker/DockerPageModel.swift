@@ -196,6 +196,10 @@ package final class DockerPageModel: ObservableObject {
     private var foldingRuns: AnyCancellable?
     /// What the last action said when it failed, until dismissed.
     @Published package var error: String?
+    /// Why the last key did nothing — its verb's greyed reason (rule 6 of
+    /// docs/vocabulary.md) — until the next key or another selection.
+    @Published package private(set) var keySaid: String?
+    private var keySaidClearing: AnyCancellable?
     /// Containers (and projects) with an action on its way.
     @Published package var busy: Set<String> = []
     /// `?`: the keys.
@@ -365,6 +369,8 @@ package final class DockerPageModel: ObservableObject {
                 // @Published fires before the values land.
                 DispatchQueue.main.async { self?.updateAppleStream() }
             }
+        // A key's reason is about the selection it was pressed on.
+        keySaidClearing = $selection.dropFirst().sink { [weak self] _ in self?.keySaid = nil }
         // The detail's streams follow what it shows and whether it shows.
         streams = Publishers.CombineLatest4($selection, $detailTab, $visible, $showDetail)
             .combineLatest($projectTab)
@@ -869,6 +875,7 @@ package final class DockerPageModel: ObservableObject {
     @discardableResult
     package func press(_ characters: String) -> Bool {
         guard let press = DockerKey.press(characters, sheetShowing: cheatSheet) else { return false }
+        keySaid = nil
         let key: DockerKey
         switch press {
         case .closeSheet:
@@ -926,23 +933,27 @@ package final class DockerPageModel: ObservableObject {
         case .toggleDetail: showDetail.toggle()
         case .startStop: startOrStop()
         case .restart: restart()
-        case .askAgent: if !askWhySelected() { NSSound.beep() }
-        case .pause: pauseOrUnpause()
+        case .askAgent: if !askWhySelected() { return refuse(key, among: selected) }
+        case .pause:
+            guard selected.contains(where: { $0.state == .running || $0.state == .paused }) else { return refuse(key, among: selected) }
+            pauseOrUnpause()
         case .followLogs:
             for container in selected.prefix(4) { actions?.run(DockerCommands.followLogs(of: container, endpoint: endpoint), nil) }
         case .shell:
+            guard selected.contains(where: { $0.state == .running }) else { return refuse(key, among: selected) }
             for container in selected.prefix(4) where container.state == .running {
                 actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil)
             }
         case .debugShell:
-            if let container = selected.first(where: { $0.state == .running }) {
-                actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
-            }
+            guard let container = selected.first(where: { $0.state == .running }) else { return refuse(key, among: selected) }
+            actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
         case .client:
             let client = selected.first { $0.state == .running && (clientKind(of: $0) != nil || DockerClient.listsImageByID($0)) }
-            if let client { openClient(client) }
+            guard let client else { return refuse(key, among: selected) }
+            openClient(client)
         case .open:
-            if let url = selected.compactMap({ docker.ports(of: $0).first?.url }).first { actions?.open(url) }
+            guard let url = selected.compactMap({ docker.ports(of: $0).first?.url }).first else { return refuse(key, among: selected) }
+            actions?.open(url)
         case .database:
             if let container = selected.first { openInDatabase(container) }
         case .vulnerabilities:
@@ -955,11 +966,10 @@ package final class DockerPageModel: ObservableObject {
             }
         case .settings:
             // As its verb: not for one Docker is removing.
-            if let container = detailed ?? selected.first, let verb = verbs(for: container).first(where: { $0.key == DockerKey.settings.key }),
+            guard let container = detailed ?? selected.first, let verb = verbs(for: container).first(where: { $0.key == DockerKey.settings.key }),
                 verb.unavailable == nil
-            {
-                verb.perform()
-            }
+            else { return refuse(key, among: (detailed ?? selected.first).map { [$0] } ?? []) }
+            verb.perform()
         case .remove:
             // A run's row: all of it, as Ryuk would remove it.
             if let session = detailedSession { confirmRemove(session: session) } else { confirmRemove(selected) }
@@ -981,6 +991,36 @@ package final class DockerPageModel: ObservableObject {
         }
         return true
     }
+
+    /// Rule 6 of docs/vocabulary.md: a key that can't act says why, in
+    /// its verb's words — the reason its menu item is greyed with — and
+    /// beeps; it means something, so it goes on to nothing else.
+    private func refuse(_ key: DockerKey, among selected: [ContainerSummary]) -> Bool {
+        keySaid = keyRefusal(key, among: selected)
+        NSSound.beep()
+        return true
+    }
+
+    /// Why `key` does nothing for `selected`: the first one's greyed verb's
+    /// reason, else why it has no such verb.
+    package func keyRefusal(_ key: DockerKey, among selected: [ContainerSummary]) -> String {
+        guard !selected.isEmpty else { return Self.noContainerSelected }
+        for container in selected {
+            if let why = verbs(for: container).first(where: { $0.key == key.key })?.unavailable { return why }
+        }
+        switch key {
+        case .pause, .shell, .debugShell: return "It isn't running."
+        case .client: return selected.contains { $0.state == .running } ? Self.noClient : "It isn't running."
+        case .open: return Self.noPort
+        case .askAgent: return Self.nothingFailed
+        default: return Self.noContainerSelected
+        }
+    }
+
+    package static let noContainerSelected = "No container is selected."
+    package static let noClient = "Its image is no database's this page knows: no client of its own."
+    package static let noPort = "It publishes no port a browser opens."
+    package static let nothingFailed = "Nothing selected has failed: Ask Why is for one that did."
 
     /// Images, volumes, networks: what a key means there.
     private func pressInList(_ key: DockerKey) -> Bool {

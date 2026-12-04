@@ -134,4 +134,13 @@ package enum ActivityKey: String, ResourceKey {
 
     /// ← and →, which `ResourceTable` reads: listed by `?`, never typed here.
     package static let foldHelp = "← → fold or unfold the row"
+
+    /// Rule 4 of docs/vocabulary.md, said where the keys are: the letters
+    /// that are htop's, the one place a page's letters differ from Docker's
+    /// and Kubernetes'.
+    package static let htopNote =
+        "k t l s F Z u and the sorts P M T N I are htop's letters, kept on purpose: the one place a page's letters differ from Docker's and Kubernetes', since they are the keys people here already know."
+
+    /// Under `?`'s keys: ← →, then the htop note.
+    package static let footnote = foldHelp + "\n" + htopNote
 }

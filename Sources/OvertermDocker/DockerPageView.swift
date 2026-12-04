@@ -333,6 +333,11 @@ package struct DockerPageView: View {
                 }
                 .accessibilityIdentifier("docker.updates")
             }
+            if let said = page.keySaid {
+                Text(verbatim: said).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+                    .help("What the key would have done can't be done now: the reason its menu item is greyed with")
+                    .accessibilityIdentifier("docker.keySaid")
+            }
             Spacer(minLength: 12)
             if page.section == .containers {
                 Toggle("Running only", isOn: $page.runningOnly).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
