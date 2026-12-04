@@ -235,6 +235,25 @@ asks something, one pinned to a production context (`broadcastHold`). The
 bar names each, and a production context is let in only with its name
 typed (Include…). The tabs are read again at every send.
 
+**Mirror Keys** (TERM-N8, View ▸ Panes ▸ Mirror Keys, ⌃⌘M, or an island's
+menu; `KeyMirrorModel`) sends keystrokes rather than a line: every key
+typed in one of the set's panes goes live to the others — a split tab's
+panes, or each island tab's focused pane. The key mirrored is the event
+the pane gives its own surface (`TerminalView.onKeySent`, from `sendKey`),
+handed to the others' `ghostty_surface_key` (`receiveMirroredKey`), so
+libghostty encodes it in each pane for that pane's modes — the layout, ⌥
+as Alt, ⌃ keys, arrows, the IME's committed text. Not mirrored: a key
+with ⌘, a key that is a binding in the receiving pane, the IME's
+preedit, and what Overterm types itself (pastes, drops, snippets); text
+the IME commits outside a key goes as text (`onTextSent`). The set is
+read again at every key by broadcast's guard a pane at a time
+(`mirrorHold`): locked, suspended, pinned to a production context or
+running terraform on a production root, a terraform question, or its
+tab's agent asking — never let in, said in the bar by name. Mirrored
+panes are framed (`SplitHostView`'s mirror frames) and their headers say
+"Mirroring Keys"; the bar's Stop, the header's label, the menu and the
+same key turn it off. Memory only.
+
 ## Splits
 
 A tab is a `SplitTree<TerminalView>` (`Sources/Overterm/Splits/`): a
@@ -2156,6 +2175,22 @@ openai/codex `c08843a` (its docs and source; not installed here),
 opencode 1.18.31 (its `--help` and the strings of its binary), pi 0.73.1
 (its npm package's README, docs and dist), Gemini CLI 0.40.1 (`--help` and
 its installed bundle). None was run: a session reaches its model provider.
+
+Settings ▸ Agents shows all of it side by side (AGT-N7, `AgentCapabilities`,
+pure but for its hook): a row an agent, made from the launch code rather
+than written out — the line `AgentLaunch` types with Settings' arguments;
+the bridge as what a launch adds when it serves against one that doesn't
+(the variable or the flag named; Gemini's held where a real system
+defaults file is installed); waiting as the switch a launch turns on (pi's
+`-e`, Gemini's defaults file), else the agent's own OSC, else the screen
+read; the Inbox's buttons for the agents whose questions `AgentPrompt`
+reads (Claude Code, Codex, Gemini CLI), a typed reply for the rest; and
+Terraform's guard from `TerraformAgentGuard.support` — the guard's own
+`launch` decision, set as a hook by `TerraformFeature` (guarded: opencode,
+Gemini CLI; unverified: Claude Code, its rules checked against its
+splitter, not run; not possible: Codex, pi, Gemini under an
+administrator's policies). The installed CLI's version is left out: no
+version is kept in the code, and asking each CLI would run it.
 
 ## Usage
 

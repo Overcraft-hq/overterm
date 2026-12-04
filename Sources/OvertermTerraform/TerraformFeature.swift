@@ -5,6 +5,11 @@ package enum TerraformFeature {
     package static func install() {
         TerraformEditor.install()
         SettingsSchema.entryFieldsStorage["terraform.roots"] = TerraformRootSettings.fields
+        // Settings ▸ Agents' table: the guard's own decision (AGT-N7).
+        AgentCapabilities.terraformGuardStorage = { agent in
+            let (state, note) = TerraformAgentGuard.support(for: agent, geminiAdminPolicies: AgentLaunchFiles.geminiAdminPoliciesDefined())
+            return (state, Settings.shared.terraformAgentWriteGuard ? note : note + " (off now: Settings ▸ Terraform)")
+        }
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(
                 handles: { $0.hasPrefix(TerraformMCP.prefix) }, enabled: { $0.terraformAgentAccess },
