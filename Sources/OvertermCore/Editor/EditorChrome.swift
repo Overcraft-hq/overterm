@@ -19,6 +19,9 @@ package final class EditorHeaderView: NSView {
 
     package var onSelect: ((Int) -> Void)?
     package var onCloseTab: ((Int) -> Void)?
+    /// A tab's right-click menu (EDIT-U7), built when asked: its file's
+    /// apps and whether its neighbours are saved change.
+    package var tabMenu: ((Int) -> NSMenu?)?
     package var onZoom: (() -> Void)?
     package var onPreview: (() -> Void)?
     package var onReveal: (() -> Void)?
@@ -158,7 +161,8 @@ package final class EditorHeaderView: NSView {
             let folder = (names[item.name]?.count ?? 0) > 1 ? (item.path as NSString).deletingLastPathComponent.split(separator: "/").last.map(String.init) : nil
             let tab = EditorTabView(
                 item: item, folder: folder, isActive: i == active, text: text, accent: accent, background: background,
-                select: { [weak self] in self?.onSelect?(i) }, close: { [weak self] in self?.onCloseTab?(i) })
+                select: { [weak self] in self?.onSelect?(i) }, close: { [weak self] in self?.onCloseTab?(i) },
+                menu: { [weak self] in self?.tabMenu?(i) })
             tabs.addArrangedSubview(tab)
             tab.heightAnchor.constraint(equalTo: tabs.heightAnchor).isActive = true
         }
@@ -236,11 +240,13 @@ private final class FlippedView: NSView {
 }
 
 /// One file's tab: its name (and folder, when two share a name), a dot while
-/// unsaved that turns into ✕ under the mouse. Middle-click closes it.
+/// unsaved that turns into ✕ under the mouse. Middle-click closes it; a
+/// right-click is its menu (EDIT-U7).
 @MainActor
 private final class EditorTabView: NSView {
     private let select: () -> Void
     private let close: () -> Void
+    private let tabMenu: () -> NSMenu?
     private let isActive: Bool
     private let accent: NSColor
     private let text: NSColor
@@ -253,10 +259,11 @@ private final class EditorTabView: NSView {
 
     init(
         item: EditorHeaderView.Item, folder: String?, isActive: Bool, text: NSColor, accent: NSColor, background: NSColor,
-        select: @escaping () -> Void, close: @escaping () -> Void
+        select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?
     ) {
         self.select = select
         self.close = close
+        self.tabMenu = menu
         self.isActive = isActive
         self.accent = accent
         self.text = text
@@ -303,6 +310,7 @@ private final class EditorTabView: NSView {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         setAccessibilityRole(.radioButton)
         setAccessibilityLabel(item.name)
+        identifier = NSUserInterfaceItemIdentifier("editorTab")
         updateMarks()
     }
 
@@ -328,8 +336,13 @@ private final class EditorTabView: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    override func mouseDown(with event: NSEvent) { select() }
+    override func mouseDown(with event: NSEvent) {
+        // ⌃-click is the menu's, as a right-click is.
+        if event.modifierFlags.contains(.control) { return super.mouseDown(with: event) }
+        select()
+    }
     override func otherMouseUp(with event: NSEvent) { if event.buttonNumber == 2 { close() } }
+    override func menu(for event: NSEvent) -> NSMenu? { tabMenu() ?? super.menu(for: event) }
     @objc private func closeTab() { close() }
 }
 
@@ -443,7 +456,7 @@ package final class EditorStatusBar: NSView {
         problems.isBordered = false
         problems.target = self
         problems.action = #selector(showProblems)
-        problems.toolTip = "Next Problem — F8"
+        problems.toolTip = "Problems in This File"
         problems.identifier = NSUserInterfaceItemIdentifier("editorProblems")
         blame.isBordered = false
         blame.target = self

@@ -176,6 +176,38 @@ extension EditorViewController: CodeTextViewHost {
         return true
     }
 
+    /// The editor's commands ⌘K lists while a file is open (EDIT-U8), each
+    /// only where `perform` would do it: a conflict's only in a file with
+    /// conflicts, Toggle Comment only in a language with comments,
+    /// Markdown's preview only in Markdown, Validate Terraform
+    /// only in a Terraform file, the edits not in a read-only tab, Next and
+    /// Previous File only with another open. Go to File is left out: ⌘K has
+    /// its own row for it, with or without a file open.
+    package var paletteCommands: [KeyCommand] {
+        guard let buffer = active else { return [] }
+        let edits: Set<String> = [
+            "editor.format", "editor.toggleComment", "editor.moveLineUp", "editor.moveLineDown", "editor.duplicateLineUp",
+            "editor.duplicateLineDown", "editor.deleteLine", "editor.insertLineBelow", "editor.insertLineAbove", "editor.joinLines",
+            "editor.indent", "editor.outdent", "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth",
+        ]
+        return KeyCommands.all.filter { command in
+            guard command.editor, command.id != "editor.goToFile" else { return false }
+            if buffer.document.unavailable != nil { return ["editor.closeFile", "editor.toggleZoom"].contains(command.id) }
+            if buffer.isReadOnly, edits.contains(command.id) { return false }
+            switch command.id {
+            case "editor.nextConflict", "editor.previousConflict", "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth":
+                return !conflictHunks.isEmpty
+            case "editor.markResolved": return activeIsConflicted
+            case "editor.toggleComment": return commentStyle(for: buffer) != nil
+            case "editor.markdownPreview": return buffer.language?.id == "markdown"
+            case "terraform.validate": return buffer.terraformPart != nil
+            case "editor.nextFile", "editor.previousFile": return buffers.count > 1
+            case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty
+            default: return true
+            }
+        }
+    }
+
     private func select(_ occurrences: OccurrenceSelection) {
         textView.selectedRanges = occurrences.selections.map { NSValue(range: $0) }
         occurrenceWholeWord = occurrences.wholeWord

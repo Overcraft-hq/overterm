@@ -107,10 +107,13 @@ package struct SnippetActions {
     package var use: (Snippet, _ run: Bool) -> Void
     /// Open the editor; nil for a new snippet.
     package var edit: (Snippet?) -> Void
+    /// Delete…: asked first, naming it (EDIT-U10).
+    package var delete: (Snippet) -> Void
 
-    package init(use: @escaping (Snippet, _ run: Bool) -> Void, edit: @escaping (Snippet?) -> Void) {
+    package init(use: @escaping (Snippet, _ run: Bool) -> Void, edit: @escaping (Snippet?) -> Void, delete: @escaping (Snippet) -> Void = { _ in }) {
         self.use = use
         self.edit = edit
+        self.delete = delete
     }
 }
 

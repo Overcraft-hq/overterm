@@ -121,12 +121,18 @@ extension TerminalWindowController {
 
     /// A key while the sidebar has the keyboard: ↑↓ (k j) move, → (l)
     /// opens, ← (h) closes, ↩ opens what is picked, Esc gives the keyboard
-    /// back to the terminal. Files, Overgit (its worktrees too), Sessions
-    /// (⇧↩ a new tab), Snippets (↩ types it in, `r` runs, `e` edits) and
-    /// Terraform (`TerraformPanelKey`); the other panels Esc alone.
-    /// Overgit's Changes: Space stages, unstages or marks resolved, `c`
-    /// goes to the commit message, `m` opens the row's menu.
+    /// back to the terminal. Files (`FileTreeKey`: Space types the path in,
+    /// F2 renames, ⌘⌫ moves to the Trash after asking), Overgit (its
+    /// worktrees too), Sessions (⇧↩ a new tab), Snippets (↩ types it in,
+    /// `r` runs, `e` edits, ⌫ deletes after asking) and Terraform
+    /// (`TerraformPanelKey`); the other panels Esc alone. Overgit's
+    /// Changes: Space stages, unstages or marks resolved, `c` goes to the
+    /// commit message, `m` opens the row's menu. Only ever the sidebar's
+    /// key view's: the terminal's keys never come here.
     package func sidebarKey(_ event: NSEvent) -> Bool {
+        if sidebarPanel.panel == .files, let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags) {
+            return fileTreeKey(key)
+        }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         guard modifiers.isEmpty else { return false }
         // Terraform's roots read their own letters, shift kept (⇧T is Test).
@@ -140,6 +146,15 @@ extension TerminalWindowController {
                 return true
             }
             if letter == "r" { useSnippet(snippet, run: true) } else { editSnippet(snippet) }
+            return true
+        }
+        // ⌫: Delete…, asked as the row's menu asks (EDIT-U10).
+        if sidebarPanel.panel == .snippets, event.keyCode == 51 {
+            guard let snippet = keySnippet else {
+                NSSound.beep()
+                return true
+            }
+            Task { _ = await deleteSnippet(snippet) }
             return true
         }
         guard let key = SidebarKey(event) else { return false }
@@ -177,8 +192,8 @@ extension TerminalWindowController {
             }
         case .snippets:
             switch key {
-            case .down: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: 1, in: snippets.snippets.map(\.id))
-            case .up: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: -1, in: snippets.snippets.map(\.id))
+            case .down: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: 1, in: snippets.shown.map(\.id))
+            case .up: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: -1, in: snippets.shown.map(\.id))
             case .open:
                 // As a click: typed in, not run — Return stays yours.
                 guard let snippet = keySnippet else { return false }
@@ -191,10 +206,28 @@ extension TerminalWindowController {
         return true
     }
 
+    /// Files' own keys (EDIT-U1) on the row picked, as its menu does them:
+    /// the path typed into the terminal, Rename…, Move to Trash… (asked).
+    /// Nothing picked is a beep.
+    @discardableResult
+    package func fileTreeKey(_ key: FileTreeKey) -> Bool {
+        guard let row = tree.selectedRow else {
+            NSSound.beep()
+            return true
+        }
+        let url = row.entry.url
+        switch key {
+        case .insertPath: insertPath(url)
+        case .rename: renameItem(url)
+        case .trash: trashItem(url)
+        }
+        return true
+    }
+
     /// The session the keyboard stands on in Sessions, while it is listed.
     package var keySession: AgentSession? { sessions.shown.first { $0.id == sidebarPanel.sessionKey } }
     /// The snippet the keyboard stands on in Snippets, while it is there.
-    package var keySnippet: Snippet? { snippets.snippets.first { $0.id == sidebarPanel.snippetKey } }
+    package var keySnippet: Snippet? { snippets.shown.first { $0.id == sidebarPanel.snippetKey } }
     /// Worktrees' rows as Overgit draws them, for the keyboard.
     package var overgitWorktreeItems: [OvergitModel.KeyItem] { worktrees.worktrees.map { .worktree($0.path.path) } }
 
@@ -275,6 +308,31 @@ extension TerminalWindowController {
             guard let file else { return nil }
             return OvergitMenus.change(file, staged: staged, diff: diff, model: overgit, onOpen: { [weak self] in self?.showChangedFile(file) })
         default: return nil
+        }
+    }
+}
+
+/// The Files panel's keys beyond `SidebarKey`'s arrows and Return
+/// (EDIT-U1), read before the other panels' — ⌘⌫ carries a modifier.
+package enum FileTreeKey: Equatable {
+    /// Space: the path typed into the terminal.
+    case insertPath
+    /// F2: Rename….
+    case rename
+    /// ⌘⌫ (⌘⌦ too): Move to Trash…, asked.
+    case trash
+
+    /// Pure over the key code and the modifiers held (fn ignored: F2 is one).
+    package init?(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        let held = modifiers.intersection([.command, .control, .option, .shift])
+        if held.isEmpty, keyCode == 49 {
+            self = .insertPath
+        } else if held.isEmpty, keyCode == 120 {
+            self = .rename
+        } else if held == .command, keyCode == 51 || keyCode == 117 {
+            self = .trash
+        } else {
+            return nil
         }
     }
 }

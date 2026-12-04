@@ -81,9 +81,9 @@ package enum MainMenu {
         // the editor's find bar (the terminal never lets the key reach here).
         let find = command(editMenu, "Find…", #selector(NSResponder.performTextFinderAction(_:)), "edit.find")
         find.tag = NSTextFinder.Action.showFindInterface.rawValue
-        // Its key is Ghostty's start_search (`search.terminal`, menu: false):
-        // the item carries no id, or a key bound to it would be on two places.
-        editMenu.addItem(withTitle: "Search Terminal & Files…", action: #selector(TerminalWindowController.findInTerminal(_:)), keyEquivalent: "")
+        // ⌘F in the terminal stays Ghostty's start_search (`search.terminal`,
+        // menu: false); this item's key works from any focus (EDIT-U4).
+        command(editMenu, "Search Terminal & Files…", #selector(TerminalWindowController.findInTerminal(_:)), "search.files")
         editMenu.addItem(.separator())
         command(
             editMenu, "Ask an Agent About the Selection", #selector(TerminalWindowController.askAboutSelection(_:)),

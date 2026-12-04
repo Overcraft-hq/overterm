@@ -4107,6 +4107,8 @@ package final class E2ERunner {
         try? FileManager.default.createDirectory(at: repo.appendingPathComponent("src"), withIntermediateDirectories: true)
         try? "let a = 1\n\nlet needleword = 3\n".write(to: repo.appendingPathComponent("src/main.swift"), atomically: true, encoding: .utf8)
         try? "meeting notes\n".write(to: repo.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
+        // More lines than All (3 a file) or Files (10) keep: EDIT-U5's.
+        try? (1...12).map { "cutword \($0)\n" }.joined().write(to: repo.appendingPathComponent("src/many.txt"), atomically: true, encoding: .utf8)
         try? await git(["init", "-q", "-b", "main"], in: repo)
         app.newTab(in: repo)
         guard let tab = app.store.selected else { return check("a tab", false) }
@@ -4164,6 +4166,9 @@ package final class E2ERunner {
         if let i = app.spotlight.rows.firstIndex(of: .file("notes.md")) { app.spotlight.selectedIndex = i }
         pressReturn()
         check("Return on a file opens it", await eventually(3) { self.app.editor?.document.url?.lastPathComponent == "notes.md" })
+        await searchFromTheEditorChecks()
+        await cutShortChecks(from: tab)
+        await whyNothingShowsChecks(from: tab, repo: repo)
 
         app.showSpotlight(for: tab.terminal, needle: "needleword")
         check("a needle can come in", app.spotlight.query == "needleword")
@@ -4205,6 +4210,69 @@ package final class E2ERunner {
         key(53, "\u{1b}")
         check("Escape closes the overlay", await eventually(2) { self.app.spotlightView?.isHidden == true })
         await searchAllTabsChecks(from: tab)
+    }
+
+    /// EDIT-U4: Search Terminal & Files has a key of its own in the menu,
+    /// so it opens from the editor (whose ⌘F is its find bar), with the
+    /// editor's selection as the query. The item is chosen as the menu
+    /// does, from the editor's keyboard.
+    private func searchFromTheEditorChecks() async {
+        guard let editor = app.editor, let textView = editor.textView else { return check("an editor", false) }
+        guard let item = menuItem("search.files") else { return check("Edit ▸ Search Terminal & Files…", false) }
+        check(
+            "Search Terminal & Files… carries ⌥⌘F", item.keyEquivalent == "f" && item.keyEquivalentModifierMask == [.option, .command],
+            "\(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue)")
+        window.makeFirstResponder(textView)
+        let word = (textView.string as NSString).range(of: "meeting")
+        guard word.location != NSNotFound else { return check("the note says meeting", false, textView.string) }
+        textView.setSelectedRange(word)
+        check("the editor has the keyboard", await eventually(2) { editor.hasKeyboard })
+        perform(item)
+        check("from the editor it opens the overlay", await eventually(2) { self.app.spotlightView?.isHidden == false })
+        check("with the editor's selection as the query", app.spotlight.query == "meeting", app.spotlight.query)
+        check("and the keyboard in its field", await eventually(2) { self.spotlightHasKeyboard })
+        app.hideSpotlight(keepTerminalSearch: false)
+    }
+
+    /// EDIT-U5: a search cut at a limit says so — the chip "N+", All's
+    /// more row, and the Files tab, which reads wider, ends with the refine
+    /// row. src/many.txt has 12 lines of it.
+    private func cutShortChecks(from tab: Tab) async {
+        app.showSpotlight(for: tab.terminal, needle: "cutword")
+        check(
+            "All keeps 3 lines a file, and its Files chip says there are more",
+            await eventually(5) { self.app.spotlight.countLabel(of: .files) == "3+" },
+            "\(app.spotlight.countLabel(of: .files) ?? "nil") \(app.spotlight.rows.map(\.id))")
+        check("All's more row says so too", app.spotlight.rows.contains(.more(.files, count: 3, cut: true)), "\(app.spotlight.rows.map(\.id))")
+        app.spotlight.scope = .files
+        check(
+            "the Files tab reads wider, and ends with the refine row",
+            await eventually(5) { self.app.spotlight.countLabel(of: .files) == "10+" && self.app.spotlight.rows.last == .refine(.files) },
+            "\(app.spotlight.countLabel(of: .files) ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.scope = .all
+        app.hideSpotlight(keepTerminalSearch: false)
+    }
+
+    /// EDIT-U6: Files with nothing to show says why, in one line under the
+    /// chips — looking, nothing matched, or a folder git can't list.
+    /// Asked of the model, as the Notes scenario does.
+    private func whyNothingShowsChecks(from tab: Tab, repo: URL) async {
+        let plain = scratch.appendingPathComponent("plainfolder")
+        try? FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        try? "plainword\n".write(to: plain.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        app.spotlight.scope = .files
+        app.spotlight.open(root: repo, terminal: tab.terminal, needle: "zqxjvk-nowhere")
+        check("Files says it is searching while it looks", app.spotlight.status == "Searching…", app.spotlight.status ?? "nil")
+        check(
+            "then that nothing matches", await eventually(5) { self.app.spotlight.status == "No files or lines match" },
+            "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.open(root: plain, terminal: tab.terminal, needle: "plainword")
+        check(
+            "a folder git can't list says so", await eventually(5) { self.app.spotlight.status == "Not a git checkout" },
+            "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.scope = .all
+        check("All has no such line: the terminal row is always there", app.spotlight.status == nil, app.spotlight.status ?? "nil")
+        app.spotlight.close(keepTerminalSearch: false)
     }
 
     /// ⌘F's Tabs (TERM-N4): another tab's split pane printed it — its row

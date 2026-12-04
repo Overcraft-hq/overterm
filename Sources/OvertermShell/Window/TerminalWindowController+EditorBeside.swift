@@ -59,6 +59,29 @@ extension TerminalWindowController {
         editor.goToFile()
     }
 
+    /// ⌘K's rows for the editor's own commands while a file is open
+    /// (EDIT-U8): each names its command, so its key is the one bound now
+    /// (`PaletteCommands.withLiveKeys`).
+    package func editorPaletteItems() -> [PaletteItem] {
+        guard let editor else { return [] }
+        return editor.paletteCommands.map { command in
+            PaletteItem(
+                id: "a.editor.\(command.id)", group: .action, title: command.title, subtitle: "Editor", symbol: "character.cursor.ibeam",
+                command: command.id
+            ) { [weak self] _, _ in self?.performEditorCommand(command.id) }
+        }
+    }
+
+    /// An editor command chosen in ⌘K: the keyboard back to the editor
+    /// first — the palette had it, and closing gave it to the terminal —
+    /// then the command, as its key would run it.
+    package func performEditorCommand(_ id: String) {
+        guard let editor, let editorItem, editor.active != nil else { return NSSound.beep() }
+        if editorItem.isCollapsed { editorItem.isCollapsed = false }
+        editor.focus()
+        if !editor.perform(id) { NSSound.beep() }
+    }
+
     /// ⌘L over the editor's selection: the Ask Agent sheet with the file's
     /// path and lines, to the checkout's agents first.
     package func askAboutEditor(_ asked: EditorAsk) {

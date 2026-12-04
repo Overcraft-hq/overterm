@@ -174,6 +174,17 @@ version is tagged `v<version>`.
 - Kubernetes: Context Settings… sets the name a context is shown by and its favourite namespaces, and a context is pinned from its menu or the sheet — no editing settings.json by hand
 - build: macOS 15 is now the oldest macOS Overterm runs on (it was 13)
 - Editor: the bar over a file rewritten on disk under your edits has Compare — the disk's version against yours, a diff in a tab of its own; a problem's hover has Ask an Agent, which hands its line and the problem to the Ask Agent sheet
+- Snippets: ⌘K's Open Snippets File opens it in Overterm's editor, and an edit to the file shows in the panel at once — a save from the panel no longer writes over it
+- Snippets: Delete… (and ⌫ in the panel) asks first, naming the snippet, instead of deleting it at once
+- Snippets: the panel has a filter over names and commands, and a snippet dragged onto another takes its place — the order is saved
+- Files: a click gives the tree the keyboard, and it goes on by keys — Space types the path into the terminal, F2 renames, ⌘⌫ moves to the Trash after asking — and VoiceOver says each row's name, whether a folder is open and what git says of it
+- Editor: a file's tab has a right-click menu — Close, Close Others, Close to the Right, Close Saved (each asking about unsaved edits as the tab's ✕ does), Copy Path, Copy Relative Path, Reveal in Finder and Open With
+- Editor: while a file is open, ⌘K lists the editor's commands that apply to it — Go to Line, Toggle Line Comment, Format Document… — with their keys; chosen, the keyboard goes back to the editor and the command runs there
+- Editor: a click on the status bar's error and warning counts lists the file's problems — severity, line and message, filtered as you type — and goes to the one you pick; F8 still steps to the next
+- Editor: a file it can't show (binary, too large, not UTF-8) has Open in <its app> and Reveal in Finder under the message, the app being the one Finder would open it in
+- Search: Edit ▸ Search Terminal & Files… has a key of its own, ⌥⌘F, that works from the editor and any other focus — the editor's selection becomes the query (⌘F in the terminal is unchanged; ⇧⌘F stays Ghostty's)
+- Search: a list cut short says so — the scope's chip shows "50+", All's row "N+ in Files", and Files and Notes end with "More matches — refine the search"; the Files scope reads the checkout wider (100 names, 10 lines a file, 300 lines), as Notes does its vault
+- Search: the Files and Notes scopes say why they show nothing — "Searching…", "No files or lines match" (Notes: "No notes or lines match"), or "Not a git checkout" — instead of an empty space under the chips
 
 ## 1.6.8 — 2026-11-26
 
