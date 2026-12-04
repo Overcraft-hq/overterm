@@ -106,11 +106,17 @@ Overterm):
 | ⇧⌘W, ⌥⇧⌘W | close_window, close_all_windows | handled → window close |
 | ⇧⌘P | toggle_command_palette | handled → Overterm palette |
 | ⌘K | clear_screen | handled → Overterm palette; clearing moved to ⇧⌘K, and `ghosttyLines` writes the unbind |
-| ⌘N | new_window | unhandled (one window) |
+| ⌘N | new_window | answered: the pane's header says a second window isn't available (one window; D-10) |
+| ⌥⌘I | inspector | answered: the header says Ghostty's inspector isn't part of Overterm |
+| ⌘⏎ | toggle_fullscreen | handled → the window's full screen (⌃⌘F, its other key, is Focus on This Group and unbound) |
+| ⇧⌘, | reload_config | handled → the config read again, said in the header |
 | ⌘D, ⇧⌘D | new_split | handled → Overterm splits, which pass the action back to Ghostty |
 | ⌘B, ⌥⌘C/X/D/G/U, ⇧⌘N, ⌘S | — | free; Overterm menu items |
 
-When adding a shortcut, grep `Config.zig` first. The user's own
+Every default the app is asked to carry out is listed with its answer in
+`GhosttyDefaultKeys` (`Sources/Overterm/Ghostty/`); `GhosttyDefaultKeysTests`
+fails when `Scripts/build-ghosttykit.sh` pins another Ghostty, so a bump reads
+`Config.zig`'s macOS defaults again. When adding a shortcut, grep `Config.zig` first. The user's own
 `~/Library/Application Support/com.mitchellh.ghostty/config` (or
 `~/.config/ghostty/config`) applies too.
 
