@@ -120,6 +120,9 @@ package struct KubeContextSettings: Equatable, Sendable {
     /// context's Prometheus (metrics.md decision 11): written in
     /// settings.json by the user, never by an agent.
     package var charts: [KubeSavedChart] = []
+    /// True: left out of the page's context list (K8S-U8) until hidden
+    /// ones are shown; the palette and the pickers still name it.
+    package var hidden: Bool?
 
     /// What an entry may hold, for SettingsSchema to check.
     package static let fields: [SettingField] = [
@@ -171,13 +174,17 @@ package struct KubeContextSettings: Equatable, Sendable {
             help: "A saved Tempo connection's name (Database): a trace id in a log line opens there as its waterfall. Unset: the only Tempo connection, if there is one."
         ),
         KubeSavedChart.field,
+        SettingField(
+            name: "hidden", kind: .toggle,
+            help: "On: left out of the Kubernetes page's context list (Show Hidden brings it back); the palette and the pickers still name it."),
     ]
 
     package init(
         contextClass: KubeContextClass? = nil, writable: Bool? = nil, displayName: String? = nil, defaultNamespace: String? = nil,
         accessibleNamespaces: [String] = [], favouriteNamespaces: [String] = [], terminalDirectory: String? = nil, shells: Bool? = nil,
         debugImage: String? = nil, nodeShellImage: String? = nil, nodeShell: Bool? = nil, applyOnProduction: Bool? = nil,
-        metrics: KubeMetricsSource? = nil, prometheus: String? = nil, loki: String? = nil, tempo: String? = nil, charts: [KubeSavedChart] = []
+        metrics: KubeMetricsSource? = nil, prometheus: String? = nil, loki: String? = nil, tempo: String? = nil, charts: [KubeSavedChart] = [],
+        hidden: Bool? = nil
     ) {
         self.contextClass = contextClass
         self.writable = writable
@@ -196,6 +203,7 @@ package struct KubeContextSettings: Equatable, Sendable {
         self.loki = loki
         self.tempo = tempo
         self.charts = charts
+        self.hidden = hidden
     }
 
     package init(fields: [String: SettingValue]) {
@@ -216,6 +224,7 @@ package struct KubeContextSettings: Equatable, Sendable {
         loki = Self.name(fields["loki"])
         tempo = Self.name(fields["tempo"])
         charts = fields["charts"]?.records.map(KubeSavedChart.of) ?? []
+        hidden = fields["hidden"]?.bool
     }
 
     /// An image field's value, trimmed; empty, unset.

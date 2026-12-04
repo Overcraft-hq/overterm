@@ -531,6 +531,8 @@ package final class KubernetesPageModel: ObservableObject {
     @Published package var namespaceDraft: KubeNamespaceDraft?
     /// A context's settings, over the page (`openContextSettings`).
     @Published package var contextSettingsDraft: KubeContextSettingsDraft?
+    /// The sidebar's hidden contexts drawn too, dimmed (K8S-U8); memory only.
+    @Published package var showHiddenContexts = false
     /// My Access over the page (`openMyAccess`, K8S-G7).
     @Published package var myAccess: KubeMyAccessSession?
     /// Where they are written: settings.json — a test's own file instead.
