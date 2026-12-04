@@ -87,6 +87,26 @@ package enum TerraformAgentGuard {
         }
     }
 
+    /// What Settings ▸ Agents' table says of the guard for `agent`
+    /// (AGT-N7), from `launch` itself where a guard applies: Claude
+    /// Code's rules unverified — checked against its splitter, not run,
+    /// their matching its documentation's word —; opencode's and Gemini
+    /// CLI's guarded, their matchers read in their source; the rest not
+    /// possible, with the note their pane shows.
+    package static func support(for agent: Agent, geminiAdminPolicies: Bool = false) -> (AgentCapabilities.Guard, String) {
+        switch launch(for: agent, applies: true, geminiAdminPolicies: geminiAdminPolicies) {
+        case .denied:
+            switch agent {
+            case .claude: return (.unverified, "--disallowedTools deny rules, checked against Claude Code's own splitter, not run")
+            case .opencode: return (.guarded, "OPENCODE_PERMISSION deny rules, merged after your own")
+            case .gemini: return (.guarded, "an --admin-policy file of deny rules")
+            case .codex, .pi: return (.notPossible, "")
+            }
+        case .notGuarded(let note): return (.notPossible, note)
+        case .none: return (.notPossible, "")
+        }
+    }
+
     /// `base` (the agent's command with what its launch adds) with the
     /// deny rules: Claude Code's last — `--disallowedTools` takes every
     /// word after it, so nothing may follow it; opencode's in front, its
