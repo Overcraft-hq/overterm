@@ -3129,6 +3129,8 @@ package final class E2ERunner {
                 "\(String(describing: app.commitDetail.detail?.commit.subject))")
         }
 
+        await olderCommitsChecks(repo)
+
         // A folder that is no repository says so rather than showing seven
         // empty sections.
         let plain = scratch.appendingPathComponent("notarepo")

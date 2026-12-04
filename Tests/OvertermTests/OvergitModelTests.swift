@@ -155,6 +155,51 @@ final class OvergitModelTests: XCTestCase {
         XCTAssertTrue(model.isExpanded(.commits))
     }
 
+    /// GIT-U9: past the setting's count, "Older commits…" reads the next
+    /// page after the last one listed; a refresh keeps the pages read, and
+    /// another checkout starts from the setting's count again.
+    func testOlderCommitsReadTheNextPage() async throws {
+        let saved = Settings.shared.value("general.overgitCommits")
+        Settings.shared.set("general.overgitCommits", .int(50))
+        defer { Settings.shared.set("general.overgitCommits", saved) }
+        let script = "for i in $(seq 2 120); do git -c user.email=t@t -c user.name=T commit -q --allow-empty -m \"Commit $i\"; done"
+        _ = try await Git.run(URL(fileURLWithPath: "/bin/sh"), ["-c", script], in: repo)
+
+        let model = OvergitModel()
+        model.visible = true
+        model.setRoot(repo)
+        if !model.isExpanded(.commits) { model.toggle(.commits) }
+        await model.refresh()
+        XCTAssertEqual(model.commits.count, 50)
+        XCTAssertTrue(model.hasOlderCommits)
+        let items = model.keyItems()
+        XCTAssertEqual(items.firstIndex(of: .olderCommits), items.firstIndex(of: .commit(model.commits[49].sha)).map { $0 + 1 }, "the row under the last commit can be stood on")
+
+        model.keyFocus = .olderCommits
+        await model.readOlderCommits()
+        XCTAssertEqual(model.commits.count, 100)
+        XCTAssertEqual(model.graph.count, 100, "the graph laid out again over the whole list")
+        XCTAssertEqual(model.commits[50].subject, "Commit 70", "the page follows on from the last one listed")
+        XCTAssertEqual(model.keyFocus, .commit(model.commits[50].sha), "the keyboard goes on to the first commit it brought")
+        XCTAssertTrue(model.hasOlderCommits)
+
+        await model.readOlderCommits()
+        XCTAssertEqual(model.commits.map(\.subject).last, "Add a")
+        XCTAssertEqual(model.commits.count, 120)
+        XCTAssertFalse(model.hasOlderCommits, "nothing older: the row goes")
+        XCTAssertFalse(model.keyItems().contains(.olderCommits))
+        XCTAssertEqual(Set(model.commits.map(\.sha)).count, 120, "none twice")
+
+        await model.refresh()
+        XCTAssertEqual(model.commits.count, 120, "a refresh keeps the pages read")
+
+        model.setRoot(nil)
+        XCTAssertEqual(model.olderPages, 0)
+        model.setRoot(repo)
+        await model.refresh()
+        XCTAssertEqual(model.commits.count, 50, "another checkout starts from the setting's count")
+    }
+
     /// GIT-U1: Changes' rows in the order drawn, and where Space leaves the keyboard.
     func testChangesRowsAndWhereSpaceLeavesTheKeyboard() {
         let files = GitStatus.parse(porcelainZ: "M  a.swift\0 M b.swift\0MM c.swift\0UU d.swift\0?? e.txt\0")
