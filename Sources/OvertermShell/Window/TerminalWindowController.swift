@@ -5449,6 +5449,10 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = keyMirror.isOn ? .on : .off
             return keyMirror.isOn || store.selected.map { $0.isSplit || store.group(of: $0) != nil } == true
         }
+        if menuItem.action == #selector(toggleSuspendTab(_:)) {
+            menuItem.state = store.selected?.isSuspended == true ? .on : .off
+            return store.selected != nil
+        }
         if menuItem.action == #selector(togglePaneInputLock(_:)) {
             menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
             return store.selected != nil

@@ -227,6 +227,11 @@ them still asks. Suspend Other Tabs asks once, listing the tabs (an action
 on several targets lists them, Activity's rule); Suspend Tab alone still
 acts at once — and neither stops a terraform write: refused in Activity's
 words, the other tabs' question says which it leaves running.
+Suspend Tab and Resume Tab are also one command, `tabs.suspend` (TERM-U4):
+File ▸ Suspend / Resume Tab, ticked while the selected tab is suspended,
+⌘K's row made from that item, and no key by default — one bound in
+keybindings.json lands on the item. It goes through the same
+`suspendTab`/`resumeTab` as the tab's menu (`toggleSuspendTab`).
 
 **Broadcast Input to Group** (⌥⌘I, `BroadcastModel`) types a line and a
 Return into each of the island's tabs, so it leaves out the panes where a

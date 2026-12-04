@@ -49,6 +49,8 @@ package enum MainMenu {
         command(fileMenu, "Open Layout…", #selector(TerminalWindowController.openLayoutPicker(_:)), "layouts.open")
         command(fileMenu, "Clean Up Merged Worktrees…", #selector(TerminalWindowController.cleanUpMergedWorktrees(_:)), "worktrees.cleanUp")
         command(fileMenu, "Pin / Unpin Tab", #selector(TerminalWindowController.togglePinTab(_:)), "tabs.pin")
+        // Ticked while the selected tab is suspended (TERM-U4).
+        command(fileMenu, "Suspend / Resume Tab", #selector(TerminalWindowController.toggleSuspendTab(_:)), "tabs.suspend")
         fileMenu.addItem(.separator())
         command(fileMenu, "Save", #selector(EditorViewController.saveDocument(_:)), "file.save")
         // The list of the page on screen — Docker's, Kubernetes', Activity's
