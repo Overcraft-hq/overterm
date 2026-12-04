@@ -2841,6 +2841,7 @@ package final class E2ERunner {
             "a change is saved while another tab keeps changing",
             await eventually(4) { SessionState.load()?.tabs[1].customTitle == "renamed while busy" })
         churn.cancel()
+        await editorSessionChecks()
     }
 
     /// Each pane comes back with its own agent, Claude with its own
@@ -4933,6 +4934,42 @@ package final class E2ERunner {
         check("with the keyboard", await eventually(3) { self.app.store.selected?.terminal === self.window.firstResponder })
         await overviewKeys(agentTab: agentTab, shell: shell)
         await overviewOtherAgents()
+        await overviewOwnTranscripts(agentTab: agentTab, in: dir, projects: projects)
+    }
+
+    /// FLOW-G7: a second Claude tab in the same folder whose pane's
+    /// conversation is known reads its own transcript — older than the
+    /// folder's newest —, and the first tab keeps the newest one.
+    private func overviewOwnTranscripts(agentTab: Tab, in dir: URL, projects: URL) async {
+        let session = "0e2e0000-0000-4000-8000-00000000f1a7"
+        let transcript =
+            [
+                #"{"type":"ai-title","aiTitle":"Write the release notes"}"#,
+                #"{"type":"user","message":{"role":"user","content":"draft the notes for 1.6.9"}}"#,
+            ].joined(separator: "\n") + "\n"
+        for path in Set([dir.path, dir.resolvingSymlinksInPath().path]) {
+            let file = projects.appendingPathComponent(ClaudeUsageReader.projectFolder(for: path)).appendingPathComponent("\(session).jsonl")
+            try? transcript.write(to: file, atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)], ofItemAtPath: file.path)
+        }
+        app.newTab(in: dir, agent: .claude, startAgent: false)
+        guard let second = app.store.selected, second.id != agentTab.id else { return check("a second Claude tab in the folder", false) }
+        // Its pane's conversation, as the census reads it off a running
+        // Claude's session file; set just before each read, since no
+        // Claude runs here for the census to keep it.
+        let own = await eventuallyAsync(6) {
+            second.paneResumes[ObjectIdentifier(second.terminal)] = AgentResume(agent: .claude, session: session)
+            await self.app.overview.refresh(self.app.store.tabs)
+            return self.app.overview.cards.first { $0.id == second.id }?.claude?.title == "Write the release notes"
+        }
+        let cards = app.overview.cards
+        check(
+            "two Claude tabs in one folder: the second's card reads its own conversation", own,
+            cards.map { "\($0.title): \($0.claude?.title ?? "nil")" }.joined(separator: ", "))
+        check(
+            "and the first's keeps the folder's newest, never the second's",
+            cards.first { $0.id == agentTab.id }?.claude?.title == "Fix the flaky login",
+            cards.first { $0.id == agentTab.id }?.claude?.title ?? "nil")
     }
 
     /// AGT-U3: the cards by keyboard — the highlight on the first, moved

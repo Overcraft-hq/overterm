@@ -784,6 +784,15 @@ Claude `ClaudeActivity` from the last 512 KB of the session transcript:
 reply, and the tool call after it if there is one — what it is doing now.
 A card selects its tab; Esc (the host takes the keyboard) closes.
 
+Which transcript (FLOW-G7, `ClaudeTranscriptPairing`, pure): two Claude
+tabs in one folder each read their own. A Claude whose conversation is
+known — its pane's, from `Tab.paneResumes` (the id its session file names,
+`ClaudeProcessSession`), else its `--resume` — reads that conversation's
+transcript; one whose conversation isn't known reads the folder's newest
+transcript no other Claude there claims, only when it is the folder's one
+such Claude. Two unknown ones in a folder get none rather than each other's.
+Tab Info's token count reads its pane's conversation the same way.
+
 The other agents (AGT-U4, decision D-24 (b)): a Codex card reads its
 rollout the same way (`CodexSessionActivity`, `Sources/OvertermAgents/`) —
 the newest rollout of the last seven day folders whose `session_meta` names
@@ -2771,6 +2780,21 @@ like Zed needs a GPU renderer.
   come back to, problems and git marks. A file opens in a tab after the one
   showing; ⌘W in the editor closes a tab (asking about edits), not the
   terminal.
+- **With the session** (EDIT-G2, `EditorSession`,
+  `EditorViewController+Session`): the window's open files are saved in
+  `session.json` under `editor` — each path, caret, selection and scroll,
+  which one showed, whether the column was open. Paths only: an unsaved
+  buffer's edits are written nowhere, and what is no file (a cluster
+  object's YAML or Overterm's copy of one, a pane's output, a comparison,
+  a new request not saved — the API client's `ephemeral` hook) is never
+  kept. The key is optional, so older files read as no editor and an older
+  version ignores it. At launch only the file that showed is read; the
+  others are named in their tabs (`EditorDocument.isPending`, which refuses
+  a save, so an unread buffer never writes over its file) and read when
+  first shown. A file gone from disk is left out and said in the bar over
+  the editor, with an OK — the column opens for that sentence even when no
+  file came back. Autosaved when a tab opens, closes or is shown
+  (`filesChanged`); the caret's moves wait for the next save.
 - **Zoom**: a file opens beside the terminal; ⇧⎋ or the header's ⤢ shuts
   the terminal, inbox and changes columns (Settings ▸ Editor can open every
   file that way). ⇧⎋ or ⤢ again, choosing a tab,

@@ -33,6 +33,7 @@ version is tagged `v<version>`.
 - Inbox: an agent that asks in words, with no choices to press, takes a one-line reply from its card, typed into the pane that asked with Return
 - A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
 - A push or fetch that failed because git wanted a passphrase, a password or a host key confirmed says so plainly and offers Run in a Terminal Tab: the same command typed in the checkout's new tab, Return left to you, where git and ssh ask
+- Agents overview (⇧⌘A) and Tab Info: two Claude tabs in one folder each show their own conversation, never both the folder's newest
 - Ask Agent offers every agent seen running in a pane — one started by hand in a plain shell too — and types into the pane it runs in, not the shell beside it
 - The changes pane says why a file changed for Codex's edits too, read from its own session files and named as Codex's; a tab whose agent's sessions aren't read (opencode, pi, Gemini CLI) says so on the card instead of leaving it blank
 - Notes: the drawing editor's bundled Excalidraw dependencies raised past their published advisories (nanoid, lodash-es, cross-spawn)
@@ -102,6 +103,7 @@ version is tagged `v<version>`.
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
 - Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
+- Editor: the files open in the editor come back with the session — the one showing, where the caret and scroll were; the others are read when first shown, unsaved edits are never kept, and a file gone from disk is said over the editor
 - Accessibility: rows in Overgit, the changes pane, the Pull Request pane and a review are each read as one button — the file and what happened to it, whether it is staged or viewed, a branch's ahead and behind, a pull request's review and CI — with their menu's verbs as actions; icon buttons are named for what they do
 - Terminal: the scroll map on a pane's right edge can be dragged to scroll, and each command's mark says the command and how it went when the pointer is on it; a click near a mark goes to its command
 - Review: the file list has a filter — words of a path, and is:unviewed — that `/` reaches, and the line beside it drags the list wider, remembered for the next review

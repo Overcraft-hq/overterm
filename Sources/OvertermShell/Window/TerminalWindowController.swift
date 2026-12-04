@@ -2018,7 +2018,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         boundFolder: $0.folder, restoresOnLaunch: $0.restoresOnLaunch,
                         takesNewTabs: $0.takesNewTabs, theme: $0.theme)
                 },
-            scrollbackSavedAt: scrollback.isEmpty ? nil : savedAt)
+            scrollbackSavedAt: scrollback.isEmpty ? nil : savedAt,
+            editor: editor?.sessionFiles(shown: editorItem.map { !$0.isCollapsed || isEditorZoomed } ?? false))
     }
 
     /// A tab's text size as the session keeps it: its focused pane's, only
@@ -2107,12 +2108,26 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if kube != nil { followKubernetesPins() }
         if let first = lost.first { kubernetesPage.terminalProblem = first.help }
         if let i = state.selectedIndex, store.tabs.indices.contains(i) { store.select(index: i) }
+        if let saved = state.editor { restoreEditor(saved) }
         // A tab inside a stashed or collapsed island must not stay selected.
         if let selected = store.selected, let group = store.group(of: selected), group.isStashed || group.isCollapsed,
             let out = store.tabs.first(where: { store.group(of: $0)?.isStashed != true && store.group(of: $0)?.isCollapsed != true })
         {
             store.select(out)
         }
+    }
+
+    /// The editor's files back (EDIT-G2): the one that showed read, the
+    /// rest named in their tabs; its column open again if it was. A file
+    /// gone from disk is said over the editor — shown for it even when no
+    /// other file came back, until its OK.
+    package func restoreEditor(_ saved: EditorSession) {
+        guard let editor, let editorItem else { return }
+        editor.restoreSession(saved)
+        let hasFiles = !editor.buffers.isEmpty
+        let opens = (saved.shown ?? true) && (hasFiles || editor.restoredNote != nil)
+        if opens, editorItem.isCollapsed { editorItem.isCollapsed = false }
+        if !hasFiles, !opens { editor.restoredNote = nil }
     }
 
     /// One saved tab built again at the end of `after`'s run: a fresh
@@ -2224,7 +2239,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let tabChanges = store.$tabs
             .map { tabs in Publishers.MergeMany(tabs.map { $0.objectWillChange }).map { _ in () }.prepend(()) }
             .switchToLatest()
-        tabChanges.merge(with: store.$selectedID.map { _ in () })
+        // The editor's files too: a tab opened, closed or shown (EDIT-G2).
+        let editorChanges = editor?.filesChanged.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()
+        tabChanges.merge(with: store.$selectedID.map { _ in () }, editorChanges)
             .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] in self?.saveSession(to: url) }
             .store(in: &cancellables)

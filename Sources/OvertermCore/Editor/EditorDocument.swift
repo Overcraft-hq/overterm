@@ -21,6 +21,10 @@ package final class EditorDocument: ObservableObject {
     /// object's YAML (`KubeResourceBuffer`). Nothing reads or writes the
     /// disk for it, and `unsaveable` says why a save is refused.
     package private(set) var isVirtual = false
+    /// A file the last session had open, named but not read yet (EDIT-G2):
+    /// read when its tab is first shown. Until then nothing saves it —
+    /// `unavailable` refuses, so an unread buffer never writes over the file.
+    package private(set) var isPending = false
 
     /// Refused: `unsaveable` says why.
     package struct Unsaveable: LocalizedError {
@@ -41,8 +45,20 @@ package final class EditorDocument: ObservableObject {
         url = newURL
     }
 
+    /// `url` named, not read (`isPending`).
+    package func loadPending(_ url: URL) {
+        self.url = url
+        isPending = true
+        isVirtual = false
+        isDirty = false
+        unavailable = "Not read yet."
+        text = ""
+        loadedModification = nil
+    }
+
     package func load(_ url: URL) {
         self.url = url
+        isPending = false
         isDirty = false
         unavailable = nil
         text = ""
@@ -149,6 +165,7 @@ package final class EditorDocument: ObservableObject {
 
     package func close() {
         isVirtual = false
+        isPending = false
         url = nil
         isDirty = false
         unavailable = nil

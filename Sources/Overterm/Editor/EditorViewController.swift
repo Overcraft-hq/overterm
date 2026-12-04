@@ -51,6 +51,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package let opener: ExternalOpener
 
     package private(set) var buffers: [EditorBuffer] = []
+    /// A tab opened, closed or shown: the session saves again (EDIT-G2).
+    package let filesChanged = PassthroughSubject<Void, Never>()
+    /// What the bar over the editor says about files the session had open
+    /// that are gone from disk, until its OK (EditorViewController+Session).
+    package var restoredNote: String?
     package private(set) var activeIndex = -1
     package var active: EditorBuffer? { buffers.indices.contains(activeIndex) ? buffers[activeIndex] : nil }
     /// Stands in while nothing is open, so `document` is never nil.
@@ -292,6 +297,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             buffer.keptDiskVersion = buffer.document.diskModification
             self.updateDiskBar()
         }
+        diskBar.onDismiss = { [weak self] in self?.dismissRestoredNote() }
 
         let conflictBar = EditorConflictBar(theme: theme)
         conflictBar.isHidden = true
@@ -591,6 +597,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         }
     }
 
+    /// Files the session reopened, after the tabs open (EditorViewController+Session).
+    func appendRestored(_ made: [EditorBuffer]) {
+        buffers.append(contentsOf: made)
+    }
+
     /// Shows the buffer at `index`, keeping where you were in the last one.
     package func activate(_ index: Int, recordHistory: Bool = false) {
         guard buffers.indices.contains(index), textView.layoutManager != nil else { return }
@@ -609,6 +620,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         }
         activeIndex = index
         let buffer = buffers[index]
+        // A file the session reopened is read the first time it shows.
+        let readNow = readPending(buffer)
         attach(buffer.storage)
         updateResourceWatch()
         for hook in Self.hooks.rebind { hook(self, buffer, true) }
@@ -655,6 +668,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         paintVisible()
         refreshChrome()
         selectionDidChange()
+        if readNow { bufferDidOpen(buffer) }
+        filesChanged.send()
     }
 
     private func observeDocument(_ buffer: EditorBuffer) {
@@ -708,7 +723,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     }
 
     private func afterRemoving(at index: Int) {
+        filesChanged.send()
         if buffers.isEmpty {
+            // The editor closes: what it said about the last session goes too.
+            restoredNote = nil
             activeIndex = -1
             attach(emptyStorage)
             hideTransientUI()
@@ -728,6 +746,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let oldPath = old.standardizedFileURL.path
         for buffer in buffers {
             guard let url = buffer.url?.standardizedFileURL, url.path == oldPath || url.path.hasPrefix(oldPath + "/") else { continue }
+            let moved = URL(fileURLWithPath: new.standardizedFileURL.path + url.path.dropFirst(oldPath.count))
+            // Not read yet: named again where it went, read when it shows.
+            if buffer.document.isPending {
+                buffer.document.loadPending(moved)
+                continue
+            }
             bufferWillClose(buffer)
             buffer.document.moved(to: URL(fileURLWithPath: new.standardizedFileURL.path + url.path.dropFirst(oldPath.count)))
             bufferDidOpen(buffer)
@@ -864,8 +888,13 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func updateDiskBar() {
         guard isViewLoaded, !embedded else { return }
-        let show = showsDiskConflict
-        if show, let name = active?.name { diskBar.show(name: name) }
+        let conflict = showsDiskConflict
+        let show = conflict || restoredNote != nil
+        if conflict, let name = active?.name {
+            diskBar.show(name: name)
+        } else if let restoredNote {
+            diskBar.show(note: restoredNote)
+        }
         guard diskBar.isHidden == show else { return }
         diskBar.isHidden = !show
         diskBarHeight.constant = show ? EditorDiskBar.height : 0
