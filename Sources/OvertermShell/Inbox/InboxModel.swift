@@ -61,7 +61,7 @@ package final class InboxModel: ObservableObject {
         package static func == (a: Entry, b: Entry) -> Bool {
             a.id == b.id && a.mark == b.mark && a.note == b.note && a.prompt == b.prompt && a.asksWhy == b.asksWhy && a.terraform == b.terraform
                 && a.leftBehind == b.leftBehind && a.ci == b.ci && a.approval == b.approval && a.goesOnItsOwn == b.goesOnItsOwn
-                && a.askingAgent == b.askingAgent
+                && a.askingAgent == b.askingAgent && a.since == b.since
         }
     }
 
