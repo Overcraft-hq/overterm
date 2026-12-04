@@ -34,14 +34,60 @@ package enum AttentionNotifier {
     /// `requestNow()`s an isolated run made — no system question is put to it.
     package static var requestedNow = 0
 
+    /// The question each tab's notification offered choices for, by tab:
+    /// a press answers only that one, and only while it still stands.
+    package static var asked: [UUID: AgentPrompt] = [:]
+    /// The answers an isolated run's notifications would have carried, by tab.
+    package static var postedAnswers: [UUID: NotificationAnswers] = [:]
+    /// The categories registered this run, newest last — macOS keeps a set
+    /// for the app; a notification shows the buttons of the one it names.
+    private static var categories: [(String, UNNotificationCategory)] = []
+    /// At most this many kept: a session asks a handful of shapes.
+    static let categoryLimit = 24
+
+    /// The category for `answers`, registered with macOS if new: the
+    /// agent's choices as buttons — the one that says no drawn red —, a
+    /// reply field where it takes one, and Open. Buttons answer without
+    /// bringing Overterm forward; Open does.
+    private static func register(_ answers: NotificationAnswers) -> String {
+        let identifier = answers.categoryIdentifier
+        guard !categories.contains(where: { $0.0 == identifier }) else { return identifier }
+        var actions: [UNNotificationAction] = []
+        if answers.reply {
+            actions.append(
+                UNTextInputNotificationAction(
+                    identifier: NotificationAnswers.replyIdentifier, title: "Reply…", options: [], textInputButtonTitle: "Send",
+                    textInputPlaceholder: answers.replyPlaceholder))
+        }
+        for button in answers.buttons {
+            let foreground = button.identifier == NotificationAnswers.openIdentifier
+            let options: UNNotificationActionOptions = foreground ? [.foreground] : button.destructive ? [.destructive] : []
+            actions.append(UNNotificationAction(identifier: button.identifier, title: button.title, options: options))
+        }
+        let category = UNNotificationCategory(identifier: identifier, actions: actions, intentIdentifiers: [], options: [])
+        categories.append((identifier, category))
+        if categories.count > categoryLimit { categories.removeFirst(categories.count - categoryLimit) }
+        UNUserNotificationCenter.current().setNotificationCategories(Set(categories.map(\.1)))
+        return identifier
+    }
+
     /// `note` and `mark`: a notice that isn't the tab's own mark (a cluster
     /// failure while an agent's waiting mark holds the tab) — posted beside
     /// the tab's own notification, not over it.
-    package static func notify(tab: Tab, note: String? = nil, mark: TabActivity.Mark? = nil) {
+    /// `answers`: what the notification answers the agent with (AGT-U9,
+    /// D-12 (b)) — its own choices, a reply, Open; nil, Open alone.
+    /// `body`: what it says under the title in place of the note.
+    package static func notify(
+        tab: Tab, note: String? = nil, mark: TabActivity.Mark? = nil, answers: NotificationAnswers? = nil, body: String? = nil
+    ) {
         // Settings ▸ Notifications: on at all, and for this kind of mark.
         guard !NSApp.isActive, Settings.shared.notifies(mark ?? tab.activity.mark) else { return }
+        // The question its buttons answer, kept for the press — checked
+        // against the screen then (`TerminalWindowController.answer`).
+        if note == nil { asked[tab.id] = answers?.prompt }
         if AppEnvironment.isIsolated {
             suppressed += 1
+            if note == nil { postedAnswers[tab.id] = answers }
             return
         }
         NSApp.requestUserAttention(.informationalRequest)
@@ -49,8 +95,9 @@ package enum AttentionNotifier {
         let center = UNUserNotificationCenter.current()
         let content = UNMutableNotificationContent()
         content.title = tab.title
-        content.body = note ?? tab.activity.note ?? (tab.agent.map { "\($0.name) is waiting for you" } ?? "Needs your attention")
+        content.body = note ?? body ?? tab.activity.note ?? (tab.agent.map { "\($0.name) is waiting for you" } ?? "Needs your attention")
         content.userInfo = [tabIDKey: tab.id.uuidString]
+        if note == nil, let answers { content.categoryIdentifier = register(answers) }
         content.sound = Settings.shared.notificationSound ? .default : nil
         let identifier = note == nil ? tab.id.uuidString : sideIdentifier(tab)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
@@ -188,6 +235,9 @@ package enum AttentionNotifier {
     private static func sideIdentifier(_ tab: Tab) -> String { tab.id.uuidString + "-cluster" }
 
     package static func withdraw(tab: Tab) {
+        asked[tab.id] = nil
+        postedAnswers[tab.id] = nil
+        guard !AppEnvironment.isIsolated else { return }
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [tab.id.uuidString, sideIdentifier(tab)])
     }
 

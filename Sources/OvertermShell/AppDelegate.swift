@@ -340,9 +340,14 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let id = (response.notification.request.content.userInfo[AttentionNotifier.tabIDKey] as? String).flatMap(UUID.init(uuidString:))
+        // Its buttons answer the agent (AGT-U9, D-12 (b)): read here, as
+        // plain values, and handed to the main thread.
+        let answer = NotificationAnswers.response(
+            action: response.actionIdentifier, text: (response as? UNTextInputNotificationResponse)?.userText,
+            defaultIdentifier: UNNotificationDefaultActionIdentifier, dismissIdentifier: UNNotificationDismissActionIdentifier)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if let id { self.windowController?.reveal(tabID: id) }
+                if let id { self.windowController?.handleNotification(answer, tabID: id) }
             }
         }
         completionHandler()

@@ -396,6 +396,8 @@ package final class Settings: ObservableObject {
     package var notificationSound: Bool { bool("notifications.sound") }
     /// A notice in the window for a tab out of sight that starts waiting (AGT-U9).
     package var inAppNotices: Bool { bool("notifications.inApp") }
+    /// A waiting agent answered from its notification (AGT-U9, D-12 (b)).
+    package var notificationAnswers: Bool { notifications && bool("notifications.answers") }
 
     /// Whether a mark of this kind sends a notification.
     package func notifies(_ mark: TabActivity.Mark) -> Bool {

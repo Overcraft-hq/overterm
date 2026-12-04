@@ -3885,12 +3885,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// `asked`: the question the card answered showed (Tab Peek's); the
     /// Inbox's card's by default.
-    package func answer(_ choice: AgentPrompt.Choice, in id: Tab.ID, asked: AgentPrompt? = nil) {
-        guard let tab = store.tabs.first(where: { $0.id == id }) else { return }
+    /// Returns whether the choice was typed.
+    @discardableResult
+    package func answer(_ choice: AgentPrompt.Choice, in id: Tab.ID, asked: AgentPrompt? = nil) -> Bool {
+        guard let tab = store.tabs.first(where: { $0.id == id }) else { return false }
         // A Terraform write is never answered by Overterm (3.3): not by a
         // button, a key or anything automated — read again here, in case
         // the screen changed since the card was made.
-        guard !terraformAsking(tab) else { return NSSound.beep() }
+        guard !terraformAsking(tab) else {
+            NSSound.beep()
+            return false
+        }
         let pane = tab.askingTerminal
         // The screen read again: the card's question must still be the one
         // there, with this choice — else nothing is typed, and the card is
@@ -3898,12 +3903,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let card = asked ?? inbox.entries.first { $0.id == id }?.prompt
         guard Self.answerStands(choice, card: card, screen: pane.visibleText) else {
             NSSound.beep()
-            return refreshInbox()
+            refreshInbox()
+            return false
         }
         pane.insertText(choice.key)
         // Gemini CLI takes the digit alone; a Return would reach its prompt.
         if !choice.confirmsOnKey { pane.pressReturn() }
         refreshInbox()
+        return true
     }
 
     /// Whether `choice` still answers what `screen` asks: the question the

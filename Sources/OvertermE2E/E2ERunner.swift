@@ -2391,6 +2391,7 @@ package final class E2ERunner {
         await inboxTruthChecks(agent: agent, shell: shell)
         await inboxKeysChecks(agent: agent, shell: shell)
         await inboxReplyChecks(agent: agent, shell: shell)
+        await notificationAnswerChecks(agent: agent, shell: shell, promptFile: out("prompt.txt"))
         await askingPane(agent, shell: shell)
 
         app.toggleInbox(nil)
