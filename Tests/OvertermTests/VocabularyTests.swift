@@ -96,6 +96,50 @@ final class VocabularyTests: XCTestCase {
         XCTAssertEqual(Page.activity.meaning(of: "P"), "sortCPU")
     }
 
+    /// Rule 4: the exception is said where the keys are — Activity's `?`
+    /// names every one of htop's letters it keeps.
+    func testActivitysKeysSayTheHtopException() {
+        let words = Set(ActivityKey.htopNote.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        XCTAssertEqual(Self.activityHtopLetters.subtracting(words), [], ActivityKey.htopNote)
+        XCTAssertTrue(ActivityKey.htopNote.contains("htop"))
+        XCTAssertTrue(ActivityKey.footnote.hasPrefix(ActivityKey.foldHelp) && ActivityKey.footnote.hasSuffix(ActivityKey.htopNote), "under ← →")
+        // Each letter named is Activity's own key.
+        for letter in Self.activityHtopLetters { XCTAssertNotNil(Page.activity.meaning(of: letter), letter) }
+    }
+
+    /// Rule 6, on Docker's page: a key that can't act says why in the
+    /// words its verb is greyed with, never nothing. (Activity's is
+    /// `ActivityPageModel.refuse`, checked by its scenarios.)
+    @MainActor
+    func testADockerKeyThatCantActSaysWhy() {
+        let page = DockerPageModel(docker: DockerModel(endpoint: { nil }))
+        let stopped = ContainerSummary(Id: "stopped-1", Names: ["/stopped"], Image: "nginx", Created: 1, State: "exited", Status: "Exited (0) 1 minute ago")
+        let running = ContainerSummary(Id: "running-1", Names: ["/running"], Image: "nginx", Created: 1, State: "running", Status: "Up 1 minute")
+        func greyed(_ key: DockerKey, _ container: ContainerSummary) -> String? {
+            page.verbs(for: container).first { $0.key == key.key }?.unavailable
+        }
+        for key in [DockerKey.shell, .debugShell] {
+            XCTAssertNotNil(greyed(key, stopped))
+            XCTAssertEqual(page.keyRefusal(key, among: [stopped]), greyed(key, stopped), "\(key): its verb's words")
+        }
+        XCTAssertEqual(page.keyRefusal(.pause, among: [stopped]), "It isn't running.")
+        XCTAssertEqual(page.keyRefusal(.open, among: [running]), DockerPageModel.noPort)
+        XCTAssertEqual(page.keyRefusal(.askAgent, among: [running]), DockerPageModel.nothingFailed)
+        XCTAssertEqual(page.keyRefusal(.shell, among: []), DockerPageModel.noContainerSelected)
+
+        // Pressed: said, and gone at the next key or another selection.
+        page.selection = ["nobody-listed"]
+        XCTAssertTrue(page.press("e"))
+        XCTAssertEqual(page.keySaid, DockerPageModel.noContainerSelected)
+        XCTAssertTrue(page.press("?"))
+        XCTAssertNil(page.keySaid, "the next key")
+        page.cheatSheet = false
+        XCTAssertTrue(page.press("E"))
+        XCTAssertNotNil(page.keySaid)
+        page.selection = []
+        XCTAssertNil(page.keySaid, "another selection")
+    }
+
     // MARK: Filter words
 
     /// Each page's filter names, alias → the key's own name (the help's first).
@@ -147,6 +191,33 @@ final class VocabularyTests: XCTestCase {
     }
 
     // MARK: Words
+
+    /// Rule 9: an ellipsis only, and always, where a question or a page
+    /// comes first. Kubernetes' writes are each asked (`WriteConfirmation`)
+    /// — their titles end in one, their buttons' short labels don't; a
+    /// Docker container's removal is asked, its copies and Start, Stop,
+    /// Restart aren't.
+    @MainActor
+    func testAnEllipsisMeansAQuestionComesFirst() throws {
+        for verb in KubeWriteVerb.allCases {
+            XCTAssertTrue(verb.title.hasSuffix("…"), "\(verb.title): asked first")
+            XCTAssertFalse(verb.label.hasSuffix("…"), "\(verb.label): a button's short label")
+        }
+        let page = DockerPageModel(docker: DockerModel(endpoint: { nil }))
+        let running = ContainerSummary(Id: "running-1", Names: ["/running"], Image: "nginx", Created: 1, State: "running", Status: "Up 1 minute")
+        let verbs = page.verbs(for: running)
+        for verb in verbs where verb.place == .remove { XCTAssertTrue(verb.title.hasSuffix("…"), "\(verb.title): asked first") }
+        for verb in verbs where verb.title.hasPrefix("Copy ") || ["Start", "Stop", "Restart", "Pause", "Unpause"].contains(verb.title) {
+            XCTAssertFalse(verb.title.hasSuffix("…"), "\(verb.title): done at once")
+        }
+        for (file, said) in try Self.sources(saying: Self.askedWithoutAnEllipsis) {
+            XCTFail("\(file): \(said) — it asks first: say it with an ellipsis")
+        }
+    }
+
+    /// Titles that asked first without saying so, put right (rule 9): a
+    /// Redis row's Delete asks before it deletes.
+    static let askedWithoutAnEllipsis = [#"Button\("Delete"\) \{ remove\(row\)"#]
 
     /// Rule 11: a command typed into a tab is titled the one way —
     /// "Follow Logs in a Tab", "Shell in a Tab" (CON-U8). The other ways

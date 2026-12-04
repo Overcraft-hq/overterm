@@ -52,11 +52,7 @@ final class OvergitHistoryEditTests: XCTestCase {
 
         let titles = { (entries: [OvergitMenuEntry]) -> [String] in
             entries.compactMap {
-                switch $0 {
-                case .item(let title, _, _): title
-                case .submenu(let title, _): title
-                case .divider: nil
-                }
+                $0.title
             }
         }
         XCTAssertEqual(titles(OvergitMenus.history(b, current: "main", line: line, actions: actions)), ["Reword…", "Squash into Parent…", "Fix Up into", "Drop…"])

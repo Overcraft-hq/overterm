@@ -9,6 +9,7 @@ final class TerraformPanelKeyTests: XCTestCase {
             (126, "", .up), (125, "", .down), (36, "\r", .open), (76, "\r", .open), (40, "k", .up), (38, "j", .down),
             (35, "p", .plan), (9, "v", .validate), (34, "i", .initialize), (17, "t", .terminal), (13, "w", .workspace),
             (0, "a", .askWhy), (1, "s", .state), (2, "d", .drift), (17, "T", .test), (44, "?", .help),
+            (46, "m", .menu), (109, "", .menu),
         ]
         for (code, characters, key) in read {
             XCTAssertEqual(TerraformPanelKey(keyCode: code, characters: characters), key, characters)
