@@ -166,7 +166,7 @@ package final class SnippetStore: ObservableObject {
 
     /// Each word of `filter` in the name or the command, case and accents
     /// ignored; the order kept. Pure.
-    package static func matching(_ snippets: [Snippet], filter: String) -> [Snippet] {
+    package nonisolated static func matching(_ snippets: [Snippet], filter: String) -> [Snippet] {
         let words = filter.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return snippets }
         return snippets.filter { snippet in
@@ -176,7 +176,7 @@ package final class SnippetStore: ObservableObject {
 
     /// `id` put where `target` stands — after it when it came from above,
     /// before it when from below: a row dropped on another. Pure.
-    package static func moving(_ id: UUID, onto target: UUID, in snippets: [Snippet]) -> [Snippet] {
+    package nonisolated static func moving(_ id: UUID, onto target: UUID, in snippets: [Snippet]) -> [Snippet] {
         guard id != target, let from = snippets.firstIndex(where: { $0.id == id }), let to = snippets.firstIndex(where: { $0.id == target })
         else { return snippets }
         var result = snippets
