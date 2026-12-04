@@ -157,6 +157,7 @@ package struct ReviewFileTable: NSViewRepresentable {
                 cell.identifier = ReviewFileCell.identifier
                 cell.show(file, indented: indented, viewed: viewed.contains(file.path), colors: colors)
                 cell.onToggleViewed = { [weak self] in self?.toggleViewed(file.path) }
+                cell.onSelect = { [weak self] in self?.select(file.path) }
                 return cell
             }
         }
@@ -218,6 +219,8 @@ package final class ReviewFolderCell: NSTableCellView {
 package final class ReviewFileCell: NSTableCellView {
     package static let identifier = NSUserInterfaceItemIdentifier("review.file")
     package var onToggleViewed: () -> Void = {}
+    /// VoiceOver's press: the file shown, as a click on the row shows it.
+    package var onSelect: () -> Void = {}
     private let viewedButton = NSButton()
     private let letter = NSTextField(labelWithString: "")
     private let name = NSTextField(labelWithString: "")
@@ -241,8 +244,12 @@ package final class ReviewFileCell: NSTableCellView {
         counts.setContentHuggingPriority(.required, for: .horizontal)
         for view in [viewedButton, letter, name, counts] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
+            // GIT-U15: the row is the one element; its parts are said in its label.
+            view.setAccessibilityElement(false)
             addSubview(view)
         }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
         leading = viewedButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12)
         NSLayoutConstraint.activate([
             leading,
@@ -263,6 +270,11 @@ package final class ReviewFileCell: NSTableCellView {
     package required init?(coder: NSCoder) { fatalError() }
 
     @objc private func toggle() { onToggleViewed() }
+
+    package override func accessibilityPerformPress() -> Bool {
+        onSelect()
+        return true
+    }
 
     package func show(_ file: ChangedFile, indented: Bool, viewed: Bool, colors: ReviewFileTable.Coordinator.Colors) {
         leading.constant = indented ? 18 : 12
@@ -286,6 +298,16 @@ package final class ReviewFileCell: NSTableCellView {
         counts.attributedStringValue = text
         counts.alphaValue = viewed ? 0.6 : 1
         toolTip = file.originalPath.map { "\($0) → \(file.path)" } ?? file.path
+        // GIT-U15: the file, whether it was viewed, and v's toggle as an action.
+        setAccessibilityLabel(GitRowSpeech.file(file))
+        setAccessibilityValue(viewed ? "viewed" : "not viewed")
+        setAccessibilityIdentifier("review.file.\(file.path)")
+        setAccessibilityCustomActions([
+            NSAccessibilityCustomAction(name: viewed ? "Mark as Not Viewed" : "Mark as Viewed") { [weak self] in
+                self?.onToggleViewed()
+                return true
+            }
+        ])
     }
 
     private static func color(of kind: ChangedFile.Kind) -> NSColor {

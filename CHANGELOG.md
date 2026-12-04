@@ -98,6 +98,7 @@ version is tagged `v<version>`.
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
 - Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
+- Accessibility: rows in Overgit, the changes pane, the Pull Request pane and a review are each read as one button — the file and what happened to it, whether it is staged or viewed, a branch's ahead and behind, a pull request's review and CI — with their menu's verbs as actions; icon buttons are named for what they do
 - Terminal: the scroll map on a pane's right edge can be dragged to scroll, and each command's mark says the command and how it went when the pointer is on it; a click near a mark goes to its command
 - Terraform: a root's workspace chip shows a spinner while it reads the backend's workspaces, opens its menu under the chip, and shows a list read before at once, with Read Again
 - Kubernetes: the detail's YAML (`i`) and Events (`v`) tabs, the tab before and after (`{` `}`), Compare with… (`C`), Quick Forward (`F`) and Drain (`D`) have keys, listed in `?` and named in their menu items

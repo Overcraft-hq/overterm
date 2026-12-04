@@ -42,6 +42,7 @@ extension E2ERunner {
             "\(review.phase) \(review.files.map(\.path))")
         check("it opens on the first file, read", await eventually(5) { review.selected == "NOTES.md" && review.diffs["NOTES.md"] != nil })
         check("its title is the branch", review.title == "feat/review")
+        await reviewRowAccessibilityChecks(review)
 
         // The page covers the window's body, inside the window.
         if let page = app.reviewView, let content = app.window?.contentView {
