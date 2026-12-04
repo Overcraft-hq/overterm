@@ -252,6 +252,8 @@ extension TerminalWindowController {
             } else if case .worktree(let path) = overgit.keyFocus, let worktree = worktrees.worktrees.first(where: { $0.path.path == path }) {
                 // As a click: its tab, or a new one there.
                 openWorktree(worktree)
+            } else if overgit.keyFocus == .olderCommits {
+                Task { await overgit.readOlderCommits() }
             } else if case .section(let section) = overgit.keyFocus {
                 overgit.toggle(section)
             } else {

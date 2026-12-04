@@ -91,6 +91,21 @@ final class CommitLogTests: XCTestCase {
         XCTAssertTrue(CommitLog.arguments(limit: 10, allRefs: true).contains("--all"))
     }
 
+    /// GIT-U9: "Older commits…" skips the commits listed, and its page
+    /// never lists one twice.
+    func testTheNextPageSkipsTheCommitsListed() {
+        XCTAssertFalse(CommitLog.arguments(limit: 300).contains { $0.hasPrefix("--skip") })
+        let page = CommitLog.arguments(limit: 300, skip: 300)
+        XCTAssertTrue(page.contains("--skip=300"))
+        XCTAssertEqual(page.last, "HEAD", "the revision stays last")
+        XCTAssertEqual(CommitLog.arguments(limit: 50, allRefs: true, skip: 100).last, "--all")
+
+        let listed = CommitLog.parse(record(sha1, short: "1111111", parents: sha2, subject: "One") + record(sha2, short: "2222222", parents: sha3, subject: "Two"))
+        // A commit made between the reads: the page starts with the last listed.
+        let older = CommitLog.parse(record(sha2, short: "2222222", parents: sha3, subject: "Two") + record(sha3, short: "3333333", parents: "", subject: "Three"))
+        XCTAssertEqual(CommitLog.appending(older, to: listed).map(\.subject), ["One", "Two", "Three"])
+    }
+
     /// The formats are only right if git agrees: a real repository with a
     /// merge in it, read the way Overgit reads one.
     func testReadsARealRepository() async throws {
