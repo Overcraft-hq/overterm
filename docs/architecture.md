@@ -784,6 +784,15 @@ Claude `ClaudeActivity` from the last 512 KB of the session transcript:
 reply, and the tool call after it if there is one — what it is doing now.
 A card selects its tab; Esc (the host takes the keyboard) closes.
 
+Which transcript (FLOW-G7, `ClaudeTranscriptPairing`, pure): two Claude
+tabs in one folder each read their own. A Claude whose conversation is
+known — its pane's, from `Tab.paneResumes` (the id its session file names,
+`ClaudeProcessSession`), else its `--resume` — reads that conversation's
+transcript; one whose conversation isn't known reads the folder's newest
+transcript no other Claude there claims, only when it is the folder's one
+such Claude. Two unknown ones in a folder get none rather than each other's.
+Tab Info's token count reads its pane's conversation the same way.
+
 The other agents (AGT-U4, decision D-24 (b)): a Codex card reads its
 rollout the same way (`CodexSessionActivity`, `Sources/OvertermAgents/`) —
 the newest rollout of the last seven day folders whose `session_meta` names

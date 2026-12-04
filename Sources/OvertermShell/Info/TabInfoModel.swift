@@ -294,8 +294,21 @@ package final class TabInfoModel: ObservableObject {
         }
         if claude == nil { readingClaude = true }
         let reader = claudeReader
+        // Its own conversation when its pane's is known (FLOW-G7): another
+        // Claude tab in the same folder writes the folder's newest one.
+        var session: String?
+        for pane in tab.terminals {
+            if let resume = tab.resume(of: pane), resume.agent == .claude, let id = resume.session {
+                session = id
+                break
+            }
+        }
+        let known = session
         let usage = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async { continuation.resume(returning: reader.usage(for: directory)) }
+            DispatchQueue.global(qos: .utility).async {
+                let file = known.flatMap { ClaudeUsageReader.transcript(session: $0, in: directory) }
+                continuation.resume(returning: file.map { reader.usage(of: $0) } ?? reader.usage(for: directory))
+            }
         }
         claude = usage
         readingClaude = false

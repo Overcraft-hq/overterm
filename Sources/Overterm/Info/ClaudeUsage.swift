@@ -55,16 +55,27 @@ package final class ClaudeUsageReader: @unchecked Sendable {
 
     /// The most recently written transcript for a working directory.
     package static func latestSession(for directory: String) -> URL? {
+        sessions(for: directory).first
+    }
+
+    /// A working directory's transcripts, the most recently written first.
+    package static func sessions(for directory: String) -> [URL] {
         let folder = projectsDirectory.appendingPathComponent(projectFolder(for: directory))
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         return
             files
             .filter { $0.pathExtension == "jsonl" }
-            .max {
-                let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                return a < b
-            }
+            .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+    }
+
+    /// The transcript of conversation `session` in `directory`, when it
+    /// has been written and `session` is a session id.
+    package static func transcript(session: String, in directory: String) -> URL? {
+        guard ClaudeSession.isValidID(session) else { return nil }
+        let file = projectsDirectory.appendingPathComponent(projectFolder(for: directory)).appendingPathComponent("\(session).jsonl")
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
 
     /// Usage of the latest session in `directory`. Blocking; call off main.
