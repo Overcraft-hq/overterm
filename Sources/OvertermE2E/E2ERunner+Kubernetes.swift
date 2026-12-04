@@ -1789,8 +1789,37 @@ extension E2ERunner {
         check(
             "pinned from its menu, through settings.json",
             await eventually(10) { model.pinnedContexts.contains("fake-dev") } && page.isPinned("fake-dev"), "\(model.pinnedContexts)")
+        // K8S-U8: pinned first, then by class, headed; hidden from its menu, counted, shown again.
+        check(
+            "the pinned context first, the rest by class",
+            await eventually(10) {
+                page.contextListing.groups.map(\.heading) == [.pinned, .production] && page.contextListing.contexts.map(\.name) == ["fake-dev", "fake-prod"]
+            }, "\(page.contextListing.groups.map { "\($0.id): \($0.contexts.map(\.name))" })")
+        check("each group headed in the sidebar", await shownText { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Pinned") } != nil)
         page.setPinned("fake-dev", false)
         check("and unpinned", await eventually(10) { !model.pinnedContexts.contains("fake-dev") }, "\(model.pinnedContexts)")
+        let pickedBefore = model.selectedName
+        if pickedBefore == "fake-dev" { model.select("fake-prod") }
+        page.setHidden("fake-dev", true)
+        check(
+            "Hide Context writes hidden into its entry, its displayName kept",
+            settings.fileValue("kubernetes.contexts")?.entries?["fake-dev"]?["hidden"] == .bool(true)
+                && settings.kubernetesContexts["fake-dev"]?.displayName == "Dev cluster")
+        check(
+            "hidden: out of the list, counted",
+            await eventually(10) { page.contextListing.contexts.map(\.name) == ["fake-prod"] && page.contextListing.hidden == ["fake-dev"] },
+            "\(page.contextListing.contexts.map(\.name)) \(page.contextListing.hidden)")
+        check("Show 1 Hidden at the list's foot", await shownText { $0.contains("Show 1 Hidden") } != nil)
+        page.showHiddenContexts = true
+        check("shown again on asking", page.contextListing.contexts.map(\.name).contains("fake-dev"))
+        check("its foot says Hide 1 Hidden", await shownText { $0.contains("Hide 1 Hidden") } != nil)
+        page.showHiddenContexts = false
+        page.setHidden("fake-dev", false)
+        check(
+            "Show Context in List takes the field out",
+            await eventually(10) { page.contextListing.hidden.isEmpty && page.contextListing.contexts.count == 2 }
+                && settings.fileValue("kubernetes.contexts")?.entries?["fake-dev"]?["hidden"] == nil)
+        if let pickedBefore, model.selectedName != pickedBefore { model.select(pickedBefore) }
         page.openContextSettings(prod)
         check(
             "production writable by default, its changes asked",

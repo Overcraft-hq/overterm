@@ -5350,7 +5350,17 @@ Unpin Context does: written at once through `Settings.set`, not by Save
 (`KubernetesPageModel.setPinned`; appended after those pinned before, the
 others' order kept; a file that doesn't parse writes nothing and says
 so). `kubernetes.contexts` stays held when edited outside the page; these
-writes are the page's own. `kubernetes.proxyIdleMinutes` (10) and
+writes are the page's own. The sidebar's context list (K8S-U8) is
+`KubeContextGroups.listing` (pure): the pinned contexts first, in
+`kubernetes.pinnedContexts`' order, then production, remote and local,
+each in kubectl's merge order, headed only when there is more than one
+group; a context whose entry says `hidden: true` is left out and counted
+at the foot (Show N Hidden, `KubernetesPageModel.showHiddenContexts`, in
+memory), except the one picked. The row menu's Hide Context / Show Context
+in List writes that one field (`setHidden`: the entry's other fields and
+the other entries kept, an emptied entry taken out); ⌘K and the pickers
+still name a hidden context. The list scrolls past 320 pt.
+`kubernetes.proxyIdleMinutes` (10) and
 `kubernetes.kubectlPath` (empty: found) are the proxies'
 (`Settings.kubernetesProxyConfiguration`). `kubernetes.agentAccess` (on)
 gives agents the `k8s_` tools (Agents' tools, below);

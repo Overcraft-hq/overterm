@@ -98,6 +98,44 @@ extension KubernetesPageModel {
         settingsStore.set(Self.pinnedKey, .list(next))
     }
 
+    // MARK: Grouped, and hidden (K8S-U8)
+
+    /// The sidebar's context list as it is drawn: pinned first, then by
+    /// class; hidden ones left out unless shown, the picked one kept.
+    package var contextListing: KubeContextGroups.Listing {
+        KubeContextGroups.listing(model.contexts.contexts, pinned: model.pinnedContexts, showHidden: showHiddenContexts, keep: model.selectedName)
+    }
+
+    /// Whether `context`'s `kubernetes.contexts` entry says `hidden: true`, as the file has it.
+    package func isHidden(_ context: String) -> Bool {
+        contexts()?.entries?[context]?["hidden"]?.bool == true
+    }
+
+    /// `context` hidden from the list, or shown again: the `hidden` field
+    /// of its `kubernetes.contexts` entry written through the store, in
+    /// place — its other fields and every other entry as they were; shown
+    /// again takes the field out, and an entry left empty with it. A file
+    /// that doesn't parse writes nothing, said.
+    package func setHidden(_ context: String, _ hidden: Bool) {
+        let key = KubeContextSettingsDraft.contextsKey
+        guard let current = settingsStore.fileValue(key) else {
+            writeStatus = .failed("settings.json doesn't parse, so \(context) wasn't \(hidden ? "hidden" : "shown"): fix it in Settings ▸ Kubernetes first.")
+            return
+        }
+        var entries = current.entries ?? [:]
+        var fields = entries[context] ?? [:]
+        guard (fields["hidden"]?.bool == true) != hidden else { return }
+        fields["hidden"] = hidden ? .bool(true) : nil
+        entries[context] = fields.isEmpty ? nil : fields
+        let value = SettingValue.entries(entries)
+        if let spec = SettingsSchema.byKey[key], let problem = spec.problem(with: value) {
+            writeStatus = .failed(problem)
+            return
+        }
+        objectWillChange.send()
+        settingsStore.set(key, value)
+    }
+
     /// Settings ▸ Kubernetes, for what the sheet doesn't hold.
     package func openKubernetesSettings() {
         contextSettingsDraft = nil
