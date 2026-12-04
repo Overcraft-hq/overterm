@@ -232,6 +232,8 @@ final class EditorTabsAndProblemsTests: XCTestCase {
         editor.statusBar.onProblems?()
         XCTAssertEqual(editor.picker?.identifier?.rawValue, "problems")
         EditorViewController.replaceWhole(try XCTUnwrap(editor.active), with: "// reloaded\nlet a = 1\nprint(b)\n")
+        // Put away once the edit has been laid out: a turn of the main queue.
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { done.resume() } }
         XCTAssertNil(editor.picker, "no row reveals an offset of the text before")
     }
 

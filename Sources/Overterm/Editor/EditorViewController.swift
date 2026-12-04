@@ -555,7 +555,14 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         if buffer === active {
             editedElsewhere = true
             closeHover()
-            if let picker, picker.identifier?.rawValue == "problems" { picker.dismiss() }
+            // After this edit has been laid out: closing it gives the text
+            // view the keyboard, whose selection may still be past the new end.
+            if let picker, picker.identifier?.rawValue == "problems" {
+                DispatchQueue.main.async { [weak self, weak picker] in
+                    guard let picker, self?.picker === picker else { return }
+                    picker.dismiss()
+                }
+            }
         }
         scheduleFlush()
     }
