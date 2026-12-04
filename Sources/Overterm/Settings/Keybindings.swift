@@ -344,6 +344,9 @@ package enum KeyCommands {
         .init("splits.rotate", "Rotate Split", group: "Panes"),
         .init("splits.moveToNewTab", "Move Pane to New Tab", group: "Panes"),
         .init("splits.lockInput", "Lock Pane Input", group: "Panes"),
+        // Mirror Keys (TERM-N8): on and off with one key. ⌃⌘M is none of
+        // Ghostty v1.4.0's macOS defaults (the Groups note above).
+        .init("splits.mirrorKeys", "Mirror Keys", group: "Panes", key: "ctrl+cmd+m"),
         .init("splits.left", "Pane to the Left", group: "Panes", ghostty: "goto_split:left", menu: false),
         .init("splits.rightPane", "Pane to the Right", group: "Panes", ghostty: "goto_split:right", menu: false),
         .init("splits.up", "Pane Above", group: "Panes", ghostty: "goto_split:up", menu: false),

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// One tab's panes, laid out from its SplitTree: each pane a TerminalView,
 /// 1 pt dividers (the view's own background shows through the gaps) that
@@ -62,6 +63,8 @@ package final class SplitHostView: NSView {
     private var maps: [ObjectIdentifier: NSView] = [:]
     private var frames: [ObjectIdentifier: NSView] = [:]
     private var dims: [ObjectIdentifier: NSView] = [:]
+    /// The frame round a pane Mirror Keys types into (TERM-N8).
+    private var mirrorFrames: [ObjectIdentifier: NSView] = [:]
     private var visible = true
     /// Scaled into a tab peek card, which draws a header of its own: ours
     /// would be a second one, at a size nobody can read.
@@ -119,6 +122,10 @@ package final class SplitHostView: NSView {
             frame.removeFromSuperview()
             frames[id] = nil
         }
+        for (id, frame) in mirrorFrames where !panes.contains(where: { ObjectIdentifier($0) == id }) {
+            frame.removeFromSuperview()
+            mirrorFrames[id] = nil
+        }
         applyVisibility()
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -144,6 +151,7 @@ package final class SplitHostView: NSView {
         headers.values.forEach { $0.isHidden = previewing }
         maps.values.forEach { $0.isHidden = previewing }
         frames.values.forEach { $0.isHidden = previewing }
+        if previewing { mirrorFrames.values.forEach { $0.isHidden = true } } else { needsLayout = true }
         for pane in tree?.leaves ?? [] {
             pane.setPreviewing(previewing && (zoomed == nil || pane === zoomed))
         }
@@ -167,6 +175,8 @@ package final class SplitHostView: NSView {
             for (id, header) in headers { header.isHidden = previewing || id != ObjectIdentifier(zoomed) }
             for (id, map) in maps { map.isHidden = previewing || id != ObjectIdentifier(zoomed) }
             for (id, frame) in frames { frame.isHidden = previewing || id != ObjectIdentifier(zoomed) }
+            for (id, frame) in mirrorFrames where id != ObjectIdentifier(zoomed) { frame.isHidden = true }
+            placeMirrorFrame(zoomed, in: bounds)
         } else {
             let (panes, dividers) = tree.layout(in: bounds, divider: Self.dividerThickness)
             self.dividers = dividers
@@ -178,6 +188,7 @@ package final class SplitHostView: NSView {
                 let dim = dimView(for: pane)
                 dim.frame = rect
                 dim.isHidden = !dimming || pane === focused
+                placeMirrorFrame(pane, in: rect)
             }
         }
         window?.invalidateCursorRects(for: self)
@@ -244,6 +255,37 @@ package final class SplitHostView: NSView {
         headers[ObjectIdentifier(pane)] = header
         return header
     }
+
+    /// Mirror Keys' colour: its frames and the header's label.
+    package static let mirrorColor = NSColor.systemPurple
+    package static var mirrorSwiftUIColor: Color { Color(nsColor: mirrorColor) }
+
+    /// A mirrored pane's frame over its whole rect, header too; none else.
+    private func placeMirrorFrame(_ pane: TerminalView, in rect: CGRect) {
+        guard pane.isMirrored, !previewing else {
+            mirrorFrames[ObjectIdentifier(pane)]?.isHidden = true
+            return
+        }
+        let frame: NSView
+        if let existing = mirrorFrames[ObjectIdentifier(pane)] {
+            frame = existing
+        } else {
+            frame = PassThroughView()
+            frame.wantsLayer = true
+            frame.layer?.borderWidth = 2
+            frame.layer?.borderColor = Self.mirrorColor.cgColor
+            frame.setAccessibilityElement(true)
+            frame.setAccessibilityRole(.group)
+            frame.setAccessibilityLabel("Mirroring keys")
+            addSubview(frame, positioned: .above, relativeTo: nil)
+            mirrorFrames[ObjectIdentifier(pane)] = frame
+        }
+        frame.isHidden = false
+        frame.frame = rect
+    }
+
+    /// How many panes show Mirror Keys' frame — for the E2E scenario.
+    package var mirrorFramedPanes: Int { mirrorFrames.values.count { !$0.isHidden } }
 
     /// How many panes are dimmed — for the E2E scenario, which cannot tell
     /// a dim from a header by class alone.

@@ -2720,6 +2720,7 @@ package final class E2ERunner {
         app.broadcast.refresh()
         check("answered, it is a target again", app.broadcast.targets.count == 2, app.broadcast.summary)
         app.stopBroadcast()
+        await keyMirrorChecks(group: group, first: first, second: second)
 
         // Stashing takes the island out of the strip and leaves it running.
         let running = app.store.tabs(in: group).count
@@ -5576,6 +5577,7 @@ package final class E2ERunner {
         app.settingsPage.search = "kubectl"
         check("and by which kubectl its proxies run", app.settingsPage.sections.contains(.kubernetes), "\(app.settingsPage.sections)")
         await accessibilitySettingsChecks()
+        await agentTableChecks()
         app.settingsPage.search = ""
         app.settingsPage.show(.kubernetes)
         await pause(0.3)

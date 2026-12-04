@@ -41,6 +41,16 @@ package final class TerminalView: NSView {
     /// A bound command passing a locked pane on its way to `keyDown`.
     private var lockPassing = false
 
+    /// One of Mirror Keys' panes (TERM-N8, `KeyMirrorModel`): framed, and
+    /// what is typed here goes to the others. Memory only.
+    package var isMirrored = false
+    /// Every key event this pane hands its surface, but those with ⌘ (a
+    /// binding or a menu's): Mirror Keys gives it to the other panes.
+    package var onKeySent: ((ghostty_input_key_s) -> Void)?
+    /// Text typed outside a key — the IME's candidate window, the emoji
+    /// picker, dictation: mirrored as text.
+    package var onTextSent: ((String) -> Void)?
+
     /// Refuses `attempt` when the pane is locked — said, with a beep.
     @discardableResult
     package func refusesInput(_ attempt: PaneInputLock.Attempt) -> Bool {
@@ -799,18 +809,77 @@ package final class TerminalView: NSView {
         _ action: ghostty_input_action_e, event: NSEvent, translationEvent: NSEvent? = nil,
         text: String? = nil, composing: Bool = false
     ) {
-        guard let surface else { return }
+        guard surface != nil else { return }
         var ev = event.ghosttyKeyEvent(action, translationMods: translationEvent?.modifierFlags)
         ev.composing = composing
+        deliver(ev, text: text)
+    }
+
+    /// `ev` to this pane's surface, with `text` — and to Mirror Keys' other
+    /// panes (`onKeySent`), but a key with ⌘: that is a binding or a menu's.
+    private func deliver(_ ev: ghostty_input_key_s, text: String?) {
+        guard let surface else { return }
+        var ev = ev
+        let mirrors = onKeySent != nil && ev.mods.rawValue & GHOSTTY_MODS_SUPER.rawValue == 0
         // Control characters are encoded by libghostty, never sent as text —
         // otherwise ctrl+enter and friends come out wrong.
         if let text, let first = text.utf8.first, first >= 0x20 {
             text.withCString { ptr in
                 ev.text = ptr
                 _ = ghostty_surface_key(surface, ev)
+                if mirrors { onKeySent?(ev) }
             }
         } else {
             _ = ghostty_surface_key(surface, ev)
+            if mirrors { onKeySent?(ev) }
+        }
+    }
+
+    /// A key another pane was given, under Mirror Keys: refused while
+    /// suspended or locked, and when it is a binding here — a mirrored key
+    /// is only ever typing. True when it went in.
+    @discardableResult
+    package func receiveMirroredKey(_ ev: ghostty_input_key_s) -> Bool {
+        guard !isSuspended, !inputLocked, let surface else { return false }
+        var flags = ghostty_binding_flags_e(0)
+        if ghostty_surface_key_is_binding(surface, ev, &flags) { return false }
+        _ = ghostty_surface_key(surface, ev)
+        return true
+    }
+
+    /// Text another pane was typed outside a key, under Mirror Keys.
+    @discardableResult
+    package func receiveMirroredText(_ text: String) -> Bool {
+        guard !isSuspended, !inputLocked, let surface else { return false }
+        text.withCString { ptr in ghostty_surface_text(surface, ptr, UInt(text.utf8.count)) }
+        return true
+    }
+
+    /// Types `text` as key presses — each character a key with its text,
+    /// `\r` Return — through the path a pressed key takes, Mirror Keys
+    /// included: the E2E scenario's typing, which `insertText` (a paste)
+    /// isn't.
+    package func typeAsKeys(_ text: String) {
+        guard !refusesInput(.typed), !isSuspended, surface != nil else { return }
+        for character in text {
+            var ev = ghostty_input_key_s()
+            ev.mods = GHOSTTY_MODS_NONE
+            ev.consumed_mods = GHOSTTY_MODS_NONE
+            if character == "\r" {
+                ev.keycode = 0x24  // kVK_Return
+                ev.unshifted_codepoint = 0x0D
+                ev.action = GHOSTTY_ACTION_PRESS
+                deliver(ev, text: nil)
+                ev.action = GHOSTTY_ACTION_RELEASE
+                deliver(ev, text: nil)
+                continue
+            }
+            ev.keycode = 0xFFFF  // no physical key: the text alone says it
+            ev.unshifted_codepoint = character.unicodeScalars.first?.value ?? 0
+            ev.action = GHOSTTY_ACTION_PRESS
+            deliver(ev, text: String(character))
+            ev.action = GHOSTTY_ACTION_RELEASE
+            deliver(ev, text: nil)
         }
     }
 
@@ -1131,6 +1200,7 @@ extension TerminalView: @preconcurrency NSTextInputClient {
         chars.withCString { ptr in
             ghostty_surface_text(surface, ptr, UInt(chars.utf8.count))
         }
+        onTextSent?(chars)
     }
 
     /// Swallows AppKit's default selectors (no beep). If the event was a

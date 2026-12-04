@@ -230,7 +230,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌘D / ⇧⌘D | Split right / down · ⌘[ ⌘] between panes · ⇧⌘↩ zoom · ⌃⌘= equalize |
 | ⌃⌥⌘1…5 · F6 / ⇧F6 | The keyboard to the sidebar, terminal, editor, right pane, inbox · the next / previous column |
 | ⌃⌘N / ⌃⌘G | Group the selected tabs / the group switcher |
-| ⌃⌘1…9 | Go to a group · ⌃⌘F focus · ⌃⌘S stash · ⌃⌘B broadcast |
+| ⌃⌘1…9 | Go to a group · ⌃⌘F focus · ⌃⌘S stash · ⌃⌘B broadcast · ⌃⌘M mirror keys to the panes or group |
 | ⌘R / ⇧⌘C | Run the last command again / copy its output |
 | ⇧⌘H | Every command the pane ran: jump to one, rerun, copy its output, ask an agent |
 | ⌘L | Ask an agent about the selection |

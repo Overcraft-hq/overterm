@@ -919,7 +919,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "kubernetes.contexts", section: .kubernetes, group: "Contexts", title: "Each context's own settings",
             help:
-                "By the context's name: its class (production, remote or local; unset, its name decides), writable (every class is unless it says false: writable false makes a context read-only, production included; production's changes are still asked, the destructive ones by name), its namespaces, and its saved queries (charts: your own Prometheus charts on a workload's Metrics tab).",
+                "By the context's name: its class (production, remote or local; unset, its name decides), writable (every class is unless it says false: writable false makes a context read-only, production included; production's changes are still asked, the destructive ones by name), its namespaces, its saved queries (charts: your own Prometheus charts on a workload's Metrics tab), and hidden (left out of the Kubernetes page's context list).",
             kind: .entries(SettingEntries(noun: "context", fields: entryFields("kubernetes.contexts"))), defaultValue: .entries([:]),
             requires: "kubernetes.enabled", heldWhenEditedOutside: true),
         SettingSpec(

@@ -101,13 +101,7 @@ package struct KubernetesPageView: View {
         VStack(alignment: .leading, spacing: 2) {
             if model.enabled, !model.contexts.contexts.isEmpty {
                 caption("Contexts")
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 1) {
-                        ForEach(model.contexts.contexts) { context in contextRow(context) }
-                    }
-                }
-                .frame(maxHeight: 220)
-                .fixedSize(horizontal: false, vertical: true)
+                contextList
                 caption("Resources").padding(.top, 10)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
@@ -122,6 +116,49 @@ package struct KubernetesPageView: View {
             if model.enabled, let context = model.selected { contextCard(context) }
         }
         .padding(12)
+    }
+
+    /// Pinned first, then by class, each group headed when there is more
+    /// than one (`KubeContextGroups`); hidden ones counted at the foot, a
+    /// press away. Up to 320 pt before it scrolls: grouped, the list is
+    /// read more than it is scrolled.
+    private var contextList: some View {
+        let listing = page.contextListing
+        return VStack(alignment: .leading, spacing: 1) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(listing.groups) { group in
+                        if listing.headed {
+                            Text(verbatim: group.heading.title)
+                                .font(.system(size: ChromeMetrics.text(10), weight: .medium))
+                                .foregroundStyle(theme.text3)
+                                .padding(.leading, 10)
+                                .padding(.top, group.id == listing.groups.first?.id ? 0 : 6)
+                                .padding(.bottom, 1)
+                                .accessibilityIdentifier("kubernetes.contextGroup.\(group.id)")
+                        }
+                        ForEach(group.contexts) { context in contextRow(context) }
+                    }
+                }
+            }
+            .frame(maxHeight: 320)
+            .fixedSize(horizontal: false, vertical: true)
+            if !listing.hidden.isEmpty {
+                Button {
+                    page.showHiddenContexts.toggle()
+                } label: {
+                    Text(verbatim: page.showHiddenContexts ? "Hide \(listing.hidden.count) Hidden" : "Show \(listing.hidden.count) Hidden")
+                        .font(.system(size: ChromeMetrics.text(10.5)))
+                        .foregroundStyle(theme.text3)
+                        .padding(.horizontal, 10)
+                        .frame(height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Contexts hidden from this list (their menu's Hide Context; kubernetes.contexts' hidden)")
+                .accessibilityIdentifier("kubernetes.contexts.hidden")
+            }
+        }
     }
 
     private func sectionRow(_ section: KubeSection) -> some View {
@@ -223,6 +260,7 @@ package struct KubernetesPageView: View {
 
     private func contextRow(_ context: KubeContext) -> some View {
         let picked = model.selectedName == context.name
+        let hidden = context.settings.hidden == true
         return Button {
             model.select(context.name)
             page.giveListTheKeyboard()
@@ -231,12 +269,15 @@ package struct KubernetesPageView: View {
                 DockerStatusDot(kind: .idle, color: classColor(context), label: classWord(context))
                 Text(verbatim: context.displayName).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
+                if hidden {
+                    Text("hidden").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                }
                 if context.name == model.contexts.current {
                     Text("current").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
                 }
             }
             .font(.system(size: ChromeMetrics.text(12)))
-            .foregroundStyle(picked ? theme.text : theme.text2)
+            .foregroundStyle(picked ? theme.text : hidden ? theme.text3 : theme.text2)
             .padding(.horizontal, 10)
             .frame(height: 26)
             .background(RoundedRectangle(cornerRadius: 7).fill(picked ? theme.selected : .clear))
@@ -248,6 +289,7 @@ package struct KubernetesPageView: View {
             Button("Terminal in This Context") { page.openTerminal(in: context) }
             Button("Context Settings…") { page.openContextSettings(context) }
             Button(page.isPinned(context.name) ? "Unpin Context" : "Pin Context") { page.setPinned(context.name, !page.isPinned(context.name)) }
+            Button(hidden ? "Show Context in List" : "Hide Context") { page.setHidden(context.name, !hidden) }
             Button("My Access…") { page.openMyAccess(context) }
         }
         .accessibilityIdentifier("kubernetes.context.\(context.name)")
