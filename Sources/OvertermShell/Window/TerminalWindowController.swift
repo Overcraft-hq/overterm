@@ -3793,7 +3793,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let item = menuBarItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         menuBarItem = item
         item.button?.image = NSImage(
-            systemSymbolName: "tray.full", accessibilityDescription: "Overterm — tabs that need you")
+            systemSymbolName: "tray.full", accessibilityDescription: "Overterm Inbox")
         item.button?.title = " \(count)"
         item.button?.target = self
         item.button?.action = #selector(showFromMenuBar(_:))

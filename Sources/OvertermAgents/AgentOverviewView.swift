@@ -84,26 +84,14 @@ package struct AgentOverviewView: View {
         HStack(spacing: 10) {
             Text("Agents").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: summary).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
+                .accessibilityIdentifier("overview.summary")
             Spacer()
             Text("←→↑↓ to move · ↩ to open · 1–9 · Esc to close").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
                 .accessibilityIdentifier("overview.keys")
         }
     }
 
-    private var summary: String {
-        let cards = model.cards
-        var parts: [String] = []
-        let waiting = cards.filter { $0.activity.mark == .waiting }.count
-        let working = cards.filter { $0.activity.isWorking }.count
-        let failed = cards.filter { $0.activity.mark == .failed }.count
-        if waiting > 0 { parts.append("\(waiting) waiting") }
-        if working > 0 { parts.append("\(working) working") }
-        if failed > 0 { parts.append("\(failed) failed") }
-        let agents = cards.filter { $0.agent != nil }.count
-        parts.append(agents == 1 ? "1 agent" : "\(agents) agents")
-        parts.append(cards.count == 1 ? "1 tab" : "\(cards.count) tabs")
-        return parts.joined(separator: " · ")
-    }
+    private var summary: String { AgentOverviewModel.summary(of: model.cards) }
 }
 
 private struct AgentCard: View {
