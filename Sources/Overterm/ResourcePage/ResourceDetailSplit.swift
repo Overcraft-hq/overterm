@@ -188,7 +188,7 @@ package struct ResourceDetailPane<Content: View>: View {
                         dragging = nil
                     }
             )
-            .onChange(of: pressing) { pressing in
+            .onChange(of: pressing) { _, pressing in
                 // A drag cancelled leaves no width half-dragged: after the
                 // turn, so a finished one's `onEnded` has kept its width.
                 guard !pressing else { return }

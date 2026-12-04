@@ -278,7 +278,7 @@ package struct APIPanelView: View {
             .padding(.vertical, 4)
         }
         .onAppear { seed(collection) }
-        .onChange(of: collection.root) { _ in seed(collection) }
+        .onChange(of: collection.root) { _, _ in seed(collection) }
     }
 
     /// The first time a collection shows, its top folders are open.

@@ -155,7 +155,7 @@ package struct RedisKeyView: View {
                 if model.isText { textValue } else { collection }
             }
         }
-        .onChange(of: model.name) { _ in
+        .onChange(of: model.name) { _, _ in
             selected = nil
             adding = false
         }
@@ -599,7 +599,7 @@ package struct RedisNewKeyView: View {
                 .padding(12)
             }
         }
-        .onChange(of: type) { type in
+        .onChange(of: type) { _, type in
             if type == "ReJSON-RL", first.isEmpty { first = "{}" }
         }
     }

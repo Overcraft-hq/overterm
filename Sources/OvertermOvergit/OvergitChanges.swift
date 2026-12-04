@@ -201,7 +201,7 @@ package struct OvergitChanges: View {
                     .focused($messageFocused)
                     // `c` from the keyboard: the field takes it once drawn.
                     .onAppear { takeCommitFocus() }
-                    .onChange(of: model.wantsCommitFocus) { _ in takeCommitFocus() }
+                    .onChange(of: model.wantsCommitFocus) { _, _ in takeCommitFocus() }
                 HStack(spacing: 8) {
                     Toggle("Amend", isOn: Binding(get: { diff.commitAmend }, set: { on in Task { await diff.setAmend(on) } }))
                         .toggleStyle(.checkbox)

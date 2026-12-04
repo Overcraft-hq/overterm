@@ -64,7 +64,7 @@ package struct AgentOverviewView: View {
                             }
                         }
                     }
-                    .onChange(of: model.highlighted) { id in
+                    .onChange(of: model.highlighted) { _, id in
                         guard let id else { return }
                         withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo(id) }
                     }

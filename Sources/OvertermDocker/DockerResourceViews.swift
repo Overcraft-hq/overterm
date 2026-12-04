@@ -117,7 +117,7 @@ package struct DockerImagesView: View {
                         found = []
                     }
                     .accessibilityIdentifier("docker.pull")
-                    .onChange(of: pullName) { _ in found = [] }
+                    .onChange(of: pullName) { _, _ in found = [] }
                 // Hub is asked only when you ask, never as you type: what is
                 // typed may be a private name.
                 if DockerPageModel.hubTerm(pullName) != nil {

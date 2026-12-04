@@ -82,6 +82,6 @@ package struct DockerSettingsSheet: View {
         .frame(width: 480)
         .accessibilityIdentifier("docker.settings")
         // Edited again: what the engine said was about the last try.
-        .onChange(of: settings) { _ in failed = nil }
+        .onChange(of: settings) { _, _ in failed = nil }
     }
 }

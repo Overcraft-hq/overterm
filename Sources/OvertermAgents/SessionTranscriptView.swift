@@ -138,7 +138,7 @@ package struct SessionTranscriptView: View {
                     .textSelection(.enabled)
                 }
                 .onAppear { transcript.entries.last.map { proxy.scrollTo($0.id, anchor: .bottom) } }
-                .onChange(of: transcript.entries.count) { _ in transcript.entries.last.map { proxy.scrollTo($0.id, anchor: .bottom) } }
+                .onChange(of: transcript.entries.count) { _, _ in transcript.entries.last.map { proxy.scrollTo($0.id, anchor: .bottom) } }
             }
         } else {
             Spacer()

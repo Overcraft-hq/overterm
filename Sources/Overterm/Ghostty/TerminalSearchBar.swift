@@ -65,7 +65,8 @@ package struct TerminalSearchBar: View {
 }
 
 /// AppKit field: Return vs Shift-Return and Escape need the field editor's
-/// commands (SwiftUI's onKeyPress is macOS 14+).
+/// commands (written before SwiftUI's onKeyPress
+/// was available to Overterm).
 private struct SearchField: NSViewRepresentable {
     @Binding var text: String
     let onNext: () -> Void

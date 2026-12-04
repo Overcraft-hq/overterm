@@ -6506,11 +6506,7 @@ package final class E2ERunner {
         let highlight = shell.dropHighlight
         check("the pane is highlighted", highlight?.superview === host && highlight?.isHidden == false)
         check("saying what a drop does", await eventually(3) { highlight?.text == "Drop to insert 3 paths" }, highlight?.text ?? "nil")
-        let clips: Bool = {
-            guard let highlight else { return false }
-            if #available(macOS 14, *) { return highlight.clipsToBounds }
-            return highlight.layer?.masksToBounds == true
-        }()
+        let clips = highlight?.clipsToBounds == true
         check("drawn over the pane only", highlight?.frame == shell.frame && clips, "\(String(describing: highlight?.frame)) vs \(shell.frame)")
         check("it doesn't take the keyboard", window.firstResponder === firstResponder && !(highlight?.acceptsFirstResponder ?? true))
         shell.draggingExited(files)

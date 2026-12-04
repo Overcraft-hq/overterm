@@ -218,7 +218,7 @@ package struct KubeDetailView: View {
             ScrollView {
                 overviewContent
             }
-            .onChange(of: page.revealTree) { _ in
+            .onChange(of: page.revealTree) { _, _ in
                 withMotion { proxy.scrollTo("kubernetes.detail.tree", anchor: .top) }
             }
         }
@@ -649,7 +649,7 @@ package struct KubeDetailView: View {
                 }
                 // A chart's marker opened it: there.
                 .onAppear { if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
-                .onChange(of: session.events) { _ in if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
+                .onChange(of: session.events) { _, _ in if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
             }
         }
         .onAppear { session.loadEvents() }

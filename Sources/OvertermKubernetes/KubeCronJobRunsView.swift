@@ -51,7 +51,7 @@ package struct KubeCronJobRunsView: View {
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onChange(of: page.runFocus) { focus in if let focus { reader.scrollTo(focus, anchor: .center) } }
+                .onChange(of: page.runFocus) { _, focus in if let focus { reader.scrollTo(focus, anchor: .center) } }
             }
         }
         .onAppear { page.detail?.showRuns() }

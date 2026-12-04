@@ -92,7 +92,7 @@ package struct KubePickerView: View {
                     }
                     .padding(6)
                 }
-                .onChange(of: picker.index) { _ in
+                .onChange(of: picker.index) { _, _ in
                     if let id = page.picker?.selected?.id { scroll.scrollTo(id) }
                 }
             }

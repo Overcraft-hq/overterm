@@ -2896,10 +2896,20 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// The composited window, as on screen: its frame, at its backing scale.
+    /// For the README's pictures and the scenarios' pixel checks only.
     package func windowImage(_ window: NSWindow? = nil) -> CGImage? {
-        guard let window = window ?? self.window else { return nil }
-        return CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution])
+        guard let window = window ?? self.window, let capture = Self.windowListCreateImage else { return nil }
+        return capture(.null, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber), CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue)?
+            .takeRetainedValue()
     }
+
+    /// `CGWindowListCreateImage`, looked up: the macOS 15 SDK marks it
+    /// unavailable (ScreenCaptureKit instead, which asks for Screen
+    /// Recording even for the app's own window), but CoreGraphics still
+    /// has it and it still takes the app's own windows without asking.
+    private typealias WindowListCreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private static let windowListCreateImage: WindowListCreateImage? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
+        .map { unsafeBitCast($0, to: WindowListCreateImage.self) }
 
     // MARK: Tab context menu
 

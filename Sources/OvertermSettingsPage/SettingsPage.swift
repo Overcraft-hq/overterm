@@ -121,7 +121,7 @@ package struct SettingsPageView: View {
         }
         .background(Color(nsColor: GhosttyRuntime.shared.backgroundColor))
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
-        .onChange(of: model.search) { _ in
+        .onChange(of: model.search) { _, _ in
             if let first = model.sections.first, !model.sections.contains(model.section) { model.show(first) }
         }
     }
@@ -194,7 +194,7 @@ package struct SettingsPageView: View {
                     }
                     // Opened on a setting (⌘K): its row brought into view.
                     .onAppear { scroll(proxy) }
-                    .onChange(of: model.focusRequest) { _ in scroll(proxy) }
+                    .onChange(of: model.focusRequest) { _, _ in scroll(proxy) }
                 }
             }
         }
@@ -664,8 +664,8 @@ private struct SettingLines: View {
             }
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(theme.border))
             .onAppear { draft = current }
-            .onChange(of: current) { if !focused { draft = $0 } }
-            .onChange(of: focused) { focused in
+            .onChange(of: current) { if !focused { draft = $1 } }
+            .onChange(of: focused) { _, focused in
                 guard !focused, draft != current else { return }
                 let lines = draft.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 settings.set(spec.key, lines.isEmpty ? nil : .list(lines))
@@ -712,9 +712,9 @@ private struct SettingTextField: View {
             .font(monospaced ? .system(.body, design: .monospaced) : .body)
             .focused($focused)
             .onAppear { draft = text }
-            .onChange(of: text) { draft = $0 }
+            .onChange(of: text) { draft = $1 }
             .onSubmit { onCommit(draft) }
-            .onChange(of: focused) { if !$0, draft != text { onCommit(draft) } }
+            .onChange(of: focused) { if !$1, draft != text { onCommit(draft) } }
     }
 }
 
@@ -817,9 +817,9 @@ private struct SettingsJSONView: View {
         .onAppear { model.follow(saved: saved) }
         // The file changed — the UI view, another editor, an agent: an
         // untouched draft follows it, an edited one asks (SET-U1).
-        .onChange(of: saved) { model.follow(saved: $0) }
+        .onChange(of: saved) { model.follow(saved: $1) }
         // Another section's file, while this view stays: load that one.
-        .onChange(of: model.section) { section in
+        .onChange(of: model.section) { _, section in
             model.reload(saved: section == .shortcuts ? keybindings.fileText : settings.fileText)
         }
     }

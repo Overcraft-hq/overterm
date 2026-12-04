@@ -3392,7 +3392,7 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
 ### Kafka
 
 - **No client library** (`KafkaWire`, `KafkaDriver`): `swift-kafka-client`
-  1.0.0 wants macOS 15 (the app runs from 13) and swift-tools 6.2.3, the
+  1.0.0 wanted macOS 15 (the app then ran from 13) and swift-tools 6.2.3, the
   last that builds for 13 (1.0.0-alpha.9) links the system's OpenSSL and
   reads no metadata — so the protocol is spoken here on SwiftNIO, as
   MongoDB's and Redis' are (issue-tracker#134). The APIs the panel uses —
@@ -5057,8 +5057,8 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   beside `y`, Activity's ⌫ beside `k`. What the pages share — keys,
   filter words, confirmations, agent settings — is written in
   docs/vocabulary.md and held as tables by `VocabularyTests` (CON-N1). The window's key monitor
-  (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` is macOS 14,
-  and an AppKit table would eat letters for type-select.
+  (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` was macOS 14
+  when this was built (the app now needs 15), and an AppKit table would eat letters for type-select.
 - **The switcher** (⇧⌥⌘P): the palette scoped to its Docker group —
   every container and compose project (`dockerPaletteItems`), restocked as
   they come and go. ↩ shows one on the page, selected and unfolded; ⌥↩ is

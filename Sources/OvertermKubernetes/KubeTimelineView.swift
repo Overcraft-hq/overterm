@@ -52,7 +52,7 @@ package struct KubeTimelineView: View {
                 }
                 // A chart's marker opened it: there.
                 .onAppear { if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
-                .onChange(of: timeline.entries) { _ in if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
+                .onChange(of: timeline.entries) { _, _ in if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
             }
         }
         .onAppear { page.detail?.showHistory() }
@@ -85,7 +85,7 @@ package struct KubeTimelineView: View {
                         Text("Helm").tag(true)
                     }
                     .labelsHidden().controlSize(.small).fixedSize()
-                    .onChange(of: comparesHelm) { _ in
+                    .onChange(of: comparesHelm) { _, _ in
                         compareFrom = nil
                         compareTo = nil
                     }
