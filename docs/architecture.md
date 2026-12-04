@@ -1519,6 +1519,15 @@ one slot and a card wide, and a review side by side needs the width.
   j/k next and previous file, n/p next and previous change (past the last,
   the next file), v viewed — which moves on to the next file not viewed.
   Viewed marks belong to the review tab, not to the repository.
+- **The file list's filter and width** (GIT-U11): the field above the list
+  (`/` gives it the keyboard; Esc clears it, then leaves; ↩ leaves) keeps
+  the files whose path — or old path — holds every word, any case, and
+  `is:unviewed` / `is:viewed` by the Viewed mark (`ReviewFileFilter`, pure).
+  j/k, `v`'s next file and the first file shown all walk the filtered list
+  (`ReviewModel.shownFiles`), "N of M" beside the field, "No file matches"
+  when nothing does. The line between the list and the diff drags the
+  list's width (`ReviewListDivider`, 180–640 pt, double-click for 290),
+  kept as `reviewListWidth` in `AppEnvironment.defaults`.
 - **Opened from** View ▸ Review Branch (⇧⌘R) and the palette (Review Branch,
   Review Pull Request), the changes pane's Review (Branch scope), Overgit
   (a commit's Review Commit / Select as Start of Review, a branch's Review
