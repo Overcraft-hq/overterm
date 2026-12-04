@@ -17,6 +17,7 @@ version is tagged `v<version>`.
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
+- Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
 - Terminal: Mirror Keys (⌃⌘M) sends every key typed in one pane live to the others of a split tab or a group, framed; production, suspended, locked panes and those whose agent asks are left out and named
@@ -97,7 +98,7 @@ version is tagged `v<version>`.
 - Terraform's state and test views answer the plan's keys: ↑↓ or j/k, ↩ to open a resource or go to where a test failed, / to filter, o to open the block, ⌘C to copy the address
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
-- Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
+- Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
 - Terminal: the scroll map on a pane's right edge can be dragged to scroll, and each command's mark says the command and how it went when the pointer is on it; a click near a mark goes to its command
 - Terraform: a root's workspace chip shows a spinner while it reads the backend's workspaces, opens its menu under the chip, and shows a list read before at once, with Read Again
 - Kubernetes: the detail's YAML (`i`) and Events (`v`) tabs, the tab before and after (`{` `}`), Compare with… (`C`), Quick Forward (`F`) and Drain (`D`) have keys, listed in `?` and named in their menu items

@@ -300,6 +300,11 @@ package struct OvergitView: View {
                 .background { if model.keyFocus == .commit(commit.sha) { OvergitKeyAnchor(model: model) } }
                 .id(OvergitModel.KeyItem.commit(commit.sha))
             }
+            if model.hasOlderCommits {
+                OlderCommitsRow(model: model, theme: theme)
+                    .background { if model.keyFocus == .olderCommits { OvergitKeyAnchor(model: model) } }
+                    .id(OvergitModel.KeyItem.olderCommits)
+            }
         }
     }
 
@@ -556,6 +561,46 @@ package struct OvergitEmpty: View {
             .padding(.leading, 26)
             .padding(.trailing, 10)
             .padding(.vertical, 4)
+    }
+}
+
+/// Under the last commit while git has more (GIT-U9): the next page, as
+/// many as the setting lists, read and laid into the graph.
+struct OlderCommitsRow: View {
+    @ObservedObject var model: OvergitModel
+    @ObservedObject var theme: ChromeTheme
+    @State private var hovering = false
+
+    var body: some View {
+        let page = max(1, Settings.shared.overgitCommits)
+        let isKey = model.keyFocus == .olderCommits
+        HStack(spacing: 6) {
+            Image(systemName: "ellipsis.circle").font(.system(size: ChromeMetrics.text(10))).frame(width: 14).foregroundStyle(theme.text3)
+            Text(verbatim: model.isReadingOlder ? "Reading older commits…" : "Older commits…")
+                .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).lineLimit(1)
+            Text(verbatim: "the next \(page)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 32)
+        .padding(.trailing, 10)
+        .frame(height: ChromeMetrics.row(26))
+        .background(
+            RoundedRectangle(cornerRadius: 6).fill(isKey ? theme.rowSel : (hovering ? theme.rowHover : .clear)).padding(.horizontal, 4)
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { press() }
+        .help("Read the next \(page) commits, older than the last one listed" as String)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Older commits, the next \(page)"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { press() }
+        .accessibilityIdentifier("overgit.olderCommits")
+    }
+
+    private func press() {
+        model.clicked(.olderCommits)
+        Task { await model.readOlderCommits() }
     }
 }
 
