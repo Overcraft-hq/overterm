@@ -357,6 +357,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var kubernetesBriefRecorder: ((KubeAgentBrief, Tab) -> Void)?
     /// A scenario's: Terraform's Ask Why briefs land here instead of the sheet.
     package var terraformBriefRecorder: ((TerraformAgentBrief) -> Void)?
+    /// A scenario's: the workspace chip's menu (TF-U12) handed here — its
+    /// entries, and whether it would open under the chip — instead of shown.
+    package var terraformWorkspaceMenuRecorder: (([TerraformWorkspaces.MenuEntry], Bool) -> Void)?
+    /// A scenario's: the terraform `workspace list` runs (a recording wrapper).
+    package var terraformWorkspaceBinary: URL?
     /// A scenario's: the questions before a plan or an init (5.3, 5.5) answered here instead of the sheet.
     package var terraformPlanQuestionRecorder: ((TerraformPlanGate.Question) -> Bool)?
     /// A scenario's: the pull requests an apply's result may be posted to

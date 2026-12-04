@@ -169,7 +169,15 @@ libghostty → `GhosttyRuntime.perform(target:action:)` → the surface's
 | `OPEN_URL` | ⌘-click on a link libghostty matched: `FileLink` (shell dir, then checkout; `:line[:col]`, `(line,col)`) → the editor at that line; URLs, directories, binaries → system opener |
 | `MOUSE_SHAPE`, `QUIT` | handled directly |
 | `NEW_SPLIT`, `GOTO_SPLIT`, `RESIZE_SPLIT`, `EQUALIZE_SPLITS`, `TOGGLE_SPLIT_ZOOM` | the tab's splits (Ghostty's defaults: ⌘D, ⇧⌘D, ⌘[ ⌘], ⌥⌘arrows, ⌃⌘arrows, ⌃⌘=, ⇧⌘↩) |
-| anything else (new window, …) | returns false: unhandled |
+| `TOGGLE_FULLSCREEN`, `RELOAD_CONFIG` | the window's full screen (⌘⏎); the config read again, "Reloaded the terminal's configuration" in the pane's header (⇧⌘,; a soft reload says nothing) |
+| `NEW_WINDOW`, `INSPECTOR` | not Overterm's (one window — D-10; no inspector): the pane's header says so, so ⌘N and ⌥⌘I are never swallowed silently (TERM-U9) |
+| anything else | returns false: unhandled |
+
+Every Ghostty macOS default the app is asked to carry out is listed in
+`GhosttyDefaultKeys` with its answer — handled, unbound for a menu command
+(⌃⌘F, Focus on This Group), or said to be unavailable — and its test is tied
+to the Ghostty pin, so an upgrade's new default is a decision, not a dead key
+(docs/ghostty.md, Keybind collisions).
 
 `close_surface_cb` (shell exited, or Ghostty's ⌘W) → `closeTab` (pinned tabs
 ignore it unless the process actually exited).
@@ -12246,6 +12254,14 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   file's one path the same way while the bar shows it; the bar shows its
   root's class, workspace and Plan — in a module, Plan a Caller, the roots
   that call it (`TerraformEditorHost.planFromEditor`).
+- **The workspace chip** (TF-U12): a remote backend's `workspace list`
+  is kept in the registry (`workspaceLists`, the list a run checks its
+  workspace against, by `TerraformWorkspaces.listKey`) and the chip's next
+  press shows it at once, with Read Again; a local backend's folders are
+  read each time. While a list is read the chip shows a spinner
+  (`TerraformPanelModel.workspaceReading`) and a second press waits with
+  it; the menu (`TerraformWorkspaces.menu`, pure) opens under the chip
+  (`TerraformWorkspaceAnchor`), not wherever the mouse went meanwhile.
 
 ### OpenTofu roots (TF-G8)
 
