@@ -104,6 +104,24 @@ extension E2ERunner {
         try? "let one = 1000\nlet two = 2\nlet three = 3\nprint(one + two + three)\n".write(to: main, atomically: true, encoding: .utf8)
         try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(15)], ofItemAtPath: main.path)
         check("a later rewrite asks again", await eventually(5) { editor.diskBar.isHidden == false })
+        // Compare: the disk's against yours, a diff in a tab of its own; the file and its bar left as they are.
+        let compare = editor.diskBar.button(accessibility: "editor.diskBar.compare")
+        check(
+            "the bar offers Compare, Reload and Keep Mine",
+            compare != nil
+                && editor.diskBar.button(accessibility: "editor.diskBar.reload") != nil
+                && editor.diskBar.button(accessibility: "editor.diskBar.keep") != nil)
+        compare?.performClick(nil)
+        let comparison = await eventually(3) { editor.active?.name == "main.swift (disk vs yours).diff" }
+        let compared = editor.active.map { $0.storage.string } ?? ""
+        check(
+            "Compare opens the disk's version against yours as a diff",
+            comparison && editor.active?.isReadOnly == true && compared.contains("-let one = 1000\n") && compared.contains("+let one = 10\n")
+                && compared.contains("+// mine\n"), compared.debugDescription)
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        check(
+            "…leaving your edits and the bar", textView.string.hasSuffix("// mine\n") && editor.document.isDirty && !editor.diskBar.isHidden)
         editor.diskBar.onReload?()
         check(
             "Reload takes the disk's version", textView.string.hasPrefix("let one = 1000\n") && !editor.document.isDirty && editor.diskBar.isHidden,
@@ -169,6 +187,27 @@ extension E2ERunner {
         if let sheet = window.attachedSheet { window.endSheet(sheet) }
         _ = await eventually(5) { self.window.attachedSheet == nil }
 
+        // A problem's hover: Ask an Agent hands on its line and the problem.
+        let problemAt = (textView.string as NSString).range(of: "+ three").location
+        editor.active?.serverDiagnostics = [
+            EditorDiagnostic(range: NSRange(location: problemAt, length: 0), severity: .error, message: "an e2e problem", source: "e2e")
+        ]
+        editor.showHover(at: problemAt, fromKeyboard: true, inKeyWindowOnly: false)
+        let askButton = await eventually(3) { editor.hover?.contentViewController?.view.button(accessibility: "editor.hover.ask") != nil }
+        check("a problem's hover offers Ask an Agent", askButton)
+        editor.hover?.contentViewController?.view.button(accessibility: "editor.hover.ask")?.performClick(nil)
+        _ = await eventually(3) { self.window.attachedSheet != nil && self.app.askAgent.isOpen }
+        check(
+            "…which hands on the problem's line and the problem",
+            app.askAgent.isOpen && app.askAgent.selection.hasPrefix("Sources/App/main.swift, line 4:")
+                && app.askAgent.selection.contains("print(one + two + three)")
+                && app.askAgent.selection.contains("Problem marked there (error, e2e): an e2e problem"), app.askAgent.selection.debugDescription)
+        check("the hover is put away", editor.hover == nil)
+        editor.active?.serverDiagnostics = []
+        app.askAgent.stop()
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        _ = await eventually(5) { self.window.attachedSheet == nil }
+
         // A .tfvars' values through Secrets first.
         let vars = repo.appendingPathComponent("prod.tfvars")
         try? "db_password = \"hunter2-very-secret\"\n".write(to: vars, atomically: true, encoding: .utf8)
@@ -197,6 +236,14 @@ extension E2ERunner {
         check("with nothing selected, ⌘L opens no Ask Agent sheet", window.attachedSheet == nil && !app.askAgent.isOpen)
         check("and says to select something", said == "Select some text first", said ?? "nothing said")
         editor.saveDocument(nil)
+    }
+}
+extension NSView {
+    /// A button under it by its accessibility identifier, depth first.
+    fileprivate func button(accessibility id: String) -> NSButton? {
+        if let button = self as? NSButton, button.accessibilityIdentifier() == id { return button }
+        for view in subviews { if let found = view.button(accessibility: id) { return found } }
+        return nil
     }
 }
 #endif

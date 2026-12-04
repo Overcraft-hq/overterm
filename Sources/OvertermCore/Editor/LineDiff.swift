@@ -48,6 +48,81 @@ package enum LineDiff {
         return differ.blocks
     }
 
+    /// A unified diff of the two texts, three lines of context, with its
+    /// headers — the changes pane's format — and how many lines each way:
+    /// a manifest against its cluster, a file's edits against its disk. A
+    /// last line with no newline is diff's: unlike the same line with one,
+    /// and marked `\ No newline at end of file`.
+    package static func unified(before: String, after: String, from: String, to: String, context: Int = 3) -> (text: String, added: Int, removed: Int) {
+        let old = lines(before)
+        let new = lines(after)
+        // By byte: "\r\n" is one Character, so `hasSuffix("\n")` misses a CRLF file's end.
+        let oldOpen = !before.isEmpty && before.utf8.last != 0x0A
+        let newOpen = !after.isEmpty && after.utf8.last != 0x0A
+        var a = lineHashes(before)
+        var b = lineHashes(after)
+        if oldOpen, !a.isEmpty { a[a.count - 1] ^= unterminated }
+        if newOpen, !b.isEmpty { b[b.count - 1] ^= unterminated }
+        var differ = Differ(a: a, b: b)
+        differ.diff(aLow: 0, aHigh: a.count, bLow: 0, bHigh: b.count)
+        let blocks = differ.blocks
+        guard !blocks.isEmpty else { return ("", 0, 0) }
+        let noNewline = "\\ No newline at end of file"
+        // An old line as context or removed; a new one added — each its marker after it.
+        func oldLine(_ prefix: String, _ index: Int) -> [String] {
+            [prefix + old[index]] + (oldOpen && index == old.count - 1 ? [noNewline] : [])
+        }
+        func newLine(_ index: Int) -> [String] {
+            ["+" + new[index]] + (newOpen && index == new.count - 1 ? [noNewline] : [])
+        }
+        var out = ["--- \(from)", "+++ \(to)"]
+        var added = 0
+        var removed = 0
+        // Blocks whose context touches join one hunk.
+        var groups: [[LineDiff.Block]] = []
+        for block in blocks {
+            if let last = groups.last?.last, block.aLow - last.aHigh <= 2 * context { groups[groups.count - 1].append(block) } else { groups.append([block]) }
+        }
+        for group in groups {
+            guard let first = group.first, let last = group.last else { continue }
+            let aStart = max(0, first.aLow - context)
+            let bStart = max(0, first.bLow - context)
+            let aEnd = min(old.count, last.aHigh + context)
+            let bEnd = min(new.count, last.bHigh + context)
+            // An empty range is placed at the line before it (`-0,0` for an empty side).
+            let aFrom = aEnd > aStart ? aStart + 1 : aStart
+            let bFrom = bEnd > bStart ? bStart + 1 : bStart
+            out.append("@@ -\(aFrom),\(aEnd - aStart) +\(bFrom),\(bEnd - bStart) @@")
+            var line = aStart
+            for block in group {
+                while line < block.aLow {
+                    out += oldLine(" ", line)
+                    line += 1
+                }
+                for index in block.aLow..<block.aHigh { out += oldLine("-", index) }
+                for index in block.bLow..<block.bHigh { out += newLine(index) }
+                removed += block.aHigh - block.aLow
+                added += block.bHigh - block.bLow
+                line = block.aHigh
+            }
+            while line < aEnd {
+                out += oldLine(" ", line)
+                line += 1
+            }
+        }
+        return (out.joined(separator: "\n") + "\n", added, removed)
+    }
+
+    /// Laid over a last line's hash when it has no newline (`unified`).
+    private static let unterminated: UInt64 = 0x9e37_79b9_7f4a_7c15
+
+    /// The text's lines, as `LineDiff` counts them: a last newline ends the last line.
+    package static func lines(_ text: String) -> [String] {
+        var parts = text.components(separatedBy: "\n")
+        if parts.last == "" { parts.removeLast() }
+        return parts
+    }
+
     /// FNV-1a of each line's bytes, its newline left out; a trailing newline
     /// ends the last line rather than starting an empty one.
     package static func lineHashes(_ text: String) -> [UInt64] {

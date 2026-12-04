@@ -437,10 +437,16 @@ package final class CompletionPopup: NSObject, NSTableViewDataSource, NSTableVie
 }
 
 /// What a language server says about the symbol under the mouse (and any
-/// problem there), in a popover over it.
+/// problem there), in a popover over it — with Ask an Agent under a
+/// problem, when the editor can hand one over (EDIT-N1).
 @MainActor
 package enum EditorHover {
-    package static func popover(text: String, problems: [EditorDiagnostic], theme: EditorTheme, font: NSFont) -> NSPopover {
+    package static let askTitle = "Ask an Agent About This Problem"
+    private static let askRoom: CGFloat = 36
+
+    package static func popover(
+        text: String, problems: [EditorDiagnostic], theme: EditorTheme, font: NSFont, ask: (() -> Void)? = nil
+    ) -> NSPopover {
         let body = NSMutableAttributedString()
         let plain: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: theme.text]
         let code: [NSAttributedString.Key: Any] = [
@@ -485,13 +491,51 @@ package enum EditorHover {
         textView.frame = NSRect(origin: .zero, size: NSSize(width: size.width, height: max(size.height, used.height + 18)))
         textView.autoresizingMask = [.width]
         let controller = NSViewController()
-        controller.view = scroll
+        var content = size
+        if let ask {
+            let button = AskButton(title: askTitle, perform: ask)
+            button.sizeToFit()
+            content = NSSize(width: max(size.width, button.frame.width + 20), height: size.height + askRoom)
+            let container = NSView(frame: NSRect(origin: .zero, size: content))
+            scroll.frame = NSRect(x: 0, y: askRoom, width: content.width, height: size.height)
+            scroll.autoresizingMask = [.width, .height]
+            button.frame.origin = NSPoint(x: 10, y: (askRoom - button.frame.height) / 2 + 2)
+            container.addSubview(scroll)
+            container.addSubview(button)
+            controller.view = container
+        } else {
+            controller.view = scroll
+        }
         let popover = NSPopover()
         popover.contentViewController = controller
-        popover.contentSize = size
+        popover.contentSize = content
         popover.behavior = .transient
         popover.animates = false
         popover.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
         return popover
     }
+}
+
+/// The hover's Ask an Agent button: its press a closure, no target to keep.
+@MainActor
+private final class AskButton: NSButton {
+    private let perform: () -> Void
+
+    init(title: String, perform: @escaping () -> Void) {
+        self.perform = perform
+        super.init(frame: .zero)
+        self.title = title
+        bezelStyle = .rounded
+        controlSize = .small
+        font = .systemFont(ofSize: 11.5)
+        target = self
+        action = #selector(pressed)
+        setAccessibilityIdentifier("editor.hover.ask")
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    @objc private func pressed() { perform() }
 }

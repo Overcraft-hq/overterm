@@ -20,7 +20,8 @@ import XCTest
 /// Issue #31's third patch, the editor beside an agent: the Edit menu's
 /// Undo, Redo and Cut (EDIT-U3), the tree's git marks and following the
 /// editor (EDIT-G6, EDIT-U2), Go to File's query (EDIT-G1) and ⌘L's text
-/// from the editor (EDIT-N1).
+/// from the editor (EDIT-N1); then issue P03's remainder — the disk
+/// bar's Compare and a problem's hover's Ask an Agent.
 @MainActor
 final class EditorBesideTests: XCTestCase {
     // MARK: EDIT-U3
@@ -204,5 +205,181 @@ final class EditorBesideTests: XCTestCase {
         XCTAssertTrue(scrubbed.contains("db_password"), scrubbed)
         let plain = EditorAskSelection.text(path: "main.tf", first: 1, last: 2, selection: secret, language: "hcl", problem: nil, scrub: false)
         XCTAssertTrue(plain.contains("hunter2-very-secret"))
+    }
+
+    // MARK: Issue P03's remainder: Compare, and a problem's Ask
+
+    func testCompareIsTheDisksVersionAgainstYoursAsAUnifiedDiff() {
+        let diff = EditorViewController.diskComparison(
+            name: "main.swift", disk: "let one = 1000\nlet two = 2\n", mine: "let one = 10\nlet two = 2\n// mine\n")
+        XCTAssertEqual(
+            diff,
+            "--- main.swift (on disk)\n+++ main.swift (yours)\n@@ -1,2 +1,3 @@\n-let one = 1000\n+let one = 10\n let two = 2\n+// mine\n")
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "same\n", mine: "same\n"),
+            "No differences: “a.txt” on disk has the same text as yours.\n")
+        // A last newline alone is a difference, marked as diff marks it.
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "same", mine: "same\n"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,1 +1,1 @@\n-same\n\\ No newline at end of file\n+same\n")
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "old\n", mine: "new"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,1 +1,1 @@\n-old\n+new\n\\ No newline at end of file\n")
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "a\nend", mine: "b\nend"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,2 +1,2 @@\n-a\n+b\n end\n\\ No newline at end of file\n",
+            "unterminated on both sides: one marker, after the context line")
+        // A CRLF file ends in a newline too: no marker.
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "x\r\nold\r\n", mine: "x\r\nnew\r\n"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,2 +1,2 @@\n x\r\n-old\r\n+new\r\n")
+        // An empty side is placed at line 0.
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "", mine: "x\n"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -0,0 +1,1 @@\n+x\n")
+    }
+
+    func testTheBarOffersCompareReloadAndKeepMine() throws {
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        let titles = Self.buttons(in: editor.diskBar).map(\.title)
+        XCTAssertEqual(titles, ["Compare", "Reload", "Keep Mine"])
+        editor.diskBar.isHidden = false
+        var pressed: [String] = []
+        editor.diskBar.onCompare = { pressed.append("compare") }
+        Self.buttons(in: editor.diskBar).first?.performClick(nil)
+        XCTAssertEqual(pressed, ["compare"])
+    }
+
+    func testCompareOpensADiffBesideTheFileAndLeavesItAlone() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-compare-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("main.swift")
+        try "let one = 1\n".write(to: url, atomically: true, encoding: .utf8)
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        let opened = await withCheckedContinuation { done in editor.open(url) { done.resume(returning: $0) } }
+        XCTAssertTrue(opened)
+        let file = try XCTUnwrap(editor.active)
+        file.storage.replaceCharacters(in: NSRange(location: file.storage.length, length: 0), with: "// mine\n")
+        try "let one = 2\n".write(to: url, atomically: true, encoding: .utf8)
+
+        editor.compareWithDisk(file)
+        let diff = try XCTUnwrap(editor.active)
+        XCTAssertFalse(diff === file)
+        XCTAssertEqual(diff.name, "main.swift (disk vs yours).diff")
+        XCTAssertTrue(diff.isReadOnly)
+        XCTAssertNotNil(diff.document.unsaveable, "nothing to save")
+        XCTAssertEqual(diff.storage.string, "--- main.swift (on disk)\n+++ main.swift (yours)\n@@ -1,1 +1,2 @@\n-let one = 2\n+let one = 1\n+// mine\n")
+        XCTAssertEqual(file.storage.string, "let one = 1\n// mine\n", "the file keeps your text")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "let one = 2\n", "and the disk its own")
+    }
+
+    func testAProblemsAskIsItsLineAndTheProblem() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-ask-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("main.swift")
+        try "let a = 1\nprint(b)\nlet c = 3\n".write(to: url, atomically: true, encoding: .utf8)
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        editor.workspaceRoot = { folder }
+        let opened = await withCheckedContinuation { done in editor.open(url) { done.resume(returning: $0) } }
+        XCTAssertTrue(opened)
+        let at = ("let a = 1\nprint(b)\n" as NSString).range(of: "b)").location
+        let worse = EditorDiagnostic(range: NSRange(location: at, length: 0), severity: .error, message: "cannot find 'b' in scope", source: "sourcekit")
+        let milder = EditorDiagnostic(range: NSRange(location: 0, length: 9), severity: .warning, message: "never used", source: nil)
+        editor.active?.serverDiagnostics = [milder, worse]
+
+        let place = try XCTUnwrap(editor.askAbout(worse))
+        XCTAssertEqual(place.subject, "main.swift:2")
+        XCTAssertEqual(
+            place.text, "main.swift, line 2:\n```swift\nprint(b)\n```\n\nProblem marked there (error, sourcekit): cannot find 'b' in scope")
+        XCTAssertEqual(place.folder?.standardizedFileURL, folder.standardizedFileURL)
+        // A stretch: its own text, and that problem rather than the worst there.
+        let stretch = try XCTUnwrap(editor.askAbout(milder))
+        XCTAssertEqual(stretch.subject, "main.swift:1")
+        XCTAssertTrue(stretch.text.hasSuffix("Problem marked there (warning): never used"), stretch.text)
+    }
+
+    func testAProblemOnABlankLineCanStillBeAsked() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-ask-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("main.swift")
+        try "x\n  \n".write(to: url, atomically: true, encoding: .utf8)
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        editor.workspaceRoot = { folder }
+        let opened = await withCheckedContinuation { done in editor.open(url) { done.resume(returning: $0) } }
+        XCTAssertTrue(opened)
+        let spaces = EditorDiagnostic(range: NSRange(location: 2, length: 2), severity: .warning, message: "trailing whitespace", source: nil)
+        XCTAssertEqual(try XCTUnwrap(editor.askAbout(spaces)).subject, "main.swift:2")
+        // A place at the very end: the empty last line.
+        let end = EditorDiagnostic(range: NSRange(location: 5, length: 0), severity: .error, message: "expected expression", source: nil)
+        let asked = try XCTUnwrap(editor.askAbout(end))
+        XCTAssertEqual(asked.subject, "main.swift:3")
+        XCTAssertTrue(asked.text.hasSuffix("Problem marked there (error): expected expression"), asked.text)
+        // A selection of blanks alone is still nothing to ask about.
+        editor.textView.setSelectedRange(NSRange(location: 2, length: 2))
+        XCTAssertNil(editor.askAboutSelection())
+    }
+
+    func testTheHoverIsPutAwayWhenTheTextUnderItChanges() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-hover-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("main.swift")
+        try "let a = 1\n".write(to: url, atomically: true, encoding: .utf8)
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        let opened = await withCheckedContinuation { done in editor.open(url) { done.resume(returning: $0) } }
+        XCTAssertTrue(opened)
+        let buffer = try XCTUnwrap(editor.active)
+
+        // An edit, as typing makes one.
+        editor.hover = NSPopover()
+        buffer.storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "// typed\n")
+        XCTAssertNil(editor.hover, "an edit")
+        // The whole text replaced from outside: a shared buffer followed.
+        editor.hover = NSPopover()
+        EditorViewController.replaceWhole(buffer, with: "let b = 2\n")
+        XCTAssertNil(editor.hover, "a shared buffer's update")
+        // The disk's version taken.
+        try "let c = 3\n".write(to: url, atomically: true, encoding: .utf8)
+        editor.hover = NSPopover()
+        editor.reloadFromDisk(buffer)
+        XCTAssertNil(editor.hover, "a reload")
+        XCTAssertEqual(buffer.storage.string, "let c = 3\n")
+        // Colours alone are no change to the text.
+        editor.hover = NSPopover()
+        buffer.storage.addAttribute(.foregroundColor, value: NSColor.red, range: NSRange(location: 0, length: 3))
+        XCTAssertNotNil(editor.hover, "an attribute is not an edit")
+    }
+
+    func testAProblemsHoverOffersAskOnlyWhenTheEditorCanHandItOver() throws {
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        let problem = EditorDiagnostic(range: NSRange(location: 0, length: 1), severity: .error, message: "boom", source: nil)
+        var asked = 0
+        let with = EditorHover.popover(text: "", problems: [problem], theme: editor.theme, font: EditorViewController.font, ask: { asked += 1 })
+        let button = try XCTUnwrap(Self.buttons(in: try XCTUnwrap(with.contentViewController?.view)).first)
+        XCTAssertEqual(button.title, EditorHover.askTitle)
+        XCTAssertEqual(button.accessibilityIdentifier(), "editor.hover.ask")
+        button.performClick(nil)
+        XCTAssertEqual(asked, 1)
+        let without = EditorHover.popover(text: "", problems: [problem], theme: editor.theme, font: EditorViewController.font)
+        XCTAssertTrue(Self.buttons(in: try XCTUnwrap(without.contentViewController?.view)).isEmpty)
+    }
+
+    private static func buttons(in view: NSView) -> [NSButton] {
+        (view as? NSButton).map { [$0] } ?? view.subviews.flatMap { buttons(in: $0) }
     }
 }

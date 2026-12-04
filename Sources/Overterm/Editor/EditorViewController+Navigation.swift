@@ -395,7 +395,17 @@ extension EditorViewController {
         let present: (String) -> Void = { [weak self] text in
             guard let self, !(text.isEmpty && problems.isEmpty) else { return }
             self.hover?.close()
-            let popover = EditorHover.popover(text: text, problems: problems, theme: self.theme, font: self.textView.font ?? Self.font)
+            // The worst problem there, to an agent — a file's, never a pane's output or a comparison.
+            let worst = problems.min { $0.severity < $1.severity }
+            let ask: (() -> Void)? =
+                worst != nil && self.onAskAgent != nil && buffer.url != nil && !buffer.isReadOnly
+                ? { [weak self] in
+                    guard let self, let worst, self.active === buffer else { return }
+                    self.closeHover()
+                    if let asked = self.askAbout(worst) { self.onAskAgent?(asked) } else { NSSound.beep() }
+                } : nil
+            let popover = EditorHover.popover(
+                text: text, problems: problems, theme: self.theme, font: self.textView.font ?? Self.font, ask: ask)
             guard let window = self.view.window else { return }
             let screen = self.textView.screenRect(forCharacterAt: anchor.location)
             let rect = self.textView.convert(window.convertFromScreen(screen), from: nil)
