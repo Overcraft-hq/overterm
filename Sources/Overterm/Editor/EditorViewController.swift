@@ -788,6 +788,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         buffer.selection = [NSRange(location: min(selection.location, buffer.storage.length), length: 0)]
         bufferDidReload(buffer)
         if isActive {
+            closeHover()
             textView.setSelectedRange(buffer.selection[0])
             gutter.textDidChange()
             paintVisible()
@@ -808,16 +809,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             unsaveable: "A comparison, in memory only — nothing to save")
     }
 
-    /// The comparison's text: a unified diff, or a line saying there is
-    /// none — or that only the last newline differs, which a diff by lines
-    /// can't show. Pure.
+    /// The comparison's text: a unified diff, or a line saying there is none. Pure.
     package nonisolated static func diskComparison(name: String, disk: String, mine: String) -> String {
         let diff = LineDiff.unified(before: disk, after: mine, from: "\(name) (on disk)", to: "\(name) (yours)")
-        guard diff.text.isEmpty else { return diff.text }
-        // The diff reads a last newline as ending the last line: only that may differ.
-        return disk == mine
-            ? "No differences: “\(name)” on disk has the same text as yours.\n"
-            : "Only the end differs: “\(name)” \(mine.hasSuffix("\n") ? "ends in a newline in yours, not on disk" : "ends in a newline on disk, not in yours").\n"
+        return diff.text.isEmpty ? "No differences: “\(name)” on disk has the same text as yours.\n" : diff.text
     }
 
     /// Whether the active file has edits here and a newer version on disk
@@ -999,6 +994,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func textDidChange(_ notification: Notification) {
         guard let buffer = active else { return }
+        closeHover()
         buffer.requestPart?.textChanged(buffer.storage.string)
         Self.notes?.textChanged(buffer, in: self)
         if buffer.showsPreview, buffer.requestPart == nil, buffer.drawingPart == nil { schedulePreview() }
@@ -1407,9 +1403,16 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func hideTransientUI() {
         dismissCompletion()
-        hover?.close()
-        hover = nil
+        closeHover()
         picker?.dismiss()
+    }
+
+    /// The hover put away: what it said — a problem's range, its Ask — no
+    /// longer describes text that changed under it.
+    package func closeHover() {
+        guard let hover else { return }
+        hover.close()
+        self.hover = nil
     }
 }
 

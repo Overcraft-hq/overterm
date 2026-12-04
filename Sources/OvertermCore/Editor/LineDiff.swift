@@ -50,12 +50,30 @@ package enum LineDiff {
 
     /// A unified diff of the two texts, three lines of context, with its
     /// headers — the changes pane's format — and how many lines each way:
-    /// a manifest against its cluster, a file's edits against its disk.
+    /// a manifest against its cluster, a file's edits against its disk. A
+    /// last line with no newline is diff's: unlike the same line with one,
+    /// and marked `\ No newline at end of file`.
     package static func unified(before: String, after: String, from: String, to: String, context: Int = 3) -> (text: String, added: Int, removed: Int) {
         let old = lines(before)
         let new = lines(after)
-        let blocks = Self.blocks(base: before, current: after)
+        let oldOpen = !before.isEmpty && !before.hasSuffix("\n")
+        let newOpen = !after.isEmpty && !after.hasSuffix("\n")
+        var a = lineHashes(before)
+        var b = lineHashes(after)
+        if oldOpen, !a.isEmpty { a[a.count - 1] ^= unterminated }
+        if newOpen, !b.isEmpty { b[b.count - 1] ^= unterminated }
+        var differ = Differ(a: a, b: b)
+        differ.diff(aLow: 0, aHigh: a.count, bLow: 0, bHigh: b.count)
+        let blocks = differ.blocks
         guard !blocks.isEmpty else { return ("", 0, 0) }
+        let noNewline = "\\ No newline at end of file"
+        // An old line as context or removed; a new one added — each its marker after it.
+        func oldLine(_ prefix: String, _ index: Int) -> [String] {
+            [prefix + old[index]] + (oldOpen && index == old.count - 1 ? [noNewline] : [])
+        }
+        func newLine(_ index: Int) -> [String] {
+            ["+" + new[index]] + (newOpen && index == new.count - 1 ? [noNewline] : [])
+        }
         var out = ["--- \(from)", "+++ \(to)"]
         var added = 0
         var removed = 0
@@ -70,26 +88,32 @@ package enum LineDiff {
             let bStart = max(0, first.bLow - context)
             let aEnd = min(old.count, last.aHigh + context)
             let bEnd = min(new.count, last.bHigh + context)
-            out.append("@@ -\(aStart + 1),\(aEnd - aStart) +\(bStart + 1),\(bEnd - bStart) @@")
-            var a = aStart
+            // An empty range is placed at the line before it (`-0,0` for an empty side).
+            let aFrom = aEnd > aStart ? aStart + 1 : aStart
+            let bFrom = bEnd > bStart ? bStart + 1 : bStart
+            out.append("@@ -\(aFrom),\(aEnd - aStart) +\(bFrom),\(bEnd - bStart) @@")
+            var line = aStart
             for block in group {
-                while a < block.aLow {
-                    out.append(" " + old[a])
-                    a += 1
+                while line < block.aLow {
+                    out += oldLine(" ", line)
+                    line += 1
                 }
-                for line in old[block.aLow..<block.aHigh] { out.append("-" + line) }
-                for line in new[block.bLow..<block.bHigh] { out.append("+" + line) }
+                for index in block.aLow..<block.aHigh { out += oldLine("-", index) }
+                for index in block.bLow..<block.bHigh { out += newLine(index) }
                 removed += block.aHigh - block.aLow
                 added += block.bHigh - block.bLow
-                a = block.aHigh
+                line = block.aHigh
             }
-            while a < aEnd {
-                out.append(" " + old[a])
-                a += 1
+            while line < aEnd {
+                out += oldLine(" ", line)
+                line += 1
             }
         }
         return (out.joined(separator: "\n") + "\n", added, removed)
     }
+
+    /// Laid over a last line's hash when it has no newline (`unified`).
+    private static let unterminated: UInt64 = 0x9e37_79b9_7f4a_7c15
 
     /// The text's lines, as `LineDiff` counts them: a last newline ends the last line.
     package static func lines(_ text: String) -> [String] {

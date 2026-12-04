@@ -218,12 +218,21 @@ final class EditorBesideTests: XCTestCase {
         XCTAssertEqual(
             EditorViewController.diskComparison(name: "a.txt", disk: "same\n", mine: "same\n"),
             "No differences: “a.txt” on disk has the same text as yours.\n")
+        // A last newline alone is a difference, marked as diff marks it.
         XCTAssertEqual(
             EditorViewController.diskComparison(name: "a.txt", disk: "same", mine: "same\n"),
-            "Only the end differs: “a.txt” ends in a newline in yours, not on disk.\n")
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,1 +1,1 @@\n-same\n\\ No newline at end of file\n+same\n")
         XCTAssertEqual(
-            EditorViewController.diskComparison(name: "a.txt", disk: "same\n", mine: "same"),
-            "Only the end differs: “a.txt” ends in a newline on disk, not in yours.\n")
+            EditorViewController.diskComparison(name: "a.txt", disk: "old\n", mine: "new"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,1 +1,1 @@\n-old\n+new\n\\ No newline at end of file\n")
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "a\nend", mine: "b\nend"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -1,2 +1,2 @@\n-a\n+b\n end\n\\ No newline at end of file\n",
+            "unterminated on both sides: one marker, after the context line")
+        // An empty side is placed at line 0.
+        XCTAssertEqual(
+            EditorViewController.diskComparison(name: "a.txt", disk: "", mine: "x\n"),
+            "--- a.txt (on disk)\n+++ a.txt (yours)\n@@ -0,0 +1,1 @@\n+x\n")
     }
 
     func testTheBarOffersCompareReloadAndKeepMine() throws {
@@ -290,6 +299,30 @@ final class EditorBesideTests: XCTestCase {
         let stretch = try XCTUnwrap(editor.askAbout(milder))
         XCTAssertEqual(stretch.subject, "main.swift:1")
         XCTAssertTrue(stretch.text.hasSuffix("Problem marked there (warning): never used"), stretch.text)
+    }
+
+    func testAProblemOnABlankLineCanStillBeAsked() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-ask-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("main.swift")
+        try "x\n  \n".write(to: url, atomically: true, encoding: .utf8)
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        editor.workspaceRoot = { folder }
+        let opened = await withCheckedContinuation { done in editor.open(url) { done.resume(returning: $0) } }
+        XCTAssertTrue(opened)
+        let spaces = EditorDiagnostic(range: NSRange(location: 2, length: 2), severity: .warning, message: "trailing whitespace", source: nil)
+        XCTAssertEqual(try XCTUnwrap(editor.askAbout(spaces)).subject, "main.swift:2")
+        // A place at the very end: the empty last line.
+        let end = EditorDiagnostic(range: NSRange(location: 5, length: 0), severity: .error, message: "expected expression", source: nil)
+        let asked = try XCTUnwrap(editor.askAbout(end))
+        XCTAssertEqual(asked.subject, "main.swift:3")
+        XCTAssertTrue(asked.text.hasSuffix("Problem marked there (error): expected expression"), asked.text)
+        // A selection of blanks alone is still nothing to ask about.
+        editor.textView.setSelectedRange(NSRange(location: 2, length: 2))
+        XCTAssertNil(editor.askAboutSelection())
     }
 
     func testAProblemsHoverOffersAskOnlyWhenTheEditorCanHandItOver() throws {

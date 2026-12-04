@@ -32,12 +32,13 @@ extension EditorViewController {
     private func ask(about range: NSRange, problem: EditorDiagnostic?) -> EditorAsk? {
         guard let buffer = active, let url = buffer.url, buffer.document.unavailable == nil else { return nil }
         let string = textView.string as NSString
-        guard range.length > 0, NSMaxRange(range) <= string.length else { return nil }
+        guard NSMaxRange(range) <= string.length else { return nil }
         let selected = string.substring(with: range)
-        guard !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        // A selection needs text; a problem stands on its own, even on a blank line.
+        if problem == nil, selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
         let starts = LineIndex.starts(of: string)
         let first = LineIndex.line(of: range.location, in: starts)
-        let last = LineIndex.line(of: NSMaxRange(range) - 1, in: starts)
+        let last = range.length > 0 ? LineIndex.line(of: NSMaxRange(range) - 1, in: starts) : first
         let virtual = buffer.document.isVirtual
         let root = virtual ? nil : workspaceRoot?() ?? Self.gitRoot(of: url)
         let path: String

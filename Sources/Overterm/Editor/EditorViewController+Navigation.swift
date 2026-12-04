@@ -400,9 +400,8 @@ extension EditorViewController {
             let ask: (() -> Void)? =
                 worst != nil && self.onAskAgent != nil && buffer.url != nil && !buffer.isReadOnly
                 ? { [weak self] in
-                    guard let self, let worst else { return }
-                    self.hover?.close()
-                    self.hover = nil
+                    guard let self, let worst, self.active === buffer else { return }
+                    self.closeHover()
                     if let asked = self.askAbout(worst) { self.onAskAgent?(asked) } else { NSSound.beep() }
                 } : nil
             let popover = EditorHover.popover(
