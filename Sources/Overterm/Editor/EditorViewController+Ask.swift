@@ -12,8 +12,25 @@ package struct EditorAsk {
 extension EditorViewController {
     /// Nil without a selection — ⌘L then means what it did before.
     package func askAboutSelection() -> EditorAsk? {
-        guard isViewLoaded, let buffer = active, let url = buffer.url, buffer.document.unavailable == nil else { return nil }
-        let range = textView.selectedRange()
+        guard isViewLoaded else { return nil }
+        return ask(about: textView.selectedRange(), problem: nil)
+    }
+
+    /// A problem's hover's Ask an Agent: the problem's text — its line when
+    /// it marks a place, not a stretch — with the problem itself.
+    package func askAbout(_ diagnostic: EditorDiagnostic) -> EditorAsk? {
+        guard isViewLoaded else { return nil }
+        let string = textView.string as NSString
+        guard diagnostic.range.location <= string.length else { return nil }
+        let range =
+            diagnostic.range.length > 0 && NSMaxRange(diagnostic.range) <= string.length
+            ? diagnostic.range : string.lineRange(for: NSRange(location: diagnostic.range.location, length: 0))
+        return ask(about: range, problem: diagnostic)
+    }
+
+    /// `range` of the active file for an agent; `problem` nil: the worst one marked there.
+    private func ask(about range: NSRange, problem: EditorDiagnostic?) -> EditorAsk? {
+        guard let buffer = active, let url = buffer.url, buffer.document.unavailable == nil else { return nil }
         let string = textView.string as NSString
         guard range.length > 0, NSMaxRange(range) <= string.length else { return nil }
         let selected = string.substring(with: range)
@@ -31,13 +48,15 @@ extension EditorViewController {
         } else {
             path = url.path
         }
-        // The worst problem the selection touches.
-        let problem = buffer.diagnostics
+        // The one asked about, else the worst the selection touches.
+        let marked =
+            problem
+            ?? buffer.diagnostics
             .filter { NSIntersectionRange($0.range, range).length > 0 || NSLocationInRange($0.range.location, range) }
             .min { $0.severity < $1.severity }
-            .map { EditorAskSelection.Problem(severity: Self.severityName($0.severity), message: $0.message, source: $0.source) }
+        let said = marked.map { EditorAskSelection.Problem(severity: Self.severityName($0.severity), message: $0.message, source: $0.source) }
         let text = EditorAskSelection.text(
-            path: path, first: first, last: last, selection: selected, language: buffer.language?.id, problem: problem,
+            path: path, first: first, last: last, selection: selected, language: buffer.language?.id, problem: said,
             scrub: EditorAskSelection.scrubs(fileName: buffer.name, isVirtual: virtual))
         return EditorAsk(
             text: text, subject: EditorAskSelection.subject(path: path, first: first, last: last),

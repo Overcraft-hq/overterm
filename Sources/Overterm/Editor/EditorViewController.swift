@@ -42,6 +42,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var onRunNoteBlock: ((String) -> Void)?
     /// The header's menu: Reveal in Files (the window's sidebar).
     package var onRevealInFiles: ((URL) -> Void)?
+    /// A problem's hover's Ask an Agent (EDIT-N1): the window's Ask Agent sheet.
+    package var onAskAgent: ((EditorAsk) -> Void)?
 
     package let chrome: ChromeTheme
     package private(set) var theme: EditorTheme
@@ -275,6 +277,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
         let diskBar = EditorDiskBar(theme: theme)
         diskBar.isHidden = true
+        diskBar.onCompare = { [weak self] in
+            guard let self, let buffer = self.active else { return }
+            self.compareWithDisk(buffer)
+        }
         diskBar.onReload = { [weak self] in
             guard let self, let buffer = self.active else { return }
             self.reloadFromDisk(buffer)
@@ -379,14 +385,16 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// a pane's output (TERM-N5): searched and asked about as a file is,
     /// never written anywhere.
     @discardableResult
-    package func openReadOnly(_ text: String, name: String) -> EditorBuffer {
+    package func openReadOnly(
+        _ text: String, name: String, unsaveable: String = "A pane's output, in memory only — Save Output As… writes it to a file"
+    ) -> EditorBuffer {
         _ = view
         let buffer = EditorBuffer()
         buffer.isReadOnly = true
         buffer.relay.editors.add(self)
         let url = URL(fileURLWithPath: "/overterm-output/\(UUID().uuidString)/\(name)")
         buffer.loadVirtual(url, text: text, attributes: baseAttributes)
-        buffer.document.unsaveable = "A pane's output, in memory only — Save Output As… writes it to a file"
+        buffer.document.unsaveable = unsaveable
         let index = activeIndex >= 0 ? activeIndex + 1 : buffers.count
         buffers.insert(buffer, at: index)
         activate(index, recordHistory: true)
@@ -785,6 +793,25 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             paintVisible()
             updatePreview()
         }
+    }
+
+    /// The disk bar's Compare: what the disk has now against your edits, as
+    /// a unified diff in a read-only tab beside the file — `-` theirs, `+`
+    /// yours. The file itself and its bar are left as they are.
+    package func compareWithDisk(_ buffer: EditorBuffer) {
+        guard let url = buffer.url, !buffer.document.isVirtual else { return }
+        let disk = EditorDocument()
+        disk.load(url)
+        guard disk.unavailable == nil else { return NSSound.beep() }
+        openReadOnly(
+            Self.diskComparison(name: buffer.name, disk: disk.text, mine: buffer.storage.string), name: "\(buffer.name) (disk vs yours).diff",
+            unsaveable: "A comparison, in memory only — nothing to save")
+    }
+
+    /// The comparison's text: a unified diff, or a line saying there is none. Pure.
+    package nonisolated static func diskComparison(name: String, disk: String, mine: String) -> String {
+        let diff = LineDiff.unified(before: disk, after: mine, from: "\(name) (on disk)", to: "\(name) (yours)")
+        return diff.text.isEmpty ? "No differences: “\(name)” on disk has the same text as yours.\n" : diff.text
     }
 
     /// Whether the active file has edits here and a newer version on disk

@@ -348,50 +348,7 @@ package enum KubeManifestDiff {
     /// A unified diff of the two texts, three lines of context, with its
     /// headers — the changes pane's format — and how many lines each way.
     package static func unified(before: String, after: String, from: String, to: String, context: Int = 3) -> (text: String, added: Int, removed: Int) {
-        let old = lines(before)
-        let new = lines(after)
-        let blocks = LineDiff.blocks(base: before, current: after)
-        guard !blocks.isEmpty else { return ("", 0, 0) }
-        var out = ["--- \(from)", "+++ \(to)"]
-        var added = 0
-        var removed = 0
-        // Blocks whose context touches join one hunk.
-        var groups: [[LineDiff.Block]] = []
-        for block in blocks {
-            if let last = groups.last?.last, block.aLow - last.aHigh <= 2 * context { groups[groups.count - 1].append(block) } else { groups.append([block]) }
-        }
-        for group in groups {
-            guard let first = group.first, let last = group.last else { continue }
-            let aStart = max(0, first.aLow - context)
-            let bStart = max(0, first.bLow - context)
-            let aEnd = min(old.count, last.aHigh + context)
-            let bEnd = min(new.count, last.bHigh + context)
-            out.append("@@ -\(aStart + 1),\(aEnd - aStart) +\(bStart + 1),\(bEnd - bStart) @@")
-            var a = aStart
-            for block in group {
-                while a < block.aLow {
-                    out.append(" " + old[a])
-                    a += 1
-                }
-                for line in old[block.aLow..<block.aHigh] { out.append("-" + line) }
-                for line in new[block.bLow..<block.bHigh] { out.append("+" + line) }
-                removed += block.aHigh - block.aLow
-                added += block.bHigh - block.bLow
-                a = block.aHigh
-            }
-            while a < aEnd {
-                out.append(" " + old[a])
-                a += 1
-            }
-        }
-        return (out.joined(separator: "\n") + "\n", added, removed)
-    }
-
-    /// The text's lines, as `LineDiff` counts them: a last newline ends the last line.
-    package static func lines(_ text: String) -> [String] {
-        var parts = text.components(separatedBy: "\n")
-        if parts.last == "" { parts.removeLast() }
-        return parts
+        LineDiff.unified(before: before, after: after, from: from, to: to, context: context)
     }
 }
 

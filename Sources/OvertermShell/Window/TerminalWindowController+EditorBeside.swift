@@ -29,6 +29,7 @@ extension TerminalWindowController {
             self?.editorFileShown(url)
         }
         editor.onRevealInFiles = { [weak self] url in self?.revealInFiles(url) }
+        editor.onAskAgent = { [weak self] asked in self?.askAboutEditor(asked) }
     }
 
     /// The Files panel is the one showing.
