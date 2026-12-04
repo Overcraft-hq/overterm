@@ -130,7 +130,7 @@ package struct DiffPanelView: View {
     private var cards: some View {
         ScrollViewReader { proxy in
             cardList
-                .onChange(of: model.revealed?.ticket) { _ in
+                .onChange(of: model.revealed?.ticket) { _, _ in
                     guard let path = model.revealed?.path else { return }
                     withMotion(.easeOut(duration: 0.2)) { proxy.scrollTo(path, anchor: .top) }
                 }

@@ -20,7 +20,7 @@ package final class DropHighlightView: NSView {
     package init() {
         super.init(frame: .zero)
         wantsLayer = true
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
         layer?.masksToBounds = true
         layer?.borderWidth = 2
         layer?.borderColor = NSColor.controlAccentColor.cgColor

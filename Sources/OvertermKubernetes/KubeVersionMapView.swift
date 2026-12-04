@@ -27,7 +27,7 @@ package struct KubeVersionMapView: View {
             }
         }
         .onAppear { page.showVersionMap(detail) }
-        .onChange(of: detail.object?.resourceVersion) { _ in page.showVersionMap(detail) }
+        .onChange(of: detail.object?.resourceVersion) { _, _ in page.showVersionMap(detail) }
         .accessibilityIdentifier("kubernetes.versionMap")
     }
 

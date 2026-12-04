@@ -40,7 +40,18 @@ package struct TabActivity: Equatable {
         package static func < (a: Mark, b: Mark) -> Bool { a.rawValue < b.rawValue }
     }
 
-    package private(set) var isWorking = false
+    package private(set) var isWorking = false {
+        didSet {
+            if !isWorking {
+                workingSince = nil
+            } else if !oldValue {
+                workingSince = Date()
+            }
+        }
+    }
+    /// Since when it works (`isWorking`): what a quiet agent's time counts
+    /// from when nothing newer was seen (`AgentQuiet`).
+    package private(set) var workingSince: Date?
     package private(set) var mark: Mark = .none {
         didSet {
             if mark != .waiting {
@@ -82,6 +93,33 @@ package struct TabActivity: Equatable {
 
     /// Anything to tell you — the Dock badge counts these.
     package var needsAttention: Bool { mark != .none }
+
+    /// "waiting 4 min": how long a tab has waited, from `waitingSince` —
+    /// the Inbox's cards, the attention chip's rows and the Agents cards
+    /// say it alike (AGT-U7). Pure.
+    package static func waited(since: Date, now: Date = Date()) -> String {
+        let seconds = max(0, now.timeIntervalSince(since))
+        if seconds < 60 { return "waiting <1 min" }
+        let minutes = Int(seconds / 60)
+        if minutes < 60 { return "waiting \(minutes) min" }
+        let hours = minutes / 60
+        return hours < 24 ? "waiting \(hours) h \(minutes % 60) min" : "waiting \(hours / 24) d"
+    }
+
+    /// The order the lists that wait on you go in (AGT-U7): the more
+    /// urgent mark first, then — among the waiting — the one that has
+    /// waited longest; `nil` where neither comes first, for the caller's
+    /// own order to decide. Pure.
+    package static func comesFirst(_ a: TabActivity, _ b: TabActivity) -> Bool? {
+        if a.mark != b.mark { return a.mark > b.mark }
+        guard a.mark == .waiting else { return nil }
+        switch (a.waitingSince, b.waitingSince) {
+        case let (x?, y?) where x != y: return x < y
+        case (.some, nil): return true
+        case (nil, .some): return false
+        default: return nil
+        }
+    }
 
     /// A foreground command shorter than this finishing is not news —
     /// the default of `notifications.longCommandSeconds`.

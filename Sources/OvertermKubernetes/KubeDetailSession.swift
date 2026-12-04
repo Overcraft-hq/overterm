@@ -5,8 +5,12 @@ import Foundation
 /// when it opens (never a Secret's, rule 9 — its `secret` session reads
 /// it on Show), its Overview and YAML read from that answer, its events
 /// asked for once the Events tab shows, the pods its selector picks once
-/// the Overview shows. Nothing is watched; navigating away drops the
-/// session and all it read.
+/// the Overview shows. While the Overview or the YAML shows, the object
+/// is followed by its resource buffer's one watch, each object it reads
+/// made into the Overview here too (K8S-U2) — never a Secret; where it
+/// isn't followed, `refreshSoon` reads it again after a list row moves
+/// or a write. The Events tab is asked again while it shows
+/// (`showEvents`). Navigating away drops the session and all it read.
 @MainActor
 package final class KubeDetailSession: ObservableObject, Identifiable {
     package enum State: Equatable {
@@ -88,6 +92,20 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
     /// shown at once.
     private var logsShown: KubeLogSince?
 
+    /// When the object shown was last read: the detail's GET, the
+    /// follow's, a refresh's.
+    @Published package private(set) var readAt: Date?
+    /// When the events shown were asked for.
+    @Published package private(set) var eventsReadAt: Date?
+    /// The Events tab shows: asked again every `eventsInterval`.
+    private var eventsRepeating: Task<Void, Never>?
+    private var eventsAsking = false
+    /// How often the Events tab, while it shows, is asked again.
+    package var eventsInterval: Duration = .seconds(30)
+    /// A read again after a row moved or a write, waited for so a burst is one GET.
+    private var refreshing: Task<Void, Never>?
+    package var refreshDelay: Duration = .seconds(1)
+
     private let client: KubeClient?
     private var tasks: [Task<Void, Never>] = []
     private var asked = false
@@ -134,6 +152,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         // (they are nowhere else) or the window's editor shows it too.
         if let resource, !resource.isEdited {
             resource.unwatch(by: self)
+            resource.onRead(by: self, nil)
             resources?.release(resource, by: self)
             self.resource = nil
         }
@@ -180,6 +199,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
             return
         }
         self.object = object
+        readAt = Date()
         let json = object.json
         resource?.take(json)
         overview = KubeOverview.of(json)
@@ -215,6 +235,100 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
             networkWanted = false
             network?.load(object)
         }
+    }
+
+    // MARK: Following (K8S-U2)
+
+    /// Whether the object is followed now: its buffer's watch, held while
+    /// the Overview or the YAML shows.
+    package var isFollowed: Bool { resource?.isFollowing == true }
+
+    /// An object read again — by the buffer's follow, or `refreshSoon` —
+    /// made into the Overview, its health, its GitOps header and the YAML,
+    /// as the first read was. The same version is nothing new. Never a
+    /// Secret's (the buffer tells none).
+    package func reread(_ data: Data) {
+        guard !ref.isSecret, state == .loaded, let object = try? KubeObject(data: data) else { return }
+        readAt = Date()
+        if let version = object.resourceVersion, version == self.object?.resourceVersion { return }
+        guard !KubeObjectStrip.isSecret(object.json) else { return }
+        let ref = self.ref
+        guard KubeGitOpsDetail.isGitOps(ref.kind) else { return updated(object, gitOps: nil) }
+        tasks.append(
+            Task { [weak self] in
+                let gitOps = await KubeBlocking.run { KubeGitOpsDetail.read(data, readAt: Date()) }
+                guard let self, !Task.isCancelled else { return }
+                self.updated(object, gitOps: gitOps)
+            })
+    }
+
+    private func updated(_ object: KubeObject, gitOps: KubeGitOpsDetail?) {
+        self.object = object
+        let json = object.json
+        overview = KubeOverview.of(json)
+        health = KubeHealth.object(json)
+        if KubeGitOpsDetail.isGitOps(ref.kind) { self.gitOps = gitOps }
+        yaml = makeYAML()
+    }
+
+    /// Read again shortly — a row of the list moved, a write landed —
+    /// unless the follow reads it anyway; a burst is one GET. Never a
+    /// Secret's, nor before the first read.
+    package func refreshSoon() {
+        guard !ref.isSecret, state == .loaded, !isFollowed, let client else { return }
+        refreshing?.cancel()
+        let ref = self.ref
+        let delay = refreshDelay
+        refreshing = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            guard let object = try? await client.object(ref.kind, namespace: ref.namespace, name: ref.name) else { return }
+            guard let self, !Task.isCancelled else { return }
+            self.refreshing = nil
+            if !self.isFollowed { self.reread(object.data) }
+        }
+    }
+
+    /// The Events tab shows (the page on screen): asked now if never yet,
+    /// then again every `eventsInterval`, the list kept as it was meanwhile.
+    package func showEvents() {
+        loadEvents()
+        guard eventsRepeating == nil else { return }
+        let interval = eventsInterval
+        eventsRepeating = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard let self, !Task.isCancelled else { return }
+                self.askEventsAgain()
+            }
+        }
+    }
+
+    /// The Events tab is gone, or the page hidden: asked no more.
+    package func hideEvents() {
+        eventsRepeating?.cancel()
+        eventsRepeating = nil
+    }
+
+    /// The events asked again, the list shown kept until the answer.
+    private func askEventsAgain() {
+        guard events.value != nil else { return loadEvents(again: true) }
+        guard let client, !eventsAsking, state != .loading else { return }
+        eventsAsking = true
+        let kind = object?.kind ?? ref.kind.kind
+        let uid = object?.uid
+        let ref = self.ref
+        tasks.append(
+            Task { [weak self] in
+                let answer = try? await client.events(kind: kind, name: ref.name, namespace: ref.namespace, uid: uid)
+                guard let self, !Task.isCancelled else { return }
+                self.eventsAsking = false
+                // A failed ask again keeps what was shown; its age says how old.
+                if let answer {
+                    self.events = .loaded(answer)
+                    self.eventsReadAt = Date()
+                }
+            })
     }
 
     /// The Network tab shows: the namespace's policies and pods read once,
@@ -312,6 +426,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
                     let events = try await client.events(kind: kind, name: ref.name, namespace: ref.namespace, uid: uid)
                     guard let self, !Task.isCancelled else { return }
                     self.events = .loaded(events)
+                    self.eventsReadAt = Date()
                 } catch is CancellationError {
                 } catch {
                     guard let self, !Task.isCancelled else { return }
@@ -349,6 +464,7 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
         self.resources = resources
         resource = made
         if let object { made.take(object.json) }
+        made.onRead(by: self) { [weak self] data in self?.reread(data) }
         return made
     }
 
@@ -361,8 +477,12 @@ package final class KubeDetailSession: ObservableObject, Identifiable {
     package func cancel() {
         if let resource {
             resource.unwatch(by: self)
+            resource.onRead(by: self, nil)
             resources?.release(resource, by: self)
         }
+        refreshing?.cancel()
+        refreshing = nil
+        hideEvents()
         for task in tasks { task.cancel() }
         tasks = []
         logs?.cancel()

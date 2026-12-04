@@ -57,6 +57,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The tip under the title bar (onboarding 7.6, D-3): hidden while no
     /// tip shows (TerminalWindowController+Start).
     package var tipBanner: TipBannerHostingView?
+    /// The notice for a tab out of sight that starts waiting while
+    /// Overterm is in front (AGT-U9; TerminalWindowController+InAppNotice).
+    package let inAppNotice = InAppNoticeModel()
+    package var inAppNoticeView: InAppNoticeHostingView?
+    /// Whether Overterm is in front: a scenario's say (its window is never key).
+    package var appIsActive: () -> Bool = { NSApp.isActive }
     /// The welcome sheet while it shows (`Welcome`; TerminalWindowController+Start).
     package var welcomeSheet: NSWindow?
     /// Notifications as macOS said when T1 took its place.
@@ -88,6 +94,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var agentScreenPanes: [String: AgentScreenPane] = [:]
     /// A round still reading: the next one skips.
     package var agentScreenInFlight = false
+    /// A quiet agent's log, as last stat'd (AGT-N8, `+AgentQuiet`), by tab.
+    package var agentQuietLogs: [UUID: AgentQuietLog] = [:]
+    /// The quiet spell each tab was last told about (its `since`).
+    package var agentQuietTold: [UUID: Date] = [:]
+    /// A scenario's "long", in seconds — a minute is the setting's least.
+    package var quietAfterOverride: TimeInterval?
     /// This window's readers' lookups in the app's census (`ProcessInspector`,
     /// docs/design/activity/analysis.md 7.8). It keeps nothing of its own:
     /// the CPU baselines and what was read of each process live with the
@@ -124,6 +136,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let overview = AgentOverviewModel()
     /// The Sessions panel's Claude conversations.
     package let sessions = SessionsModel()
+    /// The session whose transcript the right slot shows (AGT-N5).
+    package let sessionTranscript = SessionTranscriptModel()
+    /// Finish Task's worktree, in the right slot (AGT-N2).
+    package let finishTaskModel = FinishTaskModel()
+    /// Its reads wired, once.
+    package var finishTaskWired = false
     /// The API panel's collections, and the requests open in the editor.
     package let apiWorkspace = APIWorkspace()
     /// Agents in tabs on other checkouts than the panel's: theirs, by path.
@@ -610,6 +628,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     actions.push = { [weak self] in self?.pushWorktree($0) }
                     actions.openPullRequest = { [weak self] in self?.openWorktreePullRequest($0) }
                     actions.review = { [weak self] in self?.reviewWorktree($0) }
+                    actions.finish = { [weak self] in self?.finishTask($0) }
                     actions.stack = { [weak self] in self?.worktreeStack($0) }
                 },
                 overgitActions: overgitActions,
@@ -620,7 +639,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 sessionActions: SessionActions(
                     resume: { [weak self] in self?.resume($0) },
                     resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) },
-                    refresh: { [weak self] in self?.refreshSessions() }
+                    refresh: { [weak self] in self?.refreshSessions() },
+                    show: { [weak self] in self?.showSessionTranscript($0) }
                 ),
                 apiActions: APIActions(
                     open: { [weak self] in self?.openInEditor($0) },
@@ -852,7 +872,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     pane: kubernetesManifest, page: kubernetesPage, theme: theme, onClose: { [weak self] in self?.toggleDiff(nil) },
                     onOpen: { [weak self] in self?.openInEditor($0) }, onShowPage: { [weak self] in self?.showKubernetesExpandedSource($0) }),
                 kubernetes: KubeSlotView(panel: kubernetesPanel, theme: theme, runInTerminal: { [weak self] in self?.runDockerCommand($0, in: nil) }),
-                terraformPlan: TerraformPlanPaneView(pane: terraformPlanPane, theme: theme, actions: terraformPlanActions, stateActions: terraformStateActions)))
+                terraformPlan: TerraformPlanPaneView(pane: terraformPlanPane, theme: theme, actions: terraformPlanActions, stateActions: terraformStateActions),
+                session: SessionTranscriptView(
+                    model: sessionTranscript, theme: theme, resume: { [weak self] in self?.resume($0) },
+                    resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) }),
+                finish: FinishTaskView(model: finishTaskModel, theme: theme)))
         diffPanel.sizingOptions = []
         let diffItem = NSSplitViewItem(
             viewController: CardColumnController(diffPanel, fill: .panel, theme: theme))
@@ -1059,6 +1083,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A tip: in the held banner's place, under it — a tip waits while
         // the held banner shows, which stands alone.
         installTipBanner(in: content, top: titleBottom, under: heldBanner, theme: theme)
+        installInAppNotice(in: content, top: titleBottom, theme: theme)
         installWelcome()
 
         // The palette floats over everything, hidden until ⌘P.
@@ -1106,8 +1131,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.hideAgentOverview()
                     self.openLink(url, for: tab)
                 },
+                onAnswer: { [weak self] card, choice in self?.answerOverviewCard(card, choice) },
                 onDismiss: { [weak self] in self?.hideAgentOverview() }))
         overviewView.onEscape = { [weak self] in self?.hideAgentOverview() }
+        overviewView.onKey = { [weak self] in self?.overviewKey($0) }
         overviewView.translatesAutoresizingMaskIntoConstraints = false
         overviewView.isHidden = true
         content.addSubview(overviewView)
@@ -1458,7 +1485,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             showInActivity: { [weak self, weak tab] port in
                 // 6.12: Listening with that port selected — its holder's row.
                 self?.showInActivity(.port(port.port, proto: port.proto, pid: port.pid > 0 ? port.pid : nil, tab: tab?.id))
-            })
+            },
+            toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
@@ -1739,6 +1767,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         guard let command = session.resumeCommand(Settings.shared.launch(for: session.agent)) else { return }
         newTab(in: URL(fileURLWithPath: session.directory), agent: session.agent, startAgent: start, command: command)
+    }
+
+    /// A session's transcript in the right slot, read only (AGT-N5): it
+    /// joins the slot as every pane there does.
+    package func showSessionTranscript(_ session: AgentSession) {
+        sessionTranscript.open(session)
+        if zoomedColumn != nil { setZoomed(nil) }
+        rightPane.sessionOpened = true
+        rightPane.mode = .session
+        if diffItem?.isCollapsed == true { toggleDiff(nil) }
+        updateRightPaneVisibility()
     }
 
     // MARK: Clipboard confirmations
@@ -2306,7 +2345,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Tabs whose shell is in `worktree` — or whose agent works there
     /// (Claude Code moves into a worktree on its own): Clean Up and Remove
     /// must not pull a worktree from under a running agent.
-    private func tabs(in worktree: Worktree) -> [Tab] {
+    package func tabs(in worktree: Worktree) -> [Tab] {
         store.tabs.filter { tab in
             [tab.workingDirectory, tab.agentDirectory].contains { directory in
                 directory.flatMap { Worktree.containing($0, in: worktrees.worktrees) } == worktree
@@ -2864,10 +2903,20 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// The composited window, as on screen: its frame, at its backing scale.
+    /// For the README's pictures and the scenarios' pixel checks only.
     package func windowImage(_ window: NSWindow? = nil) -> CGImage? {
-        guard let window = window ?? self.window else { return nil }
-        return CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution])
+        guard let window = window ?? self.window, let capture = Self.windowListCreateImage else { return nil }
+        return capture(.null, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber), CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue)?
+            .takeRetainedValue()
     }
+
+    /// `CGWindowListCreateImage`, looked up: the macOS 15 SDK marks it
+    /// unavailable (ScreenCaptureKit instead, which asks for Screen
+    /// Recording even for the app's own window), but CoreGraphics still
+    /// has it and it still takes the app's own windows without asking.
+    private typealias WindowListCreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private static let windowListCreateImage: WindowListCreateImage? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
+        .map { unsafeBitCast($0, to: WindowListCreateImage.self) }
 
     // MARK: Tab context menu
 
@@ -3079,6 +3128,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             menu.addItem(ClosureMenuItem("Show in Activity") { [weak self] in self?.showInActivity(.tab(tab.id)) })
         }
         if let askWhy = kubernetesAttentionMenuItem(for: tab) { menu.addItem(askWhy) }
+        if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
+        if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
         menu.addItem(
             tab.isSuspended
                 ? ClosureMenuItem("Resume Tab") { [weak self] in self?.resumeTab(tab) }
@@ -3442,7 +3493,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package static var newTabAgent: Agent { Agent(rawValue: Settings.shared.taskAgent) ?? .claude }
 
     /// A short word on the window, for a key that has nothing to act on.
-    private func askAgentHint(_ title: String, _ detail: String) {
+    package func askAgentHint(_ title: String, _ detail: String) {
         if let askAgentHintRecorder { return askAgentHintRecorder(title) }
         guard let window else { return }
         let alert = NSAlert()
@@ -3589,7 +3640,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             target.focus(pane)
             refreshHost(target)
         }
-        pane.insertText(prompt.text)
+        // A pane locked by hand takes nothing (TERM-N3): its header says so.
+        guard pane.insertText(prompt.text) else { return false }
         window?.makeFirstResponder(pane)
         return true
     }
@@ -3757,12 +3809,20 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func showAgentOverview(_ sender: Any?) {
         guard let overviewView else { return }
         if !overviewView.isHidden { return hideAgentOverview() }
+        overview.highlightFirst()
         Task { await refreshAgentOverview() }
         overviewView.isHidden = false
         window?.makeFirstResponder(overviewView)
+        // The overview's keys whatever has the keyboard under it (a
+        // terminal can take it back as a tab is selected): Esc, and the
+        // cards' (AGT-U3).
         overviewEscape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53, let self, event.window === self.window, self.overviewView?.isHidden == false else { return event }
-            self.hideAgentOverview()
+            guard let self, event.window === self.window, let view = self.overviewView, !view.isHidden,
+                let action = AgentOverviewKeys.action(
+                    keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags,
+                    columns: AgentOverviewKeys.columns(width: view.bounds.width))
+            else { return event }
+            self.overviewKey(action)
             return nil
         }
         overviewPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -3780,7 +3840,33 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         await overview.refresh(store.tabs) { [weak self] tab, pane in
             guard let self, let text = pane.visibleText else { return nil }
             return self.askSelection(text, of: pane, in: tab).text
+        } choices: { [weak self] tab in
+            self?.askedChoices(tab)
         }
+    }
+
+    /// The overview's keys (AGT-U3): the highlight moved, its card's tab,
+    /// or the nth card's.
+    package func overviewKey(_ action: AgentOverviewKeys.Action) {
+        switch action {
+        case .move(let offset): overview.move(offset)
+        case .choose:
+            guard let id = overview.highlighted else { return NSSound.beep() }
+            chooseOverviewCard(id)
+        case .chooseNth(let index):
+            guard overview.cards.indices.contains(index) else { return NSSound.beep() }
+            chooseOverviewCard(overview.cards[index].id)
+        case .close: hideAgentOverview()
+        }
+    }
+
+    /// A waiting card's answer (AGT-U3): typed as the Inbox's is — only if
+    /// its agent's screen still asks what the card shows — and the
+    /// overview stays, read again.
+    package func answerOverviewCard(_ card: AgentOverviewModel.Card, _ choice: AgentPrompt.Choice) {
+        guard let prompt = card.prompt else { return NSSound.beep() }
+        answer(choice, in: card.id, asked: prompt)
+        Task { await refreshAgentOverview() }
     }
 
     /// A card clicked: its tab, with the keyboard.
@@ -4930,6 +5016,27 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func equalizePanes(_ sender: Any?) { equalizeSplits(nil) }
     @objc package func togglePaneZoom(_ sender: Any?) { toggleSplitZoom(nil) }
 
+    /// Panes ▸ Lock Pane Input (TERM-N3): the pane with the keyboard.
+    @objc package func togglePaneInputLock(_ sender: Any?) {
+        guard let pane = store.selected?.terminal else { return }
+        setInputLock(!pane.inputLocked, on: pane)
+    }
+
+    /// Locks `pane` against typing, or unlocks it (`PaneInputLock`): its
+    /// header shows the lock, and says what a locked pane refused.
+    package func setInputLock(_ locked: Bool, on pane: TerminalView) {
+        guard let tab = tab(containing: pane), pane.inputLocked != locked else { return }
+        pane.inputLocked = locked
+        pane.onLockedInput =
+            locked
+            ? { [weak self, weak pane] attempt in
+                guard let self, let pane else { return }
+                self.blocks(of: pane).say(PaneInputLock.refusal(attempt), done: false)
+            } : nil
+        tab.objectWillChange.send()
+        blocks(of: pane).say(locked ? "Input locked: nothing typed reaches this pane" : "Input unlocked", done: true)
+    }
+
     @objc package func toggleDiff(_ sender: Any?) {
         guard let diffItem else { return }
         let show = diffItem.isCollapsed
@@ -5034,6 +5141,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         redisSlot.visible = shown && rightPane.mode == .redis
         databaseSlot.visible = shown && rightPane.mode == .database
         kubernetesPanel.slotVisible = shown && rightPane.mode == .kubernetes
+        // Finish Task reads again as it comes back into view.
+        if shown, rightPane.mode == .finish { finishTaskModel.refresh() }
         // An expanded chart reads (its tab's reads) only while the slot shows it.
         kubernetesPage.expandedChartOnScreen =
             shown && rightPane.mode == .manifest && kubernetesManifest.shown == .chart && kubernetesManifest.chart != nil
@@ -5277,6 +5386,10 @@ extension TerminalWindowController: NSMenuItemValidation {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
+        if menuItem.action == #selector(togglePaneInputLock(_:)) {
+            menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
+            return store.selected != nil
+        }
         let compose: [Selector] = [#selector(composeUp(_:)), #selector(composeDown(_:)), #selector(composeRestart(_:)), #selector(composeWatch(_:))]
         if let action = menuItem.action, compose.contains(action), !Settings.shared.dockerEnabled { return false }
         if let action = menuItem.action, Self.gitCommandSelectors.contains(action) {

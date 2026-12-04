@@ -117,6 +117,7 @@ keeps its lines as they were.
 - The **tab strip is 52 pt** (`TabStripHostingView.height`). The unified toolbar's title bar measures 66, but AppKit centres the traffic lights in the top 52 — so the strip is that row and the tabs line up with the lights; the 14 pt below is title bar the cards take.
 - Every terminal pane carries a **38 pt header** (`PaneHeaderView`): what is running there, its island, its status, its ports, and split / split / zoom / close. The terminal gives up the room, not the pane's share of the tab. The host frames it; the window supplies it (`SplitHostView.makeHeader`), because what goes in it needs the tab and the window's actions.
 - **A mark is the pane's that raised it** (TERM-U8): a pane's bell, notification, progress or long command that raises the tab's mark records that pane (`Tab.marked(by:)`), with the mark and its note — a mark raised another way since (a cluster's, a CI run's, cleared and raised again) isn't the pane's (`markedTerminal`). That pane's header says the tab's state (`statusTerminal`, else the focused pane's), and going to the tab — the Inbox, the attention chip, ⌥⌘↓, a notification — focuses it (`reveal(tabID:)`), else the pane that last asked.
+- **A tab out of sight that starts waiting says so in the window** (AGT-U9): macOS shows Overterm's notifications only while it is in the background, so in front the strip's mark was all there was. `notifyUnlessHeld` — past a group's focus, as the system's notification is — hands the mark to `noticeInApp` (`TerminalWindowController+InAppNotice`), which puts up `InAppNotice` in that window's top right corner when `InAppNotice.shows` (pure) says so: the mark `.waiting`, Overterm in front (`appIsActive`, a scenario's by hand), the tab not the one on screen and `notifications.inApp` on. It names the tab and its agent and says the question on its screen (`askedChoices`), else its note; Open reveals the tab and gives its terminal the keyboard, and it goes after 12 s, at ×, or once its tab is selected. It never takes the keyboard (`InAppNoticeHostingView`) and offers no answer — an answer is typed only from a card that reads the screen again. `notifications.sound` switches the system notification's sound. The `groups` scenario checks it (`E2ERunner+InAppNotice`).
 - Colours come from `ChromeTheme`, one object per window built from libghostty's background and foreground and held by every SwiftUI root. Three grounds a step apart — `win` (between the cards), `card` (a panel), `term` (the terminal) — then text in three weights, fills, and the status colours. A theme picked in Settings ▸ Themes reloads the config, and `TerminalWindowController.applyTerminalColors` recomputes the object: the views observe it, and the layers nobody binds (the window's background, the cards' fills, the pane dividers) are repainted by hand.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
 - Sidebar, diff panel, tab strip, pane headers, palette: SwiftUI in `NSHostingView`/`NSHostingController`. Terminal, editor text, editor header: AppKit.
@@ -261,6 +262,20 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.
+- A pane can be locked by hand against typing into it by accident
+  (TERM-N3, D-19 — opt-in, never automatic): the header's hand, its menu
+  or Panes ▸ Lock Pane Input (`splits.lockInput`, no key by default).
+  While `TerminalView.inputLocked`, every way in is refused and said in the
+  header's notice (`PaneInputLock`, pure): keys (`keyDown`, the IME's
+  `insertText`), a Ghostty binding unless it is one of Overterm's commands
+  that writes nothing — copy, select all, text size, splits; never the
+  paste nor Clear the Screen, nor Ghostty's own ⌘← that sends text —, Edit ▸
+  Paste and the middle button, a drop, and whatever Overterm types for
+  something else (`insertText(_:)` answers false: snippets, Rerun, Ask
+  Agent, `pressReturn`, `pressControlC`). A broadcast leaves the tab out
+  (`BroadcastModel.Held.locked`). The output keeps coming. The lock lives
+  in memory: a restored session's panes come back unlocked, and the mouse
+  a program reads (left clicks with mouse reporting on) still reaches it.
 
 ## Saved layouts
 
@@ -334,6 +349,21 @@ that worktree, not the selected tab's checkout
 Overgit resolves it), Push (its upstream, or published as `PushRemote`
 picks), its Pull Request (shown, or Create Pull Request… once its checkout
 is the tab's), Review Its Changes (a review tab against the base), Remove.
+
+Finish Task… (AGT-N2: a row's menu, a linked worktree's tab menu) winds a
+task down from the right slot (`RightPane.Mode.finish`,
+`TerminalWindowController+FinishTask`): its review, its pull request, its
+compose stack, its tabs and the worktree, in that order. `FinishTask`
+(pure) says each step from `FinishTask.Facts` — what the window already
+holds: `WorktreeModel`'s status, pull request and merged reason, the tabs
+in it, Docker's projects — to do, done or blocked with why; the worktree
+is never offered while a tab is in it, nor for the main checkout. Its
+model reads again on those models' changes, debounced, only while it
+shows. Every button is the verb that exists (Review Its Changes, Create
+Pull Request…, Compose Down asked, `closeTabs`, `removeWorktree`) and
+asks as it always has: nothing goes without that question's yes, and the
+branch is never deleted here. A worktree gone is said removed, its branch
+kept.
 
 Would worktrees conflict (GIT-N7): with the statuses, `readConflicts` runs a
 trial merge — `git merge-tree --write-tree --name-only --no-messages -z`, in
@@ -673,6 +703,19 @@ saying the session isn't read (`Card.sessionNote`). The screen is read on
 the main actor only in a refresh, and refreshes run only while the
 overview shows.
 
+The keyboard (AGT-U3, `AgentOverviewKeys`, pure): ← → ↑ ↓ and h j k l
+move a highlight (`AgentOverviewModel.highlighted`) a card or a row at a
+time — a row as many cards as the adaptive grid fits at the host's width
+(`columns(width:)`), in bounds, never wrapping —, ↩ goes to the highlighted
+card's tab, 1–9 to the nth card's (each card shows its digit), Esc closes;
+a key with ⌘, ⌃ or ⌥ goes on to the menus. The highlight starts on the
+first card, the most urgent, each time the overview opens. A waiting card
+offers its agent's own choices as buttons and in its context menu — read as
+the Inbox reads them (`askedChoices` → `InboxModel.choices`: only a choice
+marked, AGT-G1; never a Terraform write's) — and a press goes through the
+Inbox's `answer`, which types it only if the screen still asks that
+question; the overview stays open for the rest.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
@@ -815,6 +858,23 @@ the shell beside it in a split. Until the light tick has read a tab, the
 agent it was opened for stands. A new tab opens with New Task's agent
 (`agents.newTaskAgent`), and ⌘L with nothing selected says so.
 
+**Ask Another Agent to Review…** (AGT-N6, an agent tab's menu) hands one
+agent's work to another without a copy and paste
+(`TerminalWindowController+AgentReview`, `AgentReviewBrief`, pure). The
+work is read off the main thread when it is asked for, never before: the
+checkout of the pane its agent runs in, its branch, the commits since it
+left its base and the diff against their merge-base — Branch's base,
+`DiffModel.branchComparison` — what isn't committed included (on the base
+itself, only what isn't committed), capped at `maxDiffBytes`; and what
+the agent was asked and said last, from the files it already writes
+(Claude Code's transcript, Codex's rollout; D-24: the others' are said
+not to be read). The sheet is the Ask Agent one with its whole prompt
+shown (`showsBrief`), the question already typed — a review, no file
+changed — and each part a chip. The reviewers offered are the other agent
+tabs, a different agent in the same checkout first; the tab itself never.
+Outside a checkout, or with nothing committed or changed, it says there
+is nothing to review.
+
 ## Live ports and links
 
 A pane's header shows what anything in its process tree is listening on
@@ -918,6 +978,15 @@ sends no signal, the screen check (Agents) is what marks it. Gemini CLI
 takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
+
+**How long it has waited** (AGT-U7): a waiting tab's wait is counted
+from when its mark went up (`TabActivity.waitingSince`), not from when a
+list was read, and said one way — `TabActivity.waited`, "waiting 12 min" —
+on the Inbox's cards, the attention chip's rows and the Agents cards
+(whatever the agent: the tab's clock, not a transcript's), each read again
+every half minute. The three lists put the longest waiting first among the
+waiting (`TabActivity.comesFirst`, `InboxModel.ordered`,
+`AgentOverviewModel.ordered`), tab order otherwise.
 
 **Its keys** (AGT-U1, AGT-U2), listed in its header with the key that
 gives it the keyboard (Focus the Inbox, `columns.inbox` — it never takes
@@ -1228,8 +1297,26 @@ opencode (its folder waited for as Claude's is) is the session its
 `--session`/`-s` names (`ProcessArguments.opencodeSession`), else the newest
 of its sessions in its folder; a click opens
 `opencode --session <id>` with its launch (`ses_` and letters and digits
-only), Terraform's guard as any opencode launch has it. Codex, pi and Gemini
-CLI aren't listed yet.
+only), Terraform's guard as any opencode launch has it.
+
+Codex's are listed too (AGT-N5, `CodexSessions`, `SessionsModel.list`):
+its rollouts of the last 60 day folders (400 at most looked at; the
+isolated run's own folder), kept when their `session_meta`'s cwd is in the
+checkout and something was typed — the id the UUID ending the file's name,
+resumed with `codex resume <id>` (UUIDs only). pi's and Gemini CLI's aren't
+read, and the panel says so in a line under the list (D-24). A field over
+the list filters it (`AgentSessionFilter`, pure: every word in the title,
+last prompt, folder or agent's name, case and accents aside); ↑↓ move over
+what it keeps. A row's button, its menu's Show Transcript or Space opens
+the conversation read only in the right slot (`RightPane.Mode.session`,
+`SessionTranscriptModel`/`View`, joining the slot as its other panes do):
+`AgentTranscript` (pure but for its read) reads Claude Code's transcript
+or Codex's rollout from the end — 4 MB, 400 entries, each cut at 6,000
+characters, "earlier turns left out" said — as what you typed, what it
+said and the tools it called (never a tool's output or its thinking); read
+when opened and on its Reload only. opencode's says its conversation isn't
+read here. Resume and Resume in New Tab sit over it, as the row's menu has
+them; a click on a row still resumes.
 
 ## Review tabs (⇧⌘R)
 
@@ -2014,6 +2101,23 @@ A tab in front of you is read only while such a question stands, to see
 it go. The cost, then: nothing for a tab you look at or one at its
 prompt; for a background agent that signals, one lookup at its start; for
 one that doesn't, a lookup every 10 s and a screen read every 3 s.
+
+**A quiet agent** (`AgentQuiet`, pure; `TerminalWindowController+AgentQuiet`,
+AGT-N8). Each screen-check round also asks of every tab not in front of
+you whether its agent has gone quiet: it says it works — its progress
+(`TabActivity.isWorking`, since `workingSince`) or, for one that sends no
+signal, "esc to interrupt"/"esc to cancel" on the screen the check read
+anyway — yet nothing new came for `notifications.quietMinutes` (10 by
+default, 0 never): no new lines in any pane (`PaneBlocks.linesChangedAt`,
+the scrollbar's total; never a title, which an agent may animate), no
+change in that screen's letters (`AgentQuiet.digest`: a ticking timer or a
+spinner is no change), and no write to Claude Code's newest transcript or
+Codex's rollout of the folder (a stat, at most every 10 s a tab, off the
+main thread). A tab waiting for you that long is quiet too. `Tab.quiet`
+puts a moon in the tab's corner, its tooltip saying how long; no screen is
+read for it that the check wouldn't read, and nothing else is. Told only
+with `notifications.quiet` on (off by default), once a spell, as any
+notice is (`GroupFocus` may hold it).
 
 **Their questions** (`AgentPrompt`): Claude Code's `❯ 1. Yes`, Codex's
 `› 1. Yes, proceed (y)` with the command between the question and the
@@ -3324,7 +3428,7 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
 ### Kafka
 
 - **No client library** (`KafkaWire`, `KafkaDriver`): `swift-kafka-client`
-  1.0.0 wants macOS 15 (the app runs from 13) and swift-tools 6.2.3, the
+  1.0.0 wanted macOS 15 (the app then ran from 13) and swift-tools 6.2.3, the
   last that builds for 13 (1.0.0-alpha.9) links the system's OpenSSL and
   reads no metadata — so the protocol is spoken here on SwiftNIO, as
   MongoDB's and Redis' are (issue-tracker#134). The APIs the panel uses —
@@ -4989,8 +5093,8 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   beside `y`, Activity's ⌫ beside `k`. What the pages share — keys,
   filter words, confirmations, agent settings — is written in
   docs/vocabulary.md and held as tables by `VocabularyTests` (CON-N1). The window's key monitor
-  (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` is macOS 14,
-  and an AppKit table would eat letters for type-select.
+  (`handlePageKey`, the page's declared `press`) hands them over: SwiftUI's `onKeyPress` was macOS 14
+  when this was built (the app now needs 15), and an AppKit table would eat letters for type-select.
 - **The switcher** (⇧⌥⌘P): the palette scoped to its Docker group —
   every container and compose project (`dockerPaletteItems`), restocked as
   they come and go. ↩ shows one on the page, selected and unfolded; ⌥↩ is
@@ -5205,7 +5309,17 @@ entry's class — saved as remote or local is asked first, in red in the
 sheet (`lessStrict`, `lessStrictSaid`: its changes no longer asked as
 production's, the band gone, agents if ticked), its name typed
 (`typedName`). `writable` is a field like any other on every class:
-Read-only writes `writable: false`, the default takes the field out. `kubernetes.proxyIdleMinutes` (10) and
+Read-only writes `writable: false`, the default takes the field out.
+The sheet also holds what used to need settings.json by hand (K8S-U7):
+`displayName` (Shown as; empty: its own name) and `favouriteNamespaces`
+(typed comma- or space-separated, each a namespace's name, kept in order
+and once — first in the `n` picker, marked), and Pinned —
+`kubernetes.pinnedContexts`, as the sidebar context row's Pin Context /
+Unpin Context does: written at once through `Settings.set`, not by Save
+(`KubernetesPageModel.setPinned`; appended after those pinned before, the
+others' order kept; a file that doesn't parse writes nothing and says
+so). `kubernetes.contexts` stays held when edited outside the page; these
+writes are the page's own. `kubernetes.proxyIdleMinutes` (10) and
 `kubernetes.kubectlPath` (empty: found) are the proxies'
 (`Settings.kubernetesProxyConfiguration`). `kubernetes.agentAccess` (on)
 gives agents the `k8s_` tools (Agents' tools, below);
@@ -5621,10 +5735,23 @@ whose Table has no Status, a Status of the page's before Age
 (`KubeDeploymentHint`, pure, off the row's Ready, Up-to-date and Available:
 Available, Rolling out 1/3, Unavailable 0/1 in red, Not ready, Scaled to 0
 — the conditions aren't in a row; the detail's Rollout says why) — sorted by any column (numbers as numbers, ages
-— `Age`, or a CRD's `Created At` — by age) or by namespace and name, filtered by text (the name, the
+— `Age`, or a CRD's `Created At` — by age) or by namespace and name — each kind's sort, its
+`w` and the columns its header's menu took out kept a kind apiece (K8S-U5:
+`KubeListLayout`/`KubeListLayouts`, pure, by the kind's full name and the
+list's column ids — a server column's place in the Table, `c3`; the app's
+`KubernetesModel.listLayout`, kept in `AppEnvironment.defaults` under
+`kubernetes.page.lists.v1`, none in a unit test; a list left as it came is
+no entry, the oldest of 200 goes first), so Pods sorted by Restarts are so
+after a look at Deployments; the header's right-click menu offers every
+column, wide's too — one picked while the list isn't wide makes it so —,
+never Name —, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
-(`state:`, `s:`), `is:failing`, `restarts:>3`, `ns:`,
-`label:`, `field:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`). A row is
+(`state:`, `s:`), `is:failing`, `restarts:>3`, `age:<10m` (K8S-U9: the
+seconds the Age column counts, s m h d as Activity's `age:` reads them —
+`ResourceFilterQuantity`), `ns:`,
+`label:`, `field:`, `node:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`).
+`node:worker-1` is `field:spec.nodeName=worker-1` said short (K8S-U9),
+asked of the server like it and named on the "Asked of the server" line. A row is
 only cells — no labels, no fields — so `label:` and `field:` words are the server's:
 `KubeLabelSelector` reads them as typed (labels are case-sensitive) into
 the list's `labelSelector` — `label:app=web`, `app!=web`, `-label:app`
@@ -5668,7 +5795,13 @@ close it and go on to the bar and the filter; any other key does nothing
 under it. The right-click menu
 only copies — names, Copy as kubectl, Copy List as kubectl, Copy Rows as
 TSV or CSV — and exports the list, and has the object's writes, each
-greyed with why where it can't be done (Writes, below).
+greyed with why where it can't be done (Writes, below). Several rows
+picked (K8S-U4): what they take together — the copies, Delete N and
+Restart N (`KubeBulkWrite`) — then one object's verbs, the first row's,
+greyed with "One object at a time, N selected", that sentence the menu's
+first line (`KubernetesPageModel.oneAtATime`, pure); a key of one
+object's (`+`, `s`, `e`, ⌫ on a kind with no bulk delete…) says the same
+over the list instead of doing nothing (`oneAtATimeKey`).
 
 **Copy as kubectl** (`k`, the right-click menu, the header's and the
 detail's buttons; `KubectlLine`, pure, docs/design/kubernetes/analysis.md
@@ -5786,7 +5919,8 @@ detail is its pattern): beside the list, opened by ↩ on the selected row
 or a plain click on one (`ResourceTable.pressed`), and once open it
 follows the list's one selected row. A `KubeObjectRef` (context, kind,
 namespace, name) is what it shows; it reads that object with one GET as
-it opens — nothing is watched — and drops the session, and all it read,
+it opens — then, while its Overview or YAML shows, follows it by the
+YAML's one watch (K8S-U2, below) — and drops the session, and all it read,
 when it moves on. A Secret is never asked for by the detail (`isSecret`,
 and an answer that is one is dropped): its object is every value at
 once, so only its Show reads it (**Secrets**, below); its events are read
@@ -7981,6 +8115,32 @@ and its pods. A quota with a resource at its limit is K403 (error) in the
 namespace's health report, from `resourcequotas` listed whole — the quota's
 own status, never the pods summed. Checked by `KubePolicyOverviewTests`,
 `kubernetesNetwork` and the health scenario.
+
+**An open detail kept current** (K8S-U2: `KubeDetailSession`,
+`KubernetesPageModel+DetailFollow`): while the Overview or the YAML shows
+(the page and its window on screen), the object is followed by its
+resource buffer's one watch by name (`KubeResourceBuffer`); each object
+the buffer reads itself is handed to the detail (`onRead`, never a
+Secret's) and made into the Overview, its health, its GitOps header and
+the YAML again (`reread`) — no second watch. Where nothing follows it
+(another tab, a watch not running), the object's row moving in the list
+shown, or a write landing (`writeStatus` done), reads it again after 1 s
+(`refreshSoon`, a burst one GET). The Events tab is asked again every
+30 s while it shows, the list kept meanwhile, and says how old it is
+(`KubeReadAge`). A Secret is never followed nor read again. Checked by
+`KubeDetailFollowTests` and the `kubernetes` scenario.
+
+**The detail's keys** (K8S-U1: `KubernetesPageModel+DetailKeys`): `i`
+shows the YAML tab and `v` the Events tab — the detail's, or the selected
+row's detail opened on it —, `{` and `}` step to the tab before and after
+(round the end, only the object's own tabs, `KubeDetailTab.step`, pure),
+`C` is Compare with…, `F` Quick Forward and `D` Drain (a node's, by
+`runTabWrite`'s one guarded path), each on the detail's object or the
+list's one selected row. They are `KubernetesKey` cases, so `?` lists them
+and the verbs' menu items and the tabs' tooltips name them
+(`KubeDetailTab.key`). `i` is the design's YAML key and Docker's raw view
+alias; none is a section's digit or `g`. Checked by `KubeDetailKeysTests`
+and the `kubernetes` scenario.
 
 **Quick look** (K8S-N10: `KubeQuickLook` (pure), `KubeQuickLookSession`,
 `KubeQuickLookView`, `KubernetesPageModel+QuickLook`): Space on a list's

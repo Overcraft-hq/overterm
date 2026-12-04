@@ -26,7 +26,7 @@ package final class EditorConflictBar: NSView {
         background = EditorPicker.blend(theme.background, theme.info, 0.16)
         super.init(frame: .zero)
         setAccessibilityIdentifier("editor.conflictBar")
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
         label.font = .systemFont(ofSize: 12)
         label.textColor = theme.text
         label.lineBreakMode = .byTruncatingTail

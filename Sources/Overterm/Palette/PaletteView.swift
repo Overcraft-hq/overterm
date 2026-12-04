@@ -209,7 +209,7 @@ package struct PaletteView: View {
                 }
                 .padding(6)
             }
-            .onChange(of: model.selectedIndex) { index in
+            .onChange(of: model.selectedIndex) { _, index in
                 if model.results.indices.contains(index) { proxy.scrollTo(model.results[index].id) }
             }
         }
@@ -260,8 +260,8 @@ package struct PaletteView: View {
 }
 
 /// The search field. AppKit, because arrow keys, Return vs ⌥Return and
-/// Escape need the field editor's commands (SwiftUI's onKeyPress is
-/// macOS 14+; Overterm targets 13).
+/// Escape need the field editor's commands (written when Overterm still
+/// ran on macOS 13, before SwiftUI's onKeyPress).
 /// Shared by the palette and the ⌘F overlay.
 package struct PaletteField: NSViewRepresentable {
     @Binding package var text: String

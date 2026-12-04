@@ -2,7 +2,8 @@ import SwiftUI
 
 /// A context's settings over the Kubernetes page (`KubeContextSettingsDraft`):
 /// its class, read-only or writable, usage's source and the Prometheus
-/// Service, the node shell and its image, the default namespace, whether
+/// Service, the node shell and its image, the default namespace, the name
+/// it is shown by, its favourite namespaces, pinned or not, whether
 /// agents may change it, Apply on production. Production's switch for the
 /// session is said, never set here. Esc or Cancel closes it; Save writes
 /// settings.json, or says why not.
@@ -71,6 +72,7 @@ package struct KubeContextSettingsSheetView: View {
             Text(verbatim: (production ? KubeWriteConfirmation.productionMark : "") + draft.context)
                 .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
                 .textSelection(.enabled)
+            row("Shown as") { field("its own name", \.displayName, id: "displayName") }
             row("Class") {
                 Picker("", selection: binding(\.contextClass, nil)) {
                     Text(verbatim: "By its name (\(draft.classByName.title.lowercased()))").tag(KubeContextClass?.none)
@@ -107,6 +109,16 @@ package struct KubeContextSettingsSheetView: View {
             }
             row("Node shell's image") { field("its debug image — or acme/node-tools:1", \.nodeShellImage, id: "nodeShellImage") }
             row("Default namespace") { field("the kubeconfig's", \.defaultNamespace, id: "defaultNamespace") }
+            row("Favourite namespaces") { field("first in the picker — shop, payments", \.favouriteNamespaces, id: "favouriteNamespaces") }
+            row("Pinned") {
+                Toggle(
+                    "At the top of the context picker and on the Overview's cards",
+                    isOn: Binding(get: { page.isPinned(draft.context) }, set: { page.setPinned(draft.context, $0) })
+                )
+                .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12)))
+                .help("kubernetes.pinnedContexts — changed at once, not by Save")
+                .accessibilityIdentifier("kubernetes.contextSettings.pinned")
+            }
             row("Agents") {
                 Toggle("May change it (kubernetes.agentWrites) — each call asked", isOn: binding(\.agentWrites, false))
                     .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12)))

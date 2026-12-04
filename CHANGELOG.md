@@ -8,8 +8,16 @@ version is tagged `v<version>`.
 
 ## 1.6.9 — 2026-11-28
 
-- Inbox: an agent that asks in words, with no choices to press, takes a one-line reply from its card, typed into the pane that asked with Return
+- Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
+- Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
+- A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
+- A tab you can't see that starts waiting while Overterm is in front says so in a notice in the window, with Open; the notification sound can be switched off
+- build: SwiftNIO 2.105.3, swift-nio-ssl 2.37.8
+- notes: mermaid 12.4.1 in the reading view
+- The agent overview (⇧⌘A) works from the keyboard — arrows or h j k l, ↩, 1–9 — and a waiting agent's card answers its question with the agent's own choices
 - Inbox: A answers "don't ask again", the header lists every key and the one that gives the Inbox the keyboard, the keyboard goes back to the terminal after the last answer, and Clear Finished lets every finished entry go at once
+- How long a tab has waited for you shows on the attention chip's rows and every Agents card as on the Inbox's, and all three put the longest waiting first
+- Inbox: an agent that asks in words, with no choices to press, takes a one-line reply from its card, typed into the pane that asked with Return
 - A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
 - A push or fetch that failed because git wanted a passphrase, a password or a host key confirmed says so plainly and offers Run in a Terminal Tab: the same command typed in the checkout's new tab, Return left to you, where git and ssh ask
 - Ask Agent offers every agent seen running in a pane — one started by hand in a plain shell too — and types into the pane it runs in, not the shell beside it
@@ -18,12 +26,16 @@ version is tagged `v<version>`.
 - Agents overview (⇧⌘A): a Codex card says what you asked and what it is doing from its session file, as Claude's does; opencode, pi and Gemini CLI cards show the last lines on their screen and say their session isn't read
 - Settings: every feature's agent switches read alike — "Agents can read …", "Agents can ask to change …" — and all are held when settings.json is edited outside the page
 - Terraform: the editor bar's Docs shows the arguments of the resource or data block under the caret from the installed provider's own schema, with a link to its registry page — read on the press, only where the lock file lets the providers start
+- A tab whose agent seems to be working but has shown nothing new for 10 minutes, or has waited for you that long, gets a quiet moon; Settings ▸ Notifications sets how long, and can notify (off by default)
 - An apply of a plan made at a pull request's head offers Post the Result to Pull Request…: how it ended, how long it ran and what failed, masked, shown before it is posted
 - Kubernetes: a pod's Files tab lists its container's folders through kubectl exec — exec access checked first, every listing asked on production and none in the background, an image without a shell said; a file copies out from its row
+- An agent tab's menu has Ask Another Agent to Review…: its branch's commits and diff since it left its base, and what Claude Code or Codex was asked and said last, handed to another agent tab through the Ask Agent sheet, the whole prompt shown first
 - Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
+- Finish Task… (a worktree's menu, its tab's menu) winds a task down in the right slot, step by step — review, pull request, its compose stack, its tabs, the worktree — each saying what's left and asking as it always has; the branch is kept
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
 - Terraform's ⌃⌘E switcher lists the shown plan's addresses; ↩ selects that row in the plan and scrolls to it
+- Sessions lists Codex's conversations too, filters them by title and prompt, and shows a session's transcript in the right-hand pane with Resume and Resume in New Tab
 - Docker: a build's log and a project's logs in a tab are titled "Follow Logs in a Tab", as everywhere else
 - Kubernetes' GitOps section, read from Argo CD's marks, no longer says it has read them all while the last list's apps are still being added
 - Kubernetes: the page's follows take their longest wait between retries from the model (`maxBackoff`), as tests set it
@@ -75,6 +87,7 @@ version is tagged `v<version>`.
 - Terraform's state and test views answer the plan's keys: ↑↓ or j/k, ↩ to open a resource or go to where a test failed, / to filter, o to open the block, ⌘C to copy the address
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
+- Kubernetes: the detail's YAML (`i`) and Events (`v`) tabs, the tab before and after (`{` `}`), Compare with… (`C`), Quick Forward (`F`) and Drain (`D`) have keys, listed in `?` and named in their menu items
 - Terraform: a plan's, an apply's and a test's log shows every line it kept in a log view you can filter, select across and copy — the lines the cap let go are counted, never cut without a word
 - Reopen Closed Tab (⇧⌘T): the last ten tabs closed come back in their folders and island, split as they were, with each shell pane's text printed again — the processes don't come back, and the pane says so
 - Panes: Swap with Next Pane, Rotate Split and Move Pane to New Tab (View ▸ Panes; keys can be bound) — a split's layout changed after it is made, the panes' shells going with them
@@ -86,6 +99,7 @@ version is tagged `v<version>`.
 - ⇧⌘C and ⌘R say what they did in the pane's header — "Copied 12 lines of make test", or "No command recorded here" — instead of nothing
 - Create Pull Request's base is picked from origin's branches, the default first, instead of typed
 - Kubernetes' Sizing hands a workload's suggestion to the bound checkout's agent (Write to Checkout…, a diff for review, never the cluster), and on a namespace ranks its workloads by requests over the week's need, saved as CSV
+- Kubernetes: an open detail's Overview follows the object while it shows (the YAML's own watch), is read again when its row moves or a write lands, and its Events tab is asked again while it shows and says how old it is
 - Every command a pane ran, not just the last: ⇧⌘H (or the pane's menu) lists them newest first, failures filterable — jump to one, type it again, copy its output, ask an agent why it failed, put it in today's note; ⌥⌘↓ and the scroll map's press scroll to a command again
 - A Terraform plan's replace or delete says what uses the resource: the resources and outputs reading it, what depends on it in a state read of the last 15 minutes, and the other roots reading this root's state — agents' `tf_plan_resource` too
 - A Terraform plan can be compared with another plan of the same root and workspace — the last one here or another worktree's: what appeared, went, changed action (riskier first) or values, masked — and agents get `tf_plan_diff` for what their last edit changed in the plan
@@ -145,6 +159,11 @@ version is tagged `v<version>`.
 - Docker and Activity have `:` as Kubernetes does: a section by name, then a filter — `:images`, `:containers status:running`, `:listening port:3000`, `:/web`
 - With macOS's Reduce Transparency on, the window and its terminals are drawn opaque whatever Settings ▸ Appearance ▸ Opacity says, and translucent again when it is off
 - VoiceOver: an Overgit commit row says its branches, tags and whether it is a merge, the scroll map says how many commands ran and how many failed, and the notes graph, which said nothing, is skipped
+- Kubernetes: with several rows picked, a verb that acts on one object stays in the menu greyed with "One object at a time, N selected", and its key says so over the list instead of doing nothing
+- Kubernetes: the list's filter takes `node:worker-1` (asked of the server as the pod's node) and `age:<10m`, beside `restarts:>3`
+- Kubernetes: each kind's list keeps its sort, wide view and hidden columns — after a look at another kind and across launches — and the list's header has a right-click menu to show or hide columns
+- Kubernetes: Context Settings… sets the name a context is shown by and its favourite namespaces, and a context is pinned from its menu or the sheet — no editing settings.json by hand
+- build: macOS 15 is now the oldest macOS Overterm runs on (it was 13)
 
 ## 1.6.8 — 2026-11-26
 

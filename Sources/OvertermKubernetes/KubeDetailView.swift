@@ -174,6 +174,7 @@ package struct KubeDetailView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(item.key.map { "\(item.title) (\($0)) — { and } step through the tabs" } ?? "\(item.title) — { and } step through the tabs")
                 .accessibilityIdentifier("kubernetes.detail.tab.\(item.rawValue)")
             }
             Spacer(minLength: 0)
@@ -217,7 +218,7 @@ package struct KubeDetailView: View {
             ScrollView {
                 overviewContent
             }
-            .onChange(of: page.revealTree) { _ in
+            .onChange(of: page.revealTree) { _, _ in
                 withMotion { proxy.scrollTo("kubernetes.detail.tree", anchor: .top) }
             }
         }
@@ -620,7 +621,11 @@ package struct KubeDetailView: View {
     private var events: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(verbatim: eventsNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
+                // Asked again while it shows; how old the list is, said (K8S-U2).
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    Text(verbatim: eventsNote + (KubeReadAge.said(session.eventsReadAt, now: context.date).map { " · " + $0 } ?? ""))
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
+                }
                 Spacer(minLength: 4)
                 Button("Refresh") { session.loadEvents(again: true) }.font(.system(size: ChromeMetrics.text(11.5))).disabled(session.events == .loading)
             }
@@ -644,7 +649,7 @@ package struct KubeDetailView: View {
                 }
                 // A chart's marker opened it: there.
                 .onAppear { if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
-                .onChange(of: session.events) { _ in if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
+                .onChange(of: session.events) { _, _ in if let marked = page.markedEntry { reader.scrollTo(marked, anchor: .center) } }
             }
         }
         .onAppear { session.loadEvents() }

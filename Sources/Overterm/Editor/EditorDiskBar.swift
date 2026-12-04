@@ -19,7 +19,7 @@ package final class EditorDiskBar: NSView {
         background = EditorPicker.blend(theme.background, theme.warning, 0.18)
         super.init(frame: .zero)
         setAccessibilityIdentifier("editor.diskBar")
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
         label.font = .systemFont(ofSize: 12)
         label.textColor = theme.text
         label.lineBreakMode = .byTruncatingTail

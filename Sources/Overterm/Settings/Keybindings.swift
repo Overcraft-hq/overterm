@@ -343,6 +343,7 @@ package enum KeyCommands {
         .init("splits.swap", "Swap with Next Pane", group: "Panes"),
         .init("splits.rotate", "Rotate Split", group: "Panes"),
         .init("splits.moveToNewTab", "Move Pane to New Tab", group: "Panes"),
+        .init("splits.lockInput", "Lock Pane Input", group: "Panes"),
         .init("splits.left", "Pane to the Left", group: "Panes", ghostty: "goto_split:left", menu: false),
         .init("splits.rightPane", "Pane to the Right", group: "Panes", ghostty: "goto_split:right", menu: false),
         .init("splits.up", "Pane Above", group: "Panes", ghostty: "goto_split:up", menu: false),

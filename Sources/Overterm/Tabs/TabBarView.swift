@@ -394,13 +394,23 @@ package struct TabItemView: View {
         tab.isPinned ? [] : [StripAction("Close Tab") { actions.close(tab) }]
     }
 
+    /// What a quiet agent's moon says (AGT-N8): its waiting mark's words
+    /// with how long, or how long nothing new came.
+    private var quietText: String? {
+        guard let quiet = tab.quiet else { return nil }
+        let text = quiet.text(agent: tab.agent?.name, now: Date())
+        guard quiet.kind == .waiting, let note = tab.activity.note else { return text }
+        return "\(note) — \(text.prefix(1).lowercased() + text.dropFirst())"
+    }
+
     /// Done / failed / waiting — the mark in front of the name.
     @ViewBuilder private var mark: some View {
         switch tab.activity.mark {
-        case .waiting: WaitingDot().help(tab.activity.note ?? "Waiting for you")
+        case .waiting: WaitingDot().help(quietText ?? tab.activity.note ?? "Waiting for you")
         case .failed: ResultMark(failed: true).help(tab.activity.note ?? "Failed")
         case .done: ResultMark(failed: false).help(tab.activity.note ?? "Finished")
-        case .none: EmptyView()
+        case .none:
+            if let quietText { QuietMark().help(quietText) }
         }
     }
 
@@ -427,7 +437,8 @@ package struct TabItemView: View {
                     case .waiting: WaitingDot(size: 5)
                     case .failed: ResultMark(failed: true, size: 7)
                     case .done: ResultMark(failed: false, size: 7)
-                    case .none: EmptyView()
+                    case .none:
+                        if tab.quiet != nil { QuietMark(size: 7) }
                     }
                 }
             }
@@ -452,12 +463,12 @@ package struct TabItemView: View {
                     if tab.isSuspended {
                         SuspendedBadge(ring: isSelected ? theme.tabSel : theme.win, color: theme.text2)
                     } else {
-                        StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win)
+                        StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win, quiet: tab.quiet != nil)
                     }
                 }
                 .offset(x: 4, y: 4)
             }
-            .help(tab.isSuspended ? "Suspended — right-click to resume" : tab.agent?.name ?? tab.kubeBadge?.help ?? kind.name)
+            .help(tab.isSuspended ? "Suspended — right-click to resume" : quietText ?? tab.agent?.name ?? tab.kubeBadge?.help ?? kind.name)
     }
 
     /// Icons off (Settings ▸ Appearance ▸ Tab icons): the badge alone, and
@@ -465,8 +476,8 @@ package struct TabItemView: View {
     @ViewBuilder private var badgeOnly: some View {
         if tab.isSuspended {
             SuspendedBadge(ring: isSelected ? theme.tabSel : theme.win, color: theme.text2)
-        } else if tab.activity.needsAttention || tab.activity.isWorking {
-            StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win)
+        } else if tab.activity.needsAttention || tab.activity.isWorking || tab.quiet != nil {
+            StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win, quiet: tab.quiet != nil)
         }
     }
 
@@ -727,7 +738,7 @@ private struct TabRenameField: View {
             }
             .onSubmit(commit)
             .onExitCommand(perform: finish)
-            .onChange(of: focused) { isFocused in
+            .onChange(of: focused) { _, isFocused in
                 // Clicking elsewhere commits, as in Chrome.
                 if !isFocused, store.renamingID == tab.id { commit() }
             }
@@ -1079,7 +1090,7 @@ package struct WhatsNewChip: View {
             GeometryReader { proxy in
                 Color.clear
                     .onAppear { Self.drawn = (version, proxy.frame(in: .global)) }
-                    .onChange(of: proxy.frame(in: .global)) { Self.drawn = (version, $0) }
+                    .onChange(of: proxy.frame(in: .global)) { Self.drawn = (version, $1) }
             }
         )
         .onDisappear { Self.drawn = nil }

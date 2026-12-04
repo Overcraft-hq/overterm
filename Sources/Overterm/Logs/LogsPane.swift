@@ -286,6 +286,6 @@ package struct LogsPane: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .onChange(of: focusFilter) { _ in filterFocused = true }
+        .onChange(of: focusFilter) { _, _ in filterFocused = true }
     }
 }

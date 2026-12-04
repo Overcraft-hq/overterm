@@ -22,6 +22,8 @@ package struct PaneHeaderActions {
     package var showForwards: () -> Void = {}
     /// Show in Activity (6.12): Listening with the port selected.
     package var showInActivity: (ListeningPort) -> Void = { _ in }
+    /// Lock or unlock the pane against typing (TERM-N3).
+    package var toggleLock: (TerminalView) -> Void = { _ in }
 }
 
 /// The bar across the top of every terminal pane: what is running here,
@@ -84,6 +86,23 @@ package struct PaneHeaderView: View {
                     .accessibilityLabel("Secure Keyboard Entry")
                     .accessibilityIdentifier("pane.secureInput")
             }
+            if pane.inputLocked {
+                // Says why nothing typed arrives; a click unlocks.
+                Button {
+                    actions.toggleLock(pane)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "hand.raised.fill").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                        Text("Input Locked").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                    }
+                    .foregroundStyle(theme.orangeText)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(PaneInputLock.lockedHelp)
+                .accessibilityLabel("Input Locked")
+                .accessibilityIdentifier("pane.inputLocked")
+            }
             Spacer(minLength: 4)
             if let link = blocks.hoveredLink {
                 // Where the pointer is, since libghostty gives no rectangle
@@ -137,6 +156,13 @@ package struct PaneHeaderView: View {
                     tab.zoomed === pane ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                     KeyHints.help("Zoom Pane", command: "splits.zoom", keys: keys)
                 ) { actions.zoom(pane) }
+                button(
+                    pane.inputLocked ? "hand.raised.fill" : "hand.raised",
+                    pane.inputLocked
+                        ? "Unlock Pane Input"
+                        : KeyHints.help("Lock Pane Input — against typing by accident", command: "splits.lockInput", keys: keys),
+                    id: "pane.lockInput"
+                ) { actions.toggleLock(pane) }
                 button("xmark", KeyHints.help("Close", command: "tabs.close", keys: keys)) { actions.close(pane) }
             }
             .foregroundStyle(theme.text2)

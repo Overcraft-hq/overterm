@@ -82,12 +82,12 @@ package struct KubernetesPageView: View {
         .overlay(alignment: .top) {
             if page.namespaceCompare != nil { KubeNamespaceCompareView(page: page, theme: theme).padding(.top, 70) }
         }
-        .onChange(of: page.focusFilter) { _ in focus = .filter }
+        .onChange(of: page.focusFilter) { _, _ in focus = .filter }
         // A table with no columns refuses the keyboard: given it while the
         // pods are asked for (the page opened, a namespace or a context
         // picked), the window keeps it. Once the server's columns come the
         // list takes it — if nothing else has it.
-        .onChange(of: model.rows.columns.isEmpty) { empty in
+        .onChange(of: model.rows.columns.isEmpty) { _, empty in
             guard !empty, focus != .filter, page.picker == nil, page.command == nil, page.scaleDraft == nil, page.namespaceDraft == nil,
                 page.forwardDraft == nil, page.resizeDraft == nil, page.contextSettingsDraft == nil, page.myAccess == nil, page.namespaceCompare == nil
             else { return }
@@ -247,6 +247,7 @@ package struct KubernetesPageView: View {
         .contextMenu {
             Button("Terminal in This Context") { page.openTerminal(in: context) }
             Button("Context Settings…") { page.openContextSettings(context) }
+            Button(page.isPinned(context.name) ? "Unpin Context" : "Pin Context") { page.setPinned(context.name, !page.isPinned(context.name)) }
             Button("My Access…") { page.openMyAccess(context) }
         }
         .accessibilityIdentifier("kubernetes.context.\(context.name)")
@@ -521,12 +522,16 @@ package struct KubernetesPageView: View {
                 copy: {
                     let names = page.selectedNames
                     if !names.isEmpty { page.actions?.copy(names.joined(separator: "\n")) }
-                }, accessibilityIdentifier: "kubernetes.list", pressed: { page.pressed($0) },
+                }, accessibilityIdentifier: KubernetesPageModel.kindTable, pressed: { page.pressed($0) },
                 accessibilityLabel: { [kind = model.kind.kind, columns = model.rows.columns, anchors = model.anchors] row in
                     KubeRowLabel.said(row, kind: kind, columns: columns, age: anchors[row.row.id]?.age(at: Date()))
                 }
             )
-            .with { $0.export = page.listExport }
+            .with {
+                $0.export = page.listExport
+                $0.columnChoices = page.columnChoices
+                $0.toggleColumn = { [weak page] id in page?.toggleColumn(id) }
+            }
             if page.section == .overview {
                 KubeClusterOverviewView(page: page, session: page.clusterOverview, model: model, theme: theme)
             } else if page.section == .helm {

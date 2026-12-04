@@ -254,7 +254,7 @@ private struct GroupNameField: View {
             }
             .onSubmit(commit)
             .onExitCommand(perform: finish)
-            .onChange(of: focused) { isFocused in
+            .onChange(of: focused) { _, isFocused in
                 if !isFocused, store.renamingGroupID == group.id { commit() }
             }
     }

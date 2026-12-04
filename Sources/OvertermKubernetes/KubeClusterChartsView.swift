@@ -80,8 +80,8 @@ package struct KubeNodeStripsView: View {
             }
             .accessibilityIdentifier("kubernetes.overview.nodes")
             .onAppear { register(rows) }
-            .onChange(of: rows) { register($0) }
-            .onChange(of: ObjectIdentifier(theme)) { _ in register(rows) }
+            .onChange(of: rows) { register($1) }
+            .onChange(of: ObjectIdentifier(theme)) { _, _ in register(rows) }
             .onDisappear { KubeHeatStripRegistry.shared.hide(token) }
         }
     }

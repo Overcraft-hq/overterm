@@ -179,7 +179,11 @@ extension E2ERunner {
         check("Containers again reads them again", await eventually(5) { page.usage[web] != nil })
         // `:` (CON-G4): a section by name, then a filter, drawn over the page.
         check(": opens the command bar", page.press(":") && page.command != nil)
+        // Read from the accessibility tree, which SwiftUI builds only when
+        // asked: on for the read, as an assistive app would.
+        Self.accessibilityTree(true)
         let barDrawn = await eventually(5) { self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.command", in: $0) } != nil }
+        Self.accessibilityTree(false)
         check("drawn over the page", barDrawn)
         page.command?.text = "nope"
         page.runCommand()
@@ -2900,7 +2904,17 @@ extension E2ERunner {
         await capture("emulated-image")
         let read = inspects(legacy)
         let pullButton = await shownText { $0.contains("Pull the arm64") }
-        if let pullButton { await click(at: CGPoint(x: pullButton.frame.midX, y: pullButton.frame.midY)) }
+        if let pullButton {
+            await click(at: CGPoint(x: pullButton.frame.midX, y: pullButton.frame.midY))
+        } else if let image = docker.images.first(where: { $0.Id == legacy }), let emulation = docker.emulation(ofImage: legacy),
+            let verb = page.verbs(for: image).first(where: { $0.title == emulation.imageVerbTitle })
+        {
+            // Vision didn't read the button (the check below says so): its
+            // verb, the one the box's button performs, so what follows —
+            // the engine's pull and the image read again — is still checked.
+            print("E2E INFO docker: the box's Pull button wasn't read; its verb performed instead")
+            verb.perform()
+        }
         let key = "ot/legacy:1 (linux/arm64)"
         let pulled = await eventually(5) {
             fake.requests.contains { $0.hasPrefix("POST /v1.47/images/create?") && $0.contains("platform=linux/arm64") }

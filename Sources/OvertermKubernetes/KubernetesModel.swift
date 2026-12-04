@@ -375,6 +375,17 @@ package final class KubernetesModel: ObservableObject {
         defaults.set(scopes.mapValues(\.persisted), forKey: Self.scopesKey)
     }
 
+    /// Each kind's list as it was left (K8S-U5): every page's, read from
+    /// the defaults once; kept there only where the selection is.
+    private lazy var listLayouts: KubeListLayouts = remembersSelection ? KubeListLayouts.load(defaults) : KubeListLayouts()
+
+    package func listLayout(of kind: String) -> KubeListLayout { listLayouts.layout(of: kind) }
+
+    package func keepListLayout(_ layout: KubeListLayout, for kind: String) {
+        guard listLayouts.set(layout, for: kind), remembersSelection else { return }
+        listLayouts.save(defaults)
+    }
+
     package init(proxies: KubeProxies = .shared) {
         self.proxies = proxies
         // A sample read is the page's to draw: the list's cells read it.

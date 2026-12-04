@@ -636,7 +636,10 @@ package final class E2ERunner {
         check("it shows the file", editor.document.url == file && editor.document.text.hasPrefix("let greeting"))
         let textView = Self.find(NSTextView.self, in: editor.view) { _ in true }
         check("the text is in the text view", textView?.string.hasPrefix("let greeting") == true)
-        check("the text is laid out (not a 0-wide container)", (textView?.frame.width ?? 0) > 100, "\(textView?.frame.width ?? 0)")
+        // The pane is uncollapsed before it is laid out at its width: wait for the layout.
+        check(
+            "the text is laid out (not a 0-wide container)", await eventually(3) { (textView?.frame.width ?? 0) > 100 },
+            "\(textView?.frame.width ?? 0)")
         check("the header names the file", await eventually(2) { Self.find(NSTextField.self, in: editor.view) { $0.stringValue == "hello.swift" } != nil })
         // Colours come from tree-sitter, off the main thread: a moment later.
         let colored = await eventually(3) {
@@ -1914,8 +1917,17 @@ package final class E2ERunner {
         // them, 20 pt, in the middle of the window.
         app.toggleDiff(nil)
         // Uncollapsing is published before the pane is laid out; its frame
-        // is .null until then, and .null insets to infinity.
-        await eventually(3) { (self.app.diffItem?.viewController.view.superview?.frame.width ?? 0) > 1 }
+        // is .null until then, and .null insets to infinity — and on a slow
+        // machine it is next given a width before its place: 0 pt tall, at
+        // the window's left. Laid out is tall, and right of every card shown
+        // before it.
+        let laidOut = await eventually(3) {
+            guard let item = self.app.diffItem, let frame = item.viewController.view.superview?.frame, !frame.isNull else { return false }
+            let others = self.app.split.splitViewItems.filter { $0 !== item && !$0.isCollapsed }
+            let left = others.compactMap { $0.viewController.view.superview?.frame.maxX }.max() ?? 0
+            return frame.width > 1 && frame.height > 0 && frame.minX >= left
+        }
+        check("the changes pane's column is laid out", laidOut, "\(String(describing: app.diffItem?.viewController.view.superview?.frame))")
         let opened = cards()
         check("a column opening beyond a shut one keeps the gap", gaps(opened).allSatisfy { abs($0 - CardColumn.gap) < 0.5 }, gaps(opened).map { "\($0)" }.joined(separator: ", "))
         check(
@@ -1976,9 +1988,27 @@ package final class E2ERunner {
         let chip = WhatsNewChip.drawn?.frame.offsetBy(dx: stripX, dy: 0)
         let backdrops = Self.stripBackdrops(app.tabBarView)
         check("nothing is drawn behind the strip", backdrops.isEmpty, backdrops.joined(separator: ", "))
+        // The empty space is the strip's own, read from its frames: past the
+        // tabs' row and before the chips at its right end (where the tabs'
+        // scroll view stops). A fraction of the window's width landed on the
+        // chips in a narrow window — CI's is 1024 pt wide.
+        func extent(_ role: StripExtentNSView.Role) -> CGRect? {
+            func find(_ view: NSView) -> StripExtentNSView? {
+                if let extent = view as? StripExtentNSView, extent.role == role { return extent }
+                for child in view.subviews { if let found = find(child) { return found } }
+                return nil
+            }
+            return app.tabBarView.flatMap(find).map { $0.convert($0.bounds, to: nil) }
+        }
+        let row = extent(.row)
+        let scroller = extent(.scroller)
+        let empty = (row?.maxX ?? 0)...max(row?.maxX ?? 0, scroller?.maxX ?? 0)
+        check(
+            "the strip has empty space between its tabs and its chips", empty.upperBound - empty.lowerBound > 60,
+            "row \(String(describing: row)), scroller \(String(describing: scroller)) in \(window.frame.width)")
         var dragArea: WindowDragView?
         for fraction in [0.35, 0.55, 0.75] {
-            let point = NSPoint(x: window.frame.width * fraction, y: lights.midY)
+            let point = NSPoint(x: empty.lowerBound + (empty.upperBound - empty.lowerBound) * fraction, y: lights.midY)
             if let chip, (chip.minX - 8...chip.maxX + 8).contains(point.x) { continue }
             let onTop = window.contentView?.superview?.hitTest(point)
             dragArea = dragArea ?? onTop as? WindowDragView
@@ -2447,7 +2477,10 @@ package final class E2ERunner {
         // Nothing run yet: ⇧⌘C and ⌘R say so in the header rather than nothing (TERM-U6).
         app.copyOutput(of: pane)
         check("⇧⌘C with nothing run says so", blocks.notice == PaneBlocks.Notice(text: "No command recorded here", done: false), blocks.notice?.text ?? "nothing said")
+        // SwiftUI builds its accessibility tree only when asked: on, as an assistive app would.
+        Self.accessibilityTree(true)
         check("drawn in the header", await eventually(5) { Self.accessibilityPress("pane.notice", in: self.app.window!.contentView!, press: false) })
+        Self.accessibilityTree(false)
         check(
             "the scrollbar is reported at all",
             await eventually(8) {
@@ -2657,6 +2690,7 @@ package final class E2ERunner {
         check("focusing again starts clean", app.focus.isFocusing && app.focus.held.isEmpty)
         app.toggleFocus(on: group)
         app.store.select(loose)
+        await inAppNoticeChecks(out: second, on: loose)
 
         // Broadcast types one line into every tab of the island.
         app.beginBroadcast(to: group)
@@ -4747,6 +4781,11 @@ package final class E2ERunner {
         check("what you asked, and what it is doing", card?.claude?.lastPrompt == "make the login test pass" && card?.claude?.currentTool == "Bash: make test")
         check("and where", card?.branch == "feat/overview" && card?.directory.map { ($0 as NSString).lastPathComponent } == "agentproj")
         check("the plain tab is there too", app.overview.cards.contains { $0.id == shell.id && $0.agent == nil })
+        // How long it has waited, from the tab's own clock — whatever its agent (AGT-U7).
+        check(
+            "and how long it has waited",
+            card?.activity.waitingSince.map { TabActivity.waited(since: $0) } == "waiting <1 min", String(describing: card?.activity.waitingSince))
+        check("the chip's list puts it first too", AttentionWatch.waiting(in: app.store.tabs).first?.id == agentTab.id)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             await pause(0.8)
             app.captureWindow(to: png)
@@ -4771,7 +4810,82 @@ package final class E2ERunner {
         app.chooseOverviewCard(agentTab.id)
         check("a card goes to its tab", app.overviewView?.isHidden == true && app.store.selectedID == agentTab.id)
         check("with the keyboard", await eventually(3) { self.app.store.selected?.terminal === self.window.firstResponder })
+        await overviewKeys(agentTab: agentTab, shell: shell)
         await overviewOtherAgents()
+    }
+
+    /// AGT-U3: the cards by keyboard — the highlight on the first, moved
+    /// by the arrows and h j k l, ↩ and 1–9 to a tab — and a waiting
+    /// card's own answers, typed as the Inbox's are.
+    private func overviewKeys(agentTab: Tab, shell: Tab) async {
+        let question = """
+            Do you want to make this edit?
+            ❯ 1. Yes
+              2. No, and tell Claude what to do differently
+            """
+        try? question.write(to: out("overview-prompt.txt"), atomically: true, encoding: .utf8)
+        agentTab.terminal.insertText("clear; cat \(out("overview-prompt.txt").path)")
+        agentTab.terminal.pressReturn()
+        check("the agent asks", await eventually(10) { (agentTab.terminal.visibleText ?? "").contains("2. No, and tell") })
+        app.store.select(shell)
+        _ = await eventually(2) { self.app.store.selectedID == shell.id }
+        agentTab.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
+        check("it waits again", agentTab.activity.mark == .waiting, "\(agentTab.activity.mark)")
+
+        app.showAgentOverview(nil)
+        let read = await eventually(6) { self.app.overview.cards.first?.id == agentTab.id && self.app.overview.cards.first?.prompt != nil }
+        check("the waiting card has its question's answers", read, "\(app.overview.cards.first.map { "\($0.title) \($0.prompt as Any)" } ?? "none")")
+        check("the highlight is on the first card", app.overview.highlighted == app.overview.cards.first?.id)
+        check("a card that asks nothing has none", app.overview.cards.first { $0.id == shell.id }?.prompt == nil)
+        Self.accessibilityTree(true)
+        let said = await eventually(4) {
+            self.app.overviewView.map { Self.accessibilityPress("overview.keys", in: $0, press: false) } == true
+        }
+        Self.accessibilityTree(false)
+        check("the keys are said", said)
+
+        // Through the app's event path, as a press is: the overview takes
+        // its keys whatever has the keyboard under it.
+        func press(_ code: UInt16, _ characters: String) {
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: code)
+            {
+                NSApp.sendEvent(event)
+            }
+        }
+        let order = app.overview.cards.map(\.id)
+        press(124, "\u{f703}")
+        check("→ moves the highlight on", order.count > 1 && app.overview.highlighted == order[1], "\(order.count)")
+        press(4, "h")
+        check("h moves it back", app.overview.highlighted == order.first)
+        press(123, "\u{f702}")
+        check("← on the first stays", app.overview.highlighted == order.first)
+
+        guard let prompt = app.overview.cards.first(where: { $0.id == agentTab.id })?.prompt,
+            let card = app.overview.cards.first(where: { $0.id == agentTab.id })
+        else { return check("a card to answer", false) }
+        check("its choices are the screen's", prompt.choices.map(\.key) == ["1", "2"], "\(prompt.choices.map(\.key))")
+        app.answerOverviewCard(card, prompt.choices[0])
+        check(
+            "answering types the choice into the agent",
+            await eventually(8) {
+                let text = agentTab.terminal.visibleText ?? ""
+                return text.contains("command not found: 1") || text.contains("no such entry in dir stack")
+            }, String((agentTab.terminal.visibleText ?? "").suffix(60)).debugDescription)
+        check("and the overview stays open for the rest", app.overviewView?.isHidden == false)
+
+        // 1–9: the nth card's tab.
+        let second = app.overview.cards.count > 1 ? app.overview.cards[1].id : nil
+        press(19, "2")
+        check("2 goes to the second card's tab", await eventually(3) { self.app.overviewView?.isHidden == true && self.app.store.selectedID == second })
+        // ↩: the highlighted card's.
+        app.showAgentOverview(nil)
+        _ = await eventually(4) { self.app.overview.highlighted != nil }
+        let highlighted = app.overview.highlighted
+        press(36, "\r")
+        check("↩ goes to the highlighted card's tab", await eventually(3) { self.app.overviewView?.isHidden == true && self.app.store.selectedID == highlighted })
     }
 
     /// AGT-U4: a Codex card reads its rollout (a prepared one, in this
@@ -5144,6 +5258,8 @@ package final class E2ERunner {
         // opencode's, from its own database (the isolated run's fixture, never yours):
         // beside Claude's, newest first, resumed with `opencode --session`.
         await opencodeSessionsChecks(repo: repo)
+        // Codex's, from its rollouts (the isolated run's own folder): the filter, the transcript (AGT-N5).
+        await codexSessionsChecks(repo: repo)
     }
 
     /// Usage: what the agents say is left, and what their logs say it
@@ -6396,11 +6512,7 @@ package final class E2ERunner {
         let highlight = shell.dropHighlight
         check("the pane is highlighted", highlight?.superview === host && highlight?.isHidden == false)
         check("saying what a drop does", await eventually(3) { highlight?.text == "Drop to insert 3 paths" }, highlight?.text ?? "nil")
-        let clips: Bool = {
-            guard let highlight else { return false }
-            if #available(macOS 14, *) { return highlight.clipsToBounds }
-            return highlight.layer?.masksToBounds == true
-        }()
+        let clips = highlight?.clipsToBounds == true
         check("drawn over the pane only", highlight?.frame == shell.frame && clips, "\(String(describing: highlight?.frame)) vs \(shell.frame)")
         check("it doesn't take the keyboard", window.firstResponder === firstResponder && !(highlight?.acceptsFirstResponder ?? true))
         shell.draggingExited(files)

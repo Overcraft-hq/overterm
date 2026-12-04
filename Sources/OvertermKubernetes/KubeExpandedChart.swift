@@ -136,7 +136,7 @@ package struct KubeExpandedChartView: View {
         .background(theme.strip)
         .onContinuousHover { _ in page.noteMetricsInput() }
         .onAppear { if let live { expanded.remember(live) } }
-        .onChange(of: live) { new in if let new { expanded.remember(new) } }
+        .onChange(of: live) { _, new in if let new { expanded.remember(new) } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(Self.identifier)
     }

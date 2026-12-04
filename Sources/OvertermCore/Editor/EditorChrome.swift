@@ -68,7 +68,7 @@ package final class EditorHeaderView: NSView {
         super.init(frame: .zero)
         // Views don't clip by default since macOS 14: a fill of the dirty
         // rect reached past this one and painted over the whole editor.
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
         tabs.orientation = .horizontal
         tabs.spacing = 0
         tabs.alignment = .centerY
@@ -264,7 +264,7 @@ private final class EditorTabView: NSView {
         super.init(frame: .zero)
         // Views don't clip by default since macOS 14: a fill of the dirty
         // rect reached past this one and painted over the whole editor.
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
         toolTip = item.path
         let title = NSTextField(labelWithString: item.name)
         title.font = .systemFont(ofSize: 12, weight: isActive ? .medium : .regular)
@@ -358,7 +358,7 @@ package final class EditorBreadcrumbView: NSView {
         super.init(frame: .zero)
         // Views don't clip by default since macOS 14: a fill of the dirty
         // rect reached past this one and painted over the whole editor.
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
         label.font = .systemFont(ofSize: 11.5)
         label.lineBreakMode = .byTruncatingHead
         // Below the window's own hold on its size (500): a long path is
@@ -439,7 +439,7 @@ package final class EditorStatusBar: NSView {
         super.init(frame: .zero)
         // Views don't clip by default since macOS 14: a fill of the dirty
         // rect reached past this one and painted over the whole editor.
-        if #available(macOS 14, *) { clipsToBounds = true }
+        clipsToBounds = true
         problems.isBordered = false
         problems.target = self
         problems.action = #selector(showProblems)

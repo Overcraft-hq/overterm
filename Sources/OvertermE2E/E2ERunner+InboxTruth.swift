@@ -9,10 +9,20 @@ extension E2ERunner {
         // The question back on the agent's screen, the tab waiting.
         agent.terminal.insertText("clear; cat \(out("prompt.txt").path)")
         agent.terminal.pressReturn()
-        _ = await eventually(10) { (agent.terminal.visibleText ?? "").contains("3. No, and tell") }
+        // The screen holds the answer before it until `clear` runs: wait for the question alone.
+        _ = await eventually(10) {
+            let text = agent.terminal.visibleText ?? ""
+            return text.contains("3. No, and tell") && !text.contains("Log the raw body")
+        }
         agent.activity.seen()
         agent.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
-        app.refreshInbox()
+        // The card is read off the screen: read again until it offers the Deny ⌫ types.
+        let read = await eventually(5) {
+            self.app.refreshInbox()
+            self.app.inbox.highlighted = agent.id
+            return self.app.inbox.choice(for: .deny) != nil
+        }
+        check("the card offers a Deny", read, String((agent.terminal.visibleText ?? "").suffix(200)).debugDescription)
         let entry = app.inbox.entries.first { $0.id == agent.id }
         check(
             "the wait is counted from when it began",

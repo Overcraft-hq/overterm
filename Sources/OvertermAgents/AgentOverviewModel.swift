@@ -40,6 +40,10 @@ package final class AgentOverviewModel: ObservableObject {
         package var usage: AgentUsage? = nil
         /// What its agents' ended runs left running (6.9): "left 2 behind".
         package var left = 0
+        /// The question a waiting agent asks, with its choices, as the
+        /// Inbox reads it (`InboxModel.choices`: a choice marked, AGT-G1):
+        /// the card's answer buttons (AGT-U3). Nil for anything else.
+        package var prompt: AgentPrompt? = nil
     }
 
     /// What an agent spends, it and everything under it (its tools, its
@@ -55,6 +59,21 @@ package final class AgentOverviewModel: ObservableObject {
     }
 
     @Published package private(set) var cards: [Card] = []
+    /// The card the keys are on (AGT-U3): ← → ↑ ↓ and h j k l move it,
+    /// ↩ goes to its tab. Kept across refreshes while its card is there.
+    @Published package var highlighted: Tab.ID?
+
+    /// The highlight `offset` cards on (a row is `columns` of them), in
+    /// bounds; none yet, the first.
+    package func move(_ offset: Int) {
+        let at = cards.firstIndex { $0.id == highlighted }
+        guard let next = AgentOverviewKeys.moved(from: at, by: offset, count: cards.count) else { return }
+        highlighted = cards[next].id
+    }
+
+    /// As the overview opens: the highlight goes to the first card — the
+    /// most urgent — once the cards are read again.
+    package func highlightFirst() { highlighted = nil }
     /// A refresh still reading: the next poll skips rather than piling up
     /// (and landing out of order) behind a slow one.
     package private(set) var isRefreshing = false
@@ -81,8 +100,10 @@ package final class AgentOverviewModel: ObservableObject {
     /// `screen`: a pane's text as the card may show it — the window's
     /// scrubs it as ⌘L's selection is (a pod's, a pinned tab's, a pane
     /// that printed Terraform's secrets).
+    /// `choices`: a waiting tab's question as the Inbox would offer it.
     package func refresh(
-        _ tabs: [Tab], census: ActivitySampler = .app, screen: @MainActor (Tab, TerminalView) -> String? = { _, pane in pane.visibleText }
+        _ tabs: [Tab], census: ActivitySampler = .app, screen: @MainActor (Tab, TerminalView) -> String? = { _, pane in pane.visibleText },
+        choices: @MainActor (Tab) -> AgentPrompt? = { _ in nil }
     ) async {
         guard !isRefreshing else { return }
         isRefreshing = true
@@ -111,8 +132,10 @@ package final class AgentOverviewModel: ObservableObject {
                     let pane = card.agentPane.flatMap { tag in tab.terminals.first { $0.processTag == tag } } ?? tab.terminal
                     card.screen = screen(tab, pane).map { AgentScreenLines.last($0) } ?? []
                 }
+                if card.activity.mark == .waiting, let tab = tabs.first(where: { $0.id == card.id }) { card.prompt = choices(tab) }
                 return card
             })
+        if highlighted == nil || !self.cards.contains(where: { $0.id == highlighted }) { highlighted = self.cards.first?.id }
     }
 
     /// A tab's card, with the agent the census found running in it — and,
@@ -191,7 +214,11 @@ package final class AgentOverviewModel: ObservableObject {
             if card.activity.mark == .done { return 3 }
             return card.agent != nil ? 4 : 5
         }
-        return cards.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        // Among the waiting, the one that has waited longest first (AGT-U7).
+        func since(_ card: Card) -> Date { card.activity.mark == .waiting ? card.activity.waitingSince ?? .distantFuture : .distantFuture }
+        return cards.enumerated().sorted {
+            (rank($0.element), since($0.element), $0.offset) < (rank($1.element), since($1.element), $1.offset)
+        }.map(\.element)
     }
 }
 

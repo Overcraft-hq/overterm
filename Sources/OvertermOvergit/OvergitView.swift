@@ -197,7 +197,7 @@ package struct OvergitView: View {
                 .padding(.bottom, 8)
             }
             // What the keyboard moves to is brought into view; nothing else scrolls.
-            .onChange(of: model.keyFocus) { focus in
+            .onChange(of: model.keyFocus) { _, focus in
                 guard let focus else { return }
                 proxy.scrollTo(focus)
             }
@@ -239,8 +239,8 @@ package struct OvergitView: View {
             // Each worktree's state, read only while this shows (GIT-N6).
             worktreeRows
                 .onAppear { worktrees.readStatuses() }
-                .onChange(of: worktrees.worktrees) { _ in worktrees.readStatuses() }
-                .onChange(of: diff.refreshCount) { _ in worktrees.readStatuses() }
+                .onChange(of: worktrees.worktrees) { _, _ in worktrees.readStatuses() }
+                .onChange(of: diff.refreshCount) { _, _ in worktrees.readStatuses() }
         case .stashes: stashes
         case .tags: tags
         case .remotes: remotes
