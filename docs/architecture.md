@@ -1204,6 +1204,17 @@ word in the pane's header for `noticeLasts` — "Copied N lines of
 here" — and the last command's output is read as every command's is,
 up to the next command's line.
 
+With no finished command to act on, ⇧⌘C, ⌘R and Last Output to Note say
+why (TERM-G8, `PaneBlocks.sayNothingRecorded` over the pure
+`nothingRecorded`): the ledger is only as good as shell integration, so
+the first time in a pane it says "No commands recorded here. Shell
+integration isn't loaded" — or, when a command is still running (`ssh
+host`, a shell inside a shell), that it is and that what runs inside it
+isn't recorded — and after that just "No command recorded here"; a shell
+that has reported (`TerminalView.shellReported`) and run nothing yet says
+"No command recorded here yet". Integration snippets for ssh servers stay
+out of scope.
+
 **A pane's commands** (TERM-N1: `PaneCommandList` (pure),
 `TerminalWindowController+PaneCommands`): ⇧⌘H, Edit ▸ Commands Run in
 This Pane…, the pane's menu and ⌘K list the whole ledger, newest first —
