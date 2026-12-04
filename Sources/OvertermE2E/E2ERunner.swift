@@ -2570,6 +2570,7 @@ package final class E2ERunner {
         check(
             "the map says its commands and the failure", said.hasPrefix("\(blocks.ledger.blocks.count) commands, \(blocks.ledger.failures.count) failed"),
             said)
+        await scrollMapChecks(pane, blocks: blocks, bad: bad)
 
         // ⌘R types it again without running it: a destructive command is
         // still yours to press Return on.

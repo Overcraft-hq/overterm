@@ -280,4 +280,87 @@ final class CommandLedgerTests: XCTestCase {
         XCTAssertNil(ledger.lastFinished)
         XCTAssertNil(ledger.running)
     }
+
+    // TERM-U7: the map dragged, and its marks said.
+
+    /// Three commands over 1,000 rows, a 40-row screen at the bottom.
+    private func mapped() -> CommandLedger {
+        var ledger = CommandLedger()
+        at(&ledger, rows: 100)
+        ledger.began(command: "make")
+        at(&ledger, rows: 300)
+        ledger.finished(exitCode: 0, seconds: 4.2)
+        ledger.began(command: "make test")
+        at(&ledger, rows: 600)
+        ledger.finished(exitCode: 2, seconds: 8.1)
+        ledger.began(command: "make e2e")
+        at(&ledger, rows: 1_000)
+        return ledger
+    }
+
+    func testAPointOnTheMapIsARow() {
+        let ledger = mapped()
+        XCTAssertEqual(ledger.row(atFraction: 0), 0)
+        XCTAssertEqual(ledger.row(atFraction: 0.5), 500)
+        XCTAssertEqual(ledger.row(atFraction: 1), 999, "the last row, never past it")
+        XCTAssertEqual(ledger.row(atFraction: -0.2), 0, "above the map is its top")
+        XCTAssertEqual(ledger.row(atFraction: 7), 999)
+        XCTAssertEqual(CommandLedger().row(atFraction: 0.5), 0, "nothing printed yet")
+    }
+
+    func testADragCentresTheViewportWithinTheScrollback() {
+        let ledger = mapped()
+        XCTAssertEqual(ledger.lastOffset, 960)
+        XCTAssertEqual(ledger.offset(centredOn: 500), 480)
+        XCTAssertEqual(ledger.offset(centredOn: 10), 0, "the top stops at the first row")
+        XCTAssertEqual(ledger.offset(centredOn: 999), 960, "the bottom where libghostty stops")
+        XCTAssertEqual(ledger.offset(top: 500), 500)
+        XCTAssertEqual(ledger.offset(top: 990), 960)
+    }
+
+    func testTheMarkUnderThePointer() {
+        let ledger = mapped()
+        let test = ledger.blocks[1]
+        let place = ledger.position(of: test)!.lowerBound
+        XCTAssertEqual(ledger.block(nearFraction: place + 0.003, tolerance: 0.005)?.command, "make test")
+        XCTAssertNil(ledger.block(nearFraction: place + 0.05, tolerance: 0.005), "nothing between marks")
+        XCTAssertEqual(ledger.block(nearFraction: 0.4, tolerance: 0.2)?.command, "make test", "the nearest of two in reach")
+        XCTAssertEqual(test.mapLabel, "make test — exit 2 · 8.1 s")
+        XCTAssertEqual(ledger.blocks[0].mapLabel, "make — 4.2 s")
+        XCTAssertEqual(ledger.blocks[2].mapLabel, "make e2e — running")
+        let long = CommandBlock(id: 9, command: String(repeating: "x", count: 300), startRow: 0, endRow: 1)
+        XCTAssertEqual(long.mapLabel.count, 120 + " — running".count, "a long command cut")
+    }
+
+    @MainActor func testAPressOnTheMapScrollsByWhatItAskedBefore() {
+        let blocks = PaneBlocks()
+        blocks.handle(.scrolled(total: 1_000, offset: 960, rows: 40))
+        // A click: that row to the top.
+        XCTAssertEqual(blocks.mapScroll(toFraction: 0.5, dragging: false), 500 - 960)
+        blocks.mapScrollEnded()
+        // A drag, before libghostty has said where the viewport went: each
+        // step counted from the last one asked, never twice.
+        XCTAssertEqual(blocks.mapScroll(toFraction: 0.5, dragging: true), 480 - 960)
+        XCTAssertEqual(blocks.mapScroll(toFraction: 0.6, dragging: true), 580 - 480)
+        XCTAssertEqual(blocks.mapScroll(toFraction: 0.6, dragging: true), 0)
+        XCTAssertEqual(blocks.mapScroll(toFraction: 0, dragging: true), -580)
+        blocks.mapScrollEnded()
+        blocks.handle(.scrolled(total: 1_000, offset: 0, rows: 40))
+        XCTAssertEqual(blocks.mapScroll(toFraction: 1, dragging: true), 960, "after it, the ledger's offset again")
+        blocks.mapScrollEnded()
+    }
+
+    @MainActor func testAClickOnAMarkPutsItsCommandAtTheTop() {
+        let blocks = PaneBlocks()
+        blocks.handle(.scrolled(total: 100, offset: 60, rows: 40))
+        blocks.titleChanged("make test", cwd: nil)
+        blocks.handle(.scrolled(total: 1_000, offset: 960, rows: 40))
+        guard let test = blocks.ledger.blocks.first, let place = blocks.ledger.position(of: test)?.lowerBound else {
+            return XCTFail("a located block")
+        }
+        XCTAssertEqual(
+            blocks.mapScroll(toFraction: place + 0.004, dragging: false, tolerance: 0.005), Int(test.startRow) - 960,
+            "a click just off the mark still goes to its command")
+        blocks.mapScrollEnded()
+    }
 }

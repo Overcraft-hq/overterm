@@ -5,8 +5,9 @@ import SwiftUI
 ///
 /// A terminal's scrollback is the one place in the window with no overview
 /// at all — you scroll until you recognise something. The map answers "is
-/// there a failure above me, and how far" without scrolling, and clicking
-/// a mark goes there.
+/// there a failure above me, and how far" without scrolling; clicking a
+/// mark goes there, a mark under the pointer says its command, and a drag
+/// scrolls.
 ///
 /// It draws over the terminal rather than beside it. libghostty owns the
 /// grid, so insetting it would mean 16 pt off every pane's width forever
@@ -25,6 +26,10 @@ package struct ScrollMapView: View {
     }
 
     package static let width: CGFloat = 16
+    /// How near a mark the pointer counts as on it, above or below.
+    static let markReach: CGFloat = 4
+
+    @State private var dragging = false
 
     private var ledger: CommandLedger { blocks.ledger }
 
@@ -46,16 +51,36 @@ package struct ScrollMapView: View {
                     RoundedRectangle(cornerRadius: 1)
                         .fill(mark.color)
                         .frame(height: mark.failed ? 4 : 2)
-                        .offset(y: mark.y * height)
+                        // Its own tooltip (TERM-U7): the command and how it
+                        // went, over a band taller than the 2 pt it draws.
+                        .frame(height: Self.markReach * 2)
+                        .contentShape(Rectangle())
+                        .help(mark.label)
+                        .offset(y: mark.y * height - Self.markReach)
                         .padding(.horizontal, mark.failed ? 2 : 4)
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { point in
-                // Put what was clicked at the top of the viewport.
-                let row = UInt64((point.y / max(height, 1)) * Double(ledger.total))
-                scroll(ledger.lines(toReach: row))
-            }
+            // A click puts what was under it at the top of the viewport (a
+            // mark: its command); a drag moves the viewport with the
+            // pointer, as a scrollbar's thumb does.
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        if !dragging, abs(drag.translation.height) < 3 { return }
+                        dragging = true
+                        scroll(blocks.mapScroll(toFraction: drag.location.y / max(height, 1), dragging: true))
+                    }
+                    .onEnded { drag in
+                        if !dragging {
+                            scroll(
+                                blocks.mapScroll(
+                                    toFraction: drag.location.y / max(height, 1), dragging: false,
+                                    tolerance: Self.markReach / max(height, 1)))
+                        }
+                        dragging = false
+                        blocks.mapScrollEnded()
+                    })
         }
         .frame(width: Self.width)
         .opacity(blocks.showMap ? 1 : 0)
@@ -65,7 +90,7 @@ package struct ScrollMapView: View {
         // the edge of a pane would hit the map instead.
         .allowsHitTesting(blocks.showMap)
         .onHover { blocks.hoverMap($0) }
-        .help("The scrollback — a mark for each command, red where one failed")
+        .help("The scrollback — a mark for each command, red where one failed. Drag to scroll, click to jump")
         // A11Y-G6: one element, the map in words; its marks are drawn only.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Scrollback map")
@@ -78,6 +103,7 @@ package struct ScrollMapView: View {
         let y: Double
         let failed: Bool
         let color: Color
+        let label: String
     }
 
     private var marks: [Mark] {
@@ -85,7 +111,8 @@ package struct ScrollMapView: View {
             guard let position = ledger.position(of: block) else { return nil }
             return Mark(
                 id: block.id, y: position.lowerBound, failed: block.failed,
-                color: block.failed ? TabStatusStyle.failed : (block.isRunning ? TabStatusStyle.working : theme.text3))
+                color: block.failed ? TabStatusStyle.failed : (block.isRunning ? TabStatusStyle.working : theme.text3),
+                label: block.mapLabel)
         }
     }
 
