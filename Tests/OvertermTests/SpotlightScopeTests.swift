@@ -137,4 +137,33 @@ final class SpotlightScopeTests: XCTestCase {
         XCTAssertGreaterThan(wide.lines, all.lines)
         XCTAssertGreaterThan(wide.output, all.output)
     }
+
+    // MARK: Why nothing shows (EDIT-U6)
+
+    private func status(
+        _ scope: SpotlightModel.Scope, rows: [SpotlightModel.Row] = [], searching: Bool = false, unavailable: Bool = false, query: String = "match"
+    ) -> String? {
+        SpotlightModel.status(scope: scope, query: query, rows: rows, searching: searching, unavailable: unavailable)
+    }
+
+    /// Files and Notes with nothing under the chips say one line of why:
+    /// still searching, nothing matched, or nothing to search in.
+    func testFilesAndNotesSayWhyTheyShowNothing() {
+        XCTAssertEqual(status(.files, searching: true), "Searching…")
+        XCTAssertEqual(status(.files), "No files or lines match")
+        XCTAssertEqual(status(.files, unavailable: true), "Not a git checkout")
+        XCTAssertEqual(status(.files, searching: true, unavailable: true), "Not a git checkout", "no checkout is never 'searching'")
+        XCTAssertEqual(status(.notes, searching: true), "Searching…")
+        XCTAssertEqual(status(.notes), "No notes or lines match")
+        XCTAssertEqual(status(.notes, unavailable: true), "No notes to search")
+    }
+
+    func testTheLineIsOnlyForAnEmptyFilesOrNotesTabWithAQuery() {
+        XCTAssertNil(status(.files, rows: [.file("a.swift")]), "rows say it themselves")
+        XCTAssertNil(status(.notes, rows: [.refine(.notes)]))
+        XCTAssertNil(status(.files, query: ""), "no query, no chips")
+        XCTAssertNil(status(.all))
+        XCTAssertNil(status(.terminal))
+        XCTAssertNil(status(.tabs))
+    }
 }

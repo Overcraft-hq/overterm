@@ -19,7 +19,13 @@ package struct ContentMatch: Hashable, Sendable {
 package enum CheckoutSearch {
     /// Tracked plus untracked-but-not-ignored files, relative to `root`.
     package static func files(in root: URL) async -> [String] {
-        let output = (try? await Git.run(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: root)) ?? ""
+        await listing(in: root) ?? []
+    }
+
+    /// `files`', nil when git can't list them — not a checkout — which an
+    /// empty checkout is not (EDIT-U6).
+    package static func listing(in root: URL) async -> [String]? {
+        guard let output = try? await Git.run(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: root) else { return nil }
         return Array(Set(output.split(separator: "\0").map(String.init))).sorted()
     }
 

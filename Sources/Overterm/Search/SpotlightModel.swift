@@ -122,6 +122,18 @@ package final class SpotlightModel: ObservableObject {
     @Published package private(set) var rows: [Row] = []
     @Published package var selectedIndex = 0
     @Published package private(set) var root: URL?
+    /// The line under the chips while Files or Notes shows nothing: why
+    /// (EDIT-U6) — still searching, nothing matches, nothing to search.
+    @Published package private(set) var status: String?
+
+    /// How far the checkout's file list got: `failed`, git couldn't list
+    /// it — not a checkout.
+    private enum Listing { case noRoot, reading, failed, read }
+    private var listing = Listing.noRoot
+    /// The kinds whose search is still going for this query.
+    private var searching: Set<Scope> = []
+    /// The notes had a vault to search when this query started.
+    private var hasVault = false
 
     package private(set) weak var terminal: TerminalView?
     private var files: [String] = []
@@ -156,19 +168,26 @@ package final class SpotlightModel: ObservableObject {
         notesCut = false
         paneRows = []
         paneSources = nil
+        listing = root == nil ? .noRoot : .reading
+        searching = []
+        hasVault = false
         // The terminal search runs behind the overlay (no bar), so matches
         // highlight as you type; its count feeds the first row.
         terminal.search.begin(needle: nil)
         totalSubscription = terminal.search.$total.sink { [weak self] _ in
             DispatchQueue.main.async { self?.rebuild() }
         }
-        query = needle ?? ""
+        // The same query as last time searches again: what it found was
+        // cleared above, and what it says (`status`) is this opening's.
+        let opening = needle ?? ""
+        if query == opening, !opening.isEmpty { search() } else { query = opening }
         rebuild()
         if let root {
             Task { [weak self] in
-                let list = await CheckoutSearch.files(in: root)
+                let list = await CheckoutSearch.listing(in: root)
                 guard let self, self.root == root else { return }
-                self.files = list
+                self.files = list ?? []
+                self.listing = list == nil ? .failed : .read
                 self.search()
             }
         }
@@ -204,6 +223,10 @@ package final class SpotlightModel: ObservableObject {
             contentsCut = false
         }
         let vault = notes?()
+        hasVault = vault != nil
+        searching = []
+        if root != nil, !query.isEmpty { searching.insert(.files) }
+        if vault != nil, query.count >= 2 { searching.insert(.notes) }
         // Names now — the index has them; what notes say after the grep.
         // One more of each is asked for than is kept: there being one says
         // the list is cut (EDIT-U5).
@@ -226,6 +249,8 @@ package final class SpotlightModel: ObservableObject {
             guard !Task.isCancelled, let self, self.query == query else { return }
             self.names = ranked.items
             self.namesCut = ranked.cut
+            // A short query greps nothing: its names are all of it.
+            if query.count < 2 { self.searching.remove(.files) }
             self.rebuild()
             guard query.count >= 2 else { return }
             try? await Task.sleep(nanoseconds: 150_000_000)  // settle typing
@@ -241,6 +266,7 @@ package final class SpotlightModel: ObservableObject {
                 guard !Task.isCancelled, self.query == query else { return }
                 self.contents = found.items
                 self.contentsCut = found.cut
+                self.searching.remove(.files)
                 self.rebuild()
             }
             if let vault {
@@ -248,6 +274,7 @@ package final class SpotlightModel: ObservableObject {
                 guard !Task.isCancelled, self.query == query else { return }
                 self.noteRows = (noteNames ?? []) + lines.prefix(lineLimit)
                 self.notesCut = noteNamesCut || lines.count > lineLimit
+                self.searching.remove(.notes)
                 self.rebuild()
             }
         }
@@ -259,6 +286,26 @@ package final class SpotlightModel: ObservableObject {
             scope: scope, query: query, terminalTotal: terminal?.search.total, names: names, contents: contents, notes: noteRows,
             panes: paneRows, cut: cut)
         selectedIndex = rows.firstIndex { $0.id == before } ?? 0
+        let unavailable: Bool =
+            switch scope {
+            case .files: listing == .noRoot || listing == .failed
+            case .notes: !hasVault
+            default: false
+            }
+        let looking = searching.contains(scope) || (scope == .files && listing == .reading)
+        status = Self.status(scope: scope, query: query, rows: rows, searching: looking, unavailable: unavailable)
+    }
+
+    /// The line under the chips (EDIT-U6): only Files and Notes, only with
+    /// a query and nothing to show — nothing to search in, still looking,
+    /// or nothing matched. Pure.
+    package nonisolated static func status(scope: Scope, query: String, rows: [Row], searching: Bool, unavailable: Bool) -> String? {
+        guard !query.isEmpty, rows.isEmpty else { return nil }
+        switch scope {
+        case .files: return unavailable ? "Not a git checkout" : searching ? "Searching…" : "No files or lines match"
+        case .notes: return unavailable ? "No notes to search" : searching ? "Searching…" : "No notes or lines match"
+        case .all, .terminal, .tabs: return nil
+        }
     }
 
     /// The rows a tab shows. Pure: the tabs are tested without a terminal.

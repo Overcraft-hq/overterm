@@ -32,6 +32,17 @@ package struct SpotlightView: View {
                 .frame(height: ChromeMetrics.row(44))
                 .padding(.horizontal, 14)
                 if !model.query.isEmpty { scopes }
+                // Files and Notes with nothing to show say why (EDIT-U6).
+                if let status = model.status {
+                    Divider().opacity(0.4)
+                    Text(verbatim: status)
+                        .font(.system(size: ChromeMetrics.text(12)))
+                        .foregroundStyle(theme.dimText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .accessibilityIdentifier("spotlight.status")
+                }
                 if !model.rows.isEmpty {
                     Divider().opacity(0.4)
                     results

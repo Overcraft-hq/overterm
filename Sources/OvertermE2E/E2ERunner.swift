@@ -4159,6 +4159,7 @@ package final class E2ERunner {
         check("Return on a file opens it", await eventually(3) { self.app.editor?.document.url?.lastPathComponent == "notes.md" })
         await searchFromTheEditorChecks()
         await cutShortChecks(from: tab)
+        await whyNothingShowsChecks(from: tab, repo: repo)
 
         app.showSpotlight(for: tab.terminal, needle: "needleword")
         check("a needle can come in", app.spotlight.query == "needleword")
@@ -4241,6 +4242,28 @@ package final class E2ERunner {
             "\(app.spotlight.countLabel(of: .files) ?? "nil") \(app.spotlight.rows.map(\.id))")
         app.spotlight.scope = .all
         app.hideSpotlight(keepTerminalSearch: false)
+    }
+
+    /// EDIT-U6: Files with nothing to show says why, in one line under the
+    /// chips — looking, nothing matched, or a folder git can't list.
+    /// Asked of the model, as the Notes scenario does.
+    private func whyNothingShowsChecks(from tab: Tab, repo: URL) async {
+        let plain = scratch.appendingPathComponent("plainfolder")
+        try? FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        try? "plainword\n".write(to: plain.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        app.spotlight.scope = .files
+        app.spotlight.open(root: repo, terminal: tab.terminal, needle: "zqxjvk-nowhere")
+        check("Files says it is searching while it looks", app.spotlight.status == "Searching…", app.spotlight.status ?? "nil")
+        check(
+            "then that nothing matches", await eventually(5) { self.app.spotlight.status == "No files or lines match" },
+            "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.open(root: plain, terminal: tab.terminal, needle: "plainword")
+        check(
+            "a folder git can't list says so", await eventually(5) { self.app.spotlight.status == "Not a git checkout" },
+            "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.scope = .all
+        check("All has no such line: the terminal row is always there", app.spotlight.status == nil, app.spotlight.status ?? "nil")
+        app.spotlight.close(keepTerminalSearch: false)
     }
 
     /// ⌘F's Tabs (TERM-N4): another tab's split pane printed it — its row
