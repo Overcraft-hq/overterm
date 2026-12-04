@@ -1,0 +1,108 @@
+import Foundation
+import XCTest
+
+@testable import Overterm
+@testable import OvertermDocker
+
+/// FLOW-G8: what a worktree's removal says of its stack, its ports of its
+/// own and its Kubernetes binding, the boxes it offers, why Clean Up keeps
+/// it, and the removal's order — the stack down first, the records last.
+final class WorktreeLeftoversTests: XCTestCase {
+    func testNothingSaysNothing() {
+        let none = WorktreeLeftovers(stacks: [.init(name: "empty", containers: 0, running: 0)])
+        XCTAssertTrue(none.isEmpty, "a project without containers is no stack")
+        XCTAssertEqual(none.paragraph, "")
+        XCTAssertTrue(none.boxes.isEmpty)
+        XCTAssertNil(none.keptReason)
+    }
+
+    func testTheQuestionListsEachAndOffersEach() {
+        let leftovers = WorktreeLeftovers(
+            stacks: [.init(name: "shop-wt", containers: 3, running: 2)], portFolders: ["/w/shop-wt"], binding: "kind-dev · shop")
+        XCTAssertEqual(
+            leftovers.lines,
+            [
+                "• Compose project “shop-wt” — 2 of 3 containers running", "• Ports of its own (Up on Free Ports), kept in Overterm’s folder",
+                "• Kubernetes binding — kind-dev · shop",
+            ])
+        XCTAssertTrue(leftovers.paragraph.hasPrefix("It also has:\n"))
+        XCTAssertEqual(leftovers.boxes.map(\.box), [.stack, .volumes, .ports, .binding])
+        XCTAssertEqual(leftovers.boxes.map(\.ticked), [true, false, true, true], "volumes only when ticked")
+        XCTAssertEqual(
+            leftovers.choice(ticked: [.stack, .ports, .binding]),
+            .init(takeDown: ["shop-wt"], volumes: false, forgetPorts: ["/w/shop-wt"], unbind: true))
+        XCTAssertEqual(leftovers.choice(ticked: [.stack, .volumes]).downVerb, ["down", "--volumes"])
+        XCTAssertEqual(leftovers.choice(ticked: [.volumes]), .none, "volumes alone take nothing down")
+        XCTAssertEqual(WorktreeLeftovers.said(.init(name: "a", containers: 1, running: 0)), "Compose project “a” — 1 container, stopped")
+        XCTAssertEqual(WorktreeLeftovers.said(.init(name: "a", containers: 2, running: 2)), "Compose project “a” — 2 containers, running")
+    }
+
+    func testCleanUpKeepsAWorktreeUnderItsStack() {
+        XCTAssertEqual(WorktreeLeftovers(stacks: [.init(name: "shop", containers: 2, running: 1)]).keptReason, "its stack “shop” is up")
+        XCTAssertEqual(
+            WorktreeLeftovers(stacks: [.init(name: "shop", containers: 2, running: 0)]).keptReason, "its stack “shop” has stopped containers")
+        XCTAssertEqual(
+            WorktreeLeftovers(stacks: [.init(name: "a", containers: 1, running: 1), .init(name: "b", containers: 1, running: 0)]).keptReason,
+            "its 2 compose projects are up")
+        XCTAssertNil(WorktreeLeftovers(portFolders: ["/w/x"], binding: "c · n").keptReason, "records alone keep nothing")
+    }
+
+    func testFoldersInsideTheCheckoutOnly() {
+        XCTAssertEqual(WorktreeLeftovers.within("/w/shop", ["/w/shop", "/w/shop/api", "/w/shop-2", "/w/other"]), ["/w/shop", "/w/shop/api"])
+    }
+
+    @MainActor
+    func testTheStackGoesFirstTheRecordsLast() async throws {
+        var steps: [String] = []
+        let choice = WorktreeLeftovers.Choice(takeDown: ["a", "b"], volumes: true, forgetPorts: ["/w/x"], unbind: true)
+        try await WorktreeRemoval.run(
+            choice, down: { steps.append("down \($0) \($1.joined(separator: " "))") }, remove: { steps.append("remove") },
+            forget: { steps.append("forget \($0)") }, unbind: { steps.append("unbind") })
+        XCTAssertEqual(steps, ["down a down --volumes", "down b down --volumes", "remove", "forget /w/x", "unbind"])
+    }
+
+    @MainActor
+    func testAStackThatWontGoDownRemovesNothing() async {
+        struct Refused: Error {}
+        var steps: [String] = []
+        do {
+            try await WorktreeRemoval.run(
+                .init(takeDown: ["a"], forgetPorts: ["/w/x"], unbind: true), down: { _, _ in throw Refused() }, remove: { steps.append("remove") },
+                forget: { _ in steps.append("forget") }, unbind: { steps.append("unbind") })
+            XCTFail("it throws")
+        } catch {
+            if case .stack(let name, _) = error { XCTAssertEqual(name, "a") } else { XCTFail("\(error)") }
+        }
+        XCTAssertEqual(steps, [], "nothing removed, nothing forgotten")
+    }
+
+    @MainActor
+    func testAFailedRemovalForgetsNothing() async {
+        struct Dirty: Error {}
+        var steps: [String] = []
+        do {
+            try await WorktreeRemoval.run(
+                .init(forgetPorts: ["/w/x"], unbind: true), down: { _, _ in }, remove: { throw Dirty() }, forget: { _ in steps.append("forget") },
+                unbind: { steps.append("unbind") })
+            XCTFail("it throws")
+        } catch {
+            guard case .worktree = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertEqual(steps, [])
+    }
+
+    /// The down Overterm runs itself is the command a tab would type.
+    @MainActor
+    func testTheDownIsTheSharedComposeCommand() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ot-leftovers-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ComposePortStore(folder: root.appendingPathComponent("Ports", isDirectory: true))
+        let project = ComposeProject(name: "shop wt", workingDir: "/w/shop", configFiles: ["/w/shop/compose.yaml"], services: [])
+        let arguments = store.arguments(project, ["down", "--volumes"])
+        XCTAssertEqual(arguments, ["compose", "-p", "shop wt", "down", "--volumes"], "found by name, no files")
+        XCTAssertEqual(
+            "docker " + arguments.map(DockerCommands.quote).joined(separator: " "), store.command(project, "down --volumes", endpoint: nil))
+        XCTAssertEqual(
+            store.arguments(project, ["up", "-d"]), ["compose", "-p", "shop wt", "-f", "/w/shop/compose.yaml", "up", "-d"], "a verb that reads files passes them")
+    }
+}
