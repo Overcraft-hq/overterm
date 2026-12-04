@@ -65,6 +65,10 @@ package final class SnippetStore: ObservableObject {
     /// The file on disk doesn't decode (an edit half made, a typo): the list
     /// stays as it was, and the next save sets the file aside first.
     private var unreadable = false
+    /// The file is there but couldn't be read (its permissions, say): the
+    /// list stays as it was, and nothing is changed or written until it
+    /// reads again — a save would write over what it holds.
+    package private(set) var readFailed = false
     private var watcher: DirectoryWatcher?
 
     package static var defaultURL: URL {
@@ -94,9 +98,18 @@ package final class SnippetStore: ObservableObject {
     /// isolated run's own.
     package init(url: URL = defaultURL, watch: Bool = true) {
         self.url = url
-        let data = try? Data(contentsOf: url)
+        let data: Data?
+        switch Self.read(url) {
+        case .data(let bytes): data = bytes
+        case .missing: data = nil
+        case .failed:
+            data = nil
+            readFailed = true
+        }
         known = data
-        if let data, let saved = try? JSONDecoder().decode([Snippet].self, from: data) {
+        if readFailed {
+            // Read again at the next reload; the list starts empty.
+        } else if let data, let saved = try? JSONDecoder().decode([Snippet].self, from: data) {
             snippets = Self.withoutPlanted(saved)
             // Only when it dropped something: a save on every launch would
             // rewrite a file the user may be editing by hand.
@@ -120,7 +133,16 @@ package final class SnippetStore: ObservableObject {
     /// Reads the file again when it changed since it was last read or
     /// written: what the watcher does, and every write first.
     package func reload() {
-        let data = try? Data(contentsOf: url)
+        let data: Data?
+        switch Self.read(url) {
+        case .data(let bytes): data = bytes
+        case .missing: data = nil
+        case .failed:
+            if !readFailed { GhosttyRuntime.logger.error("snippets.json couldn't be read: the list is kept, and nothing is saved until it can") }
+            readFailed = true
+            return
+        }
+        readFailed = false
         guard data != known else { return }
         known = data
         guard let data else {
@@ -138,11 +160,38 @@ package final class SnippetStore: ObservableObject {
         if kept != snippets { snippets = kept }
     }
 
+    /// What reading the file found: it, no file at all, or a file that
+    /// couldn't be read.
+    private enum Read {
+        case data(Data)
+        case missing
+        case failed
+    }
+
+    private static func read(_ url: URL) -> Read {
+        do {
+            return .data(try Data(contentsOf: url))
+        } catch {
+            return isMissing(error) ? .missing : .failed
+        }
+    }
+
+    /// Whether a read failed because there is no file — not its
+    /// permissions or anything else. Pure.
+    package nonisolated static func isMissing(_ error: Error) -> Bool {
+        let error = error as NSError
+        switch error.domain {
+        case NSCocoaErrorDomain: return error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError
+        case NSPOSIXErrorDomain: return error.code == Int(ENOENT)
+        default: return false
+        }
+    }
+
     /// The file for the editor: made, an empty list, when nothing has been
     /// written yet.
     package func fileForEditing() -> URL {
         reload()
-        if !FileManager.default.fileExists(atPath: url.path) { save() }
+        if !readFailed, !FileManager.default.fileExists(atPath: url.path) { save() }
         return url
     }
 
@@ -150,6 +199,7 @@ package final class SnippetStore: ObservableObject {
         // An outside edit the watcher hasn't reported yet is read first:
         // this write keeps it.
         reload()
+        guard !readFailed else { return }
         if let i = snippets.firstIndex(where: { $0.id == snippet.id }) {
             snippets[i] = snippet
         } else {
@@ -160,6 +210,7 @@ package final class SnippetStore: ObservableObject {
 
     package func delete(_ snippet: Snippet) {
         reload()
+        guard !readFailed else { return }
         snippets.removeAll { $0.id == snippet.id }
         save()
     }
@@ -188,6 +239,7 @@ package final class SnippetStore: ObservableObject {
     /// The panel's drag (EDIT-U11): the saved order is the list's.
     package func move(_ id: UUID, onto target: UUID) {
         reload()
+        guard !readFailed else { return }
         let moved = Self.moving(id, onto: target, in: snippets)
         guard moved != snippets else { return }
         snippets = moved

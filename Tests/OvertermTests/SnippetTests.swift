@@ -130,6 +130,52 @@ final class SnippetTests: XCTestCase {
         XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["mine", "next"])
     }
 
+    /// A file that is there but can't be read (its permissions) is not a
+    /// deleted one: the list stays, and nothing is changed or written over
+    /// it until it reads again. A deleted file still empties the list.
+    @MainActor
+    func testAFileThatCantBeReadIsNeitherEmptiedNorWrittenOver() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-snip-\(UUID().uuidString)/snippets.json")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        }
+        let store = SnippetStore(url: url, watch: false)
+        let mine = Snippet(name: "mine", command: "make test")
+        store.upsert(mine)
+        let written = try Data(contentsOf: url)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        // Root reads any file: nothing to check then.
+        guard (try? Data(contentsOf: url)) == nil else { throw XCTSkip("the file stays readable as this user") }
+        store.reload()
+        XCTAssertTrue(store.readFailed)
+        XCTAssertEqual(store.snippets.map(\.name), ["mine"], "not emptied")
+        store.upsert(Snippet(name: "new", command: "ls"))
+        store.move(mine.id, onto: mine.id)
+        store.delete(mine)
+        XCTAssertEqual(store.snippets.map(\.name), ["mine"], "nothing changed while it can't be read")
+        XCTAssertTrue(SnippetStore(url: url, watch: false).readFailed)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        XCTAssertEqual(try Data(contentsOf: url), written, "never written over")
+        store.reload()
+        XCTAssertFalse(store.readFailed)
+        store.upsert(Snippet(name: "new", command: "ls"))
+        XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["mine", "new"])
+
+        try FileManager.default.removeItem(at: url)
+        store.reload()
+        XCTAssertTrue(store.snippets.isEmpty, "a deleted file still empties the list")
+    }
+
+    func testOnlyNoSuchFileIsMissing() {
+        XCTAssertTrue(SnippetStore.isMissing(CocoaError(.fileReadNoSuchFile)))
+        XCTAssertTrue(SnippetStore.isMissing(POSIXError(.ENOENT)))
+        XCTAssertFalse(SnippetStore.isMissing(CocoaError(.fileReadNoPermission)))
+        XCTAssertFalse(SnippetStore.isMissing(POSIXError(.EACCES)))
+    }
+
     /// EDIT-U10: Delete… asks, naming the snippet, and nothing is deleted —
     /// in the list or the file — until the answer is yes.
     @MainActor
