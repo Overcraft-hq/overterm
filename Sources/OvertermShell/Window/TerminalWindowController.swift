@@ -1332,6 +1332,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             case .bell where settings.bellMarks, .notification: tab.askingPane = pane
             default: break
             }
+            let wasWorking = tab.activity.isWorking
+            defer { self.checkpointIfTurnEnded(event, in: tab, pane: pane, wasWorking: wasWorking) }
             if tab.activity.handle(
                 event, visible: self.isVisible(tab), longCommand: settings.longCommandSeconds, bellMarks: settings.bellMarks)
             {
@@ -2417,6 +2419,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             guard let self else { return }
             do {
                 _ = try await Git.run(["worktree", "remove"] + (force ? ["--force"] : []) + [worktree.path.path], in: repo)
+                // Its checkpoints go with it.
+                Checkpoints.shared.pruneGone()
                 await self.worktrees.refresh()
             } catch {
                 // git refuses a dirty worktree without --force; offer it.
@@ -2548,6 +2552,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 }
             }
         }
+        // The removed worktrees' checkpoints go with them.
+        Checkpoints.shared.pruneGone()
         await worktrees.refresh()
         if !failures.isEmpty { showAlert("Some worktrees weren’t removed", failures.joined(separator: "\n")) }
     }
@@ -3648,6 +3654,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             target.focus(pane)
             refreshHost(target)
         }
+        checkpointBeforePrompt(in: target, pane: pane)
         // A pane locked by hand takes nothing (TERM-N3): its header says so.
         guard pane.insertText(prompt.text) else { return false }
         window?.makeFirstResponder(pane)
@@ -3729,6 +3736,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             return false
         }
         let pane = tab.askingTerminal
+        checkpointBeforePrompt(in: tab, pane: pane)
         pane.insertText(line)
         pane.pressReturn()
         refreshInbox()

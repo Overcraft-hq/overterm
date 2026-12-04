@@ -31,6 +31,8 @@ package struct DiffPanelView: View {
     @State private var discardingHunk: (path: String, hunk: DiffModel.DiffHunk, root: URL?)?
     /// Commits whose message is shown.
     @State private var openCommits: Set<String> = []
+    /// Restore… asked: the checkpoint and the files it changes back.
+    @State private var restoring: (checkpoint: Checkpoint, files: [ChangedFile])?
 
     package init(
         model: DiffModel, theme: ChromeTheme, onClose: @escaping () -> Void, onDetach: @escaping () -> Void, onOpen: @escaping (URL) -> Void, onReview: @escaping (DiffModel.Scope) -> Void = { _ in },
@@ -84,7 +86,11 @@ package struct DiffPanelView: View {
                         .help(error)
                         .accessibilityIdentifier("diff.actionError")
                 }
-                if model.shownFiles.isEmpty, editable || model.commits.isEmpty {
+                if model.shownScope == .checkpoint, model.checkpoint == nil {
+                    placeholder("")
+                } else if model.shownFiles.isEmpty, model.shownScope == .checkpoint {
+                    placeholder("No changes since this checkpoint")
+                } else if model.shownFiles.isEmpty, editable || model.commits.isEmpty {
                     placeholder(editable ? "No uncommitted changes" : "No changes on this branch", hint: editable)
                 } else if editable, model.groupByReason {
                     ReasonGroupList(
@@ -125,6 +131,20 @@ package struct DiffPanelView: View {
         } message: {
             Text("Only this part of the file goes back to what is staged; the rest of the file stays as it is.")
         }
+        .alert(
+            "Restore the checkout to “\(restoring?.checkpoint.title ?? "")”?",
+            isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } })
+        ) {
+            Button("Restore") {
+                let asked = restoring?.checkpoint
+                Task {
+                    if let asked, let error = await model.restoreCheckpoint(asked) { model.actionError = error }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(verbatim: Self.restoreMessage(restoring?.files ?? []))
+        }
     }
 
     private var cards: some View {
@@ -140,7 +160,7 @@ package struct DiffPanelView: View {
     private var cardList: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                if !editable, !model.commits.isEmpty {
+                if model.shownScope == .branch, !model.commits.isEmpty {
                     CommitList(
                         commits: model.commits, more: model.moreCommits, open: openCommits, theme: theme,
                         onToggle: { id in
@@ -241,11 +261,16 @@ package struct DiffPanelView: View {
                     .help("Staged, unstaged and untracked changes, against HEAD")
                 scopeButton(.branch, "Branch", count: model.comparison?.mergeBase == nil ? nil : model.branchFiles.count)
                     .help(branchHelp)
+                scopeButton(.checkpoint, "Since Checkpoint", count: model.shownScope == .checkpoint && model.checkpoint != nil ? model.checkpointFiles.count : nil)
+                    .help("What changed since a checkpoint — taken when an agent's turn ends and before Overterm types into its tab — untracked files too")
+                    .accessibilityIdentifier("changes.sinceCheckpoint")
             }
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 7).fill(theme.selected.opacity(0.5)))
             Spacer(minLength: 0)
-            if model.shownScope == .branch ? !model.branchFiles.isEmpty : !model.files.isEmpty {
+            if model.shownScope == .checkpoint {
+                checkpointControls
+            } else if model.shownScope == .branch ? !model.branchFiles.isEmpty : !model.files.isEmpty {
                 Button {
                     onReview(model.shownScope)
                 } label: {
@@ -274,6 +299,44 @@ package struct DiffPanelView: View {
         .foregroundStyle(theme.text)
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
+    }
+
+    /// Since Checkpoint's: which checkpoint, and Restore….
+    @ViewBuilder private var checkpointControls: some View {
+        if let picked = model.checkpoint {
+            Menu {
+                ForEach(model.checkpointList) { checkpoint in
+                    Button {
+                        model.pickCheckpoint(checkpoint)
+                    } label: {
+                        if checkpoint.id == picked.id {
+                            Label(checkpoint.label(), systemImage: "checkmark")
+                        } else {
+                            Text(verbatim: checkpoint.label())
+                        }
+                    }
+                }
+            } label: {
+                Label(picked.title, systemImage: "clock.arrow.circlepath")
+            }
+            .menuStyle(.button)
+            .fixedSize()
+            .controlSize(.small)
+            .help("Compare with another checkpoint")
+            .accessibilityIdentifier("changes.checkpointPicker")
+            if !model.checkpointFiles.isEmpty {
+                Button("Restore…") { restoring = (picked, model.checkpointFiles) }
+                    .controlSize(.small)
+                    .help("Put the checkout back as it was at this checkpoint — asked first; a checkpoint of how it is now is taken before")
+                    .accessibilityIdentifier("changes.restoreCheckpoint")
+            }
+        }
+    }
+
+    /// The Restore question's text: what changes, and that it can be undone.
+    static func restoreMessage(_ files: [ChangedFile]) -> String {
+        CheckpointRestorePlan.summary(files)
+            + "\n\nThe checkout as it is now is kept as a checkpoint first, so the checkpoint menu can undo this. Your index, commits and stashes are left alone."
     }
 
     /// Highlighted: the scope listed below — Uncommitted when Branch is

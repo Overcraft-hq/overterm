@@ -65,7 +65,9 @@ package final class DiffModel: ObservableObject {
     }
 
     package enum Scope: String {
-        case uncommitted, branch
+        /// Since Checkpoint (ERA-N2): against one of the checkout's
+        /// checkpoints (`Checkpoints`), untracked files counted.
+        case uncommitted, branch, checkpoint
     }
 
     /// What `.branch` compares the working tree with — or why it can't.
@@ -137,7 +139,7 @@ package final class DiffModel: ObservableObject {
     /// rail's GitOps answers compared with `origin/<branch>` look again.
     /// Read from the watchers' paths — no git.
     @Published package private(set) var remoteRefsMoved = 0
-    @Published package private(set) var diffs: [String: FileDiff] = [:]
+    @Published package internal(set) var diffs: [String: FileDiff] = [:]
     /// A merge, rebase, cherry-pick or revert stopped on conflicts — or a
     /// stash that did: the Conflicts group's state (GIT-U5); nil when no
     /// path is or was in conflict.
@@ -186,6 +188,23 @@ package final class DiffModel: ObservableObject {
     /// The branch's commits that touched each file, newest first.
     @Published package private(set) var commitsByFile: [String: [BranchCommit]] = [:]
 
+    /// Since Checkpoint: the checkout's checkpoints, newest first — read
+    /// only while that scope shows.
+    @Published package internal(set) var checkpointList: [Checkpoint] = []
+    /// The one compared with.
+    @Published package internal(set) var checkpoint: Checkpoint?
+    /// What changed since it.
+    @Published package internal(set) var checkpointFiles: [ChangedFile] = []
+    /// The tree the checkout was at that read, in the store.
+    package internal(set) var checkpointNow: String?
+    /// Why there is nothing to compare with, or the last checkpoint wasn't
+    /// taken.
+    @Published package internal(set) var checkpointNote: String?
+    /// The checkpoint picked by hand (`pickCheckpoint`), by commit.
+    var checkpointPicked: String?
+    let checkpoints: Checkpoints
+    var checkpointWatch: AnyCancellable?
+
     /// Published: the pane renders nothing while hidden (RightPaneView).
     @Published package var panelVisible = false {
         didSet {
@@ -226,10 +245,12 @@ package final class DiffModel: ObservableObject {
     private var readingReasons = false
     private var readReasonsAgain = false
 
-    package init(defaults: UserDefaults = AppEnvironment.defaults, transcripts: [any AgentEditsSource] = []) {
+    package init(defaults: UserDefaults = AppEnvironment.defaults, transcripts: [any AgentEditsSource] = [], checkpoints: Checkpoints = .shared) {
         self.defaults = defaults
         self.transcripts = transcripts
+        self.checkpoints = checkpoints
         scope = defaults.string(forKey: Self.scopeKey).flatMap(Scope.init(rawValue:)) ?? .uncommitted
+        watchCheckpoints()
     }
 
     /// The pane's Uncommitted | Branch switch.
@@ -247,8 +268,20 @@ package final class DiffModel: ObservableObject {
 
     /// What the pane lists: Branch when picked and there is something to
     /// compare with, else Uncommitted.
-    package var shownScope: Scope { scope == .branch && comparison?.mergeBase != nil ? .branch : .uncommitted }
-    package var shownFiles: [ChangedFile] { shownScope == .branch ? branchFiles : files }
+    package var shownScope: Scope {
+        switch scope {
+        case .branch: comparison?.mergeBase != nil ? .branch : .uncommitted
+        case .checkpoint: .checkpoint
+        case .uncommitted: .uncommitted
+        }
+    }
+    package var shownFiles: [ChangedFile] {
+        switch shownScope {
+        case .branch: branchFiles
+        case .checkpoint: checkpointFiles
+        case .uncommitted: files
+        }
+    }
 
     package var totals: (added: Int, removed: Int) { Self.totals(files) }
     package var shownTotals: (added: Int, removed: Int) { Self.totals(shownFiles) }
@@ -263,6 +296,7 @@ package final class DiffModel: ObservableObject {
     /// Under the switch when Branch is picked: what it compares with, or
     /// why there is nothing to compare with.
     package var scopeNote: String? {
+        if scope == .checkpoint { return checkpointScopeNote }
         guard scope == .branch, let comparison else { return nil }
         guard case .since(_, let base) = comparison else { return comparison.unavailable }
         return "Since \(base) · \(Self.commitCount(commits.count, more: moreCommits))"
@@ -319,6 +353,7 @@ package final class DiffModel: ObservableObject {
         reasonChanges = []
         commitsByFile = [:]
         reasonsGeneration += 1
+        clearCheckpoints()
         openWhy = []
         folded = [:]
         allFolded = nil
@@ -476,7 +511,9 @@ package final class DiffModel: ObservableObject {
                 log = BranchLog.parse(listed ?? "")
             }
             let conflictRead = await readConflicts(in: root, files: changed, head: headCommit)
+            let checkpointRead = panelVisible && scope == .checkpoint ? await readCheckpoints(in: root) : nil
             guard ticket == generation else { return }
+            if let checkpointRead { apply(checkpointRead) }
             files = changed
             apply(conflictRead, in: root, head: headCommit)
             branchFiles = onBranch
@@ -659,6 +696,10 @@ package final class DiffModel: ObservableObject {
         guard let root else { return nil }
         func diff(_ arguments: [String]) async -> String { (try? await Git.run(arguments, in: root, success: [0, 1])) ?? "" }
         let paths = file.kind == .renamed ? [file.originalPath ?? file.path, file.path] : [file.path]
+        if shownScope == .checkpoint {
+            guard let from = checkpoint?.tree, let now = checkpointNow else { return nil }
+            return await Self.fileDiff(parsing: await checkpoints.diff(of: file, from: from, to: now, at: root), path: file.path)
+        }
         if shownScope == .branch, let mergeBase = comparison?.mergeBase {
             let text = await diff(
                 file.kind == .untracked
