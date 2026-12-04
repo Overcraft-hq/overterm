@@ -586,6 +586,8 @@ private struct SnippetRowView: View {
     /// A drag starting here; a drop on this row (true: taken).
     let drag: () -> Void
     let drop: () -> Bool
+    /// What a snippet's own drag carries beside its text (`onDrag`).
+    static let dragMark = "io.github.overcraft-hq.overterm.snippet-row"
     @State private var hovering = false
     @State private var targeted = false
 
@@ -613,9 +615,20 @@ private struct SnippetRowView: View {
         // terminal it is typed in; on another row it moves there.
         .onDrag {
             drag()
-            return NSItemProvider(object: snippet.command as NSString)
+            let provider = NSItemProvider(object: snippet.command as NSString)
+            // Marked as this list's own, inside the app only: a drop on a
+            // row moves a snippet only when the drag says it is one —
+            // never for text dragged in from elsewhere after a drag that
+            // ended off the list.
+            provider.registerDataRepresentation(forTypeIdentifier: Self.dragMark, visibility: .ownProcess) { done in
+                done(Data(snippet.id.uuidString.utf8), nil)
+                return nil
+            }
+            return provider
         }
-        .onDrop(of: [.plainText], isTargeted: $targeted) { _ in drop() }
+        .onDrop(of: [.plainText], isTargeted: $targeted) { providers in
+            providers.contains { $0.hasItemConformingToTypeIdentifier(Self.dragMark) } ? drop() : false
+        }
         .contextMenu {
             Button("Run") { actions.use(snippet, true) }
             Button("Insert") { actions.use(snippet, false) }
