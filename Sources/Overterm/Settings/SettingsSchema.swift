@@ -745,6 +745,14 @@ package enum SettingsSchema {
             help: "For a server without hot reload: a save in the editor, or an agent's edit in the checkout.", kind: .toggle,
             defaultValue: .bool(false), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.isolation", section: .browser, group: "Browser", title: "Cookies and site data",
+            help:
+                "One store per checkout keeps two checkouts of the same app on the same address signed in apart; a tab outside any checkout uses the shared one. A page already open keeps its store. The browser's toolbar clears a site's data, or all of it.",
+            kind: .choice([
+                .init(value: "shared", label: "Shared by every tab"),
+                .init(value: "checkout", label: "One store per checkout"),
+            ]), defaultValue: .string("shared"), requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.agentControl", section: .browser, group: "Agents", title: "Agents can use the browser",
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, take a screenshot, read the console.",

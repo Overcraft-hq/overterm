@@ -30,6 +30,7 @@ extension TerminalWindowController {
             self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)
         }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
+        browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
         if let simulator = browserColumn?.simulator {
             simulator.onClose = { [weak self] in self?.closeBrowser() }
             simulator.onToggleZoom = { [weak self] in
@@ -63,12 +64,46 @@ extension TerminalWindowController {
         guard create, Settings.shared.browserEnabled else { return nil }
         let workspace = BrowserWorkspace()
         workspace.onOpenExternally = { NSWorkspace.shared.open($0) }
+        workspace.dataStore = { [weak tab] in
+            BrowserDataStores.store(forCheckout: tab.flatMap(Self.browserCheckout), isolation: Settings.shared.browserIsolation)
+        }
         browserWorkspaces[tab.id] = workspace
         if let saved = pendingBrowserPages.removeValue(forKey: tab.id) {
             for url in saved.urls { workspace.newPage(url, select: false) }
             workspace.select(saved.active)
         }
         return workspace
+    }
+
+    /// The checkout whose store a tab's new pages use (BROW-G8): the one
+    /// the sidebar and the changes show for it, its real path — so two
+    /// worktrees of one repository are two stores, and a link to one is
+    /// the same store. A folder in no git checkout has none: the shared
+    /// store.
+    package static func browserCheckout(of tab: Tab) -> String? {
+        guard let root = tab.checkoutSource?.root,
+            FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path)
+        else { return nil }
+        return FileTreeModel.realPath(root)
+    }
+
+    /// Clear All Browser Data: asked first, naming whose store it is —
+    /// the shared one, or this checkout's — then every site's data in it.
+    package func askClearAllBrowserData() {
+        guard let window, let workspace = browser?.workspace else { return }
+        let question = BrowserDataStores.clearAllQuestion(checkout: BrowserDataStores.checkout(of: workspace.activeDataStore))
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = question.title
+        alert.informativeText = question.detail
+        alert.addButton(withTitle: "Clear All Data").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            MainActor.assumeIsolated {
+                Task { await workspace.clearAllData() }
+            }
+        }
     }
 
     /// What the column shows: the selected tab's browser — made now if it

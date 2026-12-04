@@ -32,6 +32,11 @@ package enum AppEnvironment {
 
     package static let isIsolated = e2eScenario != nil || env["OVERTERM_DUMP_LAYOUT"] != nil || isUnderTest
 
+    /// What the browser's per-checkout stores' identifiers are made from
+    /// (`BrowserDataStores`, BROW-G8): an isolated run's are its own, this
+    /// run's alone, never the user's.
+    package static let browserDataStoreNamespace: String = isIsolated ? "isolated-\(UUID().uuidString)" : "user"
+
     /// session.json and snippets.json live here. OVERTERM_SUPPORT_DIR
     /// overrides (a test hands in a prepared session); an isolated run
     /// without it gets a fresh temporary directory.

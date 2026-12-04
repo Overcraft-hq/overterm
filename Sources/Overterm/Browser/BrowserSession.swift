@@ -16,11 +16,6 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         package let time: Date
     }
 
-    /// Cookies and storage, shared by every page of every tab (a popup
-    /// shares its opener's, which is this one too). An isolated run (E2E, a
-    /// layout dump) keeps none of the user's.
-    package static let dataStore: WKWebsiteDataStore = AppEnvironment.isIsolated ? .nonPersistent() : .default()
-
     package let webView: WKWebView
     @Published package private(set) var url: URL?
     @Published package private(set) var title = ""
@@ -46,10 +41,13 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     private var nextEntry = 0
     package static let consoleLimit = 500
 
-    /// `configuration`: WebKit's, for a page another one opened.
-    package init(configuration given: WKWebViewConfiguration? = nil) {
+    /// `configuration`: WebKit's, for a page another one opened (its
+    /// opener's store comes with it). `dataStore`: cookies and storage for
+    /// a page of its own — the shared store, or its checkout's
+    /// (`BrowserDataStores`).
+    package init(configuration given: WKWebViewConfiguration? = nil, dataStore: WKWebsiteDataStore? = nil) {
         let configuration = given ?? WKWebViewConfiguration()
-        if given == nil { configuration.websiteDataStore = Self.dataStore }
+        if given == nil { configuration.websiteDataStore = dataStore ?? BrowserDataStores.shared }
         configuration.preferences.isElementFullscreenEnabled = true
         // The hammer opens the Web Inspector through WebKit's own
         // `_inspector`, which does nothing at all until developer extras
