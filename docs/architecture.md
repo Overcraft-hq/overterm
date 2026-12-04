@@ -2641,9 +2641,23 @@ Settings ▸ Browser), so a dev server's page, its console and an agent
 driving it are in the same window as the code.
 
 - **WebKit, the system's**: a WKWebView per page — nothing bundled. Web
-  Inspector is the toolbar's 🔨 (or a right-click). Cookies and storage
-  persist and are shared by every page (an isolated run uses a
-  non-persistent store).
+  Inspector is the toolbar's 🔨 (or a right-click).
+- **Cookies and site data** (`BrowserDataStores`, BROW-G8): one store
+  shared by every page — WebKit's default, as before — or, with
+  Settings ▸ Browser ▸ Cookies and site data (`browser.isolation`), one
+  per checkout: `WKWebsiteDataStore(forIdentifier:)` with a UUID made from
+  the checkout's real path (`browserCheckout(of:)`: the tab's
+  `checkoutSource`, only a git checkout; anything else the shared store),
+  so two worktrees of one app on one address stay signed in apart. A
+  workspace asks for its store at each new page (`BrowserWorkspace.dataStore`);
+  a popup keeps its opener's, and an agent's pages (BrowserMCP) are the
+  tab's, so they use the same store. The toolbar's eraser clears the
+  showing page's site in its store at once (WebKit's records by
+  registrable domain, `record(_:holds:)`) and, asked first, every site's
+  (`clearAllQuestion` names whose store it is). An isolated run's stores
+  are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
+  — this run's alone, never the user's. A checkout's store stays on disk
+  after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
   while the browser has the keyboard; target=_blank and window.open open a

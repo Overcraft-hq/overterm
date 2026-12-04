@@ -13,6 +13,8 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     /// "Ask an Agent About This Page".
     package var onAskAgent: ((BrowserSession) -> Void)?
     package var onOpenExternally: ((URL) -> Void)?
+    /// "Clear All Browser Data…": the window asks first, then clears.
+    package var onClearAllData: (() -> Void)?
     /// The selected tab's browser, made if it has none (the empty state's
     /// buttons, the address bar, ⌘T).
     package var makeWorkspace: (() -> BrowserWorkspace?)?
@@ -72,6 +74,8 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
         let inspect = NSButton()
         button(inspect, "hammer", "Web Inspector", #selector(showInspector), id: "browserInspector")
+        let siteData = NSButton()
+        button(siteData, "eraser", "Site Data", #selector(showSiteDataMenu(_:)), id: "browserSiteData")
         let external = NSButton()
         button(external, "safari", "Open in Your Browser", #selector(openExternally), id: "browserExternal")
         button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Browser", #selector(toggleZoom), id: "browserZoom")
@@ -98,7 +102,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, ask, inspect, external, zoomButton, close]
+        let views: [NSView] = [back, forward, reload, field, ask, inspect, siteData, external, zoomButton, close]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -158,7 +162,8 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             progress.heightAnchor.constraint(equalToConstant: 2),
             progressWidth,
             ask.trailingAnchor.constraint(equalTo: inspect.leadingAnchor, constant: -2),
-            inspect.trailingAnchor.constraint(equalTo: external.leadingAnchor, constant: -2),
+            inspect.trailingAnchor.constraint(equalTo: siteData.leadingAnchor, constant: -2),
+            siteData.trailingAnchor.constraint(equalTo: external.leadingAnchor, constant: -2),
             external.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
             zoomButton.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -2),
             close.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
@@ -186,7 +191,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             clear.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -10),
             clear.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
         ])
-        for view in [back, forward, reload, ask, inspect, external, zoomButton, close] {
+        for view in [back, forward, reload, ask, inspect, siteData, external, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -442,6 +447,37 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     }
 
     @objc private func clearConsole() { session?.clearConsole() }
+
+    // MARK: Site data (BROW-G8)
+
+    /// The eraser's menu: this site's data, cleared at once; all of it,
+    /// asked first.
+    package func siteDataMenu() -> NSMenu {
+        let menu = NSMenu()
+        let host = session?.url.flatMap { $0.scheme == "http" || $0.scheme == "https" ? $0.host : nil }
+        let site = NSMenuItem(
+            title: host.map { "Clear This Site's Data (\($0))" } ?? "Clear This Site's Data", action: #selector(clearSiteData), keyEquivalent: "")
+        site.target = self
+        site.isEnabled = host != nil
+        menu.autoenablesItems = false
+        menu.addItem(site)
+        let all = NSMenuItem(title: "Clear All Browser Data…", action: #selector(clearAllData), keyEquivalent: "")
+        all.target = self
+        all.isEnabled = workspace != nil
+        menu.addItem(all)
+        return menu
+    }
+
+    @objc private func showSiteDataMenu(_ sender: NSButton) {
+        siteDataMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc package func clearSiteData() {
+        guard let workspace else { return }
+        Task { await workspace.clearSiteData() }
+    }
+
+    @objc package func clearAllData() { onClearAllData?() }
 }
 
 /// A plain filled view (the toolbar, the address field's well).

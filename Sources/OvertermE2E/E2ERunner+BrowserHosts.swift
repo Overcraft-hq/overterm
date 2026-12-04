@@ -95,6 +95,8 @@ extension E2ERunner {
         let read = await tool("browser_snapshot")
         check("…and is read without a second question", !read.error && MCPApprovals.shared.pending.isEmpty, read.text)
         app.closeTabsWithoutAsking([tab])
+
+        await browserSiteDataChecks()
     }
 }
 #endif

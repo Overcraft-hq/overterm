@@ -12,6 +12,11 @@ package final class BrowserWorkspace: ObservableObject {
     @Published package private(set) var pages: [BrowserSession] = []
     @Published package private(set) var activeIndex = 0
     package var onOpenExternally: ((URL) -> Void)?
+    /// Where a new page of its own keeps cookies and storage: the shared
+    /// store, or its tab's checkout's (Settings ▸ Browser, BROW-G8) —
+    /// asked at each new page, so it follows the tab's checkout. A popup
+    /// keeps its opener's. An agent's pages (BrowserMCP) are these pages.
+    package var dataStore: () -> WKWebsiteDataStore = { BrowserDataStores.shared }
     /// A page, its title or its address changed: the strip redraws.
     package let changed = PassthroughSubject<Void, Never>()
     private var pageObservers: [ObjectIdentifier: AnyCancellable] = [:]
@@ -21,7 +26,7 @@ package final class BrowserWorkspace: ObservableObject {
     /// A new page — after the one showing — loading `url` if given.
     @discardableResult
     package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true) -> BrowserSession {
-        let page = BrowserSession(configuration: configuration)
+        let page = BrowserSession(configuration: configuration, dataStore: configuration == nil ? dataStore() : nil)
         page.onOpenExternally = { [weak self] in self?.onOpenExternally?($0) }
         // An agent's call holds the page it acts on and those that page
         // opens (`holdAgentGuard`) — never the person's other pages.
@@ -66,6 +71,30 @@ package final class BrowserWorkspace: ObservableObject {
 
     package func closeAll() {
         while !pages.isEmpty { close(pages.count - 1) }
+    }
+
+    // MARK: Site data (BROW-G8)
+
+    /// The store the page showing uses — the one new pages would get when
+    /// none shows.
+    package var activeDataStore: WKWebsiteDataStore { active?.webView.configuration.websiteDataStore ?? dataStore() }
+
+    /// Clear This Site's Data: what the showing page's store keeps for its
+    /// host goes — cookies, storage, caches — and the page loads again
+    /// without it. Answers how many of WebKit's records went.
+    @discardableResult
+    package func clearSiteData() async -> Int {
+        guard let page = active, let host = page.url?.host, !host.isEmpty else { return 0 }
+        let removed = await BrowserDataStores.clearSite(host, in: page.webView.configuration.websiteDataStore)
+        page.reload()
+        return removed
+    }
+
+    /// Clear All Browser Data, once asked: every site's, in the store this
+    /// tab's pages use; they load again.
+    package func clearAllData() async {
+        await BrowserDataStores.clearAll(in: activeDataStore)
+        for page in pages where page.url != nil { page.reload() }
     }
 
     /// What the session file keeps: each page's address and which shows.
