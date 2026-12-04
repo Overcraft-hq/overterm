@@ -330,6 +330,39 @@ final class EditorBesideTests: XCTestCase {
         XCTAssertNil(editor.askAboutSelection())
     }
 
+    func testTheHoverIsPutAwayWhenTheTextUnderItChanges() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-hover-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("main.swift")
+        try "let a = 1\n".write(to: url, atomically: true, encoding: .utf8)
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        let opened = await withCheckedContinuation { done in editor.open(url) { done.resume(returning: $0) } }
+        XCTAssertTrue(opened)
+        let buffer = try XCTUnwrap(editor.active)
+
+        // An edit, as typing makes one.
+        editor.hover = NSPopover()
+        buffer.storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "// typed\n")
+        XCTAssertNil(editor.hover, "an edit")
+        // The whole text replaced from outside: a shared buffer followed.
+        editor.hover = NSPopover()
+        EditorViewController.replaceWhole(buffer, with: "let b = 2\n")
+        XCTAssertNil(editor.hover, "a shared buffer's update")
+        // The disk's version taken.
+        try "let c = 3\n".write(to: url, atomically: true, encoding: .utf8)
+        editor.hover = NSPopover()
+        editor.reloadFromDisk(buffer)
+        XCTAssertNil(editor.hover, "a reload")
+        XCTAssertEqual(buffer.storage.string, "let c = 3\n")
+        // Colours alone are no change to the text.
+        editor.hover = NSPopover()
+        buffer.storage.addAttribute(.foregroundColor, value: NSColor.red, range: NSRange(location: 0, length: 3))
+        XCTAssertNotNil(editor.hover, "an attribute is not an edit")
+    }
+
     func testAProblemsHoverOffersAskOnlyWhenTheEditorCanHandItOver() throws {
         let editor = EditorViewController(
             theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())

@@ -527,7 +527,13 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     /// The relay's: an edit of `buffer`, from whichever editor made it.
     package func storageEdited(_ buffer: EditorBuffer) {
-        if buffer === active { editedElsewhere = true }
+        // Any change to the text showing — typed, another editor's, a
+        // reload, a cluster object followed — puts the hover away: its
+        // problem's range, and its Ask, describe the text before.
+        if buffer === active {
+            editedElsewhere = true
+            closeHover()
+        }
         scheduleFlush()
     }
 
@@ -788,7 +794,6 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         buffer.selection = [NSRange(location: min(selection.location, buffer.storage.length), length: 0)]
         bufferDidReload(buffer)
         if isActive {
-            closeHover()
             textView.setSelectedRange(buffer.selection[0])
             gutter.textDidChange()
             paintVisible()
@@ -994,7 +999,6 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func textDidChange(_ notification: Notification) {
         guard let buffer = active else { return }
-        closeHover()
         buffer.requestPart?.textChanged(buffer.storage.string)
         Self.notes?.textChanged(buffer, in: self)
         if buffer.showsPreview, buffer.requestPart == nil, buffer.drawingPart == nil { schedulePreview() }
