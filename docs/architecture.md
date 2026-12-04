@@ -350,6 +350,21 @@ Overgit resolves it), Push (its upstream, or published as `PushRemote`
 picks), its Pull Request (shown, or Create Pull Request… once its checkout
 is the tab's), Review Its Changes (a review tab against the base), Remove.
 
+Finish Task… (AGT-N2: a row's menu, a linked worktree's tab menu) winds a
+task down from the right slot (`RightPane.Mode.finish`,
+`TerminalWindowController+FinishTask`): its review, its pull request, its
+compose stack, its tabs and the worktree, in that order. `FinishTask`
+(pure) says each step from `FinishTask.Facts` — what the window already
+holds: `WorktreeModel`'s status, pull request and merged reason, the tabs
+in it, Docker's projects — to do, done or blocked with why; the worktree
+is never offered while a tab is in it, nor for the main checkout. Its
+model reads again on those models' changes, debounced, only while it
+shows. Every button is the verb that exists (Review Its Changes, Create
+Pull Request…, Compose Down asked, `closeTabs`, `removeWorktree`) and
+asks as it always has: nothing goes without that question's yes, and the
+branch is never deleted here. A worktree gone is said removed, its branch
+kept.
+
 Would worktrees conflict (GIT-N7): with the statuses, `readConflicts` runs a
 trial merge — `git merge-tree --write-tree --name-only --no-messages -z`, in
 git's object store, no checkout touched — of every branch with commits of
@@ -963,6 +978,15 @@ sends no signal, the screen check (Agents) is what marks it. Gemini CLI
 takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
+
+**How long it has waited** (AGT-U7): a waiting tab's wait is counted
+from when its mark went up (`TabActivity.waitingSince`), not from when a
+list was read, and said one way — `TabActivity.waited`, "waiting 12 min" —
+on the Inbox's cards, the attention chip's rows and the Agents cards
+(whatever the agent: the tab's clock, not a transcript's), each read again
+every half minute. The three lists put the longest waiting first among the
+waiting (`TabActivity.comesFirst`, `InboxModel.ordered`,
+`AgentOverviewModel.ordered`), tab order otherwise.
 
 **Its keys** (AGT-U1, AGT-U2), listed in its header with the key that
 gives it the keyboard (Focus the Inbox, `columns.inbox` — it never takes

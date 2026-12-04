@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 package final class RightPane: ObservableObject {
     package enum Mode: String {
-        case changes, pullRequest, usage, commit, runner, graph, compare, object, container, redis, database, manifest, kubernetes, terraformPlan, mcp, session
+        case changes, pullRequest, usage, commit, runner, graph, compare, object, container, redis, database, manifest, kubernetes, terraformPlan, mcp, session, finish
     }
 
     @Published package var mode: Mode = .changes
@@ -30,6 +30,8 @@ package final class RightPane: ObservableObject {
     @Published package var terraformPlanOpened = false
     /// A session's transcript was opened (Sessions panel): its tab stays from then on.
     @Published package var sessionOpened = false
+    /// Finish Task was asked for a worktree: its tab stays from then on.
+    @Published package var finishOpened = false
 }
 
 /// The pane on the right: the checkout's changes (uncommitted, or the
@@ -62,6 +64,7 @@ package struct RightPaneView: View {
     package let kubernetes: KubeSlotView
     package let terraformPlan: TerraformPlanPaneView
     package let session: SessionTranscriptView
+    package let finish: FinishTaskView
 
     private var pr: PullRequestSummary? { diff.branch.flatMap { worktrees.pullRequests[$0] } }
 
@@ -155,6 +158,11 @@ package struct RightPaneView: View {
                         Image(systemName: "text.bubble").font(.system(size: ChromeMetrics.text(11)))
                     }
                 }
+                if pane.finishOpened {
+                    tab(.finish, help: "Finish Task: a worktree's review, pull request, stack, tabs and removal") {
+                        Image(systemName: "flag.checkered").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                }
                 if pane.manifestOpened {
                     tab(.manifest, help: "A Kubernetes manifest against its cluster") {
                         Text(verbatim: "⎈").font(.system(size: ChromeMetrics.text(12)))
@@ -191,6 +199,7 @@ package struct RightPaneView: View {
             case .kubernetes: kubernetes
             case .terraformPlan: terraformPlan
             case .session: session
+            case .finish: finish
             }
         }
         .background(theme.panelGround)

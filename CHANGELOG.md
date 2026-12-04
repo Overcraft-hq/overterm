@@ -17,6 +17,7 @@ version is tagged `v<version>`.
 - notes: mermaid 12.4.1 in the reading view
 - The agent overview (⇧⌘A) works from the keyboard — arrows or h j k l, ↩, 1–9 — and a waiting agent's card answers its question with the agent's own choices
 - Inbox: A answers "don't ask again", the header lists every key and the one that gives the Inbox the keyboard, the keyboard goes back to the terminal after the last answer, and Clear Finished lets every finished entry go at once
+- How long a tab has waited for you shows on the attention chip's rows and every Agents card as on the Inbox's, and all three put the longest waiting first
 - A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
 - A push or fetch that failed because git wanted a passphrase, a password or a host key confirmed says so plainly and offers Run in a Terminal Tab: the same command typed in the checkout's new tab, Return left to you, where git and ssh ask
 - Ask Agent offers every agent seen running in a pane — one started by hand in a plain shell too — and types into the pane it runs in, not the shell beside it
@@ -30,6 +31,7 @@ version is tagged `v<version>`.
 - Kubernetes: a pod's Files tab lists its container's folders through kubectl exec — exec access checked first, every listing asked on production and none in the background, an image without a shell said; a file copies out from its row
 - An agent tab's menu has Ask Another Agent to Review…: its branch's commits and diff since it left its base, and what Claude Code or Codex was asked and said last, handed to another agent tab through the Ask Agent sheet, the whole prompt shown first
 - Changes: the commit composer's Draft writes a message from why Claude made the changes and how the repository's recent commits are worded — on this Mac, nothing sent
+- Finish Task… (a worktree's menu, its tab's menu) winds a task down in the right slot, step by step — review, pull request, its compose stack, its tabs, the worktree — each saying what's left and asking as it always has; the branch is kept
 - A Terraform plan's outputs say what changes: the changed ones first as before → after, masked as the after value is; the unchanged ones folded
 - Kubernetes: NetworkPolicies, ResourceQuotas, LimitRanges and PodDisruptionBudgets have an Overview of their own — a policy's pods and rules in words, a quota's use against its limits as bars — and a used-up quota is a health finding (K403)
 - Terraform's ⌃⌘E switcher lists the shown plan's addresses; ↩ selects that row in the plan and scrolls to it

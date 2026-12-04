@@ -70,6 +70,8 @@ package struct WorktreeActions {
     package var openPullRequest: (Worktree) -> Void = { _ in }
     /// A review tab of its branch against the base.
     package var review: (Worktree) -> Void = { _ in }
+    /// Finish Task: its review, pull request, stack, tabs and removal, in the right slot (AGT-N2).
+    package var finish: (Worktree) -> Void = { _ in }
     /// Its compose stack, said ("stack 3/4 up"), nil without one — the window's, from Docker's model.
     package var stack: (Worktree) -> String? = { _ in nil }
 
@@ -476,6 +478,7 @@ package struct WorktreeRowView: View {
                 Button(status?.ahead == nil && pullRequest == nil ? "Push (Publish)" : "Push") { actions.push(worktree) }
                 Button(pullRequest.map { "Pull Request #\($0.number)" } ?? "Create Pull Request…") { actions.openPullRequest(worktree) }
                 Button("Review Its Changes") { actions.review(worktree) }
+                Button("Finish Task…") { actions.finish(worktree) }
             }
             Divider()
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([worktree.path]) }
