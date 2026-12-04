@@ -179,6 +179,7 @@ version is tagged `v<version>`.
 - Editor: a file's tab has a right-click menu — Close, Close Others, Close to the Right, Close Saved (each asking about unsaved edits as the tab's ✕ does), Copy Path, Copy Relative Path, Reveal in Finder and Open With
 - Editor: while a file is open, ⌘K lists the editor's commands that apply to it — Go to Line, Toggle Line Comment, Format Document… — with their keys; chosen, the keyboard goes back to the editor and the command runs there
 - Editor: a click on the status bar's error and warning counts lists the file's problems — severity, line and message, filtered as you type — and goes to the one you pick; F8 still steps to the next
+- Editor: a file it can't show (binary, too large, not UTF-8) has Open in <its app> and Reveal in Finder under the message, the app being the one Finder would open it in
 
 ## 1.6.8 — 2026-11-26
 

@@ -4,7 +4,8 @@ import GhosttyKit
 /// A file tab's right-click menu (EDIT-U7): the closes — each through the
 /// tab's own unsaved-changes question, `closeBuffer` — then the file's path,
 /// Finder and its apps. A pane's output or a comparison has no file: its
-/// path items are greyed.
+/// path items are greyed. And the buttons under a file the editor can't
+/// show (EDIT-U13): Open in its app, Reveal in Finder.
 extension EditorViewController {
     /// Reveal in Finder, here and under a file the editor can't show
     /// (EDIT-U13). A test records it: an isolated run never moves Finder.
@@ -17,6 +18,18 @@ extension EditorViewController {
     package func fileURL(of buffer: EditorBuffer) -> URL? {
         guard let url = buffer.url, !buffer.document.isVirtual, buffer.resourcePart == nil else { return nil }
         return url
+    }
+
+    /// Under a file the editor can't show (EDIT-U13): Open in its app.
+    @objc package func openUnshownFile() {
+        guard let buffer = active, buffer.document.unavailable != nil, let file = fileURL(of: buffer) else { return NSSound.beep() }
+        opener.openUnshown(file)
+    }
+
+    /// …and Reveal in Finder.
+    @objc package func revealUnshownFile() {
+        guard let buffer = active, buffer.document.unavailable != nil, let file = fileURL(of: buffer) else { return NSSound.beep() }
+        Self.revealInFinder(file)
     }
 
     /// Edits closing would lose — what `confirmDiscard` asks about.

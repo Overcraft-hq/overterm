@@ -241,6 +241,7 @@ extension E2ERunner {
         await editorTabMenuChecks(editor, main: main, readme: readme)
         await editorPaletteChecks(editor, main: main)
         await editorProblemsChecks(editor, main: main)
+        await editorUnshownChecks(editor, repo: repo)
     }
 
     /// EDIT-U7: a file tab's right-click menu — its closes through the
@@ -296,6 +297,44 @@ extension E2ERunner {
             editor.buffers.contains { $0.url == main } && editor.buffers.contains { $0.url == readme } && editor.document.isDirty,
             "\(editor.buffers.map(\.name))")
         if let buffer = editor.active, buffer.url == main { editor.reloadFromDisk(buffer) }
+    }
+
+    /// EDIT-U13: a file the editor can't show says why, with Open in its
+    /// app and Reveal in Finder under it. Nothing is launched: an isolated
+    /// run's apps are stand-ins that only record.
+    private func editorUnshownChecks(_ editor: EditorViewController, repo: URL) async {
+        guard let apps = app.opener.apps as? IsolatedApps else { return check("an isolated run has stand-in apps", false) }
+        let (installed, defaultID) = (apps.installed, apps.defaultBundleID)
+        defer { (apps.installed, apps.defaultBundleID) = (installed, defaultID) }
+        let viewer = ExternalApp(bundleID: "e2e.overterm.viewer", name: "Viewer", url: scratch.appendingPathComponent("Viewer.app"))
+        apps.installed = installed + [viewer]
+        apps.defaultBundleID = viewer.bundleID
+        let image = repo.appendingPathComponent("logo.png")
+        try? Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x01]).write(to: image)
+        app.openInEditor(image)
+        _ = await eventually(3) { editor.active?.url == image }
+        let open = editor.view.button(accessibility: "editor.unshown.open")
+        let reveal = editor.view.button(accessibility: "editor.unshown.reveal")
+        check(
+            "a binary file says so, with Open in its app and Reveal in Finder under it",
+            editor.document.unavailable == "Binary file." && editor.unshownView.isHidden == false && open?.title == "Open in Viewer"
+                && reveal?.title == "Reveal in Finder", "\(editor.document.unavailable ?? "shown") \(open?.title ?? "no button")")
+        let remembered = AppEnvironment.defaults.string(forKey: OpenWith.rememberedKey)
+        let before = apps.opened.count
+        open?.performClick(nil)
+        check(
+            "Open in Viewer opens it there",
+            await eventually(3) { apps.opened.count == before + 1 } && apps.opened.last == .init(file: image, bundleID: viewer.bundleID),
+            "\(apps.opened)")
+        check("without changing Open With's pick", AppEnvironment.defaults.string(forKey: OpenWith.rememberedKey) == remembered)
+        var revealed: [URL] = []
+        let finder = EditorViewController.revealInFinder
+        EditorViewController.revealInFinder = { revealed.append($0) }
+        reveal?.performClick(nil)
+        EditorViewController.revealInFinder = finder
+        check("Reveal in Finder shows it", revealed == [image], "\(revealed)")
+        if let index = editor.buffers.firstIndex(where: { $0.url == image }) { editor.closeBuffer(at: index) }
+        try? FileManager.default.removeItem(at: image)
     }
 
     /// EDIT-U9: the status bar's counts open the file's problems as a list,

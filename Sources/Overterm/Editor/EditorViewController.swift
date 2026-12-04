@@ -101,6 +101,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package private(set) var requestHost: NSHostingView<AnyView>!
     private var pendingPreview: DispatchWorkItem?
     private var messageLabel: NSTextField!
+    /// What a file the editor can't show says, and the buttons under it (EDIT-U13).
+    package private(set) var unshownView: NSStackView!
+    package private(set) var unshownActions: NSStackView!
+    package private(set) var unshownOpen: NSButton!
     package private(set) var lineHeight: EditorLineHeight!
     private var cancellables: Set<AnyCancellable> = []
     private var documentObservers: Set<AnyCancellable> = []
@@ -299,9 +303,20 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let message = NSTextField(labelWithString: "")
         message.textColor = theme.text.withAlphaComponent(0.6)
         message.alignment = .center
-        message.isHidden = true
+        // Under what the editor can't show (EDIT-U13): somewhere it can be.
+        let openUnshown = NSButton(title: OpenWith.openTitle(nil), target: self, action: #selector(openUnshownFile))
+        openUnshown.setAccessibilityIdentifier("editor.unshown.open")
+        let revealUnshown = NSButton(title: "Reveal in Finder", target: self, action: #selector(revealUnshownFile))
+        revealUnshown.setAccessibilityIdentifier("editor.unshown.reveal")
+        let unshownActions = NSStackView(views: [openUnshown, revealUnshown])
+        unshownActions.spacing = 8
+        let unshown = NSStackView(views: [message, unshownActions])
+        unshown.orientation = .vertical
+        unshown.alignment = .centerX
+        unshown.spacing = 14
+        unshown.isHidden = true
 
-        for view in [header, breadcrumb, diskBar, conflictBar, scrollView, preview, requestHost, consoleHost, statusBar, message] as [NSView] {
+        for view in [header, breadcrumb, diskBar, conflictBar, scrollView, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -339,9 +354,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             statusBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             statusBar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             statusBar.heightAnchor.constraint(equalToConstant: 24),
-            message.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
-            message.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
-            message.widthAnchor.constraint(lessThanOrEqualTo: scrollView.widthAnchor, constant: -32),
+            unshown.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
+            unshown.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
+            unshown.widthAnchor.constraint(lessThanOrEqualTo: scrollView.widthAnchor, constant: -32),
         ])
         if embedded {
             header.isHidden = true
@@ -365,6 +380,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         self.preview = preview
         self.requestHost = requestHost
         self.messageLabel = message
+        self.unshownView = unshown
+        self.unshownActions = unshownActions
+        self.unshownOpen = openUnshown
         view = root
         header.setZoomed(isZoomed)
         observeDiagnostics()
@@ -584,8 +602,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         for hook in Self.hooks.show { hook(self, buffer) }
         let unavailable = buffer.document.unavailable
         messageLabel.stringValue = unavailable ?? ""
-        messageLabel.isHidden = unavailable == nil
+        unshownView.isHidden = unavailable == nil
         scrollView.isHidden = unavailable != nil
+        // Elsewhere only for a file: never a pane's output or a comparison.
+        let file = unavailable == nil ? nil : fileURL(of: buffer)
+        unshownActions.isHidden = file == nil
+        if let file { unshownOpen.title = OpenWith.openTitle(opener.unshownApp(for: file)) }
         updatePreview()
         textView.indentWidth = buffer.usesTabs ? Settings.shared.editorTabSize : buffer.indentWidth
         textView.tabWidth = Settings.shared.editorTabSize

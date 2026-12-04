@@ -5,7 +5,8 @@ import XCTest
 @testable import OvertermCore
 
 /// Issue #80's editor items: a file tab's right-click menu (EDIT-U7), the
-/// editor's commands in ⌘K (EDIT-U8), the file's problems as a list (EDIT-U9).
+/// editor's commands in ⌘K (EDIT-U8), the file's problems as a list (EDIT-U9)
+/// and somewhere to go from a file the editor can't show (EDIT-U13).
 @MainActor
 final class EditorTabsAndProblemsTests: XCTestCase {
     private var folder: URL!
@@ -222,5 +223,57 @@ final class EditorTabsAndProblemsTests: XCTestCase {
         picker.chooseSelected()
         XCTAssertNil(editor.picker)
         XCTAssertEqual(editor.selectedLine, 3)
+    }
+
+    // MARK: EDIT-U13
+
+    func testAFileTheEditorCantShowOffersItsAppAndFinder() async throws {
+        let apps = IsolatedApps()
+        let preview = ExternalApp(bundleID: "test.overterm.preview", name: "Preview", url: folder.appendingPathComponent("Preview.app"))
+        let zed = ExternalApp(bundleID: "test.overterm.zed", name: "Zed", url: folder.appendingPathComponent("Zed.app"))
+        apps.installed = [preview, zed]
+        apps.defaultBundleID = preview.bundleID
+        let suite = "overterm-unshown-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(zed.bundleID, forKey: OpenWith.rememberedKey)
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white,
+            opener: ExternalOpener(apps: apps, defaults: defaults))
+        _ = editor.view
+
+        let image = folder.appendingPathComponent("logo.png")
+        try Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x01]).write(to: image)
+        let opened = await withCheckedContinuation { done in editor.open(image) { done.resume(returning: $0) } }
+        XCTAssertTrue(opened)
+        XCTAssertEqual(editor.document.unavailable, "Binary file.")
+        XCTAssertFalse(editor.unshownView.isHidden)
+        XCTAssertFalse(editor.unshownActions.isHidden)
+        XCTAssertEqual(editor.unshownOpen.title, "Open in Preview", "the file's own app, not the one picked for text")
+
+        editor.unshownOpen.performClick(nil)
+        for _ in 0..<100 where apps.opened.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(apps.opened, [IsolatedApps.Opened(file: image, bundleID: preview.bundleID)])
+        XCTAssertEqual(defaults.string(forKey: OpenWith.rememberedKey), zed.bundleID, "Open With's pick is left as it was")
+
+        var revealed: [URL] = []
+        let reveal = EditorViewController.revealInFinder
+        EditorViewController.revealInFinder = { revealed.append($0) }
+        defer { EditorViewController.revealInFinder = reveal }
+        editor.revealUnshownFile()
+        XCTAssertEqual(revealed, [image])
+
+        // No app of its own: the one Open With would use.
+        apps.defaultBundleID = nil
+        XCTAssertEqual(editor.opener.unshownApp(for: image), zed)
+    }
+
+    func testATextFileOrAPanesOutputHasNoneOfIt() async throws {
+        let editor = makeEditor()
+        _ = try await open(["a.swift"], in: editor)
+        XCTAssertTrue(editor.unshownView.isHidden)
+        editor.openReadOnly("output\n", name: "zsh output")
+        XCTAssertTrue(editor.unshownView.isHidden)
+        XCTAssertNil(editor.fileURL(of: try XCTUnwrap(editor.active)), "a pane's output is no file")
     }
 }

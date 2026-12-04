@@ -128,6 +128,22 @@ package final class ExternalOpener: ObservableObject {
         return launch(file, with: app)
     }
 
+    /// A file the editor can't show (EDIT-U13): the app Finder opens it
+    /// in — an image in Preview, not in the code editor picked for text —
+    /// else the one Open With would use; nil: it would ask.
+    package func unshownApp(for file: URL) -> ExternalApp? {
+        if let app = apps.defaultApp(toOpen: file), app.bundleID != Bundle.main.bundleIdentifier { return app }
+        return remembered
+    }
+
+    /// That file opened in `unshownApp`'s app, which is not remembered for
+    /// the files after it; with no default app, as ↗ opens it.
+    @discardableResult
+    package func openUnshown(_ file: URL) -> Task<Void, Never>? {
+        if let app = apps.defaultApp(toOpen: file), app.bundleID != Bundle.main.bundleIdentifier { return launch(file, with: app) }
+        return open(file)
+    }
+
     /// Open With for `file`: its candidate apps, then Other….
     package func entries(for file: URL) -> [OpenWith.Entry] {
         let systemDefault = apps.defaultApp(toOpen: file)
