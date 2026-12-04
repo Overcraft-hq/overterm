@@ -4348,11 +4348,29 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 snippet: snippet ?? Snippet(name: "", command: ""),
                 isNew: snippet == nil,
                 onSave: { [weak self] edited in
-                    self?.snippets.upsert(edited)
-                    close()
+                    guard let self else { return close() }
+                    if self.snippets.upsert(edited) { return close() }
+                    // Not saved: the sheet stays, with what was typed, and says why.
+                    self.snippetNotSaved()
                 },
                 onCancel: close)
         }
+    }
+
+    /// A snippet the store refused to save — snippets.json can't be read,
+    /// or what it holds couldn't be set aside — said over the sheet, which
+    /// stays open with what was typed.
+    private func snippetNotSaved() {
+        let alert = NSAlert()
+        alert.messageText = Self.snippetNotSavedTitle
+        alert.informativeText = Self.snippetNotSavedDetail(snippets.url.path)
+        alert.addButton(withTitle: "OK")
+        if let sheet = window?.attachedSheet { alert.beginSheetModal(for: sheet) } else { NSSound.beep() }
+    }
+
+    package static let snippetNotSavedTitle = "The snippet wasn't saved"
+    package static func snippetNotSavedDetail(_ path: String) -> String {
+        "\(path) can't be read, or couldn't be set aside, so nothing was written to it. Check the file, then press Save again."
     }
 
     /// The Snippets panel's Delete… (EDIT-U10): asked on the window, the

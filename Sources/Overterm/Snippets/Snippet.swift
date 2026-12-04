@@ -199,22 +199,28 @@ package final class SnippetStore: ObservableObject {
         return url
     }
 
-    package func upsert(_ snippet: Snippet) {
+    /// Whether it was saved: not while the file can't be read or set aside.
+    @discardableResult
+    package func upsert(_ snippet: Snippet) -> Bool {
         // An outside edit the watcher hasn't reported yet is read first:
         // this write keeps it.
-        guard readyToWrite() else { return }
+        guard readyToWrite() else { return false }
         if let i = snippets.firstIndex(where: { $0.id == snippet.id }) {
             snippets[i] = snippet
         } else {
             snippets.append(snippet)
         }
         save()
+        return true
     }
 
-    package func delete(_ snippet: Snippet) {
-        guard readyToWrite() else { return }
+    /// Whether it went: not while the file can't be read or set aside.
+    @discardableResult
+    package func delete(_ snippet: Snippet) -> Bool {
+        guard readyToWrite() else { return false }
         snippets.removeAll { $0.id == snippet.id }
         save()
+        return true
     }
 
     /// Each word of `filter` in the name or the command, case and accents
@@ -260,8 +266,7 @@ package final class SnippetStore: ObservableObject {
     @discardableResult
     package func delete(_ snippet: Snippet, asking ask: @MainActor (WriteConfirmation) async -> Bool) async -> Bool {
         guard await ask(Self.deleteQuestion(for: snippet)) else { return false }
-        delete(snippet)
-        return true
+        return delete(snippet)
     }
 
     /// Before a change: the file read again, and — when what it holds

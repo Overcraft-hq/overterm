@@ -151,9 +151,9 @@ final class SnippetTests: XCTestCase {
         store.reload()
         XCTAssertTrue(store.readFailed)
         XCTAssertEqual(store.snippets.map(\.name), ["mine"], "not emptied")
-        store.upsert(Snippet(name: "new", command: "ls"))
+        XCTAssertFalse(store.upsert(Snippet(name: "new", command: "ls")), "said not saved: the editor's sheet stays")
         store.move(mine.id, onto: mine.id)
-        store.delete(mine)
+        XCTAssertFalse(store.delete(mine))
         XCTAssertEqual(store.snippets.map(\.name), ["mine"], "nothing changed while it can't be read")
         XCTAssertTrue(SnippetStore(url: url, watch: false).readFailed)
 
@@ -186,12 +186,12 @@ final class SnippetTests: XCTestCase {
         store.upsert(Snippet(name: "mine", command: "make test"))
         try Data("[{\"half".utf8).write(to: url, options: .atomic)
         store.setAside = { _ in nil }
-        store.upsert(Snippet(name: "next", command: "ls"))
+        XCTAssertFalse(store.upsert(Snippet(name: "next", command: "ls")))
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "[{\"half", "kept as it was")
         XCTAssertEqual(store.snippets.map(\.name), ["mine"], "nothing changed")
 
         store.setAside = { UnreadableFile.setAside($0) }
-        store.upsert(Snippet(name: "next", command: "ls"))
+        XCTAssertTrue(store.upsert(Snippet(name: "next", command: "ls")))
         XCTAssertEqual(SnippetStore(url: url, watch: false).snippets.map(\.name), ["mine", "next"])
     }
 
