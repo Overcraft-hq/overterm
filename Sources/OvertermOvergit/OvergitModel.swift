@@ -62,6 +62,14 @@ package final class OvergitModel: ObservableObject {
 
     @Published package private(set) var commits: [Commit] = []
     @Published package private(set) var graph: [GraphRow] = []
+    /// The list ends where the setting's count does, and git has more
+    /// (GIT-U9): "Older commits…" is drawn under the last one.
+    @Published package private(set) var hasOlderCommits = false
+    /// "Older commits…" is reading its page.
+    @Published package private(set) var isReadingOlder = false
+    /// Pages read past the setting's count: every refresh reads that many
+    /// more, so a file saved doesn't take the older commits away again.
+    package private(set) var olderPages = 0
     @Published package private(set) var branches: [BranchRef] = []
     @Published package private(set) var stashes: [Stash] = []
     @Published package private(set) var tags: [TagRef] = []
@@ -134,6 +142,8 @@ package final class OvergitModel: ObservableObject {
         tracking = BranchTracking()
         commits = []
         graph = []
+        hasOlderCommits = false
+        olderPages = 0
         branches = []
         stashes = []
         tags = []
@@ -164,6 +174,8 @@ package final class OvergitModel: ObservableObject {
         case change(String, staged: Bool)
         /// A worktree under an open Worktrees, by its folder's path.
         case worktree(String)
+        /// "Older commits…" under the last commit (GIT-U9).
+        case olderCommits
     }
 
     /// Where the keyboard is, while the panel has it.
@@ -195,7 +207,9 @@ package final class OvergitModel: ObservableObject {
             guard isExpanded(section) else { return [.section(section)] }
             switch section {
             case .changes: return [.section(section)] + changes
-            case .commits: return [.section(section)] + (searchResults ?? commits).map { .commit($0.sha) }
+            case .commits:
+                let older: [KeyItem] = searchResults == nil && hasOlderCommits ? [.olderCommits] : []
+                return [.section(section)] + (searchResults ?? commits).map { .commit($0.sha) } + older
             case .worktrees: return [.section(section)] + worktrees
             default: return [.section(section)]
             }
@@ -217,7 +231,7 @@ package final class OvergitModel: ObservableObject {
     package func setKeySectionOpen(_ open: Bool) {
         switch keyFocus {
         case .section(let section) where isExpanded(section) != open: toggle(section)
-        case .commit where !open: close(.commits)
+        case .commit where !open, .olderCommits where !open: close(.commits)
         case .conflict where !open, .change where !open: close(.changes)
         case .worktree where !open: close(.worktrees)
         default: break
@@ -266,16 +280,7 @@ package final class OvergitModel: ObservableObject {
         }
         reading = true
         isReading = true
-        defer {
-            reading = false
-            isReading = false
-            // A section opened while this read ran is read next — however
-            // this one ended: an early return used to drop it, and the
-            // section stayed empty.
-            let pending = again
-            again = []
-            if !pending.isEmpty { Task { await refresh(pending) } }
-        }
+        defer { finishReading() }
 
         let inside =
             (try? await Git.run(["rev-parse", "--is-inside-work-tree"], in: root))?
@@ -298,9 +303,9 @@ package final class OvergitModel: ObservableObject {
         if inProgress != state { inProgress = state }
 
         var failure: String?
-        func run(_ arguments: [String]) async -> String? {
+        func run(_ arguments: [String], outputLimit: Int = 8 << 20) async -> String? {
             do {
-                return try await Git.run(arguments, in: root, outputLimit: 8 << 20)
+                return try await Git.run(arguments, in: root, outputLimit: outputLimit)
             } catch let error as GitError {
                 failure = failure ?? error.stderr.split(separator: "\n").first.map(String.init)
                 return nil
@@ -309,12 +314,12 @@ package final class OvergitModel: ObservableObject {
             }
         }
 
-        let limit = Settings.shared.overgitCommits
+        let limit = commitLimit
         let allRefs = Settings.shared.overgitAllRefs
         var read: [Section: String] = [:]
         for section in Section.allCases where wanted.contains(section) {
             switch section {
-            case .commits: read[.commits] = await run(CommitLog.arguments(limit: limit, allRefs: allRefs))
+            case .commits: read[.commits] = await run(CommitLog.arguments(limit: limit, allRefs: allRefs), outputLimit: (8 << 20) * (1 + olderPages))
             case .branches: read[.branches] = await run(Refs.branchArguments())
             case .stashes: read[.stashes] = await run(Stashes.arguments)
             case .tags: read[.tags] = await run(Refs.tagArguments())
@@ -329,6 +334,7 @@ package final class OvergitModel: ObservableObject {
         if let output = read[.commits] {
             commits = CommitLog.parse(output)
             graph = GraphLayout.rows(for: commits)
+            hasOlderCommits = commits.count >= limit
         }
         if let output = read[.branches] { branches = Refs.parse(branches: output) }
         if let output = read[.stashes] { stashes = Stashes.parse(output) }
@@ -336,6 +342,60 @@ package final class OvergitModel: ObservableObject {
         if let output = read[.remotes] { remotes = Refs.parse(remotes: output) }
         if let output = read[.reflog] { reflog = ReflogEntry.parse(output) }
         error = failure
+    }
+
+    /// A section opened while a read ran is read next — however that read
+    /// ended: an early return used to drop it, and the section stayed empty.
+    private func finishReading() {
+        reading = false
+        isReading = false
+        let pending = again
+        again = []
+        if !pending.isEmpty { Task { await refresh(pending) } }
+    }
+
+    /// How many commits a refresh reads: the setting's, and a page of as
+    /// many again for each "Older commits…" pressed.
+    package var commitLimit: Int {
+        let page = max(1, Settings.shared.overgitCommits)
+        return page * (1 + olderPages)
+    }
+
+    /// "Older commits…" (GIT-U9): the next page, after the commits listed —
+    /// `log --skip` — and the graph laid out again over the whole list.
+    /// While another read runs, that one's follow-up reads the longer list.
+    package func readOlderCommits() async {
+        guard let root, visible, hasOlderCommits, !isReadingOlder, searchResults == nil else { return }
+        olderPages += 1
+        guard !reading else {
+            again.insert(.commits)
+            return
+        }
+        reading = true
+        isReadingOlder = true
+        defer {
+            isReadingOlder = false
+            finishReading()
+        }
+        let page = max(1, Settings.shared.overgitCommits)
+        let listed = commits
+        let arguments = CommitLog.arguments(limit: page, allRefs: Settings.shared.overgitAllRefs, skip: listed.count)
+        guard let output = try? await Git.run(arguments, in: root, outputLimit: 8 << 20),
+            root.standardizedFileURL == self.root?.standardizedFileURL
+        else { return }
+        let older = CommitLog.parse(output)
+        commits = CommitLog.appending(older, to: listed)
+        graph = GraphLayout.rows(for: commits)
+        hasOlderCommits = older.count >= page
+        // The keyboard on the row goes on to the first commit it brought.
+        if keyFocus == .olderCommits {
+            if let first = commits.dropFirst(listed.count).first {
+                keyFocus = .commit(first.sha)
+                selected = first.sha
+            } else if !hasOlderCommits {
+                keyFocus = .section(.commits)
+            }
+        }
     }
 
     /// ⌘K's Check Out rows (GIT-U2) when the panel hasn't read the

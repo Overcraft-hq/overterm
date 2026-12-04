@@ -1254,6 +1254,16 @@ the readers it uses are in `Sources/Overterm/Git/`.
   Push and Force Push ask git for the upstream at the time
   (`upstream(in:)`): the panel's `tracking` is only its last read, and
   `setRoot` clears it.
+- **Older commits (GIT-U9).** Commits lists the setting's count
+  (`general.overgitCommits`); when git gave that many, an "Older
+  commits…" row closes the list (a row the keyboard stands on too,
+  `KeyItem.olderCommits`). Its press reads the next page after the commits
+  listed (`CommitLog.arguments(skip:)` — `log --skip`, git ordering first),
+  appends it with none twice (`CommitLog.appending`: a commit made between
+  the reads moves the rest down a place) and lays the graph out again over
+  the whole list. The pages read are kept (`olderPages`): every refresh
+  reads that many more, so a file saved doesn't take them away; another
+  checkout starts from the setting's count.
 - **A press on a row (GIT-U3, `OvergitRowTap`, pure).** A branch compares
   with the checked-out one in the right-hand pane (`compare`; the checked-out
   one, or a detached HEAD, does nothing; a folder opens); a tag opens its

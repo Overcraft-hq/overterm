@@ -54,13 +54,26 @@ package enum CommitLog {
     /// `--decorate=full` is not decoration for its own sake: short names
     /// can't be told apart (`feature/x` is a local branch, `origin/x` is
     /// not), and the full refname says which is which without guessing.
-    package static func arguments(limit: Int, allRefs: Bool = false) -> [String] {
+    ///
+    /// `skip` leaves out the newest commits — "Older commits…"'s next page
+    /// (GIT-U9): git orders first and skips after, so the page follows on
+    /// from the `skip` commits already listed.
+    package static func arguments(limit: Int, allRefs: Bool = false, skip: Int = 0) -> [String] {
         var arguments = [
             "log", "-z", "--no-show-signature", "--date-order", "--decorate=full",
             "--max-count=\(max(1, limit))", format,
         ]
+        if skip > 0 { arguments.insert("--skip=\(skip)", at: arguments.count - 1) }
         arguments.append(allRefs ? "--all" : "HEAD")
         return arguments
+    }
+
+    /// An older page after the commits listed, none twice: a commit made
+    /// between the two reads moves every one down a place, and the page then
+    /// starts with the last one already listed.
+    package static func appending(_ older: [Commit], to listed: [Commit]) -> [Commit] {
+        let known = Set(listed.map(\.sha))
+        return listed + older.filter { !known.contains($0.sha) }
     }
 
     /// Parses what `arguments` prints: per commit an empty field, then the
