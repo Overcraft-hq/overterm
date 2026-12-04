@@ -2841,6 +2841,7 @@ package final class E2ERunner {
             "a change is saved while another tab keeps changing",
             await eventually(4) { SessionState.load()?.tabs[1].customTitle == "renamed while busy" })
         churn.cancel()
+        await editorSessionChecks()
     }
 
     /// Each pane comes back with its own agent, Claude with its own

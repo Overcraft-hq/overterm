@@ -32,6 +32,8 @@ package enum APIFeature {
             editor.saveDraft(buffer, then: done)
             return true
         }
+        // A new request not saved yet is no file the session reopens.
+        EditorViewController.hooksStorage.ephemeral.append { editor, buffer in editor.isDraft(buffer) }
         // A new request closed unsaved is gone, as Postman's tab is.
         EditorViewController.hooksStorage.closed.append { editor, buffer in
             if let url = buffer.url { editor.apiWorkspace?.discardDraft(url) }
