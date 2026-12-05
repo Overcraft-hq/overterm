@@ -19,18 +19,19 @@ final class GhosttyDefaultKeysTests: XCTestCase {
             "Ghostty was bumped: check its macOS default keybinds and update GhosttyDefaultKeys")
     }
 
-    /// ⌘N (new_window) and ⌥⌘I (inspector) aren't Overterm's: each says so.
+    /// ⌥⌘I (inspector) isn't Overterm's: it says so. ⌘N is New Window (TERM-G3).
     func testUnavailableDefaultsSaySo() {
         let unavailable = GhosttyDefaultKeys.macOS.filter { $0.answer == .unavailable }
-        XCTAssertEqual(Set(unavailable.map(\.action)), ["new_window", "inspector"])
-        XCTAssertEqual(unavailable.first { $0.action == "new_window" }?.key, "super+n")
+        XCTAssertEqual(Set(unavailable.map(\.action)), ["inspector"])
         for binding in unavailable {
             let words = GhosttyDefaultKeys.unavailable(binding.action)
             XCTAssertNotNil(words, binding.action)
             XCTAssertFalse(words?.isEmpty ?? true)
         }
-        XCTAssertTrue(GhosttyDefaultKeys.unavailable("new_window")?.contains("one window") ?? false)
+        XCTAssertNil(GhosttyDefaultKeys.unavailable("new_window"))
         XCTAssertNil(GhosttyDefaultKeys.unavailable("new_tab"))
+        XCTAssertEqual(GhosttyDefaultKeys.macOS.first { $0.action == "new_window" }?.answer, .handled)
+        XCTAssertEqual(KeyCommands.byID["window.new"]?.ghostty, "new_window")
     }
 
     /// The actions `GhosttyRuntime.perform` carries out for a default key.
@@ -38,7 +39,7 @@ final class GhosttyDefaultKeysTests: XCTestCase {
         let performed: Set<String> = [
             "reload_config", "open_config", "previous_tab", "next_tab", "goto_tab", "last_tab", "toggle_fullscreen",
             "toggle_split_zoom", "toggle_command_palette", "quit", "close_surface", "close_tab", "close_window",
-            "close_all_windows", "new_tab", "new_split", "goto_split", "resize_split", "equalize_splits",
+            "close_all_windows", "new_window", "new_tab", "new_split", "goto_split", "resize_split", "equalize_splits",
         ]
         let handled = Set(GhosttyDefaultKeys.macOS.filter { $0.answer == .handled }.map(\.action))
         XCTAssertEqual(handled, performed)

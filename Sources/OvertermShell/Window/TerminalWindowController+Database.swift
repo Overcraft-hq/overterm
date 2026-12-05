@@ -42,8 +42,9 @@ extension TerminalWindowController {
     }
 
     package func wireDatabase() {
-        EditorViewController.onNewDatabaseConnection = { [weak self] in self?.editDatabaseConnection(nil, kind: nil) }
-        EditorViewController.onOpenTrace = { [weak self] id in self?.openTrace(id) }
+        // The window in front, not the one that set these last (TERM-G3).
+        EditorViewController.onNewDatabaseConnection = { WindowList.front?.editDatabaseConnection(nil, kind: nil) }
+        EditorViewController.onOpenTrace = { id in WindowList.front?.openTrace(id) }
     }
 
     /// View ▸ Database (⌥⌘B): the sidebar, on the database panel.
