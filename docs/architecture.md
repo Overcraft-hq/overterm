@@ -868,6 +868,24 @@ tab, or opens the task again (`reopenTask`): a tab in the worktree named
 after the branch, its agent started with `AgentResume`'s command — Claude
 its own conversation by id, any other its last in the folder.
 
+Try with… (ERA-N9): New Task's "Try with several agents" gives one task to
+two or three agents (`AgentComparison`, pure). `createComparison` checks
+every sibling first — `<branch>-<agent>` new, its folder free, the base
+there — then makes each through `createTask` (so each launch is
+`agentCommand`'s, Terraform's and the kill guard's denials and all), each a
+`TaskRecord` marked with the comparison's id, the tabs then put in one
+island named after the branch (asked for, as a layout's are). The right
+slot's `RightPane.Mode.agents` (`AgentComparisonModel`/`View`) shows each
+sibling's agent, state (`TaskBoard`'s column), time, changes since the base
+— the changes pane's own list for the checkout it follows, else
+`DiffModel.branchFiles(in:base:)`, the same counting, every 15 s while
+shown — and cost from the agent's own log as Tab Info reads it (Claude
+Code's, Codex's; the others "not read"). Review opens a sibling's whole
+change; Compare with… two heads (`ReviewSource.paths`, `a..b`, commits
+only). Keep This One asks and only marks the record (`TaskRecords.keep`):
+the others are offered Close Tabs… and Remove Worktree… — the existing
+verbs, each asked, a dirty worktree's Force asked again, branches kept.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
