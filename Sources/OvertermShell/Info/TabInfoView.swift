@@ -17,6 +17,17 @@ package struct TabInfoView: View {
     /// there; Tab Info itself signals nothing.
     package var freePort: ((ListeningPort) -> Void)? = nil
 
+    package init(
+        model: TabInfoModel, theme: ChromeTheme, openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
+        showInActivity: ((ActivityLink) -> Void)? = nil, freePort: ((ListeningPort) -> Void)? = nil
+    ) {
+        self.model = model
+        self.theme = theme
+        self.openURL = openURL
+        self.showInActivity = showInActivity
+        self.freePort = freePort
+    }
+
     /// What a port's ⋯ calls its Free: a forward's is its Stop, as on the
     /// pane pill. Pure.
     package nonisolated static func freeTitle(_ port: ListeningPort) -> String { port.forward == nil ? "Free…" : "Stop…" }
@@ -42,7 +53,7 @@ package struct TabInfoView: View {
             terraformSection
             portSection
             AgentCallsSection(log: .shared, panes: model.tab.terminals.map(\.processTag), theme: theme)
-            claudeSection
+            sessionSection
             diskSection
         }
         .padding(16)
@@ -243,14 +254,91 @@ package struct TabInfoView: View {
         }
     }
 
-    @ViewBuilder private var claudeSection: some View {
-        if model.readingClaude {
+    /// The tab's agent's session (ACT-G4): Claude Code's and Codex's read
+    /// from their own logs, any other agent's said not read.
+    @ViewBuilder private var sessionSection: some View {
+        if model.readingSession {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("Reading the Claude session…").foregroundStyle(theme.dimText)
+                Text(verbatim: "Reading the \(model.sessionAgent?.name ?? "agent") session…").foregroundStyle(theme.dimText)
             }
             .font(.system(size: ChromeMetrics.text(12)))
-        } else if let usage = model.claude {
+        } else if model.sessionAgent == .claude {
+            claudeSection
+        } else if model.sessionAgent == .codex {
+            codexSection
+        } else if let agent = model.sessionAgent {
+            VStack(alignment: .leading, spacing: 4) {
+                sessionHeading(agent)
+                Text(verbatim: Self.unreadSentence(agent))
+                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("tabInfo.session.unread")
+            }
+        }
+    }
+
+    private func sessionHeading(_ agent: Agent) -> some View {
+        Text(verbatim: "\(agent.name) session").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase)
+            .foregroundStyle(theme.dimText)
+    }
+
+    /// What the section says for an agent whose usage isn't read. Pure.
+    package nonisolated static func unreadSentence(_ agent: Agent) -> String {
+        "\(agent.productName)'s usage isn't read: Overterm reads only Claude Code's and Codex's own logs."
+    }
+
+    /// The Codex session's line under its numbers: turns aren't counted,
+    /// the money is an estimate, and a quota reading carries its age —
+    /// a window that has rolled over gives no percentage. Pure.
+    package nonisolated static func codexLines(_ usage: CodexSessionUsage, now: Date = Date()) -> [String] {
+        var total = "\(tokens(usage.tokens.total)) tokens in all"
+        if usage.reasoning > 0 { total += " · \(tokens(usage.reasoning)) of the output reasoning" }
+        if let dollars = usage.dollars {
+            total += " · ≈ " + String(format: "$%.2f", dollars) + " at list prices (an estimate)"
+        }
+        var lines = [total]
+        if let meter = usage.meters.first(where: \.isSession) ?? usage.meters.first {
+            let age = usage.lastActivity.map { " · as of " + duration(max(0, now.timeIntervalSince($0))) + " ago" } ?? ""
+            let reading = meter.isSpent(now) ? "rolled over — no reading for the window running now" : "\(meter.reading(now)) used, \(meter.resets(now))"
+            lines.append("\(meter.name) window: \(reading)\(age)")
+        }
+        return lines
+    }
+
+    @ViewBuilder private var codexSection: some View {
+        if let usage = model.codex {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    sessionHeading(.codex)
+                    Spacer()
+                    if let modelName = usage.model { Text(verbatim: modelName).foregroundStyle(theme.dimText) }
+                    if let started = usage.started, let last = usage.lastActivity, last > started {
+                        Text(verbatim: "· " + Self.duration(last.timeIntervalSince(started))).foregroundStyle(theme.dimText)
+                    }
+                }
+                .font(.system(size: ChromeMetrics.text(11)))
+                HStack(spacing: 14) {
+                    tokenStat("input", usage.tokens.input)
+                    tokenStat("output", usage.tokens.output)
+                    tokenStat("cache read", usage.tokens.cacheRead)
+                }
+                ForEach(Self.codexLines(usage), id: \.self) { line in
+                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+                }
+            }
+            .accessibilityIdentifier("tabInfo.session.codex")
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                sessionHeading(.codex)
+                Text(verbatim: "No Codex session with usage found for this folder yet.")
+                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
+            }
+        }
+    }
+
+    @ViewBuilder private var claudeSection: some View {
+        if let usage = model.claude {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text("Claude session").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.dimText)

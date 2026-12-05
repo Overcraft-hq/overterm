@@ -38,6 +38,7 @@ version is tagged `v<version>`.
 - A waiting agent's notification answers it without bringing Overterm forward: its own choices as buttons where Overterm read them, a Reply field where the Inbox takes one, and Open — typed only while its screen still asks the same question, never at a Terraform write; Settings ▸ Notifications can turn it off
 - A pane's text comes back after a crash too: the autosave keeps a copy of each changed shell pane every 30 seconds, and the restored pane says when it was taken; the text keeps its colours, bash panes come back as zsh and fish ones do, and a tab's text size and zoomed pane are remembered
 - A push or fetch that failed because git wanted a passphrase, a password or a host key confirmed says so plainly and offers Run in a Terminal Tab: the same command typed in the checkout's new tab, Return left to you, where git and ssh ask
+- Tab Info's session section follows the tab's agent: a Codex session's tokens and estimated cost from the end of its own log, with its quota window's age; opencode, pi and Gemini CLI say plainly their usage isn't read
 - Agents overview (⇧⌘A) and Tab Info: two Claude tabs in one folder each show their own conversation, never both the folder's newest
 - An agent started by hand in a pane says in the pane's header that it has no Overterm tools, with Copy for the line that starts it with them
 - Ask Agent offers every agent seen running in a pane — one started by hand in a plain shell too — and types into the pane it runs in, not the shell beside it

@@ -4009,6 +4009,59 @@ package final class E2ERunner {
             await pause(0.8)
             app.captureWindow(to: png, window: popoverWindow)
         }
+        app.infoPopover?.close()
+        await agentSessionInfo()
+    }
+
+    /// Tab Info's session section follows the tab's agent (ACT-G4): a
+    /// Codex tab's session read off the end of its rollout in the isolated
+    /// run's sessions folder — its totals, an estimate, the quota with its
+    /// age —, a Gemini tab's said not read.
+    private func agentSessionInfo() async {
+        let dir = scratch.appendingPathComponent("codex-proj")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let sessions = AppEnvironment.codexSessionsDirectory.appendingPathComponent("2026/12/05")
+        try? FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        let stamp = Date().addingTimeInterval(-120).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let resets = Int(Date().addingTimeInterval(3600).timeIntervalSince1970)
+        let id = "019a0000-0000-4000-8000-0000000000d4"
+        for (index, path) in Set([dir.path, dir.resolvingSymlinksInPath().path]).enumerated() {
+            let rollout =
+                [
+                    #"{"timestamp":"\#(stamp)","type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(path)","model":"gpt-5.5"}}"#,
+                    #"{"timestamp":"\#(stamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":9000,"cached_input_tokens":6000,"output_tokens":800,"reasoning_output_tokens":300,"total_tokens":9800},"last_token_usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":1,"total_tokens":11}},"rate_limits":{"primary":{"used_percent":37.0,"window_minutes":300,"resets_at":\#(resets)},"plan_type":"plus"}}}"#,
+                ].joined(separator: "\n") + "\n"
+            try? rollout.write(
+                to: sessions.appendingPathComponent("rollout-2026-12-05T09-00-0\(index)-\(id).jsonl"), atomically: true, encoding: .utf8)
+        }
+        app.newTab(in: dir, agent: .codex, startAgent: false)
+        guard let codexTab = app.store.selected else { return check("a Codex tab", false) }
+        await eventually(3) { self.app.store.tabFrames[codexTab.id] != nil }
+        app.showInfo(for: codexTab)
+        guard let model = app.infoModel else { return check("Codex popover", false) }
+        check("the Codex session is read", await eventually(6) { model.codex != nil }, "\(String(describing: model.sessionAgent))")
+        check(
+            "its totals, the cached part out of the input",
+            model.sessionAgent == .codex && model.codex?.tokens.input == 3000 && model.codex?.tokens.cacheRead == 6000
+                && model.codex?.tokens.output == 800, "\(String(describing: model.codex))")
+        // What the section says, from the model it draws (the transient
+        // popover closes as soon as the run's window isn't key).
+        let said = model.codex.map { TabInfoView.codexLines($0) } ?? []
+        check(
+            "the section says the estimate and the quota's age",
+            said.contains { $0.contains("an estimate") } && said.contains { $0.contains("37% used") && $0.contains("ago") },
+            said.joined(separator: " | "))
+        app.infoPopover?.close()
+
+        app.newTab(in: dir, agent: .gemini, startAgent: false)
+        guard let geminiTab = app.store.selected else { return check("a Gemini tab", false) }
+        let gemini = TabInfoModel(tab: geminiTab, claudeReader: ClaudeUsageReader())
+        gemini.start()
+        defer { gemini.stop() }
+        check("a Gemini tab's section is about Gemini", await eventually(8) { gemini.sessionAgent == .gemini }, "\(String(describing: gemini.sessionAgent))")
+        check(
+            "a Gemini tab says its usage isn't read",
+            gemini.sessionAgent.map(TabInfoView.unreadSentence)?.contains("Gemini CLI's usage isn't read") == true)
     }
 
     /// Tab Info measures a checkout's disk use, biggest entries first — and
