@@ -65,6 +65,7 @@ extension E2ERunner {
         func call(_ arguments: [String: Any]) async -> (text: String, isError: Bool) {
             let message: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "db_query", "arguments": arguments]]
             let answer = await BrowserMCP.handle(message, browser: { nil })
+            if let error = answer?["error"] as? [String: Any] { return (error["message"] as? String ?? "", true) }
             let result = answer?["result"] as? [String: Any]
             return (((result?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? "", result?["isError"] as? Bool == true)
         }
@@ -110,7 +111,8 @@ extension E2ERunner {
         check(
             "a read-only connection refuses a write", await eventually(5) { console.current?.error?.contains("only reads") == true },
             console.current?.error ?? "-")
-        check("and sends nothing", fake.seen.count == sent, "\(fake.seen.suffix(3))")
+        // Opening it reads GET /; nothing that writes goes.
+        check("and sends nothing that writes", !fake.seen.dropFirst(sent).contains { $0.method != "GET" }, "\(fake.seen.dropFirst(sent))")
     }
 
     private func ksqlChecks(_ fake: FakeKafkaREST) async {
