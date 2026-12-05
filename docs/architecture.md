@@ -4108,10 +4108,95 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   behind than the feed keeps skips to its newest, said; an offset retention
   took restarts from the first kept, said; closing the tab or another
   connection stops it. Agents read with PEEK (`db_query` refuses TAIL).
-
+- **Other ways in** (`KafkaClientIdentity`, `KafkaOAuth`, `KafkaKerberos`,
+  issue-tracker#136 KAFKA-5). mTLS: a PEM chain (its file named — it is
+  public) and its key, or a PKCS#12 bundle; the key or the bundle is read
+  once when chosen into the keychain (`.clientKey`; a bundle as base64),
+  its passphrase beside it (`.clientPassphrase`), and given to NIOSSL
+  in memory — a PEM key always with a passphrase callback, or BoringSSL
+  would ask on stdin. `problem` wants TLS on for one. SASL OAUTHBEARER:
+  the client credentials grant at the token URL (https, or http to this
+  Mac only; no credentials in it), the client ID the connection's user,
+  its secret the password, by Basic auth form-encoded as RFC 6749 and
+  Kafka's client send them; the token kept for the driver and fetched
+  again at 80 % of its life (Kafka's refresh window, never later than a
+  minute before it ends) — `expires_in`, else the JWT's `exp`, else five
+  minutes —, one fetch at a time; RFC 7628's message; a refusal's
+  challenge answered with ^A and said. Every SASL session's end
+  (SaslAuthenticate v1's `session_lifetime_ms`, a token's expiry) closes
+  the connection 10 s early and the next command signs in again
+  (`KafkaConnection.isActive`), before a broker with
+  `connections.max.reauth.ms` would. GSSAPI: macOS's GSS.framework —
+  no dependency, no keytab or password of Overterm's: the ticket kinit got
+  (its default cache, or the principal named), its lifetime asked first
+  since macOS acquires lazily (no ticket says to run kinit); the service
+  `kafka@<broker host>` (the service name settable), mutual
+  authentication, then RFC 4752's security-layer offer answered "none".
+  GSS blocks while it asks the KDC, so each step runs on a queue of its
+  own, never on the cooperative pool; the OIDs are passed by their bytes
+  (GSS's globals aren't concurrency-safe to Swift).
+- **Tests**: `KafkaTests` — the bytes, versions, codecs, the language,
   always; a broker's topics, PEEK, PUBLISH, each codec and every SASL
-  mechanism with `Scripts/database-test-servers.sh kafka` and
-  `OVERTERM_DB_TESTS=1`.
+  password mechanism with `Scripts/database-test-servers.sh kafka` and
+  `OVERTERM_DB_TESTS=1`. `KafkaAuthTests` — the token client against
+  `FakeOAuthServer`, certificates openssl makes, a Kerberos sign-in with
+  no ticket (its own krb5.conf and file cache, never this Mac's), always;
+  with the script, its broker's mTLS listener (PEM and PKCS#12),
+  OAUTHBEARER with Kafka's unsecured tokens and GSSAPI against the
+  script's KDC (realm OT.TEST, kinit into a file cache of the test's).
+
+### Kafka Connect and ksqlDB (their REST APIs)
+
+Beside a cluster, two kinds of their own (KAFKA-6), each over its own REST
+API with `KafkaREST` (`HTTPDriverTransport`'s TLS and proxy path, Basic
+auth only when a user or password is set — the password in the keychain,
+as every kind's). Both answer `onlyReads`/`agentReads` through their
+`KindConsoleText`, so the console, the session, the history and
+`DatabaseMCP`'s `db_query` refuse a write on a read-only connection and
+ask an agent's (Settings ▸ Database) as any kind's; the drivers refuse it
+again before sending.
+
+- **Kafka Connect** (`KafkaConnectDriver`, `ConnectText`, :8083): a
+  console language of ours — `INFO`, `CONNECTORS` (`/connectors?expand=
+  status&expand=info`: type, state, tasks running, the first error's
+  line), `STATUS <c>` (the connector and each task with its whole trace),
+  `CONFIG <c>`, `PLUGINS`; the writes `CREATE <c> {config}` (or Connect's
+  own `{"name", "config"}`), `UPDATE <c> {config}` (the whole config,
+  PUT), `PAUSE`, `RESUME`, `RESTART <c> [FAILED | TASK n]` (`includeTasks`,
+  `onlyFailed`) and `DELETE <c>`, confirmed by typing the connector's name
+  (`typedName`, as Kafka's topic delete). A config value is masked as it
+  is read (`ConnectText.shown`: `Secrets.isSecretColumn`'s words — so
+  `key.converter` stays —, `*jaas.config`, a URL's password; a
+  `${provider:…}` reference shown), traces' URLs too; a CREATE or UPDATE
+  still carrying the mask is refused, so a config read and written back
+  never sets a password to the dots. The tree: `connectors` (state and
+  tasks; each task's state below it) and `plugins`; a connector's menu
+  runs Status, Config, Pause, Resume, Restart, Restart Failed Tasks and
+  Delete Connector… in the console.
+- **ksqlDB** (`KsqlDBDriver`, `KsqlText`, :8088): ksqlDB's own statements,
+  split as SQL's. A query (`SELECT`, `PRINT`) goes to `/query`, read a line
+  at a time (`KsqlText.queryLine`: the header's schema into columns, rows,
+  the final message, an error mid-stream, PRINT's text); a pull query to
+  its end, a push query (`EMIT CHANGES`, `PRINT`) until the row limit or
+  `KsqlText.pushSeconds` (30), then its connection closed — ksqlDB ends a
+  transient query whose client is gone — and Stop cancels it sooner.
+  Everything else goes to `/ksql` and is read by its `@type` (streams,
+  tables, queries, topics, properties — masked —, DESCRIBE, EXPLAIN,
+  command status; warnings said). Only SHOW, LIST, DESCRIBE, EXPLAIN,
+  SELECT and PRINT read; TERMINATE and DROP are destructive (Settings ▸
+  Database asks first). The tree: `streams` and `tables` (their columns
+  from `SHOW … EXTENDED`), `queries` (Explain, Terminate…), `topics`
+  (Print 100).
+- **Docker**: `DockerDatabaseGuess.isKafkaConnect` (`cp-kafka-connect`,
+  `debezium/connect`) and `isKsqlDB` (`ksqldb-server`, never its CLI) —
+  a broker's `isKafka` still leaves both out — open such a container as
+  its connection.
+- **Tests**: `KafkaConnectTests` — the languages and every answer's
+  decoding from fixtures, both drivers against `FakeKafkaREST` (one fake
+  for both APIs: connectors made, failed, restarted, deleted; a push query
+  counted closed), always; Connect and ksqlDB of `Scripts/database-test-
+  servers.sh kafka` (:58083, :58089) with `OVERTERM_DB_TESTS=1`. The
+  `database` scenario's `kafkaRESTChecks`.
 
 ### Oracle Database
 

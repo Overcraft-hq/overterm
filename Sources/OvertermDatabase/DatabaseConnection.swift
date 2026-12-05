@@ -14,6 +14,9 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
     case duckdb
     /// Apache Kafka: its own protocol on NIO (KafkaDriver) — topics, consumer groups.
     case kafka
+    /// Kafka Connect and ksqlDB, beside a cluster: each over its own REST
+    /// API (KafkaConnectDriver, KsqlDBDriver).
+    case kafkaConnect, ksqldb
     /// Buckets and their files: S3 and everything that speaks it (Spaces,
     /// MinIO, R2, B2, Wasabi, GCS's interoperability), and GCS's own API.
     case s3, gcs
@@ -47,6 +50,8 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
         case .oracle: "Oracle Database"
         case .duckdb: "DuckDB"
         case .kafka: "Apache Kafka"
+        case .kafkaConnect: "Kafka Connect"
+        case .ksqldb: "ksqlDB"
         case .s3: "S3-Compatible Storage"
         case .gcs: "Google Cloud Storage"
         }
@@ -76,6 +81,8 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
         case .rabbitmq: 15672
         case .oracle: 1521
         case .kafka: 9092
+        case .kafkaConnect: 8083
+        case .ksqldb: 8088
         case .sqlite, .duckdb, .bigquery, .s3, .gcs: nil
         }
     }
@@ -84,7 +91,7 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
     package var usesServer: Bool {
         [
             .postgres, .mysql, .redshift, .clickhouse, .redis, .prometheus, .loki, .tempo, .mongodb, .documentdb, .mariadb, .elasticsearch, .opensearch,
-            .dynamodb, .influxdb, .neo4j, .rabbitmq, .oracle, .kafka,
+            .dynamodb, .influxdb, .neo4j, .rabbitmq, .oracle, .kafka, .kafkaConnect, .ksqldb,
         ].contains(self)
     }
 
@@ -106,6 +113,8 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
         case .tempo: "point.3.connected.trianglepath.dotted"
         case .elasticsearch, .opensearch: "magnifyingglass"
         case .kafka: "arrow.left.arrow.right"
+        case .kafkaConnect: "cable.connector"
+        case .ksqldb: "chevron.left.forwardslash.chevron.right"
         default: "cylinder"
         }
     }
@@ -126,6 +135,8 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
         case .postgres, .redshift: "public"
         case .duckdb: "main"
         case .kafka: KafkaText.topicsSchema
+        case .kafkaConnect: ConnectText.connectorsSchema
+        case .ksqldb: KsqlText.streamsSchema
         default: nil
         }
     }
@@ -206,6 +217,19 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     /// Basic auth signs in as; the password is a secret (`.registry`).
     package var schemaRegistry = ""
     package var registryUser = ""
+    /// Kafka's mTLS: which client certificate it presents (none, a PEM
+    /// chain and key, a PKCS#12 bundle) and the PEM chain's file — public;
+    /// the key or the bundle and its passphrase are secrets (`.clientKey`,
+    /// `.clientPassphrase`). For a bundle, `clientCertificateFile` is only
+    /// the name of the file it was read from.
+    package var clientCertificate = DatabaseClientCertificate.none
+    package var clientCertificateFile = ""
+    /// Kafka's SASL OAUTHBEARER: the token URL and the scope asked for; the
+    /// client ID is `user`, its secret the password.
+    package var tokenURL = ""
+    package var oauthScope = ""
+    /// Kafka's SASL GSSAPI: the brokers' Kerberos service name (empty: kafka).
+    package var kerberosService = ""
     /// Not saved: the name TLS checks when `host` is a tunnel's local end.
     package var serverName: String?
 
@@ -238,7 +262,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, host, port, user, database, sslMode, filePath, project, location, bigQueryAuth, readOnly, provider,
             pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv,
-            schemaRegistry, registryUser
+            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService
     }
 
     package init(from decoder: Decoder) throws {
@@ -270,6 +294,11 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         srv = try c.decodeIfPresent(Bool.self, forKey: .srv) ?? false
         schemaRegistry = try c.decodeIfPresent(String.self, forKey: .schemaRegistry) ?? ""
         registryUser = try c.decodeIfPresent(String.self, forKey: .registryUser) ?? ""
+        clientCertificate = (try? c.decodeIfPresent(DatabaseClientCertificate.self, forKey: .clientCertificate)) ?? .none
+        clientCertificateFile = try c.decodeIfPresent(String.self, forKey: .clientCertificateFile) ?? ""
+        tokenURL = try c.decodeIfPresent(String.self, forKey: .tokenURL) ?? ""
+        oauthScope = try c.decodeIfPresent(String.self, forKey: .oauthScope) ?? ""
+        kerberosService = try c.decodeIfPresent(String.self, forKey: .kerberosService) ?? ""
     }
 
     /// Where it is, for its row and its tooltip.
@@ -305,6 +334,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
             if sshEnabled, sshHost.trimmingCharacters(in: .whitespaces).isEmpty { return "The SSH host, please." }
             if sshEnabled, port == nil, kind.defaultPort == nil { return "The database's port, for the tunnel." }
             if kind == .kafka, let registry = KafkaSchemaRegistry.problem(schemaRegistry) { return registry }
+            if kind == .kafka, let auth = kafkaAuthProblem { return auth }
             if kind == .kafka, sshEnabled, host.contains(",") {
                 return "Through a tunnel, one broker: its address — a cluster's other brokers can't be reached that way."
             }
@@ -312,6 +342,46 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
                 return "Through a tunnel, one host: the cluster's endpoint or the primary — not an srv name or a list."
             }
             return nil
+        }
+    }
+}
+
+extension DatabaseConnection {
+    /// Kafka's mechanism as the form keeps it (`authSource`), upper-cased.
+    package var kafkaMechanism: String { authSource.trimmingCharacters(in: .whitespaces).uppercased() }
+
+    /// What Kafka's authentication lacks, said plainly; nil: nothing.
+    package var kafkaAuthProblem: String? {
+        if clientCertificate != .none {
+            if sslMode == .disable || sslMode == .prefer { return "A client certificate is presented over TLS: turn TLS on." }
+            if clientCertificate == .pem, clientCertificateFile.trimmingCharacters(in: .whitespaces).isEmpty {
+                return "Choose the client certificate's PEM file."
+            }
+        }
+        switch kafkaMechanism {
+        case "OAUTHBEARER":
+            if user.trimmingCharacters(in: .whitespaces).isEmpty { return "OAUTHBEARER signs in with a client ID, please." }
+            return KafkaOAuth.problem(tokenURL)
+        case "GSSAPI":
+            let service = kerberosService.trimmingCharacters(in: .whitespaces)
+            if service.contains("@") || service.contains("/") || service.contains(where: \.isWhitespace) {
+                return "The Kerberos service name is the principal's first part only — kafka, not kafka/host@REALM."
+            }
+            return nil
+        default: return nil
+        }
+    }
+}
+
+/// Which client certificate a Kafka connection presents over TLS.
+package enum DatabaseClientCertificate: String, Codable, CaseIterable, Identifiable, Sendable {
+    case none, pem, pkcs12
+    package var id: String { rawValue }
+    package var title: String {
+        switch self {
+        case .none: "None"
+        case .pem: "PEM certificate and key"
+        case .pkcs12: "PKCS#12 bundle (.p12)"
         }
     }
 }
@@ -372,6 +442,9 @@ package enum DatabaseSecretKind: String, CaseIterable, Sendable {
     case ssh
     /// Kafka's Schema Registry's password (or API secret).
     case registry
+    /// Kafka's mTLS: the client's PEM private key, or its PKCS#12 bundle
+    /// (base64), and the passphrase either is encrypted with.
+    case clientKey, clientPassphrase
 }
 
 /// Where secrets live — never in the connections' file.
@@ -454,6 +527,8 @@ package final class KeychainDatabaseSecrets: DatabaseSecrets {
             case .serviceAccount: "Overterm BigQuery service account"
             case .ssh: "Overterm database SSH tunnel"
             case .registry: "Overterm Kafka Schema Registry"
+            case .clientKey: "Overterm Kafka client key"
+            case .clientPassphrase: "Overterm Kafka client key passphrase"
             }
         let data = Data(value.utf8)
         // Replaced where it is, else added: the delete-then-add this was

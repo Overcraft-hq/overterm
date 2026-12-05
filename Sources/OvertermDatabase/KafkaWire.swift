@@ -1023,12 +1023,19 @@ package enum KafkaWire {
     }
 
     package static func saslAuthenticate(_ body: [UInt8], version: Int16 = 0) throws -> [UInt8] {
+        try saslSession(body, version: version).token
+    }
+
+    /// SaslAuthenticate's answer with, from v1, how long the session it
+    /// opened lasts (0: as long as the connection) — a broker with
+    /// `connections.max.reauth.ms` closes the connection at its end.
+    package static func saslSession(_ body: [UInt8], version: Int16 = 0) throws -> (token: [UInt8], lifetimeMs: Int64) {
         var r = Reader(body, flexible: API.saslAuthenticate.isFlexible(version))
         let code = try r.int16()
         let said = try r.string()
         let token = try r.data() ?? []
         guard code == 0 else { throw Failure(said.map { $0.isEmpty ? error(code) : $0 } ?? error(code)) }
-        return token
+        return (token, version >= 1 ? try r.int64() : 0)
     }
 
     // MARK: Checksums and partitions

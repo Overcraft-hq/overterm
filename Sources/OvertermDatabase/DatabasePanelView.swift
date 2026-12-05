@@ -264,6 +264,13 @@ private struct ConnectionTree: View {
                     .disabled(connection.readOnly)
                 }
                 Button("New Console") { actions.console(connection) }
+            } else if connection.kind == .kafkaConnect {
+                Button("List Connectors") { actions.run(connection, ConnectText.statement(.connectors)) }
+                Button("Worker Info") { actions.run(connection, ConnectText.statement(.info)) }
+                Button("New Console") { actions.console(connection) }
+            } else if connection.kind == .ksqldb {
+                if let show = KsqlText.show(schema) { Button("Show \(schema.capitalized)" as String) { actions.run(connection, show) } }
+                Button("New Console") { actions.console(connection) }
             } else {
                 Button("Use as Default Schema") { session.schema = schema }
             }
@@ -316,6 +323,41 @@ private struct ConnectionTree: View {
                 .disabled(connection.readOnly)
                 Divider()
                 Button("Copy Name") { copy(table.name) }
+            } else if connection.kind == .kafkaConnect, table.schema == ConnectText.connectorsSchema {
+                let name = table.name
+                Button("Status") { actions.run(connection, ConnectText.statement(.status(name))) }
+                Button("Config") { actions.run(connection, ConnectText.statement(.config(name))) }
+                Button("New Console") { actions.console(connection) }
+                // Writes: run in the console as typed ones are; refused on a read-only connection.
+                Divider()
+                Button("Pause") { actions.run(connection, ConnectText.statement(.pause(name))) }.disabled(connection.readOnly)
+                Button("Resume") { actions.run(connection, ConnectText.statement(.resume(name))) }.disabled(connection.readOnly)
+                Button("Restart") { actions.run(connection, ConnectText.statement(.restart(name, task: nil, onlyFailed: false))) }
+                    .disabled(connection.readOnly)
+                Button("Restart Failed Tasks") { actions.run(connection, ConnectText.statement(.restart(name, task: nil, onlyFailed: true))) }
+                    .disabled(connection.readOnly)
+                Divider()
+                // Its name typed in the question the console asks (`ConnectText.typedName`).
+                Button("Delete Connector…") { actions.run(connection, ConnectText.statement(.delete(name))) }.disabled(connection.readOnly)
+                Divider()
+                Button("Copy Name") { copy(name) }
+            } else if connection.kind == .ksqldb {
+                if let browse = KsqlText.browse(table, limit: 100) {
+                    Button(KsqlText.browseTitle(table)) { actions.run(connection, browse) }
+                }
+                if table.schema == KsqlText.streamsSchema || table.schema == KsqlText.tablesSchema {
+                    Button("Describe") { actions.run(connection, "DESCRIBE \(KsqlText.identifier(table.name));") }
+                }
+                Button("New Console") { actions.console(connection) }
+                if table.schema == KsqlText.queriesSchema {
+                    Divider()
+                    // A write: asked as a destructive statement is; refused on a read-only connection.
+                    Button("Terminate…") { actions.run(connection, "TERMINATE \(table.name);") }.disabled(connection.readOnly)
+                }
+                Divider()
+                Button("Copy Name") { copy(table.name) }
+            } else if connection.kind == .kafkaConnect {
+                Button("Copy Class") { copy(table.name) }
             } else if connection.kind.isMongo {
                 Button("Find First 100") { actions.run(connection, select(table, limit: 100)) }
                 Button("New Console") { actions.console(connection) }

@@ -565,7 +565,8 @@ final class KafkaTests: XCTestCase {
         XCTAssertEqual(DockerDatabaseGuess.kind(of: "confluentinc/cp-kafka:7.6.0")?.0, .kafka)
         XCTAssertEqual(DockerDatabaseGuess.kind(of: "redpandadata/redpanda:v24.1.1")?.0, .kafka)
         XCTAssertNil(DockerDatabaseGuess.kind(of: "provectuslabs/kafka-ui"))
-        XCTAssertNil(DockerDatabaseGuess.kind(of: "confluentinc/cp-kafka-connect"))
+        // Connect is a kind of its own (KAFKA-6), never a broker.
+        XCTAssertEqual(DockerDatabaseGuess.kind(of: "confluentinc/cp-kafka-connect")?.0, .kafkaConnect)
         XCTAssertNil(DockerDatabaseGuess.kind(of: "confluentinc/cp-schema-registry"))
     }
 
@@ -799,7 +800,8 @@ final class KafkaTests: XCTestCase {
 
     func testSignIn() async throws {
         try XCTSkipUnless(servers, "OVERTERM_DB_TESTS=1 with Scripts/database-test-servers.sh kafka")
-        for mechanism in KafkaDriver.mechanisms {
+        // The password mechanisms; OAUTHBEARER and GSSAPI are KafkaAuthTests'.
+        for mechanism in ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"] {
             let driver = KafkaDriver(connection(port: 59093, mechanism: mechanism), password: "otpass")
             try await driver.connect()
             _ = try await driver.execute("TOPICS", limit: 10)

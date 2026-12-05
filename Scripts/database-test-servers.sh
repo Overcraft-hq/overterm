@@ -27,8 +27,13 @@
 # .snappy, .lz4, .zstd — written by Kafka's own console producer; beside it
 # Confluent's Schema Registry on :58081 (in the broker's network, its own
 # container) and two topics its console producers wrote, ot.avro and
-# ot.proto. Then:
-#   OVERTERM_DB_TESTS=1 swift test --filter KafkaTests
+# ot.proto. The same SASL listener takes OAUTHBEARER (Kafka's unsecured
+# tokens) and GSSAPI (realm OT.TEST, its KDC on :58088 in a container the
+# others share, ot@OT.TEST / otpass); :59094 is mTLS. Their CA, certificates
+# and krb5.conf are made each run in $TMPDIR/ot-kafka-auth. Then:
+# Kafka Connect on :58083 (cp-kafka-connect, its file connectors) and
+# ksqlDB on :58089 (ksqldb-server 0.29), in the same network. Then:
+#   OVERTERM_DB_TESTS=1 swift test --filter 'KafkaTests|KafkaSchemaTests|KafkaAuthTests|KafkaConnectTests'
 # `… kafka stop` removes it.
 # Oracle Database is larger still (~2.3 GB), and apart too:
 #   Scripts/database-test-servers.sh oracle
@@ -56,29 +61,82 @@ if [[ "${1:-}" == "queues" ]]; then
   exit 0
 fi
 
+# Kafka's authentication fixtures: a throwaway CA, the broker's certificate
+# for localhost and 127.0.0.1, a client certificate (its key encrypted with
+# `otpass`, and as a PKCS#12 bundle with the same passphrase), a Kerberos
+# realm's files — made here each run, never committed.
+KAFKA_AUTH="${TMPDIR:-/tmp}/ot-kafka-auth"
 if [[ "${1:-}" == "kafka" ]]; then
-  docker rm -f ot-kafka-registry ot-kafka >/dev/null 2>&1 || true
+  docker rm -f ot-kafka-connect ot-ksqldb ot-kafka-registry ot-kafka ot-kafka-kdc >/dev/null 2>&1 || true
+  rm -rf "$KAFKA_AUTH"
   if [[ "${2:-}" == "stop" ]]; then
     echo "==> stopped"
     exit 0
   fi
-  # The registry shares the broker's network (it reaches its INTERNAL
-  # listener as localhost), so its port is published here.
-  docker run -d --name ot-kafka -p 59092:9092 -p 59093:9093 -p 58081:8081 \
+  mkdir -p "$KAFKA_AUTH"
+  (
+    cd "$KAFKA_AUTH"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=ot kafka CA" -keyout ca.key -out ca.pem 2>/dev/null
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout broker.key -out broker.csr 2>/dev/null
+    printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\n' >san.ext
+    openssl x509 -req -in broker.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile san.ext -out broker.crt 2>/dev/null
+    # Kafka's PEM keystore: an unencrypted PKCS#8 key, then the chain.
+    openssl pkcs8 -topk8 -nocrypt -in broker.key -out broker.p8
+    cat broker.p8 broker.crt >broker.pem
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=ot-client" -keyout client.plain.key -out client.csr 2>/dev/null
+    openssl x509 -req -in client.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -out client.crt 2>/dev/null
+    openssl pkcs8 -topk8 -v2 aes-256-cbc -in client.plain.key -passout pass:otpass -out client.key
+    openssl pkcs12 -export -in client.crt -inkey client.plain.key -certfile ca.pem -passout pass:otpass -out client.p12
+    rm -f client.plain.key ./*.csr
+    # The realm OT.TEST: the KDC on :58088 for this Mac, localhost:88 for
+    # the broker, which shares its network.
+    printf '[libdefaults]\n default_realm = OT.TEST\n dns_lookup_realm = false\n dns_lookup_kdc = false\n rdns = false\n[realms]\n OT.TEST = {\n  kdc = tcp/127.0.0.1:58088\n }\n[domain_realm]\n localhost = OT.TEST\n' >krb5.conf
+    printf '[libdefaults]\n default_realm = OT.TEST\n dns_lookup_realm = false\n dns_lookup_kdc = false\n udp_preference_limit = 1\n[realms]\n OT.TEST = {\n  kdc = localhost:88\n }\n' >krb5-broker.conf
+    chmod 644 ./*
+  )
+  # The KDC holds the network every container here shares — the broker's
+  # GSSAPI login needs it up first — so every port is published on it.
+  docker run -d --name ot-kafka-kdc -p 59092:9092 -p 59093:9093 -p 59094:9096 -p 58081:8081 -p 58083:8083 -p 58089:8088 -p 58088:88 \
+    -v "$KAFKA_AUTH:/auth" alpine:3.22 sh -c '
+      apk add --no-cache krb5-server >/dev/null
+      printf "[libdefaults]\n default_realm = OT.TEST\n[realms]\n OT.TEST = {\n  kdc = localhost:88\n }\n" >/etc/krb5.conf
+      mkdir -p /var/lib/krb5kdc
+      printf "[kdcdefaults]\n kdc_ports = 88\n kdc_tcp_ports = 88\n[realms]\n OT.TEST = {\n  database_name = /var/lib/krb5kdc/principal\n  supported_enctypes = aes256-cts-hmac-sha1-96:normal aes128-cts-hmac-sha1-96:normal\n }\n" >/var/lib/krb5kdc/kdc.conf
+      kdb5_util create -s -r OT.TEST -P otmaster >/dev/null
+      kadmin.local -q "addprinc -pw otpass ot@OT.TEST" >/dev/null
+      kadmin.local -q "addprinc -randkey kafka/localhost@OT.TEST" >/dev/null
+      kadmin.local -q "ktadd -k /tmp/kafka.keytab kafka/localhost@OT.TEST" >/dev/null
+      install -m 644 /tmp/kafka.keytab /auth/kafka.keytab
+      exec krb5kdc -n' >/dev/null
+  for _ in $(seq 1 120); do
+    [[ -s "$KAFKA_AUTH/kafka.keytab" ]] && break
+    sleep 1
+  done
+  [[ -s "$KAFKA_AUTH/kafka.keytab" ]] || { echo "error: the KDC didn't come up" >&2; exit 1; }
+  # SASL on :59093 advertises localhost: Kerberos names the broker by host.
+  # Each mechanism its own login: OAUTHBEARER takes the unsecured tokens
+  # Kafka validates by default (the tests' token endpoint makes them),
+  # GSSAPI the realm's keytab. mTLS on :59094 wants a certificate of the CA's.
+  docker run -d --name ot-kafka --network container:ot-kafka-kdc -v "$KAFKA_AUTH:/auth:ro" \
     -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller \
-    -e KAFKA_LISTENERS='PLAINTEXT://:9092,SASL_PLAINTEXT://:9093,CONTROLLER://:9094,INTERNAL://:9095' \
-    -e KAFKA_ADVERTISED_LISTENERS='PLAINTEXT://127.0.0.1:59092,SASL_PLAINTEXT://127.0.0.1:59093,INTERNAL://localhost:9095' \
-    -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP='CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SASL_PLAINTEXT:SASL_PLAINTEXT,INTERNAL:PLAINTEXT' \
+    -e KAFKA_LISTENERS='PLAINTEXT://:9092,SASL_PLAINTEXT://:9093,CONTROLLER://:9094,INTERNAL://:9095,CLIENTTLS://:9096' \
+    -e KAFKA_ADVERTISED_LISTENERS='PLAINTEXT://127.0.0.1:59092,SASL_PLAINTEXT://localhost:59093,INTERNAL://localhost:9095,CLIENTTLS://127.0.0.1:59094' \
+    -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP='CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SASL_PLAINTEXT:SASL_PLAINTEXT,INTERNAL:PLAINTEXT,CLIENTTLS:SSL' \
     -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9094 \
     -e KAFKA_INTER_BROKER_LISTENER_NAME=INTERNAL -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 \
     -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_NUM_PARTITIONS=3 \
-    -e KAFKA_SASL_ENABLED_MECHANISMS='PLAIN,SCRAM-SHA-256,SCRAM-SHA-512' \
-    -e KAFKA_OPTS='-Djava.security.auth.login.config=/tmp/jaas.conf' \
-    --entrypoint sh apache/kafka:4.1.0 -c '
-      # The image wants the SASL users in a JAAS file KAFKA_OPTS names: PLAIN
-      # lists its users here, SCRAM keeps them in the cluster (added below).
-      printf "KafkaServer {\n org.apache.kafka.common.security.plain.PlainLoginModule required user_ot=\"otpass\";\n org.apache.kafka.common.security.scram.ScramLoginModule required;\n};\n" >/tmp/jaas.conf
-      exec /etc/kafka/docker/run' >/dev/null
+    -e KAFKA_SASL_ENABLED_MECHANISMS='PLAIN,SCRAM-SHA-256,SCRAM-SHA-512,OAUTHBEARER,GSSAPI' \
+    -e KAFKA_SASL_KERBEROS_SERVICE_NAME=kafka \
+    -e KAFKA_LISTENER_NAME_CLIENTTLS_SSL_KEYSTORE_TYPE=PEM -e KAFKA_LISTENER_NAME_CLIENTTLS_SSL_KEYSTORE_LOCATION=/auth/broker.pem \
+    -e KAFKA_LISTENER_NAME_CLIENTTLS_SSL_TRUSTSTORE_TYPE=PEM -e KAFKA_LISTENER_NAME_CLIENTTLS_SSL_TRUSTSTORE_LOCATION=/auth/ca.pem \
+    -e KAFKA_LISTENER_NAME_CLIENTTLS_SSL_CLIENT_AUTH=required \
+    -e KAFKA_OPTS='-Djava.security.krb5.conf=/auth/krb5-broker.conf' \
+    -e KAFKA_LISTENER_NAME_SASL__PLAINTEXT_PLAIN_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required user_ot="otpass";' \
+    -e KAFKA_LISTENER_NAME_SASL__PLAINTEXT_SCRAM___SHA___256_SASL_JAAS_CONFIG='org.apache.kafka.common.security.scram.ScramLoginModule required;' \
+    -e KAFKA_LISTENER_NAME_SASL__PLAINTEXT_SCRAM___SHA___512_SASL_JAAS_CONFIG='org.apache.kafka.common.security.scram.ScramLoginModule required;' \
+    -e KAFKA_LISTENER_NAME_SASL__PLAINTEXT_OAUTHBEARER_SASL_JAAS_CONFIG='org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required unsecuredLoginStringClaim_sub="broker";' \
+    -e KAFKA_LISTENER_NAME_SASL__PLAINTEXT_GSSAPI_SASL_JAAS_CONFIG='com.sun.security.auth.module.Krb5LoginModule required useKeyTab=true storeKey=true keyTab="/auth/kafka.keytab" principal="kafka/localhost@OT.TEST";' \
+    apache/kafka:4.1.0 >/dev/null
   bin=/opt/kafka/bin
   for _ in $(seq 1 90); do
     if docker exec ot-kafka "$bin/kafka-broker-api-versions.sh" --bootstrap-server localhost:9095 >/dev/null 2>&1; then break; fi
@@ -93,7 +151,7 @@ if [[ "${1:-}" == "kafka" ]]; then
     printf 'one\ntwo\nthree\n' | docker exec -i ot-kafka "$bin/kafka-console-producer.sh" --bootstrap-server localhost:9095 \
       --topic "ot.codec.$codec" --compression-codec "$codec" >/dev/null
   done
-  docker run -d --name ot-kafka-registry --network container:ot-kafka \
+  docker run -d --name ot-kafka-registry --network container:ot-kafka-kdc \
     -e SCHEMA_REGISTRY_HOST_NAME=localhost -e SCHEMA_REGISTRY_LISTENERS=http://0.0.0.0:8081 \
     -e SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://localhost:9095 \
     confluentinc/cp-schema-registry:8.0.0 >/dev/null
@@ -111,7 +169,30 @@ if [[ "${1:-}" == "kafka" ]]; then
     --bootstrap-server localhost:9095 --topic ot.proto --property schema.registry.url=http://localhost:8081 \
     --property value.schema='syntax = "proto3"; package ot; message Item { int32 id = 1; string name = 2; }' \
     >/dev/null 2>&1
-  echo "==> Kafka :59092 (plaintext), :59093 (SASL, ot/otpass); Schema Registry :58081"
+  # Kafka Connect (its file connectors on the plugin path) and ksqlDB, both
+  # on the INTERNAL listener, their REST APIs plain and without a user.
+  docker run -d --name ot-kafka-connect --network container:ot-kafka-kdc \
+    -e CONNECT_BOOTSTRAP_SERVERS=localhost:9095 -e CONNECT_REST_PORT=8083 -e CONNECT_REST_ADVERTISED_HOST_NAME=localhost \
+    -e CONNECT_GROUP_ID=ot-connect -e CONNECT_CONFIG_STORAGE_TOPIC=ot-connect-configs \
+    -e CONNECT_OFFSET_STORAGE_TOPIC=ot-connect-offsets -e CONNECT_STATUS_STORAGE_TOPIC=ot-connect-status \
+    -e CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR=1 -e CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR=1 \
+    -e CONNECT_STATUS_STORAGE_REPLICATION_FACTOR=1 \
+    -e CONNECT_KEY_CONVERTER=org.apache.kafka.connect.storage.StringConverter \
+    -e CONNECT_VALUE_CONVERTER=org.apache.kafka.connect.storage.StringConverter \
+    -e CONNECT_PLUGIN_PATH=/usr/share/java,/usr/share/filestream-connectors \
+    confluentinc/cp-kafka-connect:8.0.0 >/dev/null
+  docker run -d --name ot-ksqldb --network container:ot-kafka-kdc \
+    -e KSQL_BOOTSTRAP_SERVERS=localhost:9095 -e KSQL_LISTENERS=http://0.0.0.0:8088 -e KSQL_KSQL_SERVICE_ID=ot_ \
+    -e KSQL_KSQL_INTERNAL_TOPIC_REPLICAS=1 -e KSQL_KSQL_STREAMS_REPLICATION_FACTOR=1 -e KSQL_KSQL_SINK_REPLICAS=1 \
+    -e KSQL_KSQL_LOGGING_PROCESSING_TOPIC_REPLICATION_FACTOR=1 \
+    confluentinc/ksqldb-server:0.29.0 >/dev/null
+  for _ in $(seq 1 180); do
+    if curl -sf "http://127.0.0.1:58083/" >/dev/null 2>&1 && curl -sf "http://127.0.0.1:58089/info" >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  curl -sf "http://127.0.0.1:58083/" >/dev/null || { echo "error: Kafka Connect didn't come up" >&2; exit 1; }
+  curl -sf "http://127.0.0.1:58089/info" >/dev/null || { echo "error: ksqlDB didn't come up" >&2; exit 1; }
+  echo "==> Kafka :59092 (plaintext), :59093 (SASL, ot/otpass; OAUTHBEARER; GSSAPI ot@OT.TEST/otpass), :59094 (mTLS); Schema Registry :58081; Kafka Connect :58083; ksqlDB :58089; KDC :58088"
   exit 0
 fi
 
