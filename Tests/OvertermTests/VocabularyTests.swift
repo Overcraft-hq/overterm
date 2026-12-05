@@ -176,7 +176,7 @@ final class VocabularyTests: XCTestCase {
     /// writes asked; the rest are named here, each held when edited outside.
     static let agentSettingsOtherwiseNamed: Set<String> = [
         "browser.agentControl", "api.agentControl",  // stored keys are never renamed (CON-U10)
-        "browser.agentHosts", "notes.agentDrawings", "terraform.agentWriteGuard",  // narrower switches beside an access
+        "browser.agentHosts", "notes.agentDrawings", "notes.agentFolders", "terraform.agentWriteGuard",  // narrower switches beside an access
     ]
 
     func testAgentSettingsAreNamedAndHeld() {

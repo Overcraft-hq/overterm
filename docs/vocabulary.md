@@ -128,7 +128,7 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     CLI; pi has no MCP)". Stored keys are never renamed: the browser's and
     the API client's are `agentControl`, and a few narrower switches sit
     beside an access (`browser.agentHosts`, `notes.agentDrawings`,
-    `terraform.agentWriteGuard`) — only the page's titles line up: an
+    `notes.agentFolders`, `terraform.agentWriteGuard`) — only the page's titles line up: an
     access is "Agents can read …", a write "Agents can ask to change …",
     the browser's and the API client's, which act without a question,
     "Agents can use …" (CON-U10, #60; MCP-U3, #76; decision D-5, #47).

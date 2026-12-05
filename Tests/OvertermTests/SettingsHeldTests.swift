@@ -67,6 +67,8 @@ final class SettingsHeldTests: XCTestCase {
                 "agents.gitAccess",
                 // ERA-N5: the spend caps and the stop offer.
                 "general.usageWarnAt", "general.usageDayBudget", "general.usageTaskBudget", "general.usageBudgetStop",
+                // NOTE-G5: the vault's folders agents reach.
+                "notes.agentFolders",
                 // ACT-N3: mass process kills denied at an agent's launch.
                 "agents.killGuard",
             ])
