@@ -5,12 +5,21 @@ import Foundation
 /// folder). Shared, because the vault is the app's and not a checkout's:
 /// two windows on it would read it twice.
 ///
+/// Beside it, a checkout's `docs/` folder can be opened as a second vault
+/// (NOTE-N10, `docs(of:)`): a model of its own, one a folder for the app,
+/// made only for a folder that is there, read through `NoteFiles` and
+/// Obsidian's link rules like the vault — but never the Settings' vault,
+/// never switched, and never reached by agents' notes tools.
+///
 /// It reads the disk only while a window shows the Notes panel (CLAUDE.md:
 /// a panel reads nothing while it is not on screen) — or when something
 /// needs the index now: a note open in the editor, an agent asking.
 @MainActor
 package final class NotesModel: ObservableObject {
     package static let shared = NotesModel()
+
+    /// The checkout whose `docs/` this is (NOTE-N10); nil for the app's vault.
+    package let docsCheckout: URL?
 
     @Published package private(set) var vault: NotesVault
     @Published package private(set) var tree: NoteItem?
@@ -59,8 +68,60 @@ package final class NotesModel: ObservableObject {
     private var loadedOnce = false
     private var loadedAt = Date.distantPast
 
-    package init(vault: NotesVault? = nil) {
+    package init(vault: NotesVault? = nil, docsOf checkout: URL? = nil) {
         self.vault = vault ?? NotesVault(root: NotesVault.root(fromSetting: Settings.shared.notesVaultPath))
+        docsCheckout = checkout
+    }
+
+    // MARK: A checkout's docs
+
+    /// The docs vaults opened, by their folder's resolved path: one model
+    /// a folder for the app, as the vault is one.
+    private static var docsVaults: [String: NotesModel] = [:]
+
+    /// `checkout`'s `docs/` when it is a folder there — never made. Pure but
+    /// for the one stat.
+    package nonisolated static func docsFolder(of checkout: URL) -> URL? {
+        let docs = checkout.standardizedFileURL.appendingPathComponent("docs", isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: docs.path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
+        return docs
+    }
+
+    /// The vault of `checkout`'s `docs/`, opened the first time; nil when
+    /// the checkout has none.
+    package static func docs(of checkout: URL) -> NotesModel? {
+        guard let folder = docsFolder(of: checkout) else { return nil }
+        let key = folder.resolvingSymlinksInPath().path
+        if let model = docsVaults[key] { return model }
+        let model = NotesModel(vault: NotesVault(root: folder), docsOf: checkout.standardizedFileURL)
+        docsVaults[key] = model
+        return model
+    }
+
+    /// The docs vaults opened so far.
+    package static var openedDocs: [NotesModel] { Array(docsVaults.values) }
+
+    /// The vault `url` is in: the app's first, else a checkout's docs opened
+    /// so far; nil for a file in neither.
+    package static func owning(_ url: URL) -> NotesModel? {
+        if shared.vault.contains(url) { return shared }
+        return docsVaults.values.first { $0.vault.contains(url) }
+    }
+
+    /// Whether this is a checkout's docs rather than the app's vault.
+    package var isDocs: Bool { docsCheckout != nil }
+
+    /// What the panel's header calls it: the vault's folder, or "<checkout> docs".
+    package var title: String {
+        guard let docsCheckout else { return vault.name }
+        return "\(docsCheckout.lastPathComponent) docs"
+    }
+
+    /// Forgets the docs vaults (tests).
+    package static func forgetDocs() {
+        for model in docsVaults.values { model.watcher?.stop() }
+        docsVaults = [:]
     }
 
     /// Whether some window shows the panel.
@@ -85,6 +146,8 @@ package final class NotesModel: ObservableObject {
 
     /// Settings ▸ Notes changed: another vault, read from the start.
     package func settingsChanged() {
+        // A checkout's docs is its folder, whatever the setting says.
+        guard !isDocs else { return }
         let root = NotesVault.root(fromSetting: Settings.shared.notesVaultPath)
         guard root.standardizedFileURL != vault.root else { return }
         vault = NotesVault(root: root)
@@ -169,7 +232,8 @@ package final class NotesModel: ObservableObject {
 
     private func watch() {
         watcher?.stop()
-        try? FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true)
+        // The app's vault is made if it is missing; a checkout's docs never is.
+        if !isDocs { try? FileManager.default.createDirectory(at: vault.root, withIntermediateDirectories: true) }
         watcher = DirectoryWatcher(root: vault.root, latency: 0.5) { [weak self] paths in
             // Obsidian rewrites its workspace file on nearly every click;
             // its settings are read again with the next reload anyway.
@@ -199,6 +263,7 @@ package final class NotesModel: ObservableObject {
     /// Makes `root` the vault, through the setting — Settings is where it is
     /// kept, so every window follows.
     package func switchVault(to root: URL) {
+        guard !isDocs else { return Self.shared.switchVault(to: root) }
         let home = NSHomeDirectory()
         var path = root.standardizedFileURL.path
         if path.hasPrefix(home + "/") { path = "~" + path.dropFirst(home.count) }

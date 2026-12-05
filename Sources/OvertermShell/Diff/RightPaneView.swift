@@ -61,7 +61,7 @@ package struct RightPaneView: View {
     package let redis: RedisSlotView
     package let database: DatabaseSlotView
     package let mcp: MCPPageView
-    package let graph: NotesGraphView
+    package let graph: NotesGraphHost
     package let manifest: KubeManifestDiffView
     package let kubernetes: KubeSlotView
     package let terraformPlan: TerraformPlanPaneView

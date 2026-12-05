@@ -14,7 +14,8 @@ package struct SidebarView: View {
     @ObservedObject package var snippets: SnippetStore
     @ObservedObject package var sessions: SessionsModel
     @ObservedObject package var api: APIWorkspace
-    @ObservedObject package var notes: NotesModel
+    /// Which vault the Notes panel shows: the app's, or a checkout's docs (NOTE-N10).
+    @ObservedObject package var notesVaults: NotesVaultChoice
     @ObservedObject package var database: DatabaseModel
     @ObservedObject package var dockerPanel: DockerPanelModel
     @ObservedObject package var kubernetesPanel: KubernetesPanelModel
@@ -77,7 +78,9 @@ package struct SidebarView: View {
                     model: sessions, worktrees: worktrees, sidebar: sidebar, group: group, theme: theme, actions: sessionActions)
             case .snippets: SnippetListView(store: snippets, sidebar: sidebar, group: group, theme: theme, actions: snippetActions)
             case .api: APIPanelView(workspace: api, group: group, theme: theme, actions: apiActions)
-            case .notes: NotesPanelView(model: notes, theme: theme, actions: notesActions)
+            case .notes:
+                NotesPanelView(model: notesVaults.model, theme: theme, actions: notesActions, vaults: notesVaults)
+                    .id(ObjectIdentifier(notesVaults.model))
             case .database: DatabasePanelView(model: database, store: database.store, theme: theme, actions: databaseActions)
             case .docker:
                 DockerPanelView(
