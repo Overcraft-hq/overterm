@@ -3,9 +3,10 @@ import Foundation
 /// Kafka's protocol as bytes, both ways — no client library: the client
 /// that fits (`swift-kafka-client`) wants macOS 15, the app runs from 13
 /// (issue-tracker#134). Requests and answers of the APIs the panel uses,
-/// each in its non-flexible versions only (no tagged fields), the version
-/// the broker and this both speak picked from ApiVersions; record batches
-/// (magic 2) read and written. Pure. docs/architecture.md, Kafka.
+/// the classic versions and the flexible ones (KIP-482: compact strings,
+/// arrays and bytes, tagged fields), the version the broker and this both
+/// speak picked from ApiVersions; record batches (magic 2) read and
+/// written. Pure. docs/architecture.md, Kafka.
 package enum KafkaWire {
     package struct Failure: LocalizedError, Equatable {
         package let message: String
@@ -15,26 +16,48 @@ package enum KafkaWire {
 
     /// The APIs, their keys, and the versions this reads: `range`'s lower
     /// end the oldest a Kafka 4 broker still takes where it dropped older
-    /// ones (KIP-896), its upper the last before tagged fields.
+    /// ones (KIP-896), its upper the newest whose fields this knows (Kafka
+    /// 4.4's message specs) — short of one that names topics only by id
+    /// where the answer would then need them mapped back (OffsetFetch 10).
     package enum API: Int16, CaseIterable, Sendable {
         case produce = 0, fetch = 1, listOffsets = 2, metadata = 3, offsetFetch = 9, findCoordinator = 10
         case describeGroups = 15, listGroups = 16, saslHandshake = 17, apiVersions = 18, saslAuthenticate = 36
 
         package var range: ClosedRange<Int16> {
             switch self {
-            case .produce: 3...8
-            case .fetch: 4...11
-            case .listOffsets: 1...5
-            case .metadata: 1...8
-            case .offsetFetch: 2...5
-            case .findCoordinator: 0...2
-            case .describeGroups: 0...4
-            case .listGroups: 0...2
+            case .produce: 3...13
+            case .fetch: 4...18
+            case .listOffsets: 1...11
+            case .metadata: 1...13
+            case .offsetFetch: 2...9
+            case .findCoordinator: 0...6
+            case .describeGroups: 0...6
+            case .listGroups: 0...5
             case .saslHandshake: 1...1
+            // The first thing said, before any version is known: v0, which every broker answers.
             case .apiVersions: 0...0
-            case .saslAuthenticate: 0...1
+            case .saslAuthenticate: 0...2
             }
         }
+
+        /// The first flexible version (tagged fields, compact types); nil: none is.
+        package var flexibleFrom: Int16? {
+            switch self {
+            case .produce: 9
+            case .fetch: 12
+            case .listOffsets: 6
+            case .metadata: 9
+            case .offsetFetch: 6
+            case .findCoordinator: 3
+            case .describeGroups: 5
+            case .listGroups: 3
+            case .saslHandshake: nil
+            case .apiVersions: 3
+            case .saslAuthenticate: 2
+            }
+        }
+
+        package func isFlexible(_ version: Int16) -> Bool { flexibleFrom.map { version >= $0 } ?? false }
 
         package var name: String {
             switch self {
@@ -53,10 +76,11 @@ package enum KafkaWire {
         }
     }
 
-    /// The version to speak: the newest both say, or why there is none.
-    package static func version(of api: API, broker: [Int16: ClosedRange<Int16>]) throws -> Int16 {
+    /// The version to speak: the newest both say — at most `upTo` where
+    /// the caller can't fill a newer one's fields — or why there is none.
+    package static func version(of api: API, broker: [Int16: ClosedRange<Int16>], upTo: Int16? = nil) throws -> Int16 {
         guard let theirs = broker[api.rawValue] else { throw Failure("The broker doesn't speak \(api.name).") }
-        let mine = api.range
+        let mine = api.range.lowerBound...min(api.range.upperBound, max(api.range.lowerBound, upTo ?? api.range.upperBound))
         guard theirs.lowerBound <= mine.upperBound, mine.lowerBound <= theirs.upperBound else {
             let when = theirs.lowerBound > mine.upperBound ? "only from version \(theirs.lowerBound)" : "only up to version \(theirs.upperBound)"
             throw Failure("The broker speaks \(api.name) \(when); Overterm speaks \(mine.lowerBound)–\(mine.upperBound).")
@@ -66,9 +90,13 @@ package enum KafkaWire {
 
     // MARK: Bytes
 
+    /// A request's body. `flexible`: strings, arrays and bytes compact (their
+    /// length + 1 as an unsigned varint, 0 for null), and `tags()` closes
+    /// each structure with its tagged fields — none, from here.
     package struct Writer {
         package private(set) var bytes: [UInt8] = []
-        package init() {}
+        package let flexible: Bool
+        package init(flexible: Bool = false) { self.flexible = flexible }
 
         package mutating func int8(_ v: Int8) { bytes.append(UInt8(bitPattern: v)) }
         package mutating func bool(_ v: Bool) { bytes.append(v ? 1 : 0) }
@@ -81,34 +109,52 @@ package enum KafkaWire {
             withUnsafeBytes(of: v.bigEndian) { bytes.append(contentsOf: $0) }
         }
 
+        /// A compact length: n + 1, null 0.
+        private mutating func length(_ count: Int?) {
+            uvarint(UInt64(count.map { $0 + 1 } ?? 0))
+        }
+
         package mutating func string(_ s: String?) {
-            guard let s else { return int16(-1) }
+            guard let s else { return flexible ? length(nil) : int16(-1) }
             // A protocol string is at most Int16.max bytes; names are checked long before.
             let utf8 = Array(s.utf8.prefix(Int(Int16.max)))
-            int16(Int16(utf8.count))
+            if flexible { length(utf8.count) } else { int16(Int16(utf8.count)) }
             bytes += utf8
         }
 
         package mutating func data(_ b: [UInt8]?) {
-            guard let b else { return int32(-1) }
-            int32(Int32(b.count))
+            guard let b else { return flexible ? length(nil) : int32(-1) }
+            if flexible { length(b.count) } else { int32(Int32(b.count)) }
             bytes += b
         }
 
         package mutating func array<T>(_ items: [T]?, _ each: (inout Writer, T) -> Void) {
-            guard let items else { return int32(-1) }
-            int32(Int32(items.count))
+            guard let items else { return flexible ? length(nil) : int32(-1) }
+            if flexible { length(items.count) } else { int32(Int32(items.count)) }
             for item in items { each(&self, item) }
         }
 
-        /// Zig-zag, then 7 bits a byte, as protobuf.
-        package mutating func varint(_ v: Int64) {
-            var u = UInt64(bitPattern: (v << 1) ^ (v >> 63))
+        /// A structure's tagged fields: none sent. Nothing on a classic version.
+        package mutating func tags() { if flexible { uvarint(0) } }
+
+        /// A UUID's 16 bytes; anything else as the zero UUID (none).
+        package mutating func uuid(_ id: [UInt8]?) {
+            bytes += id.flatMap { $0.count == 16 ? $0 : nil } ?? [UInt8](repeating: 0, count: 16)
+        }
+
+        /// 7 bits a byte, no zig-zag: compact lengths, tag numbers.
+        package mutating func uvarint(_ v: UInt64) {
+            var u = v
             while u >= 0x80 {
                 bytes.append(UInt8(u & 0x7F) | 0x80)
                 u >>= 7
             }
             bytes.append(UInt8(u))
+        }
+
+        /// Zig-zag, then 7 bits a byte, as protobuf.
+        package mutating func varint(_ v: Int64) {
+            uvarint(UInt64(bitPattern: (v << 1) ^ (v >> 63)))
         }
 
         package mutating func varData(_ b: [UInt8]?) {
@@ -120,15 +166,19 @@ package enum KafkaWire {
         package mutating func raw(_ b: [UInt8]) { bytes += b }
     }
 
+    /// An answer's body; `flexible` as `Writer`'s. Every length and count is
+    /// checked against what is left before anything is taken or reserved.
     package struct Reader {
         package let bytes: [UInt8]
         package private(set) var at: Int
         private let end: Int
+        package let flexible: Bool
 
-        package init(_ bytes: [UInt8], from start: Int = 0, to end: Int? = nil) {
+        package init(_ bytes: [UInt8], from start: Int = 0, to end: Int? = nil, flexible: Bool = false) {
             self.bytes = bytes
             at = start
             self.end = min(end ?? bytes.count, bytes.count)
+            self.flexible = flexible
         }
 
         package var remaining: Int { end - at }
@@ -152,20 +202,29 @@ package enum KafkaWire {
         package mutating func uint32() throws -> UInt32 { try integer(UInt32.self) }
         package mutating func int64() throws -> Int64 { Int64(bitPattern: try integer(UInt64.self)) }
 
+        /// A compact length: nil for null, else n (the varint less one),
+        /// never more than is left.
+        private mutating func length() throws -> Int? {
+            let raw = try uvarint()
+            guard raw > 0 else { return nil }
+            guard raw - 1 <= UInt64(remaining) else { throw Failure("Kafka's answer ended early.") }
+            return Int(raw - 1)
+        }
+
         package mutating func string() throws -> String? {
-            let length = Int(try int16())
-            guard length >= 0 else { return nil }
+            let length = flexible ? try length() : Int(try int16())
+            guard let length, length >= 0 else { return nil }
             return String(decoding: try take(length), as: UTF8.self)
         }
 
         package mutating func data() throws -> [UInt8]? {
-            let length = Int(try int32())
-            guard length >= 0 else { return nil }
+            let length = flexible ? try length() : Int(try int32())
+            guard let length, length >= 0 else { return nil }
             return Array(try take(length))
         }
 
         package mutating func array<T>(_ each: (inout Reader) throws -> T) throws -> [T] {
-            let count = Int(try int32())
+            let count = flexible ? try length() ?? 0 : Int(try int32())
             guard count > 0 else { return [] }
             // Each element is at least a byte: a count past what is left is a broken answer.
             guard count <= remaining else { throw Failure("Kafka's answer ended early.") }
@@ -175,7 +234,29 @@ package enum KafkaWire {
             return items
         }
 
-        package mutating func varint() throws -> Int64 {
+        /// A structure's tagged fields, passed over whatever they say:
+        /// each its tag and size, the size checked. Nothing on a classic version.
+        package mutating func skipTags() throws {
+            guard flexible else { return }
+            let count = try uvarint()
+            // Each field is at least two bytes (its tag and its size).
+            guard count <= UInt64(remaining / 2) else { throw Failure("Kafka's answer has a broken count of tagged fields.") }
+            for _ in 0..<count {
+                _ = try uvarint()
+                let size = try uvarint()
+                guard size <= UInt64(remaining) else { throw Failure("Kafka's answer ended early.") }
+                _ = try take(Int(size))
+            }
+        }
+
+        /// A UUID's 16 bytes; nil for the zero UUID (none).
+        package mutating func uuid() throws -> [UInt8]? {
+            let id = Array(try take(16))
+            return id.allSatisfy { $0 == 0 } ? nil : id
+        }
+
+        /// 7 bits a byte, at most 64 bits.
+        package mutating func uvarint() throws -> UInt64 {
             var u: UInt64 = 0
             var shift: UInt64 = 0
             while true {
@@ -185,6 +266,11 @@ package enum KafkaWire {
                 if byte < 0x80 { break }
                 shift += 7
             }
+            return u
+        }
+
+        package mutating func varint() throws -> Int64 {
+            let u = try uvarint()
             return Int64(bitPattern: u >> 1) ^ -Int64(bitPattern: u & 1)
         }
 
@@ -199,13 +285,16 @@ package enum KafkaWire {
 
     package static let clientID = "overterm"
 
-    /// A request as it goes on the wire: its size, the v1 header, the body.
+    /// A request as it goes on the wire: its size, the header — v1, or v2
+    /// (tagged fields after the client id) for a flexible version — the body.
     package static func request(_ api: API, version: Int16, correlation: Int32, body: [UInt8]) -> [UInt8] {
         var header = Writer()
         header.int16(api.rawValue)
         header.int16(version)
         header.int32(correlation)
+        // The client id stays a classic string in header v2 too.
         header.string(clientID)
+        if api.isFlexible(version) { header.uvarint(0) }
         var frame = Writer()
         frame.int32(Int32(header.bytes.count + body.count))
         frame.raw(header.bytes)
@@ -225,6 +314,16 @@ package enum KafkaWire {
         return (correlation, Array(bytes[8..<4 + size]), 4 + size)
     }
 
+    /// An answer's body without the rest of its header: a flexible
+    /// version's header (v1) carries tagged fields after the correlation
+    /// id — except ApiVersions', always v0 so that any client can read it.
+    package static func body(of answer: [UInt8], api: API, version: Int16) throws -> [UInt8] {
+        guard api.isFlexible(version), api != .apiVersions else { return answer }
+        var r = Reader(answer, flexible: true)
+        try r.skipTags()
+        return Array(answer[r.at...])
+    }
+
     // MARK: Errors
 
     /// A Kafka error code in words.
@@ -236,7 +335,7 @@ package enum KafkaWire {
             17: "INVALID_TOPIC_EXCEPTION", 19: "NOT_ENOUGH_REPLICAS", 29: "TOPIC_AUTHORIZATION_FAILED — this user may not read or write the topic",
             30: "GROUP_AUTHORIZATION_FAILED — this user may not describe the group", 31: "CLUSTER_AUTHORIZATION_FAILED",
             33: "UNSUPPORTED_SASL_MECHANISM", 34: "ILLEGAL_SASL_STATE", 35: "UNSUPPORTED_VERSION", 58: "SASL_AUTHENTICATION_FAILED",
-            69: "GROUP_ID_NOT_FOUND", 87: "INVALID_RECORD",
+            69: "GROUP_ID_NOT_FOUND", 87: "INVALID_RECORD", 100: "UNKNOWN_TOPIC_ID — the topic's id changed (deleted and made again?)",
         ]
         return names[code] ?? "error \(code)"
     }
@@ -276,6 +375,8 @@ package enum KafkaWire {
         package var error: Int16
         package var isInternal: Bool
         package var partitions: [Partition]
+        /// Its id (Metadata 10+), which Fetch 13+ and Produce 13 name it by; nil when unknown.
+        package var id: [UInt8]? = nil
     }
 
     package struct Metadata: Equatable, Sendable {
@@ -289,27 +390,33 @@ package enum KafkaWire {
     /// does (`auto.create.topics.enable`) make a missing one — PUBLISH's,
     /// as producers have it, never a read's.
     package static func metadataRequest(version: Int16, topics: [String]?, create: Bool = false) -> [UInt8] {
-        var w = Writer()
-        w.array(topics) { w, name in w.string(name) }
-        if version >= 4 { w.bool(create) }
-        if version >= 8 {
-            w.bool(false)
-            w.bool(false)
+        var w = Writer(flexible: API.metadata.isFlexible(version))
+        w.array(topics) { w, name in
+            if version >= 10 { w.uuid(nil) }
+            w.string(name)
+            w.tags()
         }
+        if version >= 4 { w.bool(create) }
+        if (8...10).contains(version) { w.bool(false) }  // the cluster's authorized operations: not asked
+        if version >= 8 { w.bool(false) }  // nor each topic's
+        w.tags()
         return w.bytes
     }
 
     package static func metadata(_ body: [UInt8], version: Int16) throws -> Metadata {
-        var r = Reader(body)
+        var r = Reader(body, flexible: API.metadata.isFlexible(version))
         if version >= 3 { _ = try r.int32() }
         let brokers = try r.array { r in
-            Broker(id: try r.int32(), host: try r.string() ?? "", port: try r.int32(), rack: version >= 1 ? try r.string() : nil)
+            let broker = Broker(id: try r.int32(), host: try r.string() ?? "", port: try r.int32(), rack: version >= 1 ? try r.string() : nil)
+            try r.skipTags()
+            return broker
         }
         let cluster = version >= 2 ? try r.string() : nil
         let controller = version >= 1 ? try r.int32() : -1
         let topics = try r.array { r -> Topic in
             let error = try r.int16()
             let name = try r.string() ?? ""
+            let id = version >= 10 ? try r.uuid() : nil
             let isInternal = version >= 1 ? try r.bool() : false
             let partitions = try r.array { r -> Partition in
                 let error = try r.int16()
@@ -319,11 +426,19 @@ package enum KafkaWire {
                 let replicas = try r.array { try $0.int32() }
                 let inSync = try r.array { try $0.int32() }
                 let offline = version >= 5 ? try r.array { try $0.int32() } : []
+                try r.skipTags()
                 return Partition(index: index, error: error, leader: leader, replicas: replicas, inSync: inSync, offline: offline)
             }
             if version >= 8 { _ = try r.int32() }
-            return Topic(name: name, error: error, isInternal: isInternal, partitions: partitions.sorted { $0.index < $1.index })
+            try r.skipTags()
+            return Topic(name: name, error: error, isInternal: isInternal, partitions: partitions.sorted { $0.index < $1.index }, id: id)
         }
+        if (8...10).contains(version) { _ = try r.int32() }
+        if version >= 13 {
+            let code = try r.int16()
+            if code != 0 { throw Failure("Metadata refused: \(error(code)).") }
+        }
+        try r.skipTags()
         return Metadata(brokers: brokers, clusterID: cluster, controller: controller, topics: topics)
     }
 
@@ -334,7 +449,7 @@ package enum KafkaWire {
     package static let earliest: Int64 = -2
 
     package static func listOffsetsRequest(version: Int16, _ asks: [String: [(partition: Int32, timestamp: Int64)]]) -> [UInt8] {
-        var w = Writer()
+        var w = Writer(flexible: API.listOffsets.isFlexible(version))
         w.int32(-1)
         if version >= 2 { w.int8(0) }
         w.array(asks.keys.sorted()) { w, topic in
@@ -343,14 +458,18 @@ package enum KafkaWire {
                 w.int32(ask.partition)
                 if version >= 4 { w.int32(-1) }
                 w.int64(ask.timestamp)
+                w.tags()
             }
+            w.tags()
         }
+        if version >= 10 { w.int32(30_000) }  // a tiered partition's offset may take a moment (KIP-1075)
+        w.tags()
         return w.bytes
     }
 
     /// Each topic's partitions' offsets; a partition that failed, its error.
     package static func listOffsets(_ body: [UInt8], version: Int16) throws -> [String: [Int32: Result<Int64, Failure>]] {
-        var r = Reader(body)
+        var r = Reader(body, flexible: API.listOffsets.isFlexible(version))
         if version >= 2 { _ = try r.int32() }
         var out: [String: [Int32: Result<Int64, Failure>]] = [:]
         for (topic, partitions) in try r.array({ r -> (String, [(Int32, Int16, Int64)]) in
@@ -361,22 +480,30 @@ package enum KafkaWire {
                 _ = try r.int64()
                 let offset = try r.int64()
                 if version >= 4 { _ = try r.int32() }
+                try r.skipTags()
                 return (index, error, offset)
             }
+            try r.skipTags()
             return (name, partitions)
         }) {
             for (index, error, offset) in partitions {
                 out[topic, default: [:]][index] = error == 0 ? .success(offset) : .failure(Failure(Self.error(error)))
             }
         }
+        try r.skipTags()
         return out
     }
 
     // MARK: Fetch
 
-    package static func fetchRequest(version: Int16, topic: String, partitions: [(partition: Int32, offset: Int64)], maxBytes: Int32) -> [UInt8] {
-        var w = Writer()
-        w.int32(-1)  // replica_id: a consumer, never a follower
+    /// The newest Fetch a topic without a known id can be asked by: 13 on names it by id.
+    package static let lastFetchByName: Int16 = 12
+
+    package static func fetchRequest(
+        version: Int16, topic: String, topicID: [UInt8]? = nil, partitions: [(partition: Int32, offset: Int64)], maxBytes: Int32
+    ) -> [UInt8] {
+        var w = Writer(flexible: API.fetch.isFlexible(version))
+        if version <= 14 { w.int32(-1) }  // replica_id: a consumer, never a follower (15+: ReplicaState, a tagged field, not sent)
         w.int32(500)  // max_wait_ms
         w.int32(1)  // min_bytes
         w.int32(maxBytes)
@@ -386,17 +513,21 @@ package enum KafkaWire {
             w.int32(-1)
         }
         w.array([topic]) { w, topic in
-            w.string(topic)
+            if version >= 13 { w.uuid(topicID) } else { w.string(topic) }
             w.array(partitions) { w, p in
                 w.int32(p.partition)
                 if version >= 9 { w.int32(-1) }
                 w.int64(p.offset)
+                if version >= 12 { w.int32(-1) }  // last fetched epoch: a consumer's none
                 if version >= 5 { w.int64(-1) }
                 w.int32(maxBytes)
+                w.tags()
             }
+            w.tags()
         }
         if version >= 7 { w.array([Int]()) { _, _ in } }
         if version >= 11 { w.string("") }
+        w.tags()
         return w.bytes
     }
 
@@ -408,7 +539,7 @@ package enum KafkaWire {
     }
 
     package static func fetch(_ body: [UInt8], version: Int16) throws -> [FetchedPartition] {
-        var r = Reader(body)
+        var r = Reader(body, flexible: API.fetch.isFlexible(version))
         _ = try r.int32()
         if version >= 7 {
             let code = try r.int16()
@@ -417,20 +548,29 @@ package enum KafkaWire {
         }
         var out: [FetchedPartition] = []
         for partitions in try r.array({ r -> [FetchedPartition] in
-            _ = try r.string()
-            return try r.array { r -> FetchedPartition in
+            if version >= 13 { _ = try r.uuid() } else { _ = try r.string() }
+            let partitions = try r.array { r -> FetchedPartition in
                 let index = try r.int32()
                 let error = try r.int16()
                 let high = try r.int64()
                 _ = try r.int64()
                 if version >= 5 { _ = try r.int64() }
-                _ = try r.array { r in (try r.int64(), try r.int64()) }
+                _ = try r.array { r in
+                    let aborted = (try r.int64(), try r.int64())
+                    try r.skipTags()
+                    return aborted
+                }
                 if version >= 11 { _ = try r.int32() }
-                return FetchedPartition(partition: index, error: error, highWatermark: high, records: try r.data() ?? [])
+                let fetched = FetchedPartition(partition: index, error: error, highWatermark: high, records: try r.data() ?? [])
+                try r.skipTags()
+                return fetched
             }
+            try r.skipTags()
+            return partitions
         }) {
             out += partitions
         }
+        try r.skipTags()
         return out
     }
 
@@ -597,27 +737,33 @@ package enum KafkaWire {
 
     // MARK: Produce
 
-    package static func produceRequest(version: Int16, topic: String, partition: Int32, batch: [UInt8]) -> [UInt8] {
-        var w = Writer()
+    /// The newest Produce a topic without a known id can be sent by: 13 names it by id.
+    package static let lastProduceByName: Int16 = 12
+
+    package static func produceRequest(version: Int16, topic: String, topicID: [UInt8]? = nil, partition: Int32, batch: [UInt8]) -> [UInt8] {
+        var w = Writer(flexible: API.produce.isFlexible(version))
         w.string(nil)  // no transaction
         w.int16(-1)  // acks: every in-sync replica
         w.int32(15_000)
         w.array([topic]) { w, topic in
-            w.string(topic)
+            if version >= 13 { w.uuid(topicID) } else { w.string(topic) }
             w.array([partition]) { w, partition in
                 w.int32(partition)
                 w.data(batch)
+                w.tags()
             }
+            w.tags()
         }
+        w.tags()
         return w.bytes
     }
 
     /// The offset the message was written at, or why it wasn't.
     package static func produce(_ body: [UInt8], version: Int16) throws -> Int64 {
-        var r = Reader(body)
+        var r = Reader(body, flexible: API.produce.isFlexible(version))
         var result: Result<Int64, Failure> = .failure(Failure("The broker's answer named no partition."))
         _ = try r.array { r in
-            _ = try r.string()
+            if version >= 13 { _ = try r.uuid() } else { _ = try r.string() }
             _ = try r.array { r in
                 _ = try r.int32()
                 let code = try r.int16()
@@ -626,11 +772,17 @@ package enum KafkaWire {
                 if version >= 5 { _ = try r.int64() }
                 var said: String?
                 if version >= 8 {
-                    _ = try r.array { r in (try r.int32(), try r.string()) }
+                    _ = try r.array { r in
+                        let one = (try r.int32(), try r.string())
+                        try r.skipTags()
+                        return one
+                    }
                     said = try r.string()
                 }
+                try r.skipTags()
                 result = code == 0 ? .success(offset) : .failure(Failure("The broker refused the message: \(error(code))\(said.map { " — \($0)" } ?? "")."))
             }
+            try r.skipTags()
         }
         return try result.get()
     }
@@ -638,15 +790,35 @@ package enum KafkaWire {
     // MARK: Groups
 
     package static func findCoordinatorRequest(version: Int16, group: String) -> [UInt8] {
-        var w = Writer()
-        w.string(group)
-        if version >= 1 { w.int8(0) }
+        var w = Writer(flexible: API.findCoordinator.isFlexible(version))
+        if version >= 4 {
+            w.int8(0)  // a group's
+            w.array([group]) { w, key in w.string(key) }
+        } else {
+            w.string(group)
+            if version >= 1 { w.int8(0) }
+        }
+        w.tags()
         return w.bytes
     }
 
     package static func findCoordinator(_ body: [UInt8], version: Int16) throws -> Broker {
-        var r = Reader(body)
+        var r = Reader(body, flexible: API.findCoordinator.isFlexible(version))
         if version >= 1 { _ = try r.int32() }
+        if version >= 4 {
+            // One key asked: its answer, whichever it is.
+            let found = try r.array { r -> (Broker, Int16, String?) in
+                _ = try r.string()
+                let broker = Broker(id: try r.int32(), host: try r.string() ?? "", port: try r.int32())
+                let code = try r.int16()
+                let said = try r.string()
+                try r.skipTags()
+                return (broker, code, said)
+            }
+            guard let (broker, code, said) = found.first else { throw Failure("The broker named no coordinator for the group.") }
+            guard code == 0 else { throw Failure("No coordinator for the group: \(error(code))\(said.map { " — \($0)" } ?? "").") }
+            return broker
+        }
         let code = try r.int16()
         let said = version >= 1 ? try r.string() : nil
         let broker = Broker(id: try r.int32(), host: try r.string() ?? "", port: try r.int32())
@@ -657,14 +829,33 @@ package enum KafkaWire {
     package struct GroupListing: Equatable, Sendable {
         package var id: String
         package var protocolType: String
+        /// Its state (ListGroups 4+), its type — classic, consumer, share — (5+).
+        package var state: String? = nil
+        package var type: String? = nil
+    }
+
+    package static func listGroupsRequest(version: Int16) -> [UInt8] {
+        var w = Writer(flexible: API.listGroups.isFlexible(version))
+        if version >= 4 { w.array([String]()) { _, _ in } }  // every state
+        if version >= 5 { w.array([String]()) { _, _ in } }  // every type
+        w.tags()
+        return w.bytes
     }
 
     package static func listGroups(_ body: [UInt8], version: Int16) throws -> [GroupListing] {
-        var r = Reader(body)
+        var r = Reader(body, flexible: API.listGroups.isFlexible(version))
         if version >= 1 { _ = try r.int32() }
         let code = try r.int16()
         guard code == 0 else { throw Failure("ListGroups refused: \(error(code)).") }
-        return try r.array { r in GroupListing(id: try r.string() ?? "", protocolType: try r.string() ?? "") }
+        let groups = try r.array { r in
+            var group = GroupListing(id: try r.string() ?? "", protocolType: try r.string() ?? "")
+            if version >= 4 { group.state = try r.string() }
+            if version >= 5 { group.type = try r.string() }
+            try r.skipTags()
+            return group
+        }
+        try r.skipTags()
+        return groups
     }
 
     package struct Group: Equatable, Sendable {
@@ -681,17 +872,19 @@ package enum KafkaWire {
     }
 
     package static func describeGroupsRequest(version: Int16, groups: [String]) -> [UInt8] {
-        var w = Writer()
+        var w = Writer(flexible: API.describeGroups.isFlexible(version))
         w.array(groups) { w, group in w.string(group) }
         if version >= 3 { w.bool(false) }
+        w.tags()
         return w.bytes
     }
 
     package static func describeGroups(_ body: [UInt8], version: Int16) throws -> [Group] {
-        var r = Reader(body)
+        var r = Reader(body, flexible: API.describeGroups.isFlexible(version))
         if version >= 1 { _ = try r.int32() }
-        return try r.array { r -> Group in
+        let groups = try r.array { r -> Group in
             let code = try r.int16()
+            if version >= 6 { _ = try r.string() }
             let id = try r.string() ?? ""
             let state = try r.string() ?? ""
             let type = try r.string() ?? ""
@@ -703,43 +896,80 @@ package enum KafkaWire {
                 let host = try r.string() ?? ""
                 _ = try r.data()
                 _ = try r.data()
+                try r.skipTags()
                 return (member, client, host)
             }
             if version >= 3 { _ = try r.int32() }
+            try r.skipTags()
             return Group(id: id, error: code, state: state, protocolType: type, assignor: assignor, members: members.map { (id: $0.0, client: $0.1, host: $0.2) })
         }
+        try r.skipTags()
+        return groups
     }
 
     package static func offsetFetchRequest(version: Int16, group: String) -> [UInt8] {
-        var w = Writer()
-        w.string(group)
-        w.array([String]?.none) { _, _ in }  // every topic it has committed for
+        var w = Writer(flexible: API.offsetFetch.isFlexible(version))
+        if version >= 8 {
+            w.array([group]) { w, group in
+                w.string(group)
+                if version >= 9 {
+                    w.string(nil)  // no member: an admin's read
+                    w.int32(-1)
+                }
+                w.array([String]?.none) { _, _ in }  // every topic it has committed for
+                w.tags()
+            }
+        } else {
+            w.string(group)
+            w.array([String]?.none) { _, _ in }
+        }
+        if version >= 7 { w.bool(false) }  // committed offsets as they are, pending ones not waited for
+        w.tags()
         return w.bytes
     }
 
     /// A group's committed offsets, by topic and partition.
     package static func offsetFetch(_ body: [UInt8], version: Int16) throws -> [String: [Int32: Int64]] {
-        var r = Reader(body)
+        var r = Reader(body, flexible: API.offsetFetch.isFlexible(version))
         if version >= 3 { _ = try r.int32() }
         var out: [String: [Int32: Int64]] = [:]
-        for (topic, partitions) in try r.array({ r -> (String, [(Int32, Int64)]) in
-            let name = try r.string() ?? ""
-            let partitions = try r.array { r -> (Int32, Int64) in
-                let index = try r.int32()
-                let offset = try r.int64()
-                if version >= 5 { _ = try r.int32() }
-                _ = try r.string()
-                _ = try r.int16()
-                return (index, offset)
+        func topics(_ r: inout Reader) throws {
+            for (topic, partitions) in try r.array({ r -> (String, [(Int32, Int64)]) in
+                let name = try r.string() ?? ""
+                let partitions = try r.array { r -> (Int32, Int64) in
+                    let index = try r.int32()
+                    let offset = try r.int64()
+                    if version >= 5 { _ = try r.int32() }
+                    _ = try r.string()
+                    _ = try r.int16()
+                    try r.skipTags()
+                    return (index, offset)
+                }
+                try r.skipTags()
+                return (name, partitions)
+            }) {
+                for (index, offset) in partitions where offset >= 0 { out[topic, default: [:]][index] = offset }
             }
-            return (name, partitions)
-        }) {
-            for (index, offset) in partitions where offset >= 0 { out[topic, default: [:]][index] = offset }
         }
-        if version >= 2 {
-            let code = try r.int16()
-            if code != 0 { throw Failure("OffsetFetch refused: \(error(code)).") }
+        if version >= 8 {
+            // One group asked: its answer.
+            var refused: Int16 = 0
+            _ = try r.array { r in
+                _ = try r.string()
+                try topics(&r)
+                let code = try r.int16()
+                if code != 0 { refused = code }
+                try r.skipTags()
+            }
+            if refused != 0 { throw Failure("OffsetFetch refused: \(error(refused)).") }
+        } else {
+            try topics(&r)
+            if version >= 2 {
+                let code = try r.int16()
+                if code != 0 { throw Failure("OffsetFetch refused: \(error(code)).") }
+            }
         }
+        try r.skipTags()
         return out
     }
 
@@ -757,14 +987,15 @@ package enum KafkaWire {
         return (code, try r.array { try $0.string() ?? "" })
     }
 
-    package static func saslAuthenticateRequest(_ token: [UInt8]) -> [UInt8] {
-        var w = Writer()
+    package static func saslAuthenticateRequest(_ token: [UInt8], version: Int16 = 0) -> [UInt8] {
+        var w = Writer(flexible: API.saslAuthenticate.isFlexible(version))
         w.data(token)
+        w.tags()
         return w.bytes
     }
 
-    package static func saslAuthenticate(_ body: [UInt8]) throws -> [UInt8] {
-        var r = Reader(body)
+    package static func saslAuthenticate(_ body: [UInt8], version: Int16 = 0) throws -> [UInt8] {
+        var r = Reader(body, flexible: API.saslAuthenticate.isFlexible(version))
         let code = try r.int16()
         let said = try r.string()
         let token = try r.data() ?? []

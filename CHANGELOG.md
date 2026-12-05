@@ -31,6 +31,7 @@ version is tagged `v<version>`.
 - Editor: a conflicted file can be resolved in three panes — ours, the result and theirs side by side, each conflict shaded and followed, Accept on either side; the conflict bar keeps its buttons and Mark Resolved
 - Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
+- Tabs: ⌘W on a pinned tab says "Pinned: unpin to close" under it, with Unpin, instead of beeping, and a pinned tab can be renamed in a small popover
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
 - Terminal: Mirror Keys (⌃⌘M) sends every key typed in one pane live to the others of a split tab or a group, framed; production, suspended, locked panes and those whose agent asks are left out and named
 - A tab you can't see that starts waiting while Overterm is in front says so in a notice in the window, with Open; the notification sound can be switched off
@@ -113,6 +114,7 @@ version is tagged `v<version>`.
 - The editor's status bar shows who last changed the caret's line, when and in which commit — a press opens the commit; File History (Files and the editor's menu) searches Overgit for the file's commits
 - New Task from This Pull Request (Overgit's pull request row), and New Task says when From is behind its upstream, with Fetch and Use origin/… — nothing fetched unasked
 - The Pull Request pane draws a description's headings, lists, task boxes, code and quotes (its images as links), and its links and checks open in the browser column when Settings ▸ Browser says so
+- Database: Kafka connections speak the protocol's flexible versions (tagged fields, compact types) with a broker that has them — Kafka 4's newest Fetch, Produce, Metadata and the groups' APIs — and the classic ones with an older broker
 - Database: a Kafka connection can name a Schema Registry (its password in the keychain): PEEK shows Avro, Protobuf and JSON Schema values as JSON, with a column saying which schema read each — anything it can't read is shown as before, and said
 - Terraform's state and test views answer the plan's keys: ↑↓ or j/k, ↩ to open a resource or go to where a test failed, / to filter, o to open the block, ⌘C to copy the address
 - Agents: Claude Code, opencode and Gemini CLI started from Overterm are refused pkill, killall, kill of a process group and kill of what a command or xargs found, so one worktree's agent can't kill every worktree's servers; Codex's and pi's panes say "kills not guarded" (Settings ▸ Agents)

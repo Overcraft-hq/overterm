@@ -22,6 +22,9 @@ extension E2ERunner {
         let probe = KafkaDriver(connection, password: nil)
         do {
             try await probe.connect()
+            // A Kafka 4 broker is spoken to in the flexible versions (KAFKA-1).
+            let fetch = await probe.spoken(.fetch)
+            check("Fetch is asked in a flexible version", fetch.map { KafkaWire.API.fetch.isFlexible($0) } == true, "\(String(describing: fetch))")
             await probe.close()
         } catch {
             print("E2E SKIP database's Kafka part: nothing on :59092 — Scripts/database-test-servers.sh kafka starts it")
