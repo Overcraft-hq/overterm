@@ -1705,6 +1705,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let needsYou = store.tabs.contains { tab in tab.activity.needsAttention }
         if sidebarPanel.needsYou != needsYou { sidebarPanel.needsYou = needsYou }
         if inboxItem?.isCollapsed == false { refreshInbox() }
+        // A turn started or ended, a tab closed: the Mac kept awake or not.
+        AgentTurnAwake.shared.report(ObjectIdentifier(self), tabs: store.tabs)
     }
 
     /// Brings up a tab a notification was about — into the strip first:
@@ -5610,6 +5612,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             Start.shared.closeWelcome()
         }
         peek.close()
+        AgentTurnAwake.shared.forget(ObjectIdentifier(self))
         saveFinalSession()
         endLightTick()
         agentScreenLoop?.cancel()
