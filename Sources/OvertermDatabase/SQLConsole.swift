@@ -25,6 +25,8 @@ package final class SQLConsole: ObservableObject {
     private var sessionChanges: AnyCancellable?
     /// Asked before a statement that destroys: true to send it.
     package var confirm: (_ sql: String, _ why: String) async -> Bool = { _, _ in true }
+    /// Asked with a name to type (a Kafka topic's delete): what was typed, nil if cancelled.
+    package var confirmNamed: (WriteConfirmation) async -> String? = { _ in nil }
     /// Asked before a Save of edited rows, its statements shown: true to run them.
     package var confirmWrite: (WriteConfirmation) async -> Bool = { _ in false }
     /// Asked before rows edited and not saved are lost (a result's tab or
@@ -70,12 +72,28 @@ package final class SQLConsole: ObservableObject {
             detail: VisibleText.displayed(sql) + "\n\n" + why, button: "Run", cancel: "Don't Run", destroys: true)
     }
 
-    /// The statements in order, each a tab. A destroying one is asked about
-    /// first (Settings ▸ Database); a read-only connection refuses a write.
+    /// The question a statement confirmed by its name typed is asked with:
+    /// the statement, why it destroys, the name as the field's placeholder. Pure.
+    package static func namedQuestion(_ sql: String, name: String, why: String?, on connection: DatabaseConnection) -> WriteConfirmation {
+        WriteConfirmation(
+            title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
+            detail: VisibleText.displayed(sql) + (why.map { "\n\n\($0)" } ?? "") + "\n\nType “\(name)” to run it.", button: "Run",
+            cancel: "Don't Run", typedName: name, critical: true, destroys: true)
+    }
+
+    /// The statements in order, each a tab. One confirmed by a name typed
+    /// is asked so always; another destroying one first when Settings ▸
+    /// Database says; a read-only connection refuses a write.
     package func run(_ statements: [String]) {
         guard let session, !statements.isEmpty, !isRunning else { return }
         task = Task { @MainActor in
             for sql in statements {
+                // A write the connection refuses anyway isn't asked about.
+                if let name = session.connection.kind.typedName(of: sql), !session.connection.readOnly {
+                    let typed = await confirmNamed(Self.namedQuestion(sql, name: name, why: session.connection.kind.danger(of: sql), on: session.connection))
+                    guard typed?.trimmingCharacters(in: .whitespacesAndNewlines) == name else { return }
+                    continue
+                }
                 if Settings.shared.databaseConfirmDestructive, let why = session.connection.kind.danger(of: sql), !(await confirm(sql, why)) {
                     return
                 }
