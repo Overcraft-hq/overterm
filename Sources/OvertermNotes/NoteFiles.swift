@@ -78,6 +78,20 @@ package enum NoteFiles {
         try result.get()
     }
 
+    /// A new note at `url` holding `text` — never over one that is there,
+    /// here or in iCloud: the write itself refuses an existing file.
+    package static func add(_ text: String, to url: URL) throws {
+        if FileManager.default.fileExists(atPath: url.path) || isEvicted(url) { throw CocoaError(.fileWriteFileExists) }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var result: Result<Void, Error> = .success(())
+        var coordinationError: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &coordinationError) { url in
+            result = Result { try Data(text.utf8).write(to: url, options: .withoutOverwriting) }
+        }
+        if let coordinationError { throw coordinationError }
+        try result.get()
+    }
+
     /// Asks iCloud for a file only a placeholder is here for, and calls back
     /// on the main thread once it has come (or, after `timeout`, hasn't) —
     /// without holding the main thread meanwhile.

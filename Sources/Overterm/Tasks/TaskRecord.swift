@@ -25,6 +25,11 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
     /// last read it from the task's pane.
     package var session: String?
     package var pullRequest: PullRequestRef?
+    /// The comparison it is one of (ERA-N9's Try with…): the siblings
+    /// made together share it; nil for a task of its own.
+    package var comparison: String?
+    /// The sibling Keep This One chose.
+    package var kept = false
     package var created: Date
     package var updated: Date
 
@@ -43,7 +48,7 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
 
     package init(
         worktree: String, repo: String, branch: String, base: String = "", task: String = "", agent: Agent? = nil, session: String? = nil,
-        pullRequest: PullRequestRef? = nil, created: Date = Date(), updated: Date? = nil
+        pullRequest: PullRequestRef? = nil, comparison: String? = nil, created: Date = Date(), updated: Date? = nil
     ) {
         self.worktree = worktree
         self.repo = repo
@@ -53,12 +58,13 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
         self.agent = agent
         self.session = session
         self.pullRequest = pullRequest
+        self.comparison = comparison
         self.created = created
         self.updated = updated ?? created
     }
 
     private enum CodingKeys: String, CodingKey {
-        case worktree, repo, branch, base, task, agent, session, pullRequest, created, updated
+        case worktree, repo, branch, base, task, agent, session, pullRequest, comparison, kept, created, updated
     }
 
     /// A file edited by hand or written by an older version: what is
@@ -73,6 +79,8 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
         agent = (try? c.decodeIfPresent(String.self, forKey: .agent)).flatMap { $0.flatMap(Agent.init(rawValue:)) }
         session = try? c.decodeIfPresent(String.self, forKey: .session)
         pullRequest = try? c.decodeIfPresent(PullRequestRef.self, forKey: .pullRequest)
+        comparison = (try? c.decodeIfPresent(String.self, forKey: .comparison)) ?? nil
+        kept = (try? c.decodeIfPresent(Bool.self, forKey: .kept)) ?? false
         created = (try? c.decodeIfPresent(Date.self, forKey: .created)) ?? Date(timeIntervalSince1970: 0)
         updated = (try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? created
     }
@@ -188,6 +196,20 @@ package final class TaskRecords: ObservableObject {
             changed = true
         }
         if changed { save(list) }
+    }
+
+    /// Keep This One (ERA-N9): `worktree` the one kept of its comparison,
+    /// any other sibling no longer. Nothing on disk is touched.
+    package func keep(_ worktree: String, now: Date = Date()) {
+        guard let comparison = record(for: worktree)?.comparison else { return }
+        var list = records
+        for index in list.indices where list[index].comparison == comparison {
+            let kept = list[index].worktree == worktree
+            guard list[index].kept != kept else { continue }
+            list[index].kept = kept
+            list[index].updated = now
+        }
+        if list != records { save(list) }
     }
 
     package func forget(_ worktree: String) {

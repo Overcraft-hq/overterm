@@ -52,12 +52,7 @@ extension TerminalWindowController {
                 path: TaskRecord.key(worktree.path), branch: worktree.branch,
                 pullRequest: worktree.branch.flatMap { worktrees.pullRequests[$0] }.map(Self.taskPullRequest))
         }
-        let tabs = WindowList.tabs(first: self).compactMap { tab in
-            (tab.agentDirectory ?? tab.workingDirectory).map {
-                TaskBoard.TabFacts(id: tab.id, directory: $0, mark: tab.activity.mark, working: tab.activity.isWorking)
-            }
-        }
-        return TaskBoard.rows(records: TaskRecords.shared.records, worktrees: linked, tabs: tabs)
+        return TaskBoard.rows(records: TaskRecords.shared.records, worktrees: linked, tabs: taskTabFacts())
     }
 
     /// Each tab's task, by the record of the worktree it works in: what
