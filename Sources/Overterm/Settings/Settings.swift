@@ -443,6 +443,10 @@ package final class Settings: ObservableObject {
     package var usageCost: Bool { bool("general.usageCost") }
     /// The percentage a quota window notifies at (AGT-N3); nil, never.
     package var usageWarnAt: Int? { Int(string("general.usageWarnAt")) }
+    /// Spend caps in dollars (ERA-N5); 0 or unset: none.
+    package var usageDayBudget: Double? { number("general.usageDayBudget").flatMap { $0 > 0 ? $0 : nil } }
+    package var usageTaskBudget: Double? { number("general.usageTaskBudget").flatMap { $0 > 0 ? $0 : nil } }
+    package var usageBudgetStop: Bool { bool("general.usageBudgetStop") }
 
     /// How many commits Overgit's history and graph read.
     package var overgitCommits: Int { Int(number("general.overgitCommits") ?? 300) }

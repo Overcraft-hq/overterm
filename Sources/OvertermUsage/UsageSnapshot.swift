@@ -11,6 +11,14 @@ package struct UsageTokens: Equatable, Sendable {
     package var cacheWrite5m = 0
     package var cacheWrite1h = 0
 
+    package init(input: Int = 0, output: Int = 0, cacheRead: Int = 0, cacheWrite5m: Int = 0, cacheWrite1h: Int = 0) {
+        self.input = input
+        self.output = output
+        self.cacheRead = cacheRead
+        self.cacheWrite5m = cacheWrite5m
+        self.cacheWrite1h = cacheWrite1h
+    }
+
     package var total: Int { input + output + cacheRead + cacheWrite5m + cacheWrite1h }
 
     package static func + (a: UsageTokens, b: UsageTokens) -> UsageTokens {

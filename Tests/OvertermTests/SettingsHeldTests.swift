@@ -65,6 +65,8 @@ final class SettingsHeldTests: XCTestCase {
                 "terraform.tflintPath", "terraform.trivyPath", "terraform.checkovPath",
                 // GIT-N9: git's and GitHub's reads.
                 "agents.gitAccess",
+                // ERA-N5: the spend caps and the stop offer.
+                "general.usageWarnAt", "general.usageDayBudget", "general.usageTaskBudget", "general.usageBudgetStop",
             ])
         // Agents' access anywhere, and the binaries Overterm runs with a cluster's credentials.
         for spec in SettingsSchema.all where spec.key.hasPrefix("kubernetes.agent") || spec.key.hasSuffix("Path") && spec.key.hasPrefix("kubernetes.") {
