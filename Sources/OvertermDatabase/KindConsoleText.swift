@@ -16,6 +16,9 @@ package protocol KindConsoleText {
     static func agentReads(_ statement: String) -> Bool
     static func danger(of statement: String) -> String?
     static func subject(of statement: String) -> String?
+    /// The name a statement is confirmed by typing, whatever Settings
+    /// say of destructive ones (a Kafka topic's delete); nil for none.
+    static func typedName(of statement: String) -> String?
     /// What a statement inserted from the history ends with: `;`, or
     /// nothing for a language whose statement is its line.
     static var terminator: String { get }
@@ -29,6 +32,7 @@ extension KindConsoleText {
     package static var terminator: String { ";" }
     package static var completesSQL: Bool { true }
     package static var help: String { "" }
+    package static func typedName(of statement: String) -> String? { nil }
 
     /// The statement the caret is in — or, between two, the one it just left.
     package static func statement(at caret: Int, in text: String) -> NSRange? {
@@ -52,6 +56,9 @@ extension DatabaseKind {
         default: nil
         }
     }
+
+    /// The name a statement is confirmed by typing (`KindConsoleText.typedName`).
+    package func typedName(of statement: String) -> String? { consoleText?.typedName(of: statement) }
 
     /// What the panel's "Select Top" runs for a table of a kind that isn't
     /// SQL — nil for those that are.

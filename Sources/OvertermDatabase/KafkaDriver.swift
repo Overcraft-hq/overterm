@@ -404,7 +404,7 @@ package actor KafkaDriver: DatabaseDriver {
         } catch let problem as KafkaText.Problem {
             throw DatabaseError.failed(problem.message)
         }
-        if config.readOnly, case .publish = command { throw DatabaseError.readOnly("PUBLISH") }
+        if config.readOnly, command.writes { throw DatabaseError.readOnly(command.verb) }
         if bootstrap == nil { try await connect() }
         var result: QueryResult
         switch command {
@@ -414,6 +414,10 @@ package actor KafkaDriver: DatabaseDriver {
         case .publish(let topic, let partition, let key, let value): result = try await publish(topic, partition: partition, key: key, value: value)
         case .groups: result = try await groups()
         case .lag(let group): result = try await lag(group)
+        case .configs(let topic): result = try await configs(topic)
+        case .createTopic(let topic): result = try await createTopic(topic)
+        case .alterTopic(let topic, let changes): result = try await alterTopic(topic, changes)
+        case .deleteTopic(let topic): result = try await deleteTopic(topic)
         }
         if result.rows.count > limit {
             result.rows = Array(result.rows.prefix(limit))
@@ -795,6 +799,87 @@ package actor KafkaDriver: DatabaseDriver {
 
     package static func time(_ milliseconds: Int64) -> String {
         milliseconds < 0 ? "—" : timeFormat.string(from: Date(timeIntervalSince1970: Double(milliseconds) / 1000))
+    }
+}
+
+/// A topic made, deleted, its configs read and changed: CreateTopics and
+/// DeleteTopics asked of the controller Metadata names, DescribeConfigs
+/// and IncrementalAlterConfigs of any broker (a KRaft cluster forwards
+/// them). Every write is refused on a read-only connection before this
+/// (`execute`), asked of an agent as PUBLISH is, and a delete confirmed by
+/// the topic's name typed (`KafkaText.typedName`). docs/architecture.md, Kafka.
+extension KafkaDriver {
+    /// The controller's connection, else the bootstrap's.
+    private func controllerConnection() async throws -> KafkaConnection? {
+        let metadata = try await refresh()
+        guard metadata.controller >= 0, metadata.brokers.contains(where: { $0.id == metadata.controller }) else { return nil }
+        return try await connection(to: metadata.controller)
+    }
+
+    func createTopic(_ topic: KafkaWire.NewTopic) async throws -> QueryResult {
+        let target = try await controllerConnection()
+        let (body, version) = try await call(.createTopics, { KafkaWire.createTopicsRequest(version: $0, topic) }, on: target)
+        let made = try decode { try KafkaWire.createTopics(body, version: version) }
+        try await refresh()
+        var result = QueryResult()
+        result.affected = 1
+        let partitions = made.partitions ?? (topic.partitions > 0 ? topic.partitions : nil)
+        let replication = made.replication ?? (topic.replication > 0 ? topic.replication : nil)
+        result.message =
+            "Created topic \(topic.name)"
+            + (partitions.map { ": \($0) partition\($0 == 1 ? "" : "s")" } ?? "")
+            + (replication.map { ", replication \($0)" } ?? "") + "."
+        return result
+    }
+
+    func deleteTopic(_ name: String) async throws -> QueryResult {
+        _ = try await topic(name)
+        let target = try await controllerConnection()
+        let (body, version) = try await call(.deleteTopics, { KafkaWire.deleteTopicsRequest(version: $0, name: name) }, on: target)
+        try decode { try KafkaWire.deleteTopics(body, version: version) }
+        try await refresh()
+        var result = QueryResult()
+        result.affected = 1
+        result.message = "Deleted topic \(name)."
+        return result
+    }
+
+    /// A topic's configs: every one, its value (a sensitive one never
+    /// shown), where it comes from, whether it can be changed.
+    package func topicConfigs(_ name: String) async throws -> [KafkaWire.Config] {
+        _ = try await topic(name)
+        let (body, version) = try await call(.describeConfigs, { KafkaWire.describeConfigsRequest(version: $0, topic: name) }, on: nil)
+        return try decode { try KafkaWire.describeConfigs(body, version: version) }
+    }
+
+    func configs(_ name: String) async throws -> QueryResult {
+        let configs = try await topicConfigs(name)
+        var result = QueryResult()
+        result.columns = ["config", "value", "source", "read-only"]
+        result.types = ["string", "string", "string", "bool"]
+        // Those set on the topic first, then the rest by name.
+        result.rows = configs.sorted { ($0.isOwn ? 0 : 1, $0.name) < ($1.isOwn ? 0 : 1, $1.name) }.map { config in
+            [config.name, config.sensitive ? "(sensitive — not shown)" : config.value, config.origin, config.readOnly ? "true" : "false"]
+        }
+        return result
+    }
+
+    func alterTopic(_ name: String, _ changes: [KafkaWire.ConfigChange]) async throws -> QueryResult {
+        _ = try await topic(name)
+        let (body, version) = try await call(
+            .incrementalAlterConfigs, { KafkaWire.incrementalAlterConfigsRequest(version: $0, topic: name, changes) }, on: nil)
+        try decode { try KafkaWire.incrementalAlterConfigs(body, version: version) }
+        var result = QueryResult()
+        result.affected = changes.count
+        result.message =
+            "Changed \(name): "
+            + changes.map { change in
+                switch change {
+                case .set(let key, let value): "\(key)=\(value)"
+                case .reset(let key): "\(key) reset to what it inherits"
+                }
+            }.joined(separator: ", ") + "."
+        return result
     }
 }
 

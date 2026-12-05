@@ -20,6 +20,10 @@ extension EditorViewController {
             guard let connection = console?.connection else { return false }
             return await self?.confirmDestructive(sql, why: why, on: connection) ?? false
         }
+        console.confirmNamed = { [weak self] confirmation in
+            guard let window = self?.view.window else { return nil }
+            return await confirmation.ask(on: window)
+        }
         console.confirmWrite = { [weak self] confirmation in
             guard let window = self?.view.window else { return false }
             return await confirmation.ask(on: window) != nil

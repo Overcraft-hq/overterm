@@ -178,11 +178,15 @@ package enum DatabaseMCP {
         let danger = connection.kind.danger(of: statement)
         // What a DuckDB statement reads outside the database, said beside it.
         let note = danger ?? (connection.kind == .duckdb ? DuckText.outside(statement) : nil)
+        // A Kafka topic's delete: its name typed, as in the console.
+        let name = connection.kind.typedName(of: statement)
         let confirmation = WriteConfirmation(
             title: "An agent wants to run this on “\(connection.name)”",
-            detail: VisibleText.displayed(statement) + (note.map { "\n\n\($0)" } ?? ""), button: "Run It",
-            cancel: "Don't Run", asker: await MCPAsker.current(), destroys: danger != nil)
-        return try await MCPApprovals.shared.ask(confirmation) != nil
+            detail: VisibleText.displayed(statement) + (note.map { "\n\n\($0)" } ?? "") + (name.map { "\n\nType “\($0)” to run it." } ?? ""),
+            button: "Run It", cancel: "Don't Run", typedName: name, critical: name != nil, asker: await MCPAsker.current(), destroys: danger != nil)
+        let typed = try await MCPApprovals.shared.ask(confirmation)
+        guard let name else { return typed != nil }
+        return typed?.trimmingCharacters(in: .whitespacesAndNewlines) == name
     }
 
     /// Set by tests and the E2E runner: answers instead of the alert.
