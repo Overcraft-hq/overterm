@@ -676,6 +676,11 @@ package enum SettingsSchema {
                     "When an agent's turn ends, and before Overterm types into an agent's tab, the working tree — untracked files too, ignored ones not — is saved for Changes ▸ Since Checkpoint and its Restore…. Kept in Overterm's own folder, never in your repository: nothing is pushed, your index and stashes are untouched, and they go when the worktree does.",
                 kind: .toggle, defaultValue: .bool(true)),
             SettingSpec(
+                key: "agents.keepAwake", section: .agents, group: "Turns", title: "Keep the Mac awake while an agent's turn runs",
+                help:
+                    "While an agent in any tab is working, Overterm holds a sleep assertion so the Mac doesn't idle-sleep in the middle of a turn — the display may still sleep. Given back when the turn ends, when the agent waits for you, or when its tab closes; Activity's Preventing Sleep column shows it on Overterm's row.",
+                kind: .toggle, defaultValue: .bool(true)),
+            SettingSpec(
                 key: "agents.newTaskBase", section: .agents, group: "New Task", title: "New branches start from",
                 help: "Empty: the main worktree's branch.", kind: .text(placeholder: "the main worktree's branch", monospaced: true),
                 defaultValue: .string("")),

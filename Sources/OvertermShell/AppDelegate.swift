@@ -229,6 +229,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
 
     package func applicationWillTerminate(_ notification: Notification) {
         SecureKeyboardEntry.shared.release()
+        AgentTurnAwake.shared.releaseAll()
         endRun()
     }
 

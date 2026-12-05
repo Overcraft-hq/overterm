@@ -565,6 +565,8 @@ package final class Settings: ObservableObject {
     package var gitAgentAccess: Bool { bool("agents.gitAccess") }
     /// Per-turn checkpoints of agents' checkouts (ERA-N2).
     package var checkpoints: Bool { bool("agents.checkpoints") }
+    /// Keep the Mac awake while an agent's turn runs (`AgentTurnAwake`).
+    package var keepAwakeDuringTurns: Bool { bool("agents.keepAwake") }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).
     package var kubernetesAgentAccess: Bool { kubernetesEnabled && bool("kubernetes.agentAccess") }

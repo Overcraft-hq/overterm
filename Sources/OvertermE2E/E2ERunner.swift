@@ -2997,6 +2997,40 @@ package final class E2ERunner {
         // (Under load the run's app can end up active — then there is nothing to notify.)
         check("no real notification from an isolated run", NSApp.isActive || AttentionNotifier.suppressed >= 1)
         await bellAndLongCommandSettings()
+        await keepAwakeChecks()
+    }
+
+    /// ERA-N7: the Mac kept awake while an agent's turn runs — Overterm's
+    /// own assertion, as Activity's Preventing Sleep column reads it —
+    /// given back when the turn waits on you, the switch goes off, or the
+    /// tab closes; a plain shell's progress keeps nothing awake.
+    private func keepAwakeChecks() async {
+        defer { Settings.shared.set("agents.keepAwake", nil) }
+        let awake = AgentTurnAwake.shared
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let systemHeld = { ActivitySleepHold.read()?[pid]?.contains(.system) == true }
+        let before = systemHeld()
+        check("a plain shell's progress keeps nothing awake", await eventually(2) { !awake.isHolding })
+        app.newTab(in: FileManager.default.homeDirectoryForCurrentUser, agent: .claude, startAgent: false)
+        let agent = app.store.selected!
+        _ = await eventually(15) { agent.terminal.needsConfirmClose == false }
+        // In the background: a tab you look at is never marked waiting.
+        app.newTab(nil)
+        await waitForPrompt()
+        emit("9;4;3;0", from: agent)
+        check("an agent's turn keeps the Mac awake", await eventually { agent.activity.isWorking && awake.isHolding })
+        check("Activity's Preventing Sleep reads it on Overterm's row", systemHeld())
+        emit("777;notify;Claude Code;needs your permission", from: agent)
+        check("waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding })
+        emit("9;4;3;0", from: agent)
+        check("the next turn takes it again", await eventually { awake.isHolding })
+        Settings.shared.set("agents.keepAwake", .bool(false))
+        check("the setting off gives it back", await eventually { !awake.isHolding })
+        Settings.shared.set("agents.keepAwake", nil)
+        check("and on takes it again", await eventually { awake.isHolding })
+        app.closeTabsWithoutAsking([agent])
+        check("closing the tab gives it back", await eventually { !awake.isHolding })
+        if !before { check("and the system has it no more", await eventually { !systemHeld() }) }
     }
 
     /// TERM-G10: what a bell does is `terminal.bell`'s, and how long a

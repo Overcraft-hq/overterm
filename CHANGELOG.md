@@ -20,6 +20,7 @@ version is tagged `v<version>`.
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - ⌘K over the Docker, Kubernetes and Activity pages lists the selected row's actions first, as its right-click menu has them: the ones that can't be done now dimmed with why, a write asked first as from the menu
+- Agents: the Mac stays awake while an agent's turn runs and sleeps again when it ends, waits for you or its tab closes — shown in Activity's Preventing Sleep column, switched off in Settings ▸ Agents
 - Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming

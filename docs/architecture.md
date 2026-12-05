@@ -2296,6 +2296,18 @@ on what to do with it. Dismissed for that run (by its identity) only.
 Overterm never restarts the agent: that would end its session and type
 into the pane.
 
+**Kept awake during a turn** (ERA-N7, `AgentTurnAwake`): while any tab's
+agent works — its progress (OSC 9;4, `TabActivity.isWorking`) in a tab
+with an agent (`askableAgent`), not marked waiting — Overterm holds one
+`PreventUserIdleSystemSleep` assertion (`IOPMAssertionCreateWithName`), so
+the Mac doesn't idle-sleep mid-turn; the display may still sleep. Each
+window reports its count at `updateAttentionBadge` — every terminal event
+and tab close — and forgets it at `windowWillClose`; the last turn ending,
+waiting on you, or its tab closing gives it back, and quit releases it.
+`agents.keepAwake` (on by default) switches it off at once. Activity's
+Preventing Sleep column shows it on Overterm's own row
+(`ActivitySleepHold`); `pmset -g assertions` names it.
+
 **Saying when they wait.** Claude Code needs no configuration for tab
 flags: with `TERM_PROGRAM=ghostty` its default notification channel is
 OSC 777 and its progress bar (OSC 9;4) is on by default (checked against
