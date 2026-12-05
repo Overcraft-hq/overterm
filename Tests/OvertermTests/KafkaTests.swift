@@ -93,12 +93,232 @@ final class KafkaTests: XCTestCase {
     }
 
     func testVersions() throws {
-        XCTAssertEqual(try KafkaWire.version(of: .fetch, broker: [1: 4...17]), 11, "the last before tagged fields")
+        XCTAssertEqual(try KafkaWire.version(of: .fetch, broker: [1: 4...17]), 17, "the newest both speak, flexible too")
+        XCTAssertEqual(try KafkaWire.version(of: .fetch, broker: [1: 4...17], upTo: KafkaWire.lastFetchByName), 12, "a topic without an id: by name")
+        XCTAssertEqual(try KafkaWire.version(of: .fetch, broker: [1: 4...11]), 11, "an older broker: the classic versions still")
         XCTAssertEqual(try KafkaWire.version(of: .metadata, broker: [3: 0...5]), 5)
-        XCTAssertThrowsError(try KafkaWire.version(of: .fetch, broker: [1: 12...17])) { error in
-            XCTAssertTrue(error.localizedDescription.contains("only from version 12"), error.localizedDescription)
+        XCTAssertEqual(try KafkaWire.version(of: .metadata, broker: [3: 0...20]), 13, "a newer broker: the newest this knows")
+        XCTAssertThrowsError(try KafkaWire.version(of: .fetch, broker: [1: 19...20])) { error in
+            XCTAssertTrue(error.localizedDescription.contains("only from version 19"), error.localizedDescription)
         }
         XCTAssertThrowsError(try KafkaWire.version(of: .produce, broker: [:]))
+        XCTAssertEqual(KafkaWire.API.fetch.flexibleFrom, 12)
+        XCTAssertFalse(KafkaWire.API.saslHandshake.isFlexible(1))
+    }
+
+    // MARK: Flexible versions
+
+    func testCompactTypes() throws {
+        var w = KafkaWire.Writer(flexible: true)
+        w.string("abc")
+        w.string(nil)
+        w.data([1, 2])
+        w.data(nil)
+        w.array([7, 8] as [Int32]) { w, n in w.int32(n) }
+        w.array([Int32]?.none) { _, _ in }
+        w.tags()
+        w.uuid(nil)
+        // Lengths + 1 as unsigned varints, null 0; an empty tag section 0.
+        XCTAssertEqual(Array(w.bytes.prefix(15)), [4, 97, 98, 99, 0, 3, 1, 2, 0, 3, 0, 0, 0, 7, 0])
+        var r = KafkaWire.Reader(w.bytes, flexible: true)
+        XCTAssertEqual(try r.string(), "abc")
+        XCTAssertNil(try r.string())
+        XCTAssertEqual(try r.data(), [1, 2])
+        XCTAssertNil(try r.data())
+        XCTAssertEqual(try r.array { try $0.int32() }, [7, 8])
+        XCTAssertEqual(try r.array { try $0.int32() }, [])
+        try r.skipTags()
+        XCTAssertNil(try r.uuid(), "the zero UUID: none")
+        XCTAssertEqual(r.remaining, 0)
+        // A long string's length takes two varint bytes.
+        var long = KafkaWire.Writer(flexible: true)
+        long.string(String(repeating: "x", count: 200))
+        XCTAssertEqual(Array(long.bytes.prefix(2)), [0xC9, 0x01])
+        var unsigned = KafkaWire.Writer()
+        unsigned.uvarint(300)
+        var back = KafkaWire.Reader(unsigned.bytes)
+        XCTAssertEqual(try back.uvarint(), 300)
+    }
+
+    func testTaggedFieldsArePassedOver() throws {
+        // Two tagged fields this doesn't know, then an int32.
+        var r = KafkaWire.Reader([2, 0, 3, 9, 9, 9, 5, 1, 0xAA, 0, 0, 0, 42], flexible: true)
+        try r.skipTags()
+        XCTAssertEqual(try r.int32(), 42)
+        // A tagged field longer than what is left, a count past the bytes, a compact length that lies: refused.
+        var short = KafkaWire.Reader([1, 0, 9, 1], flexible: true)
+        XCTAssertThrowsError(try short.skipTags())
+        var many = KafkaWire.Reader([0xFF, 0xFF, 0xFF, 0x7F], flexible: true)
+        XCTAssertThrowsError(try many.skipTags())
+        var lying = KafkaWire.Reader([0xFF, 0xFF, 0x03, 0x61], flexible: true)
+        XCTAssertThrowsError(try lying.string())
+        var huge = KafkaWire.Reader([0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0x00], flexible: true)
+        XCTAssertThrowsError(try huge.array { try $0.int8() })
+        // A classic reader never reads tags.
+        var classic = KafkaWire.Reader([0, 0, 0, 1])
+        try classic.skipTags()
+        XCTAssertEqual(try classic.int32(), 1)
+    }
+
+    func testHeaders() throws {
+        // Header v2 for a flexible version: the client id a classic string, then tagged fields.
+        let flexible = KafkaWire.request(.metadata, version: 12, correlation: 7, body: [])
+        let classic = KafkaWire.request(.metadata, version: 8, correlation: 7, body: [])
+        XCTAssertEqual(flexible.count, classic.count + 1)
+        XCTAssertEqual(Array(flexible[12..<14]), [0, 8], "the client id's length, as an int16")
+        XCTAssertEqual(flexible.last, 0)
+        // An answer's header v1: tagged fields after the correlation id; ApiVersions' always v0.
+        XCTAssertEqual(try KafkaWire.body(of: [1, 0, 1, 5, 0, 0], api: .metadata, version: 12), [0, 0])
+        XCTAssertEqual(try KafkaWire.body(of: [0, 0], api: .apiVersions, version: 3), [0, 0])
+        XCTAssertEqual(try KafkaWire.body(of: [1, 0], api: .metadata, version: 8), [1, 0])
+    }
+
+    /// Metadata 12 as a broker writes it, unknown tags inside, read back.
+    func testFlexibleMetadata() throws {
+        let id: [UInt8] = Array(1...16)
+        var w = KafkaWire.Writer(flexible: true)
+        w.int32(0)
+        w.array([1] as [Int32]) { w, broker in
+            w.int32(broker)
+            w.string("kafka-1")
+            w.int32(9092)
+            w.string(nil)
+            w.raw([1, 4, 2, 0xAB, 0xCD])  // a tagged field of a newer broker's
+        }
+        w.string("cluster")
+        w.int32(1)
+        w.array(["orders"]) { w, name in
+            w.int16(0)
+            w.string(name)
+            w.uuid(id)
+            w.bool(false)
+            w.array([0, 1] as [Int32]) { w, index in
+                w.int16(0)
+                w.int32(index)
+                w.int32(1)
+                w.int32(0)
+                w.array([1] as [Int32]) { w, n in w.int32(n) }
+                w.array([1] as [Int32]) { w, n in w.int32(n) }
+                w.array([Int32]()) { w, n in w.int32(n) }
+                w.tags()
+            }
+            w.int32(-2_147_483_648)
+            w.tags()
+        }
+        w.tags()
+        let read = try KafkaWire.metadata(w.bytes, version: 12)
+        XCTAssertEqual(read.brokers, [.init(id: 1, host: "kafka-1", port: 9092, rack: nil)])
+        XCTAssertEqual(read.clusterID, "cluster")
+        XCTAssertEqual(read.topics.first?.name, "orders")
+        XCTAssertEqual(read.topics.first?.id, id)
+        XCTAssertEqual(read.topics.first?.partitions.map(\.index), [0, 1])
+        // Metadata 13's top-level error code.
+        var refused = KafkaWire.Writer(flexible: true)
+        refused.int32(0)
+        refused.array([Int32]()) { _, _ in }
+        refused.string(nil)
+        refused.int32(-1)
+        refused.array([String]()) { _, _ in }
+        refused.int16(31)
+        refused.tags()
+        XCTAssertThrowsError(try KafkaWire.metadata(refused.bytes, version: 13)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("CLUSTER_AUTHORIZATION_FAILED"), error.localizedDescription)
+        }
+        // Its request: every topic is a null compact array; 11 on asks one authorized-operations flag, not two.
+        XCTAssertEqual(KafkaWire.metadataRequest(version: 12, topics: nil), [0, 0, 0, 0])
+        XCTAssertEqual(KafkaWire.metadataRequest(version: 10, topics: nil), [0, 0, 0, 0, 0])
+        XCTAssertEqual(KafkaWire.metadataRequest(version: 8, topics: nil), [255, 255, 255, 255, 0, 0, 0])
+    }
+
+    /// Fetch by topic id (13+) and by name (12), the records a compact nullable byte string.
+    func testFlexibleFetch() throws {
+        let id: [UInt8] = Array(1...16)
+        let byID = KafkaWire.fetchRequest(version: 17, topic: "orders", topicID: id, partitions: [(0, 5)], maxBytes: 1024)
+        XCTAssertTrue(byID.starts(with: [0, 0, 1, 0xF4]), "15 on: no replica id, max_wait first")
+        XCTAssertNotNil(byID.firstRange(of: id), "the topic named by its id")
+        XCTAssertNil(byID.firstRange(of: Array("orders".utf8)))
+        let byName = KafkaWire.fetchRequest(version: 12, topic: "orders", partitions: [(0, 5)], maxBytes: 1024)
+        XCTAssertNotNil(byName.firstRange(of: [7] + Array("orders".utf8)), "a compact string: its length + 1")
+        let batch = KafkaWire.batch(key: nil, value: Array("v".utf8), timestamp: 1_000)
+        for version: Int16 in [12, 17] {
+            var w = KafkaWire.Writer(flexible: true)
+            w.int32(0)
+            w.int16(0)
+            w.int32(0)
+            w.array([0]) { w, _ in
+                if version >= 13 { w.uuid(id) } else { w.string("orders") }
+                w.array([0] as [Int32]) { w, index in
+                    w.int32(index)
+                    w.int16(0)
+                    w.int64(1)
+                    w.int64(1)
+                    w.int64(0)
+                    w.array([Int]?.none) { _, _ in }
+                    w.int32(-1)
+                    w.data(batch)
+                    w.raw([1, 1, 12] + [UInt8](repeating: 0, count: 12))  // CurrentLeader, a tagged struct
+                }
+                w.tags()
+            }
+            w.tags()
+            let read = try KafkaWire.fetch(w.bytes, version: version)
+            XCTAssertEqual(read.first?.records, batch, "\(version)")
+            XCTAssertEqual(try KafkaWire.messages(read.first?.records ?? [], inflate: KafkaCompression.inflate).messages.first?.value, Array("v".utf8))
+        }
+    }
+
+    func testFlexibleGroups() throws {
+        // FindCoordinator 4+: the keys a batch, the answer a list of coordinators.
+        XCTAssertEqual(KafkaWire.findCoordinatorRequest(version: 6, group: "g"), [0, 2, 2, 0x67, 0])
+        var w = KafkaWire.Writer(flexible: true)
+        w.int32(0)
+        w.array(["g"]) { w, key in
+            w.string(key)
+            w.int32(3)
+            w.string("kafka-3")
+            w.int32(9092)
+            w.int16(0)
+            w.string(nil)
+            w.tags()
+        }
+        w.tags()
+        XCTAssertEqual(try KafkaWire.findCoordinator(w.bytes, version: 6), .init(id: 3, host: "kafka-3", port: 9092, rack: nil))
+        // ListGroups 5: state and type.
+        var groups = KafkaWire.Writer(flexible: true)
+        groups.int32(0)
+        groups.int16(0)
+        groups.array(["billing"]) { w, id in
+            w.string(id)
+            w.string("consumer")
+            w.string("Empty")
+            w.string("classic")
+            w.tags()
+        }
+        groups.tags()
+        XCTAssertEqual(try KafkaWire.listGroups(groups.bytes, version: 5), [.init(id: "billing", protocolType: "consumer", state: "Empty", type: "classic")])
+        // OffsetFetch 8+: groups batched, each its own error.
+        var offsets = KafkaWire.Writer(flexible: true)
+        offsets.int32(0)
+        offsets.array(["billing"]) { w, group in
+            w.string(group)
+            w.array(["orders"]) { w, topic in
+                w.string(topic)
+                w.array([0, 1] as [Int32]) { w, index in
+                    w.int32(index)
+                    w.int64(index == 0 ? 42 : -1)
+                    w.int32(-1)
+                    w.string("")
+                    w.int16(0)
+                    w.tags()
+                }
+                w.tags()
+            }
+            w.int16(0)
+            w.tags()
+        }
+        offsets.tags()
+        XCTAssertEqual(try KafkaWire.offsetFetch(offsets.bytes, version: 9), ["orders": [0: 42]], "an offset never committed left out")
+        XCTAssertEqual(KafkaWire.offsetFetchRequest(version: 9, group: "g"), [2, 2, 0x67, 0, 255, 255, 255, 255, 0, 0, 0, 0])
     }
 
     func testCodecs() throws {
@@ -214,6 +434,50 @@ final class KafkaTests: XCTestCase {
             XCTFail("a read-only connection published")
         } catch {
             XCTAssertEqual(error as? DatabaseError, .readOnly("PUBLISH"))
+        }
+    }
+
+    /// The same reads and writes in the flexible versions a Kafka 4 broker
+    /// speaks, and in the classic ones an older broker would leave.
+    func testFlexibleAndClassic() async throws {
+        try XCTSkipUnless(servers, "OVERTERM_DB_TESTS=1 with Scripts/database-test-servers.sh kafka")
+        let classic: [KafkaWire.API: Int16] = [
+            .produce: 8, .fetch: 11, .listOffsets: 5, .metadata: 8, .offsetFetch: 5, .findCoordinator: 2, .describeGroups: 4, .listGroups: 2, .saslAuthenticate: 1,
+        ]
+        for (ceilings, flexible) in [([KafkaWire.API: Int16](), true), (classic, false)] {
+            let topic = "ot.flex.\(UUID().uuidString.prefix(8))"
+            let driver = KafkaDriver(connection(), password: nil, ceilings: ceilings)
+            try await driver.connect()
+            for api in [KafkaWire.API.produce, .fetch, .listOffsets, .metadata, .offsetFetch, .findCoordinator, .describeGroups, .listGroups] {
+                let version = await driver.spoken(api)
+                XCTAssertEqual(version.map { api.isFlexible($0) }, flexible, "\(api.name) \(String(describing: version))")
+            }
+            _ = try await driver.execute("PUBLISH \(topic) KEY k1 one", limit: 1)
+            _ = try await driver.execute("PUBLISH \(topic) KEY k2 two", limit: 1)
+            let read = try await driver.execute("PEEK \(topic) 10 FROM BEGINNING", limit: 10)
+            XCTAssertEqual(Set(read.rows.compactMap { $0[4] }), ["one", "two"], "flexible: \(flexible)")
+            let described = try await driver.execute("DESCRIBE \(topic)", limit: 100)
+            XCTAssertEqual(described.rows.compactMap { $0[6].flatMap(Int.init) }.reduce(0, +), 2)
+            // The groups: ListGroups, then each one's coordinator, state and offsets.
+            let groups = try await driver.execute("GROUPS", limit: 1000)
+            for row in groups.rows.prefix(3) {
+                guard let group = row[0] else { continue }
+                do {
+                    let lag = try await driver.execute("LAG \(KafkaText.quoted(group))", limit: 100)
+                    XCTAssertEqual(lag.columns, ["topic", "partition", "committed", "end", "lag"])
+                    XCTAssertFalse(lag.rows.isEmpty, group)
+                } catch {
+                    XCTAssertTrue(error.localizedDescription.contains("committed no offsets"), "\(group): \(error.localizedDescription)")
+                }
+            }
+            await driver.close()
+        }
+        // SASL in both: SaslAuthenticate 2 is flexible.
+        for ceilings in [[:], [KafkaWire.API.saslAuthenticate: Int16(1)]] {
+            let driver = KafkaDriver(connection(port: 59093, mechanism: "SCRAM-SHA-512"), password: "otpass", ceilings: ceilings)
+            try await driver.connect()
+            _ = try await driver.execute("TOPICS", limit: 10)
+            await driver.close()
         }
     }
 
