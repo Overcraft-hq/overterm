@@ -4062,6 +4062,30 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   topics, partitions, under-replicated and leaderless ones, groups. A Kafka
   container on the Docker page opens as a connection (`isKafka`: Apache's,
   Bitnami's, Confluent's, Redpanda's — never Connect, a registry or a UI).
+- **Schema Registry** (`KafkaSchemaRegistry`, `KafkaAvro`, `KafkaProtobuf`,
+  issue-tracker#136 KAFKA-4): a connection may name a registry (its address,
+  a user for Basic auth — Confluent Cloud's API key —, the password in the
+  keychain as `DatabaseSecretKind.registry`; an address with credentials in
+  it is refused by `problem`). PEEK's values and keys framed as Confluent's
+  serializers write them — magic 0, the schema id — are fetched by id
+  (`/schemas/ids/<id>`, its references by subject and version, 8 deep, 32 in
+  all) and kept for the connection, a failure tried again after a minute,
+  and shown as JSON: Avro's binary encoding against the schema's JSON
+  (named types, unions, logical dates, timestamps and decimals), Protobuf's
+  wire format against the `.proto` text — read here for messages, nested
+  ones, enums, oneofs and maps; options, services and extensions skipped;
+  the message indexes pick the message — and JSON Schema's text as it is.
+  No library: the API client's `Protobuf` reads binary descriptors and has
+  no bound on nesting; these keep the schema's field order, show a field the
+  schema doesn't know by its number, and bound everything a message's bytes
+  can make them do (64 deep, 100,000 items, a 1 MB schema, a 4 MB answer).
+  A `schema` column says how each was read; a Protobuf schema that can't be
+  read decodes by field number, said; anything else undecodable — an id the
+  registry lacks, a value cut at 64 KB, bytes that aren't the schema's — is
+  shown as before, hex or text, and said once under the grid. The registry
+  is reached directly, never through the SSH tunnel. Tested against
+  `FakeSchemaRegistry` and hand-written values, and against the script's
+  Confluent registry with values its console producers wrote.
 - **Tests**: `KafkaTests` — the bytes, versions, codecs, the language,
   always; a broker's topics, PEEK, PUBLISH, each codec and every SASL
   mechanism with `Scripts/database-test-servers.sh kafka` and

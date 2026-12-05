@@ -244,16 +244,17 @@ extension DatabaseDrivers {
     /// A driver for `connection`, through its SSH tunnel when it has one —
     /// the driver aimed at the tunnel's local end, TLS at the real name.
     package static func open(
-        _ connection: DatabaseConnection, password: String?, serviceAccount: String?, sshSecret: String?
+        _ connection: DatabaseConnection, password: String?, serviceAccount: String?, sshSecret: String?,
+        secrets: [DatabaseSecretKind: String] = [:]
     ) async throws -> (driver: any DatabaseDriver, tunnel: SSHTunnel?) {
         guard connection.usesTunnel else {
-            return (make(connection, password: password, serviceAccount: serviceAccount), nil)
+            return (make(connection, password: password, serviceAccount: serviceAccount, secrets: secrets), nil)
         }
         let tunnel = try await SSHTunnel.open(connection, secret: sshSecret)
         var local = connection
         local.serverName = connection.host
         local.host = "127.0.0.1"
         local.port = Int(tunnel.localPort)
-        return (make(local, password: password, serviceAccount: serviceAccount), tunnel)
+        return (make(local, password: password, serviceAccount: serviceAccount, secrets: secrets), tunnel)
     }
 }

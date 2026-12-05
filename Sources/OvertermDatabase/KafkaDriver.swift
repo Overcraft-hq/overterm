@@ -29,15 +29,22 @@ package actor KafkaDriver: DatabaseDriver {
     /// SASL mechanisms the form offers; none is no SASL.
     package static let mechanisms = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"]
 
+    /// The connection's Schema Registry, when it names one: PEEK reads
+    /// Confluent-framed values through it.
+    package let registry: KafkaSchemaRegistry?
+
     /// The newest version of each API this may speak — the tests' way to
     /// talk to a new broker as on an old one (the classic versions); none
     /// in the app.
     private let ceilings: [KafkaWire.API: Int16]
 
-    package init(_ connection: DatabaseConnection, password: String?, ceilings: [KafkaWire.API: Int16] = [:]) {
+    package init(
+        _ connection: DatabaseConnection, password: String?, secrets: [DatabaseSecretKind: String] = [:], ceilings: [KafkaWire.API: Int16] = [:]
+    ) {
         config = connection
         self.password = password
         self.ceilings = ceilings
+        registry = KafkaSchemaRegistry(connection, password: secrets[.registry])
     }
 
     /// The version this speaks of an API with the broker it is connected to.
@@ -450,21 +457,77 @@ package actor KafkaDriver: DatabaseDriver {
         } else {
             messages.sort { ($0.partition, $0.offset) < ($1.partition, $1.offset) }
         }
-        var result = QueryResult()
-        result.columns = ["partition", "offset", "timestamp", "key", "value", "headers"]
-        result.types = ["int", "int", "timestamp", "bytes", "bytes", "string"]
-        result.rows = messages.prefix(count).map { m in
-            let headers = m.headers.map { "\($0.key)=\(KafkaText.text($0.value, cut: 200) ?? "null")" }.joined(separator: ", ")
-            return [
-                "\(m.partition)", "\(m.offset)", Self.time(m.timestamp), KafkaText.text(m.key), KafkaText.text(m.value, size: m.valueSize),
-                headers.isEmpty ? nil : headers,
-            ]
-        }
+        var result = await rows(for: Array(messages.prefix(count)))
+        if let said = result.message { notes.append(said) }
         if !notes.isEmpty {
             if result.rows.isEmpty { throw DatabaseError.failed(notes.joined(separator: "\n")) }
             result.message = notes.joined(separator: "\n")
         }
         return result
+    }
+
+    /// PEEK's grid: each message's row, its key and value read through the
+    /// registry when the connection has one (a `schema` column then says
+    /// how each was read); what couldn't be, said once in `message`.
+    package func rows(for messages: [KafkaWire.Message]) async -> QueryResult {
+        var result = QueryResult()
+        result.columns = ["partition", "offset", "timestamp", "key", "value", "headers"]
+        result.types = ["int", "int", "timestamp", "bytes", "bytes", "string"]
+        let shown = messages
+        let decoded = await schemaValues(shown)
+        if registry != nil {
+            result.columns.append("schema")
+            result.types.append("string")
+        }
+        result.rows = shown.enumerated().map { i, m in
+            let headers = m.headers.map { "\($0.key)=\(KafkaText.text($0.value, cut: 200) ?? "null")" }.joined(separator: ", ")
+            var row: [String?] = [
+                "\(m.partition)", "\(m.offset)", Self.time(m.timestamp), decoded[i].key ?? KafkaText.text(m.key),
+                decoded[i].value ?? KafkaText.text(m.value, size: m.valueSize), headers.isEmpty ? nil : headers,
+            ]
+            if registry != nil { row.append(decoded[i].said) }
+            return row
+        }
+        let problems = decoded.compactMap(\.problem).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        if !problems.isEmpty { result.message = problems.joined(separator: "\n") }
+        return result
+    }
+
+    /// Each message's key and value as their schemas read them, when the
+    /// connection has a registry and they are Confluent-framed; nil leaves
+    /// the bytes to `KafkaText.text`. `said`, the schema column's words.
+    private func schemaValues(_ messages: [KafkaWire.Message]) async -> [(key: String?, value: String?, said: String?, problem: String?)] {
+        guard let registry else { return messages.map { _ in (nil, nil, nil, nil) } }
+        var out: [(key: String?, value: String?, said: String?, problem: String?)] = []
+        for message in messages {
+            var parts: [String] = []
+            var problems: [String] = []
+            let value = await schemaRead(registry, message.value, whole: message.valueSize <= (message.value?.count ?? 0), label: "value")
+            let key = await schemaRead(registry, message.key, whole: true, label: "key")
+            for read in [value, key] {
+                if let said = read.said { parts.append(said) }
+                if let problem = read.problem { problems.append(problem) }
+            }
+            out.append((key.json, value.json, parts.isEmpty ? nil : parts.joined(separator: "; "), problems.first))
+        }
+        return out
+    }
+
+    /// One key's or value's bytes through the registry: its JSON, the
+    /// schema column's words, a problem; all nil when it isn't framed.
+    private func schemaRead(_ registry: KafkaSchemaRegistry, _ bytes: [UInt8]?, whole: Bool, label: String) async -> (
+        json: String?, said: String?, problem: String?
+    ) {
+        guard let (id, payload) = KafkaSchemaValue.frame(bytes) else { return (nil, nil, nil) }
+        let prefix = label == "value" ? "" : "\(label): "
+        guard whole else { return (nil, "\(prefix)schema #\(id) — cut at 64 KB, not decoded", nil) }
+        do {
+            let decoded = KafkaSchemaValue.decode(payload, id: id, schema: try await registry.schema(id))
+            return (decoded.json, prefix + decoded.said, decoded.problem)
+        } catch {
+            let why = (error as? KafkaDecodeFailure)?.message ?? error.localizedDescription
+            return (nil, "\(prefix)schema #\(id) — not decoded: \(why)", "Schema \(id): \(why) — those values are shown as bytes.")
+        }
     }
 
     /// A partition's messages from `start` until `end` (exclusive), at most
@@ -503,7 +566,18 @@ package actor KafkaDriver: DatabaseDriver {
     }
 
     private func publish(_ name: String, partition: Int32?, key: String?, value: String) async throws -> QueryResult {
-        let batch = KafkaWire.batch(key: key.map { Array($0.utf8) }, value: Array(value.utf8), timestamp: Int64(Date().timeIntervalSince1970 * 1000))
+        let (index, offset) = try await produce(name, partition: partition, key: key.map { Array($0.utf8) }, value: Array(value.utf8))
+        var result = QueryResult()
+        result.affected = 1
+        result.message = "Published to \(name), partition \(index), offset \(offset)."
+        return result
+    }
+
+    /// One record of any bytes, `acks=all`: PUBLISH's, and the tests' framed values.
+    package func produce(_ name: String, partition: Int32?, key: [UInt8]?, value: [UInt8]) async throws -> (partition: Int32, offset: Int64) {
+        if config.readOnly { throw DatabaseError.readOnly("PUBLISH") }
+        if bootstrap == nil { try await connect() }
+        let batch = KafkaWire.batch(key: key, value: value, timestamp: Int64(Date().timeIntervalSince1970 * 1000))
         var attempt = 0
         while true {
             let topic = try await topicToWrite(name)
@@ -514,7 +588,7 @@ package actor KafkaDriver: DatabaseDriver {
                 }
                 index = partition
             } else if let key {
-                index = KafkaWire.partition(forKey: Array(key.utf8), of: topic.partitions.count)
+                index = KafkaWire.partition(forKey: key, of: topic.partitions.count)
             } else {
                 index = topic.partitions.randomElement()?.index ?? 0
             }
@@ -526,11 +600,7 @@ package actor KafkaDriver: DatabaseDriver {
                 .produce, upTo: topic.id == nil ? KafkaWire.lastProduceByName : nil,
                 { KafkaWire.produceRequest(version: $0, topic: name, topicID: topic.id, partition: index, batch: batch) }, on: connection)
             do {
-                let offset = try KafkaWire.produce(body, version: version)
-                var result = QueryResult()
-                result.affected = 1
-                result.message = "Published to \(name), partition \(index), offset \(offset)."
-                return result
+                return (index, try KafkaWire.produce(body, version: version))
             } catch let failure as KafkaWire.Failure {
                 // A leader moving (a topic just made, a broker restarting) wrote
                 // nothing: asked again of the leader Metadata names now, as a

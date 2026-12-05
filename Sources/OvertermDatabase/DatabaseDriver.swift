@@ -76,7 +76,10 @@ extension DatabaseDriver {
 
 package enum DatabaseDrivers {
     /// The driver for a connection, with its secret from the keychain.
-    package static func make(_ connection: DatabaseConnection, password: String?, serviceAccount: String?) -> any DatabaseDriver {
+    /// `secrets`, a kind's others: Kafka's registry password.
+    package static func make(
+        _ connection: DatabaseConnection, password: String?, serviceAccount: String?, secrets: [DatabaseSecretKind: String] = [:]
+    ) -> any DatabaseDriver {
         switch connection.kind {
         case .sqlite: SQLiteDriver(connection)
         case .postgres, .redshift: PostgresDriver(connection, password: password)
@@ -99,7 +102,7 @@ package enum DatabaseDrivers {
         // DuckDB's own library, a file or memory: no secret.
         case .duckdb: DuckDBDriver(connection)
         // Its own protocol on NIO: brokers, SASL, record batches.
-        case .kafka: KafkaDriver(connection, password: password)
+        case .kafka: KafkaDriver(connection, password: password, secrets: secrets)
         }
     }
 

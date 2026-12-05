@@ -203,7 +203,9 @@ private struct ConnectionTree: View {
                 copy.name += " copy"
                 try? model.store.save(
                     copy, password: model.store.secrets.value(.password, for: connection.id),
-                    serviceAccount: model.store.secrets.value(.serviceAccount, for: connection.id))
+                    serviceAccount: model.store.secrets.value(.serviceAccount, for: connection.id),
+                    sshSecret: model.store.secrets.value(.ssh, for: connection.id),
+                    secrets: DatabaseSession.otherSecrets(connection, model.store.secrets))
             }
             Button("Delete Connection…") { actions.delete(connection) }
         }

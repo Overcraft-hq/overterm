@@ -618,6 +618,18 @@ package enum KafkaWire {
         package var headers: [Header] = []
         /// The value's whole size, when `value` keeps only its start.
         package var valueSize = 0
+
+        package init(
+            partition: Int32 = 0, offset: Int64, timestamp: Int64, key: [UInt8]?, value: [UInt8]?, headers: [Header] = [], valueSize: Int = 0
+        ) {
+            self.partition = partition
+            self.offset = offset
+            self.timestamp = timestamp
+            self.key = key
+            self.value = value
+            self.headers = headers
+            self.valueSize = valueSize
+        }
     }
 
     package enum Codec: Int16, Sendable {
