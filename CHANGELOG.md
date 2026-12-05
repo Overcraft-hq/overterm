@@ -114,6 +114,7 @@ version is tagged `v<version>`.
 - The editor's status bar shows who last changed the caret's line, when and in which commit — a press opens the commit; File History (Files and the editor's menu) searches Overgit for the file's commits
 - New Task from This Pull Request (Overgit's pull request row), and New Task says when From is behind its upstream, with Fetch and Use origin/… — nothing fetched unasked
 - The Pull Request pane draws a description's headings, lists, task boxes, code and quotes (its images as links), and its links and checks open in the browser column when Settings ▸ Browser says so
+- Database: Kafka connections can present a client certificate (PEM or PKCS#12, its key and passphrase in the keychain), sign in with OAUTHBEARER (a token from a token URL, refreshed before it ends) or with Kerberos (the ticket kinit got)
 - Database: Kafka connections speak the protocol's flexible versions (tagged fields, compact types) with a broker that has them — Kafka 4's newest Fetch, Produce, Metadata and the groups' APIs — and the classic ones with an older broker
 - Database: a Kafka connection can name a Schema Registry (its password in the keychain): PEEK shows Avro, Protobuf and JSON Schema values as JSON, with a column saying which schema read each — anything it can't read is shown as before, and said
 - Terraform's state and test views answer the plan's keys: ↑↓ or j/k, ↩ to open a resource or go to where a test failed, / to filter, o to open the block, ⌘C to copy the address

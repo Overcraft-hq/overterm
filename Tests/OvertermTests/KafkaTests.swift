@@ -483,7 +483,8 @@ final class KafkaTests: XCTestCase {
 
     func testSignIn() async throws {
         try XCTSkipUnless(servers, "OVERTERM_DB_TESTS=1 with Scripts/database-test-servers.sh kafka")
-        for mechanism in KafkaDriver.mechanisms {
+        // The password mechanisms; OAUTHBEARER and GSSAPI are KafkaAuthTests'.
+        for mechanism in ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"] {
             let driver = KafkaDriver(connection(port: 59093, mechanism: mechanism), password: "otpass")
             try await driver.connect()
             _ = try await driver.execute("TOPICS", limit: 10)

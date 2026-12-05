@@ -138,7 +138,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     package static func otherSecrets(_ connection: DatabaseConnection, _ secrets: DatabaseSecrets) -> [DatabaseSecretKind: String] {
         guard connection.kind == .kafka else { return [:] }
         var out: [DatabaseSecretKind: String] = [:]
-        for kind in [DatabaseSecretKind.registry] { out[kind] = secrets.value(kind, for: connection.id) }
+        for kind in [DatabaseSecretKind.registry, .clientKey, .clientPassphrase] { out[kind] = secrets.value(kind, for: connection.id) }
         return out
     }
 
