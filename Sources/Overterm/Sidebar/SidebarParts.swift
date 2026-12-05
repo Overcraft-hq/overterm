@@ -314,15 +314,18 @@ package struct WorktreeRowView: View {
     package let attention: WorktreeAttention
     /// Branches it would conflict with if merged (GIT-N7).
     package let conflicts: [WorktreeConflict]
+    /// What its task's record says it is for (ERA-N1), if New Task made it.
+    package var task: String?
     @ObservedObject package var theme: ChromeTheme
     package let actions: WorktreeActions
     @State private var hovering = false
 
     package init(
         worktree: Worktree, isCurrent: Bool, tabs: [Tab], reason: CheckoutReason?, merged: MergedWorktrees.Reason?, pullRequest: PullRequestSummary?,
-        status: WorktreeStatus? = nil, attention: WorktreeAttention = .none, conflicts: [WorktreeConflict] = [], theme: ChromeTheme,
-        actions: WorktreeActions
+        status: WorktreeStatus? = nil, attention: WorktreeAttention = .none, conflicts: [WorktreeConflict] = [], task: String? = nil,
+        theme: ChromeTheme, actions: WorktreeActions
     ) {
+        self.task = task
         self.status = status
         self.conflicts = conflicts
         self.attention = attention
@@ -439,6 +442,16 @@ package struct WorktreeRowView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             top
+            if let task {
+                Text(verbatim: task.split(whereSeparator: \.isNewline).first.map(String.init) ?? task)
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.leading, 20)
+                    .help(task)
+                    .accessibilityIdentifier("worktree.task")
+            }
             stateLine
             if let subtitle {
                 Text(subtitle.text)

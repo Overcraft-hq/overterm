@@ -13,13 +13,19 @@ package struct AgentOverviewView: View {
     package var onOpen: ((AgentOverviewModel.Card, URL) -> Void)? = nil
     /// A waiting card's answer (AGT-U3): typed as the Inbox types it.
     package var onAnswer: ((AgentOverviewModel.Card, AgentPrompt.Choice) -> Void)? = nil
+    /// A board row chosen (ERA-N1): its tab, else the task opened again.
+    package var onTask: ((TaskBoard.Row) -> Void)? = nil
+    /// A row's record forgotten.
+    package var onForgetTask: ((TaskBoard.Row) -> Void)? = nil
     package let onDismiss: () -> Void
 
     package init(
         model: AgentOverviewModel, worktrees: WorktreeModel, theme: ChromeTheme, onChoose: @escaping (Tab.ID) -> Void, onActivity: ((AgentOverviewModel.Card) -> Void)? = nil,
         onOpen: ((AgentOverviewModel.Card, URL) -> Void)? = nil, onAnswer: ((AgentOverviewModel.Card, AgentPrompt.Choice) -> Void)? = nil,
-        onDismiss: @escaping () -> Void
+        onTask: ((TaskBoard.Row) -> Void)? = nil, onForgetTask: ((TaskBoard.Row) -> Void)? = nil, onDismiss: @escaping () -> Void
     ) {
+        self.onTask = onTask
+        self.onForgetTask = onForgetTask
         self._model = ObservedObject(wrappedValue: model)
         self._worktrees = ObservedObject(wrappedValue: worktrees)
         self._theme = ObservedObject(wrappedValue: theme)
@@ -35,41 +41,11 @@ package struct AgentOverviewView: View {
             Color.black.opacity(0.35).onTapGesture(perform: onDismiss)
             VStack(alignment: .leading, spacing: 12) {
                 header
-                ScrollViewReader { scroller in
-                    ScrollView {
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: AgentOverviewKeys.minimum, maximum: 420), spacing: AgentOverviewKeys.spacing, alignment: .top)],
-                            alignment: .leading, spacing: AgentOverviewKeys.spacing
-                        ) {
-                            ForEach(Array(model.cards.enumerated()), id: \.element.id) { index, card in
-                                AgentCard(
-                                    card: card, pullRequest: card.branch.flatMap { worktrees.pullRequests[$0] }, theme: theme,
-                                    highlighted: model.highlighted == card.id, number: index < 9 ? index + 1 : nil,
-                                    onActivity: Settings.shared.activityEnabled ? onActivity.map { act in { act(card) } } : nil,
-                                    onOpen: onOpen.map { open in { open(card, $0) } },
-                                    onAnswer: onAnswer.map { answer in { answer(card, $0) } }
-                                )
-                                .id(card.id)
-                                .onTapGesture { onChoose(card.id) }
-                                // VoiceOver's press does what a click does: to the tab (AGT-U11).
-                                .accessibilityAction { onChoose(card.id) }
-                                .contextMenu {
-                                    if let prompt = card.prompt, let onAnswer {
-                                        ForEach(prompt.choices, id: \.key) { choice in
-                                            Button("\(choice.key). \(choice.label)" as String) { onAnswer(card, choice) }
-                                        }
-                                        Divider()
-                                    }
-                                    Button("Go to Tab") { onChoose(card.id) }
-                                    if Settings.shared.activityEnabled, let onActivity { Button("Show in Activity") { onActivity(card) } }
-                                }
-                            }
-                        }
-                    }
-                    .onChange(of: model.highlighted) { _, id in
-                        guard let id else { return }
-                        withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo(id) }
-                    }
+                if model.mode == .tasks {
+                    TaskBoardView(
+                        rows: model.board, highlighted: model.highlightedTask, theme: theme, onTask: { onTask?($0) }, onForget: onForgetTask)
+                } else {
+                    cardGrid
                 }
             }
             .padding(16)
@@ -82,14 +58,78 @@ package struct AgentOverviewView: View {
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
 
+    private var cardGrid: some View {
+        ScrollViewReader { scroller in
+            ScrollView {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: AgentOverviewKeys.minimum, maximum: 420), spacing: AgentOverviewKeys.spacing, alignment: .top)],
+                    alignment: .leading, spacing: AgentOverviewKeys.spacing
+                ) {
+                    ForEach(Array(model.cards.enumerated()), id: \.element.id) { index, card in
+                        AgentCard(
+                            card: card, pullRequest: card.branch.flatMap { worktrees.pullRequests[$0] }, theme: theme,
+                            highlighted: model.highlighted == card.id, number: index < 9 ? index + 1 : nil,
+                            onActivity: Settings.shared.activityEnabled ? onActivity.map { act in { act(card) } } : nil,
+                            onOpen: onOpen.map { open in { open(card, $0) } },
+                            onAnswer: onAnswer.map { answer in { answer(card, $0) } }
+                        )
+                        .id(card.id)
+                        .onTapGesture { onChoose(card.id) }
+                        // VoiceOver's press does what a click does: to the tab (AGT-U11).
+                        .accessibilityAction { onChoose(card.id) }
+                        .contextMenu {
+                            if let prompt = card.prompt, let onAnswer {
+                                ForEach(prompt.choices, id: \.key) { choice in
+                                    Button("\(choice.key). \(choice.label)" as String) { onAnswer(card, choice) }
+                                }
+                                Divider()
+                            }
+                            Button("Go to Tab") { onChoose(card.id) }
+                            if Settings.shared.activityEnabled, let onActivity { Button("Show in Activity") { onActivity(card) } }
+                        }
+                    }
+                }
+                // ERA-N1: a task whose tab was closed stays listed, to open again.
+                let closed = model.tasksWithoutTab
+                if !closed.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(verbatim: closed.count == 1 ? "1 task without a tab" : "\(closed.count) tasks without a tab")
+                            .font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.dimText)
+                            .accessibilityIdentifier("overview.closedTasks")
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 240, maximum: 360), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10
+                        ) {
+                            ForEach(closed) { row in
+                                TaskTile(row: row, theme: theme, highlighted: false, onOpen: { onTask?(row) }, onForget: onForgetTask.map { forget in { forget(row) } })
+                            }
+                        }
+                    }
+                    .padding(.top, 14)
+                }
+            }
+            .onChange(of: model.highlighted) { _, id in
+                guard let id else { return }
+                withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo(id) }
+            }
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
-            Text("Agents").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
-            Text(verbatim: summary).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
+            Picker("", selection: $model.mode) {
+                Text("Agents").tag(AgentOverviewModel.Mode.agents)
+                Text("Tasks").tag(AgentOverviewModel.Mode.tasks)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .help("Cards, one a tab, or the task board, one row a worktree (t)")
+            .accessibilityIdentifier("overview.mode")
+            Text(verbatim: model.mode == .tasks ? TaskBoardView.summary(model.board) : summary).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
                 .accessibilityIdentifier("overview.summary")
             Spacer()
-            Text("←→↑↓ to move · ↩ to open · 1–9 · Esc to close").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
-                .accessibilityIdentifier("overview.keys")
+            Text(verbatim: "←→↑↓ to move · ↩ to open · 1–9 · t for \(model.mode == .tasks ? "agents" : "tasks") · Esc to close").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(
+                theme.dimText
+            )
+            .accessibilityIdentifier("overview.keys")
         }
     }
 
@@ -159,6 +199,11 @@ private struct AgentCard: View {
             .font(.system(size: ChromeMetrics.text(11)))
             .foregroundStyle(theme.dimText)
             .help(card.directory ?? "")
+            if let task = card.task {
+                Label(Self.oneLine(task), systemImage: "checklist").font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text.opacity(0.85)).lineLimit(2)
+                    .help(task).accessibilityIdentifier("overview.task")
+            }
 
             if let note = card.activity.note, card.activity.mark == .waiting || card.activity.mark == .failed {
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(12), weight: .medium))

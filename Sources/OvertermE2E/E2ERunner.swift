@@ -2929,6 +2929,7 @@ package final class E2ERunner {
         await runAndExpect("git branch --show-current > \(out("br").path)", file: out("br"), content: "feat/e2e-task", "its shell is on the new branch")
         await taskTextChecks()
         await taskPresetChecks(repo: repo)
+        await taskRecordChecks(repo: repo)
     }
 
     /// Snippets: a first run is empty; Run types and executes; placeholders ask.

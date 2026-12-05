@@ -106,6 +106,7 @@ version is tagged `v<version>`.
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - Files, Sessions, Snippets and Terraform's roots open a row's menu with `m` (⇧F10 too), as Overgit does; Docker's keys that can't act say why beside the section's title; Activity's `?` says its letters are htop's on purpose; a Redis row's Delete… shows it asks
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
+- Tasks: New Task keeps a record of each task apart from its tab — its text, branch, worktree, agent, conversation and pull request; the Agents overview says a tab's task, keeps a task whose tab was closed and opens it again in its own conversation, and `t` shows a board with a row a worktree, by Needs You, Working, In Review, Open, No Tab and Done.
 - Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
 - Editor: the files open in the editor come back with the session — the one showing, where the caret and scroll were; the others are read when first shown, unsaved edits are never kept, and a file gone from disk is said over the editor
 - Clean Up Merged lists the processes that keep a merged worktree and offers to stop them and remove it, asked again with each process named
