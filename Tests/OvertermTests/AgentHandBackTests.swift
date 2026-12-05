@@ -26,6 +26,11 @@ final class AgentHandBackTests: XCTestCase {
         XCTAssertNotNil(refusal(["kind": "free_port"]))
         XCTAssertNotNil(refusal(["kind": "free_port", "port": 0]))
         XCTAssertNotNil(refusal(["kind": "free_port", "port": 70_000]))
+        // A number past Int's range is refused, never trapped on.
+        XCTAssertNotNil(refusal(["kind": "free_port", "port": 1e100]))
+        XCTAssertNotNil(refusal(["kind": "free_port", "port": 3000.5]))
+        guard case .success(let whole) = AgentHandBack.parse(["kind": "free_port", "port": 3000.0]) else { return XCTFail("3000.0 is 3000") }
+        XCTAssertEqual(whole.port, 3000)
         XCTAssertNotNil(refusal(["kind": "free_port", "port": 3000, "root": "infra"]))
         XCTAssertNotNil(refusal(["kind": "terraform_plan", "root": "infra", "port": 1]))
         XCTAssertNotNil(refusal(["kind": "terraform_plan", "root": 3]))
@@ -44,8 +49,9 @@ final class AgentHandBackTests: XCTestCase {
         let plan = AgentHandBack(kind: .terraformPlan, root: "infra/prod", rootLabel: "prod · Production", production: true, checkout: "repo")
         XCTAssertEqual(plan.title, "An agent asks you to plan a production Terraform root")
         XCTAssertEqual(plan.scope, "PRODUCTION · prod · Production — repo")
-        XCTAssertTrue(plan.detail.contains("nothing runs from this card"), plan.detail)
-        XCTAssertEqual(plan.button, "Open Plan")
+        XCTAssertTrue(plan.detail.contains("Nothing runs from this card"), plan.detail)
+        XCTAssertEqual(plan.button, "Open Root")
+        XCTAssertTrue(plan.detail.contains("you press Plan yourself"), plan.detail)
         let free = AgentHandBack(kind: .freePort, port: 5432)
         XCTAssertEqual(free.title, "An agent asks you to free port 5432")
         XCTAssertEqual(free.button, "Open Free :5432…")
