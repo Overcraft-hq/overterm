@@ -73,9 +73,6 @@ package struct NotesPanelView: View {
         self.vaults = vaults
     }
 
-    /// What the book before a docs vault's name says to assistive apps.
-    package static let docsMark = "A checkout's docs"
-
     /// What the header says of the vault shown — a checkout's docs said so.
     package static func vaultLabel(_ model: NotesModel) -> String {
         model.isDocs ? "Vault: \(model.title), a checkout's docs" : "Vault: \(model.vault.name)"
@@ -169,7 +166,6 @@ package struct NotesPanelView: View {
                 HStack(spacing: 3) {
                     if model.isDocs {
                         Image(systemName: "book.closed").font(.system(size: ChromeMetrics.text(10)))
-                            .accessibilityLabel(Text(verbatim: Self.docsMark))
                     }
                     Text(verbatim: model.title)
                         .font(.system(size: ChromeMetrics.text(11), weight: .semibold))

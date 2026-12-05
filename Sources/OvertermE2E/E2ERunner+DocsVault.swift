@@ -29,10 +29,11 @@ extension E2ERunner {
         check("the app's vault is unchanged", notes.vault.root == appRoot && !notes.isDocs)
         if let sidebar = app.sidebarItem?.viewController.view {
             check(
-                "the header says it is a checkout's docs",
+                "the header names the checkout's docs, with a book",
                 await eventually(3) {
                     let said = Self.accessibilityElementTexts(sidebar)
-                    return said.contains { $0.contains("shop-api docs, a checkout's docs") } || said.contains(NotesPanelView.docsMark)
+                    // Its name as drawn (uppercased), with the book before it.
+                    return said.contains { $0.caseInsensitiveCompare("shop-api docs") == .orderedSame } && said.contains("Closed book")
                 }, "\(Self.accessibilityElementTexts(sidebar))")
         }
 
