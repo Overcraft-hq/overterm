@@ -91,6 +91,7 @@ package struct APIRequestView: View {
             .accessibilityIdentifier("apiSend")
             Menu {
                 Button("Copy as cURL") { model.copyCurl() }
+                Button("Save Body As…") { model.saveBody() }.disabled(model.result?.response == nil)
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.url]) }
                 if let workspace = model.workspace {
                     Divider()

@@ -853,6 +853,7 @@ package final class E2ERunner {
             "its test and assertion pass", model.result?.tests.count == 2 && model.result?.failed == 0,
             "\(model.result?.tests.map { "\($0.name): \($0.error ?? "ok")" } ?? [])")
         await apiRequestViewChecks(model)
+        await apiResponseBodyChecks(model, editor: editor)
         // README's picture of the API client: a request, answered, its tests
         // passed — beside its collection, which the window may have left
         // for the tab's own folder meanwhile.
@@ -996,6 +997,7 @@ package final class E2ERunner {
             "its tab follows it there", editor.active?.url?.standardizedFileURL == named.standardizedFileURL,
             editor.active?.url?.path ?? "nil")
         check("and the draft is gone", !FileManager.default.fileExists(atPath: draft.path) && !api.isDraft(named))
+        await apiResponsePreviewChecks(server, root: root, editor: editor)
     }
 
     /// A checkout without a collection: the panel finds the API a tab's

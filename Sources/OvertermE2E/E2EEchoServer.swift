@@ -9,6 +9,7 @@ import Network
 /// - `/redirect`: 302 to `/echo`, or to `?to=`.
 /// - `/cookie/set?name=value`: sets the cookie; `/cookie/get`: the Cookie header back.
 /// - `/openapi.json`: a small OpenAPI document describing this server.
+/// - a path a scenario `serve`d: its bytes, as its media type.
 /// - anything else: 200 and `{method, path, query, headers, body}` as JSON.
 package final class E2EEchoServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "overterm.e2e-echo")
@@ -18,6 +19,12 @@ package final class E2EEchoServer: @unchecked Sendable {
     private var connected = 0
     /// How many connections it has taken: a test's "nothing was asked".
     package var connections: Int { lock.withLock { connected } }
+    private var served: [String: (type: String, body: Data)] = [:]
+
+    /// `body` answered at `path` as `type` from now on: an image, a PDF, bytes.
+    package func serve(_ path: String, type: String, body: Data) {
+        lock.withLock { served[path] = (type, body) }
+    }
 
     /// Starts listening and waits until it does.
     package func start() throws {
@@ -71,6 +78,9 @@ package final class E2EEchoServer: @unchecked Sendable {
         let components = URLComponents(string: "http://x" + request.path)
         let path = components?.path ?? request.path
         let query = Dictionary((components?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { $1 })
+        if let file = lock.withLock({ served[path] }) {
+            return respond(connection, status: 200, headers: ["Content-Type": file.type], body: file.body)
+        }
         if path.hasPrefix("/status/"), let code = Int(path.dropFirst(8)) {
             return respond(connection, status: code, headers: ["Content-Type": "application/json"], body: Data("{\"status\":\(code)}".utf8))
         }

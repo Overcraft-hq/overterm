@@ -450,6 +450,29 @@ package final class APIRequestModel: ObservableObject {
         return error.localizedDescription
     }
 
+    // MARK: The response's body
+
+    /// Save Body As…: the save panel, then the bytes as they came — never the
+    /// indented text the pane shows.
+    package func saveBody() {
+        guard let response = result?.response else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = response.suggestedFileName
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let target = panel.url else { return }
+        do {
+            try writeBody(to: target)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    /// The last response's body, byte for byte, to `target`.
+    package func writeBody(to target: URL) throws {
+        guard let response = result?.response else { throw CocoaError(.fileWriteUnknown) }
+        try response.writeBody(to: target)
+    }
+
     /// A GraphQL request: its Schema tab, its query completed from it.
     package var isGraphQL: Bool { file.requestType == "graphql" || file.bodyMode == .graphql }
 

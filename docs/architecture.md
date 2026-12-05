@@ -3448,6 +3448,11 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   agent's rewrite on disk work as for any file. The URL's query and the
   params are kept in step; `:name` segments are the path params.
   `folder.bru`, `collection.bru` and environments open as text.
+  The response's body is shown by what it is (`APIResponse.bodyKind`: the
+  media type, else the first bytes) — text with AppKit's find bar
+  (`APICodeView.findable`, Edit ▸ Find…), an image, a PDF (PDFKit), or a
+  note with the size of bytes that aren't text; Save Body As… writes the
+  bytes as they came (`writeBody`), never the indented text.
 - **The panel and the Runner** (`APIWorkspace`, `APIPanelView`,
   `APIRunner`): one workspace per window, following the checkout the
   selected tab shows, reading the disk only while its panel is on screen

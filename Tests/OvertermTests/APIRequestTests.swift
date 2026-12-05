@@ -183,6 +183,54 @@ final class APIRequestTests: XCTestCase {
         XCTAssertEqual(big.prettyText.utf8.count, huge.count)
     }
 
+    /// What the pane shows a body as (API-U6): by the media type, else by its
+    /// first bytes — never a binary body decoded as text.
+    func testABodysKindComesFromItsTypeElseItsBytes() {
+        func kind(_ type: String, _ bytes: [UInt8]) -> APIResponse.BodyKind {
+            APIResponse(status: 200, headers: type.isEmpty ? [] : [.init(name: "Content-Type", value: type)], body: Data(bytes), duration: 1)
+                .bodyKind
+        }
+        let png: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D]
+        XCTAssertEqual(kind("image/png", png), .image)
+        XCTAssertEqual(kind("", png), .image, "a PNG without a type, by its bytes")
+        XCTAssertEqual(kind("application/octet-stream", Array("%PDF-1.7\n".utf8)), .pdf)
+        XCTAssertEqual(kind("application/pdf; charset=binary", [1, 2]), .pdf)
+        XCTAssertEqual(kind("application/json; charset=utf-8", Array(#"{"a":1}"#.utf8)), .text)
+        XCTAssertEqual(kind("image/svg+xml", Array("<svg/>".utf8)), .text, "an SVG is XML")
+        XCTAssertEqual(kind("application/octet-stream", [0x00, 0xFF, 0x10, 0x00]), .binary)
+        XCTAssertEqual(kind("", Array("plain words".utf8)), .text)
+        XCTAssertEqual(kind("", [0xC3, 0x28, 0x41]), .binary, "not UTF-8")
+        XCTAssertEqual(kind("application/zip", []), .text, "nothing to show is no binary")
+        // A multi-byte character cut by the 8 KB look is still text.
+        let long = Array(String(repeating: "€", count: 4000).utf8)
+        XCTAssertEqual(kind("", long), .text)
+    }
+
+    /// Save Body As… offers the server's name, the URL's, or the type's
+    /// extension; a path in Content-Disposition never names a folder.
+    func testSaveBodyAsOffersANameAndWritesTheBytes() throws {
+        func response(_ headers: [APIResponse.Header], url: String? = nil, body: Data = Data([0, 1, 2])) -> APIResponse {
+            APIResponse(status: 200, headers: headers, body: body, duration: 1, url: url.flatMap(URL.init(string:)))
+        }
+        XCTAssertEqual(
+            response([.init(name: "Content-Disposition", value: #"attachment; filename="../../report.pdf""#)]).suggestedFileName, "report.pdf")
+        XCTAssertEqual(response([], url: "http://x/files/logo.png").suggestedFileName, "logo.png")
+        XCTAssertEqual(response([.init(name: "Content-Type", value: "image/png")], url: "http://x/logo").suggestedFileName, "response.png")
+        XCTAssertEqual(response([], url: "http://x/").suggestedFileName, "response.bin")
+        XCTAssertNil(APIResponse.dispositionFileName("inline"))
+
+        // The bytes as they came, not the indented text the pane shows.
+        let json = Data(#"{"a":1}"#.utf8)
+        let shown = response([.init(name: "Content-Type", value: "application/json")], body: json)
+        XCTAssertNotEqual(Data(shown.display.utf8), json)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let target = folder.appendingPathComponent("body.json")
+        try shown.writeBody(to: target)
+        XCTAssertEqual(try Data(contentsOf: target), json)
+    }
+
     /// A param's value holding & or # stays one param, both ways round.
     func testQueryDelimitersInAParamStayInIt() {
         let url = APIRequestModel.url("{{base}}/s#top", withQuery: [BruPair(key: "q", value: "a&b#c"), BruPair(key: "k=1", value: "")])
