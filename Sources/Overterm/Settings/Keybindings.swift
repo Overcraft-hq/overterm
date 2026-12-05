@@ -487,6 +487,7 @@ package enum KeyCommands {
         .init("editor.acceptTheirs", "Accept Theirs", group: "Editor", editor: true),
         .init("editor.acceptBoth", "Accept Both", group: "Editor", editor: true),
         .init("editor.markResolved", "Mark Resolved", group: "Editor", editor: true),
+        .init("editor.conflictPanes", "Toggle Three-Pane Conflict View", group: "Editor", editor: true),
         .init("editor.showHover", "Show Hover", group: "Editor", key: "alt+f1", editor: true),
         .init("editor.complete", "Show Completions", group: "Editor", key: "ctrl+space", editor: true),
         .init("editor.format", "Format Document", group: "Editor", key: "shift+alt+f", editor: true),

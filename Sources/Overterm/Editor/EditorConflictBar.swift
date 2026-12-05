@@ -12,6 +12,8 @@ package final class EditorConflictBar: NSView {
     package var onNext: (() -> Void)?
     package var onAccept: ((ConflictHunk.Choice) -> Void)?
     package var onMarkResolved: (() -> Void)?
+    /// Ours, the result and theirs side by side (GIT-N5), or the file alone again.
+    package var onPanes: (() -> Void)?
 
     private let label = NSTextField(labelWithString: "")
     private let previous = NSButton(title: "‹", target: nil, action: nil)
@@ -20,6 +22,7 @@ package final class EditorConflictBar: NSView {
     private let theirs = NSButton(title: ConflictHunk.Choice.theirs.title, target: nil, action: nil)
     private let both = NSButton(title: ConflictHunk.Choice.both.title, target: nil, action: nil)
     private let resolved = NSButton(title: "Mark Resolved", target: nil, action: nil)
+    private let panes = NSButton(title: "Three Panes", target: nil, action: nil)
     private var background: NSColor
 
     package init(theme: EditorTheme) {
@@ -31,7 +34,7 @@ package final class EditorConflictBar: NSView {
         label.textColor = theme.text
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        for button in [previous, next, ours, theirs, both, resolved] {
+        for button in [previous, next, ours, theirs, both, panes, resolved] {
             button.bezelStyle = .rounded
             button.controlSize = .small
             button.font = .systemFont(ofSize: 11.5)
@@ -45,12 +48,16 @@ package final class EditorConflictBar: NSView {
         theirs.action = #selector(theirsPressed)
         both.action = #selector(bothPressed)
         resolved.action = #selector(resolvedPressed)
-        let stack = NSStackView(views: [label, previous, next, ours, theirs, both, resolved])
+        panes.action = #selector(panesPressed)
+        panes.setButtonType(.pushOnPushOff)
+        panes.toolTip = "Ours, the result and theirs side by side"
+        let stack = NSStackView(views: [label, previous, next, ours, theirs, both, panes, resolved])
         stack.orientation = .horizontal
         stack.spacing = 6
         stack.setCustomSpacing(10, after: label)
         stack.setCustomSpacing(10, after: next)
         stack.setCustomSpacing(10, after: both)
+        stack.setCustomSpacing(10, after: panes)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -75,7 +82,9 @@ package final class EditorConflictBar: NSView {
 
     /// `canMarkResolved`: git holds the path in conflict. Mark Resolved is
     /// greyed while markers are left.
-    package func show(current: Int?, hunks: [ConflictHunk], canMarkResolved: Bool) {
+    package func show(current: Int?, hunks: [ConflictHunk], canMarkResolved: Bool, panesShown: Bool = false) {
+        panes.isHidden = hunks.isEmpty
+        panes.state = panesShown ? .on : .off
         let hunk = current.flatMap { hunks.indices.contains($0) ? hunks[$0] : nil }
         label.stringValue = Self.message(current: current, count: hunks.count, ours: hunk?.oursLabel, theirs: hunk?.theirsLabel)
         for button in [previous, next, ours, theirs, both] { button.isHidden = hunks.isEmpty }
@@ -103,4 +112,5 @@ package final class EditorConflictBar: NSView {
     @objc private func theirsPressed() { onAccept?(.theirs) }
     @objc private func bothPressed() { onAccept?(.both) }
     @objc private func resolvedPressed() { onMarkResolved?() }
+    @objc private func panesPressed() { onPanes?() }
 }
