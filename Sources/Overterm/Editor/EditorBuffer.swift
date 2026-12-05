@@ -83,6 +83,11 @@ package final class EditorBuffer {
     package var keptDiskVersion: Date?
     package var gitBase: String?
     package var gitMarks: [GitGutterMark] = []
+    /// The file shown against a base inline (EDIT-N2); nil while off.
+    package var inlineDiff: InlineDiffState?
+    /// Reloaded because another program rewrote it while it had no edits:
+    /// the inline diff offered until shown or dismissed.
+    package var inlineDiffOffered = false
     /// The version a language server last heard.
     package var serverVersion = 0
     package var serverOpen = false
@@ -217,6 +222,10 @@ package final class EditorLineHeight: NSObject, NSLayoutManagerDelegate, @unchec
     /// heading's), not the code font's one height for every line.
     package var variable = false
 
+    /// The editor whose inline diff leaves gaps (EDIT-N2): a line under
+    /// removed lines made taller by them, its text at the bottom.
+    package weak var textView: CodeTextView?
+
     package var height: CGFloat { ((font.ascender - font.descender + font.leading) * multiple).rounded() }
 
     package func layoutManager(
@@ -248,9 +257,15 @@ package final class EditorLineHeight: NSObject, NSLayoutManagerDelegate, @unchec
         }
         let height = ((font.ascender - font.descender + font.leading) * multiple).rounded()
         let natural = font.ascender - font.descender
-        lineFragmentRect.pointee.size.height = height
+        var gaps: (above: CGFloat, below: CGFloat) = (0, 0)
+        if !variable, let textView {
+            let characters = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+            gaps = MainActor.assumeIsolated { textView.inlineDiff.isEmpty ? (0, 0) : textView.inlineGaps(forFragmentAt: characters) }
+        }
+        lineFragmentRect.pointee.size.height = height + gaps.above + gaps.below
+        lineFragmentUsedRect.pointee.origin.y = lineFragmentRect.pointee.origin.y + gaps.above
         lineFragmentUsedRect.pointee.size.height = height
-        baselineOffset.pointee = ((height - natural) / 2 + font.ascender).rounded()
+        baselineOffset.pointee = ((height - natural) / 2 + font.ascender).rounded() + gaps.above
         return true
     }
 

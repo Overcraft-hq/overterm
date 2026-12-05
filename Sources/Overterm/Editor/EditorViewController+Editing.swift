@@ -168,6 +168,15 @@ extension EditorViewController: CodeTextViewHost {
         case "editor.markdownPreview":
             guard buffer.language?.id == "markdown" else { return false }
             toggleMarkdownPreview()
+        case "editor.inlineDiff":
+            guard canShowInlineDiff(buffer) else { return false }
+            toggleInlineDiff()
+        case "editor.nextChange", "editor.previousChange":
+            guard buffer.inlineDiff != nil else { return false }
+            stepInlineDiff(forward: id == "editor.nextChange")
+        case "editor.revertHunk":
+            guard buffer.inlineDiff != nil else { return false }
+            revertInlineHunk()
         case "editor.closeFile": closeBuffer(at: activeIndex)
         case "editor.nextFile": activate((activeIndex + 1) % buffers.count)
         case "editor.previousFile": activate((activeIndex - 1 + buffers.count) % buffers.count)
@@ -188,7 +197,7 @@ extension EditorViewController: CodeTextViewHost {
         let edits: Set<String> = [
             "editor.format", "editor.toggleComment", "editor.moveLineUp", "editor.moveLineDown", "editor.duplicateLineUp",
             "editor.duplicateLineDown", "editor.deleteLine", "editor.insertLineBelow", "editor.insertLineAbove", "editor.joinLines",
-            "editor.indent", "editor.outdent", "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth",
+            "editor.indent", "editor.outdent", "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth", "editor.revertHunk",
         ]
         return KeyCommands.all.filter { command in
             guard command.editor, command.id != "editor.goToFile" else { return false }
@@ -200,6 +209,8 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.markResolved": return activeIsConflicted
             case "editor.toggleComment": return commentStyle(for: buffer) != nil
             case "editor.markdownPreview": return buffer.language?.id == "markdown"
+            case "editor.inlineDiff": return canShowInlineDiff(buffer)
+            case "editor.nextChange", "editor.previousChange", "editor.revertHunk": return buffer.inlineDiff != nil
             case "terraform.validate": return buffer.terraformPart != nil
             case "editor.nextFile", "editor.previousFile": return buffers.count > 1
             case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty

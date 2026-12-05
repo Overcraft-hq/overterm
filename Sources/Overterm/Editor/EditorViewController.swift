@@ -73,12 +73,18 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package private(set) var textView: CodeTextView!
     package private(set) var gutter: EditorGutter!
     package private(set) var scrollView: NSScrollView!
-    private var header: EditorHeaderView!
+    package internal(set) var header: EditorHeaderView!
     /// Over a file you have edits in that changed on disk (EDIT-G3).
     package private(set) var diskBar: EditorDiskBar!
     private var diskBarHeight: NSLayoutConstraint!
     package private(set) var conflictBar: EditorConflictBar!
     var conflictBarHeight: NSLayoutConstraint!
+    package private(set) var inlineDiffBar: EditorInlineDiffBar!
+    var inlineDiffBarHeight: NSLayoutConstraint!
+    /// The inline diff's recount after an edit, a moment later.
+    var pendingInlineDiff: DispatchWorkItem?
+    /// Revert Hunk's question; a scenario answers it without a sheet.
+    package var askInlineRevert: ((_ title: String, _ detail: String, _ answer: @escaping (Bool) -> Void) -> Void)?
     /// The active buffer's conflicts, as last read from its text (GIT-N5).
     package var conflictHunks: [ConflictHunk] = []
     /// Whether git holds a file in conflict: the window's `DiffModel` says.
@@ -211,6 +217,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         layout.addTextContainer(container)
         let textView = CodeTextView(frame: .zero, textContainer: container)
         textView.host = self
+        lineHeight.textView = textView
+        textView.inlineLineHeight = lineHeight.height
         textView.theme = theme
         textView.isRichText = false
         textView.importsGraphics = false
@@ -305,6 +313,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         conflictBar.onNext = { [weak self] in self?.stepConflict(forward: true) }
         conflictBar.onAccept = { [weak self] in self?.acceptConflict($0) }
         conflictBar.onMarkResolved = { [weak self] in self?.markConflictResolved() }
+        let inlineDiffBar = EditorInlineDiffBar(theme: theme)
+        inlineDiffBar.isHidden = true
+        inlineDiffBar.onBase = { [weak self] in self?.setInlineDiffBase($0) }
+        inlineDiffBar.onPrevious = { [weak self] in self?.stepInlineDiff(forward: false) }
+        inlineDiffBar.onNext = { [weak self] in self?.stepInlineDiff(forward: true) }
+        inlineDiffBar.onRevert = { [weak self] in self?.revertInlineHunk() }
+        inlineDiffBar.onDone = { [weak self] in self?.closeInlineDiffBar() }
+        inlineDiffBar.onShow = { [weak self] in self?.toggleInlineDiff() }
+        header.onInlineDiff = { [weak self] in self?.toggleInlineDiff() }
 
         let message = NSTextField(labelWithString: "")
         message.textColor = theme.text.withAlphaComponent(0.6)
@@ -322,7 +339,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         unshown.spacing = 14
         unshown.isHidden = true
 
-        for view in [header, breadcrumb, diskBar, conflictBar, scrollView, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
+        for view in [header, breadcrumb, diskBar, conflictBar, inlineDiffBar, scrollView, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -341,7 +358,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             conflictBar.topAnchor.constraint(equalTo: diskBar.bottomAnchor),
             conflictBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             conflictBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: conflictBar.bottomAnchor),
+            inlineDiffBar.topAnchor.constraint(equalTo: conflictBar.bottomAnchor),
+            inlineDiffBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            inlineDiffBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: inlineDiffBar.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: consoleHost.topAnchor),
@@ -378,6 +398,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         self.conflictBar = conflictBar
         conflictBarHeight = conflictBar.heightAnchor.constraint(equalToConstant: 0)
         conflictBarHeight.isActive = true
+        self.inlineDiffBar = inlineDiffBar
+        inlineDiffBarHeight = inlineDiffBar.heightAnchor.constraint(equalToConstant: 0)
+        inlineDiffBarHeight.isActive = true
         self.breadcrumb = breadcrumb
         self.statusBar = statusBar
         self.consoleHost = consoleHost
@@ -662,6 +685,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.diagnostics = buffer.diagnostics
         updateProblemLines()
         gutter.gitMarks = buffer.gitMarks
+        showInlineDiff()
         observeDocument(buffer)
         vim?.reset()
         updateVimChrome()
@@ -835,6 +859,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             if let prefix, FileTreeMarks.relative(url.standardizedFileURL.path, to: prefix) == nil { continue }
             guard buffer.document.changedOnDisk, !buffer.document.isDirty else { continue }
             reloadFromDisk(buffer)
+            // Rewritten by someone else while it had no edits: see what changed, inline.
+            if buffer.inlineDiff == nil, buffer.document.unavailable == nil {
+                buffer.inlineDiffOffered = true
+                if buffer === active { updateInlineDiffBar() }
+            }
         }
         updateDiskBar()
     }
@@ -851,6 +880,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         Self.notes?.textChanged(buffer, in: self)
         buffer.selection = [NSRange(location: min(selection.location, buffer.storage.length), length: 0)]
         bufferDidReload(buffer)
+        if buffer.inlineDiff != nil { computeInlineDiff(buffer) }
         if isActive {
             textView.setSelectedRange(buffer.selection[0])
             gutter.textDidChange()
@@ -944,6 +974,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.font = font
         lineHeight.font = font
         lineHeight.multiple = Settings.shared.editorLineHeight
+        textView.inlineLineHeight = lineHeight.height
         textView.showsIndentGuides = Settings.shared.editorIndentGuides
         gutter.relativeNumbers = Settings.shared.editorRelativeLineNumbers
         if Settings.shared.editorVimMode, vim == nil {
@@ -1069,6 +1100,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         gutter.textDidChange()
         bufferDidChange(buffer)
         scheduleGitMarks(buffer)
+        scheduleInlineDiff(buffer)
         updateConflicts()
     }
 
@@ -1227,6 +1259,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updateStatus()
         updateDiskBar()
         updateConflicts()
+        updateInlineDiffBar()
         onActiveChanged?(active?.url)
     }
 
@@ -1298,6 +1331,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updateStatus()
         updateCompletionForSelection()
         updateConflictBar()
+        if active?.inlineDiff != nil { updateInlineDiffBar() }
         gutter.needsDisplay = true
         // Brackets, matching words and the breadcrumb wait for the caret to rest.
         pendingSelectionWork?.cancel()

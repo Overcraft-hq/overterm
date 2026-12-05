@@ -52,6 +52,8 @@ extension E2ERunner {
             check("a pane's OVERTERM_MCP_URL is its own path", await eventually(8) { (try? String(contentsOf: url, encoding: .utf8)) == want }, want)
         }
 
+        await agentHooksChecks()
+
         // The stand-ins: each prints its question and waits.
         let bin = scratch.appendingPathComponent("agents-bin", isDirectory: true)
         try? FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
@@ -236,6 +238,50 @@ extension E2ERunner {
         try? Data().write(to: next)
         check("new words on its screen take it back", await eventually(20) { tab.quiet == nil }, "\(String(describing: tab.quiet))")
         if let elsewhere { app.store.select(elsewhere) }
+    }
+}
+
+extension E2ERunner {
+    /// ERA-G2: Claude Code's launch names Overterm's hooks file, and the
+    /// hook's own line, run in a real pane with that pane's environment,
+    /// reaches the bridge — the tab marked with the tool, the Inbox's card
+    /// saying it, the mark gone when the agent moves on.
+    func agentHooksChecks() async {
+        guard BrowserBridge.shared.takesHooks else { return check("the bridge takes hooks (agents.hooks)", false) }
+        let claude = app.agentCommand(.claude, in: scratch).command
+        let file = AgentLaunchFiles.directory.appendingPathComponent("claude-hooks.json")
+        check("Claude gets Overterm's hooks for its launch", claude.contains("--settings '\(file.path)'"), claude)
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let mode = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.posixPermissions] as? Int
+        check(
+            "the hooks file is the user's alone, and names the token without holding it",
+            mode == 0o600 && text.contains("$OVERTERM_MCP_TOKEN") && !text.contains(BrowserBridge.shared.token(forPane: "e2e-none")), text)
+        BrowserBridge.shared.tokens.revoke("e2e-none")
+
+        app.newTab(in: scratch)
+        guard let tab = app.store.selected, let pane = app.store.selected?.terminal else { return check("a hook's tab", false) }
+        check("its shell is up", await eventually(15) { pane.shellReported })
+        app.newTab(in: scratch)  // the hook's tab is behind another
+        let hook = out("hook.sh")
+        try? AgentHooks.command.write(to: hook, atomically: true, encoding: .utf8)
+        let asks = #"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"make deploy --token s3cr3t"}}"#
+        let runs = #"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"make deploy"}}"#
+        // One command standing in for the agent's run: what its hooks said
+        // is forgotten once the command that ran them ends.
+        pane.insertText("printf '%s' '\(asks)' | sh \(hook.path); read go; printf '%s' '\(runs)' | sh \(hook.path); sleep 3")
+        pane.pressReturn()
+        check(
+            "a hook marks its tab waiting, the tool in its words",
+            await eventually(8) { tab.activity.fromHook && tab.activity.note?.contains("Bash: make deploy") == true }, tab.activity.note ?? "")
+        check("the secret in its command masked", tab.activity.note?.contains("s3cr3t") == false, tab.activity.note ?? "")
+        app.refreshInbox()
+        let entry = app.inbox.entries.first { $0.id == tab.id }
+        check("the Inbox's card says the tool as data", entry?.hookTool?.name == "Bash", "\(String(describing: entry?.hookTool))")
+        pane.insertText("go")
+        pane.pressReturn()
+        check("allowed and running, the mark goes", await eventually(8) { tab.activity.mark == .none }, "\(tab.activity.mark)")
+        check("the pane is working by its hooks", app.agentHook(ofPane: pane)?.phase == .working)
+        check("and forgotten once its run ends", await eventually(8) { app.agentHook(ofPane: pane) == nil })
     }
 }
 #endif

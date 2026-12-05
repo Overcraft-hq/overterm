@@ -153,6 +153,16 @@ private struct InboxCard: View {
                     }
                 }
             }
+            if let tool = entry.hookTool {
+                // The agent's own word for what it asks (ERA-G2), not the screen's.
+                Text(verbatim: tool.text)
+                    .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("inbox.hookTool")
+            }
             if let approval = entry.approval {
                 MCPApprovalCard(request: approval, theme: theme, open: { actions.open(entry.id) })
             } else if let ask = entry.terraform {
