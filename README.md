@@ -17,6 +17,15 @@
   <img alt="libghostty v1.4.0" src="https://img.shields.io/badge/libghostty-v1.4.0-2bb35d">
 </p>
 
+> [!IMPORTANT]
+> **Overterm isn't notarized.** It is signed ad hoc, not with an Apple Developer
+> ID, so macOS blocks the first open — from the DMG and from Homebrew alike.
+> Open it once and choose **Done**, then **System Settings → Privacy & Security
+> → Open Anyway** (right-click → Open no longer gets past this check on macOS
+> 15), or run `xattr -dr com.apple.quarantine /Applications/Overterm.app`.
+> Each update is a new app to macOS, so a permission such as the microphone may
+> be asked for again. [The first open, step by step](#the-first-open).
+
 <p align="center">
   <img alt="Tabs marked done, working, waiting and failed; the changes pane beside the terminal" src="docs/assets/screenshot-window.png" width="900">
 </p>
@@ -201,15 +210,41 @@ brew install --cask overcraft-hq/tap/overterm
 
 **Without Xcode — the release DMG.** Download `Overterm-<version>.dmg` from
 [Releases](https://github.com/Overcraft-hq/overterm/releases), open it and drag
-**Overterm** to **Applications** (Apple silicon, macOS 15+). It is signed ad hoc
-and not notarized, so macOS stops the first open: System Settings → Privacy & Security →
-**Open Anyway**, or
+**Overterm** to **Applications** (Apple silicon, macOS 15+).
+
+**From source** — see [Build](#build).
+
+### The first open
+
+Overterm is signed ad hoc and not notarized: Apple hasn't checked it, so
+Gatekeeper stops the first open, whether it came from the DMG or from Homebrew.
+Since macOS 15, right-click → **Open** no longer gets past this; it takes
+System Settings, once:
+
+1. Open **Overterm** from Applications. macOS says *"Overterm" Not Opened* —
+   Apple could not verify it is free of malware. Choose **Done** (not **Move to
+   Trash**).
+   <!-- SCREENSHOT PLACEHOLDER (owner): docs/assets/first-open-1-not-opened.png — the "Overterm" Not Opened dialog with Done and Move to Trash. -->
+2. Open **System Settings → Privacy & Security** and scroll down to
+   **Security**. It says *"Overterm" was blocked to protect your Mac.* Choose
+   **Open Anyway**. The line is there for about an hour after step 1; if it is
+   gone, do step 1 again.
+   <!-- SCREENSHOT PLACEHOLDER (owner): docs/assets/first-open-2-open-anyway.png — Privacy & Security, the Security section with the Open Anyway button. -->
+3. macOS asks for your login password (or Touch ID) and once more whether to
+   open it: choose **Open Anyway**. From then on Overterm opens like any other
+   app.
+   <!-- SCREENSHOT PLACEHOLDER (owner): docs/assets/first-open-3-confirm.png — the last dialog with Open Anyway. -->
+
+Or skip all of it in a terminal — it removes the quarantine mark the download
+put on the app:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Overterm.app
 ```
 
-**From source** — see [Build](#build).
+**After an update.** Each release is signed ad hoc again, so macOS treats it as
+a new app: a permission you granted before — the microphone, notifications,
+a folder such as Documents — may be asked for again. Answer it once more.
 
 ## Keys
 
