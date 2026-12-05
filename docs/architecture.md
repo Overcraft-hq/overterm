@@ -868,6 +868,24 @@ tab, or opens the task again (`reopenTask`): a tab in the worktree named
 after the branch, its agent started with `AgentResume`'s command — Claude
 its own conversation by id, any other its last in the folder.
 
+Try with… (ERA-N9): New Task's "Try with several agents" gives one task to
+two or three agents (`AgentComparison`, pure). `createComparison` checks
+every sibling first — `<branch>-<agent>` new, its folder free, the base
+there — then makes each through `createTask` (so each launch is
+`agentCommand`'s, Terraform's and the kill guard's denials and all), each a
+`TaskRecord` marked with the comparison's id, the tabs then put in one
+island named after the branch (asked for, as a layout's are). The right
+slot's `RightPane.Mode.agents` (`AgentComparisonModel`/`View`) shows each
+sibling's agent, state (`TaskBoard`'s column), time, changes since the base
+— the changes pane's own list for the checkout it follows, else
+`DiffModel.branchFiles(in:base:)`, the same counting, every 15 s while
+shown — and cost from the agent's own log as Tab Info reads it (Claude
+Code's, Codex's; the others "not read"). Review opens a sibling's whole
+change; Compare with… two heads (`ReviewSource.paths`, `a..b`, commits
+only). Keep This One asks and only marks the record (`TaskRecords.keep`):
+the others are offered Close Tabs… and Remove Worktree… — the existing
+verbs, each asked, a dirty worktree's Force asked again, branches kept.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
@@ -3529,6 +3547,17 @@ one (below).
   `FreshInstallSetup.chooseAgentNoteFolders`, never over the person's own
   value). What a tool returns still leaves through the agents' one text
   gate (`AgentText`), secrets masked.
+  `notes_add` (NOTE-N2, D-14 (b); Settings ▸ Notes ▸ "Agents can ask to change
+  the vault — new notes only", `notes.agentWrites`, off by default and held when edited outside)
+  is the second tool that writes: a new Markdown note, asked every time
+  through `MCPApprovals` — the calling pane's sheet or Inbox card — with its
+  title, folder and first lines (`NoteAddition`, pure: the name from the
+  title, never a path; what looks secret masked by `Secrets` before it is
+  shown or written; a header of properties — `added-by`, `checkout`,
+  `branch`, `added` — from the pane's agent, `GitMCP.scene` and its HEAD).
+  Only into a folder open to agents (the first the setting lists by
+  default), its path checked before asking and again once named; written by
+  `NoteFiles.add`, which refuses a file that is there, here or in iCloud.
 - **Elsewhere**: ⌘F lists notes after the checkout (`NotesSearch`); the
   Graph View (`NotesGraph`, deterministic force layout off the main thread)
   joins the right-hand slot; the panel's lower half is backlinks, outline,

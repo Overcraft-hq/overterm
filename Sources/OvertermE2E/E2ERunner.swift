@@ -2954,6 +2954,7 @@ package final class E2ERunner {
         await taskTextChecks()
         await taskPresetChecks(repo: repo)
         await taskRecordChecks(repo: repo)
+        await agentComparisonChecks(repo: repo)
     }
 
     /// Snippets: a first run is empty; Run types and executes; placeholders ask.

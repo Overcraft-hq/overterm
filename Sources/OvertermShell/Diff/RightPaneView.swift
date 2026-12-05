@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 package final class RightPane: ObservableObject {
     package enum Mode: String {
-        case changes, pullRequest, usage, commit, runner, graph, compare, object, container, redis, database, manifest, kubernetes, terraformPlan, mcp, session, finish
+        case changes, pullRequest, usage, commit, runner, graph, compare, object, container, redis, database, manifest, kubernetes, terraformPlan, mcp, session, finish, agents
     }
 
     @Published package var mode: Mode = .changes
@@ -32,6 +32,8 @@ package final class RightPane: ObservableObject {
     @Published package var sessionOpened = false
     /// Finish Task was asked for a worktree: its tab stays from then on.
     @Published package var finishOpened = false
+    /// A Try with… comparison was opened (ERA-N9): its tab stays from then on.
+    @Published package var agentsOpened = false
 }
 
 /// The pane on the right: the checkout's changes (uncommitted, or the
@@ -65,6 +67,7 @@ package struct RightPaneView: View {
     package let terraformPlan: TerraformPlanPaneView
     package let session: SessionTranscriptView
     package let finish: FinishTaskView
+    package let agents: AgentComparisonView
 
     private var pr: PullRequestSummary? { diff.branch.flatMap { worktrees.pullRequests[$0] } }
 
@@ -163,6 +166,11 @@ package struct RightPaneView: View {
                         Image(systemName: "flag.checkered").font(.system(size: ChromeMetrics.text(11)))
                     }
                 }
+                if pane.agentsOpened {
+                    tab(.agents, help: "Try with…: the agents given one task, side by side") {
+                        Image(systemName: "square.split.3x1").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                }
                 if pane.manifestOpened {
                     tab(.manifest, help: "A Kubernetes manifest against its cluster") {
                         Text(verbatim: "⎈").font(.system(size: ChromeMetrics.text(12)))
@@ -200,6 +208,7 @@ package struct RightPaneView: View {
             case .terraformPlan: terraformPlan
             case .session: session
             case .finish: finish
+            case .agents: agents
             }
         }
         .background(theme.panelGround)

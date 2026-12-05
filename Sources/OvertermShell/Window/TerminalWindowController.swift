@@ -151,6 +151,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let sessionTranscript = SessionTranscriptModel()
     /// Finish Task's worktree, in the right slot (AGT-N2).
     package let finishTaskModel = FinishTaskModel()
+    /// Try with…'s siblings, in the right slot (ERA-N9).
+    package let agentComparison = AgentComparisonModel()
+    package var agentComparisonWired = false
     /// Its reads wired, once.
     package var finishTaskWired = false
     /// The API panel's collections, and the requests open in the editor.
@@ -886,7 +889,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 session: SessionTranscriptView(
                     model: sessionTranscript, theme: theme, resume: { [weak self] in self?.resume($0) },
                     resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) }),
-                finish: FinishTaskView(model: finishTaskModel, theme: theme)))
+                finish: FinishTaskView(model: finishTaskModel, theme: theme),
+                agents: AgentComparisonView(model: agentComparison, theme: theme)))
         diffPanel.sizingOptions = []
         let diffItem = NSSplitViewItem(
             viewController: CardColumnController(diffPanel, fill: .panel, theme: theme))
@@ -2817,6 +2821,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         // Kept for the next task of this repository, in Overterm's folder —
                         // unless it came from a preset, which keeps its own.
                         if request.preset == nil, setup != TaskSetupStore.setup(for: repo) { try? TaskSetupStore.save(setup, for: repo) }
+                        if request.agents.count > 1 {
+                            try await self.createComparison(
+                                repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext,
+                                task: request.task, setup: setup)
+                            close()
+                            return nil
+                        }
                         try await self.createTask(
                             repo: repo, branch: request.branch, base: request.base, agent: request.agent, startStack: request.startStack,
                             kubeContext: request.kubeContext, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments)
@@ -3356,6 +3367,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let askWhy = kubernetesAttentionMenuItem(for: tab) { menu.addItem(askWhy) }
         if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
         if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
+        if let compare = agentComparisonMenuItem(for: tab) { menu.addItem(compare) }
         if let save = saveSessionMenuItem(for: tab) { menu.addItem(save) }
         menu.addItem(
             tab.isSuspended
@@ -4635,10 +4647,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// pin refused leaves nothing behind; its file written after it, so a
     /// worktree that fails leaves none either. `task`: what the agent is to
     /// do, typed into it once it is up (`sendTaskText`); nothing for a shell.
+    /// `comparison`: the Try with… it is a sibling of (ERA-N9), kept in its
+    /// record. `startAgent: false` opens its agent's tab without typing
+    /// the agent's command or its task (the scenarios). Returns its tab.
+    @discardableResult
     package func createTask(
         repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, task: String = "",
-        setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = ""
-    ) async throws {
+        setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = "", comparison: String? = nil, startAgent: Bool = true
+    ) async throws -> Tab? {
         if let problem = TaskSetup.commandProblem(setup.command) { throw TaskSetupProblem(message: problem) }
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
         if let kubeContext { checked = try await kubernetesTaskPin(kubeContext, repo: repo) }
@@ -4666,20 +4682,21 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let pinned {
             newTab(in: path, agent: agent, environment: pinned.environment, kubePin: pinned.pin, setup: setup.command, arguments: arguments)
         } else {
-            newTab(in: path, agent: agent, setup: setup.command, arguments: arguments)
+            newTab(in: path, agent: agent, startAgent: startAgent, setup: setup.command, arguments: arguments)
         }
-        store.selected?.customTitle = branch
+        let made = store.selected
+        made?.customTitle = branch
         // Its record, which outlives the tab (ERA-N1).
         TaskRecords.shared.started(
             TaskRecord(
                 worktree: TaskRecord.key(path), repo: TaskRecord.key(repo), branch: branch, base: base,
-                task: task.trimmingCharacters(in: .whitespacesAndNewlines), agent: agent))
+                task: task.trimmingCharacters(in: .whitespacesAndNewlines), agent: agent, comparison: comparison))
         // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).
-        if let layout, let tab = store.selected { openLayout(layout, in: path, island: branch, joining: tab) }
+        if let layout, let tab = made { openLayout(layout, in: path, island: branch, joining: tab) }
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: branch) }
         // Its text waits for the agent on its own: the sheet closes now. A
         // setup command (npm ci) may take a while before the agent starts.
-        if agent != nil, let text = TaskPromptWait.text(task), let tab = store.selected {
+        if agent != nil, startAgent, let text = TaskPromptWait.text(task), let tab = made {
             let timeout = setup.command.isEmpty ? TaskPromptWait.timeout : TaskPromptWait.timeoutAfterSetup
             Task { @MainActor [weak self] in await self?.sendTaskText(text, to: tab, branch: branch, timeout: timeout) }
         }
@@ -4689,6 +4706,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Its own stack, in a tab beside it — the page's Up, which looks at
         // its ports and its name first, and which a scenario records.
         if startStack, ComposeProjects.composeFile(in: path) != nil { await dockerPage.up(.checkout(path)) }
+        return made
     }
 
     // MARK: Snippets
@@ -5577,6 +5595,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         kubernetesPanel.slotVisible = shown && rightPane.mode == .kubernetes
         // Finish Task reads again as it comes back into view.
         if shown, rightPane.mode == .finish { finishTaskModel.refresh() }
+        if shown, rightPane.mode == .agents { agentComparison.refresh() }
         // An expanded chart reads (its tab's reads) only while the slot shows it.
         kubernetesPage.expandedChartOnScreen =
             shown && rightPane.mode == .manifest && kubernetesManifest.shown == .chart && kubernetesManifest.chart != nil
