@@ -2565,6 +2565,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             await self.worktrees.refresh(fetch: true)
             var removable: [Worktree] = []
             var kept: [(Worktree, String)] = []
+            var held: [HeldWorktree] = []
             for worktree in self.worktrees.cleanable {
                 if worktree.isPrunable {
                     removable.append(worktree)
@@ -2576,34 +2577,47 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     // FLOW-G8: never removed under its stack; Remove
                     // Worktree… offers to take it down.
                     kept.append((worktree, stack))
-                } else if let running = await self.runningInWorktree(worktree) {
+                } else if case let read = await self.worktreeProcesses(worktree.path), !read.found.isEmpty || !read.complete {
                     // 6.9: never removed under what runs in it, nor when
-                    // that couldn't be read; removing it alone lists them.
-                    kept.append((worktree, running))
+                    // that couldn't be read. ACT-G2: what runs is listed,
+                    // and offered to stop where the whole listing allows.
+                    if read.found.isEmpty {
+                        kept.append((worktree, "what runs in it couldn’t be read"))
+                    } else {
+                        let facts = CleanUpKept.Held(
+                            name: worktree.displayName, lines: read.found.map { DockerMCP.displayed($0.line) },
+                            stoppable: read.found.count { $0.excluded == nil }, complete: read.complete, dirty: await Self.hasChanges(worktree.path))
+                        kept.append((worktree, facts.reason))
+                        held.append(HeldWorktree(worktree: worktree, processes: read.found, facts: facts))
+                    }
                 } else if await Self.hasChanges(worktree.path) {
                     kept.append((worktree, "uncommitted changes"))
                 } else {
                     removable.append(worktree)
                 }
             }
-            self.confirmCleanUp(removable: removable, kept: kept, repo: repo)
+            self.confirmCleanUp(removable: removable, kept: kept, held: held, repo: repo)
         }
     }
 
-    /// Why Clean Up Merged keeps `worktree` for what runs in it; nil when
-    /// nothing does, as a complete read says.
-    private func runningInWorktree(_ worktree: Worktree) async -> String? {
-        let read = await worktreeProcesses(worktree.path)
-        if !read.found.isEmpty { return "processes run in it" }
-        return read.complete ? nil : "what runs in it couldn’t be read"
+    /// A merged worktree Clean Up keeps for its processes (ACT-G2).
+    package struct HeldWorktree {
+        package var worktree: Worktree
+        package var processes: [WorktreeProcess]
+        package var facts: CleanUpKept.Held
     }
 
     private static func hasChanges(_ path: URL) async -> Bool { await worktreeHasChanges(path) }
 
-    private func confirmCleanUp(removable: [Worktree], kept: [(Worktree, String)], repo: URL) {
+    private func confirmCleanUp(removable: [Worktree], kept: [(Worktree, String)], held: [HeldWorktree] = [], repo: URL) {
         guard let window else { return }
-        let keptLines = kept.map { "• \($0.0.displayName) — \($0.1)" }
+        // ACT-G2: a worktree kept for its processes lists them.
+        let keptLines = kept.flatMap { entry in
+            held.first { $0.worktree == entry.0 }.map { CleanUpKept.lines($0.facts) } ?? ["• \(entry.0.displayName) — \(entry.1)"]
+        }
+        let offered = held.filter(\.facts.offered)
         guard !removable.isEmpty else {
+            if !offered.isEmpty { return offerStopKept(offered, keptLines: keptLines, repo: repo, on: window) }
             showAlert(
                 "Nothing to clean up",
                 kept.isEmpty ? "No linked worktree is merged." : "Merged, but kept:\n" + keptLines.joined(separator: "\n"))
@@ -2645,13 +2659,29 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             + (kept.isEmpty ? "" : "\n\nKept:\n" + keptLines.joined(separator: "\n"))
             + (stackKept ? "\nRemove Worktree… offers to bring a stack down." : "")
         var forgetBox: NSButton?
+        var stopBox: NSButton?
+        let accessory = NSStackView()
+        accessory.orientation = .vertical
+        accessory.alignment = .leading
+        accessory.spacing = 4
         if !records.isEmpty {
             let box = NSButton(checkboxWithTitle: "Also forget what Overterm keeps for them", target: nil, action: nil)
             box.state = .on
             box.setAccessibilityIdentifier("cleanup.forgetRecords")
-            box.sizeToFit()
-            alert.accessoryView = box
+            accessory.addArrangedSubview(box)
             forgetBox = box
+        }
+        if !offered.isEmpty {
+            // Unticked: stopping is asked again, each process listed.
+            let box = NSButton(checkboxWithTitle: CleanUpKept.boxTitle(offered.map(\.facts)), target: nil, action: nil)
+            box.state = .off
+            box.setAccessibilityIdentifier("cleanup.stopKept")
+            accessory.addArrangedSubview(box)
+            stopBox = box
+        }
+        if !accessory.arrangedSubviews.isEmpty {
+            accessory.frame = NSRect(x: 0, y: 0, width: 420, height: accessory.fittingSize.height)
+            alert.accessoryView = accessory
         }
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = "Also delete their branches"
@@ -2670,8 +2700,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 ? Dictionary(
                     records.map { ($0.worktree.path.path, $0.leftovers.choice(ticked: [.ports, .binding])) }, uniquingKeysWith: { first, _ in first })
                 : [:]
+            let stop = stopBox?.state == .on
             Task { @MainActor [weak self] in
                 await self?.cleanUp(removable, deleteBranches: deleteBranches, forget: forget, repo: repo)
+                if stop, let self, let window = self.window { self.confirmStopKept(offered, repo: repo, on: window) }
             }
         }
     }

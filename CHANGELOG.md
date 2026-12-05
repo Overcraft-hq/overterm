@@ -104,6 +104,7 @@ version is tagged `v<version>`.
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
 - Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
 - Editor: the files open in the editor come back with the session — the one showing, where the caret and scroll were; the others are read when first shown, unsaved edits are never kept, and a file gone from disk is said over the editor
+- Clean Up Merged lists the processes that keep a merged worktree and offers to stop them and remove it, asked again with each process named
 - Accessibility: rows in Overgit, the changes pane, the Pull Request pane and a review are each read as one button — the file and what happened to it, whether it is staged or viewed, a branch's ahead and behind, a pull request's review and CI — with their menu's verbs as actions; icon buttons are named for what they do
 - Removing a worktree (Remove Worktree…, Finish Task) lists its compose stack, its ports of its own and its Kubernetes binding and offers each: the stack is brought down before the files go, then the ports and binding are forgotten; Clean Up Merged keeps a worktree whose stack is up and says why
 - Terminal: the scroll map on a pane's right edge can be dragged to scroll, and each command's mark says the command and how it went when the pointer is on it; a click near a mark goes to its command
