@@ -38,8 +38,11 @@
   başlatma başına açsın (Claude, Codex, Gemini); sandbox'ı olmayanlar
   (opencode, pi) bölmede "sandbox yok" desin. Linux container yolu
   Linux projeleri için ayrı bir arka uç olarak kalır.
-- **Açık kararlar:** container analizinin on altısı (değişmeden, yalnızca
-  Linux projeleri için) ve bu belgenin on beş yeni kararı (Y1–Y15), Bölüm 10'da.
+- **Kararlar verildi (2026-12-05):** container analizinin on altısı
+  (yalnızca Linux projeleri için) ve bu belgenin on beş yeni kararı (Y1–Y15)
+  önerildiği gibi; container'daki ajana `sudo` verilmez. Kod işi Bahis E
+  gereği ikinci pencereden sonra; ilk adım H1, H2, H4, H5 denemeleri.
+  Bölüm 10.
 
 ## 0. Scope and how this was checked
 
@@ -568,7 +571,7 @@ sandbox the only light one for macOS projects.
 - **The container stays** the plan for Linux projects; both become one
   "Isolation" choice per task later (Decision Y15).
 
-## 8. Stages (after the decisions)
+## 8. Stages (the decisions are made: Section 10)
 
 1. **Claude Code and Codex.** The launch arguments (`AgentLaunch`, pure,
    unit-tested like the guards), the per-task setting, the pane chip, the
@@ -609,6 +612,15 @@ repository with a linked worktree.
   for an item of a test keychain (never the user's login keychain).
 
 ## 10. Decisions
+
+**Decided on 2026-12-05 by the owner** (ERA-G5, #74; Bet E, #30): every
+decision below as recommended. The one open question, the container's
+`sudo apt-get` for the agent (its decision 3), is answered **no**: packages
+come with the image or through mise, and the agent never becomes root, so
+stage 2's network policy stays out of its reach. The container's spikes
+(its decision 15) are asked when the container work starts, after the host
+sandbox. The code waits for the second window (Bet E, D-10); its first
+step is Spikes H1, H2, H4 and H5 (Y14).
 
 ### The container analysis's sixteen (its Section 19)
 
