@@ -1000,8 +1000,18 @@ while it is on screen — which is also the only time a strip over it would
 mean anything.
 
 What gets built is one string (`AskAgentModel.prompt`), which is the part
-worth testing; it is **typed, not sent**, so what to do with it is still
-yours to finish.
+worth testing. Where the target's agent's own hooks speak (ERA-G2; a
+`Target.sends`), the sheet's default is **Send ↩** (ERA-U7, D-22):
+`send(_:toAgent:)` types it and presses Return on its own only when the
+hooks say its turn is over and nothing is asked — `PromptQueue.hold` over
+the prompt alone — and otherwise puts it in the pane's queue (ERA-N4),
+behind what is queued already, to go when the turn ends; never into a
+turn or over a question, never sent into a pane pinned to production
+(typed only there), never typed at a Terraform ask. **Type It ⌥↩** types
+it, Return yours; with no hooks (any other agent, a new tab) Type It is
+the only button. "Stay here" (`AskAgentModel.staysHere`, kept between
+sheets) leaves the tab you are in in front and says in its pane what was
+done.
 
 Other places open the same sheet with what they know: a note, a browser
 page, an API response, a Docker container. What they bring is the text,
