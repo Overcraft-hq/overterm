@@ -5416,8 +5416,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if focus { focusSelectedTerminal() }
     }
 
-    /// Its ✕, or ⌘W while it shows.
+    /// Its ✕, or ⌘W while it shows: asked first where the page asks
+    /// (`WorkspacePage.mayClose`).
     package func closeOverlay(_ overlay: WorkspaceOverlay) {
+        guard let ask = pages[overlay]?.mayClose else { return closeOverlayNow(overlay) }
+        ask { [weak self] in self?.closeOverlayNow(overlay) }
+    }
+
+    private func closeOverlayNow(_ overlay: WorkspaceOverlay) {
         if store.showingOverlay == overlay { hideOverlay() }
         store.closeOverlay(overlay)
         pages[overlay]?.closed?()
@@ -5434,8 +5440,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// ⌘, (and the update chip): the Settings tab, opened if it isn't, shown.
     package func openSettings(_ section: SettingsSection? = nil, focus key: String? = nil) {
-        if let section { settingsPage.show(section, focus: key) }
+        guard let section else { return showOverlay(.settings) }
+        // Edits in the JSON view: asked about over the page first (SET-U2).
+        guard settingsPage.draftEdited else {
+            settingsPage.show(section, focus: key)
+            return showOverlay(.settings)
+        }
         showOverlay(.settings)
+        settingsPage.settleDraft(settings: .shared, keybindings: .shared) { [weak self] in self?.settingsPage.show(section, focus: key) }
     }
 
     /// What closing these tabs would end — running processes by name, agents

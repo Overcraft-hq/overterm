@@ -17,11 +17,18 @@ extension TerminalWindowController {
             .store(in: &cancellables)
     }
 
-    /// Settings's tab: its view is made with the window; its ✕ drops the
-    /// draft being edited.
+    /// Settings's tab: its view is made with the window; its ✕ asks about
+    /// edits in the JSON view not saved — Save / Discard / Cancel, the
+    /// page shown for the question (SET-U2) — then drops the draft.
     package func settingsWorkspacePage() -> WorkspacePage {
+        settingsPage.hostWindow = { [weak self] in self?.window }
         var page = WorkspacePage(.settings)
-        page.closed = { [weak self] in self?.settingsPage.draft = nil }
+        page.mayClose = { [weak self] close in
+            guard let self else { return }
+            if self.settingsPage.draftEdited { self.showOverlay(.settings) }
+            self.settingsPage.settleDraft(settings: .shared, keybindings: .shared, then: close)
+        }
+        page.closed = { [weak self] in self?.settingsPage.dropDraft() }
         return page
     }
 

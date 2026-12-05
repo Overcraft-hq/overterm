@@ -6094,6 +6094,8 @@ package final class E2ERunner {
                     && !overrides().contains("=new_tab") && !overrides().contains("=new_split")
             }, overrides())
 
+        await settingsPageChecks()
+
         // Clicking the terminal tab uncovers it; ⌘W on the Settings tab closes only that.
         app.openSettings()
         let tabs = app.store.tabs.count

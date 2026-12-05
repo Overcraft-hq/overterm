@@ -21,7 +21,7 @@ package final class SettingsPageModel: ObservableObject {
     @Published package var draft: String?
     /// The file's text the draft began from (SET-U1): while the draft is
     /// untouched it follows the file; edited, a change to the file asks.
-    package var draftBase: String?
+    @Published package var draftBase: String?
     /// The file changed under an edited draft: Save waits for Reload or
     /// Keep Mine.
     @Published package var draftConflict = false
@@ -56,6 +56,93 @@ package final class SettingsPageModel: ObservableObject {
     package func keepMine(saved: String) {
         draftBase = saved
         draftConflict = false
+    }
+
+    /// The draft differs from the file it began from: edits not saved
+    /// (SET-U2) — the dot by JSON, and a question before they would go.
+    package var draftEdited: Bool {
+        guard let draft, let draftBase else { return false }
+        return draft != draftBase
+    }
+
+    /// The draft forgotten: the tab closed, another section shown.
+    package func dropDraft() {
+        draft = nil
+        draftBase = nil
+        draftConflict = false
+    }
+
+    /// The JSON view's Save: the draft written to its section's file.
+    /// Refused while the file changed under it and nobody chose yet.
+    @discardableResult
+    package func saveDraft(settings: Settings, keybindings: Keybindings) -> Bool {
+        guard let draft, !draftConflict else { return false }
+        // What is written is the base now: the file's change it makes
+        // settles the draft rather than asking about itself.
+        draftBase = draft
+        if section == .shortcuts { keybindings.save(text: draft) } else { settings.save(text: draft) }
+        return true
+    }
+
+    /// The window the page is in, for its questions; set by the window.
+    package var hostWindow: (() -> NSWindow?)?
+
+    package enum DraftAnswer: Equatable { case save, discard, cancel }
+
+    /// What the question about unsaved edits says. Pure.
+    package nonisolated static func draftQuestion(file: String, conflict: Bool) -> (message: String, detail: String) {
+        (
+            "Save your changes to \(file)?",
+            conflict
+                ? "\(file) changed since you began typing: Save writes yours over that change, Discard keeps the file as it is now."
+                : "Your edits in the JSON view aren't saved. Discard drops them; the file stays as it is."
+        )
+    }
+
+    /// `then`, once edits in the JSON view are saved or dropped — asked
+    /// Save / Discard / Cancel on the window first, as the editor asks
+    /// before a file with changes closes. Nothing edited: `then` at once.
+    /// No window to ask on: nothing done, so nothing is lost unasked.
+    package func settleDraft(settings: Settings, keybindings: Keybindings, then: @escaping @MainActor () -> Void) {
+        guard draftEdited else { return then() }
+        guard let window = hostWindow?() else { return }
+        let question = Self.draftQuestion(file: section.file, conflict: draftConflict)
+        let alert = NSAlert()
+        alert.messageText = question.message
+        alert.informativeText = question.detail
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Discard").hasDestructiveAction = true
+        Task { @MainActor [weak self] in
+            let response = await alert.beginSheetModal(for: window)
+            guard let self else { return }
+            switch Self.draftAnswer(response) {
+            case .save:
+                // Asked, and Save chosen: the change under it is answered.
+                self.draftConflict = false
+                guard self.saveDraft(settings: settings, keybindings: keybindings) else { return }
+                then()
+            case .discard:
+                self.dropDraft()
+                then()
+            case .cancel:
+                break
+            }
+        }
+    }
+
+    package nonisolated static func draftAnswer(_ response: NSApplication.ModalResponse) -> DraftAnswer {
+        switch response {
+        case .alertFirstButtonReturn: .save
+        case .alertThirdButtonReturn: .discard
+        default: .cancel
+        }
+    }
+
+    /// A section picked in the list: edits in the JSON view asked about
+    /// first (SET-U2), never dropped silently.
+    package func select(_ section: SettingsSection, settings: Settings, keybindings: Keybindings) {
+        settleDraft(settings: settings, keybindings: keybindings) { [weak self] in self?.show(section) }
     }
     /// Themes: the gallery's own search and filter, and — when a theme
     /// follows macOS — which of the two a pick goes to.
@@ -92,9 +179,7 @@ package final class SettingsPageModel: ObservableObject {
         // A search that would hide the row is cleared.
         if let key, let spec = SettingsSchema.all.first(where: { $0.key == key }), !spec.matches(search) { search = "" }
         mode = .ui
-        draft = nil
-        draftBase = nil
-        draftConflict = false
+        dropDraft()
     }
 }
 
@@ -140,7 +225,7 @@ package struct SettingsPageView: View {
             .padding(.bottom, 8)
             ForEach(model.sections) { section in
                 Button {
-                    model.show(section)
+                    model.select(section, settings: settings, keybindings: keybindings)
                 } label: {
                     Label(section.title, systemImage: section.symbol)
                         .foregroundStyle(model.section == section ? theme.text : theme.dimText)
@@ -164,6 +249,13 @@ package struct SettingsPageView: View {
                 Text(model.section.title).font(.system(size: ChromeMetrics.text(22), weight: .semibold)).foregroundStyle(theme.text)
                 Spacer()
                 if model.section != .about {
+                    // Edits in the JSON view not saved yet (SET-U2).
+                    if model.draftEdited {
+                        Circle().fill(theme.accent).frame(width: 7, height: 7)
+                            .help("\(model.section.file): edits not saved" as String)
+                            .accessibilityLabel(Text(verbatim: "\(model.section.file): edits not saved"))
+                            .accessibilityIdentifier("settings.json.unsaved")
+                    }
                     Picker("", selection: $model.mode) {
                         Text("UI").tag(SettingsPageModel.Mode.ui)
                         Text("JSON").tag(SettingsPageModel.Mode.json)
@@ -836,7 +928,8 @@ private struct SettingsJSONView: View {
                 Spacer()
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 Button("Revert") { model.reload(saved: saved) }.disabled(model.draft == saved)
-                Button("Save") { save() }.keyboardShortcut("s").disabled(model.draft == saved || model.draftConflict)
+                Button("Save") { model.saveDraft(settings: settings, keybindings: keybindings) }.keyboardShortcut("s")
+                    .disabled(model.draft == saved || model.draftConflict)
             }
             if model.draftConflict {
                 HStack(spacing: 10) {
@@ -881,14 +974,6 @@ private struct SettingsJSONView: View {
         .onChange(of: model.section) { _, section in
             model.reload(saved: section == .shortcuts ? keybindings.fileText : settings.fileText)
         }
-    }
-
-    private func save() {
-        guard let draft = model.draft, !model.draftConflict else { return }
-        // What is written is the base now: the file's change it makes
-        // settles the draft rather than asking about itself.
-        model.draftBase = draft
-        if isKeybindings { keybindings.save(text: draft) } else { settings.save(text: draft) }
     }
 }
 
