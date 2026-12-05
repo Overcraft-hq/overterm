@@ -815,7 +815,10 @@ final class TerraformBridgeTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-tf-bridge-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let settings = Settings(url: dir.appendingPathComponent("settings.json"), watch: false)
-        for spec in SettingsSchema.all where spec.key.hasSuffix("agentControl") || spec.key.hasSuffix("agentAccess") || spec.key == "agents.gitAccess" || spec.key == "agents.coordination" {
+        for spec in SettingsSchema.all
+        where spec.key.hasSuffix("agentControl") || spec.key.hasSuffix("agentAccess") || spec.key == "agents.gitAccess" || spec.key == "agents.coordination"
+            || spec.key == "agents.openInFront"
+        {
             settings.set(spec.key, .bool(false))
         }
         XCTAssertFalse(BrowserBridge.wanted(in: settings))

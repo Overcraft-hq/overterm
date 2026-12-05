@@ -107,6 +107,7 @@ private struct InboxCard: View {
     let actions: InboxActions
 
     private var glyph: (String, Color) {
+        if entry.approval?.show != nil { return ("eye.fill", TabStatusStyle.waiting) }
         if let approval = entry.approval {
             return ("hand.raised.fill", approval.confirmation.production ? WriteConfirmationColors.production : TabStatusStyle.waiting)
         }
@@ -121,6 +122,7 @@ private struct InboxCard: View {
 
     /// The glyph in words (AGT-U11): a write asked, Terraform's ask, else the mark's.
     private var glyphWords: String {
+        if entry.approval?.show != nil { return "Offers to show you something" }
         if let approval = entry.approval { return approval.confirmation.production ? "Asks for a write on production" : "Asks for a write" }
         if let ask = entry.terraform { return ask.isProduction ? "Terraform write on production asked" : "Terraform write asked" }
         return StatusWords.mark(entry.mark) ?? "No mark"

@@ -1842,6 +1842,26 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   there), Left Behind for the tab — read again at the press, in the
   checkout the card named only, the feature still on; the person presses
   the real button. Not Now opens nothing.
+- Showing the person something (MCP-G13): `ui_open_file` and
+  `ui_open_review` (`AgentShowMCP`, in the shell, behind
+  `agents.openInFront` — on, held) open a file of the pane's own checkout
+  at a line, or a review tab of it (`ReviewSource`: the branch against
+  its base, uncommitted, a range of refs git verifies as commits, a pull
+  request). The path is `realpath`ed and must be a regular file inside
+  the resolved checkout — `..`, a symlink out, `~` and `.git`'s files
+  refused (`AgentShow.resolve`, pure over the disk). Where it goes is
+  `AgentShow.placement` (pure): beside the terminal only when the pane's
+  window is in front, its tab the selected one, no page, review, overview
+  or Peek over the body (and, for a file, the editor not holding the
+  keyboard) — the file opened in the editor, never zoomed or focused, the
+  first responder put back; the review appended to the strip unshown
+  (`addReview`). Anywhere else it is offered: `MCPApprovals.request(show:)`
+  in Overterm's words, the Inbox's card and the tab's mark, never a sheet
+  (a sheet takes the keyboard); its Open selects the tab and shows it,
+  read again in the checkout the card named. The call returns at once;
+  one offer a pane (a newer one answers the older Not Now), six calls a
+  minute a pane (`AgentShow.Rate`). Tools that type into or read another
+  tab were left out on purpose.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's
