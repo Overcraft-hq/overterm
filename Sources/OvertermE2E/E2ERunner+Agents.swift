@@ -53,6 +53,7 @@ extension E2ERunner {
         }
 
         await agentHooksChecks()
+        await promptQueueChecks()
 
         // The stand-ins: each prints its question and waits.
         let bin = scratch.appendingPathComponent("agents-bin", isDirectory: true)
@@ -282,6 +283,48 @@ extension E2ERunner {
         check("allowed and running, the mark goes", await eventually(8) { tab.activity.mark == .none }, "\(tab.activity.mark)")
         check("the pane is working by its hooks", app.agentHook(ofPane: pane)?.phase == .working)
         check("and forgotten once its run ends", await eventually(8) { app.agentHook(ofPane: pane) == nil })
+    }
+    /// ERA-N4: a pane's prompt queue goes only when its agent's hooks say
+    /// the turn ended — one at a time, never at a question — and says why
+    /// it waits in the pane's header. A shell stands in for the agent; the
+    /// hooks are told to the window as the bridge would.
+    func promptQueueChecks() async {
+        app.newTab(in: scratch)
+        guard let tab = app.store.selected, let window = app.window, let content = window.contentView else {
+            return check("a queue's tab", false)
+        }
+        let pane = tab.terminal
+        check("its shell is up", await eventually(15) { pane.shellReported })
+        let blocks = app.blocks(of: pane)
+        let tag = pane.processTag
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+
+        let first = out("queued-first")
+        let second = out("queued-second")
+        check("no hooks: queued, never sent on a guess", app.queuePrompt("echo one > \(first.path)", in: pane))
+        check("it says it waits for the hooks", blocks.promptQueueHold == .noHooks, "\(String(describing: blocks.promptQueueHold))")
+        check("the header says what is queued", await eventually(5) { Self.accessibilityPress("pane.promptQueue", in: content, press: false) })
+        app.queuePrompt("echo two > \(second.path)", in: pane)
+
+        app.receiveAgentHook(tag: tag, event: .turnStarted)
+        check("held while the turn runs", blocks.promptQueueHold == .working, "\(String(describing: blocks.promptQueueHold))")
+        app.receiveAgentHook(tag: tag, event: .asks(AgentHooks.Tool(name: "Bash", detail: "make deploy")))
+        check("held at a question", blocks.promptQueueHold == .asking, "\(String(describing: blocks.promptQueueHold))")
+        app.receiveAgentHook(tag: tag, event: .turnStarted)
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil))
+        check("the turn just ended: settling", blocks.promptQueueHold == .settling, "\(String(describing: blocks.promptQueueHold))")
+        check("the first one is typed and sent once it settles", await eventually(8) { FileManager.default.fileExists(atPath: first.path) })
+        check("only the first", blocks.promptQueue.count == 1 && !FileManager.default.fileExists(atPath: second.path))
+        // Its command ended (the stand-in's): the next waits for the hooks again.
+        check("the rest paused once the agent's run ends", await eventually(8) { blocks.promptQueue.paused })
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil))
+        try? await Task.sleep(for: .seconds(2.5))
+        check("paused: nothing goes", !FileManager.default.fileExists(atPath: second.path))
+        blocks.promptQueue.paused = false
+        app.drainPromptQueues()
+        check("resumed, the second goes", await eventually(8) { FileManager.default.fileExists(atPath: second.path) })
+        check("and the header's label is gone", await eventually(5) { !Self.accessibilityPress("pane.promptQueue", in: content, press: false) })
     }
 }
 #endif

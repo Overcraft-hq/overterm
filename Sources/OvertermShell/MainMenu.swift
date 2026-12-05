@@ -91,6 +91,8 @@ package enum MainMenu {
             editMenu, "Ask an Agent About the Selection", #selector(TerminalWindowController.askAboutSelection(_:)),
             "agents.askSelection")
         command(
+            editMenu, "Queue a Prompt for This Agent…", #selector(TerminalWindowController.showPromptQueue(_:)), "agents.queuePrompt")
+        command(
             editMenu, "Copy the Last Command's Output", #selector(TerminalWindowController.copyLastOutput(_:)),
             "terminal.copyOutput")
         command(

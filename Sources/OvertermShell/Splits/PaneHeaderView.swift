@@ -29,6 +29,8 @@ package struct PaneHeaderActions {
     /// Copy the line that starts a hand-started agent with Overterm's
     /// tools (MCP-U5).
     package var copyBridgeLine: (AgentBridgeHint, TerminalView) -> Void = { _, _ in }
+    /// The pane's prompt queue (ERA-N4).
+    package var showPromptQueue: (TerminalView) -> Void = { _ in }
 }
 
 /// The bar across the top of every terminal pane: what is running here,
@@ -124,6 +126,25 @@ package struct PaneHeaderView: View {
                 .help(PaneInputLock.lockedHelp)
                 .accessibilityLabel("Input Locked")
                 .accessibilityIdentifier("pane.inputLocked")
+            }
+            if !blocks.promptQueue.isEmpty {
+                // What waits for the agent's turn to end, and why the first one waits.
+                Button {
+                    actions.showPromptQueue(pane)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: blocks.promptQueue.paused ? "pause.circle" : "text.line.first.and.arrowtriangle.forward")
+                            .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                        Text(verbatim: "\(blocks.promptQueue.count) queued").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                    }
+                    .foregroundStyle(theme.text2)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(blocks.promptQueueHold.map { "Prompt queue — \($0.words)" } ?? "Prompt queue")
+                .accessibilityLabel("\(blocks.promptQueue.count) queued" as String)
+                .accessibilityValue(blocks.promptQueueHold?.words ?? "")
+                .accessibilityIdentifier("pane.promptQueue")
             }
             if blocks.rendererUnhealthy {
                 // libghostty's renderer said it failed (TERM-G9): what shows

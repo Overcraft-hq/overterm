@@ -136,6 +136,8 @@ extension TerminalWindowController {
             markScreenAsk(question, on: tab)
         }
         checkQuietAgents(now: now)
+        // A turn's end settled since the last hook: the queues looked at again.
+        drainPromptQueues(now: now)
     }
 
     /// The agent in a pane's foreground process group, if any: a lookup in

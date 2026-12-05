@@ -35,6 +35,7 @@ extension TerminalWindowController {
         }
         updateAttentionBadge()
         agentHookChanged?(tab, pane, state)
+        promptQueuesAfterHook()
         return true
     }
 
@@ -50,5 +51,15 @@ extension TerminalWindowController {
     /// hooks said no longer stands.
     package func forgetAgentHook(_ tag: String) {
         agentHookPanes[tag] = nil
+        // Its queue was for that agent: kept, but paused — never sent to
+        // whatever is started there next unless resumed by hand.
+        for tab in store.tabs {
+            for pane in tab.terminals where pane.processTag == tag {
+                let blocks = blocks(of: pane)
+                guard !blocks.promptQueue.isEmpty else { continue }
+                blocks.promptQueue.paused = true
+                blocks.promptQueueHold = .paused
+            }
+        }
     }
 }
