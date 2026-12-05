@@ -8,6 +8,9 @@ package struct NewTaskRequest {
     package var agent: Agent?
     /// A preset's arguments, after Settings ▸ Agents' (GIT-N10).
     package var arguments: String = ""
+    /// A permission mode for this task, over Settings ▸ Agents' (ERA-N6);
+    /// nil: Settings'.
+    package var permissionMode: String?
     package var startStack: Bool = false
     /// The context to pin the tab to.
     package var kubeContext: String?
@@ -95,6 +98,8 @@ package struct NewTaskView: View {
     @State private var preset: String?
     @State private var presetNotes: [String] = []
     @State private var arguments = ""
+    /// nil: Settings ▸ Agents' mode for the agent.
+    @State private var permissionMode: String?
     @State private var savingPreset = false
     @State private var presetName = ""
     @State private var presetError: String?
@@ -173,6 +178,7 @@ package struct NewTaskView: View {
                         ForEach(Agent.allCases) { Text(verbatim: Self.pickerTitle($0, agents[$0])).tag(Agent?.some($0)) }
                         Text("Shell only").tag(Agent?.none)
                     }
+                    .onChange(of: agent) { permissionMode = nil }
                 }
                 // ERA-N9: the same task to two or three agents, side by side.
                 Toggle("Try with several agents", isOn: $trying)
@@ -190,6 +196,17 @@ package struct NewTaskView: View {
                     TextField("Arguments", text: $arguments, prompt: Text(agent.argumentsPlaceholder))
                         .help("Added after Settings ▸ Agents’ arguments for \(agent.name), for this task only" as String)
                         .accessibilityIdentifier("newTask.arguments")
+                    // ERA-N6: how it asks, picked — no mode that skips every permission.
+                    if let settings = Settings.shared.permissionMode(for: agent) {
+                        Picker("Permissions", selection: $permissionMode) {
+                            Text(verbatim: "As in Settings — \(settings.label)").tag(String?.none)
+                            ForEach(agent.permissionModes) { Text(verbatim: $0.label).tag(String?.some($0.value)) }
+                        }
+                        .help("How \(agent.name) asks before acting, for this task only. No mode that skips every permission is offered." as String)
+                        .accessibilityIdentifier("newTask.permissionMode")
+                    } else if let note = agent.permissionModeNote {
+                        fieldNote((note, false))
+                    }
                 }
                 if let agent = taskAgent {
                     // GIT-G11: what it is to do, typed into it once it is up.
@@ -533,6 +550,7 @@ package struct NewTaskView: View {
             error = await onCreate(
                 NewTaskRequest(
                     branch: branch, base: from, agent: taskAgent, arguments: trying || agent == nil ? "" : TaskPreset.argumentsLine(arguments),
+                    permissionMode: trying || agent == nil ? nil : permissionMode,
                     startStack: !trying && startStack, kubeContext: pin, task: text, setup: setup, layout: trying ? nil : picked, preset: preset,
                     agents: trying ? tried : []))
             working = false
