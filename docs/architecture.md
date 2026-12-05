@@ -1676,6 +1676,23 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   line (`GitAgentText`, pure), the whole answer within 24 KB, and the
   bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
   and Create Pull Request stay the person's.
+- Coordination (ERA-N8): `git_worktrees` (in `GitMCP`) lists the
+  repository's worktrees — branch, ahead/behind the base, uncommitted and
+  untracked counts, the last commit's age, the status line an agent set
+  there (quoted as data) — and the changed files' names (the branch's
+  against the base, then the uncommitted, 50 a worktree) only behind
+  `agents.worktreeFileNames` (off, held); never a file's content
+  (`WorktreesText`, pure). `AgentCoordinationMCP`, behind
+  `agents.coordination` (held): `set_status` puts one line on the pane's
+  tab (`Tab.agentStatus`, `AgentStatusLine`: one line, `VisibleText`,
+  `AgentText`-masked, 140 characters), shown on its Agents card and in
+  its tooltip under "Its agent says"; `ask_user` (`AgentQuestion`: 2–4
+  short choices, 1,000 characters) is held as an MCP write is —
+  `MCPApprovals.ask(question:)`, the request's `question`: the Inbox's
+  card with a button a choice and Not Now, the pane's sheet when its
+  window is in front, the tab marked, the asker named, 10 minutes —, one
+  a pane, the choice pressed returned. The agent's words are labelled as
+  its own wherever they are drawn and press nothing.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's

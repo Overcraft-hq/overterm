@@ -367,6 +367,10 @@ private struct MCPApprovalCard: View {
                     .foregroundStyle(confirmation.production ? WriteConfirmationColors.production : theme.text2)
                     .lineLimit(2)
             }
+            if request.question != nil {
+                // An agent's question (ERA-N8): its words, never Overterm's.
+                Text(verbatim: AgentQuestion.wordsNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+            }
             ScrollView {
                 Text(verbatim: confirmation.detail)
                     .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
@@ -384,16 +388,35 @@ private struct MCPApprovalCard: View {
                     .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
                     .accessibilityIdentifier("inbox.approval.name")
             }
-            HStack(spacing: 6) {
-                Button(confirmation.button) { MCPApprovals.shared.answer(request.id, typed: typed) }
-                    .disabled(!matches)
-                    .accessibilityIdentifier("inbox.approval.allow")
-                Button(confirmation.cancel) { MCPApprovals.shared.answer(request.id, typed: nil) }
-                    .accessibilityIdentifier("inbox.approval.decline")
-                Spacer(minLength: 0)
-                Button("Open tab", action: open)
+            if let question = request.question {
+                // A button a choice, then Not Now; the choice pressed goes back to the agent.
+                HStack(spacing: 6) {
+                    ForEach(question.choices, id: \.self) { choice in
+                        Button {
+                            MCPApprovals.shared.answer(request.id, typed: choice)
+                        } label: {
+                            Text(verbatim: choice).lineLimit(1).truncationMode(.tail)
+                        }
+                        .accessibilityIdentifier("inbox.question.choice")
+                    }
+                    Button(AgentQuestion.notNow) { MCPApprovals.shared.answer(request.id, typed: nil) }
+                        .accessibilityIdentifier("inbox.question.notNow")
+                    Spacer(minLength: 0)
+                    Button("Open tab", action: open)
+                }
+                .controlSize(.small)
+            } else {
+                HStack(spacing: 6) {
+                    Button(confirmation.button) { MCPApprovals.shared.answer(request.id, typed: typed) }
+                        .disabled(!matches)
+                        .accessibilityIdentifier("inbox.approval.allow")
+                    Button(confirmation.cancel) { MCPApprovals.shared.answer(request.id, typed: nil) }
+                        .accessibilityIdentifier("inbox.approval.decline")
+                    Spacer(minLength: 0)
+                    Button("Open tab", action: open)
+                }
+                .controlSize(.small)
             }
-            .controlSize(.small)
         }
     }
 }

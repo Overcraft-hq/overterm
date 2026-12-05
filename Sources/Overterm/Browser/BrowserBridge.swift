@@ -58,7 +58,7 @@ package final class BrowserBridge {
     package static func wanted(in settings: Settings) -> Bool {
         settings.browserAgentControl || settings.apiAgentControl || settings.notesAgentAccess || settings.databaseAgentAccess
             || settings.dockerAgentAccess || settings.kubernetesAgentAccess || settings.terraformAgentAccess || settings.activityAgentAccess
-            || settings.gitAgentAccess
+            || settings.gitAgentAccess || settings.agentCoordination
     }
 
     private var server: BridgeServer?
