@@ -29,6 +29,16 @@ package struct LogLine: Equatable, Sendable {
     /// one source's own log.
     package var source: String?
 
+    /// A line made by its source rather than read from text (a Kafka record's).
+    package init(stream: Stream = .stdout, timestamp: String?, level: Level?, message: String, fields: [(String, String)] = [], source: String? = nil) {
+        self.stream = stream
+        self.timestamp = timestamp
+        self.level = level
+        self.message = message
+        self.fields = fields
+        self.source = source
+    }
+
     /// The line as plain text, as an agent reads it: its time, its level,
     /// its message, then a JSON line's fields.
     package var plain: String {

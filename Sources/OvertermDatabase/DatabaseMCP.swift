@@ -50,6 +50,9 @@ package enum DatabaseMCP {
             guard statements.count == 1, let statement = statements.first else {
                 throw BrowserMCP.ToolError(message: "One statement at a time — this has \(statements.count).")
             }
+            if target.kind == .kafka, case .tail? = try? KafkaText.parse(statement) {
+                throw BrowserMCP.ToolError(message: "TAIL follows a topic live in a person's console tab; an agent reads its newest records with PEEK <topic> [n].")
+            }
             if !target.kind.agentReads(statement) {
                 guard Settings.shared.databaseAgentWrites else {
                     // DuckDB's read of a file or a URL is held as a write is.

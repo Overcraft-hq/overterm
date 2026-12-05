@@ -45,12 +45,13 @@ package actor KafkaDriver: DatabaseDriver {
     private let ceilings: [KafkaWire.API: Int16]
 
     package init(
-        _ connection: DatabaseConnection, password: String?, secrets: [DatabaseSecretKind: String] = [:], ceilings: [KafkaWire.API: Int16] = [:]
+        _ connection: DatabaseConnection, password: String?, secrets: [DatabaseSecretKind: String] = [:], ceilings: [KafkaWire.API: Int16] = [:],
+        sharing registry: KafkaSchemaRegistry? = nil
     ) {
         config = connection
         self.password = password
         self.ceilings = ceilings
-        registry = KafkaSchemaRegistry(connection, password: secrets[.registry])
+        self.registry = registry ?? KafkaSchemaRegistry(connection, password: secrets[.registry])
         clientKey = secrets[.clientKey]
         clientPassphrase = secrets[.clientPassphrase]
         oauth = connection.kafkaMechanism == "OAUTHBEARER" ? KafkaOAuth(connection, secret: password) : nil
@@ -411,6 +412,7 @@ package actor KafkaDriver: DatabaseDriver {
         case .topics: result = try await topics()
         case .describe(let name): result = try await describe(name)
         case .peek(let topic, let count, let partition, let from): result = try await peek(topic, count: min(count, max(limit, 1)), partition: partition, from: from)
+        case .tail(let topic, let partition, let from): result = try await tailCheck(topic, partition: partition, from: from)
         case .publish(let topic, let partition, let key, let value): result = try await publish(topic, partition: partition, key: key, value: value)
         case .groups: result = try await groups()
         case .lag(let group): result = try await lag(group)
@@ -1103,5 +1105,140 @@ package final class KafkaAnswerHandler: ChannelInboundHandler, @unchecked Sendab
         let pending = waiting
         waiting = [:]
         for promise in pending.values { promise.fail(error) }
+    }
+}
+
+/// TAIL (KAFKA-7): a topic's new records followed by offset from each
+/// partition's leader, a long fetch at a time — never as a group, nothing
+/// committed. A tail reads on a driver of its own (`sibling`), so its
+/// fetches, held up to a second by the leader, never wait in line with the
+/// console's commands on one connection. docs/architecture.md, Kafka.
+extension KafkaDriver {
+    /// A driver like this one — the same address (a tunnel's local end),
+    /// password and registry (its schemas kept once) — with connections of its own.
+    package func sibling() -> KafkaDriver {
+        var secrets: [DatabaseSecretKind: String] = [:]
+        secrets[.clientKey] = clientKey
+        secrets[.clientPassphrase] = clientPassphrase
+        return KafkaDriver(config, password: password, secrets: secrets, ceilings: ceilings, sharing: registry)
+    }
+
+    /// TAIL in the console: the topic and partition checked; the tab follows it.
+    func tailCheck(_ name: String, partition: Int32?, from: KafkaTail.Start) async throws -> QueryResult {
+        let topic = try await tailTopic(name, partition: partition)
+        var result = QueryResult()
+        result.message = "Following " + KafkaTail.said(topic: name, partitions: topic.partitions.count, partition: partition, start: from)
+        return result
+    }
+
+    /// The topic as Metadata says now — its partitions' leaders — and the
+    /// one partition named, which must be there.
+    package func tailTopic(_ name: String, partition: Int32?) async throws -> KafkaWire.Topic {
+        var topic = try await topic(name)
+        guard let partition else { return topic }
+        guard let one = topic.partitions.first(where: { $0.index == partition }) else {
+            throw DatabaseError.failed("“\(name)” has partitions 0–\(max(0, topic.partitions.count - 1)); there is no \(partition).")
+        }
+        topic.partitions = [one]
+        return topic
+    }
+
+    /// Where each partition starts (`KafkaTail.positions`): its ends, its
+    /// first kept, and — from a time — ListOffsets by that timestamp.
+    package func tailStarts(_ topic: KafkaWire.Topic, from start: KafkaTail.Start) async throws -> [Int32: Int64] {
+        let parts = [topic.name: topic.partitions]
+        let latest = try await offsets(parts, at: KafkaWire.latest)[topic.name] ?? [:]
+        let earliest = try await offsets(parts, at: KafkaWire.earliest)[topic.name] ?? [:]
+        var atTime: [Int32: Int64] = [:]
+        if case .time(let ms) = start { atTime = try await offsets(parts, at: ms)[topic.name] ?? [:] }
+        return KafkaTail.positions(start, partitions: topic.partitions.map(\.index), earliest: earliest, latest: latest, atTime: atTime)
+    }
+
+    /// Each partition's end now, or its first kept.
+    package func tailEnds(_ topic: KafkaWire.Topic, earliest: Bool = false) async throws -> [Int32: Int64] {
+        try await offsets([topic.name: topic.partitions], at: earliest ? KafkaWire.earliest : KafkaWire.latest)[topic.name] ?? [:]
+    }
+
+    /// One round: a fetch to each leader at once for its partitions from
+    /// their positions, held by the leader up to `KafkaTail.wait` while
+    /// there is nothing new; at most `KafkaTail.perPartition` records a
+    /// partition, decoded as PEEK decodes them (the registry's JSON).
+    package func tailRound(_ topic: KafkaWire.Topic, from positions: [Int32: Int64], sizes: [Int32: Int32]) async throws -> KafkaTail.Round {
+        var round = KafkaTail.Round(next: positions, sizes: sizes)
+        var byLeader: [Int32: [(partition: Int32, offset: Int64)]] = [:]
+        for p in topic.partitions {
+            guard let at = positions[p.index] else { continue }
+            guard p.leader >= 0 else {
+                round.moved = true
+                continue
+            }
+            byLeader[p.leader, default: []].append((p.index, at))
+        }
+        let answers = try await withThrowingTaskGroup(of: [KafkaWire.FetchedPartition].self) { group in
+            for (leader, asks) in byLeader {
+                let bytes = asks.map { sizes[$0.partition] ?? KafkaTail.fetchBytes }.max() ?? KafkaTail.fetchBytes
+                group.addTask { try await self.tailFetch(topic, leader: leader, asks: asks, bytes: bytes) }
+            }
+            var all: [KafkaWire.FetchedPartition] = []
+            for try await some in group { all += some }
+            return all
+        }
+        var messages: [KafkaWire.Message] = []
+        for answer in answers {
+            guard let at = positions[answer.partition] else { continue }
+            switch answer.error {
+            case 0: break
+            case 1:
+                round.outOfRange.append(answer.partition)
+                continue
+            // The leader moved, or isn't there yet: Metadata asked again.
+            case 3, 5, 6, 100:
+                round.moved = true
+                continue
+            default: throw DatabaseError.failed("partition \(answer.partition): \(KafkaWire.error(answer.error))")
+            }
+            let read = try decode {
+                try KafkaWire.messages(answer.records, from: at, wanted: KafkaTail.perPartition, inflate: KafkaCompression.inflate)
+            }
+            guard let next = read.next else {
+                // Nothing whole: a batch bigger than asked for — a bigger fetch next time.
+                if !answer.records.isEmpty {
+                    let size = sizes[answer.partition] ?? KafkaTail.fetchBytes
+                    guard size < KafkaTail.largestFetch else {
+                        throw DatabaseError.failed("partition \(answer.partition): a batch at offset \(at) is bigger than 16 MB — not read here.")
+                    }
+                    round.sizes[answer.partition] = size * 4
+                }
+                continue
+            }
+            for var message in read.messages where message.offset >= at {
+                message.partition = answer.partition
+                messages.append(message)
+            }
+            round.next[answer.partition] = max(at, next)
+        }
+        let decoded = await schemaValues(messages)
+        round.records = messages.enumerated().map { i, m in
+            let headers = m.headers.map { "\($0.key)=\(KafkaText.text($0.value, cut: 200) ?? "null")" }.joined(separator: ", ")
+            return KafkaTail.Record(
+                partition: m.partition, offset: m.offset, timestamp: m.timestamp, key: decoded[i].key ?? KafkaText.text(m.key, cut: 2000),
+                value: decoded[i].value ?? KafkaText.text(m.value, size: m.valueSize, cut: 20_000), headers: headers.isEmpty ? nil : headers,
+                schema: decoded[i].said)
+        }
+        return round
+    }
+
+    private func tailFetch(_ topic: KafkaWire.Topic, leader: Int32, asks: [(partition: Int32, offset: Int64)], bytes: Int32) async throws
+        -> [KafkaWire.FetchedPartition]
+    {
+        let connection = try await connection(to: leader)
+        let (body, version) = try await call(
+            .fetch, upTo: topic.id == nil ? KafkaWire.lastFetchByName : nil,
+            {
+                KafkaWire.fetchRequest(
+                    version: $0, topic: topic.name, topicID: topic.id, partitions: asks, maxBytes: max(bytes, min(bytes * Int32(max(asks.count, 1)), 8 << 20)),
+                    maxWait: KafkaTail.wait)
+            }, on: connection)
+        return try decode { try KafkaWire.fetch(body, version: version) }
     }
 }

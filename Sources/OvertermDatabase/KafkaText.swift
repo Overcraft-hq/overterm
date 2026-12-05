@@ -7,6 +7,7 @@ import Foundation
 ///     TOPICS                                      every topic: partitions, replicas, messages
 ///     DESCRIBE <topic>                            its partitions: leader, replicas, offsets
 ///     PEEK <topic> [n] [PARTITION p] [FROM BEGINNING | FROM <offset>]
+///     TAIL <topic> [PARTITION p] [FROM BEGINNING | FROM <offset> | FROM <time> | FROM -15m]
 ///     PUBLISH <topic> [PARTITION p] [KEY <key>] <value>
 ///     GROUPS                                      consumer groups: state, members
 ///     LAG <group>                                 its committed offsets, the ends, the lag
@@ -19,7 +20,8 @@ import Foundation
 ///
 /// PEEK reads as no consumer group: nobody's committed offset moves, and
 /// the topic's consumers never see it happened. The newest n messages
-/// unless FROM says where.
+/// unless FROM says where. TAIL follows a topic's new records live, in the
+/// console's tab, as PEEK reads them (`KafkaTopicTail`).
 package enum KafkaText: KindConsoleText {
     package enum Start: Equatable, Sendable {
         case newest
@@ -31,6 +33,8 @@ package enum KafkaText: KindConsoleText {
         case topics
         case describe(String)
         case peek(topic: String, count: Int, partition: Int32?, from: Start)
+        /// Its new records followed in the console's tab, as no group.
+        case tail(topic: String, partition: Int32?, from: KafkaTail.Start)
         case publish(topic: String, partition: Int32?, key: String?, value: String)
         case groups
         case lag(String)
@@ -57,6 +61,7 @@ package enum KafkaText: KindConsoleText {
             case .topics: "TOPICS"
             case .describe: "DESCRIBE"
             case .peek: "PEEK"
+            case .tail: "TAIL"
             case .publish: "PUBLISH"
             case .groups: "GROUPS"
             case .lag: "LAG"
@@ -74,7 +79,7 @@ package enum KafkaText: KindConsoleText {
     package static let defaultPeek = 10
     package static let maxPeek = 1000
 
-    package static let commands: Set<String> = ["TOPICS", "DESCRIBE", "PEEK", "PUBLISH", "GROUPS", "LAG", "CONFIGS", "CREATE", "ALTER", "DELETE", "RESET"]
+    package static let commands: Set<String> = ["TOPICS", "DESCRIBE", "PEEK", "TAIL", "PUBLISH", "GROUPS", "LAG", "CONFIGS", "CREATE", "ALTER", "DELETE", "RESET"]
 
     package static let help = """
         # Kafka — a command a line; # starts a comment. Names with spaces in "double quotes".
@@ -82,6 +87,8 @@ package enum KafkaText: KindConsoleText {
         #   DESCRIBE <topic>                         its partitions: leader, replicas, in sync, offsets
         #   PEEK <topic> [n] [PARTITION p] [FROM BEGINNING | FROM <offset>]
         #                                            the newest n messages (10) — read as no group: nobody's offset moves
+        #   TAIL <topic> [PARTITION p] [FROM BEGINNING | FROM <offset> | FROM 2026-12-05T10:00 | FROM -15m]
+        #                                            its new messages as they come, followed in the tab — as no group too
         #   PUBLISH <topic> [PARTITION p] [KEY <key>] <value>
         #                                            the value is the rest, as written; a key picks the partition as producers do
         #   GROUPS                                   consumer groups: state, members
@@ -156,7 +163,7 @@ package enum KafkaText: KindConsoleText {
         let command = try parseCommand(statement)
         let name: String? =
             switch command {
-            case .describe(let n), .lag(let n), .peek(let n, _, _, _), .publish(let n, _, _, _), .configs(let n), .alterTopic(let n, _), .deleteTopic(let n): n
+            case .describe(let n), .lag(let n), .peek(let n, _, _, _), .tail(let n, _, _), .publish(let n, _, _, _), .configs(let n), .alterTopic(let n, _), .deleteTopic(let n): n
             case .createTopic(let topic): topic.name
             case .resetOffsets(let group, _, _, _): group
             default: nil
@@ -212,6 +219,27 @@ package enum KafkaText: KindConsoleText {
             }
             if case .offset = from, partition == nil { throw Problem(message: "FROM an offset needs its PARTITION: PEEK orders PARTITION 0 FROM 42") }
             return .peek(topic: topic, count: count, partition: partition, from: from)
+        case "TAIL":
+            guard let topic = try token(&rest) else { throw Problem(message: "TAIL takes a topic: TAIL orders") }
+            var partition: Int32?
+            var from = KafkaTail.Start.latest
+            while let next = word(&rest) {
+                switch next.uppercased() {
+                case "PARTITION":
+                    guard let p = word(&rest).flatMap({ Int32($0) }), p >= 0 else { throw Problem(message: "PARTITION takes a number: PARTITION 0") }
+                    partition = p
+                case "FROM":
+                    // A time with a space in it goes in quotes: FROM "2026-12-05 10:00".
+                    guard let where_ = try token(&rest), let start = KafkaTail.start(where_) else {
+                        throw Problem(message: "FROM takes BEGINNING, an offset, a time (2026-12-05T10:00, local unless it says its zone) or how long ago (-15m, -2h, -1d).")
+                    }
+                    from = start
+                default:
+                    throw Problem(message: "TAIL takes PARTITION and FROM, not \(next).")
+                }
+            }
+            if case .offset = from, partition == nil { throw Problem(message: "FROM an offset needs its PARTITION: TAIL orders PARTITION 0 FROM 42") }
+            return .tail(topic: topic, partition: partition, from: from)
         case "PUBLISH":
             guard let topic = try token(&rest) else { throw Problem(message: "PUBLISH takes a topic and the value: PUBLISH orders {\"id\": 1}") }
             var partition: Int32?
@@ -328,7 +356,7 @@ package enum KafkaText: KindConsoleText {
             try done("RESET OFFSETS ends with EXECUTE, nothing more.")
             return .resetOffsets(group: group, topic: topic, to: to, execute: execute)
         default:
-            throw Problem(message: "\(first) isn't a Kafka command here: TOPICS, DESCRIBE, PEEK, PUBLISH, GROUPS, LAG, CONFIGS, CREATE, ALTER, DELETE, RESET.")
+            throw Problem(message: "\(first) isn't a Kafka command here: TOPICS, DESCRIBE, PEEK, TAIL, PUBLISH, GROUPS, LAG, CONFIGS, CREATE, ALTER, DELETE, RESET.")
         }
     }
 
@@ -438,7 +466,8 @@ package enum KafkaText: KindConsoleText {
 
     package static func subject(of statement: String) -> String? {
         switch try? parse(statement) {
-        case .describe(let topic)?, .peek(let topic, _, _, _)?, .publish(let topic, _, _, _)?, .configs(let topic)?, .alterTopic(let topic, _)?, .deleteTopic(let topic)?: topic
+        case .describe(let topic)?, .peek(let topic, _, _, _)?, .tail(let topic, _, _)?, .publish(let topic, _, _, _)?, .configs(let topic)?, .alterTopic(let topic, _)?, .deleteTopic(let topic)?:
+            topic
         case .createTopic(let topic)?: topic.name
         case .lag(let group)?, .resetOffsets(let group, _, _, _)?: group
         default: nil
@@ -491,6 +520,9 @@ package enum KafkaText: KindConsoleText {
                     case .offset(let offset): ["FROM \(offset)"]
                     }
                 }()).joined(separator: " ")
+        case .tail(let topic, let partition, let from):
+            (["TAIL \(quoted(topic))"] + (partition.map { ["PARTITION \($0)"] } ?? []) + (from.spelled.map { ["FROM \(quoted($0))"] } ?? []))
+                .joined(separator: " ")
         case .publish(let topic, let partition, let key, let value):
             (["PUBLISH \(quoted(topic))"] + (partition.map { ["PARTITION \($0)"] } ?? []) + (key.map { ["KEY \(quoted($0))"] } ?? []) + [value])
                 .joined(separator: " ")
