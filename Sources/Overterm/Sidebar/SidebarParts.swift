@@ -72,6 +72,8 @@ package struct WorktreeActions {
     package var review: (Worktree) -> Void = { _ in }
     /// Finish Task: its review, pull request, stack, tabs and removal, in the right slot (AGT-N2).
     package var finish: (Worktree) -> Void = { _ in }
+    /// Archive Task… (#61): its worktree removed, its branch and task kept to restore.
+    package var archive: (Worktree) -> Void = { _ in }
     /// The repository's run command (#61), nil when it has none.
     package var runCommand: (Worktree) -> String? = { _ in nil }
     /// That command typed in a new tab of the worktree.
@@ -525,6 +527,7 @@ package struct WorktreeRowView: View {
                 Button(pullRequest.map { "Pull Request #\($0.number)" } ?? "Create Pull Request…") { actions.openPullRequest(worktree) }
                 Button("Review Its Changes") { actions.review(worktree) }
                 Button("Finish Task…") { actions.finish(worktree) }
+                Button("Archive Task…") { actions.archive(worktree) }
             }
             if worktree.branch != nil {
                 Button(note == nil ? "New Branch Note" : "Open Branch Note") { actions.openBranchNote(worktree) }

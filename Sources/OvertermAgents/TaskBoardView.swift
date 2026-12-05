@@ -10,6 +10,8 @@ package struct TaskBoardView: View {
     @ObservedObject package var theme: ChromeTheme
     package let onTask: (TaskBoard.Row) -> Void
     package var onForget: ((TaskBoard.Row) -> Void)?
+    /// Archive Task… (#61), for a task whose worktree is there.
+    package var onArchive: ((TaskBoard.Row) -> Void)?
 
     package var body: some View {
         if rows.isEmpty {
@@ -36,7 +38,8 @@ package struct TaskBoardView: View {
                                 ForEach(group.rows) { row in
                                     TaskTile(
                                         row: row, theme: theme, highlighted: row.id == highlighted, onOpen: { onTask(row) },
-                                        onForget: row.record == nil ? nil : onForget.map { forget in { forget(row) } }
+                                        onForget: row.record == nil ? nil : onForget.map { forget in { forget(row) } },
+                                        onArchive: row.column == .archived ? nil : onArchive.map { archive in { archive(row) } }
                                     )
                                     .id(row.id)
                                 }
@@ -67,8 +70,10 @@ package struct TaskBoardView: View {
         var parts = [rows.count == 1 ? "1 task" : "\(rows.count) tasks"]
         let needs = rows.count { $0.column == .needsYou }
         if needs > 0 { parts.append(needs == 1 ? "1 needs you" : "\(needs) need you") }
-        let closed = rows.count { $0.tab == nil }
+        let closed = rows.count { $0.tab == nil && $0.column != .archived }
         if closed > 0 { parts.append("\(closed) without a tab") }
+        let archived = rows.count { $0.column == .archived }
+        if archived > 0 { parts.append("\(archived) archived") }
         return parts.joined(separator: " · ")
     }
 }
@@ -80,6 +85,7 @@ package struct TaskTile: View {
     package var highlighted = false
     package let onOpen: () -> Void
     package var onForget: (() -> Void)?
+    package var onArchive: (() -> Void)?
     @State private var hovering = false
 
     package var body: some View {
@@ -96,7 +102,12 @@ package struct TaskTile: View {
                     Label(agent.name, systemImage: agent.symbol).labelStyle(.titleAndIcon)
                 }
                 Spacer(minLength: 4)
-                if row.tab == nil {
+                if row.column == .archived {
+                    Button("Restore") { onOpen() }
+                        .buttonStyle(.borderless).foregroundStyle(theme.text)
+                        .help("Its worktree made again from its branch, the repository's setup run, its tab opened — its agent resumed if you say so")
+                        .accessibilityIdentifier("overview.task.restore")
+                } else if row.tab == nil {
                     Button(row.record?.agent != nil ? "Open Again" : "Open") { onOpen() }
                         .buttonStyle(.borderless).foregroundStyle(theme.text)
                         .help(row.record?.session != nil ? "A tab in its worktree, its agent back in its own conversation" : "A tab in its worktree")
@@ -120,7 +131,9 @@ package struct TaskTile: View {
         .onTapGesture(perform: onOpen)
         .help(row.task.isEmpty ? row.worktree : row.task + "\n\n" + row.worktree)
         .contextMenu {
-            Button(row.tab != nil ? "Go to Tab" : row.record?.agent != nil ? "Open Again" : "Open", action: onOpen)
+            Button(
+                row.column == .archived ? "Restore" : row.tab != nil ? "Go to Tab" : row.record?.agent != nil ? "Open Again" : "Open", action: onOpen)
+            if let onArchive { Button("Archive Task…", action: onArchive) }
             if let onForget { Button("Forget Task", action: onForget) }
         }
         .accessibilityElement(children: .ignore)
@@ -144,7 +157,7 @@ package struct TaskTile: View {
         var parts = [row.title, row.column.title, "on \(row.branch)"]
         if let agent = row.agent { parts.append(agent.name) }
         if let pr = row.pullRequest { parts.append("pull request \(pr.number), \(pr.state.rawValue)") }
-        parts.append(row.tab == nil ? "no tab open" : row.tabs > 1 ? "\(row.tabs) tabs" : "a tab open")
+        if row.column != .archived { parts.append(row.tab == nil ? "no tab open" : row.tabs > 1 ? "\(row.tabs) tabs" : "a tab open") }
         return parts.joined(separator: ", ")
     }
 }

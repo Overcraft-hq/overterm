@@ -924,6 +924,23 @@ tab, or opens the task again (`reopenTask`): a tab in the worktree named
 after the branch, its agent started with `AgentResume`'s command — Claude
 its own conversation by id, any other its last in the folder.
 
+Archive Task… (#61: a linked worktree's tab menu, its worktree row, a
+board tile's menu) removes a task's worktree and keeps its git state:
+`TaskArchive` (pure) refuses the main checkout, a detached HEAD and, unless
+the sheet's box is ticked, anything `git status --porcelain` lists — ticked,
+it is committed to the branch (`add -A`, one commit), never stashed: the
+stash is the repository's, shared by every worktree. The repository's
+archive command runs first in a tab of the worktree, a failure asked about.
+The record is marked archived (`TaskRecord.archived`: when, its head,
+whether Overterm committed) *before* `git worktree remove` (never
+`--force`; a refusal puts the record back), so `pruneGone` keeps it; the
+branch is never deleted. The board lists it in Archived. Restore
+(`restoreTask`, a tile's press or menu) checks the branch is still there,
+adds the worktree at its old path or the first free `<path>-N`
+(`TaskArchive.restorePath`), copies the setup's files, reserves its ports,
+makes the record live at the new path, and opens its tab with the setup
+command, its agent resumed in its own conversation when the person says so.
+
 Try with… (ERA-N9): New Task's "Try with several agents" gives one task to
 two or three agents (`AgentComparison`, pure). `createComparison` checks
 every sibling first — `<branch>-<agent>` new, its folder free, the base

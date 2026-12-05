@@ -80,7 +80,7 @@ package final class AgentOverviewModel: ObservableObject {
 
     /// The board's rows without a tab that have a record: the tasks whose
     /// tab was closed, listed under the cards too.
-    package var tasksWithoutTab: [TaskBoard.Row] { board.filter { $0.tab == nil && $0.record != nil } }
+    package var tasksWithoutTab: [TaskBoard.Row] { board.filter { $0.tab == nil && $0.record != nil && $0.column != .archived } }
 
     /// The board's highlight moved `offset` rows on, in the board's order.
     package func moveTask(_ offset: Int) {
