@@ -7,6 +7,14 @@ import AppKit
 /// without one. The database scenario's last part.
 extension E2ERunner {
     func kafkaChecks() async {
+        let registry = FakeSchemaRegistry()
+        do { try registry.start() } catch { return check("a fake Schema Registry", false, "\(error)") }
+        defer { registry.stop() }
+        // KAFKA-4: an Avro value framed as Confluent's serializer writes it.
+        registry.add(7, .init(text: #"{"type": "record", "name": "Order", "fields": [{"name": "id", "type": "long"}, {"name": "sku", "type": "string"}]}"#))
+        let avro: [UInt8] = [0, 0, 0, 0, 7, 0x54] + [6] + Array("A-1".utf8)  // id 42, sku "A-1"
+        await kafkaSchemaChecks(registry, avro)
+
         var connection = DatabaseConnection(name: "Kafka", kind: .kafka)
         connection.host = "127.0.0.1"
         connection.port = 59092
@@ -41,7 +49,48 @@ extension E2ERunner {
             "PEEK reads it back, its key and value",
             await eventually(10) { console.current?.result?.rows.first.map { $0[3] == "order-1" && $0[4] == "{\"id\": 1}" } == true },
             "\(String(describing: console.current?.result?.rows)) \(console.current?.error ?? "")")
+
+        // KAFKA-4 with a broker: a framed value PEEK shows as JSON, its schema said.
+        var withRegistry = connection
+        withRegistry.id = UUID()
+        withRegistry.name = "Kafka with registry"
+        withRegistry.schemaRegistry = registry.url
+        let writer = KafkaDriver(withRegistry, password: nil)
+        let framedTopic = topic + ".avro"
+        _ = try? await writer.produce(framedTopic, partition: 0, key: nil, value: avro)
+        await writer.close()
+        try? model.store.save(withRegistry)
+        app.runInDatabaseConsole(withRegistry, "PEEK \(framedTopic) 5")
+        check(
+            "PEEK shows a registry-framed Avro value as JSON",
+            await eventually(10) {
+                guard let console = editor.active?.sqlConsole, console.connection?.id == withRegistry.id, let row = console.current?.result?.rows.first
+                else { return false }
+                return row[4] == #"{"id":42,"sku":"A-1"}"# && row[6] == "Avro #7"
+            }, "\(String(describing: editor.active?.sqlConsole?.current?.result?.rows)) \(editor.active?.sqlConsole?.current?.error ?? "")")
+        await model.session(withRegistry).close()
         await session.close()
+    }
+
+    /// Without a broker: the driver's PEEK rows from framed values, through
+    /// the fake registry — decoded, plain text untouched, an unknown id said.
+    private func kafkaSchemaChecks(_ registry: FakeSchemaRegistry, _ avro: [UInt8]) async {
+        var connection = DatabaseConnection(name: "Kafka registry", kind: .kafka)
+        connection.schemaRegistry = registry.url
+        check("a registry address is taken", connection.problem == nil, connection.problem ?? "")
+        let driver = KafkaDriver(connection, password: nil)
+        let result = await driver.rows(for: [
+            KafkaWire.Message(offset: 0, timestamp: 0, key: nil, value: avro, valueSize: avro.count),
+            KafkaWire.Message(offset: 1, timestamp: 0, key: nil, value: Array("plain".utf8), valueSize: 5),
+            KafkaWire.Message(offset: 2, timestamp: 0, key: nil, value: [0, 0, 0, 0, 9, 1], valueSize: 6),
+        ])
+        check("the grid gains a schema column", result.columns.last == "schema", "\(result.columns)")
+        check("an Avro value reads as JSON", result.rows.first?[4] == #"{"id":42,"sku":"A-1"}"#, "\(result.rows)")
+        check("plain text is left as it was", result.rows.count > 1 && result.rows[1][4] == "plain" && result.rows[1][6] == nil, "\(result.rows)")
+        check(
+            "an id the registry doesn't have is shown as bytes and said",
+            result.rows.count > 2 && result.rows[2][4]?.hasPrefix("0x") == true && result.message?.contains("Schema 9") == true,
+            "\(result.rows) \(result.message ?? "")")
     }
 }
 #endif

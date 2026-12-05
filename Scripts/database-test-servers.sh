@@ -24,7 +24,10 @@
 # Kafka is apart too: Scripts/database-test-servers.sh kafka — Apache Kafka
 # 4.1 (KRaft, one node): plaintext on :59092, SASL on :59093 (PLAIN, and
 # SCRAM-SHA-256/512 for `ot` / `otpass`), and a topic per codec — ot.codec.gzip,
-# .snappy, .lz4, .zstd — written by Kafka's own console producer. Then:
+# .snappy, .lz4, .zstd — written by Kafka's own console producer; beside it
+# Confluent's Schema Registry on :58081 (in the broker's network, its own
+# container) and two topics its console producers wrote, ot.avro and
+# ot.proto. Then:
 #   OVERTERM_DB_TESTS=1 swift test --filter KafkaTests
 # `… kafka stop` removes it.
 # Oracle Database is larger still (~2.3 GB), and apart too:
@@ -54,12 +57,14 @@ if [[ "${1:-}" == "queues" ]]; then
 fi
 
 if [[ "${1:-}" == "kafka" ]]; then
-  docker rm -f ot-kafka >/dev/null 2>&1 || true
+  docker rm -f ot-kafka-registry ot-kafka >/dev/null 2>&1 || true
   if [[ "${2:-}" == "stop" ]]; then
     echo "==> stopped"
     exit 0
   fi
-  docker run -d --name ot-kafka -p 59092:9092 -p 59093:9093 \
+  # The registry shares the broker's network (it reaches its INTERNAL
+  # listener as localhost), so its port is published here.
+  docker run -d --name ot-kafka -p 59092:9092 -p 59093:9093 -p 58081:8081 \
     -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller \
     -e KAFKA_LISTENERS='PLAINTEXT://:9092,SASL_PLAINTEXT://:9093,CONTROLLER://:9094,INTERNAL://:9095' \
     -e KAFKA_ADVERTISED_LISTENERS='PLAINTEXT://127.0.0.1:59092,SASL_PLAINTEXT://127.0.0.1:59093,INTERNAL://localhost:9095' \
@@ -88,7 +93,25 @@ if [[ "${1:-}" == "kafka" ]]; then
     printf 'one\ntwo\nthree\n' | docker exec -i ot-kafka "$bin/kafka-console-producer.sh" --bootstrap-server localhost:9095 \
       --topic "ot.codec.$codec" --compression-codec "$codec" >/dev/null
   done
-  echo "==> Kafka :59092 (plaintext), :59093 (SASL, ot/otpass)"
+  docker run -d --name ot-kafka-registry --network container:ot-kafka \
+    -e SCHEMA_REGISTRY_HOST_NAME=localhost -e SCHEMA_REGISTRY_LISTENERS=http://0.0.0.0:8081 \
+    -e SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://localhost:9095 \
+    confluentinc/cp-schema-registry:8.0.0 >/dev/null
+  for _ in $(seq 1 120); do
+    if curl -sf "http://127.0.0.1:58081/subjects" >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  curl -sf "http://127.0.0.1:58081/subjects" >/dev/null || { echo "error: the Schema Registry didn't come up" >&2; exit 1; }
+  # Values as Confluent's own serializers write them: magic 0, the id, the bytes.
+  printf '{"id":1,"name":"one"}\n{"id":2,"name":"two"}\n' | docker exec -i ot-kafka-registry kafka-avro-console-producer \
+    --bootstrap-server localhost:9095 --topic ot.avro --property schema.registry.url=http://localhost:8081 \
+    --property value.schema='{"type":"record","name":"Item","fields":[{"name":"id","type":"int"},{"name":"name","type":"string"}]}' \
+    >/dev/null 2>&1
+  printf '{"id":1,"name":"one"}\n{"id":2,"name":"two"}\n' | docker exec -i ot-kafka-registry kafka-protobuf-console-producer \
+    --bootstrap-server localhost:9095 --topic ot.proto --property schema.registry.url=http://localhost:8081 \
+    --property value.schema='syntax = "proto3"; package ot; message Item { int32 id = 1; string name = 2; }' \
+    >/dev/null 2>&1
+  echo "==> Kafka :59092 (plaintext), :59093 (SASL, ot/otpass); Schema Registry :58081"
   exit 0
 fi
 
