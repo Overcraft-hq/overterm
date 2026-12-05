@@ -279,6 +279,7 @@ package final class AgentOverviewModel: ObservableObject {
         if let prompt = card.prompt {
             parts.append("It asks: \(oneLine(prompt.question)); answers " + prompt.choices.map(\.label).joined(separator: ", "))
         }
+        if let status = card.status { parts.append(status.shown(now: now)) }
         var place: [String] = []
         if let directory = card.directory { place.append("in \((directory as NSString).lastPathComponent)") }
         if let branch = card.branch { place.append("on \(branch)") }

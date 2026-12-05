@@ -73,6 +73,9 @@ package enum AgentCoordinationMCP {
     }
     /// Whether a pane has a question waiting already.
     package static var asking: (String) -> Bool = { MCPApprovals.shared.asksQuestion(pane: $0) }
+    /// Panes whose question is on its way to `MCPApprovals`: held from the
+    /// check to the answer, so two calls at once can't both ask.
+    private static var reserved: Set<String> = []
 
     package static func call(_ name: String, _ arguments: [String: Any], pane: String?) async throws -> [String: Any] {
         guard names.contains(name) else { throw BrowserMCP.ToolError(message: "Unknown tool: \(name).") }
@@ -94,7 +97,8 @@ package enum AgentCoordinationMCP {
             case .success(let parsed): question = parsed
             case .failure(let error): throw BrowserMCP.ToolError(message: error.message)
             }
-            guard !asking(pane) else { return BrowserMCP.errorResult(AgentQuestion.alreadyAsking) }
+            guard !asking(pane), reserved.insert(pane).inserted else { return BrowserMCP.errorResult(AgentQuestion.alreadyAsking) }
+            defer { reserved.remove(pane) }
             switch await ask(question, pane) {
             case .allowed(let choice) where question.choices.contains(choice): return BrowserMCP.textResult(AgentQuestion.answered(choice))
             case .allowed, .declined: return BrowserMCP.textResult(AgentQuestion.dismissed)

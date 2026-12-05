@@ -224,19 +224,27 @@ package enum GitMCP {
             entry.uncommitted = read.files
             entry.lastCommit = read.lastCommit
             entry.statuses = (scene.statuses[key(worktree.path)] ?? []).sorted { $0.set > $1.set }
-            let porcelain = (try? await Git.run(["status", "--porcelain", "--untracked-files=normal"], in: worktree.path, timeout: 10, outputLimit: 262_144)) ?? ""
-            let uncommitted = WorktreesText.paths(porcelain: porcelain)
-            entry.untracked = porcelain.split(separator: "\n").count { $0.hasPrefix("??") }
+            // NUL-separated: a name with " -> " or a quote in it stays itself;
+            // an untracked folder's files each listed.
+            let limit = 1_048_576
+            let porcelain =
+                (try? await Git.run(["status", "--porcelain", "-z", "--untracked-files=all"], in: worktree.path, timeout: 10, outputLimit: limit)) ?? ""
+            let uncommitted = WorktreesText.paths(porcelainZ: porcelain)
+            entry.untracked = WorktreesText.untracked(porcelainZ: porcelain)
+            // A read cut at its limit (Git.run stops there): counts are a floor.
+            var cut = porcelain.utf8.count >= limit
             if names {
                 var committed: [String] = []
                 if let base, !worktree.isDetached,
-                    let diff = try? await Git.run(["diff", "--name-only", "\(base)...HEAD"], in: worktree.path, timeout: 10, outputLimit: 262_144)
+                    let diff = try? await Git.run(["diff", "--name-only", "-z", "\(base)...HEAD"], in: worktree.path, timeout: 10, outputLimit: limit)
                 {
-                    committed = diff.split(separator: "\n").map(String.init)
+                    committed = WorktreesText.paths(nameOnlyZ: diff)
+                    cut = cut || diff.utf8.count >= limit
                 }
                 let merged = WorktreesText.merged(committed, uncommitted)
                 entry.changed = merged.names
                 entry.changedTotal = merged.total
+                entry.changedAtLeast = cut
             }
             entries.append(entry)
         }

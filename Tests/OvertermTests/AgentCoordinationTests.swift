@@ -80,7 +80,15 @@ final class AgentCoordinationTests: XCTestCase {
         other.changedTotal = 60
         let shown = WorktreesText.text([other], base: nil, namesAllowed: true, total: 1)
         XCTAssertTrue(shown.contains("Files changed (60): a.swift, b.swift, …"), shown)
-        XCTAssertEqual(WorktreesText.paths(porcelain: " M a.swift\nR  old.swift -> new.swift\n?? n.txt\n"), ["a.swift", "new.swift", "n.txt"])
+        let z = " M a.swift\0R  new.swift\0old.swift\0?? a -> b.txt\0?? new/x.swift\0"
+        XCTAssertEqual(WorktreesText.paths(porcelainZ: z), ["a.swift", "new.swift", "a -> b.txt", "new/x.swift"])
+        XCTAssertEqual(WorktreesText.untracked(porcelainZ: z), 2)
+        XCTAssertEqual(WorktreesText.paths(nameOnlyZ: "a\0b c\0"), ["a", "b c"])
+        var cut = WorktreesText.Entry(folder: "big")
+        cut.changed = ["a"]
+        cut.changedTotal = 1
+        cut.changedAtLeast = true
+        XCTAssertTrue(WorktreesText.text([cut], base: nil, namesAllowed: true, total: 1).contains("Files changed (1+)"))
         XCTAssertEqual(WorktreesText.merged(["a", "b"], ["b", "c"]).names, ["a", "b", "c"])
     }
 
@@ -129,6 +137,29 @@ final class AgentCoordinationTests: XCTestCase {
         } catch let error as BrowserMCP.ToolError {
             XCTAssertTrue(error.message.contains("2 to 4"), error.message)
         }
+    }
+
+    func testTwoQuestionsAtOnceFromOnePaneAskOnce() async throws {
+        let tab = Tab(terminal: TerminalView(), agent: .claude)
+        AgentCoordinationMCP.tabOfPane = { _ in tab }
+        AgentCoordinationMCP.asking = { _ in false }
+        var asked = 0
+        AgentCoordinationMCP.ask = { _, _ in
+            asked += 1
+            for _ in 0..<20 { await Task.yield() }
+            return .allowed("Yes")
+        }
+        func ask() -> Task<String, Never> {
+            Task { @MainActor in
+                let answer = try? await AgentCoordinationMCP.call("ask_user", ["question": "Ship?", "choices": ["Yes", "No"]], pane: "pane-1")
+                return answer.map { self.text($0) } ?? ""
+            }
+        }
+        let first = ask()
+        let second = ask()
+        let answers = [await first.value, await second.value]
+        XCTAssertEqual(asked, 1)
+        XCTAssertTrue(answers.contains(AgentQuestion.alreadyAsking), "\(answers)")
     }
 
     func testAQuestionIsHeldAsAnMCPRequestAndAnsweredByAChoice() async {

@@ -132,6 +132,8 @@ package enum WorktreesText {
         package var changed: [String]?
         /// How many names there were before the cap.
         package var changedTotal = 0
+        /// A listing was cut at its byte limit: the total is a floor.
+        package var changedAtLeast = false
         /// What the agents working there said (`AgentStatusLine`), newest first.
         package var statuses: [AgentStatusLine] = []
 
@@ -164,9 +166,9 @@ package enum WorktreesText {
             }
             if let changed = entry.changed {
                 if changed.isEmpty {
-                    lines.append("  Files changed: none")
+                    lines.append(entry.changedAtLeast ? "  Files changed: too many to list" : "  Files changed: none")
                 } else {
-                    lines.append("  Files changed (\(entry.changedTotal)): " + changed.joined(separator: ", ") + (entry.changedTotal > changed.count ? ", …" : ""))
+                    lines.append("  Files changed (\(entry.changedTotal)\(entry.changedAtLeast ? "+" : "")): " + changed.joined(separator: ", ") + (entry.changedTotal > changed.count ? ", …" : ""))
                 }
             }
         }
@@ -176,14 +178,35 @@ package enum WorktreesText {
         return lines.joined(separator: "\n")
     }
 
-    /// `git status --porcelain` lines as paths (a rename's new name), in order.
-    package static func paths(porcelain: String) -> [String] {
-        porcelain.split(separator: "\n").compactMap { line -> String? in
-            guard line.count > 3 else { return nil }
-            let path = String(line.dropFirst(3))
-            if let arrow = path.range(of: " -> ") { return String(path[arrow.upperBound...]) }
-            return path
+    /// `git status --porcelain -z` records as paths, in order: a rename's
+    /// or copy's new name (its old one, the next field, skipped); names
+    /// as they are, never unquoted or split on " -> ". Whether a record
+    /// is untracked is `untracked(porcelainZ:)`.
+    package static func paths(porcelainZ: String) -> [String] {
+        records(porcelainZ).map(\.path)
+    }
+
+    /// How many of the records are untracked (`??`).
+    package static func untracked(porcelainZ: String) -> Int {
+        records(porcelainZ).count { $0.code == "??" }
+    }
+
+    private static func records(_ text: String) -> [(code: String, path: String)] {
+        var fields = text.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)[...]
+        var out: [(String, String)] = []
+        while let field = fields.popFirst() {
+            guard field.count > 3 else { continue }
+            let code = String(field.prefix(2))
+            out.append((code, String(field.dropFirst(3))))
+            // A rename or copy: its source path follows as a field of its own.
+            if code.contains("R") || code.contains("C") { _ = fields.popFirst() }
         }
+        return out
+    }
+
+    /// `git diff --name-only -z` as paths.
+    package static func paths(nameOnlyZ: String) -> [String] {
+        nameOnlyZ.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
     }
 
     /// The branch's names, then the uncommitted ones not among them; capped.
