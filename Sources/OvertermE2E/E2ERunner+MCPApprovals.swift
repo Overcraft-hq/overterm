@@ -85,6 +85,7 @@ extension E2ERunner {
         _ = await fifth.value
         check("answered in the Inbox, its sheet closes", await eventually(3) { self.window.attachedSheet == nil })
         await agentCoordinationChecks(tab: tab)
+        await handBackChecks(tab: tab)
     }
 }
 #endif
