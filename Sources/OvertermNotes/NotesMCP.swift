@@ -6,7 +6,9 @@ import Foundation
 /// a note; with Settings ▸ Notes' "Agents can add drawings" they may add a
 /// new Excalidraw drawing (`notes_draw`), and nothing else. Every tool
 /// keeps to the folders Settings ▸ Notes opens to agents (`NotesAgentScope`,
-/// NOTE-G5): a note outside them is never named, read or linked to.
+/// NOTE-G5): a note outside them is never found, read, or listed among a
+/// note's links and backlinks — an open note's own text is given as written,
+/// `[[links]]` in it included.
 @MainActor
 package enum NotesMCP {
     package static func call(
@@ -45,6 +47,10 @@ package enum NotesMCP {
             } catch {
                 throw BrowserMCP.ToolError(message: error.localizedDescription)
             }
+            // Its properties as read now: an iCloud placeholder was indexed without them.
+            guard !NotesAgentScope.isWithheld(NoteParser.parse(text)) else {
+                throw BrowserMCP.ToolError(message: "No note “\(target)” in the folders open to agents — notes_search finds them.")
+            }
             // Bounded both ways: a negative prefix traps.
             let limit = min(max(arguments["max_chars"] as? Int ?? 40_000, 100), 1_000_000)
             return BrowserMCP.textResult(
@@ -81,13 +87,12 @@ package enum NotesMCP {
         guard vault.contains(place.appendingPathComponent("x")) else {
             throw BrowserMCP.ToolError(message: "“\(folder ?? "")” isn't a folder of the vault.")
         }
-        // The drawing's own path, as written and as the disk resolves it.
-        guard scope.allows((folder ?? settings.folder) + "/x", in: vault) else {
-            throw BrowserMCP.ToolError(
-                message: "“\(folder ?? settings.folder)” isn't a folder open to agents — \(NotesAgentScope.settingName) says which are.")
-        }
         // A name, not a path: slashes and colons can't make it leave the folder.
         let name = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespaces)
+        let refused = BrowserMCP.ToolError(
+            message: "“\(folder ?? settings.folder)” isn't a folder open to agents — \(NotesAgentScope.settingName) says which are.")
+        // The drawing's own path, as written and as the disk resolves it — before converting, and again once named.
+        guard scope.allows((folder ?? settings.folder) + "/" + (name.isEmpty ? "Drawing" : name) + ".md", in: vault) else { throw refused }
         let saveAs: DrawingFile.Encoding = settings.compress ? .compressed : .json
         let drawn = try await DrawingConverter.shared.convert(elements, saveAs: saveAs)
         guard let empty = DrawingFile.parse(DrawingFile.new(markdown: true), markdown: true) else {
@@ -96,6 +101,7 @@ package enum NotesMCP {
         let text = empty.updated(scene: drawn.scene, encoding: saveAs, texts: drawn.texts).text
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         let url = NotesVault.freeName(name.isEmpty ? "Drawing" : name, extension: settings.useExcalidrawExtension ? "excalidraw.md" : "md", in: place)
+        guard scope.allows(vault.relativePath(of: url), in: vault) else { throw refused }
         try NoteFiles.write(text, to: url)
         notes.reload()
         return url
@@ -130,6 +136,10 @@ package enum NotesMCP {
             text = try loaded.get()
         } catch {
             throw BrowserMCP.ToolError(message: error.localizedDescription)
+        }
+        // Its properties as read now: an iCloud placeholder was indexed without them.
+        guard !NotesAgentScope.isWithheld(NoteParser.parse(text)) else {
+            return "No note for \(branch) in the vault (it would be \(path)). The user writes one with Open Branch Note; there is nothing more to read."
         }
         return branchText(path: path, branch: branch, text: text, index: index) { isOpen($0, index: index, vault: vault, scope: scope) }
     }
@@ -168,7 +178,8 @@ package enum NotesMCP {
             out.append(tagged.isEmpty ? "No note is tagged #\(tag)." : "Tagged #\(tag):\n" + tagged.map { "- \($0)" }.joined(separator: "\n"))
             return out.joined(separator: "\n\n")
         }
-        let named = index.notes(matching: query, limit: scope.isEverything ? limit : max(index.paths.count, limit)).filter(open.contains).prefix(limit)
+        // Ranked whole, then filtered: a withheld or closed note never takes an open one's place.
+        let named = index.notes(matching: query, limit: max(index.paths.count, limit)).filter(open.contains).prefix(limit)
         if !named.isEmpty { out.append("Notes by name:\n" + named.map { "- \($0)" }.joined(separator: "\n")) }
         let paths = index.paths.filter(open.contains)
         let lines = await Task.detached(priority: .userInitiated) { NotesSearch.lines(query, in: vault, paths: paths, perNote: 3, limit: limit) }.value

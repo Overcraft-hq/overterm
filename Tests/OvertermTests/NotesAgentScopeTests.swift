@@ -100,6 +100,29 @@ final class NotesAgentScopeTests: XCTestCase {
         // The whole vault: what installs from before keep — but a withheld note still isn't named.
         let all = text(try await NotesMCP.call("notes_search", ["query": "quokka"], notes: notes, scope: .everything))
         XCTAssertTrue(all.contains("Private/Diary.md") && !all.contains("Salary"), all)
+        // A withheld note ranked first never takes an open one's place.
+        let one = text(try await NotesMCP.call("notes_search", ["query": "Sal", "limit": 1], notes: notes, scope: .everything))
+        XCTAssertFalse(one.contains("Salary"), one)
+    }
+
+    func testANoteReadWithheldByItsTextIsMissing() async throws {
+        // Indexed without its properties (an iCloud placeholder), withheld by what is read.
+        let notes = NotesModel(vault: NotesVault(root: dir))
+        _ = try await NotesMCP.call("notes_search", ["query": "x"], notes: notes, scope: .everything)
+        try "---\nagents: false\n---\n# Spec\nquokka spec".write(to: dir.appendingPathComponent("Work/Deep/Spec.md"), atomically: true, encoding: .utf8)
+        do {
+            let said = text(try await NotesMCP.call("notes_read", ["note": "Spec"], notes: notes, scope: .everything))
+            XCTFail("read a note its own text withholds: \(said)")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertTrue(error.message.contains("No note"), error.message)
+        }
+    }
+
+    func testCaseIsComparedExactlyOnACaseSensitiveDisk() {
+        let scope = NotesAgentScope(["Work"])
+        XCTAssertTrue(scope.allows(written: "work/Plan.md", foldsCase: true))
+        XCTAssertFalse(scope.allows(written: "work/Plan.md", foldsCase: false))
+        XCTAssertTrue(scope.allows(written: "Work/Plan.md", foldsCase: false))
     }
 
     func testReadRefusesClosedNotesAsMissingAndHidesTheirLinks() async throws {
@@ -145,6 +168,13 @@ final class NotesAgentScopeTests: XCTestCase {
             XCTAssertTrue(error.message.contains("isn't a folder open to agents"), error.message)
         }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("Private").path), ["Diary.md"])
+        // The folder named is the open one's parent: the drawing would land beside it, not in it.
+        do {
+            _ = try await NotesMCP.draw(title: "Map", elements: [["type": "rectangle"]], folder: "Work", notes: notes, scope: NotesAgentScope(["Work/Deep"]))
+            XCTFail("drew beside the open folder")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertTrue(error.message.contains("isn't a folder open to agents"), error.message)
+        }
     }
 
     // MARK: The setting
@@ -157,8 +187,10 @@ final class NotesAgentScopeTests: XCTestCase {
         XCTAssertTrue(FreshInstall.setsAgentNoteFolders(isSet: false))
         XCTAssertFalse(FreshInstall.setsAgentNoteFolders(isSet: true))
 
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("scope-settings-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: file) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("scope-settings-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("settings.json")
         let settings = Settings(url: file, watch: false)
         let suite = "scope-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

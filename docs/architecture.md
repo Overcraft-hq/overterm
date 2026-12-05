@@ -3487,9 +3487,13 @@ in it, and `.obsidian/` is read for where things go, never written.
   inside a listed folder, case ignored — and as the disk resolves it, its
   symlinks and the folders' own followed, so a link in an open folder to a
   closed note is refused; a note whose properties say `agents: false` is
-  never handed on. A closed note is answered as a missing one, never named
-  among search results, links or backlinks; `notes_branch` asks the folder
-  before the index; `notes_draw` writes only into an open folder. `*` is
+  never handed on — checked on the index and again on the text read, which
+  an iCloud placeholder was indexed without. A closed note is answered as a
+  missing one and never named in search results or a note's "Links to" and
+  "Linked from" lists (an open note's own text goes as written, its
+  `[[links]]` too); a volume that is case-sensitive is compared exactly; `notes_branch` asks the folder
+  before the index; `notes_draw` writes only into an open folder, the drawing's own path
+  checked before it is converted and again once named. `*` is
   the whole vault — the setting's default, so an install from before keeps
   what it had — and a fresh install starts with `Branches` alone
   (`FreshInstall.agentNoteFolders`, written once by

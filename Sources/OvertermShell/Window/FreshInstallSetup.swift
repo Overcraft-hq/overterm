@@ -70,9 +70,14 @@ package enum FreshInstallSetup {
     ) -> Bool {
         guard launch == .fresh, defaults.object(forKey: FreshInstall.agentNoteFoldersDecidedKey) == nil else { return false }
         guard !AppEnvironment.isIsolated || isolatedToo else { return false }
-        defaults.set(true, forKey: FreshInstall.agentNoteFoldersDecidedKey)
-        guard FreshInstall.setsAgentNoteFolders(isSet: settings.isSet(FreshInstall.agentNoteFoldersKey)) else { return false }
+        guard FreshInstall.setsAgentNoteFolders(isSet: settings.isSet(FreshInstall.agentNoteFoldersKey)) else {
+            defaults.set(true, forKey: FreshInstall.agentNoteFoldersDecidedKey)
+            return false
+        }
         settings.set(FreshInstall.agentNoteFoldersKey, .list(FreshInstall.agentNoteFolders))
+        // Decided only once the file holds it: a write that failed is tried at the next launch.
+        guard (try? SettingsJSON.object(from: settings.fileText))?[FreshInstall.agentNoteFoldersKey] != nil else { return false }
+        defaults.set(true, forKey: FreshInstall.agentNoteFoldersDecidedKey)
         return true
     }
 

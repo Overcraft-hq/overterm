@@ -54,28 +54,37 @@ package struct NotesAgentScope: Equatable, Sendable {
     }
 
     /// Whether `path` (vault-relative) is in one of the folders as written.
-    /// Case is ignored, as the Mac's disks ignore it. Pure.
-    package func allows(written path: String) -> Bool {
+    /// Case is ignored where the disk ignores it (`foldsCase`, the Mac's
+    /// usual volumes); a case-sensitive one compares exactly. Pure.
+    package func allows(written path: String, foldsCase: Bool = true) -> Bool {
         guard let plain = Self.relative(path), !plain.isEmpty else { return false }
         if isEverything { return true }
-        let lowered = plain.lowercased()
-        return folders.contains { folder in
-            let base = folder.lowercased()
-            return lowered == base || lowered.hasPrefix(base + "/")
-        }
+        return folders.contains { folder in Self.isInside(plain, folder, foldsCase: foldsCase) }
+    }
+
+    /// `path` is `folder` or below it.
+    private static func isInside(_ path: String, _ folder: String, foldsCase: Bool) -> Bool {
+        let (path, folder) = foldsCase ? (path.lowercased(), folder.lowercased()) : (path, folder)
+        return path == folder || path.hasPrefix(folder + "/")
+    }
+
+    /// Whether the vault's volume ignores case in names, as APFS usually does;
+    /// unknown counts as sensitive — the stricter.
+    package static func foldsCase(_ vault: NotesVault) -> Bool {
+        let sensitive = try? vault.root.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames
+        return sensitive == false
     }
 
     /// Whether `path` is allowed both as written and as the disk resolves
     /// it, its folders' own links resolved too. The whole vault takes the
     /// index's notes as they are, as before the setting.
     package func allows(_ path: String, in vault: NotesVault) -> Bool {
-        guard allows(written: path) else { return false }
-        if isEverything { return true }
-        guard let plain = Self.relative(path) else { return false }
-        let resolved = Self.resolved(vault.root.appendingPathComponent(plain)).lowercased()
+        if isEverything { return allows(written: path) }
+        let folds = Self.foldsCase(vault)
+        guard allows(written: path, foldsCase: folds), let plain = Self.relative(path) else { return false }
+        let resolved = Self.resolved(vault.root.appendingPathComponent(plain))
         return folders.contains { folder in
-            let base = Self.resolved(vault.root.appendingPathComponent(folder, isDirectory: true)).lowercased()
-            return resolved == base || resolved.hasPrefix(base + "/")
+            Self.isInside(resolved, Self.resolved(vault.root.appendingPathComponent(folder, isDirectory: true)), foldsCase: folds)
         }
     }
 
