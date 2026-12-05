@@ -51,6 +51,8 @@ extension E2ERunner {
         waiting.activity.seen()
         second.updateAttentionBadge()
 
+        await moveChecks(second: second)
+
         // A window closed while others stay: its tabs leave the session.
         third.window?.close()
         check("a closed window leaves the list", await eventually(3) { WindowList.controllers.count == 2 })
@@ -60,6 +62,57 @@ extension E2ERunner {
         second.window?.close()
         check("closing the last other window leaves one", await eventually(3) { WindowList.controllers.count == 1 })
         check("and a session file of one window", await eventually(4) { SessionState.load().map { $0.otherWindows == nil } == true })
+    }
+
+    /// Move Tab to Window, Move Tab to New Window, Move Group to New
+    /// Window: the tab goes running, its pane in the other window.
+    private func moveChecks(second: TerminalWindowController) async {
+        let before = WindowList.controllers.count
+        check("a window's only tab can't move to a new one", app.moveToNewWindow([app.store.tabs[0]]) == nil && WindowList.controllers.count == before)
+        let menu = second.menu(for: second.store.tabs[0])
+        check(
+            "the tab menu offers the moves",
+            menu.item(withTitle: "Move Tab to New Window")?.isEnabled == true && menu.item(withTitle: "Move Tab to Window")?.submenu?.items.count == before - 1)
+
+        // Into a window already open.
+        let moved = second.store.tabs[0]
+        let pane = moved.terminal
+        second.move([moved], to: app, group: nil)
+        check("the tab left its window", second.store.tabs.allSatisfy { $0 !== moved } && second.store.tabs.count == 1)
+        check("and is the other's, selected", app.store.tabs.last === moved && app.store.selectedID == moved.id && app.holder(of: moved.id) === app)
+        check("its pane the same, running, in the other window", moved.terminal === pane && !pane.processExited && pane.window === app.window)
+        check(
+            "the session says where it went",
+            await eventually(4) {
+                let state = SessionState.load()
+                return state?.tabs.count == 2 && state?.otherWindows?.first?.tabs.count == 1
+            }, "\(String(describing: SessionState.load()?.tabs.count))")
+
+        // Into a new window.
+        guard let fresh = app.moveToNewWindow([moved]) else { return check("Move Tab to New Window opens one", false) }
+        check("Move Tab to New Window opens one, the tab in it", WindowList.controllers.count == before + 1 && fresh.store.tabs.map(\.id) == [moved.id])
+        check("its pane still running there", moved.terminal === pane && !pane.processExited && pane.window === fresh.window)
+        check("and the window it left keeps the rest", app.store.tabs.count == 1 && app.store.tabs.allSatisfy { $0 !== moved })
+
+        // An island to a new window: the island goes with its tabs.
+        fresh.newTab(from: nil)
+        let grouped = [fresh.store.tabs[0]]
+        guard let group = fresh.store.addToNewGroup(grouped, name: "moving island") else { return check("an island made", false) }
+        fresh.updateGroupBars()
+        guard let islandWindow = fresh.moveToNewWindow(group: group) else { return check("Move Group to New Window opens one", false) }
+        check(
+            "Move Group to New Window takes the island",
+            islandWindow.store.groups.map(\.name) == ["moving island"] && islandWindow.store.tabs.map(\.id) == grouped.map(\.id)
+                && islandWindow.store.tabs.allSatisfy { $0.groupID == group.id })
+        check("and leaves it nowhere else", fresh.store.groups.isEmpty && fresh.store.tabs.count == 1)
+
+        // Everything moved out of a window closes it.
+        let count = WindowList.controllers.count
+        islandWindow.move(islandWindow.store.tabs, to: fresh, group: nil)
+        check("a window left empty closes", await eventually(3) { WindowList.controllers.count == count - 1 } && islandWindow.window?.isVisible != true)
+        check("its tab now loose in the other", fresh.store.tabs.count == 2 && fresh.store.groups.isEmpty)
+        fresh.window?.close()
+        _ = await eventually(3) { WindowList.controllers.count == count - 2 }
     }
 }
 #endif

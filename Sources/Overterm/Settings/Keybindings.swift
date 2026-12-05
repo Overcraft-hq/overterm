@@ -283,6 +283,7 @@ package enum KeyCommands {
         // TERM-U4: Suspend Tab and Resume Tab as one command, in the menu
         // and ⌘K, bindable; no key by default.
         .init("tabs.suspend", "Suspend / Resume Tab", group: "Tabs"),
+        .init("tabs.moveToNewWindow", "Move Tab to New Window", group: "Tabs"),
         .init("worktrees.cleanUp", "Clean Up Merged Worktrees…", group: "Tabs"),
         .init("tabs.close", "Close (the pane, or the tab)", group: "Tabs", key: "cmd+w", ghostty: "close_surface"),
         // The last tab closed in the window, its text printed again (TERM-G4).
@@ -324,6 +325,7 @@ package enum KeyCommands {
         .init("groups.focus", "Focus on This Group", group: "Groups", key: "ctrl+cmd+f"),
         .init("groups.stash", "Stash Group", group: "Groups", key: "ctrl+cmd+s"),
         .init("groups.broadcast", "Broadcast Input to Group…", group: "Groups", key: "ctrl+cmd+b"),
+        .init("groups.moveToNewWindow", "Move Group to New Window", group: "Groups"),
         // ⌃⌘1…9, not the ⌃1…9 the designs drew: ⌃2 and ⌃6 are real control
         // characters a terminal has to pass through.
         .init("groups.goto1", "Go to Group 1", group: "Groups", key: "ctrl+cmd+1"),

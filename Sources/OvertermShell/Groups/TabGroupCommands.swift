@@ -223,6 +223,10 @@ extension TerminalWindowController {
                 group.isStashed == true ? self?.restoreGroup(group) : self?.stashGroup(group)
             })
         menu.addItem(.separator())
+        menu.addItem(
+            ClosureMenuItem("Move Group to New Window", enabled: !group.isStashed && canMoveToNewWindow(tabs)) { [weak self] in
+                self?.moveToNewWindow(group: group)
+            })
         menu.addItem(ClosureMenuItem("Ungroup") { [weak self] in self?.store.ungroup(group) })
         menu.addItem(ClosureMenuItem("Close Group (\(tabs.count) tab\(tabs.count == 1 ? "" : "s"))") { [weak self] in self?.closeGroup(group) })
         return menu
