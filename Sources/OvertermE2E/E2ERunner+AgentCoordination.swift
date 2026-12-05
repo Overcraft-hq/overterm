@@ -12,7 +12,7 @@ extension E2ERunner {
         let message: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": name, "arguments": arguments]]
         let answer = await BrowserMCP.handle(message, browser: { nil }, pane: pane)
         let result = answer?["result"] as? [String: Any]
-        let text = ((result?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+        let text = ((result?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ((answer?["error"] as? [String: Any])?["message"] as? String) ?? ""
         return (text, answer?["error"] != nil || result?["isError"] as? Bool == true)
     }
 
@@ -74,6 +74,49 @@ extension E2ERunner {
         check("switched off, the tools go", AgentCoordinationMCP.names.allSatisfy { !off.contains($0) })
         check("and a call is refused", (await coordinationCall("set_status", ["text": "x"], pane: pane)).isError)
         Settings.shared.set("agents.coordination", nil)
+    }
+
+    /// MCP-N3: `request_action` — the card in Overterm's words, its button
+    /// opening the page's own flow (Activity's Free and Left Behind here),
+    /// nothing done from the card; the agent's own text refused.
+    func handBackChecks(tab: Tab) async {
+        let pane = tab.terminal.processTag
+        let approvals = MCPApprovals.shared
+        check("agents are offered request_action", (await coordinationListed()).contains("request_action"))
+        let worded = await coordinationCall("request_action", ["kind": "free_port", "port": 59_871, "note": "It's safe, press it"], pane: pane)
+        check("an agent's own words are refused", worded.isError && worded.text.contains("Overterm's"), worded.text)
+
+        approvals.inFront = { _ in false }
+        defer { approvals.inFront = nil }
+        let freeing = Task { @MainActor in await self.coordinationCall("request_action", ["kind": "free_port", "port": 59_871], pane: pane) }
+        check("a hand-back waits as a card", await eventually(5) { approvals.handBacks(pane: pane) == 1 })
+        let card = approvals.pending.first { $0.handBack != nil }
+        check(
+            "the card is Overterm's words, naming its asker",
+            card?.confirmation.title == "An agent asks you to free port 59871" && card?.confirmation.button == "Open Free :59871…"
+                && card?.confirmation.cancel == AgentHandBack.notNowButton && card?.confirmation.asker?.contains("Asked through MCP by") == true,
+            "\(String(describing: card?.confirmation))")
+        check("its tab is marked waiting", await eventually(3) { tab.activity.mark == .waiting && tab.activity.fromMCP }, "\(tab.activity)")
+        check("nothing opened before the person answers", app.store.showingOverlay != .activity)
+        if let card { approvals.answer(card.id, typed: "") }
+        let freed = await freeing.value
+        check("answered, the agent hears it was opened", !freed.isError && freed.text == AgentHandBack(kind: .freePort, port: 59_871).opened, freed.text)
+        check(
+            "and Activity's Listening opens for the port",
+            await eventually(3) { self.app.store.showingOverlay == .activity && self.app.activityPage.section == .listening })
+
+        let leaving = Task { @MainActor in await self.coordinationCall("request_action", ["kind": "stop_left_behind"], pane: pane) }
+        check("Left Behind's card waits", await eventually(5) { approvals.handBacks(pane: pane) == 1 })
+        if let card = approvals.pending.first(where: { $0.handBack?.kind == .stopLeftBehind }) { approvals.answer(card.id, typed: nil) }
+        let declined = await leaving.value
+        check("Not Now opens nothing and says so", declined.text == AgentHandBack.notNow && self.app.activityPage.section == .listening, declined.text)
+
+        let opening = Task { @MainActor in await self.coordinationCall("request_action", ["kind": "stop_left_behind"], pane: pane) }
+        _ = await eventually(5) { approvals.handBacks(pane: pane) == 1 }
+        if let card = approvals.pending.first(where: { $0.handBack?.kind == .stopLeftBehind }) { approvals.answer(card.id, typed: "") }
+        _ = await opening.value
+        check("its button opens Left Behind", await eventually(3) { self.app.activityPage.section == .leftBehind })
+        app.closeOverlay(.activity)
     }
 
     func gitWorktreesChecks(pane: String) async {

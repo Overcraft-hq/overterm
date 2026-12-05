@@ -32,6 +32,9 @@ package final class MCPApprovals: ObservableObject {
         /// An agent's question (`ask_user`, ERA-N8) rather than a write:
         /// its choices, each a button; the answer is the choice pressed.
         package var question: AgentQuestion? = nil
+        /// Work an agent hands back (`request_action`, MCP-N3): the card's
+        /// words are Overterm's, made from it; Allow opens its page.
+        package var handBack: AgentHandBack? = nil
 
         package static func == (a: Request, b: Request) -> Bool { a.id == b.id }
 
@@ -66,10 +69,12 @@ package final class MCPApprovals: ObservableObject {
     }
 
     /// The request, answered: by the sheet, the card, or the clock.
-    package func request(_ confirmation: WriteConfirmation, pane: String?, question: AgentQuestion? = nil) async -> Outcome {
+    package func request(
+        _ confirmation: WriteConfirmation, pane: String?, question: AgentQuestion? = nil, handBack: AgentHandBack? = nil
+    ) async -> Outcome {
         var asked = confirmation
         if asked.asker == nil { asked.asker = await MCPAsker.current() }
-        let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date(), question: question)
+        let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date(), question: question, handBack: handBack)
         let timeout = Self.timeout
         MCPCallLog.shared.asked()
         let outcome = await withCheckedContinuation { continuation in
@@ -93,6 +98,11 @@ package final class MCPApprovals: ObservableObject {
         let confirmation = WriteConfirmation(
             title: "Asks you a question", detail: question.question, button: question.choices[0], cancel: AgentQuestion.notNow)
         return await request(confirmation, pane: pane, question: question)
+    }
+
+    /// How many hand-backs `pane` has waiting (`AgentHandBack.perPane`).
+    package func handBacks(pane: String) -> Int {
+        pending.count { $0.pane == pane && $0.handBack != nil }
     }
 
     /// Whether `pane` has a question waiting: one at a time a pane.

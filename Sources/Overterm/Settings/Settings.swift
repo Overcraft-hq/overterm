@@ -569,7 +569,8 @@ package final class Settings: ObservableObject {
     /// `git_worktrees` names the other worktrees' changed files (ERA-N8):
     /// off by default, held when edited outside the page.
     package var worktreeFileNames: Bool { bool("agents.worktreeFileNames") }
-    /// Agents' `set_status` and `ask_user` (AgentCoordinationMCP, ERA-N8):
+    /// Agents' `set_status` and `ask_user` (AgentCoordinationMCP, ERA-N8)
+    /// and `request_action` (AgentHandBackMCP, MCP-N3):
     /// held when edited outside the page.
     package var agentCoordination: Bool { bool("agents.coordination") }
     /// Per-turn checkpoints of agents' checkouts (ERA-N2).

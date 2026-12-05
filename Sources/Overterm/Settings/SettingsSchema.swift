@@ -678,7 +678,7 @@ package enum SettingsSchema {
             SettingSpec(
                 key: "agents.coordination", section: .agents, group: "Tools", title: "Agents can set a status line and ask you questions",
                 help:
-                    "Through MCP: set_status shows one line an agent writes about what it is doing on its card in the Agents overview and in its tab's tooltip, labelled as its words; ask_user puts a question with two to four choices in the Inbox (or on the tab's sheet when you are looking at it), names the tab and agent that asks, and returns the choice you press — Not Now answers nothing, and an unanswered question ends after ten minutes.",
+                    "Through MCP: set_status shows one line an agent writes about what it is doing on its card in the Agents overview and in its tab's tooltip, labelled as its words; ask_user puts a question with two to four choices in the Inbox (or on the tab's sheet when you are looking at it), names the tab and agent that asks, and returns the choice you press — Not Now answers nothing, and an unanswered question ends after ten minutes. request_action hands work back to you as an Inbox card in Overterm's own words — a Terraform root's Init or Plan, freeing a port, stopping what agents left running — and its button only opens that page's own flow, where you press the real button; at most two wait a pane.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
                 key: "agents.checkpoints", section: .agents, group: "Checkpoints", title: "Checkpoint the checkout at each agent turn",

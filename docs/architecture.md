@@ -1719,6 +1719,20 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   window is in front, the tab marked, the asker named, 10 minutes —, one
   a pane, the choice pressed returned. The agent's words are labelled as
   its own wherever they are drawn and press nothing.
+- Hand-backs (MCP-N3): `request_action` (`AgentHandBackMCP`, in the
+  shell, behind `agents.coordination`) takes a kind from a closed list —
+  `terraform_init`, `terraform_plan`, `free_port`, `stop_left_behind` —
+  and its root or port, nothing else: an extra key is refused, so no word
+  of the agent's reaches the card. `AgentHandBack` (pure) makes the
+  card's title, scope, detail and button from what Overterm checked (the
+  root `TerraformMCP.card` finds in the pane's checkout, its class; the
+  port; the checkout), production's critical. It is held as an MCP write
+  is (`MCPApprovals.request(handBack:)`: the Inbox's card, the tab marked,
+  the asker named, the sheet in front, 10 minutes), at most two a pane
+  from the check to the answer. Its button only opens the page's own
+  flow — Init…'s fetch list, Plan with its questions, Activity's Free :N
+  (the holder read again there), Left Behind for the tab — read again at
+  the press; the person presses the real button. Not Now opens nothing.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's
