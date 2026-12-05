@@ -163,9 +163,43 @@ extension E2ERunner {
         // opencode answered in its tab (here: the stand-in moves on).
         try? Data().write(to: go)
         check("opencode's too", await eventually(15) { opencodeTab.activity.mark == .none && opencodeTab.screenAsk == nil })
+        await bridgeHintChecks(bin: bin, opencodeTab: opencodeTab, piTab: piTab)
         if let elsewhere { app.store.select(elsewhere) }
         await quietAgentChecks(bin: bin, piTab: piTab)
         await agentReviewChecks(piTab: piTab)
+    }
+
+    /// MCP-U5: an agent typed into a plain tab gets none of Overterm's
+    /// tools, and its pane's header says so with Copy for the line that
+    /// would; Overterm's own opencode tab and pi (no MCP) say nothing.
+    func bridgeHintChecks(bin: URL, opencodeTab: Tab, piTab: Tab) async {
+        guard BrowserBridge.shared.isServing else { return check("the bridge serves, for the hint", false) }
+        app.newTab(in: scratch)
+        guard let plain = app.store.selected, let content = app.window?.contentView else { return check("a plain tab", false) }
+        let pane = plain.terminal
+        _ = await eventually(15) { pane.shellReported }
+        await pause(0.5)
+        pane.insertText("(exec -a opencode /bin/bash \(bin.path)/pi.sh)")
+        pane.pressReturn()
+        let blocks = app.blocks(of: pane)
+        check(
+            "an agent typed into a plain tab: its header says it has no Overterm tools",
+            await eventually(15) { blocks.shownBridgeHint?.text == "opencode has no Overterm tools" },
+            "\(String(describing: blocks.shownBridgeHint)) seen: \(plain.paneResumes.values.map(\.agent.rawValue))")
+        Self.accessibilityTree(true)
+        check("drawn in the header, with Copy", await eventually(5) { Self.accessibilityPress("pane.bridgeHint.copy", in: content, press: false) })
+        Self.accessibilityTree(false)
+        check("Overterm's own opencode tab says nothing", app.blocks(of: opencodeTab.terminal).shownBridgeHint == nil)
+        check("nor pi, which has no MCP", app.blocks(of: piTab.terminal).shownBridgeHint == nil)
+        if let hint = blocks.shownBridgeHint {
+            app.copyBridgeLine(hint, in: pane)
+            let copied = NSPasteboard.general.string(forType: .string) ?? ""
+            check("Copy puts the line that starts it with the bridge", copied.contains("OPENCODE_CONFIG_CONTENT=") && copied.contains(" opencode"), copied)
+            check("and the header says what to do with it", blocks.notice?.text == hint.copied, blocks.notice?.text ?? "nothing")
+            blocks.bridgeHintDismissed = hint.identity
+            check("dismissed, it goes for this run", blocks.shownBridgeHint == nil)
+        }
+        pane.pressControlC()
     }
 
     /// AGT-N8: an agent that says it works — its timer ticking — with

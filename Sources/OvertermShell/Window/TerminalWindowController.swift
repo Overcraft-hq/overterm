@@ -1502,7 +1502,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 self?.showInActivity(.port(port.port, proto: port.proto, pid: port.pid > 0 ? port.pid : nil, tab: tab?.id))
             },
             toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) },
-            stopMirror: { [weak self] in self?.stopKeyMirror() })
+            stopMirror: { [weak self] in self?.stopKeyMirror() },
+            copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.

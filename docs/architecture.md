@@ -2247,6 +2247,20 @@ token and no URL (those are the pane's variables), so nothing a pane owns
 is left behind when it closes; the pane's Claude file goes with the pane
 as before.
 
+**An agent started by hand** (MCP-U5, `AgentBridgeHint`, pure): `claude`
+typed into a plain tab gets none of this. At each light tick
+(`notePaneAgents`) the pane's agent is checked — Claude by `--mcp-config`
+in its argv, Codex by its `mcp_servers.overterm-browser.` override,
+opencode and Gemini CLI (their bridge is a variable the census doesn't
+read) by whether the tab is one Overterm started for that agent, pi never —
+and only while the bridge serves. One without it is said
+in the pane's header ("Claude has no Overterm tools", `PaneBlocks.bridgeHint`)
+with Copy: the line a new agent tab would type in that folder
+(`agentCommand` — the arguments, the bridge, Terraform's guard), and a word
+on what to do with it. Dismissed for that run (by its identity) only.
+Overterm never restarts the agent: that would end its session and type
+into the pane.
+
 **Saying when they wait.** Claude Code needs no configuration for tab
 flags: with `TERM_PROGRAM=ghostty` its default notification channel is
 OSC 777 and its progress bar (OSC 9;4) is on by default (checked against

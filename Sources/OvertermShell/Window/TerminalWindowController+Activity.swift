@@ -255,8 +255,10 @@ extension TerminalWindowController {
             }
             guard let agent = PaneAgent.first([pane.processTag], tab: tab.id, in: snapshot) else {
                 reads[key] = nil
+                noteBridgeHint(nil, identity: nil, command: "", in: pane, of: tab)
                 continue
             }
+            noteBridgeHint(agent.kind, identity: agent.identity, command: agent.command, in: pane, of: tab)
             let last = reads[key]
             let same = last?.identity == agent.identity
             var resume = AgentResume(agent: agent.kind, session: same ? tab.paneResumes[key]?.session : nil)
