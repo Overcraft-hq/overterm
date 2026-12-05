@@ -47,6 +47,8 @@ extension E2ERunner {
             !failed.isError && failed.text.contains("error: lint failed in app.swift:2") && !failed.text.contains("ghp_e2eFakeTokenValue"),
             String(failed.text.prefix(600)))
 
+        await gitWorktreesChecks(pane: pane)
+
         let lost = await call("git_task_status", from: "pane-\(UUID().uuidString)")
         check("a pane no window has gets nothing", lost.isError)
 

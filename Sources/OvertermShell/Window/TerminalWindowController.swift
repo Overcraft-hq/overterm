@@ -98,6 +98,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var agentScreenPanes: [String: AgentScreenPane] = [:]
     /// A round still reading: the next one skips.
     package var agentScreenInFlight = false
+    /// What each pane's agent's hooks last said, by `processTag` (ERA-G2,
+    /// `TerminalWindowController+AgentHooks`).
+    package var agentHookPanes: [String: AgentHookPane] = [:]
+    /// Told each time a pane's hooks move it on (the prompt queue's turn end).
+    package var agentHookChanged: ((Tab, TerminalView, AgentHookPane) -> Void)?
     /// A quiet agent's log, as last stat'd (AGT-N8, `+AgentQuiet`), by tab.
     package var agentQuietLogs: [UUID: AgentQuietLog] = [:]
     /// The quiet spell each tab was last told about (its `since`).
@@ -1001,6 +1006,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         watchLightTick()
         watchActivityContext()
         startAgentScreenCheck()
+        listenToAgentHooks()
 
         let content = NSView()
         let body = split.view
@@ -3879,7 +3885,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 // The pane that asked — its notification, its bell, or the
                 // screen check's question —, whichever has the keyboard.
                 tab.askingTerminal.visibleText
-            }, approval: { [weak self] in self?.approval(of: $0) })
+            }, approval: { [weak self] in self?.approval(of: $0) }, hook: { [weak self] in self?.agentHook(of: $0) })
     }
 
     /// The Inbox's keys, while the panel has the keyboard: J and K move,
@@ -5008,6 +5014,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.terraformPanelSettingsChanged()
                     self.terraformPageSettingsChanged()
                 }
+                // Claude Code's hooks are heard by the bridge (ERA-G2).
+                if keys.contains("agents.hooks") { BrowserBridge.shared.update() }
                 if keys.contains("activity.interval") { self.activityIntervalChanged() }
                 if keys.contains(where: { $0.hasPrefix("activity.") }) { self.activitySettingsChanged() }
                 if !keys.isDisjoint(with: Self.sidebarPanelKeys) { self.sidebarPanelsChanged() }
@@ -5677,6 +5685,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         saveFinalSession()
         endLightTick()
         agentScreenLoop?.cancel()
+        BrowserBridge.shared.hookReceivers[ObjectIdentifier(self)] = nil
         usage.stop()
         pullRequestPoll?.invalidate()
         overviewPoll?.invalidate()

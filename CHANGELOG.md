@@ -15,12 +15,15 @@ version is tagged `v<version>`.
 - Terminal: ⌘N and ⌥⌘I no longer do nothing silently — the pane's header says a second window and Ghostty's inspector aren't part of Overterm; ⌘⏎ toggles full screen and ⇧⌘, reloads the terminal's configuration
 - Terminal: Copy Last Output, Rerun and Last Output to Note say why they have nothing to act on — shell integration isn't loaded, or a command such as ssh is still running and what runs inside it isn't recorded — once a pane in full
 - Terminal: ⌘A and other selections made without the mouse show the selection bar; a key sequence's first key and a renderer that failed to draw are said in the pane's header
+- Agents: an agent can set a one-line status shown as its words on its Agents card and tab tooltip, ask you a question with two to four choices as an Inbox card (or its tab's sheet) and get the one you press, and see the repository's other worktrees — their files' names only when Settings ▸ Agents allows it
 - Inbox: the strip's chip, the Inbox, the Agents overview and the menu bar's tooltip count what waits in the same words — "2 waiting · 1 failed · 1 finished"
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - ⌘K over the Docker, Kubernetes and Activity pages lists the selected row's actions first, as its right-click menu has them: the ones that can't be done now dimmed with why, a write asked first as from the menu
+- Agents: Claude Code started from Overterm tells it through its own hooks — added for that launch beside yours, nothing written into ~/.claude — when its turn starts and ends and which tool it asks to run; the tab's mark and the Inbox's card say the tool and its command, secrets masked (Settings ▸ Agents ▸ Hear Claude Code's own hooks)
 - Agents: the Mac stays awake while an agent's turn runs and sleeps again when it ends, waits for you or its tab closes — shown in Activity's Preventing Sleep column, switched off in Settings ▸ Agents
+- Editor: the header's ± shows the file against HEAD or the branch's base inline — removed lines above the lines that replaced them, new ones shaded — with Next/Previous Change and Revert Hunk (asked, undoable); a clean file another program rewrote offers it
 - Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming

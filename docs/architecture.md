@@ -1141,6 +1141,27 @@ takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
 
+**The agent's own word for it** (ERA-G2; the spike is
+docs/design/agent-hooks/spike.md): Claude Code started from Overterm gets
+`--settings` with Overterm's `claude-hooks.json` (`AgentHooks.claudeSettings`,
+`AgentLaunchFiles`) — merged with the user's own hooks, nothing written into
+`~/.claude`, no token in it. Its `UserPromptSubmit`, `PreToolUse`,
+`PermissionRequest`, `Notification` and `Stop` hooks are `async` and run one
+fixed line (`AgentHooks.command`) that posts the hook's JSON to the pane's
+`OVERTERM_HOOK_URL` — `POST /hook/<pane>` on the bridge, the pane's token
+checked as the tools' is (`BridgeServer.route`), read by curl from its stdin,
+never an argument. The bridge listens for hooks while `agents.hooks` is on,
+tools or not. `AgentHooks.parse` reads the payload (a tool's command masked
+through `Secrets`, only what it acts on), `AgentHookPane` is a pane's phase —
+working, asking, idle — as its hooks last said, kept per pane by the window
+(`agentHookPanes`, `TerminalWindowController+AgentHooks`; dropped when the
+pane's command ends) and told to `agentHookChanged`. Asking marks the tab
+(`TabActivity.hookAsked` — over Claude's own OSC 777 for the same question
+the words get better and nobody is told twice; a Terraform ask's or an MCP
+write's mark stays) and the card shows the tool as data (`Entry.hookTool`);
+the answers are still the screen's. The screen check stays the fallback for
+every other agent and any pane whose hooks said nothing.
+
 **How long it has waited** (AGT-U7): a waiting tab's wait is counted
 from when its mark went up (`TabActivity.waitingSince`), not from when a
 list was read, and said one way — `TabActivity.waited`, "waiting 12 min" —
@@ -1674,6 +1695,23 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   line (`GitAgentText`, pure), the whole answer within 24 KB, and the
   bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
   and Create Pull Request stay the person's.
+- Coordination (ERA-N8): `git_worktrees` (in `GitMCP`) lists the
+  repository's worktrees — branch, ahead/behind the base, uncommitted and
+  untracked counts, the last commit's age, the status line an agent set
+  there (quoted as data) — and the changed files' names (the branch's
+  against the base, then the uncommitted, 50 a worktree) only behind
+  `agents.worktreeFileNames` (off, held); never a file's content
+  (`WorktreesText`, pure). `AgentCoordinationMCP`, behind
+  `agents.coordination` (held): `set_status` puts one line on the pane's
+  tab (`Tab.agentStatus`, `AgentStatusLine`: one line, `VisibleText`,
+  `AgentText`-masked, 140 characters), shown on its Agents card and in
+  its tooltip under "Its agent says"; `ask_user` (`AgentQuestion`: 2–4
+  short choices, 1,000 characters) is held as an MCP write is —
+  `MCPApprovals.ask(question:)`, the request's `question`: the Inbox's
+  card with a button a choice and Not Now, the pane's sheet when its
+  window is in front, the tab marked, the asker named, 10 minutes —, one
+  a pane, the choice pressed returned. The agent's words are labelled as
+  its own wherever they are drawn and press nothing.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's
@@ -2944,6 +2982,21 @@ like Zed needs a GPU renderer.
   link opens in the editor.
 - **Git gutter**: the file at HEAD (`git show HEAD:./name`), diffed by line
   (`LineDiff`) off the main thread a moment after typing stops.
+- **Inline diff (EDIT-N2).** The header's ± (`editor.inlineDiff`, no
+  default key) shows the buffer against HEAD, or the branch's merge base
+  (`DiffModel.branchComparison`), inside the text: `InlineDiff` (pure, Core)
+  cuts `LineDiff.blocks` into hunks carrying the base's removed lines, and
+  `EditorLineHeight` makes the line under them taller by a gap that many
+  lines high, its text at the bottom — the removed lines are drawn there
+  (`CodeTextView.inlineDiff`), never put in the buffer, which stays the
+  file. `lineRect(at:)`, the caret and the gutter keep to the line's own
+  part; the gutter draws a red bar down each gap. The base is read once
+  (`git show <commit>:./name`, a file the commit lacks all new); the hunks
+  are recounted off the main thread a moment after an edit, and on a
+  reload. `EditorInlineDiffBar` counts the change at the caret, picks the
+  base, steps ‹ › (Next/Previous Change), and Revert Hunk — asked, then
+  `InlineDiff.revert` through `apply(TextEdit)`, one undo group, unsaved.
+  A clean file rewritten on disk offers it in the same bar.
 
 ## Browser
 

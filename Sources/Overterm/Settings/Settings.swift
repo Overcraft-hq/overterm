@@ -425,7 +425,10 @@ package final class Settings: ObservableObject {
     /// each agent the way it takes one (`AgentLaunch`) — and its attention
     /// signal where it has a switch for one launch.
     package func launch(for agent: Agent) -> AgentLaunch {
-        AgentLaunch.make(agent, AgentLaunchFiles.facts(for: agent, arguments: userArguments(for: agent), serving: BrowserBridge.shared.isServing))
+        AgentLaunch.make(
+            agent,
+            AgentLaunchFiles.facts(
+                for: agent, arguments: userArguments(for: agent), serving: BrowserBridge.shared.isServing, hooks: BrowserBridge.shared.takesHooks))
     }
 
     /// The arguments part of it (`launch(for:)`).
@@ -563,10 +566,19 @@ package final class Settings: ObservableObject {
     /// Agents' `git_task_status`, `pr_threads` and `ci_failed_log` (GitMCP,
     /// GIT-N9): read only, held when edited outside the page.
     package var gitAgentAccess: Bool { bool("agents.gitAccess") }
+    /// `git_worktrees` names the other worktrees' changed files (ERA-N8):
+    /// off by default, held when edited outside the page.
+    package var worktreeFileNames: Bool { bool("agents.worktreeFileNames") }
+    /// Agents' `set_status` and `ask_user` (AgentCoordinationMCP, ERA-N8):
+    /// held when edited outside the page.
+    package var agentCoordination: Bool { bool("agents.coordination") }
     /// Per-turn checkpoints of agents' checkouts (ERA-N2).
     package var checkpoints: Bool { bool("agents.checkpoints") }
     /// Keep the Mac awake while an agent's turn runs (`AgentTurnAwake`).
     package var keepAwakeDuringTurns: Bool { bool("agents.keepAwake") }
+    /// Claude Code started from Overterm tells it its turn, the tool it
+    /// runs or asks about, and its waiting through its own hooks (ERA-G2).
+    package var agentHooks: Bool { bool("agents.hooks") }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).
     package var kubernetesAgentAccess: Bool { kubernetesEnabled && bool("kubernetes.agentAccess") }

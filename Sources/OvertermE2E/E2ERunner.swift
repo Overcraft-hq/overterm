@@ -1492,6 +1492,7 @@ package final class E2ERunner {
         Settings.shared.set("editor.vimMode", nil)
         check("vim mode stops", await eventually(2) { editor.vim == nil && !textView.blockCursor })
         editor.saveDocument(nil)
+        await inlineDiffChecks(repo: repo, editor: editor)
         editor.requestClose()
         check("closing the editor closes its tabs", await eventually(2) { editor.buffers.isEmpty && self.app.editorItem?.isCollapsed == true })
     }

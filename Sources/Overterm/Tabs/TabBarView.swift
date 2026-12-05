@@ -601,7 +601,7 @@ package struct TabItemView: View {
         // field takes the clicks then.
         .overlay {
             if !ghost && !isRenaming {
-                StripPressView(help: tab.title, element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions) { event, phase in
+                StripPressView(help: Self.tooltip(tab), element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions) { event, phase in
                     actions.press(.tab(tab), event, phase)
                 }
             }
@@ -1101,4 +1101,13 @@ package struct WhatsNewChip: View {
     /// The update chip's version while it is drawn in the same place: the
     /// scenarios' check that only one of the two shows.
     @MainActor package static var updateDrawn: String?
+}
+
+extension TabItemView {
+    /// The tab's tooltip: its title, and under it the line its agent set
+    /// (`set_status`, ERA-N8), labelled as the agent's words.
+    package static func tooltip(_ tab: Tab, now: Date = Date()) -> String {
+        guard let status = tab.agentStatus else { return tab.title }
+        return tab.title + "\n" + status.shown(now: now)
+    }
 }

@@ -81,12 +81,13 @@ package enum SetupProbe {
         return facts
     }
 
-    /// How many of the agents' tool groups Settings turns on — the nine
+    /// How many of the agents' tool groups Settings turns on — the ten
     /// `BrowserBridge.wanted` asks about.
     @MainActor package static func toolGroups(in settings: Settings) -> Int {
         [
             settings.browserAgentControl, settings.apiAgentControl, settings.notesAgentAccess, settings.databaseAgentAccess, settings.dockerAgentAccess,
             settings.kubernetesAgentAccess, settings.terraformAgentAccess, settings.activityAgentAccess, settings.gitAgentAccess,
+            settings.agentCoordination,
         ].count { on in on }
     }
 

@@ -63,6 +63,12 @@ package enum MCPAsker {
         ((NSApp as NSApplication?)?.windows ?? []).compactMap { $0.windowController as? any TerminalWindowHost }
     }
 
+    /// The tab a pane is in, in any terminal window; nil once it closed.
+    @MainActor package static func tab(ofPane pane: String) -> Tab? { locate(pane)?.0 }
+
+    /// Every terminal window's tabs.
+    @MainActor package static func allTabs() -> [Tab] { controllers().flatMap { $0.store.tabs } }
+
     /// The pane's tab, over every pane of every tab (`tab.terminals`).
     @MainActor private static func locate(_ pane: String) -> (Tab, TerminalView)? {
         for controller in controllers() {

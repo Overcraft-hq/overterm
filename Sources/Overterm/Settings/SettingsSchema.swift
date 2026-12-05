@@ -668,7 +668,17 @@ package enum SettingsSchema {
             SettingSpec(
                 key: "agents.gitAccess", section: .agents, group: "Tools", title: "Agents can read git and GitHub",
                 help:
-                    "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, through MCP (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked and capped; what people wrote on GitHub comes as data.",
+                    "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, and see the repository's other worktrees — branch, ahead/behind, how many files changed, what their agents said —, through MCP (git_task_status, pr_threads, ci_failed_log, git_worktrees): read only, masked and capped; what people wrote on GitHub comes as data.",
+                kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.worktreeFileNames", section: .agents, group: "Tools", title: "…and the names of the files other worktrees changed",
+                help:
+                    "git_worktrees adds the names of the files each other worktree changed — its branch's against the base and the uncommitted — at most 50 a worktree. Never a file's content.",
+                kind: .toggle, defaultValue: .bool(false), heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.coordination", section: .agents, group: "Tools", title: "Agents can set a status line and ask you questions",
+                help:
+                    "Through MCP: set_status shows one line an agent writes about what it is doing on its card in the Agents overview and in its tab's tooltip, labelled as its words; ask_user puts a question with two to four choices in the Inbox (or on the tab's sheet when you are looking at it), names the tab and agent that asks, and returns the choice you press — Not Now answers nothing, and an unanswered question ends after ten minutes.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
                 key: "agents.checkpoints", section: .agents, group: "Checkpoints", title: "Checkpoint the checkout at each agent turn",
@@ -679,6 +689,11 @@ package enum SettingsSchema {
                 key: "agents.keepAwake", section: .agents, group: "Turns", title: "Keep the Mac awake while an agent's turn runs",
                 help:
                     "While an agent in any tab is working, Overterm holds a sleep assertion so the Mac doesn't idle-sleep in the middle of a turn — the display may still sleep. Given back when the turn ends, when the agent waits for you, or when its tab closes; Activity's Preventing Sleep column shows it on Overterm's row.",
+                kind: .toggle, defaultValue: .bool(true)),
+            SettingSpec(
+                key: "agents.hooks", section: .agents, group: "Turns", title: "Hear Claude Code's own hooks",
+                help:
+                    "Claude Code started from Overterm gets a settings file of Overterm's for that launch (--settings), added to your own hooks, never written into ~/.claude: when its turn starts and ends, which tool it runs or asks to run, and when it waits, it tells its own pane — the tab's mark and the Inbox's card say the tool and its command, secrets masked. No token in the file: the hook reads the pane's own. Reading the screen stays for everything else. Takes effect for agents started after the change.",
                 kind: .toggle, defaultValue: .bool(true)),
             SettingSpec(
                 key: "agents.newTaskBase", section: .agents, group: "New Task", title: "New branches start from",

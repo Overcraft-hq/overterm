@@ -126,6 +126,52 @@ package final class CodeTextView: NSTextView {
         didSet { if conflictShades != oldValue { needsDisplay = true } }
     }
 
+    /// The inline diff (EDIT-N2): each change's removed lines drawn in a
+    /// gap the layout leaves above the line after them (`EditorLineHeight`
+    /// makes it) — never text in the buffer — and its new lines shaded.
+    package struct InlineDiffBlock: Equatable {
+        /// Where the line under the removed ones starts; the text's length
+        /// for lines removed at the end (the gap then goes below the last line).
+        package let anchor: Int
+        package let removed: [String]
+        /// The new or changed lines' characters (empty for a deletion).
+        package let added: NSRange
+        package init(anchor: Int, removed: [String], added: NSRange) {
+            self.anchor = anchor
+            self.removed = removed
+            self.added = added
+        }
+    }
+    package var inlineDiff: [InlineDiffBlock] = [] {
+        didSet {
+            guard inlineDiff != oldValue else { return }
+            var above: [Int: Int] = [:]
+            var below = 0
+            let length = (string as NSString).length
+            for block in inlineDiff where !block.removed.isEmpty {
+                if block.anchor >= length { below += block.removed.count } else { above[block.anchor, default: 0] += block.removed.count }
+            }
+            inlineGapLines = above
+            inlineGapLinesAtEnd = below
+        }
+    }
+    /// Removed lines a gap holds, by the character its line starts at.
+    package private(set) var inlineGapLines: [Int: Int] = [:]
+    /// Removed lines below the text's last line.
+    package private(set) var inlineGapLinesAtEnd = 0
+    /// One line's height, as the layout makes it (`EditorLineHeight.height`).
+    package var inlineLineHeight: CGFloat = 17
+
+    /// The gap above the fragment whose characters start at `location`, and below it when it ends the text.
+    package func inlineGaps(forFragmentAt characters: NSRange) -> (above: CGFloat, below: CGFloat) {
+        guard !inlineDiff.isEmpty else { return (0, 0) }
+        let length = (string as NSString).length
+        let startsLine = characters.location == 0 || (string as NSString).character(at: characters.location - 1) == 0x0A
+        let above = startsLine ? CGFloat(inlineGapLines[characters.location] ?? 0) * inlineLineHeight : 0
+        let below = NSMaxRange(characters) >= length ? CGFloat(inlineGapLinesAtEnd) * inlineLineHeight : 0
+        return (above, below)
+    }
+
     /// One character's width: the editor's font is monospaced.
     package var characterWidth: CGFloat {
         guard let font else { return 7 }
@@ -146,6 +192,7 @@ package final class CodeTextView: NSTextView {
             NSRect(x: rect.minX, y: line.minY, width: rect.width, height: line.height).fill()
         }
         if !conflictShades.isEmpty { drawConflictShades(in: rect, layoutManager, textContainer, origin) }
+        if !inlineDiff.isEmpty { drawInlineDiff(in: rect, layoutManager, textContainer, origin) }
         if showsIndentGuides { drawIndentGuides(in: rect) }
         // Live Preview's code blocks: the lines on a surface, edge to edge.
         if let storage = textStorage, storage.length > 0 {
@@ -263,6 +310,50 @@ package final class CodeTextView: NSTextView {
         }
     }
 
+    /// The inline diff: new lines shaded green, each gap red with the base's lines in it.
+    private func drawInlineDiff(in rect: NSRect, _ layoutManager: NSLayoutManager, _ container: NSTextContainer, _ origin: NSPoint) {
+        let text = string as NSString
+        let length = text.length
+        let glyphs = layoutManager.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
+        let visible = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let height = inlineLineHeight
+        let font = self.font ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: theme.text.withAlphaComponent(0.75)]
+        let textX = origin.x + container.lineFragmentPadding
+        let tab = String(repeating: " ", count: max(1, tabWidth))
+        for block in inlineDiff {
+            if block.added.length > 0, NSIntersectionRange(block.added, visible).length > 0 {
+                theme.gitAdded.withAlphaComponent(0.13).setFill()
+                let clipped = NSIntersectionRange(block.added, NSRange(location: 0, length: length))
+                let glyph = layoutManager.glyphRange(forCharacterRange: clipped, actualCharacterRange: nil)
+                layoutManager.enumerateLineFragments(forGlyphRange: glyph) { line, used, _, range, _ in
+                    let characters = layoutManager.characterRange(forGlyphRange: range, actualGlyphRange: nil)
+                    let gaps = self.inlineGaps(forFragmentAt: characters)
+                    NSRect(x: rect.minX, y: line.minY + gaps.above + origin.y, width: rect.width, height: line.height - gaps.above - gaps.below).fill()
+                    _ = used
+                }
+            }
+            guard !block.removed.isEmpty, length > 0 else { continue }
+            let atEnd = block.anchor >= length
+            let index = atEnd ? length - 1 : block.anchor
+            guard index + 1 >= visible.location, index <= NSMaxRange(visible) + 1 else { continue }
+            var effective = NSRange()
+            let fragment = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: index), effectiveRange: &effective)
+            let characters = layoutManager.characterRange(forGlyphRange: effective, actualGlyphRange: nil)
+            let gaps = inlineGaps(forFragmentAt: characters)
+            let top = atEnd ? fragment.maxY - gaps.below : fragment.minY
+            let gap = NSRect(x: rect.minX, y: top + origin.y, width: rect.width, height: CGFloat(block.removed.count) * height)
+            guard gap.intersects(rect) else { continue }
+            theme.gitDeleted.withAlphaComponent(0.14).setFill()
+            gap.fill()
+            for (i, line) in block.removed.enumerated() {
+                let shown = line.replacingOccurrences(of: "\t", with: tab) as NSString
+                let y = gap.minY + CGFloat(i) * height + (height - (font.ascender - font.descender)) / 2
+                shown.draw(at: NSPoint(x: textX, y: y), withAttributes: attributes)
+            }
+        }
+    }
+
     /// The rect of the line holding `index` (the empty last line included).
     package func lineRect(at index: Int) -> NSRect {
         guard let layoutManager, let textContainer else { return .zero }
@@ -275,7 +366,14 @@ package final class CodeTextView: NSTextView {
             }
         } else {
             let glyph = layoutManager.glyphIndexForCharacter(at: min(index, max(0, length - 1)))
-            rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            var effective = NSRange()
+            rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &effective)
+            // The inline diff's gaps are not the line's.
+            if !inlineDiff.isEmpty {
+                let gaps = inlineGaps(forFragmentAt: layoutManager.characterRange(forGlyphRange: effective, actualGlyphRange: nil))
+                rect.origin.y += gaps.above
+                rect.size.height -= gaps.above + gaps.below
+            }
         }
         _ = textContainer
         rect.origin.y += textContainerOrigin.y
@@ -416,6 +514,15 @@ package final class CodeTextView: NSTextView {
     // MARK: The caret
 
     package override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        var rect = rect
+        // A line under an inline diff's gap: the caret on its text, not down the gap.
+        if !inlineDiff.isEmpty, selectedRanges.count == 1 {
+            let line = lineRect(at: selectedRange().location)
+            if line.height > 0, rect.height > line.height + 0.5 {
+                rect.origin.y = line.minY
+                rect.size.height = line.height
+            }
+        }
         if blockCursor {
             guard flag else { return }
             var block = rect
