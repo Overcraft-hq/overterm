@@ -202,6 +202,10 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     package var authSource = ""
     package var caFile = ""
     package var srv = false
+    /// Kafka's Schema Registry: its address (empty: none) and the user its
+    /// Basic auth signs in as; the password is a secret (`.registry`).
+    package var schemaRegistry = ""
+    package var registryUser = ""
     /// Not saved: the name TLS checks when `host` is a tunnel's local end.
     package var serverName: String?
 
@@ -233,7 +237,8 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     // opens (a missing field takes its default) — every connection kept.
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, host, port, user, database, sslMode, filePath, project, location, bigQueryAuth, readOnly, provider,
-            pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv
+            pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv,
+            schemaRegistry, registryUser
     }
 
     package init(from decoder: Decoder) throws {
@@ -263,6 +268,8 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         authSource = try c.decodeIfPresent(String.self, forKey: .authSource) ?? ""
         caFile = try c.decodeIfPresent(String.self, forKey: .caFile) ?? ""
         srv = try c.decodeIfPresent(Bool.self, forKey: .srv) ?? false
+        schemaRegistry = try c.decodeIfPresent(String.self, forKey: .schemaRegistry) ?? ""
+        registryUser = try c.decodeIfPresent(String.self, forKey: .registryUser) ?? ""
     }
 
     /// Where it is, for its row and its tooltip.
@@ -297,6 +304,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
             if let port, !(1...65535).contains(port) { return "The port is 1 to 65535." }
             if sshEnabled, sshHost.trimmingCharacters(in: .whitespaces).isEmpty { return "The SSH host, please." }
             if sshEnabled, port == nil, kind.defaultPort == nil { return "The database's port, for the tunnel." }
+            if kind == .kafka, let registry = KafkaSchemaRegistry.problem(schemaRegistry) { return registry }
             if kind == .kafka, sshEnabled, host.contains(",") {
                 return "Through a tunnel, one broker: its address — a cluster's other brokers can't be reached that way."
             }
@@ -358,10 +366,12 @@ package enum StorageProvider: String, Codable, CaseIterable, Identifiable, Senda
 }
 
 /// A connection's secret: its password, or BigQuery's service account key.
-package enum DatabaseSecretKind: String, Sendable {
+package enum DatabaseSecretKind: String, CaseIterable, Sendable {
     case password, serviceAccount
     /// The SSH tunnel's password, or its key's passphrase.
     case ssh
+    /// Kafka's Schema Registry's password (or API secret).
+    case registry
 }
 
 /// Where secrets live — never in the connections' file.
@@ -443,6 +453,7 @@ package final class KeychainDatabaseSecrets: DatabaseSecrets {
             case .password: "Overterm database password"
             case .serviceAccount: "Overterm BigQuery service account"
             case .ssh: "Overterm database SSH tunnel"
+            case .registry: "Overterm Kafka Schema Registry"
             }
         let data = Data(value.utf8)
         // Replaced where it is, else added: the delete-then-add this was
@@ -498,12 +509,16 @@ package final class DatabaseStore: ObservableObject {
     }
 
     /// Adds or replaces it; `secret` (nil: leave it as it is) goes to the keychain.
-    package func save(_ connection: DatabaseConnection, password: String? = nil, serviceAccount: String? = nil, sshSecret: String? = nil) throws {
+    package func save(
+        _ connection: DatabaseConnection, password: String? = nil, serviceAccount: String? = nil, sshSecret: String? = nil,
+        secrets more: [DatabaseSecretKind: String] = [:]
+    ) throws {
         // The secrets first: a connection saved without the password it was
         // given would fail later with only the server's word for why.
         if let password { try secrets.set(password, .password, for: connection.id) }
         if let serviceAccount { try secrets.set(serviceAccount, .serviceAccount, for: connection.id) }
         if let sshSecret { try secrets.set(sshSecret, .ssh, for: connection.id) }
+        for (kind, value) in more { try secrets.set(value, kind, for: connection.id) }
         if let index = connections.firstIndex(where: { $0.id == connection.id }) {
             connections[index] = connection
         } else {
@@ -516,9 +531,7 @@ package final class DatabaseStore: ObservableObject {
         connections.removeAll { $0.id == connection.id }
         try write()
         // Gone from the list either way; a secret the keychain keeps is said.
-        try secrets.set(nil, .password, for: connection.id)
-        try secrets.set(nil, .serviceAccount, for: connection.id)
-        try secrets.set(nil, .ssh, for: connection.id)
+        for kind in DatabaseSecretKind.allCases { try secrets.set(nil, kind, for: connection.id) }
     }
 
     package func connection(_ id: UUID?) -> DatabaseConnection? { connections.first { $0.id == id } }

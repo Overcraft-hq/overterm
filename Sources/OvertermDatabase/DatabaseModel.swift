@@ -111,7 +111,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         do {
             let opened = try await DatabaseDrivers.open(
                 connection, password: password,
-                serviceAccount: secrets.value(.serviceAccount, for: connection.id), sshSecret: secrets.value(.ssh, for: connection.id))
+                serviceAccount: secrets.value(.serviceAccount, for: connection.id), sshSecret: secrets.value(.ssh, for: connection.id),
+                secrets: Self.otherSecrets(connection, secrets))
             driver = opened.driver
             tunnel = opened.tunnel
         } catch {
@@ -131,6 +132,14 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             state = .failed(
                 Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.id)))
         }
+    }
+
+    /// A connection's secrets beyond its password, key and tunnel's: those its kind reads.
+    package static func otherSecrets(_ connection: DatabaseConnection, _ secrets: DatabaseSecrets) -> [DatabaseSecretKind: String] {
+        guard connection.kind == .kafka else { return [:] }
+        var out: [DatabaseSecretKind: String] = [:]
+        for kind in [DatabaseSecretKind.registry] { out[kind] = secrets.value(kind, for: connection.id) }
+        return out
     }
 
     /// The schema a connection starts on: public, its database, else the first.
