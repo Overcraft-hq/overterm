@@ -57,7 +57,9 @@ package struct KafkaREST: Sendable {
 /// Kafka Connect over its REST API (8083): its connectors, their status,
 /// tasks and errors, their configs (secret-looking values masked as they
 /// are read), the plugins installed; created, changed, paused, resumed,
-/// restarted and deleted from the console (`ConnectText`). A read-only
+/// restarted and deleted from the console (`ConnectText`); an UPDATE's
+/// keys laid over the config read just before it (`ConnectText.merged`),
+/// a REPLACE the whole of it. A read-only
 /// connection refuses every write before it is sent; the tree is
 /// `connectors` (a connector's tasks below it) and `plugins`.
 package actor KafkaConnectDriver: DatabaseDriver {
@@ -121,6 +123,21 @@ package actor KafkaConnectDriver: DatabaseDriver {
         return result
     }
 
+    /// A connector's config as Connect keeps it — unmasked, for a merge or
+    /// a diff inside the driver, never shown.
+    private func currentConfig(_ name: String, for verb: String) async throws -> [String: String] {
+        let (data, status) = try await call("GET", path(name) + "/config")
+        if status == 404 { throw DatabaseError.failed("There's no connector \(name) — \(verb) changes one; CREATE or REPLACE makes it.") }
+        return try configStrings(data)
+    }
+
+    private func configStrings(_ data: Data) throws -> [String: String] {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw DatabaseError.failed("Kafka Connect's config answered no object.")
+        }
+        return object.compactMapValues { HTTPDriverTransport.text($0) }
+    }
+
     private func missing(_ status: Int, _ connector: String) throws {
         if status == 404 { throw DatabaseError.failed("There's no connector \(connector).") }
     }
@@ -138,7 +155,12 @@ package actor KafkaConnectDriver: DatabaseDriver {
             return result
         case .status(let name):
             let (data, status) = try await call("GET", path(name) + "/status")
-            try missing(status, name)
+            if status == 404 {
+                // Just made, a connector is listed a moment before its status is.
+                let (_, exists) = try await call("GET", path(name))
+                try missing(exists, name)
+                return ConnectText.starting(name)
+            }
             return try ConnectText.status(data)
         case .config(let name):
             let (data, status) = try await call("GET", path(name) + "/config")
@@ -151,9 +173,29 @@ package actor KafkaConnectDriver: DatabaseDriver {
             if status == 404 { throw DatabaseError.failed(ConnectText.said(data, status: status)) }
             let tasks = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["tasks"] as? [Any]
             return QueryResult(affected: 1, message: "Created connector \(name)\(tasks.map { " (\($0.count) tasks so far)" } ?? "") — STATUS \(ConnectText.quoted(name)) shows how it starts.")
-        case .update(let name, let config):
+        case .update(let name, let set, let remove):
+            let current = try await currentConfig(name, for: "UPDATE")
+            let config = ConnectText.merged(current, set: set, remove: remove)
+            let changed = ConnectText.changes(from: current, to: config, connector: name).rows.count
+            guard changed > 0 else { return QueryResult(message: "Nothing changes: \(name)'s config already says so — nothing was sent.") }
+            _ = try await call("PUT", path(name) + "/config", body: config)
+            return QueryResult(
+                affected: 1, message: "Changed \(changed) key\(changed == 1 ? "" : "s") of \(name)'s config, the rest kept; its tasks restart with it.")
+        case .replace(let name, let config):
             let (_, status) = try await call("PUT", path(name) + "/config", body: config)
-            return QueryResult(affected: 1, message: status == 201 ? "There was no \(name): it is created with this config." : "Replaced \(name)'s config; its tasks restart with it.")
+            return QueryResult(
+                affected: 1, message: status == 201 ? "There was no \(name): it is created with this config." : "Replaced \(name)'s config; its tasks restart with it.")
+        case .diff(.update(let name, let set, let remove)):
+            let current = try await currentConfig(name, for: "UPDATE")
+            return ConnectText.changes(from: current, to: ConnectText.merged(current, set: set, remove: remove), connector: name)
+        case .diff(.replace(let name, let config)):
+            let (data, status) = try await call("GET", path(name) + "/config")
+            let current = status == 404 ? [:] : try configStrings(data)
+            var result = ConnectText.changes(from: current, to: config, connector: name)
+            if status == 404 { result.message = "There's no connector \(name): REPLACE creates it with this config." }
+            return result
+        case .diff:
+            throw DatabaseError.failed("DIFF takes an UPDATE or a REPLACE.")
         case .pause(let name):
             let (_, status) = try await call("PUT", path(name) + "/pause")
             try missing(status, name)

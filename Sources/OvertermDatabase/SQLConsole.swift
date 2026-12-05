@@ -85,13 +85,13 @@ package final class SQLConsole: ObservableObject {
     }
 
     /// The question a statement with a preview is asked with (a Kafka
-    /// offset reset): the statement, then what its preview read — each
-    /// partition's old → new. Pure.
+    /// offset reset, a Connect config's UPDATE or REPLACE): the statement,
+    /// then what its preview read — each partition's or key's old → new. Pure.
     package static func previewQuestion(_ sql: String, preview: QueryResult, on connection: DatabaseConnection) -> WriteConfirmation {
         WriteConfirmation(
             title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
             detail: VisibleText.displayed(sql) + "\n\n" + connection.kind.previewText(preview)
-                + "\n\nRead again when it runs, and refused if a consumer has joined since.",
+                + (connection.kind.previewNote(of: sql).map { "\n\n" + $0 } ?? ""),
             button: "Run", cancel: "Don't Run", destroys: true)
     }
 

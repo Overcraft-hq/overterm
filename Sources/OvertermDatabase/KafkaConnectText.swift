@@ -11,15 +11,22 @@ import Foundation
 ///     CONFIG <connector>                     its config, secret-looking values masked
 ///     PLUGINS                                the connector plugins installed
 ///     CREATE <connector> {config}            or CREATE {"name": …, "config": {…}}
-///     UPDATE <connector> {config}            its whole config replaced
+///     UPDATE <connector> {config}            these keys laid over its config (a null removes one)
+///     REPLACE <connector> {config}           its whole config replaced
+///     DIFF UPDATE … · DIFF REPLACE …         what it would change, nothing written
 ///     PAUSE <connector> · RESUME <connector>
 ///     RESTART <connector> [FAILED | TASK n]  it and its tasks (only the failed ones), or one task
 ///     DELETE <connector>                     asked with its name typed
 ///
 /// Every verb from CREATE down writes: refused on a read-only connection,
-/// asked of an agent as a write is. A config with a masked value in it
-/// (`••••••`, as CONFIG shows a secret) is refused before it is sent —
-/// written back, it would set the secret to the dots.
+/// asked of an agent as a write is. UPDATE merges: the driver reads the
+/// connector's config (unmasked, never shown), lays the keys given over it
+/// — a key given `null` is taken out — and PUTs the result; REPLACE PUTs
+/// the config given as the whole of it. Both are asked with what changes,
+/// key by key (`preview`: their DIFF, old → new, secrets masked). A config
+/// with a masked value in it (`••••••`, as CONFIG shows a secret) is
+/// refused before it is sent — written back, it would set the secret to
+/// the dots; an UPDATE's only for the keys it sends.
 package enum ConnectText: KindConsoleText {
     package enum Command: Equatable, Sendable {
         case info
@@ -28,7 +35,12 @@ package enum ConnectText: KindConsoleText {
         case config(String)
         case plugins
         case create(name: String, config: [String: String])
-        case update(name: String, config: [String: String])
+        /// `set` laid over the connector's config, `remove` taken out of it.
+        case update(name: String, set: [String: String], remove: [String])
+        /// The whole config replaced.
+        case replace(name: String, config: [String: String])
+        /// What an UPDATE or a REPLACE would change, key by key — read, never written.
+        indirect case diff(Command)
         case pause(String)
         case resume(String)
         /// `task` one task; else the connector and its tasks, `onlyFailed` only those failed.
@@ -38,8 +50,16 @@ package enum ConnectText: KindConsoleText {
         /// It changes the cluster: refused on a read-only connection, asked of an agent.
         package var writes: Bool {
             switch self {
-            case .info, .connectors, .status, .config, .plugins: false
+            case .info, .connectors, .status, .config, .plugins, .diff: false
             default: true
+            }
+        }
+
+        /// An UPDATE or a REPLACE: asked with its DIFF.
+        package var isConfigWrite: Bool {
+            switch self {
+            case .update, .replace: true
+            default: false
             }
         }
 
@@ -47,8 +67,10 @@ package enum ConnectText: KindConsoleText {
             switch self {
             case .info, .connectors, .plugins: nil
             case .status(let name), .config(let name), .pause(let name), .resume(let name), .delete(let name): name
-            case .create(let name, _), .update(let name, _): name
+            case .create(let name, _), .replace(let name, _): name
+            case .update(let name, _, _): name
             case .restart(let name, _, _): name
+            case .diff(let command): command.connector
             }
         }
     }
@@ -60,7 +82,8 @@ package enum ConnectText: KindConsoleText {
     package static let pluginsSchema = "plugins"
 
     package static let commands: Set<String> = [
-        "INFO", "CONNECTORS", "STATUS", "CONFIG", "PLUGINS", "CREATE", "UPDATE", "PAUSE", "RESUME", "RESTART", "DELETE",
+        "INFO", "CONNECTORS", "STATUS", "CONFIG", "PLUGINS", "CREATE", "UPDATE", "REPLACE", "DIFF", "PAUSE", "RESUME", "RESTART",
+        "DELETE",
     ]
 
     package static let help = """
@@ -71,7 +94,9 @@ package enum ConnectText: KindConsoleText {
         #   CONFIG <connector>                     its config (secret-looking values masked)
         #   PLUGINS                                the connector plugins installed
         #   CREATE <connector> {"connector.class": "…", …}   or CREATE {"name": "…", "config": {…}}
-        #   UPDATE <connector> {…}                 its whole config replaced
+        #   UPDATE <connector> {…}                 these keys laid over its config; "key": null removes one
+        #   REPLACE <connector> {…}                its whole config replaced — a key left out goes back to its default
+        #   DIFF UPDATE … / DIFF REPLACE …         what it would change, old → new — nothing written
         #   PAUSE <connector>   RESUME <connector>
         #   RESTART <connector> [FAILED | TASK n]  it and its tasks (only the failed ones), or one task
         #   DELETE <connector>                     asked with its name typed
@@ -200,13 +225,26 @@ package enum ConnectText: KindConsoleText {
             let config = (object["config"] as? [String: Any]).flatMap { object.count <= 2 ? $0 : nil } ?? object
             return .create(name: connector, config: try strings(config))
         case "UPDATE":
-            let connector = try name("UPDATE takes a connector and its whole config: UPDATE orders-sink {\"connector.class\": \"…\"}")
-            let object = try jsonObject(rest, usage: "UPDATE \(connector) takes its whole config as a JSON object.")
-            return .update(name: connector, config: try strings(object))
+            let connector = try name("UPDATE takes a connector and the keys to change: UPDATE orders-sink {\"tasks.max\": \"2\"}")
+            let object = try jsonObject(rest, usage: "UPDATE \(connector) takes the keys to change as a JSON object.")
+            let remove = object.keys.filter { object[$0] is NSNull }.sorted()
+            let set = try strings(object.filter { !($0.value is NSNull) })
+            guard !set.isEmpty || !remove.isEmpty else { throw Problem(message: "UPDATE \(connector) {} changes nothing.") }
+            return .update(name: connector, set: set, remove: remove)
+        case "REPLACE":
+            let connector = try name("REPLACE takes a connector and its whole config: REPLACE orders-sink {\"connector.class\": \"…\"}")
+            let object = try jsonObject(rest, usage: "REPLACE \(connector) takes its whole config as a JSON object.")
+            return .replace(name: connector, config: try strings(object))
+        case "DIFF":
+            let inner = try parse(String(rest))
+            switch inner {
+            case .update, .replace: return .diff(inner)
+            default: throw Problem(message: "DIFF takes an UPDATE or a REPLACE: DIFF UPDATE orders-sink {\"tasks.max\": \"2\"}")
+            }
         default:
             throw Problem(
                 message:
-                    "Kafka Connect's console takes INFO, CONNECTORS, STATUS, CONFIG, PLUGINS, CREATE, UPDATE, PAUSE, RESUME, RESTART or DELETE — not \(first)."
+                    "Kafka Connect's console takes INFO, CONNECTORS, STATUS, CONFIG, PLUGINS, CREATE, UPDATE, REPLACE, DIFF, PAUSE, RESUME, RESTART or DELETE — not \(first)."
             )
         }
     }
@@ -297,11 +335,14 @@ package enum ConnectText: KindConsoleText {
         case .restart(let name, let task, let onlyFailed):
             "RESTART \(quoted(name))" + (task.map { " TASK \($0)" } ?? (onlyFailed ? " FAILED" : ""))
         case .create(let name, let config): "CREATE \(quoted(name)) \(json(config))"
-        case .update(let name, let config): "UPDATE \(quoted(name)) \(json(config))"
+        case .update(let name, let set, let remove):
+            "UPDATE \(quoted(name)) \(json(set.mapValues { $0 as Any }.merging(remove.map { ($0, NSNull() as Any) }) { a, _ in a }))"
+        case .replace(let name, let config): "REPLACE \(quoted(name)) \(json(config))"
+        case .diff(let command): "DIFF " + statement(command)
         }
     }
 
-    private static func json(_ config: [String: String]) -> String {
+    private static func json(_ config: [String: Any]) -> String {
         let data = try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
@@ -324,10 +365,67 @@ package enum ConnectText: KindConsoleText {
         switch try? parse(statement) {
         case .delete(let name):
             "DELETE removes the connector “\(name)” and stops its tasks — its config is gone; what it wrote and its offsets stay in the cluster."
-        case .update(let name, _):
-            "UPDATE replaces “\(name)”'s whole config — a key left out goes back to its default — and restarts its tasks."
+        case .update(let name, _, _):
+            "UPDATE lays these keys over “\(name)”'s config, as it is when it runs, and restarts its tasks."
+        case .replace(let name, _):
+            "REPLACE replaces “\(name)”'s whole config — a key left out goes back to its default — and restarts its tasks."
         default: nil
         }
+    }
+
+    /// An UPDATE or a REPLACE is asked with its DIFF: each key's old → new.
+    package static func preview(of statement: String) -> String? {
+        switch try? parse(statement) {
+        case let command? where command.isConfigWrite: self.statement(.diff(command))
+        default: nil
+        }
+    }
+
+    /// A DIFF's answer as the question shows it: a line a key, the first 50.
+    package static func previewText(_ result: QueryResult) -> String {
+        guard result.columns == ["key", "old", "new"] else { return result.message ?? "" }
+        guard !result.rows.isEmpty else { return result.message ?? "Nothing changes." }
+        let lines = result.rows.prefix(50).map { row in
+            "\(row[0] ?? ""): \(row[1] ?? "(not set)") → \(row[2] ?? "(removed — back to its default)")"
+        }
+        let more = result.rows.count > 50 ? ["… and \(result.rows.count - 50) keys more"] : []
+        return ([result.message].compactMap { $0 } + lines + more).joined(separator: "\n")
+    }
+
+    package static func previewNote(of statement: String) -> String? {
+        switch try? parse(statement) {
+        case .update?: "Its config is read again when it runs, and these keys laid over it as it is then."
+        case .replace?: "The whole config is replaced with the one given."
+        default: nil
+        }
+    }
+
+    // MARK: Changing a config
+
+    /// An UPDATE's config: `set` laid over `current`, `remove` taken out. Pure.
+    package static func merged(_ current: [String: String], set: [String: String], remove: [String]) -> [String: String] {
+        var out = current
+        for key in remove { out[key] = nil }
+        out.merge(set) { _, new in new }
+        return out
+    }
+
+    /// What goes from `old` to `new`, a row a key that changes — key, old,
+    /// new (nil: not set, or removed), each value masked as CONFIG shows
+    /// it; a secret that changes said so, since both sides show the dots.
+    package static func changes(from old: [String: String], to new: [String: String], connector: String) -> QueryResult {
+        let keys = Set(old.keys).union(new.keys).filter { old[$0] != new[$0] }.sorted()
+        let rows = keys.map { key -> [String?] in
+            let before = old[key].map { shown(key, $0) }
+            var after = new[key].map { shown(key, $0) }
+            if let before, let shownAfter = after, before == shownAfter { after = shownAfter + " (a secret — changed)" }
+            return [key, before, after]
+        }
+        let message =
+            keys.isEmpty
+            ? "Nothing changes in \(connector)'s config."
+            : "\(keys.count) key\(keys.count == 1 ? "" : "s") of \(connector)'s config change\(keys.count == 1 ? "s" : ""):"
+        return QueryResult(columns: ["key", "old", "new"], types: ["string", "string", "string"], rows: rows, message: message)
     }
 
     /// A connector's delete is confirmed by typing its name — in the console, the tree's menu and an agent's ask alike.
@@ -457,6 +555,13 @@ package enum ConnectText: KindConsoleText {
             columns: ["of", "state", "worker", "trace"], types: ["string", "string", "string", "string"], rows: rows,
             message: "\(name)\(c.type.map { " (\($0))" } ?? ""): \(c.state ?? "UNKNOWN"), \(c.running) of \(c.tasks.count) tasks running"
                 + (failed > 0 ? " — \(failed) failed; RESTART \(quoted(name)) FAILED restarts those." : "."))
+    }
+
+    /// A connector Connect has but no status yet: it is starting.
+    package static func starting(_ name: String) -> QueryResult {
+        QueryResult(
+            columns: ["of", "state", "worker", "trace"], types: ["string", "string", "string", "string"], rows: [["connector", "STARTING", nil, nil]],
+            message: "\(name) has no status yet — it is starting; STATUS \(quoted(name)) again in a moment.")
     }
 
     /// GET /connectors/<name>/config: key and value, sorted, secrets masked.

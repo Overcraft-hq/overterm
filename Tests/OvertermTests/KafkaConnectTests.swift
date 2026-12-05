@@ -40,7 +40,16 @@ final class KafkaConnectTests: XCTestCase {
         XCTAssertEqual(try ConnectText.parse("RESTART s TASK 2"), .restart("s", task: 2, onlyFailed: false))
         XCTAssertEqual(try ConnectText.parse(#"CREATE s {"tasks.max": 2, "topics": "t"}"#), .create(name: "s", config: ["tasks.max": "2", "topics": "t"]))
         XCTAssertEqual(try ConnectText.parse(#"CREATE {"name": "s", "config": {"topics": "t"}}"#), .create(name: "s", config: ["topics": "t"]))
-        XCTAssertEqual(try ConnectText.parse(#"UPDATE s {"topics": "u"}"#), .update(name: "s", config: ["topics": "u"]))
+        XCTAssertEqual(try ConnectText.parse(#"UPDATE s {"topics": "u"}"#), .update(name: "s", set: ["topics": "u"], remove: []))
+        // A null removes a key; REPLACE is the whole config; DIFF reads what either would change.
+        XCTAssertEqual(
+            try ConnectText.parse(#"UPDATE s {"tasks.max": 2, "errors.tolerance": null}"#), .update(name: "s", set: ["tasks.max": "2"], remove: ["errors.tolerance"]))
+        XCTAssertEqual(try ConnectText.parse(#"REPLACE s {"topics": "u"}"#), .replace(name: "s", config: ["topics": "u"]))
+        XCTAssertEqual(try ConnectText.parse(#"DIFF UPDATE s {"a": "b"}"#), .diff(.update(name: "s", set: ["a": "b"], remove: [])))
+        XCTAssertThrowsError(try ConnectText.parse("DIFF PAUSE s"))
+        XCTAssertThrowsError(try ConnectText.parse("UPDATE s {}"))
+        // Only the keys an UPDATE sends are checked for the mask.
+        XCTAssertThrowsError(try ConnectText.parse(#"REPLACE s {"connection.password": "••••••"}"#))
         XCTAssertThrowsError(try ConnectText.parse("RESTART s TASK x"))
         XCTAssertThrowsError(try ConnectText.parse("STATUS"))
         XCTAssertThrowsError(try ConnectText.parse("FROBNICATE s"))
@@ -52,18 +61,19 @@ final class KafkaConnectTests: XCTestCase {
         // The tree's statements read back as what they say.
         for command: ConnectText.Command in [
             .status("a b"), .pause("x"), .restart("x", task: 1, onlyFailed: false), .restart("x", task: nil, onlyFailed: true), .delete("x"),
-            .create(name: "x", config: ["a": "1"]),
+            .create(name: "x", config: ["a": "1"]), .update(name: "x", set: ["a": "1"], remove: ["b"]), .replace(name: "x y", config: ["a": "1"]),
+            .diff(.update(name: "x", set: [:], remove: ["b"])),
         ] {
             XCTAssertEqual(try ConnectText.parse(ConnectText.statement(command)), command)
         }
     }
 
     func testConnectWritesAndAsking() {
-        for read in ["INFO", "CONNECTORS", "STATUS s", "CONFIG s", "PLUGINS"] {
+        for read in ["INFO", "CONNECTORS", "STATUS s", "CONFIG s", "PLUGINS", #"DIFF UPDATE s {"a": "b"}"#, #"DIFF REPLACE s {"a": "b"}"#] {
             XCTAssertTrue(DatabaseKind.kafkaConnect.onlyReads(read), read)
             XCTAssertTrue(DatabaseKind.kafkaConnect.agentReads(read), read)
         }
-        for write in [#"CREATE s {"a": "b"}"#, #"UPDATE s {"a": "b"}"#, "PAUSE s", "RESUME s", "RESTART s", "RESTART s TASK 0", "DELETE s"] {
+        for write in [#"CREATE s {"a": "b"}"#, #"UPDATE s {"a": "b"}"#, #"REPLACE s {"a": "b"}"#, "PAUSE s", "RESUME s", "RESTART s", "RESTART s TASK 0", "DELETE s"] {
             XCTAssertFalse(DatabaseKind.kafkaConnect.onlyReads(write), write)
             XCTAssertFalse(DatabaseKind.kafkaConnect.agentReads(write), write)
         }
@@ -71,9 +81,34 @@ final class KafkaConnectTests: XCTestCase {
         XCTAssertNil(DatabaseKind.kafkaConnect.typedName(of: "PAUSE orders-sink"))
         XCTAssertNotNil(DatabaseKind.kafkaConnect.danger(of: "DELETE s"))
         XCTAssertNil(DatabaseKind.kafkaConnect.danger(of: "PAUSE s"))
+        // An UPDATE or a REPLACE is asked with its DIFF.
+        XCTAssertEqual(DatabaseKind.kafkaConnect.preview(of: #"UPDATE s {"a": null}"#), "DIFF UPDATE s {\n  \"a\" : null\n}")
+        XCTAssertEqual(DatabaseKind.kafkaConnect.preview(of: #"REPLACE s {"a": "b"}"#), "DIFF REPLACE s {\n  \"a\" : \"b\"\n}")
+        XCTAssertNil(DatabaseKind.kafkaConnect.preview(of: "PAUSE s"))
+        XCTAssertNil(DatabaseKind.kafkaConnect.preview(of: #"CREATE s {"a": "b"}"#))
         XCTAssertEqual(DatabaseKind.kafkaConnect.verb(of: "restart s task 1"), "RESTART")
         XCTAssertEqual(DatabaseKind.kafkaConnect.subject(of: "STATUS s"), "s")
         XCTAssertEqual(DatabaseKind.kafkaConnect.defaultSchema, ConnectText.connectorsSchema)
+    }
+
+    @MainActor func testConnectMergeAndChanges() {
+        let current = ["topics": "orders", "tasks.max": "1", "errors.tolerance": "all", "connection.password": "hunter2"]
+        let merged = ConnectText.merged(current, set: ["tasks.max": "2"], remove: ["errors.tolerance"])
+        XCTAssertEqual(merged, ["topics": "orders", "tasks.max": "2", "connection.password": "hunter2"])
+        let changes = ConnectText.changes(from: current, to: merged.merging(["connection.password": "s3cret"]) { $1 }, connector: "s")
+        XCTAssertEqual(changes.rows.map { $0[0] }, ["connection.password", "errors.tolerance", "tasks.max"])
+        XCTAssertFalse(changes.rows.flatMap { $0 }.contains { $0?.contains("hunter2") == true || $0?.contains("s3cret") == true }, "secrets masked")
+        XCTAssertEqual(changes.rows[0][2], ConnectText.masked + " (a secret — changed)")
+        XCTAssertEqual(
+            DatabaseKind.kafkaConnect.previewText(changes),
+            "3 keys of s's config change:\nconnection.password: \(ConnectText.masked) → \(ConnectText.masked) (a secret — changed)\n"
+                + "errors.tolerance: all → (removed — back to its default)\ntasks.max: 1 → 2")
+        XCTAssertEqual(DatabaseKind.kafkaConnect.previewText(ConnectText.changes(from: current, to: current, connector: "s")), "Nothing changes in s's config.")
+        var connection = DatabaseConnection(name: "c", kind: .kafkaConnect)
+        connection.host = "h"
+        let asked = SQLConsole.previewQuestion(#"UPDATE s {"tasks.max": 2}"#, preview: changes, on: connection)
+        XCTAssertTrue(asked.detail.contains("tasks.max: 1 → 2") && asked.detail.contains("laid over it"), asked.detail)
+        XCTAssertFalse(asked.detail.contains("consumer"), asked.detail)
     }
 
     // MARK: Connect's answers
@@ -285,6 +320,36 @@ final class KafkaConnectTests: XCTestCase {
         XCTAssertTrue(fake.seen.contains { $0.path.contains("/restart?includeTasks=true&onlyFailed=true") }, "\(fake.seen.map(\.path))")
         _ = try await driver.execute(#"RESTART "orders sink" TASK 0"#, limit: 100)
 
+        // UPDATE merges: the keys given laid over the config, a null removed, the rest kept.
+        let diff = try await driver.execute(#"DIFF UPDATE "orders sink" {"tasks.max": "3", "connection.password": null}"#, limit: 100)
+        XCTAssertEqual(diff.rows.map { $0[0] }, ["connection.password", "tasks.max"])
+        XCTAssertFalse(diff.rows.flatMap { $0 }.contains("hunter2"), "a DIFF never shows a secret")
+        XCTAssertEqual(fake.connector("orders sink")?.config["tasks.max"], nil, "a DIFF writes nothing")
+        let updated = try await driver.execute(#"UPDATE "orders sink" {"tasks.max": "3", "connection.password": null}"#, limit: 100)
+        XCTAssertEqual(updated.affected, 1)
+        XCTAssertEqual(fake.connector("orders sink")?.config, ["connector.class": "FileStreamSink", "topics": "orders", "tasks.max": "3"])
+        let same = try await driver.execute(#"UPDATE "orders sink" {"tasks.max": "3"}"#, limit: 100)
+        XCTAssertNil(same.affected)
+        XCTAssertTrue(same.message?.contains("Nothing changes") == true, same.message ?? "")
+        // REPLACE: the whole config, what isn't given gone.
+        _ = try await driver.execute(#"REPLACE "orders sink" {"connector.class": "FileStreamSink", "topics": "orders2"}"#, limit: 100)
+        XCTAssertEqual(fake.connector("orders sink")?.config, ["connector.class": "FileStreamSink", "topics": "orders2"])
+        do {
+            _ = try await driver.execute(#"UPDATE nobody {"a": "b"}"#, limit: 100)
+            XCTFail("an UPDATE of a missing connector")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("CREATE or REPLACE"), error.localizedDescription)
+        }
+
+        // Just made, its status not there yet: said as starting, not missing.
+        var starting = fake.connector("orders sink")!
+        starting.noStatusYet = true
+        fake.put("orders sink", starting)
+        let early = try await driver.execute(#"STATUS "orders sink""#, limit: 100)
+        XCTAssertEqual(early.rows.first?[1], "STARTING")
+        starting.noStatusYet = false
+        fake.put("orders sink", starting)
+
         do {
             _ = try await driver.execute("STATUS nobody", limit: 100)
             XCTFail("a missing connector")
@@ -303,7 +368,7 @@ final class KafkaConnectTests: XCTestCase {
         reading.readOnly = true
         let reader = KafkaConnectDriver(reading, password: "otpass")
         let before = fake.seen.count
-        for write in [#"DELETE "orders sink""#, #"PAUSE "orders sink""#, #"RESTART "orders sink""#, #"UPDATE "orders sink" {"a": "b"}"#] {
+        for write in [#"DELETE "orders sink""#, #"PAUSE "orders sink""#, #"RESTART "orders sink""#, #"UPDATE "orders sink" {"a": "b"}"#, #"REPLACE "orders sink" {"a": "b"}"#] {
             do {
                 _ = try await reader.execute(write, limit: 100)
                 XCTFail("\(write) ran on a read-only connection")
@@ -409,6 +474,7 @@ final class KafkaConnectTests: XCTestCase {
             limit: 100)
         var running = false
         for _ in 0..<60 where !running {
+            // Just made, it may have no status yet: STARTING, asked again.
             let status = try await connect.execute("STATUS \(name)", limit: 100)
             running = status.rows.count > 1 && status.rows[1][1] == "RUNNING"
             if !running { try await Task.sleep(nanoseconds: 500_000_000) }
@@ -419,6 +485,11 @@ final class KafkaConnectTests: XCTestCase {
         _ = try await connect.execute("RESTART \(name)", limit: 100)
         let config = try await connect.execute("CONFIG \(name)", limit: 100)
         XCTAssertTrue(config.rows.contains { $0[0] == "topics" && $0[1] == "ot.connect" })
+        // UPDATE merges: one key changed, the others kept.
+        _ = try await connect.execute(#"UPDATE \#(name) {"tasks.max": "2"}"#, limit: 100)
+        let merged = try await connect.execute("CONFIG \(name)", limit: 100)
+        XCTAssertTrue(merged.rows.contains { $0[0] == "tasks.max" && $0[1] == "2" })
+        XCTAssertTrue(merged.rows.contains { $0[0] == "topics" && $0[1] == "ot.connect" }, "\(merged.rows)")
         _ = try await connect.execute("DELETE \(name)", limit: 100)
         let left = try await connect.tables(in: "connectors")
         XCTAssertFalse(left.contains { $0.name == name })

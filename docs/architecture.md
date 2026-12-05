@@ -4161,15 +4161,27 @@ again before sending.
   status&expand=info`: type, state, tasks running, the first error's
   line), `STATUS <c>` (the connector and each task with its whole trace),
   `CONFIG <c>`, `PLUGINS`; the writes `CREATE <c> {config}` (or Connect's
-  own `{"name", "config"}`), `UPDATE <c> {config}` (the whole config,
-  PUT), `PAUSE`, `RESUME`, `RESTART <c> [FAILED | TASK n]` (`includeTasks`,
-  `onlyFailed`) and `DELETE <c>`, confirmed by typing the connector's name
-  (`typedName`, as Kafka's topic delete). A config value is masked as it
+  own `{"name", "config"}`), `UPDATE <c> {keys}` — a merge: the driver
+  reads the connector's config (`GET …/config`, unmasked, never shown),
+  lays the keys given over it (`ConnectText.merged`; a key given `null`
+  is taken out, so it goes back to its default) and PUTs the result,
+  nothing sent when nothing changes; a missing connector refused, CREATE
+  or REPLACE makes one —, `REPLACE <c> {config}` (the whole config, PUT;
+  a key left out goes back to its default), `PAUSE`, `RESUME`, `RESTART
+  <c> [FAILED | TASK n]` (`includeTasks`, `onlyFailed`) and `DELETE <c>`,
+  confirmed by typing the connector's name (`typedName`, as Kafka's topic
+  delete). An UPDATE or a REPLACE is asked — the console's question and an
+  agent's alike — with its `DIFF UPDATE`/`DIFF REPLACE` (`preview`, a read
+  anyone may run): each key that changes, old → new, masked as CONFIG
+  masks (`ConnectText.changes`; a secret that changes said so), the
+  config read again when it runs. A config value is masked as it
   is read (`ConnectText.shown`: `Secrets.isSecretColumn`'s words — so
   `key.converter` stays —, `*jaas.config`, a URL's password; a
-  `${provider:…}` reference shown), traces' URLs too; a CREATE or UPDATE
-  still carrying the mask is refused, so a config read and written back
-  never sets a password to the dots. The tree: `connectors` (state and
+  `${provider:…}` reference shown), traces' URLs too; a CREATE or REPLACE
+  still carrying the mask is refused — an UPDATE's only in the keys it
+  sends —, so a config read and written back never sets a password to
+  the dots. `STATUS` of a connector Connect lists but has no status for
+  yet (just made: real Connect answers 404 a moment) says STARTING. The tree: `connectors` (state and
   tasks; each task's state below it) and `plugins`; a connector's menu
   runs Status, Config, Pause, Resume, Restart, Restart Failed Tasks and
   Delete Connector… in the console.
