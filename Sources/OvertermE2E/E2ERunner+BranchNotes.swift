@@ -70,6 +70,8 @@ extension E2ERunner {
         check("with its open tasks", said.contains("- [ ] say the age") && !said.contains("- [ ] read the status"), said)
         await agentFolderChecks(notes: notes, pane: tab.terminal.processTag, path: path)
 
+        await sessionNoteChecks(tab: tab, worktree: worktree, branch: branch, branchNote: url, repoName: repoName)
+
         // The Pull Request pane lists the note's open tasks.
         app.showPullRequest(nil)
         if let pane = app.diffItem?.viewController.view {
@@ -133,6 +135,49 @@ extension E2ERunner {
         settings.set(key, .list(["*"]))
         let all = await said("notes_read", ["note": "Diary"])
         check("the whole vault: what an install from before keeps", all.contains("quokka private words"), all)
+    }
+
+    /// NOTE-N3: Save Session to Note — the task, the branch's commits and
+    /// changed files, linked from the branch's note.
+    func sessionNoteChecks(tab: Tab, worktree: Worktree, branch: String, branchNote: URL, repoName: String) async {
+        let key = TaskRecord.key(worktree.path)
+        let kept = TaskRecords.shared.record(for: key)
+        TaskRecords.shared.started(TaskRecord(worktree: key, repo: key, branch: branch, task: "Say each worktree's state"))
+        defer {
+            if let kept { TaskRecords.shared.started(kept) } else { TaskRecords.shared.forget(key) }
+        }
+        check("the tab's menu offers it only for an agent's tab", app.saveSessionMenuItem(for: tab) == nil)
+        let sessions = app.notes.vault.root.appendingPathComponent("Sessions/\(repoName)")
+        defer { try? FileManager.default.removeItem(at: sessions) }
+        let before = (try? String(contentsOf: branchNote, encoding: .utf8)) ?? ""
+        guard let url = await app.saveSessionNote(tab) else { return check("Save Session to Note writes a note", false) }
+        defer { try? String(before).write(to: branchNote, atomically: true, encoding: .utf8) }
+        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        check("it is written under Sessions/<repo>", url.path.contains("/Sessions/\(repoName)/"), url.path)
+        check("with the task", text.contains("> Say each worktree's state"), text)
+        check("the branch's commit", text.contains(" Status\n"), text)
+        check("and its changed file", text.contains("- `status.swift` +"), text)
+        check("linked to the branch's note", text.contains("[[Branches/\(repoName)/"), text)
+        let target = SessionNote.linkTarget(url.path.replacingOccurrences(of: app.notes.vault.root.path + "/", with: ""))
+        // The branch's note is open in the editor: the line goes into its buffer, an edit like any.
+        if let (editor, buffer) = app.openNoteBuffers(branchNote).first {
+            let edited = buffer.storage.string
+            check(
+                "the open branch note gets the link in its buffer, the rest kept",
+                edited.hasPrefix(before.trimmingCharacters(in: .newlines)) && edited.contains("## Sessions\n\n- [[\(target)|"), edited)
+            check("and its file is left alone", (try? String(contentsOf: branchNote, encoding: .utf8)) == before)
+            if let index = editor.buffers.firstIndex(where: { $0 === buffer }) { editor.removeBuffer(at: index) }
+        } else {
+            check("the branch note is open from Open Branch Note", false)
+        }
+        // Closed: written into the file.
+        guard let second = await app.saveSessionNote(tab) else { return check("saved again", false) }
+        check("saved again: a note of its own, never written over", second != url, second.path)
+        let note = (try? String(contentsOf: branchNote, encoding: .utf8)) ?? ""
+        let secondTarget = SessionNote.linkTarget(second.path.replacingOccurrences(of: app.notes.vault.root.path + "/", with: ""))
+        check(
+            "a closed branch note gets the link in its file, the rest kept",
+            note.hasPrefix(before.trimmingCharacters(in: .newlines)) && note.contains("## Sessions\n\n- [[\(secondTarget)|"), note)
     }
 }
 #endif

@@ -1133,6 +1133,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.openLink(url, for: tab)
                 },
                 onAnswer: { [weak self] card, choice in self?.answerOverviewCard(card, choice) },
+                onSaveSession: { [weak self] card in
+                    guard let self, let tab = self.store.tabs.first(where: { $0.id == card.id }) else { return }
+                    self.saveSessionToNote(tab)
+                },
                 onTask: { [weak self] row in self?.chooseTaskRow(row) },
                 onForgetTask: { [weak self] row in self?.forgetTask(row) },
                 onDismiss: { [weak self] in self?.hideAgentOverview() }))
@@ -3334,6 +3338,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let askWhy = kubernetesAttentionMenuItem(for: tab) { menu.addItem(askWhy) }
         if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
         if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
+        if let save = saveSessionMenuItem(for: tab) { menu.addItem(save) }
         menu.addItem(
             tab.isSuspended
                 ? ClosureMenuItem("Resume Tab") { [weak self] in self?.resumeTab(tab) }
@@ -4308,6 +4313,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             PaletteItem(
                 id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append"
             ) { [weak self] _, _ in self?.lastOutputToNote(nil) },
+            PaletteItem(
+                id: "a.sessionToNote", group: .action, title: SessionNote.commandTitle,
+                subtitle: "The task, commits, changed files and cost, linked from the branch’s note", symbol: "doc.text.below.ecg"
+            ) { [weak self] _, _ in
+                guard let self, let tab = self.store.selected else { return NSSound.beep() }
+                self.saveSessionToNote(tab)
+            },
         ]
         // Obsidian's Insert template, while a note is open in the editor.
         if editor?.active?.isNote == true {
