@@ -10,7 +10,12 @@ import Foundation
 package enum KafkaWire {
     package struct Failure: LocalizedError, Equatable {
         package let message: String
-        package init(_ message: String) { self.message = message }
+        /// The broker's error code, where one was the answer.
+        package var code: Int16? = nil
+        package init(_ message: String, code: Int16? = nil) {
+            self.message = message
+            self.code = code
+        }
         package var errorDescription: String? { message }
     }
 
@@ -22,7 +27,7 @@ package enum KafkaWire {
     package enum API: Int16, CaseIterable, Sendable {
         case produce = 0, fetch = 1, listOffsets = 2, metadata = 3, offsetFetch = 9, findCoordinator = 10
         case describeGroups = 15, listGroups = 16, saslHandshake = 17, apiVersions = 18, saslAuthenticate = 36
-        case createTopics = 19, deleteTopics = 20, describeConfigs = 32, incrementalAlterConfigs = 44
+        case createTopics = 19, deleteTopics = 20, describeConfigs = 32, incrementalAlterConfigs = 44, offsetCommit = 8
 
         package var range: ClosedRange<Int16> {
             switch self {
@@ -42,6 +47,8 @@ package enum KafkaWire {
             case .deleteTopics: 1...6
             case .describeConfigs: 1...4
             case .incrementalAlterConfigs: 0...1
+            // 10 names topics by id only.
+            case .offsetCommit: 2...9
             }
         }
 
@@ -63,6 +70,7 @@ package enum KafkaWire {
             case .deleteTopics: 4
             case .describeConfigs: 4
             case .incrementalAlterConfigs: 1
+            case .offsetCommit: 8
             }
         }
 
@@ -85,6 +93,7 @@ package enum KafkaWire {
             case .deleteTopics: "DeleteTopics"
             case .describeConfigs: "DescribeConfigs"
             case .incrementalAlterConfigs: "IncrementalAlterConfigs"
+            case .offsetCommit: "OffsetCommit"
             }
         }
     }
@@ -351,7 +360,10 @@ package enum KafkaWire {
             69: "GROUP_ID_NOT_FOUND", 87: "INVALID_RECORD", 36: "TOPIC_ALREADY_EXISTS — a topic of that name is there",
             37: "INVALID_PARTITIONS", 38: "INVALID_REPLICATION_FACTOR — more replicas than brokers?", 40: "INVALID_CONFIG", 41: "NOT_CONTROLLER",
             42: "INVALID_REQUEST", 44: "POLICY_VIOLATION — the cluster's create-topic policy refused it",
-            73: "TOPIC_DELETION_DISABLED — the cluster has delete.topic.enable off", 100: "UNKNOWN_TOPIC_ID — the topic's id changed (deleted and made again?)",
+            73: "TOPIC_DELETION_DISABLED — the cluster has delete.topic.enable off", 12: "OFFSET_METADATA_TOO_LARGE", 22: "ILLEGAL_GENERATION", 25: "UNKNOWN_MEMBER_ID",
+            27: "REBALANCE_IN_PROGRESS — a consumer is joining the group",
+            28: "INVALID_COMMIT_OFFSET_SIZE", 68: "NON_EMPTY_GROUP — a consumer is in the group",
+            100: "UNKNOWN_TOPIC_ID — the topic's id changed (deleted and made again?)",
         ]
         return names[code] ?? "error \(code)"
     }
@@ -784,7 +796,7 @@ package enum KafkaWire {
                     said = try r.string()
                 }
                 try r.skipTags()
-                result = code == 0 ? .success(offset) : .failure(Failure("The broker refused the message: \(error(code))\(said.map { " — \($0)" } ?? "")."))
+                result = code == 0 ? .success(offset) : .failure(Failure("The broker refused the message: \(error(code))\(said.map { " — \($0)" } ?? "").", code: code))
             }
             try r.skipTags()
         }

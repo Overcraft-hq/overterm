@@ -19,6 +19,11 @@ package protocol KindConsoleText {
     /// The name a statement is confirmed by typing, whatever Settings
     /// say of destructive ones (a Kafka topic's delete); nil for none.
     static func typedName(of statement: String) -> String?
+    /// A statement that only reads, run first and its answer shown in the
+    /// question before this one is (a Kafka offset reset's old → new); nil for none.
+    static func preview(of statement: String) -> String?
+    /// That answer as the question's text.
+    static func previewText(_ result: QueryResult) -> String
     /// What a statement inserted from the history ends with: `;`, or
     /// nothing for a language whose statement is its line.
     static var terminator: String { get }
@@ -33,6 +38,8 @@ extension KindConsoleText {
     package static var completesSQL: Bool { true }
     package static var help: String { "" }
     package static func typedName(of statement: String) -> String? { nil }
+    package static func preview(of statement: String) -> String? { nil }
+    package static func previewText(_ result: QueryResult) -> String { result.message ?? "" }
 
     /// The statement the caret is in — or, between two, the one it just left.
     package static func statement(at caret: Int, in text: String) -> NSRange? {
@@ -59,6 +66,11 @@ extension DatabaseKind {
 
     /// The name a statement is confirmed by typing (`KindConsoleText.typedName`).
     package func typedName(of statement: String) -> String? { consoleText?.typedName(of: statement) }
+
+    /// What is run and shown before a statement is asked (`KindConsoleText.preview`).
+    package func preview(of statement: String) -> String? { consoleText?.preview(of: statement) }
+
+    package func previewText(_ result: QueryResult) -> String { consoleText?.previewText(result) ?? (result.message ?? "") }
 
     /// What the panel's "Select Top" runs for a table of a kind that isn't
     /// SQL — nil for those that are.
