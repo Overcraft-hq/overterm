@@ -297,6 +297,12 @@ package enum AppEnvironment {
     /// support directory, an isolated run's own.
     package static var taskPresetsFile: URL { supportDirectory.appendingPathComponent("task-presets.json") }
 
+    /// `TaskRecords`' file: each New Task's record (ERA-N1) — its text,
+    /// branch, worktree, agent, conversation and pull request, one a
+    /// worktree — so a task outlives its tab. Never in the repository. In
+    /// the support directory, an isolated run's own.
+    package static var taskRecordsFile: URL { supportDirectory.appendingPathComponent("tasks.json") }
+
     /// `SavedLayouts`' file: the layouts saved from an island (TERM-N2) —
     /// tabs, panes, folders relative to the checkout, agents, startup
     /// commands. Never in a repository. In the support directory, an

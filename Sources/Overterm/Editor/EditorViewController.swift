@@ -79,6 +79,14 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     private var diskBarHeight: NSLayoutConstraint!
     package private(set) var conflictBar: EditorConflictBar!
     var conflictBarHeight: NSLayoutConstraint!
+    /// The three-pane resolver's sides (GIT-N5): ours left of the text, theirs right.
+    package private(set) var oursPane: EditorConflictSidePane!
+    package private(set) var theirsPane: EditorConflictSidePane!
+    /// The text edge to edge, or between the two sides.
+    var singlePaneConstraints: [NSLayoutConstraint] = []
+    var threePaneConstraints: [NSLayoutConstraint] = []
+    /// The sides' texts for the buffer version they were cut from.
+    var conflictSidesCache: (version: Int, ours: (text: String, ranges: [NSRange]), theirs: (text: String, ranges: [NSRange]))?
     package private(set) var inlineDiffBar: EditorInlineDiffBar!
     var inlineDiffBarHeight: NSLayoutConstraint!
     /// The inline diff's recount after an edit, a moment later.
@@ -313,6 +321,16 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         conflictBar.onNext = { [weak self] in self?.stepConflict(forward: true) }
         conflictBar.onAccept = { [weak self] in self?.acceptConflict($0) }
         conflictBar.onMarkResolved = { [weak self] in self?.markConflictResolved() }
+        conflictBar.onPanes = { [weak self] in self?.toggleConflictPanes() }
+        let oursPane = EditorConflictSidePane(side: .ours, theme: theme)
+        let theirsPane = EditorConflictSidePane(side: .theirs, theme: theme)
+        for pane in [oursPane, theirsPane] {
+            pane.isHidden = true
+            pane.onAccept = { [weak self, weak pane] in
+                guard let side = pane?.side else { return }
+                self?.acceptConflict(side.choice)
+            }
+        }
         let inlineDiffBar = EditorInlineDiffBar(theme: theme)
         inlineDiffBar.isHidden = true
         inlineDiffBar.onBase = { [weak self] in self?.setInlineDiffBase($0) }
@@ -339,7 +357,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         unshown.spacing = 14
         unshown.isHidden = true
 
-        for view in [header, breadcrumb, diskBar, conflictBar, inlineDiffBar, scrollView, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
+        for view in [header, breadcrumb, diskBar, conflictBar, inlineDiffBar, scrollView, oursPane, theirsPane, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -362,8 +380,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             inlineDiffBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             inlineDiffBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: inlineDiffBar.bottomAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            oursPane.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            oursPane.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            oursPane.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            theirsPane.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            theirsPane.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            theirsPane.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: consoleHost.topAnchor),
             consoleHost.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             consoleHost.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -396,6 +418,21 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         diskBarHeight = diskBar.heightAnchor.constraint(equalToConstant: 0)
         diskBarHeight.isActive = true
         self.conflictBar = conflictBar
+        self.oursPane = oursPane
+        self.theirsPane = theirsPane
+        singlePaneConstraints = [
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            oursPane.widthAnchor.constraint(equalToConstant: 0),
+            theirsPane.widthAnchor.constraint(equalToConstant: 0),
+        ]
+        threePaneConstraints = [
+            oursPane.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 1 / 3),
+            theirsPane.widthAnchor.constraint(equalTo: oursPane.widthAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: oursPane.trailingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: theirsPane.leadingAnchor),
+        ]
+        NSLayoutConstraint.activate(singlePaneConstraints)
         conflictBarHeight = conflictBar.heightAnchor.constraint(equalToConstant: 0)
         conflictBarHeight.isActive = true
         self.inlineDiffBar = inlineDiffBar
@@ -1021,6 +1058,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.selectedTextAttributes = [.backgroundColor: theme.selection]
         scrollView.backgroundColor = theme.background
         gutter.theme = theme
+        oursPane?.recolor(theme)
+        theirsPane?.recolor(theme)
         Self.notes?.themeChanged(dark: theme.isDark, in: self)
         header.recolor(background: chrome.stripNS, text: theme.text, accent: theme.info)
         breadcrumb.recolor(background: theme.background, text: theme.text)

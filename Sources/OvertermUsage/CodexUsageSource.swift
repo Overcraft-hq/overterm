@@ -114,6 +114,13 @@ package enum CodexUsageSource {
     /// They are not near the end of a long session's file — a rollout here
     /// reaches 65 MB — so the walk grows rather than taking a fixed tail.
     package static func lastTokenCount(in file: URL) -> Data? {
+        lastLine(in: file) { UsageBytes.has(tokenCountKey, in: $0) }
+    }
+
+    /// The last line of a rollout `matches` says yes to, walked back from
+    /// the end in steps (`UsageTailScanner.step`), as deep as the
+    /// scanner's own bound.
+    package static func lastLine(in file: URL, where matches: (UnsafeRawBufferPointer) -> Bool) -> Data? {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }
         var end = (try? handle.seekToEnd()) ?? 0
@@ -132,7 +139,7 @@ package enum CodexUsageSource {
                 carry = Data()
             }
             let lines = data[from...].split(separator: 0x0A, omittingEmptySubsequences: true)
-            for line in lines.reversed() where line.withUnsafeBytes({ UsageBytes.has(tokenCountKey, in: $0) }) {
+            for line in lines.reversed() where line.withUnsafeBytes(matches) {
                 return Data(line)
             }
             if UInt64(UsageTailScanner.limit) < (try? handle.seekToEnd()).map({ $0 - start }) ?? 0 { break }

@@ -841,6 +841,25 @@ marked, AGT-G1; never a Terraform write's) — and a press goes through the
 Inbox's `answer`, which types it only if the screen still asks that
 question; the overview stays open for the rest.
 
+
+Tasks (ERA-N1): New Task keeps a record of the task apart from its tab —
+`TaskRecord` (`Sources/Overterm/Tasks/TaskRecord.swift`): its text, branch,
+base, worktree, agent, the agent's conversation and its pull request, one a
+worktree, in `AppEnvironment.taskRecordsFile` (0600, Overterm's folder,
+never the repository — D-7 (a)). `TaskRecords` (the app's) learns what it
+holds from what the window already reads: the conversation from the
+census's `notePaneAgents` (`noteTaskAgent`), the pull request from
+`WorktreeModel.pullRequests`; a worktree gone from disk takes its record
+(`pruneGone`, on the list's change). The overview's card says its tab's
+task, the tasks whose tab was closed are listed under the cards, and `t`
+(or the header's Agents | Tasks) shows the board: `TaskBoard` (pure) puts
+one row a worktree — every record, and this repository's linked worktrees
+New Task didn't make — in Needs You, Working, In Review, Open, No Tab or
+Done, from its tabs' marks and its pull request. A row's press goes to its
+tab, or opens the task again (`reopenTask`): a tab in the worktree named
+after the branch, its agent started with `AgentResume`'s command — Claude
+its own conversation by id, any other its last in the folder.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
@@ -1407,7 +1426,14 @@ the readers it uses are in `Sources/Overterm/Git/`.
   conflict (`isConflicted`, the window's `DiffModel.files`), greyed while
   markers are left: the buffer saved unformatted, then `DiffModel.markResolved`
   (`git add`) through `onMarkConflictResolved`; the bar follows
-  `DiffModel.conflicts`. No three-pane ours/result/theirs view yet.
+  `DiffModel.conflicts`. Three Panes (the bar's toggle, `editor.conflictPanes`)
+  lays ours left of the result and theirs right of it, a third each
+  (`EditorConflictSidePane`, read only): each side is the buffer with every
+  conflict taken from that side (`ConflictSides`, pure, Core — the
+  buffer's own markers, never the index, so a side shows what its Accept
+  would write), its conflicts shaded, the one at the result's caret
+  stronger and scrolled to; a side's Accept is `acceptConflict` on it. The
+  result stays the editable text. With no conflict left the panes go.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the
@@ -1690,6 +1716,23 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   line (`GitAgentText`, pure), the whole answer within 24 KB, and the
   bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
   and Create Pull Request stay the person's.
+- Coordination (ERA-N8): `git_worktrees` (in `GitMCP`) lists the
+  repository's worktrees — branch, ahead/behind the base, uncommitted and
+  untracked counts, the last commit's age, the status line an agent set
+  there (quoted as data) — and the changed files' names (the branch's
+  against the base, then the uncommitted, 50 a worktree) only behind
+  `agents.worktreeFileNames` (off, held); never a file's content
+  (`WorktreesText`, pure). `AgentCoordinationMCP`, behind
+  `agents.coordination` (held): `set_status` puts one line on the pane's
+  tab (`Tab.agentStatus`, `AgentStatusLine`: one line, `VisibleText`,
+  `AgentText`-masked, 140 characters), shown on its Agents card and in
+  its tooltip under "Its agent says"; `ask_user` (`AgentQuestion`: 2–4
+  short choices, 1,000 characters) is held as an MCP write is —
+  `MCPApprovals.ask(question:)`, the request's `question`: the Inbox's
+  card with a button a choice and Not Now, the pane's sheet when its
+  window is in front, the tab marked, the asker named, 10 minutes —, one
+  a pane, the choice pressed returned. The agent's words are labelled as
+  its own wherever they are drawn and press nothing.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's
@@ -1746,7 +1789,7 @@ A popover per tab, live while open (`TabInfoModel`, `Sources/Overterm/Info/`):
 | Location | tab cwd → checkout, branch, worktree-of, changed files (git) |
 | Running | The census's light slice for its tab (`ActivityMonitor`, docs/design/activity/analysis.md 6.12), every second while it is open — no scan of its own: each pane's tree under its `login` (paired to its surface by `SurfaceProcesses`, since libghostty doesn't expose the pid), and what carries the pane's `OVERTERM_TAB_ID` outside it. A split tab is a group a pane, labelled by what the pane runs (`CommandLedger.running`), else its title, masked; the shell its group's dimmed root; what left its terminal (nohup, disown) under its pane, marked ↗. CPU% since the census's last sample ("—" for a first one), a pane's baselines kept while its processes live, so a split tab reads every pane's; Memory the footprint, Activity Monitor's, real memory (RSS) in the tooltip. A row's tooltip: the command masked as it was read, its folder, its start. |
 | Listening | The census's socket walk of the tab's processes (`ListeningPorts.of(_:in:)`), no lsof — a process's sockets on one port one entry, with their families, scope and the holder's start; then its checkout's containers' and its forwards' ports, a forward's scope from the address kubectl listens on; the address said beside a port bound to one address that isn't loopback, and beside a forward that isn't this Mac's alone (`TabInfoView.address(of:)`: one to the whole network never looks like a loopback one); Open → where it listens (`ListeningPort.url`, Live ports and links); each row says "tcp · v4 + v6 · This Mac" (`TabInfoView.portWords`), its ⋯ Copy URL and Show in Activity. The header's gauge and a process's menu show it in Activity too (`showInActivity`); Tab Info itself signals nothing |
-| Claude session | `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id |
+| Agent session | The tab's agent (ACT-G4, `TabInfoModel.agentSession`): the first agent process in its panes, else the tab's own. Claude Code: `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id | Codex: its rollout (`TabInfoModel.codexRollout` — its id when the pane's resume knows it, else the newest of the last week whose `session_meta` names the folder), read backwards to the last `token_count` carrying `total_token_usage`, the session's running total (`CodexSessionUsage`, the cached part taken out of the input); the money at list prices, labelled an estimate; its quota window with the line's age, "rolled over" past its reset. opencode, pi and Gemini CLI: a sentence saying their usage isn't read |
 | Disk | `DiskUsage` of the checkout only, cancellable, cached 60 s |
 
 macOS hides the environment of Apple-signed binaries (zsh, sleep, git) from

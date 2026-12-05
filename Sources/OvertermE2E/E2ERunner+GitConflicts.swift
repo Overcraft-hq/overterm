@@ -90,6 +90,30 @@ extension E2ERunner {
                 "\(editor.conflictBar.message) \(Self.accessibilityElementTexts(editor.conflictBar))")
             check("Mark Resolved waits while markers are left", !editor.conflictBar.canMarkResolved)
             check("each side's lines shaded", editor.textView.conflictShades.contains { $0.part == .ours } && editor.textView.conflictShades.contains { $0.part == .theirs })
+            // Three panes: ours, the result, theirs side by side.
+            editor.perform("editor.conflictPanes")
+            check("Three Panes lays ours and theirs beside the result", editor.showsConflictPanes && editor.conflictBar.message.hasPrefix("Conflict 1 of 1"))
+            let laid = await eventually(5) { editor.oursPane.frame.width > 50 && editor.theirsPane.frame.width > 50 }
+            check(
+                "each side a third of the editor", laid && abs(editor.oursPane.frame.width - editor.theirsPane.frame.width) < 2,
+                "\(editor.oursPane.frame) \(editor.theirsPane.frame)")
+            check(
+                "ours is the file with our side taken, its conflict shaded",
+                editor.oursPane.textView.string == "let a = 1\nlet b = 3\n" && editor.oursPane.heading == "Ours · HEAD"
+                    && editor.oursPane.shadedRanges == [NSRange(location: 10, length: 10)],
+                "\(editor.oursPane.textView.string.debugDescription) \(editor.oursPane.heading) \(editor.oursPane.shadedRanges)")
+            check(
+                "theirs likewise", editor.theirsPane.textView.string == "let a = 1\nlet b = 2\n" && editor.theirsPane.heading == "Theirs · feature/cart",
+                "\(editor.theirsPane.textView.string.debugDescription) \(editor.theirsPane.heading)")
+            check("the result keeps its markers between them", editor.textView.string.contains("<<<<<<<") && editor.oursPane.canAccept)
+            editor.theirsPane.onAccept?()
+            check("Accept on theirs takes it in the result", editor.textView.string == "let a = 1\nlet b = 2\n", editor.textView.string)
+            check("no conflict left: the file alone again", !editor.showsConflictPanes)
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            editor.undo()
+            check("⌘Z brings the conflict back", editor.conflictHunks.count == 1 || ConflictHunks.parse(editor.textView.string as NSString).count == 1)
+            editor.updateConflicts()
+            try? await Task.sleep(nanoseconds: 100_000_000)
             editor.acceptConflict(.both)
             check("Accept Both keeps ours, then theirs", editor.textView.string == "let a = 1\nlet b = 3\nlet b = 2\n", editor.textView.string)
             editor.undo()

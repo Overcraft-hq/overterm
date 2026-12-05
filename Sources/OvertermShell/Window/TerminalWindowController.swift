@@ -341,6 +341,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var reviewSubmitRecorder: (([ReviewDraftComment]) -> (ReviewComments.Event, String)?)?
     /// A scenario's: a New Task text not sent is said here, not in a sheet.
     package var taskTextRecorder: ((TaskTextOutcome) -> Void)?
+    /// What opening a task again typed to start its agent (ERA-N1), for the scenarios.
+    package var taskReopenRecorder: ((String?) -> Void)?
     /// A scenario's: what New Task's setup didn't copy, said here.
     package var taskSetupRecorder: ((TaskSetupCopy.Report) -> Void)?
     /// Where an agent's CLI is, as a new tab's shell would find it
@@ -1130,6 +1132,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.openLink(url, for: tab)
                 },
                 onAnswer: { [weak self] card, choice in self?.answerOverviewCard(card, choice) },
+                onTask: { [weak self] row in self?.chooseTaskRow(row) },
+                onForgetTask: { [weak self] row in self?.forgetTask(row) },
                 onDismiss: { [weak self] in self?.hideAgentOverview() }))
         overviewView.onEscape = { [weak self] in self?.hideAgentOverview() }
         overviewView.onKey = { [weak self] in self?.overviewKey($0) }
@@ -4053,17 +4057,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// ⌘L's selection would be — scrubbed (`askSelection`) — and only
     /// while the overview shows (AGT-U4).
     package func refreshAgentOverview() async {
-        await overview.refresh(store.tabs) { [weak self] tab, pane in
+        await overview.refresh(store.tabs, tasks: taskTexts()) { [weak self] tab, pane in
             guard let self, let text = pane.visibleText else { return nil }
             return self.askSelection(text, of: pane, in: tab).text
         } choices: { [weak self] tab in
             self?.askedChoices(tab)
         }
+        overview.board = taskBoardRows()
     }
 
     /// The overview's keys (AGT-U3): the highlight moved, its card's tab,
     /// or the nth card's.
     package func overviewKey(_ action: AgentOverviewKeys.Action) {
+        if overview.mode == .tasks { return taskBoardKey(action) }
         switch action {
         case .move(let offset): overview.move(offset)
         case .choose:
@@ -4073,6 +4079,23 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             guard overview.cards.indices.contains(index) else { return NSSound.beep() }
             chooseOverviewCard(overview.cards[index].id)
         case .close: hideAgentOverview()
+        case .toggleMode: overview.mode = .tasks
+        }
+    }
+
+    /// The board's keys (ERA-N1): the highlight one row on either way, ↩
+    /// its tab or the task opened again, 1–9 the nth row, `t` the cards.
+    private func taskBoardKey(_ action: AgentOverviewKeys.Action) {
+        switch action {
+        case .move(let offset): overview.moveTask(offset < 0 ? -1 : 1)
+        case .choose:
+            guard let row = overview.board.first(where: { $0.id == overview.highlightedTask }) else { return NSSound.beep() }
+            chooseTaskRow(row)
+        case .chooseNth(let index):
+            guard overview.board.indices.contains(index) else { return NSSound.beep() }
+            chooseTaskRow(overview.board[index])
+        case .close: hideAgentOverview()
+        case .toggleMode: overview.mode = .agents
         }
     }
 
@@ -4540,6 +4563,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             newTab(in: path, agent: agent, setup: setup.command, arguments: arguments)
         }
         store.selected?.customTitle = branch
+        // Its record, which outlives the tab (ERA-N1).
+        TaskRecords.shared.started(
+            TaskRecord(
+                worktree: TaskRecord.key(path), repo: TaskRecord.key(repo), branch: branch, base: base,
+                task: task.trimmingCharacters(in: .whitespacesAndNewlines), agent: agent))
         // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).
         if let layout, let tab = store.selected { openLayout(layout, in: path, island: branch, joining: tab) }
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: branch) }
@@ -5413,6 +5441,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .removeDuplicates()
             .sink { [weak self] roots in self?.usage.worktreeRoots = roots }
             .store(in: &cancellables)
+        installTaskRecords()
         pullRequestPoll = Timer.scheduledTimer(withTimeInterval: WorktreeModel.pullRequestMaxAge, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, NSApp.isActive || AppEnvironment.isIsolated else { return }

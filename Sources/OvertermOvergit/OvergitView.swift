@@ -123,6 +123,8 @@ package struct OvergitView: View {
     package let worktreeActions: WorktreeActions
     /// So the header's tooltip follows a rebound key.
     @ObservedObject private var keys = Keybindings.shared
+    /// What each worktree's task is for (ERA-N1).
+    @ObservedObject private var tasks = TaskRecords.shared
 
     package init(
         model: OvergitModel, diff: DiffModel, worktrees: WorktreeModel, store: TabStore, currentRoot: URL?, group: TabGroup?, theme: ChromeTheme, actions: OvergitActions,
@@ -395,6 +397,7 @@ package struct OvergitView: View {
                     pullRequest: worktree.branch.flatMap { worktrees.pullRequests[$0] },
                     status: worktrees.statuses[worktree.path], attention: worktrees.attention(of: worktree, tabs: tabsOf(worktree)),
                     conflicts: worktree.isMain ? [] : worktree.branch.flatMap { worktrees.conflicts[$0] } ?? [],
+                    task: tasks.record(for: TaskRecord.key(worktree.path)).flatMap { $0.task.isEmpty ? nil : $0.task },
                     theme: theme, actions: worktreeActions
                 )
                 // Where the keyboard stands (A11Y-U2).

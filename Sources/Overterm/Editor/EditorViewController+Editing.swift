@@ -132,6 +132,9 @@ extension EditorViewController: CodeTextViewHost {
         case "editor.markResolved":
             guard activeIsConflicted else { return false }
             markConflictResolved()
+        case "editor.conflictPanes":
+            guard !conflictHunks.isEmpty || buffer.showsConflictPanes else { return false }
+            toggleConflictPanes()
         case "editor.showHover": showHover(at: textView.selectedRange().location, fromKeyboard: true)
         case "editor.complete": triggerCompletion(manual: true)
         case "editor.format":
@@ -207,6 +210,7 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.nextConflict", "editor.previousConflict", "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth":
                 return !conflictHunks.isEmpty
             case "editor.markResolved": return activeIsConflicted
+            case "editor.conflictPanes": return !conflictHunks.isEmpty
             case "editor.toggleComment": return commentStyle(for: buffer) != nil
             case "editor.markdownPreview": return buffer.language?.id == "markdown"
             case "editor.inlineDiff": return canShowInlineDiff(buffer)
@@ -321,7 +325,7 @@ extension EditorViewController: CodeTextViewHost {
         ]
         if active?.terraformPart != nil { items.append(("Validate Terraform", "terraform.validate")) }
         if !conflictHunks.isEmpty {
-            items.insert(contentsOf: ConflictHunk.Choice.allCases.map { ($0.title, $0.commandID) }, at: 0)
+            items.insert(contentsOf: ConflictHunk.Choice.allCases.map { ($0.title, $0.commandID) } + [("Three Panes", "editor.conflictPanes")], at: 0)
         } else if activeIsConflicted {
             items.insert(("Mark Resolved", "editor.markResolved"), at: 0)
         }

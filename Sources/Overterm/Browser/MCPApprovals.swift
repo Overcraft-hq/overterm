@@ -19,6 +19,9 @@ package final class MCPApprovals: ObservableObject {
         "Nobody answered in Overterm within \(minutes(timeout)): nothing was done. Ask again if it is still needed."
     }
 
+    /// How long a request waits, in words ("10 minutes").
+    package static var timeoutWords: String { minutes(timeout) }
+
     package struct Request: Identifiable, Equatable {
         package let id: UUID
         /// The calling pane's tag (`TerminalView.processTag`), nil when the
@@ -26,6 +29,9 @@ package final class MCPApprovals: ObservableObject {
         package let pane: String?
         package let confirmation: WriteConfirmation
         package let asked: Date
+        /// An agent's question (`ask_user`, ERA-N8) rather than a write:
+        /// its choices, each a button; the answer is the choice pressed.
+        package var question: AgentQuestion? = nil
 
         package static func == (a: Request, b: Request) -> Bool { a.id == b.id }
 
@@ -60,10 +66,10 @@ package final class MCPApprovals: ObservableObject {
     }
 
     /// The request, answered: by the sheet, the card, or the clock.
-    package func request(_ confirmation: WriteConfirmation, pane: String?) async -> Outcome {
+    package func request(_ confirmation: WriteConfirmation, pane: String?, question: AgentQuestion? = nil) async -> Outcome {
         var asked = confirmation
         if asked.asker == nil { asked.asker = await MCPAsker.current() }
-        let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date())
+        let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date(), question: question)
         let timeout = Self.timeout
         MCPCallLog.shared.asked()
         let outcome = await withCheckedContinuation { continuation in
@@ -77,6 +83,34 @@ package final class MCPApprovals: ObservableObject {
         }
         MCPCallLog.shared.answered(outcome)
         return outcome
+    }
+
+    /// An agent's question (`ask_user`, ERA-N8), held as a write is — the
+    /// pane's sheet when its window is in front, else the Inbox's card,
+    /// the tab marked, a notification —: `.allowed` with the choice
+    /// pressed, `.declined` for Not Now, `.timedOut` unanswered.
+    package func ask(question: AgentQuestion, pane: String?) async -> Outcome {
+        let confirmation = WriteConfirmation(
+            title: "Asks you a question", detail: question.question, button: question.choices[0], cancel: AgentQuestion.notNow)
+        return await request(confirmation, pane: pane, question: question)
+    }
+
+    /// Whether `pane` has a question waiting: one at a time a pane.
+    package func asksQuestion(pane: String) -> Bool {
+        pending.contains { $0.pane == pane && $0.question != nil }
+    }
+
+    /// The question's sheet: the agent's words under the asker, a button
+    /// a choice, then Not Now.
+    private static func questionAlert(_ request: Request, _ question: AgentQuestion) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = request.confirmation.title
+        alert.alertStyle = .informational
+        alert.informativeText = [request.confirmation.asker, AgentQuestion.wordsNote + "\n" + question.question].compactMap { $0 }
+            .joined(separator: "\n\n")
+        for choice in question.choices { alert.addButton(withTitle: choice) }
+        alert.addButton(withTitle: AgentQuestion.notNow)
+        return alert
     }
 
     /// Whether the card's Allow may be pressed: the name typed where the
@@ -100,6 +134,18 @@ package final class MCPApprovals: ObservableObject {
     /// looked at again, or at once when that window is in front. Once.
     package func showSheet(_ id: UUID, on window: NSWindow) {
         guard sheets[id] == nil, window.attachedSheet == nil, let request = pending.first(where: { $0.id == id }) else { return }
+        if let question = request.question {
+            let alert = Self.questionAlert(request, question)
+            sheets[id] = (window, alert.window)
+            alert.beginSheetModal(for: window) { [weak self] response in
+                MainActor.assumeIsolated {
+                    guard let self, self.sheets.removeValue(forKey: id) != nil else { return }
+                    let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+                    self.finish(id, question.choices.indices.contains(index) ? .allowed(question.choices[index]) : .declined)
+                }
+            }
+            return
+        }
         let (alert, field) = request.confirmation.alert()
         sheets[id] = (window, alert.window)
         alert.beginSheetModal(for: window) { [weak self] response in
