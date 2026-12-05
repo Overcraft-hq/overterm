@@ -269,6 +269,9 @@ private struct AgentCapabilitiesTable: View {
                     fact("Says it's waiting", row.waiting)
                     fact("Answered from the Inbox", row.inbox)
                     fact("Terraform guard", row.terraform.map { "\($0.word) — \(row.terraformNote)" } ?? row.terraformNote)
+                    fact(
+                        "Mass kill guard",
+                        settings.agentKillGuard ? "\(row.kills.word) — \(row.killsNote.isEmpty ? "no per-command deny" : row.killsNote)" : "Off (agents.killGuard)")
                 }
                 .padding(.vertical, 6)
                 .accessibilityElement(children: .combine)

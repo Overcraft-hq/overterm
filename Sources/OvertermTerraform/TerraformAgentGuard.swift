@@ -114,12 +114,14 @@ package enum TerraformAgentGuard {
     /// single-quoted for the shell. `geminiPolicy`: the policy file's path.
     package static func command(_ base: String, launch: Launch, agent: Agent = .claude, geminiPolicy: String? = nil) -> String {
         guard launch == .denied else { return base }
-        switch agent {
-        case .claude: return base + " --disallowedTools '" + claudeRules.joined(separator: ",") + "'"
-        case .opencode: return "OPENCODE_PERMISSION=" + AgentLaunch.quoted(opencodePermission) + " " + base
-        case .gemini: return geminiPolicy.map { base + " --admin-policy " + AgentLaunch.quoted($0) } ?? base
-        case .codex, .pi: return base
-        }
+        return denials.command(base, agent: agent, geminiPolicy: geminiPolicy)
+    }
+
+    /// What this guard adds to a launch's denials (`AgentDenials`: with the
+    /// kill guard's, one `--disallowedTools` word, one
+    /// `OPENCODE_PERMISSION`, one Gemini policy file).
+    package static var denials: AgentDenials {
+        AgentDenials(claude: claudeRules, opencode: opencodeRules, gemini: geminiPolicyRules, geminiName: "terraform")
     }
 
     /// opencode's `permission.bash` rules: each Claude rule's pattern, as
@@ -128,24 +130,21 @@ package enum TerraformAgentGuard {
         deniedOperations.flatMap { ["\(tool) \($0)*", "*\(tool) * \($0)*", "* \(tool) \($0)*"] } + deniedFlags.map { "*\(tool) *\($0)*" }
     }
 
-    package static let opencodePermission: String = {
-        // Keys in order: opencode takes the last rule that matches.
-        let rules = opencodeRules.map { "\(AgentLaunch.json([$0]).dropFirst().dropLast()):\"deny\"" }.joined(separator: ",")
-        return "{\"bash\":{" + rules + "}}"
-    }()
+    /// Keys in order: opencode takes the last rule that matches.
+    package static var opencodePermission: String { AgentDenials(opencode: opencodeRules).opencodePermission }
 
     /// Gemini CLI's policy: `deny` for `run_shell_command` by prefix
     /// (`commandPrefix`, a word boundary after it) and, for the two other
     /// forms and the flags, by `commandRegex` — matched from the start of
     /// the command's JSON value, so `[^"]*` stays inside it.
-    package static let geminiPolicy: String = {
+    package static let geminiPolicyRules: String = {
         func literal(_ text: String) -> String { "'" + text + "'" }
         let prefixes = tools.flatMap { tool in deniedOperations.map { "\(tool) \($0)" } }
         var regexes = tools.flatMap { tool in
             deniedOperations.flatMap { ["[^\"]*\(tool) [^\"]* \($0)", "[^\"]* \(tool) \($0)"] }
         }
         regexes += tools.flatMap { tool in deniedFlags.map { "[^\"]*\(tool) [^\"]*\($0)" } }
-        var text = "# Overterm: Terraform's writes denied for this launch (--admin-policy). Written by Overterm.\n"
+        var text = "\n# Terraform's writes, denied for this launch.\n"
         text += "[[rule]]\ntoolName = \"run_shell_command\"\ncommandPrefix = [" + prefixes.map(literal).joined(separator: ", ")
         text += "]\ndecision = \"deny\"\npriority = 900\n"
         for regex in regexes {
@@ -154,9 +153,13 @@ package enum TerraformAgentGuard {
         return text
     }()
 
+    /// Gemini's policy file when only this guard applies.
+    package static var geminiPolicy: String { AgentDenials(gemini: geminiPolicyRules, geminiName: "terraform").geminiFile.text }
+
     /// Whether `command` (a typed line) carries the deny rules.
     package static func carriesRules(_ command: String) -> Bool {
-        command.contains("--disallowedTools '" + claudeRules.joined(separator: ",") + "'")
+        // The kill guard's rules may follow in the same word.
+        command.contains("--disallowedTools '" + claudeRules.joined(separator: ","))
     }
 
     /// Whether `command` would be denied by `rules`, as Claude Code's

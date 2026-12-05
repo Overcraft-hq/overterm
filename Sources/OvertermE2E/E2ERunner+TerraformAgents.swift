@@ -91,7 +91,7 @@ extension E2ERunner {
         // no Terraform, nothing added.
         let launch = app.agentCommand(.claude, in: checkout)
         check("Claude Code's launch carries the deny rules", TerraformAgentGuard.carriesRules(launch.command) && launch.launch == .denied, launch.command)
-        check("the rules come last", launch.command.hasSuffix(")'"))
+        check("the rules come last, the kill guard's in the same word", launch.command.hasSuffix(")'") && AgentKillGuard.carriesRules(launch.command))
         check(
             "the checkout's roots are read for the next launch", await eventually(10) { TerraformAgentGuards.shared.known(checkout) == true },
             "\(String(describing: TerraformAgentGuards.shared.known(checkout)))")
@@ -103,7 +103,12 @@ extension E2ERunner {
         // Not read yet: guarded, the safe side — and read for the next launch.
         check("a checkout not read yet is guarded", app.agentCommand(.claude, in: plain).launch == .denied)
         check("read off the main thread", await eventually(10) { TerraformAgentGuards.shared.known(plain) == false })
-        check("no Terraform, nothing added", app.agentCommand(.claude, in: plain).command == Agent.claude.command(arguments: Settings.shared.arguments(for: .claude)))
+        let plainLine = app.agentCommand(.claude, in: plain).command
+        check(
+            "no Terraform, only the kill guard's rules",
+            !TerraformAgentGuard.carriesRules(plainLine)
+                && plainLine == AgentKillGuard.denials.command(Agent.claude.command(arguments: Settings.shared.arguments(for: .claude)), agent: .claude),
+            plainLine)
         app.newTab(in: checkout, agent: .claude, startAgent: false)
         guard let agentTab = app.store.selected, agentTab.agent == .claude else { return check("the agent tab", false) }
         check("its pane knows it was guarded", agentTab.terminal.terraformAgentGuard == .denied)

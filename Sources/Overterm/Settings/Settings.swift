@@ -584,6 +584,8 @@ package final class Settings: ObservableObject {
     /// Claude Code started from Overterm tells it its turn, the tool it
     /// runs or asks about, and its waiting through its own hooks (ERA-G2).
     package var agentHooks: Bool { bool("agents.hooks") }
+    /// Agents launched with mass process kills denied (`AgentKillGuard`, ACT-N3).
+    package var agentKillGuard: Bool { bool("agents.killGuard") }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).
     package var kubernetesAgentAccess: Bool { kubernetesEnabled && bool("kubernetes.agentAccess") }

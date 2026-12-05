@@ -1572,6 +1572,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let input = TaskSetup.firstLine(setup: setup, agent: startAgent ? start?.command : nil).map { $0 + "\n" }
         let terminal = TerminalView(workingDirectory: directory.path, initialInput: input, fontSize: fontSize)
         terminal.terraformAgentGuard = start?.launch ?? .none
+        terminal.killGuard = start?.kills ?? .none
         addTab(terminal, .folder, agent: agent, after: store.selected, in: directory.path)
         if agent != nil, startAgent { Start.shared.note(.agentTabStarted) }
         return tab(containing: terminal)
@@ -1580,18 +1581,26 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// What starts `agent` in `directory`: its command (`base`, else its
     /// plain one) with Settings ▸ Agents' arguments, and — in a checkout
     /// with a production root — Terraform's writes denied for this launch
-    /// (`TerraformAgentGuard`, analysis 3.4). `arguments`: a New Task
-    /// preset's, after Settings ▸ Agents' (GIT-N10).
+    /// (`TerraformAgentGuard`, analysis 3.4), and mass process kills denied
+    /// (`AgentKillGuard`, ACT-N3), both in one set of rules
+    /// (`AgentDenials`). `arguments`: a New Task preset's, after Settings ▸
+    /// Agents' (GIT-N10).
     package func agentCommand(_ agent: Agent, base: String? = nil, in directory: URL, arguments: String = "") -> (
-        command: String, launch: TerraformAgentGuard.Launch
+        command: String, launch: TerraformAgentGuard.Launch, kills: AgentKillGuard.Launch
     ) {
         let launch = TerraformAgentGuards.shared.launch(for: agent, in: directory)
+        let kills = AgentKillGuard.launch(
+            for: agent, enabled: Settings.shared.agentKillGuard,
+            geminiAdminPolicies: agent == .gemini && AgentLaunchFiles.geminiAdminPoliciesDefined())
         var agentLaunch = Settings.shared.launch(for: agent)
         let extra = TaskPreset.argumentsLine(arguments)
         if !extra.isEmpty { agentLaunch.arguments = (agentLaunch.arguments + " " + extra).trimmingCharacters(in: .whitespaces) }
         let command = base ?? agent.command(agentLaunch)
-        let policy = agent == .gemini && launch == .denied ? AgentLaunchFiles.geminiPolicy() : nil
-        return (TerraformAgentGuard.command(command, launch: launch, agent: agent, geminiPolicy: policy), launch)
+        var denials = AgentDenials()
+        if launch == .denied { denials = denials + TerraformAgentGuard.denials }
+        if kills == .denied { denials = denials + AgentKillGuard.denials }
+        let policy = agent == .gemini ? AgentLaunchFiles.geminiPolicy(denials) : nil
+        return (denials.command(command, agent: agent, geminiPolicy: policy), launch, kills)
     }
 
     /// An agent's tab (or a shell's), pinned as Terminal in this context
@@ -1603,6 +1612,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             workingDirectory: directory.path, initialInput: TaskSetup.firstLine(setup: setup, agent: start?.command).map { $0 + "\n" }, fontSize: fontSize,
             environment: environment, kubePin: kubePin)
         terminal.terraformAgentGuard = start?.launch ?? .none
+        terminal.killGuard = start?.kills ?? .none
         addTab(terminal, .folder, agent: agent, after: store.selected, in: directory.path)
         if agent != nil { Start.shared.note(.agentTabStarted) }
         followKubernetesPins()
@@ -2141,12 +2151,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     ) -> Tab? {
         func existing(_ path: String?) -> String? { path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } }
         // A resumed agent is started as a new one is: Terraform's writes denied where they apply (3.4).
-        func resuming(_ resume: AgentResume?, in path: String?) -> (input: String?, launch: TerraformAgentGuard.Launch) {
-            guard resumesAgents, let resume else { return (nil, .none) }
+        func resuming(_ resume: AgentResume?, in path: String?) -> (input: String?, launch: TerraformAgentGuard.Launch, kills: AgentKillGuard.Launch) {
+            guard resumesAgents, let resume else { return (nil, .none, .none) }
             let agent = resume.agent
             let folder = URL(fileURLWithPath: path ?? FileManager.default.homeDirectoryForCurrentUser.path, isDirectory: true)
             let made = agentCommand(agent, base: resume.command(Settings.shared.launch(for: agent)), in: folder)
-            return (made.command + "\n", made.launch)
+            return (made.command + "\n", made.launch, made.kills)
         }
         // A pinned pane comes back pinned, looked up again with a new file —
         // else marked lost with a KUBECONFIG that reaches nothing, never a
@@ -2175,12 +2185,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 workingDirectory: existing(directory), initialInput: AppEnvironment.isIsolated ? nil : start.input, fontSize: saved.fontSize,
                 restoring: text, environment: environment(kube, restoring: text), kubePin: kube?.pin, kubePinLost: kube?.lost)
             pane.terraformAgentGuard = start.launch
+            pane.killGuard = start.kills
             if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(pane)] = input }
             made.append(pane)
             return pane
         }
         let single = made.isEmpty ? pinned(saved.kubeContext) : nil
-        let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory)) : (nil, .none)
+        let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory)) : (nil, .none, .none)
         let singleText = made.isEmpty ? Scrollback.file(named: saved.scrollback) : nil
         let terminal =
             made.first
@@ -2190,6 +2201,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 kubePinLost: single?.lost)
         if made.isEmpty {
             terminal.terraformAgentGuard = start.launch
+            terminal.killGuard = start.kills
             if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(terminal)] = input }
         }
         let agent = resumesAgents ? saved.agent ?? saved.paneAgents?.lazy.compactMap({ $0?.agent }).first : nil
