@@ -379,6 +379,13 @@ run here through `DockerCLI` with `ComposePortStore.arguments` and waited for
 `git worktree remove`, then the override forgotten and the binding removed.
 Clean Up Merged keeps a worktree with a stack ("its stack “x” is up") and
 offers to forget what Overterm keeps for the ones it removes.
+A worktree it keeps for its processes (ACT-G2, `CleanUpKept`, pure) lists
+them under its Kept line — the read it already makes — and, where the
+listing was whole, every one is stoppable and nothing is uncommitted,
+offers "Also stop … and remove" (unticked); ticked, the stop is asked again
+in a `WriteConfirmation` listing each process, then each worktree goes
+through single removal's stop path (`stopThenRemove`: read again, SIGTERM by
+identity, removed once every one has ended), its branch kept.
 
 Each worktree's own state (GIT-N6) is a line under its row: how far it is
 ahead of and behind `MergedWorktrees.base`, its uncommitted `+/−` against
