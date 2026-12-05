@@ -60,6 +60,8 @@ extension DatabaseKind {
         case .oracle: OracleText.self
         case .duckdb: DuckText.self
         case .kafka: KafkaText.self
+        case .kafkaConnect: ConnectText.self
+        case .ksqldb: KsqlText.self
         default: nil
         }
     }
@@ -82,6 +84,8 @@ extension DatabaseKind {
         case .rabbitmq: RabbitText.browse(table, limit: limit)
         case .oracle: OracleText.browse(table, limit: limit)
         case .kafka: KafkaText.browse(table, limit: limit)
+        case .kafkaConnect: ConnectText.browse(table)
+        case .ksqldb: KsqlText.browse(table, limit: limit)
         default: nil
         }
     }

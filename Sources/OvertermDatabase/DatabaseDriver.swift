@@ -103,6 +103,9 @@ package enum DatabaseDrivers {
         case .duckdb: DuckDBDriver(connection)
         // Its own protocol on NIO: brokers, SASL, record batches.
         case .kafka: KafkaDriver(connection, password: password, secrets: secrets)
+        // Their own REST APIs, Basic auth with the keychain's password.
+        case .kafkaConnect: KafkaConnectDriver(connection, password: password)
+        case .ksqldb: KsqlDBDriver(connection, password: password)
         }
     }
 

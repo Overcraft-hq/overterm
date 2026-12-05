@@ -14,6 +14,9 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
     case duckdb
     /// Apache Kafka: its own protocol on NIO (KafkaDriver) — topics, consumer groups.
     case kafka
+    /// Kafka Connect and ksqlDB, beside a cluster: each over its own REST
+    /// API (KafkaConnectDriver, KsqlDBDriver).
+    case kafkaConnect, ksqldb
     /// Buckets and their files: S3 and everything that speaks it (Spaces,
     /// MinIO, R2, B2, Wasabi, GCS's interoperability), and GCS's own API.
     case s3, gcs
@@ -47,6 +50,8 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
         case .oracle: "Oracle Database"
         case .duckdb: "DuckDB"
         case .kafka: "Apache Kafka"
+        case .kafkaConnect: "Kafka Connect"
+        case .ksqldb: "ksqlDB"
         case .s3: "S3-Compatible Storage"
         case .gcs: "Google Cloud Storage"
         }
@@ -76,6 +81,8 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
         case .rabbitmq: 15672
         case .oracle: 1521
         case .kafka: 9092
+        case .kafkaConnect: 8083
+        case .ksqldb: 8088
         case .sqlite, .duckdb, .bigquery, .s3, .gcs: nil
         }
     }
@@ -84,7 +91,7 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
     package var usesServer: Bool {
         [
             .postgres, .mysql, .redshift, .clickhouse, .redis, .prometheus, .loki, .tempo, .mongodb, .documentdb, .mariadb, .elasticsearch, .opensearch,
-            .dynamodb, .influxdb, .neo4j, .rabbitmq, .oracle, .kafka,
+            .dynamodb, .influxdb, .neo4j, .rabbitmq, .oracle, .kafka, .kafkaConnect, .ksqldb,
         ].contains(self)
     }
 
@@ -106,6 +113,8 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
         case .tempo: "point.3.connected.trianglepath.dotted"
         case .elasticsearch, .opensearch: "magnifyingglass"
         case .kafka: "arrow.left.arrow.right"
+        case .kafkaConnect: "cable.connector"
+        case .ksqldb: "chevron.left.forwardslash.chevron.right"
         default: "cylinder"
         }
     }
@@ -126,6 +135,8 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
         case .postgres, .redshift: "public"
         case .duckdb: "main"
         case .kafka: KafkaText.topicsSchema
+        case .kafkaConnect: ConnectText.connectorsSchema
+        case .ksqldb: KsqlText.streamsSchema
         default: nil
         }
     }

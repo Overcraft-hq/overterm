@@ -4123,6 +4123,59 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   OAUTHBEARER with Kafka's unsecured tokens and GSSAPI against the
   script's KDC (realm OT.TEST, kinit into a file cache of the test's).
 
+### Kafka Connect and ksqlDB (their REST APIs)
+
+Beside a cluster, two kinds of their own (KAFKA-6), each over its own REST
+API with `KafkaREST` (`HTTPDriverTransport`'s TLS and proxy path, Basic
+auth only when a user or password is set — the password in the keychain,
+as every kind's). Both answer `onlyReads`/`agentReads` through their
+`KindConsoleText`, so the console, the session, the history and
+`DatabaseMCP`'s `db_query` refuse a write on a read-only connection and
+ask an agent's (Settings ▸ Database) as any kind's; the drivers refuse it
+again before sending.
+
+- **Kafka Connect** (`KafkaConnectDriver`, `ConnectText`, :8083): a
+  console language of ours — `INFO`, `CONNECTORS` (`/connectors?expand=
+  status&expand=info`: type, state, tasks running, the first error's
+  line), `STATUS <c>` (the connector and each task with its whole trace),
+  `CONFIG <c>`, `PLUGINS`; the writes `CREATE <c> {config}` (or Connect's
+  own `{"name", "config"}`), `UPDATE <c> {config}` (the whole config,
+  PUT), `PAUSE`, `RESUME`, `RESTART <c> [FAILED | TASK n]` (`includeTasks`,
+  `onlyFailed`) and `DELETE <c>`, confirmed by typing the connector's name
+  (`typedName`, as Kafka's topic delete). A config value is masked as it
+  is read (`ConnectText.shown`: `Secrets.isSecretColumn`'s words — so
+  `key.converter` stays —, `*jaas.config`, a URL's password; a
+  `${provider:…}` reference shown), traces' URLs too; a CREATE or UPDATE
+  still carrying the mask is refused, so a config read and written back
+  never sets a password to the dots. The tree: `connectors` (state and
+  tasks; each task's state below it) and `plugins`; a connector's menu
+  runs Status, Config, Pause, Resume, Restart, Restart Failed Tasks and
+  Delete Connector… in the console.
+- **ksqlDB** (`KsqlDBDriver`, `KsqlText`, :8088): ksqlDB's own statements,
+  split as SQL's. A query (`SELECT`, `PRINT`) goes to `/query`, read a line
+  at a time (`KsqlText.queryLine`: the header's schema into columns, rows,
+  the final message, an error mid-stream, PRINT's text); a pull query to
+  its end, a push query (`EMIT CHANGES`, `PRINT`) until the row limit or
+  `KsqlText.pushSeconds` (30), then its connection closed — ksqlDB ends a
+  transient query whose client is gone — and Stop cancels it sooner.
+  Everything else goes to `/ksql` and is read by its `@type` (streams,
+  tables, queries, topics, properties — masked —, DESCRIBE, EXPLAIN,
+  command status; warnings said). Only SHOW, LIST, DESCRIBE, EXPLAIN,
+  SELECT and PRINT read; TERMINATE and DROP are destructive (Settings ▸
+  Database asks first). The tree: `streams` and `tables` (their columns
+  from `SHOW … EXTENDED`), `queries` (Explain, Terminate…), `topics`
+  (Print 100).
+- **Docker**: `DockerDatabaseGuess.isKafkaConnect` (`cp-kafka-connect`,
+  `debezium/connect`) and `isKsqlDB` (`ksqldb-server`, never its CLI) —
+  a broker's `isKafka` still leaves both out — open such a container as
+  its connection.
+- **Tests**: `KafkaConnectTests` — the languages and every answer's
+  decoding from fixtures, both drivers against `FakeKafkaREST` (one fake
+  for both APIs: connectors made, failed, restarted, deleted; a push query
+  counted closed), always; Connect and ksqlDB of `Scripts/database-test-
+  servers.sh kafka` (:58083, :58089) with `OVERTERM_DB_TESTS=1`. The
+  `database` scenario's `kafkaRESTChecks`.
+
 ### Oracle Database
 
 - **The driver** (`OracleDriver`): OracleNIO (`lovetodream/oracle-nio`,

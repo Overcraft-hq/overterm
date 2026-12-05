@@ -31,7 +31,9 @@
 # tokens) and GSSAPI (realm OT.TEST, its KDC on :58088 in a container the
 # others share, ot@OT.TEST / otpass); :59094 is mTLS. Their CA, certificates
 # and krb5.conf are made each run in $TMPDIR/ot-kafka-auth. Then:
-#   OVERTERM_DB_TESTS=1 swift test --filter 'KafkaTests|KafkaSchemaTests|KafkaAuthTests'
+# Kafka Connect on :58083 (cp-kafka-connect, its file connectors) and
+# ksqlDB on :58089 (ksqldb-server 0.29), in the same network. Then:
+#   OVERTERM_DB_TESTS=1 swift test --filter 'KafkaTests|KafkaSchemaTests|KafkaAuthTests|KafkaConnectTests'
 # `… kafka stop` removes it.
 # Oracle Database is larger still (~2.3 GB), and apart too:
 #   Scripts/database-test-servers.sh oracle
@@ -65,7 +67,7 @@ fi
 # realm's files — made here each run, never committed.
 KAFKA_AUTH="${TMPDIR:-/tmp}/ot-kafka-auth"
 if [[ "${1:-}" == "kafka" ]]; then
-  docker rm -f ot-kafka-registry ot-kafka ot-kafka-kdc >/dev/null 2>&1 || true
+  docker rm -f ot-kafka-connect ot-ksqldb ot-kafka-registry ot-kafka ot-kafka-kdc >/dev/null 2>&1 || true
   rm -rf "$KAFKA_AUTH"
   if [[ "${2:-}" == "stop" ]]; then
     echo "==> stopped"
@@ -94,7 +96,7 @@ if [[ "${1:-}" == "kafka" ]]; then
   )
   # The KDC holds the network every container here shares — the broker's
   # GSSAPI login needs it up first — so every port is published on it.
-  docker run -d --name ot-kafka-kdc -p 59092:9092 -p 59093:9093 -p 59094:9096 -p 58081:8081 -p 58088:88 \
+  docker run -d --name ot-kafka-kdc -p 59092:9092 -p 59093:9093 -p 59094:9096 -p 58081:8081 -p 58083:8083 -p 58089:8088 -p 58088:88 \
     -v "$KAFKA_AUTH:/auth" alpine:3.22 sh -c '
       apk add --no-cache krb5-server >/dev/null
       printf "[libdefaults]\n default_realm = OT.TEST\n[realms]\n OT.TEST = {\n  kdc = localhost:88\n }\n" >/etc/krb5.conf
@@ -167,7 +169,30 @@ if [[ "${1:-}" == "kafka" ]]; then
     --bootstrap-server localhost:9095 --topic ot.proto --property schema.registry.url=http://localhost:8081 \
     --property value.schema='syntax = "proto3"; package ot; message Item { int32 id = 1; string name = 2; }' \
     >/dev/null 2>&1
-  echo "==> Kafka :59092 (plaintext), :59093 (SASL, ot/otpass; OAUTHBEARER; GSSAPI ot@OT.TEST/otpass), :59094 (mTLS); Schema Registry :58081; KDC :58088"
+  # Kafka Connect (its file connectors on the plugin path) and ksqlDB, both
+  # on the INTERNAL listener, their REST APIs plain and without a user.
+  docker run -d --name ot-kafka-connect --network container:ot-kafka-kdc \
+    -e CONNECT_BOOTSTRAP_SERVERS=localhost:9095 -e CONNECT_REST_PORT=8083 -e CONNECT_REST_ADVERTISED_HOST_NAME=localhost \
+    -e CONNECT_GROUP_ID=ot-connect -e CONNECT_CONFIG_STORAGE_TOPIC=ot-connect-configs \
+    -e CONNECT_OFFSET_STORAGE_TOPIC=ot-connect-offsets -e CONNECT_STATUS_STORAGE_TOPIC=ot-connect-status \
+    -e CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR=1 -e CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR=1 \
+    -e CONNECT_STATUS_STORAGE_REPLICATION_FACTOR=1 \
+    -e CONNECT_KEY_CONVERTER=org.apache.kafka.connect.storage.StringConverter \
+    -e CONNECT_VALUE_CONVERTER=org.apache.kafka.connect.storage.StringConverter \
+    -e CONNECT_PLUGIN_PATH=/usr/share/java,/usr/share/filestream-connectors \
+    confluentinc/cp-kafka-connect:8.0.0 >/dev/null
+  docker run -d --name ot-ksqldb --network container:ot-kafka-kdc \
+    -e KSQL_BOOTSTRAP_SERVERS=localhost:9095 -e KSQL_LISTENERS=http://0.0.0.0:8088 -e KSQL_KSQL_SERVICE_ID=ot_ \
+    -e KSQL_KSQL_INTERNAL_TOPIC_REPLICAS=1 -e KSQL_KSQL_STREAMS_REPLICATION_FACTOR=1 -e KSQL_KSQL_SINK_REPLICAS=1 \
+    -e KSQL_KSQL_LOGGING_PROCESSING_TOPIC_REPLICATION_FACTOR=1 \
+    confluentinc/ksqldb-server:0.29.0 >/dev/null
+  for _ in $(seq 1 180); do
+    if curl -sf "http://127.0.0.1:58083/" >/dev/null 2>&1 && curl -sf "http://127.0.0.1:58089/info" >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  curl -sf "http://127.0.0.1:58083/" >/dev/null || { echo "error: Kafka Connect didn't come up" >&2; exit 1; }
+  curl -sf "http://127.0.0.1:58089/info" >/dev/null || { echo "error: ksqlDB didn't come up" >&2; exit 1; }
+  echo "==> Kafka :59092 (plaintext), :59093 (SASL, ot/otpass; OAUTHBEARER; GSSAPI ot@OT.TEST/otpass), :59094 (mTLS); Schema Registry :58081; Kafka Connect :58083; ksqlDB :58089; KDC :58088"
   exit 0
 fi
 

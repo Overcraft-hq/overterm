@@ -80,7 +80,7 @@ package enum KindAddress {
     }
 }
 
-/// DynamoDB's, InfluxDB's and Neo4j's fields in the connection form.
+/// DynamoDB's, InfluxDB's, Neo4j's, RabbitMQ's, Kafka Connect's and ksqlDB's fields in the connection form.
 package struct HTTPKindFields: View {
     @Binding package var connection: DatabaseConnection
     @Binding package var password: String
@@ -94,6 +94,7 @@ package struct HTTPKindFields: View {
         case .dynamodb: dynamoFields
         case .influxdb: influxFields
         case .rabbitmq: rabbitFields
+        case .kafkaConnect, .ksqldb: kafkaRESTFields
         default: neo4jFields
         }
     }
@@ -103,6 +104,8 @@ package struct HTTPKindFields: View {
         case .dynamodb: "Paste http://localhost:8000 or https://dynamodb.eu-west-1.amazonaws.com"
         case .influxdb: "Paste http://localhost:8086 — ?org=…&bucket=… for 2.x"
         case .rabbitmq: "Paste http://host:15672 or amqps://user:password@host/vhost"
+        case .kafkaConnect: "Paste http://localhost:8083 or https://connect.example.com"
+        case .ksqldb: "Paste http://localhost:8088 or https://ksqldb.example.com"
         default: "Paste neo4j+s://…, bolt://host:7687 or http://host:7474"
         }
     }
@@ -226,6 +229,22 @@ package struct HTTPKindFields: View {
         SecureField("Password" + secretPrompt, text: $password)
         TextField("Vhost", text: $connection.database, prompt: Text(verbatim: "/"))
         TextField("Path (behind a proxy)", text: $connection.basePath, prompt: Text(verbatim: "/rabbitmq"))
+        tlsPicker
+    }
+
+    // MARK: Kafka Connect, ksqlDB
+
+    @ViewBuilder private var kafkaRESTFields: some View {
+        TextField("Host", text: $connection.host)
+        TextField(
+            "REST port",
+            text: Binding(
+                get: { connection.port.map(String.init) ?? "" },
+                set: { connection.port = Int($0.filter(\.isNumber)) }),
+            prompt: Text(verbatim: "\(connection.kind.defaultPort ?? 0) — not a broker's 9092"))
+        TextField("User (optional — Basic auth)", text: $connection.user)
+        SecureField("Password (optional)" + secretPrompt, text: $password)
+        TextField("Path (behind a proxy)", text: $connection.basePath)
         tlsPicker
     }
 
