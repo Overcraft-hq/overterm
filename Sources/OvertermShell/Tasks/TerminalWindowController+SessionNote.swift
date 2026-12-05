@@ -113,6 +113,11 @@ extension TerminalWindowController {
     /// What the session cost, from the agent's own log as Tab Info reads
     /// it: Claude Code's transcript, Codex's rollout. Off the main thread.
     package func sessionCost(_ tab: Tab, directory: String, agent: Agent?, session: String?) async -> SessionNote.Cost? {
+        await sessionCost(directory: directory, agent: agent, session: session)
+    }
+
+    /// A worktree's agent's cost, tab or none (ERA-N9's siblings).
+    package func sessionCost(directory: String, agent: Agent?, session: String?) async -> SessionNote.Cost? {
         guard let agent else { return nil }
         switch agent {
         case .claude:
