@@ -63,6 +63,14 @@ package enum MCPAsker {
         ((NSApp as NSApplication?)?.windows ?? []).compactMap { $0.windowController as? any TerminalWindowHost }
     }
 
+    /// The agent in `pane`: its tab's, else the census's; nil when none is
+    /// known or the pane has closed.
+    @MainActor package static func agentName(ofPane pane: String) async -> String? {
+        guard let (tab, terminal) = locate(pane) else { return nil }
+        if let name = tab.agent?.name { return name }
+        return await agent(tab: tab.id, pane: terminal.processTag)
+    }
+
     /// The tab a pane is in, in any terminal window; nil once it closed.
     @MainActor package static func tab(ofPane pane: String) -> Tab? { locate(pane)?.0 }
 

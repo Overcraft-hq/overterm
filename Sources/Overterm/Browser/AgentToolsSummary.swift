@@ -28,7 +28,7 @@ package enum AgentToolsSummary {
         return [
             Row(feature: "Browser", state: on("browser.agentControl") ? "on" : "off", section: "Browser"),
             Row(feature: "API client", state: on("api.agentControl") ? "on" : "off", section: "API Client"),
-            Row(feature: "Notes", state: access("notes.agentAccess"), section: "Notes"),
+            Row(feature: "Notes", state: on("notes.agentAccess") && on("notes.agentWrites") ? "reads; asks to add notes, each asked" : access("notes.agentAccess"), section: "Notes"),
             Row(feature: "Database", state: access("database.agentAccess", "database.agentWrites"), section: "Database"),
             Row(feature: "Docker", state: access("docker.agentAccess", "docker.agentWrites", writesSay: "asks to act"), section: "Docker"),
             Row(feature: "Kubernetes", state: kubernetes, section: "Kubernetes"),

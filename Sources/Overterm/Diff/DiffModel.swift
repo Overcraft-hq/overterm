@@ -641,6 +641,18 @@ package final class DiffModel: ObservableObject {
     /// Everything that differs from the merge-base: the tracked files git
     /// diff compares (committed, staged, unstaged; renames paired), and the
     /// untracked ones, already counted.
+    /// A checkout's branch since `base` as Branch counts it — committed,
+    /// not committed and untracked — for a checkout the model doesn't
+    /// follow (ERA-N9's siblings): the same counting, read once. Nil when
+    /// `base` isn't there or shares no history with it.
+    package static func branchFiles(in root: URL, base: String) async -> [ChangedFile]? {
+        let found = (try? await Git.run(["merge-base", "HEAD", base], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let mergeBase = found, !mergeBase.isEmpty else { return nil }
+        let status = (try? await Git.run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], in: root)) ?? ""
+        let untracked = await counted(GitStatus.parse(porcelainZ: status).filter { $0.kind == .untracked }, [:], in: root)
+        return await branchFiles(in: root, since: mergeBase, untracked: untracked)
+    }
+
     private static func branchFiles(in root: URL, since mergeBase: String, untracked: [ChangedFile]) async -> [ChangedFile] {
         let names = (try? await Git.run(["diff", "--name-status", "-z", "-M", mergeBase], in: root)) ?? ""
         let numstat = (try? await Git.run(["diff", "--numstat", "-z", "-M", mergeBase], in: root)) ?? ""

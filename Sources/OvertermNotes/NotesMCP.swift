@@ -3,8 +3,10 @@ import Foundation
 /// The notes vault's MCP tools, beside the browser's and the API client's
 /// on the same server (BrowserBridge): an agent searches the vault and
 /// reads a note — its links and what links to it too. Agents never change
-/// a note; with Settings ▸ Notes' "Agents can add drawings" they may add a
-/// new Excalidraw drawing (`notes_draw`), and nothing else. Every tool
+/// a note; they only ever add a new file: with Settings ▸ Notes' "Agents can
+/// add drawings" a new Excalidraw drawing (`notes_draw`), and with "Agents
+/// can ask to add notes" (off by default) a new Markdown note (`notes_add`),
+/// asked every time. Every tool
 /// keeps to the folders Settings ▸ Notes opens to agents (`NotesAgentScope`,
 /// NOTE-G5): a note outside them is never found, read, or listed among a
 /// note's links and backlinks — an open note's own text is given as written,
@@ -70,6 +72,16 @@ package enum NotesMCP {
                 title: string("title") ?? "Drawing", elements: elements, folder: string("folder"), notes: notes, scope: scope)
             if arguments["open"] as? Bool ?? true { DrawingConverter.open?(url) }
             return BrowserMCP.textResult("Drew \(elements.count) elements into \(vault.relativePath(of: url)).")
+        case "notes_add":
+            guard Settings.shared.notesAgentWrites else {
+                throw BrowserMCP.ToolError(message: "Notes aren't open to agents to add — Settings ▸ Notes ▸ Agents can ask to change the vault — new notes only.")
+            }
+            guard let title = string("title"), let body = arguments["body"] as? String else {
+                throw BrowserMCP.ToolError(message: "notes_add needs “title” and “body”: the new note's name and its Markdown.")
+            }
+            let author = await self.author(pane: pane)
+            let url = try await add(title: title, body: body, folder: string("folder"), author: author, notes: notes, scope: scope)
+            return BrowserMCP.textResult("Added \(vault.relativePath(of: url)) — a new note; the user said yes.")
         default:
             throw BrowserMCP.ToolError(message: "No tool \(name).")
         }
@@ -105,6 +117,74 @@ package enum NotesMCP {
         try NoteFiles.write(text, to: url)
         notes.reload()
         return url
+    }
+
+    /// Adds a new Markdown note (`notes_add`, NOTE-N2): into `folder` — one
+    /// open to agents, by default the first the setting opens (the vault's
+    /// top folder when it is the whole vault) — never over a file that is
+    /// there, headed with who wrote it, what looks secret masked; asked
+    /// first every time with its title, folder and first lines.
+    package static func add(
+        title: String, body: String, folder: String?, author: NoteAddition.Author, notes: NotesModel, scope: NotesAgentScope,
+        added: Date = Date()
+    ) async throws -> URL {
+        let vault = notes.vault
+        guard body.count <= NoteAddition.maxBody else {
+            throw BrowserMCP.ToolError(message: "That note is too long to add (\(body.count) characters; at most \(NoteAddition.maxBody)).")
+        }
+        guard !scope.isNothing else {
+            throw BrowserMCP.ToolError(message: "No folder of the vault is open to agents — \(NotesAgentScope.settingName).")
+        }
+        let place = folder.flatMap(NotesAgentScope.relative) ?? (folder == nil ? (scope.folders.first ?? "") : nil)
+        guard let place else { throw BrowserMCP.ToolError(message: "“\(folder ?? "")” isn't a folder of the vault.") }
+        let directory = (place.isEmpty ? vault.root : vault.root.appendingPathComponent(place, isDirectory: true)).standardizedFileURL
+        guard vault.contains(directory.appendingPathComponent("x")) else {
+            throw BrowserMCP.ToolError(message: "“\(place)” isn't a folder of the vault.")
+        }
+        let addition = NoteAddition(title: title, body: body, author: author)
+        let refused = BrowserMCP.ToolError(
+            message: "“\(place.isEmpty ? "/" : place)” isn't a folder open to agents — \(NotesAgentScope.settingName) says which are.")
+        func path(_ name: String) -> String { place.isEmpty ? name : place + "/" + name }
+        // The note's own path, as written and as the disk resolves it — before asking, and again once named.
+        guard scope.allows(path(addition.name + ".md"), in: vault) else { throw refused }
+        let confirmation = WriteConfirmation(
+            title: "An agent wants to add a note", detail: VisibleText.displayed(addition.question(folder: place)), button: "Add Note",
+            cancel: "Don't Add")
+        let allowed: Bool
+        if let answer = askOverride {
+            allowed = answer(confirmation)
+        } else {
+            allowed = try await MCPApprovals.shared.ask(confirmation) != nil
+        }
+        guard allowed else { throw BrowserMCP.ToolError(message: "The user said no: the note wasn't added.") }
+        let url = NotesVault.freeName(addition.name, extension: "md", in: directory)
+        guard vault.contains(url), scope.allows(vault.relativePath(of: url), in: vault) else { throw refused }
+        let text = addition.text(added: added)
+        let written = await Task.detached(priority: .userInitiated) { Result { try NoteFiles.add(text, to: url) } }.value
+        do {
+            try written.get()
+        } catch {
+            throw BrowserMCP.ToolError(message: "The note wasn't added: \(error.localizedDescription)")
+        }
+        notes.reload()
+        return url
+    }
+
+    /// Set by tests and the E2E runner: answers `notes_add`'s question instead of the person.
+    package static var askOverride: ((WriteConfirmation) -> Bool)?
+
+    /// Who a note added from `pane` is headed with: its agent, the checkout
+    /// its tab works in, and that checkout's branch.
+    package static func author(pane: String?) async -> NoteAddition.Author {
+        guard let pane else { return NoteAddition.Author() }
+        var author = NoteAddition.Author(agent: await MCPAsker.agentName(ofPane: pane))
+        if let scene = await GitMCP.scene?(pane) {
+            author.checkout = scene.checkout.lastPathComponent
+            let branch = (try? await Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: scene.checkout))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let branch, !branch.isEmpty, branch != "HEAD" { author.branch = branch }
+        }
+        return author
     }
 
     /// The note of the calling pane's branch (NOTE-N1): `Branches/<repo>/<branch>.md`,
@@ -199,7 +279,19 @@ package enum NotesMCP {
         return out
     }
 
-    package static var tools: [[String: Any]] { readTools + (Settings.shared.notesAgentDrawings ? [drawTool] : []) }
+    package static var tools: [[String: Any]] {
+        readTools + (Settings.shared.notesAgentDrawings ? [drawTool] : []) + (Settings.shared.notesAgentWrites ? [addTool] : [])
+    }
+
+    package static let addTool = tool(
+        "notes_add",
+        "Add a new Markdown note to the user's vault — a summary of your work, say. The user is asked first, every time, and sees its title, folder and first lines. "
+            + "It is always a new file, never over a note that is there; it is headed with you, your checkout and branch. Only into folders open to agents.",
+        [
+            "title": ["type": "string", "description": "The note's name (its file is <title>.md)."],
+            "body": ["type": "string", "description": "The note's Markdown."],
+            "folder": ["type": "string", "description": "A folder of the vault open to agents; default the first of them."],
+        ], required: ["title", "body"])
 
     package static let drawTool = tool(
         "notes_draw",

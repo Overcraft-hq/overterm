@@ -20,6 +20,9 @@ package struct NewTaskRequest {
     /// The preset the fields came from, if one was picked: its setup is
     /// the preset's, not kept as the repository's.
     package var preset: String?
+    /// Try with… (ERA-N9): two or three agents, each on a sibling branch;
+    /// empty for one task.
+    package var agents: [Agent] = []
 }
 
 /// The New Task sheet: branch, base, and what to start in it.
@@ -92,13 +95,20 @@ package struct NewTaskView: View {
     @State private var presetError: String?
     /// What the branch's note offers as the task, while Branch names one.
     @State private var noteBrief: String?
+    /// Try with… (ERA-N9): several agents, a sibling worktree each.
+    @State private var trying = false
+    @State private var tried: [Agent] = []
 
     private var branchNote: (text: String, isProblem: Bool)? { TaskFields.branchNote(branch, local: Set(localBranches)) }
     private var branchExists: Bool { localBranches.contains(branch.trimmingCharacters(in: .whitespaces)) }
     private var baseNote: (text: String, isProblem: Bool)? {
         TaskFields.baseNote(base, resolves: baseResolves, branchExists: branchExists)
     }
-    private var blocked: Bool { branchNote?.isProblem == true || baseNote?.isProblem == true }
+    private var blocked: Bool {
+        branchNote?.isProblem == true || baseNote?.isProblem == true || (trying && (AgentComparison.problem(tried) != nil || branchExists))
+    }
+    /// The agent the fields are for: Try with…'s first, else Start's.
+    private var taskAgent: Agent? { trying ? tried.first : agent }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -153,19 +163,39 @@ package struct NewTaskView: View {
                         Button("Use \(behind.upstream)" as String) { base = behind.upstream }.controlSize(.small)
                     }
                 }
-                Picker("Start", selection: $agent) {
-                    ForEach(Agent.allCases) { Text(verbatim: Self.pickerTitle($0, agents[$0])).tag(Agent?.some($0)) }
-                    Text("Shell only").tag(Agent?.none)
+                if !trying {
+                    Picker("Start", selection: $agent) {
+                        ForEach(Agent.allCases) { Text(verbatim: Self.pickerTitle($0, agents[$0])).tag(Agent?.some($0)) }
+                        Text("Shell only").tag(Agent?.none)
+                    }
                 }
-                if let agent {
+                // ERA-N9: the same task to two or three agents, side by side.
+                Toggle("Try with several agents", isOn: $trying)
+                    .help("Two or three agents get the same task, each in a worktree of its own on a sibling branch from the same base, all in one group; then compare them and keep one")
+                    .accessibilityIdentifier("newTask.tryWith")
+                if trying {
+                    HStack(spacing: 10) {
+                        ForEach(Agent.allCases) { candidate in
+                            Toggle(Self.pickerTitle(candidate, agents[candidate]), isOn: tryBinding(candidate)).toggleStyle(.checkbox)
+                        }
+                    }
+                    fieldNote(tryNote)
+                }
+                if !trying, let agent {
                     TextField("Arguments", text: $arguments, prompt: Text(agent.argumentsPlaceholder))
                         .help("Added after Settings ▸ Agents’ arguments for \(agent.name), for this task only" as String)
                         .accessibilityIdentifier("newTask.arguments")
+                }
+                if let agent = taskAgent {
                     // GIT-G11: what it is to do, typed into it once it is up.
-                    TextField("Task", text: $task, prompt: Text(verbatim: "What \(agent.name) should do — sent when it starts"), axis: .vertical)
-                        .lineLimit(3...8)
-                        .help("Typed into \(agent.name) once it is ready, then Return. Leave it empty to start \(agent.name) as before." as String)
-                        .accessibilityIdentifier("newTask.task")
+                    TextField(
+                        "Task", text: $task,
+                        prompt: Text(verbatim: trying ? "What each agent should do — sent when it starts" : "What \(agent.name) should do — sent when it starts"),
+                        axis: .vertical
+                    )
+                    .lineLimit(3...8)
+                    .help("Typed into \(trying ? "each agent" : agent.name) once it is ready, then Return. Leave it empty to start \(trying ? "them" : agent.name) as before." as String)
+                    .accessibilityIdentifier("newTask.task")
                     if let noteBrief, noteBrief != task {
                         HStack(spacing: 6) {
                             Image(systemName: "note.text").foregroundStyle(.secondary)
@@ -177,7 +207,7 @@ package struct NewTaskView: View {
                         }
                     }
                 }
-                if let composeFile {
+                if let composeFile, !trying {
                     Toggle("Start its compose stack (\(composeFile))" as String, isOn: $startStack)
                         .help("docker compose up -d in the new worktree, in a tab, beside the other worktrees' stacks. A port another one holds is offered elsewhere first.")
                 }
@@ -193,7 +223,7 @@ package struct NewTaskView: View {
                 }
             }
 
-            if !layouts.isEmpty {
+            if !layouts.isEmpty, !trying {
                 Form {
                     Picker("Layout", selection: $layout) {
                         Text("Just the task’s tab").tag(String?.none)
@@ -220,7 +250,7 @@ package struct NewTaskView: View {
 
             presetSaving
 
-            Text(branch.isEmpty ? " " : TaskCreator.worktreePath(repo: repo, branch: branch, location: location).path)
+            Text(branch.isEmpty ? " " : previewPath)
                 .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -288,6 +318,32 @@ package struct NewTaskView: View {
                 pin = applied.kubeContext ?? read.suggested
             }
         }
+    }
+
+    /// Where the worktree goes — Try with…'s first sibling's, "+ N more".
+    private var previewPath: String {
+        let siblings = trying ? AgentComparison.branches(branch, agents: tried).map(\.branch) : [branch]
+        guard let first = siblings.first else { return " " }
+        let path = TaskCreator.worktreePath(repo: repo, branch: first, location: location).path
+        return siblings.count > 1 ? "\(path) + \(siblings.count - 1) more" : path
+    }
+
+    /// Under Try with…'s boxes: what is missing, else the branches made.
+    private var tryNote: (text: String, isProblem: Bool) {
+        if let problem = AgentComparison.problem(tried) { return (problem, true) }
+        if branchExists { return ("Try with… makes new branches: pick a name no branch has.", true) }
+        let names = AgentComparison.branches(branch.isEmpty ? "<branch>" : branch, agents: tried).map(\.branch)
+        return ("Branches \(names.joined(separator: ", ")) from the same base, one worktree each, in one group.", false)
+    }
+
+    private func tryBinding(_ candidate: Agent) -> Binding<Bool> {
+        Binding(
+            get: { tried.contains(candidate) },
+            set: { on in
+                tried.removeAll { $0 == candidate }
+                if on { tried.append(candidate) }
+                tried.sort { a, b in Agent.allCases.firstIndex(of: a)! < Agent.allCases.firstIndex(of: b)! }
+            })
     }
 
     /// The picker's row: the agent's name, "(not found)" when it is missing,
@@ -434,11 +490,12 @@ package struct NewTaskView: View {
             let picked = layouts.first { $0.name == layout }
             let from = base.isEmpty ? "HEAD" : base
             // A preset's {{branch}} and {{base}}, filled as typed text's are.
-            let text = agent == nil ? "" : TaskPreset.fill(task, branch: branch, base: from)
+            let text = taskAgent == nil ? "" : TaskPreset.fill(task, branch: branch, base: from)
             error = await onCreate(
                 NewTaskRequest(
-                    branch: branch, base: from, agent: agent, arguments: agent == nil ? "" : TaskPreset.argumentsLine(arguments),
-                    startStack: startStack, kubeContext: pin, task: text, setup: setup, layout: picked, preset: preset))
+                    branch: branch, base: from, agent: taskAgent, arguments: trying || agent == nil ? "" : TaskPreset.argumentsLine(arguments),
+                    startStack: !trying && startStack, kubeContext: pin, task: text, setup: setup, layout: trying ? nil : picked, preset: preset,
+                    agents: trying ? tried : []))
             working = false
         }
     }
