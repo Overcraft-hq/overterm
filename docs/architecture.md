@@ -4012,12 +4012,30 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   sent even when the certificate isn't checked (managed clusters route by it).
 - **The console** (`KafkaText`): `TOPICS`, `DESCRIBE`, `PEEK <topic> [n]
   [PARTITION p] [FROM BEGINNING | FROM <offset>]`, `PUBLISH <topic>
-  [PARTITION p] [KEY k] <value>`, `GROUPS`, `LAG <group>`. PEEK fetches by
+  [PARTITION p] [KEY k] <value>`, `GROUPS`, `LAG <group>`, and the topic's
+  verbs below. PEEK fetches by
   offset from each leader and never joins a group or commits: nobody's
   position moves. A value as text when it is UTF-8, else hex and its size.
   PUBLISH writes one record (its partition the Java partitioner's murmur2
   of the key, else the one named, else any), `acks=all`; refused on a
   read-only connection, asked of an agent as a write is.
+- **Topics managed** (`KafkaAdmin`, KAFKA-2): `CONFIGS <topic>` (every
+  config, those set on the topic first, where each value comes from, a
+  sensitive one never shown nor kept), `CREATE TOPIC <name> [PARTITIONS n]
+  [REPLICATION r] [CONFIG k=v]…` (the broker's defaults otherwise),
+  `ALTER TOPIC <name> SET k=v… | RESET k…` (IncrementalAlterConfigs: one
+  config changed, never the whole set rewritten) and `DELETE TOPIC
+  <name>`; CreateTopics and DeleteTopics asked of the controller Metadata
+  names. All three writes are refused on a read-only connection (in the
+  session and the driver), asked of an agent as PUBLISH is, and the
+  delete is confirmed by typing the topic's name — whatever Settings say
+  of destructive statements: `KindConsoleText.typedName` makes the
+  console's question (`SQLConsole.namedQuestion`) and an agent's
+  (`DatabaseMCP.allow`) carry the field, and a name that doesn't match
+  runs nothing. The tree's menus write the same statements into the
+  console and run them there: Create Topic… on `topics`, Show Configs and
+  Delete Topic… on a topic (greyed on a read-only connection). A database
+  connection has no production class of its own: read-only is the switch.
 - **The tree**: `topics` (their partitions, with offsets and leader) and
   `groups` (their partitions' lag); Select Top is `PEEK`/`LAG`. The Server
   page's overview (`KafkaOps.health`): cluster id, brokers, controller,

@@ -251,7 +251,20 @@ private struct ConnectionTree: View {
             }
         }
         .contextMenu {
-            Button("Use as Default Schema") { session.schema = schema }
+            if connection.kind == .kafka {
+                if schema == KafkaText.topicsSchema {
+                    // A write: asked in the console as any is; refused on a read-only connection.
+                    Button("Create Topic…") {
+                        actions.prompt("Create Topic", KafkaText.createPromptDetail) { name in
+                            actions.run(connection, KafkaText.statement(.createTopic(KafkaWire.NewTopic(name: name))))
+                        }
+                    }
+                    .disabled(connection.readOnly)
+                }
+                Button("New Console") { actions.console(connection) }
+            } else {
+                Button("Use as Default Schema") { session.schema = schema }
+            }
             Button("Copy Name") { copy(schema) }
         }
         if model.expanded.contains(key) {
@@ -274,7 +287,17 @@ private struct ConnectionTree: View {
             toggle(key) { await session.loadColumns(table.schema) }
         }
         .contextMenu {
-            if connection.kind.isMongo {
+            if connection.kind == .kafka, table.schema == KafkaText.topicsSchema {
+                Button("Peek Newest 100") { actions.run(connection, select(table, limit: 100)) }
+                Button("Show Configs") { actions.run(connection, KafkaText.statement(.configs(table.name))) }
+                Button("New Console") { actions.console(connection) }
+                Divider()
+                // Its name typed in the question the console asks (`KafkaText.typedName`).
+                Button("Delete Topic…") { actions.run(connection, KafkaText.statement(.deleteTopic(table.name))) }
+                    .disabled(connection.readOnly)
+                Divider()
+                Button("Copy Name") { copy(table.name) }
+            } else if connection.kind.isMongo {
                 Button("Find First 100") { actions.run(connection, select(table, limit: 100)) }
                 Button("New Console") { actions.console(connection) }
                 Divider()

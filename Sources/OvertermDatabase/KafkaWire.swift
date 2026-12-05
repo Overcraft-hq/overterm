@@ -22,6 +22,7 @@ package enum KafkaWire {
     package enum API: Int16, CaseIterable, Sendable {
         case produce = 0, fetch = 1, listOffsets = 2, metadata = 3, offsetFetch = 9, findCoordinator = 10
         case describeGroups = 15, listGroups = 16, saslHandshake = 17, apiVersions = 18, saslAuthenticate = 36
+        case createTopics = 19, deleteTopics = 20, describeConfigs = 32, incrementalAlterConfigs = 44
 
         package var range: ClosedRange<Int16> {
             switch self {
@@ -37,6 +38,10 @@ package enum KafkaWire {
             // The first thing said, before any version is known: v0, which every broker answers.
             case .apiVersions: 0...0
             case .saslAuthenticate: 0...2
+            case .createTopics: 2...7
+            case .deleteTopics: 1...6
+            case .describeConfigs: 1...4
+            case .incrementalAlterConfigs: 0...1
             }
         }
 
@@ -54,6 +59,10 @@ package enum KafkaWire {
             case .saslHandshake: nil
             case .apiVersions: 3
             case .saslAuthenticate: 2
+            case .createTopics: 5
+            case .deleteTopics: 4
+            case .describeConfigs: 4
+            case .incrementalAlterConfigs: 1
             }
         }
 
@@ -72,6 +81,10 @@ package enum KafkaWire {
             case .saslHandshake: "SaslHandshake"
             case .apiVersions: "ApiVersions"
             case .saslAuthenticate: "SaslAuthenticate"
+            case .createTopics: "CreateTopics"
+            case .deleteTopics: "DeleteTopics"
+            case .describeConfigs: "DescribeConfigs"
+            case .incrementalAlterConfigs: "IncrementalAlterConfigs"
             }
         }
     }
@@ -335,7 +348,10 @@ package enum KafkaWire {
             17: "INVALID_TOPIC_EXCEPTION", 19: "NOT_ENOUGH_REPLICAS", 29: "TOPIC_AUTHORIZATION_FAILED — this user may not read or write the topic",
             30: "GROUP_AUTHORIZATION_FAILED — this user may not describe the group", 31: "CLUSTER_AUTHORIZATION_FAILED",
             33: "UNSUPPORTED_SASL_MECHANISM", 34: "ILLEGAL_SASL_STATE", 35: "UNSUPPORTED_VERSION", 58: "SASL_AUTHENTICATION_FAILED",
-            69: "GROUP_ID_NOT_FOUND", 87: "INVALID_RECORD", 100: "UNKNOWN_TOPIC_ID — the topic's id changed (deleted and made again?)",
+            69: "GROUP_ID_NOT_FOUND", 87: "INVALID_RECORD", 36: "TOPIC_ALREADY_EXISTS — a topic of that name is there",
+            37: "INVALID_PARTITIONS", 38: "INVALID_REPLICATION_FACTOR — more replicas than brokers?", 40: "INVALID_CONFIG", 41: "NOT_CONTROLLER",
+            42: "INVALID_REQUEST", 44: "POLICY_VIOLATION — the cluster's create-topic policy refused it",
+            73: "TOPIC_DELETION_DISABLED — the cluster has delete.topic.enable off", 100: "UNKNOWN_TOPIC_ID — the topic's id changed (deleted and made again?)",
         ]
         return names[code] ?? "error \(code)"
     }

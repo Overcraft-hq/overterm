@@ -360,6 +360,110 @@ final class KafkaTests: XCTestCase {
         XCTAssertEqual(KafkaText.text(Array("abc".utf8), size: 70_000), "abc… (70000 bytes)", "only its start kept")
     }
 
+    // MARK: Topic management
+
+    @MainActor func testTopicCommands() throws {
+        XCTAssertEqual(try KafkaText.parse("CONFIGS orders"), .configs("orders"))
+        XCTAssertEqual(
+            try KafkaText.parse("create topic orders PARTITIONS 6 REPLICATION 3 CONFIG retention.ms=86400000 CONFIG cleanup.policy=compact"),
+            .createTopic(.init(name: "orders", partitions: 6, replication: 3, configs: [("retention.ms", "86400000"), ("cleanup.policy", "compact")])))
+        XCTAssertEqual(try KafkaText.parse("CREATE TOPIC orders"), .createTopic(.init(name: "orders")), "the broker's defaults")
+        XCTAssertThrowsError(try KafkaText.parse("CREATE TOPIC \"my orders\""), "a space isn't in a topic's name")
+        XCTAssertThrowsError(try KafkaText.parse("CREATE TOPIC orders PARTITIONS 0"))
+        XCTAssertThrowsError(try KafkaText.parse("CREATE TABLE orders"), "only topics")
+        XCTAssertEqual(
+            try KafkaText.parse("ALTER TOPIC orders SET retention.ms=3600000 max.message.bytes=2097152 RESET cleanup.policy"),
+            .alterTopic("orders", [.set("retention.ms", "3600000"), .set("max.message.bytes", "2097152"), .reset("cleanup.policy")]))
+        XCTAssertThrowsError(try KafkaText.parse("ALTER TOPIC orders"))
+        XCTAssertThrowsError(try KafkaText.parse("ALTER TOPIC orders SET retention.ms"), "SET takes a value")
+        XCTAssertThrowsError(try KafkaText.parse("ALTER TOPIC orders RESET retention.ms=1"), "RESET takes none")
+        XCTAssertThrowsError(try KafkaText.parse("ALTER TOPIC orders SET a=1 RESET a"), "once a statement")
+        XCTAssertEqual(try KafkaText.parse("DELETE TOPIC orders"), .deleteTopic("orders"))
+        XCTAssertThrowsError(try KafkaText.parse("DELETE TOPIC orders now"))
+        // Writes: refused read-only, asked of an agent; a delete is confirmed by its name typed.
+        for write in ["CREATE TOPIC t", "ALTER TOPIC t SET a=1", "DELETE TOPIC t"] {
+            XCTAssertFalse(DatabaseKind.kafka.onlyReads(write), write)
+            XCTAssertFalse(DatabaseKind.kafka.agentReads(write), write)
+        }
+        XCTAssertTrue(DatabaseKind.kafka.agentReads("CONFIGS t"))
+        XCTAssertEqual(DatabaseKind.kafka.typedName(of: "DELETE TOPIC orders"), "orders")
+        XCTAssertNil(DatabaseKind.kafka.typedName(of: "ALTER TOPIC orders SET a=1"))
+        XCTAssertNil(DatabaseKind.postgres.typedName(of: "DROP TABLE t"), "SQL keeps its own question")
+        XCTAssertNotNil(DatabaseKind.kafka.danger(of: "DELETE TOPIC orders"))
+        XCTAssertEqual(DatabaseKind.kafka.verb(of: "DELETE TOPIC orders"), "DELETE TOPIC")
+        // A topic's statement a line of each that parses back.
+        let commands: [KafkaText.Command] = [
+            .configs("my.topic"), .deleteTopic("orders"), .createTopic(.init(name: "orders", partitions: 3, configs: [("retention.ms", "1000")])),
+            .alterTopic("orders", [.set("retention.ms", "1000"), .reset("cleanup.policy")]),
+            .peek(topic: "orders", count: 5, partition: 1, from: .offset(4)), .publish(topic: "orders", partition: 2, key: "a b", value: "{\"x\": 1}"),
+        ]
+        for command in commands { XCTAssertEqual(try KafkaText.parse(KafkaText.statement(command)), command, KafkaText.statement(command)) }
+        // The console's question: the name typed, every class of connection.
+        var connection = DatabaseConnection(name: "prod-kafka", kind: .kafka)
+        connection.host = "kafka:9092"
+        let asked = SQLConsole.namedQuestion("DELETE TOPIC orders", name: "orders", why: DatabaseKind.kafka.danger(of: "DELETE TOPIC orders"), on: connection)
+        XCTAssertEqual(asked.typedName, "orders")
+        XCTAssertTrue(asked.destroys)
+        XCTAssertTrue(asked.detail.contains("every message"), asked.detail)
+    }
+
+    func testTopicAdminBytes() throws {
+        // CreateTopics 7: compact, the broker's defaults as -1, no assignment.
+        let create = KafkaWire.createTopicsRequest(version: 7, .init(name: "t", configs: [("retention.ms", "1")]))
+        XCTAssertEqual(Array(create.prefix(13)), [2, 2, 0x74, 255, 255, 255, 255, 255, 255, 1, 2, 13] + Array("r".utf8))
+        // Before 4, -1 isn't taken: 1 and 1.
+        let old = KafkaWire.createTopicsRequest(version: 3, .init(name: "t"))
+        XCTAssertEqual(Array(old[7..<13]), [0, 0, 0, 1, 0, 1])
+        var w = KafkaWire.Writer(flexible: true)
+        w.int32(0)
+        w.array(["t"]) { w, name in
+            w.string(name)
+            w.uuid(Array(1...16))
+            w.int16(36)
+            w.string("Topic 't' already exists.")
+            w.int32(-1)
+            w.int16(-1)
+            w.array([Int]?.none) { _, _ in }
+            w.tags()
+        }
+        w.tags()
+        XCTAssertThrowsError(try KafkaWire.createTopics(w.bytes, version: 7)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("TOPIC_ALREADY_EXISTS"), error.localizedDescription)
+        }
+        // DeleteTopics 6 by name, its id zero.
+        XCTAssertEqual(KafkaWire.deleteTopicsRequest(version: 6, name: "t"), [2, 2, 0x74] + [UInt8](repeating: 0, count: 16) + [0, 0, 0, 0x75, 0x30, 0])
+        // DescribeConfigs 4: a sensitive value never kept.
+        var d = KafkaWire.Writer(flexible: true)
+        d.int32(0)
+        d.array(["t"]) { w, name in
+            w.int16(0)
+            w.string(nil)
+            w.int8(2)
+            w.string(name)
+            w.array([("retention.ms", "1000", Int8(1), false), ("sasl.jaas.config", "secret", Int8(5), true)]) { w, config in
+                w.string(config.0)
+                w.string(config.1)
+                w.bool(false)
+                w.int8(config.2)
+                w.bool(config.3)
+                w.array([Int]()) { _, _ in }
+                w.int8(0)
+                w.string(nil)
+                w.tags()
+            }
+            w.tags()
+        }
+        d.tags()
+        let configs = try KafkaWire.describeConfigs(d.bytes, version: 4)
+        XCTAssertEqual(configs.map(\.name), ["retention.ms", "sasl.jaas.config"])
+        XCTAssertEqual(configs.first?.value, "1000")
+        XCTAssertTrue(configs.first?.isOwn == true)
+        XCTAssertNil(configs.last?.value, "sensitive: never kept")
+        // IncrementalAlterConfigs 1: SET 0 with its value, DELETE 1 with none.
+        let alter = KafkaWire.incrementalAlterConfigsRequest(version: 1, topic: "t", [.set("a", "1"), .reset("b")])
+        XCTAssertEqual(alter, [2, 2, 2, 0x74, 3, 2, 0x61, 0, 2, 0x31, 0, 2, 0x62, 1, 0, 0, 0, 0, 0])
+    }
+
     func testConnection() {
         XCTAssertEqual(DatabaseKind.kafka.defaultPort, 9092)
         XCTAssertEqual(DatabaseKind.kafka.features, [.monitoring])
@@ -479,6 +583,64 @@ final class KafkaTests: XCTestCase {
             _ = try await driver.execute("TOPICS", limit: 10)
             await driver.close()
         }
+    }
+
+    /// A topic made, its configs read and changed, deleted — and refused
+    /// on a read-only connection.
+    func testTopicManagement() async throws {
+        try XCTSkipUnless(servers, "OVERTERM_DB_TESTS=1 with Scripts/database-test-servers.sh kafka")
+        let topic = "ot.admin.\(UUID().uuidString.prefix(8))"
+        let driver = KafkaDriver(connection(), password: nil)
+        try await driver.connect()
+        let made = try await driver.execute("CREATE TOPIC \(topic) PARTITIONS 2 REPLICATION 1 CONFIG retention.ms=86400000", limit: 1)
+        XCTAssertEqual(made.message, "Created topic \(topic): 2 partitions, replication 1.")
+        do {
+            _ = try await driver.execute("CREATE TOPIC \(topic)", limit: 1)
+            XCTFail("made twice")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("TOPIC_ALREADY_EXISTS"), error.localizedDescription)
+        }
+        let described = try await driver.execute("DESCRIBE \(topic)", limit: 100)
+        XCTAssertEqual(described.rows.count, 2)
+        var configs = try await driver.execute("CONFIGS \(topic)", limit: 1000)
+        XCTAssertEqual(configs.columns, ["config", "value", "source", "read-only"])
+        XCTAssertEqual(configs.rows.first, ["retention.ms", "86400000", "set on the topic", "false"], "set on the topic: first")
+        _ = try await driver.execute("ALTER TOPIC \(topic) SET retention.ms=3600000 cleanup.policy=compact", limit: 1)
+        configs = try await driver.execute("CONFIGS \(topic)", limit: 1000)
+        XCTAssertTrue(configs.rows.contains { $0[0] == "retention.ms" && $0[1] == "3600000" }, "\(configs.rows.prefix(3))")
+        XCTAssertTrue(configs.rows.contains { $0[0] == "cleanup.policy" && $0[1] == "compact" && $0[2] == "set on the topic" })
+        _ = try await driver.execute("ALTER TOPIC \(topic) RESET cleanup.policy", limit: 1)
+        configs = try await driver.execute("CONFIGS \(topic)", limit: 1000)
+        XCTAssertTrue(configs.rows.contains { $0[0] == "cleanup.policy" && $0[1] == "delete" && $0[2] != "set on the topic" }, "back to what it inherits")
+        do {
+            _ = try await driver.execute("ALTER TOPIC \(topic) SET no.such.config=1", limit: 1)
+            XCTFail("an unknown config was set")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("weren't changed"), error.localizedDescription)
+        }
+        let reader = KafkaDriver(connection(readOnly: true), password: nil)
+        for write in ["CREATE TOPIC \(topic).x", "ALTER TOPIC \(topic) SET retention.ms=1", "DELETE TOPIC \(topic)"] {
+            do {
+                _ = try await reader.execute(write, limit: 1)
+                XCTFail("a read-only connection ran \(write)")
+            } catch {
+                XCTAssertEqual(error as? DatabaseError, .readOnly(KafkaText.verb(of: write)))
+            }
+        }
+        _ = try await driver.execute("DELETE TOPIC \(topic)", limit: 1)
+        var gone = false
+        for _ in 0..<20 where !gone {
+            gone = try await !driver.tables(in: KafkaText.topicsSchema).contains { $0.name == topic }
+            if !gone { try await Task.sleep(nanoseconds: 200_000_000) }
+        }
+        XCTAssertTrue(gone, "deleted")
+        do {
+            _ = try await driver.execute("DELETE TOPIC \(topic)", limit: 1)
+            XCTFail("deleted twice")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("No topic"), error.localizedDescription)
+        }
+        await driver.close()
     }
 
     func testSignIn() async throws {

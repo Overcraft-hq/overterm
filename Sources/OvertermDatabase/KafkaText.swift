@@ -10,6 +10,10 @@ import Foundation
 ///     PUBLISH <topic> [PARTITION p] [KEY <key>] <value>
 ///     GROUPS                                      consumer groups: state, members
 ///     LAG <group>                                 its committed offsets, the ends, the lag
+///     CONFIGS <topic>                             its configs: value, where it comes from
+///     CREATE TOPIC <name> [PARTITIONS n] [REPLICATION r] [CONFIG k=v]…
+///     ALTER TOPIC <name> SET k=v… | RESET k…    a config set on the topic, or back to what it inherits
+///     DELETE TOPIC <name>                         the topic and every message in it
 ///
 /// PEEK reads as no consumer group: nobody's committed offset moves, and
 /// the topic's consumers never see it happened. The newest n messages
@@ -28,6 +32,34 @@ package enum KafkaText: KindConsoleText {
         case publish(topic: String, partition: Int32?, key: String?, value: String)
         case groups
         case lag(String)
+        case configs(String)
+        case createTopic(KafkaWire.NewTopic)
+        case alterTopic(String, [KafkaWire.ConfigChange])
+        case deleteTopic(String)
+
+        /// It changes the cluster: refused on a read-only connection, asked of an agent.
+        package var writes: Bool {
+            switch self {
+            case .publish, .createTopic, .alterTopic, .deleteTopic: true
+            default: false
+            }
+        }
+
+        /// Its verb as the console spells it.
+        package var verb: String {
+            switch self {
+            case .topics: "TOPICS"
+            case .describe: "DESCRIBE"
+            case .peek: "PEEK"
+            case .publish: "PUBLISH"
+            case .groups: "GROUPS"
+            case .lag: "LAG"
+            case .configs: "CONFIGS"
+            case .createTopic: "CREATE TOPIC"
+            case .alterTopic: "ALTER TOPIC"
+            case .deleteTopic: "DELETE TOPIC"
+            }
+        }
     }
 
     package static let terminator = ""
@@ -35,7 +67,7 @@ package enum KafkaText: KindConsoleText {
     package static let defaultPeek = 10
     package static let maxPeek = 1000
 
-    package static let commands: Set<String> = ["TOPICS", "DESCRIBE", "PEEK", "PUBLISH", "GROUPS", "LAG"]
+    package static let commands: Set<String> = ["TOPICS", "DESCRIBE", "PEEK", "PUBLISH", "GROUPS", "LAG", "CONFIGS", "CREATE", "ALTER", "DELETE"]
 
     package static let help = """
         # Kafka — a command a line; # starts a comment. Names with spaces in "double quotes".
@@ -47,6 +79,10 @@ package enum KafkaText: KindConsoleText {
         #                                            the value is the rest, as written; a key picks the partition as producers do
         #   GROUPS                                   consumer groups: state, members
         #   LAG <group>                              each partition's committed offset, end and lag
+        #   CONFIGS <topic>                          its configs, each with where its value comes from
+        #   CREATE TOPIC <name> [PARTITIONS n] [REPLICATION r] [CONFIG retention.ms=86400000]…
+        #   ALTER TOPIC <name> SET retention.ms=3600000 | RESET retention.ms
+        #   DELETE TOPIC <name>                      the topic and its messages — its name typed to confirm
 
         """
 
@@ -102,7 +138,8 @@ package enum KafkaText: KindConsoleText {
         let command = try parseCommand(statement)
         let name: String? =
             switch command {
-            case .describe(let n), .lag(let n), .peek(let n, _, _, _), .publish(let n, _, _, _): n
+            case .describe(let n), .lag(let n), .peek(let n, _, _, _), .publish(let n, _, _, _), .configs(let n), .alterTopic(let n, _), .deleteTopic(let n): n
+            case .createTopic(let topic): topic.name
             default: nil
             }
         if let name, name.utf8.count > longestName { throw Problem(message: "A name is at most \(longestName) characters in Kafka.") }
@@ -179,9 +216,76 @@ package enum KafkaText: KindConsoleText {
             let value = String(rest.drop { $0 == " " || $0 == "\t" }).trimmingCharacters(in: .newlines)
             guard !value.isEmpty else { throw Problem(message: "PUBLISH needs the value after the topic.") }
             return .publish(topic: topic, partition: partition, key: key, value: value)
+        case "CONFIGS":
+            guard let topic = try token(&rest) else { throw Problem(message: "CONFIGS takes a topic: CONFIGS orders") }
+            try done("CONFIGS takes a topic, nothing more.")
+            return .configs(topic)
+        case "CREATE":
+            try topicWord(&rest, "CREATE TOPIC orders PARTITIONS 3")
+            guard let name = try token(&rest) else { throw Problem(message: "CREATE TOPIC takes a name: CREATE TOPIC orders PARTITIONS 3") }
+            guard name.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil, name != ".", name != ".." else {
+                throw Problem(message: "A topic's name is letters, digits, “.”, “_” and “-” in Kafka.")
+            }
+            var topic = KafkaWire.NewTopic(name: name)
+            while let next = word(&rest) {
+                switch next.uppercased() {
+                case "PARTITIONS":
+                    guard let n = word(&rest).flatMap({ Int32($0) }), n > 0 else { throw Problem(message: "PARTITIONS takes a number above 0: PARTITIONS 3") }
+                    topic.partitions = n
+                case "REPLICATION":
+                    guard let n = word(&rest).flatMap({ Int16($0) }), n > 0 else { throw Problem(message: "REPLICATION takes a number above 0: REPLICATION 3") }
+                    topic.replication = n
+                case "CONFIG":
+                    guard let pair = try token(&rest).flatMap(setting) else { throw Problem(message: "CONFIG takes name=value: CONFIG retention.ms=86400000") }
+                    topic.configs.append(pair)
+                default:
+                    throw Problem(message: "CREATE TOPIC takes PARTITIONS, REPLICATION and CONFIG, not \(next).")
+                }
+            }
+            return .createTopic(topic)
+        case "ALTER":
+            try topicWord(&rest, "ALTER TOPIC orders SET retention.ms=3600000")
+            guard let name = try token(&rest) else { throw Problem(message: "ALTER TOPIC takes a name: ALTER TOPIC orders SET retention.ms=3600000") }
+            var changes: [KafkaWire.ConfigChange] = []
+            var mode: String?
+            while let next = try token(&rest) {
+                if ["SET", "RESET"].contains(next.uppercased()) {
+                    mode = next.uppercased()
+                    continue
+                }
+                switch mode {
+                case "SET":
+                    guard let (key, value) = setting(next) else { throw Problem(message: "SET takes name=value: SET retention.ms=3600000") }
+                    changes.append(.set(key, value))
+                case "RESET":
+                    guard !next.contains("=") else { throw Problem(message: "RESET takes a config's name, no value: RESET retention.ms") }
+                    changes.append(.reset(next))
+                default:
+                    throw Problem(message: "ALTER TOPIC \(name) takes SET name=value or RESET name.")
+                }
+            }
+            guard !changes.isEmpty else { throw Problem(message: "ALTER TOPIC takes SET name=value or RESET name: ALTER TOPIC orders SET retention.ms=3600000") }
+            guard Set(changes.map(\.name)).count == changes.count else { throw Problem(message: "A config is changed once a statement.") }
+            return .alterTopic(name, changes)
+        case "DELETE":
+            try topicWord(&rest, "DELETE TOPIC orders")
+            guard let name = try token(&rest) else { throw Problem(message: "DELETE TOPIC takes a name: DELETE TOPIC orders") }
+            try done("DELETE TOPIC takes a topic, nothing more.")
+            return .deleteTopic(name)
         default:
-            throw Problem(message: "\(first) isn't a Kafka command here: TOPICS, DESCRIBE, PEEK, PUBLISH, GROUPS, LAG.")
+            throw Problem(message: "\(first) isn't a Kafka command here: TOPICS, DESCRIBE, PEEK, PUBLISH, GROUPS, LAG, CONFIGS, CREATE, ALTER, DELETE.")
         }
+    }
+
+    /// CREATE, ALTER and DELETE take TOPIC next.
+    private static func topicWord(_ rest: inout Substring, _ example: String) throws {
+        guard word(&rest)?.uppercased() == "TOPIC" else { throw Problem(message: "Only topics here: \(example)") }
+    }
+
+    /// `name=value`, the name not empty.
+    private static func setting(_ text: String) -> (String, String)? {
+        guard let equals = text.firstIndex(of: "="), equals != text.startIndex else { return nil }
+        return (String(text[..<equals]), String(text[text.index(after: equals)...]))
     }
 
     /// The next word, spaces skipped.
@@ -219,23 +323,33 @@ package enum KafkaText: KindConsoleText {
     // MARK: What a statement does
 
     package static func verb(of statement: String) -> String {
-        statement.trimmingCharacters(in: .whitespacesAndNewlines).prefix { !$0.isWhitespace }.uppercased()
+        if let command = try? parse(statement) { return command.verb }
+        return statement.trimmingCharacters(in: .whitespacesAndNewlines).prefix { !$0.isWhitespace }.uppercased()
     }
 
-    /// Everything reads but PUBLISH.
+    /// Everything reads but PUBLISH and the topic's CREATE, ALTER and DELETE.
     package static func onlyReads(_ statement: String) -> Bool {
         guard let command = try? parse(statement) else { return false }
-        if case .publish = command { return false }
-        return true
+        return !command.writes
     }
 
     package static func agentReads(_ statement: String) -> Bool { onlyReads(statement) }
 
-    package static func danger(of statement: String) -> String? { nil }
+    package static func danger(of statement: String) -> String? {
+        guard case .deleteTopic(let name)? = try? parse(statement) else { return nil }
+        return "DELETE TOPIC deletes “\(name)” and every message in it — they can't be had back, and its consumers' offsets go with it."
+    }
+
+    /// A topic's delete is confirmed by typing its name — in the console, the tree's menu and an agent's ask alike.
+    package static func typedName(of statement: String) -> String? {
+        guard case .deleteTopic(let name)? = try? parse(statement) else { return nil }
+        return name
+    }
 
     package static func subject(of statement: String) -> String? {
         switch try? parse(statement) {
-        case .describe(let topic)?, .peek(let topic, _, _, _)?, .publish(let topic, _, _, _)?: topic
+        case .describe(let topic)?, .peek(let topic, _, _, _)?, .publish(let topic, _, _, _)?, .configs(let topic)?, .alterTopic(let topic, _)?, .deleteTopic(let topic)?: topic
+        case .createTopic(let topic)?: topic.name
         case .lag(let group)?: group
         default: nil
         }
@@ -245,6 +359,47 @@ package enum KafkaText: KindConsoleText {
     package static func browse(_ table: CatalogTable, limit: Int) -> String {
         table.schema == groupsSchema ? "LAG \(quoted(table.name))" : "PEEK \(quoted(table.name)) \(min(limit, maxPeek))"
     }
+
+    /// A command as the console spells it — what the tree's menu writes
+    /// into the console and runs there, asked as typed ones are.
+    package static func statement(_ command: Command) -> String {
+        switch command {
+        case .configs(let topic): "CONFIGS \(quoted(topic))"
+        case .deleteTopic(let topic): "DELETE TOPIC \(quoted(topic))"
+        case .createTopic(let topic):
+            (["CREATE TOPIC \(quoted(topic.name))"] + (topic.partitions > 0 ? ["PARTITIONS \(topic.partitions)"] : [])
+                + (topic.replication > 0 ? ["REPLICATION \(topic.replication)"] : []) + topic.configs.map { "CONFIG \(quoted("\($0)=\($1)"))" })
+                .joined(separator: " ")
+        case .alterTopic(let topic, let changes):
+            "ALTER TOPIC \(quoted(topic)) "
+                + changes.map { change in
+                    switch change {
+                    case .set(let key, let value): "SET \(quoted("\(key)=\(value)"))"
+                    case .reset(let key): "RESET \(quoted(key))"
+                    }
+                }.joined(separator: " ")
+        case .lag(let group): "LAG \(quoted(group))"
+        case .describe(let topic): "DESCRIBE \(quoted(topic))"
+        case .topics: "TOPICS"
+        case .groups: "GROUPS"
+        case .peek(let topic, let count, let partition, let from):
+            (["PEEK \(quoted(topic)) \(count)"] + (partition.map { ["PARTITION \($0)"] } ?? [])
+                + {
+                    switch from {
+                    case .newest: [String]()
+                    case .beginning: ["FROM BEGINNING"]
+                    case .offset(let offset): ["FROM \(offset)"]
+                    }
+                }()).joined(separator: " ")
+        case .publish(let topic, let partition, let key, let value):
+            (["PUBLISH \(quoted(topic))"] + (partition.map { ["PARTITION \($0)"] } ?? []) + (key.map { ["KEY \(quoted($0))"] } ?? []) + [value])
+                .joined(separator: " ")
+        }
+    }
+
+    /// Create Topic…'s question.
+    package static let createPromptDetail =
+        "Its name: letters, digits, “.”, “_” and “-”. The broker's default partitions and replication — CREATE TOPIC in the console sets them and its configs."
 
     /// The tree's two: topics, and consumer groups.
     package static let topicsSchema = "topics"
