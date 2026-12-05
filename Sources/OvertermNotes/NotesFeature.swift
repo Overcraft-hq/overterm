@@ -109,11 +109,11 @@ package enum NotesFeature {
                 unavailable: "The notes aren't available to agents — Settings ▸ Notes.",
                 tools: { NotesMCP.tools },
                 instructions: { settings in
-                    "The user's notes (an Obsidian vault): notes_search finds notes by name, #tag or what they say, notes_read reads one with its links — for context the user keeps there. Read-only."
+                    "The user's notes (an Obsidian vault): notes_search finds notes by name, #tag or what they say, notes_read reads one with its links, notes_branch reads the note the user keeps for your checkout's branch — your task's context, with its open tasks. Read-only."
                         + (settings.notesAgentDrawings
                             ? " notes_draw makes a new Excalidraw drawing from boxes, arrows and text — a diagram the user asked for, opened beside the terminal."
                             : "")
                 },
-                call: { name, arguments, _ in try await NotesMCP.call(name, arguments, notes: NotesModel.shared) }))
+                call: { name, arguments, context in try await NotesMCP.call(name, arguments, notes: NotesModel.shared, pane: context.pane) }))
     }
 }

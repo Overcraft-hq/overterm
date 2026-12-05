@@ -45,6 +45,7 @@ extension E2ERunner {
         }
 
         await worktreeConflictChecks(repo: repo, worktree: worktree)
+        await branchNoteChecks(repo: repo, worktree: worktree)
 
         // Update from Base asks first; cancelled, nothing merges.
         let before = ((try? await Git.run(["rev-parse", "HEAD"], in: path)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

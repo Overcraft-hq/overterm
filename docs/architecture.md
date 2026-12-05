@@ -3396,6 +3396,20 @@ in it, and `.obsidian/` is read for where things go, never written.
   Graph View (`NotesGraph`, deterministic force layout off the main thread)
   joins the right-hand slot; the panel's lower half is backlinks, outline,
   tags and tasks (`NotesDetailView`).
+- **The branch note** (NOTE-N1): `Branches/<repo>/<branch>.md`
+  (`BranchNote.path`, `<repo>` the main checkout's folder) is the task's
+  context. `BranchNotes` (`Sources/Overterm/Tasks/`) holds which branches
+  have one and each one's open tasks — taken from the index the vault
+  already loaded (`installBranchNotes`, a sink on `NotesModel.index`), never
+  a read of its own, so a vault nothing has loaded marks nothing yet — and
+  each worktree's repository from the windows' worktree lists. Overgit's
+  worktree row and the strip (the selected tab's branch) mark it with its
+  open tasks and open it; the row's menu makes one. New Task offers the
+  note as the agent's first prompt (`BranchNoteBrief`: its Brief section,
+  else the note without frontmatter and title), filled only when pressed;
+  the Pull Request pane lists its open tasks; `notes_branch` gives the
+  calling pane's agent its checkout's note, as data, with its open tasks.
+  Reads go through `NoteFiles`; nothing is written but by Open Branch Note.
 
 ## Database (⌥⌘B, sidebar)
 
