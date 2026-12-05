@@ -442,6 +442,8 @@ package enum KeyCommands {
         .init("edit.paste", "Paste", group: "Editing", key: "cmd+v", ghostty: "paste_from_clipboard"),
         .init("edit.selectAll", "Select All", group: "Editing", key: "cmd+a", ghostty: "select_all"),
         .init("agents.askSelection", "Ask an Agent About the Selection", group: "Editing", key: "cmd+l"),
+        // ERA-N4: no default key — the person binds one if wanted.
+        .init("agents.queuePrompt", "Queue a Prompt for This Agent…", group: "Editing"),
         .init("edit.find", "Find in the Editor", group: "Editing", key: "cmd+f"),
         // EDIT-U4: the same search from any focus — the editor's ⌘F is its
         // find bar. Not ⇧⌘F: Ghostty v1.4.0 binds it (end_search, a

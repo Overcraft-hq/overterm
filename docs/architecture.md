@@ -1143,6 +1143,20 @@ write's mark stays) and the card shows the tool as data (`Entry.hookTool`);
 the answers are still the screen's. The screen check stays the fallback for
 every other agent and any pane whose hooks said nothing.
 
+**A prompt queue** (ERA-N4): Edit ▸ Queue a Prompt for This Agent… (and the
+pane header's "N queued") keeps prompts for a pane's agent in its
+`PaneBlocks.promptQueue` (`PromptQueue`, pure; 20 at most, one line each).
+`TerminalWindowController+PromptQueue` sends the first one only when
+`PromptQueue.hold` finds nothing holding it: the pane's hooks say the turn
+ended (no hooks, nothing sent — never a guess from the screen), not asking,
+1.5 s settled, the last one sent has begun and ended its turn, no waiting or
+failed mark of a Terraform ask's or an MCP write's, no Terraform ask, input
+not locked, not paused — and never for a pane pinned to production. It is
+typed as the Inbox types (`checkpointBeforePrompt`, a paste, Return on its
+own), the pane marked working at once. Looked at after every hook and on the
+screen check's round; `promptQueueHold` says why it waits. The agent's run
+ending pauses what is left, so nothing goes to whatever starts there next.
+
 **How long it has waited** (AGT-U7): a waiting tab's wait is counted
 from when its mark went up (`TabActivity.waitingSince`), not from when a
 list was read, and said one way — `TabActivity.waited`, "waiting 12 min" —

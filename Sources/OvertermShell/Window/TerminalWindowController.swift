@@ -1490,7 +1490,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             },
             toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) },
             stopMirror: { [weak self] in self?.stopKeyMirror() },
-            copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) })
+            copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
+            showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.

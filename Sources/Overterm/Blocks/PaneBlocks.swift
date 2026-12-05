@@ -99,6 +99,11 @@ package final class PaneBlocks: ObservableObject {
 
     package nonisolated static let noIntegration = "No commands recorded here. Shell integration isn't loaded"
 
+    /// Prompts waiting for this pane's agent's turn to end (ERA-N4), and
+    /// why the first one waits now; the header says "2 queued".
+    @Published package var promptQueue = PromptQueue()
+    @Published package var promptQueueHold: PromptQueue.Hold?
+
     /// An agent here running without Overterm's tools (MCP-U5), as the
     /// census last saw it: said in the header with Copy for the line that
     /// starts it with them, until dismissed for that run.
