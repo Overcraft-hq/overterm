@@ -4479,16 +4479,44 @@ package final class E2ERunner {
         let busy = await worktree("busy")
         try? await git(["merge", "-q", "--no-ff", "-m", "Merge busy", "busy"], in: repo)
         let open = await worktree("open")
+        // ACT-G2: merged, and a process of the run's own runs in it —
+        // reparented, in a session of its own, no terminal.
+        let running = await worktree("running")
+        try? await git(["merge", "-q", "--no-ff", "-m", "Merge running", "running"], in: repo)
         try? await git(["push", "-q", "origin", "main"], in: repo)
 
         app.newTab(in: busy)
         await eventually { self.app.store.selected?.workingDirectory != nil }
         app.newTab(in: repo)
         await eventually { self.app.worktrees.main != nil }
+        let script = out("cleanup-held.py")
+        let pidFile = out("cleanup-held.pid")
+        try? """
+        import os, sys, time
+        os.chdir(sys.argv[1])
+        if os.fork() == 0:
+            os.setsid()
+            if os.fork() == 0:
+                fd = os.open("/dev/null", os.O_RDWR)
+                for n in (0, 1, 2): os.dup2(fd, n)
+                open(sys.argv[2], "w").write(str(os.getpid()))
+                os.execv("/bin/sleep", ["sleep", "173"])
+            os._exit(0)
+        """.write(to: script, atomically: true, encoding: .utf8)
+        _ = await waitForPrompt()
+        await runAndExpect("python3 \(script.path) \(running.path) \(pidFile.path)", file: pidFile, content: nil, "a process held in a merged worktree")
+        let held = contents(pidFile).flatMap { pid_t($0) }.flatMap { LiveActivityKernel().process($0)?.identity }
+        if let held { ActivitySignalGate.shared.register(held) }
+        defer {
+            if let held {
+                ActivitySignalGate.shared.unregister(held)
+                _ = Self.stop([held])
+            }
+        }
         await app.worktrees.refresh(fetch: true)
         check(
             "the merged ones are marked — not the open one, nor one with unpushed commits",
-            Set(app.worktrees.merged.keys) == ["merged", "goneMerged", "dirty", "busy"],
+            Set(app.worktrees.merged.keys) == ["merged", "goneMerged", "dirty", "busy", "running"],
             app.worktrees.merged.keys.sorted().joined(separator: ","))
         check(
             "and say why", app.worktrees.merged["goneMerged"] == .upstreamGone && app.worktrees.merged["merged"] == .mergedInto("origin/main"))
@@ -4504,7 +4532,28 @@ package final class E2ERunner {
         check("listing the two it will remove", text.contains("Remove 2 merged worktrees?"), text)
         check("and why the others stay", text.contains("dirty — uncommitted changes") && text.contains("busy — open in a tab"), text)
         check("not the unmerged one", !text.contains("• open"), text)
+        check(
+            "one kept for what runs in it lists its processes",
+            held != nil && text.contains("• running — 1 process runs in it:") && text.contains("sleep (pid \(held?.pid ?? 0))"), text)
+        var stopBox: NSButton?
+        func walk(_ view: NSView) {
+            if let button = view as? NSButton, button.accessibilityIdentifier() == "cleanup.stopKept" { stopBox = button }
+            view.subviews.forEach(walk)
+        }
+        if let root = window.attachedSheet?.contentView { walk(root) }
+        check(
+            "and offers to stop them and remove it, unticked",
+            stopBox?.title == "Also stop its process and remove “running”…" && stopBox?.state == .off, stopBox?.title ?? "no box")
+        stopBox?.state = .on
         clickSheetButton("Remove")
+        let stopAsked = await eventually(10) { self.sheetTexts().contains { $0.hasPrefix("Stop 1 process and remove “running”?") } }
+        check("stopping is asked again, each process listed", stopAsked && sheetTexts().joined().contains("(pid \(held?.pid ?? 0))"), "\(sheetTexts())")
+        clickSheetButton("Stop and Remove")
+        check(
+            "the process is stopped by its identity and the worktree removed",
+            await eventually(15) {
+                !FileManager.default.fileExists(atPath: running.path) && held.map { LiveActivityKernel().process($0.pid)?.identity != $0 } == true
+            })
         let gone = await eventually(10) {
             !FileManager.default.fileExists(atPath: merged.path) && !FileManager.default.fileExists(atPath: squashed.path)
         }
@@ -4517,7 +4566,7 @@ package final class E2ERunner {
         check(
             "keeps the rest",
             [dirty, busy, open, continued].allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
-                && names.isSuperset(of: ["dirty", "busy", "open", "continued"]))
+                && names.isSuperset(of: ["dirty", "busy", "open", "continued", "running"]))
         check(
             "the list updates", await eventually { self.app.worktrees.worktrees.count == 5 },
             app.worktrees.worktrees.map(\.displayName).joined(separator: ","))
