@@ -1730,9 +1730,12 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   is (`MCPApprovals.request(handBack:)`: the Inbox's card, the tab marked,
   the asker named, the sheet in front, 10 minutes), at most two a pane
   from the check to the answer. Its button only opens the page's own
-  flow — Init…'s fetch list, Plan with its questions, Activity's Free :N
-  (the holder read again there), Left Behind for the tab — read again at
-  the press; the person presses the real button. Not Now opens nothing.
+  flow — Init…'s fetch list (which always asks), the root's card in the
+  Terraform panel (its tab selected; the press never starts a plan, even
+  where Plan would ask nothing), Activity's Free :N (the holder read again
+  there), Left Behind for the tab — read again at the press, in the
+  checkout the card named only, the feature still on; the person presses
+  the real button. Not Now opens nothing.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's
