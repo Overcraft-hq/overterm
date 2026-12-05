@@ -202,6 +202,9 @@ package struct SQLConsoleView: View {
                 Text(verbatim: error).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(DiffColors.removed)
                     .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
             }
+        } else if let tail = run.tail {
+            // Its own identity: another TAIL's tab picked hides this one.
+            KafkaTailView(tail: tail, theme: theme).id(tail.id)
         } else if let result = run.result {
             if let payload = result.payload {
                 ObservabilityResultView(

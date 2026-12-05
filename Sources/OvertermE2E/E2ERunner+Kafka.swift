@@ -52,6 +52,7 @@ extension E2ERunner {
             "PEEK reads it back, its key and value",
             await eventually(10) { console.current?.result?.rows.first.map { $0[3] == "order-1" && $0[4] == "{\"id\": 1}" } == true },
             "\(String(describing: console.current?.result?.rows)) \(console.current?.error ?? "")")
+        await tailChecks(console, editor: editor, topic: topic, connection: connection)
         await topicChecks(console, session: session)
 
         // KAFKA-4 with a broker: a framed value PEEK shows as JSON, its schema said.
@@ -95,6 +96,43 @@ extension E2ERunner {
             "an id the registry doesn't have is shown as bytes and said",
             result.rows.count > 2 && result.rows[2][4]?.hasPrefix("0x") == true && result.message?.contains("Schema 9") == true,
             "\(result.rows) \(result.message ?? "")")
+    }
+
+    /// KAFKA-7: TAIL follows the topic in the console's tab — a record
+    /// published after it starts comes in, filtered by the pane's filter,
+    /// no group made; another tab picked hides it and stops the stream, and
+    /// shown again what came meanwhile comes once; closing its tab stops it.
+    private func tailChecks(_ console: SQLConsole, editor: EditorViewController, topic: String, connection: DatabaseConnection) async {
+        console.run(["TAIL \(topic)"])
+        check("TAIL opens a live tab", await eventually(10) { console.current?.tail != nil }, "\(console.current?.error ?? "")")
+        guard let tail = console.current?.tail, let tailRun = console.current else { return }
+        check("the tab follows while it shows", await eventually(10) { tail.reading == .following && tail.feed.following }, "\(tail.reading)")
+        Self.accessibilityTree(true)
+        check(
+            "its header says the topic, read as no group",
+            await eventually(5) { Self.accessibilityElementTexts(editor.view).contains { $0.contains(topic) && $0.contains("no consumer group") } },
+            Self.accessibilityElementTexts(editor.view).filter { $0.contains(topic) }.joined(separator: " / "))
+        Self.accessibilityTree(false)
+        let writer = KafkaDriver(connection, password: nil)
+        _ = try? await writer.produce(topic, partition: 0, key: Array("order-2".utf8), value: Array("{\"id\": 2}".utf8))
+        check(
+            "a record published after it starts comes in",
+            await eventually(10) { tail.feed.lines.map(\.message) == ["{\"id\": 2}"] }, "\(tail.feed.lines.map(\.plain))")
+        check("the filter finds it by its key", tail.feed.lines.filter(LogFilter(text: "order-2").matches).count == 1)
+        check("no consumer group was made", (try? await writer.groupList())?.contains { $0.id.contains(topic) } == false)
+
+        // Another tab picked: the stream stops; shown again, what came meanwhile comes once.
+        console.run(["DESCRIBE \(topic)"])
+        check("another tab picked stops it", await eventually(10) { console.current?.sql == "DESCRIBE \(topic)" && !tail.feed.following })
+        _ = try? await writer.produce(topic, partition: 0, key: nil, value: Array("while hidden".utf8))
+        console.selected = tailRun.id
+        check(
+            "shown again, it goes on from its last offset",
+            await eventually(10) { tail.feed.lines.contains { $0.message == "while hidden" } } && tail.feed.lines.count == 2,
+            "\(tail.feed.lines.map(\.plain))")
+        console.close(tailRun)
+        check("closing its tab stops it", await eventually(5) { !tail.feed.following && !tail.isShown })
+        await writer.close()
     }
 
     /// KAFKA-2: a topic made, its configs shown and changed, then deleted —
