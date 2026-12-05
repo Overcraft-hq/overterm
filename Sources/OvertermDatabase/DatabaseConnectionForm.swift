@@ -16,6 +16,7 @@ package struct DatabaseConnectionForm: View {
     @State private var password = ""
     @State private var serviceAccount = ""
     @State private var sshSecret = ""
+    @State private var registryPassword = ""
     @State private var testing = false
     @State private var tested: Result<String, Error>?
     @State private var problem: String?
@@ -30,6 +31,7 @@ package struct DatabaseConnectionForm: View {
 
     private var hasSavedPassword: Bool { !isNew && store.secrets.value(.password, for: connection.id) != nil }
     private var hasSavedKey: Bool { !isNew && store.secrets.value(.serviceAccount, for: connection.id) != nil }
+    private var hasSavedRegistry: Bool { !isNew && store.secrets.value(.registry, for: connection.id) != nil }
     private var hasSavedSSH: Bool { !isNew && store.secrets.value(.ssh, for: connection.id) != nil }
 
     package var body: some View {
@@ -333,8 +335,13 @@ package struct DatabaseConnectionForm: View {
         }
         Toggle("Through an SSH tunnel (one broker)", isOn: $connection.sshEnabled)
         if connection.sshEnabled { sshFields }
+        TextField("Schema Registry (optional)", text: $connection.schemaRegistry, prompt: Text(verbatim: "https://registry.example.com:8081"))
+        if !connection.schemaRegistry.trimmingCharacters(in: .whitespaces).isEmpty {
+            TextField("Registry user (optional — API key)", text: $connection.registryUser)
+            SecureField(hasSavedRegistry ? "Registry password (saved — empty keeps it)" : "Registry password (API secret)", text: $registryPassword)
+        }
         Text(
-            "Reading never joins a consumer group: PEEK fetches by offset, so nobody's committed offset moves. Each partition is read from its leader, at the address the cluster advertises."
+            "Reading never joins a consumer group: PEEK fetches by offset, so nobody's committed offset moves. Each partition is read from its leader, at the address the cluster advertises. With a Schema Registry, PEEK shows Avro, Protobuf and JSON Schema values as JSON — the registry is reached directly, never through the tunnel."
         )
         .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
     }
@@ -561,6 +568,12 @@ package struct DatabaseConnectionForm: View {
     private var effectivePassword: String? { password.isEmpty ? store.secrets.value(.password, for: connection.id) : password }
     private var effectiveKey: String? { serviceAccount.isEmpty ? store.secrets.value(.serviceAccount, for: connection.id) : serviceAccount }
     private var effectiveSSH: String? { sshSecret.isEmpty ? store.secrets.value(.ssh, for: connection.id) : sshSecret }
+    /// The secrets beyond those three, as they would be saved.
+    private var effectiveOthers: [DatabaseSecretKind: String] {
+        var out = DatabaseSession.otherSecrets(connection, store.secrets)
+        if !registryPassword.isEmpty { out[.registry] = registryPassword }
+        return out
+    }
 
     private func test() {
         if let problem = connection.problem {
@@ -574,6 +587,7 @@ package struct DatabaseConnectionForm: View {
         let password = effectivePassword
         let key = effectiveKey
         let ssh = effectiveSSH
+        let others = effectiveOthers
         Task { @MainActor in
             do {
                 let started = Date()
@@ -583,7 +597,8 @@ package struct DatabaseConnectionForm: View {
                     let buckets = (try? await client.buckets())?.count ?? 0
                     tested = .success("Connected in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(buckets) bucket\(buckets == 1 ? "" : "s")")
                 } else {
-                    let (driver, tunnel) = try await DatabaseDrivers.open(connection, password: password, serviceAccount: key, sshSecret: ssh)
+                    let (driver, tunnel) = try await DatabaseDrivers.open(
+                        connection, password: password, serviceAccount: key, sshSecret: ssh, secrets: others)
                     defer { tunnel?.close() }
                     do {
                         try await driver.connect()
@@ -592,6 +607,15 @@ package struct DatabaseConnectionForm: View {
                         throw error
                     }
                     let schemas = (try? await driver.schemas())?.count ?? 0
+                    var registry = ""
+                    if let kafka = driver as? KafkaDriver, let client = kafka.registry {
+                        do {
+                            let subjects = try await client.subjects()
+                            registry = " — Schema Registry: \(subjects) subject\(subjects == 1 ? "" : "s")"
+                        } catch {
+                            registry = " — Schema Registry: \((error as? KafkaDecodeFailure)?.message ?? error.localizedDescription)"
+                        }
+                    }
                     await driver.close()
                     let through = tunnel == nil ? "" : " through \(connection.sshHost)"
                     let noun =
@@ -599,7 +623,7 @@ package struct DatabaseConnectionForm: View {
                         ? "database"
                         : connection.kind == .dynamodb ? "region" : connection.kind == .rabbitmq ? "vhost" : connection.kind.isObservability || connection.kind.isSearch ? "folder" : "schema"
                     tested = .success(
-                        "Connected\(through) in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(schemas) \(noun)\(schemas == 1 ? "" : "s")")
+                        "Connected\(through) in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(schemas) \(noun)\(schemas == 1 ? "" : "s")\(registry)")
                 }
             } catch {
                 tested = .failure(
@@ -619,7 +643,7 @@ package struct DatabaseConnectionForm: View {
         do {
             try store.save(
                 connection, password: password.isEmpty ? nil : password, serviceAccount: serviceAccount.isEmpty ? nil : serviceAccount,
-                sshSecret: sshSecret.isEmpty ? nil : sshSecret)
+                sshSecret: sshSecret.isEmpty ? nil : sshSecret, secrets: registryPassword.isEmpty ? [:] : [.registry: registryPassword])
             done(connection)
         } catch {
             problem = error.localizedDescription
