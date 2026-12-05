@@ -5406,6 +5406,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // The gauge in the strip wants the agents' limits whether or not
         // the pane is open; the walk over their logs waits for the pane.
         usage.start()
+        // The spend budgets: one watch for the app, reading only while one is set (ERA-N5).
+        UsageBudgetWatch.shared.start()
         // A log's folder counts under its worktree (AGT-N3).
         worktrees.$worktrees
             .map { $0.map { $0.path.standardizedFileURL.path } }

@@ -270,6 +270,22 @@ package struct TabActivity: Equatable {
         return true
     }
 
+    /// An agent of the tab went past a spend budget (ERA-N5): `.failed`,
+    /// looked at or not — the spend isn't on the screen —, never over a
+    /// higher mark. True when the mark went up or said something new.
+    @discardableResult
+    package mutating func budgetPassed(_ text: String) -> Bool {
+        guard Mark.failed > mark || (mark == .failed && note != text) else { return false }
+        mark = .failed
+        note = text
+        fromCluster = false
+        fromTerraform = false
+        fromLeftBehind = false
+        fromScreen = false
+        fromCI = false
+        return true
+    }
+
     /// A Terraform run of the tab's checkout ended while nobody looked
     /// (TF-U6): a plan, an apply, a drift check or a test — `.failed` or
     /// `.done`, never over a higher mark. True when the mark went up or

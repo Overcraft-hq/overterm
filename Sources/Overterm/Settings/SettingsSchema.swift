@@ -392,7 +392,22 @@ package enum SettingsSchema {
             kind: .choice([
                 .init(value: "off", label: "Off"), .init(value: "80", label: "At 80%"), .init(value: "90", label: "At 90%"),
                 .init(value: "95", label: "At 95%"),
-            ]), defaultValue: .string("off")),
+            ]), defaultValue: .string("off"), heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "general.usageDayBudget", section: .general, group: "Usage", title: "Budget a day",
+            help:
+                "Every agent together, at list API prices from their own logs — an estimate, not your bill. Past it, the tabs that spent today are marked and a notification says so, once a day. 0 is no budget.",
+            kind: .integer(0...10_000, step: 5, unit: "$"), defaultValue: .int(0), heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "general.usageTaskBudget", section: .general, group: "Usage", title: "Budget a task",
+            help:
+                "One agent session, over its last seven days, at list API prices — an estimate. Past it, its tab is marked and a notification says so, once a session. 0 is no budget.",
+            kind: .integer(0...10_000, step: 1, unit: "$"), defaultValue: .int(0), heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "general.usageBudgetStop", section: .general, group: "Usage", title: "Offer to stop an agent past its task budget",
+            help:
+                "Asks in its window whether to stop it; Stop Agent… then asks again, as Activity does, before anything is sent. Nothing is ever stopped without asking.",
+            kind: .toggle, defaultValue: .bool(false), heldWhenEditedOutside: true),
         SettingSpec(
             key: "general.overgitCommits", section: .general, group: "Overgit", title: "Commits the panel reads",
             help: "How far back the history and its graph go. More is a longer read on a repository with a long history.",
