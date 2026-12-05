@@ -35,6 +35,7 @@ package enum AgentToolsSummary {
             Row(feature: "Activity", state: access("activity.agentAccess"), section: "Activity"),
             Row(feature: "Terraform", state: access("terraform.agentAccess"), section: "Terraform"),
             Row(feature: "Git and GitHub", state: access("agents.gitAccess"), section: "Agents"),
+            Row(feature: "Status and questions", state: on("agents.coordination") ? "on" : "off", section: "Agents"),
         ]
     }
 }

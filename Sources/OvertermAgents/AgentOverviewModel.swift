@@ -44,6 +44,9 @@ package final class AgentOverviewModel: ObservableObject {
         /// Inbox reads it (`InboxModel.choices`: a choice marked, AGT-G1):
         /// the card's answer buttons (AGT-U3). Nil for anything else.
         package var prompt: AgentPrompt? = nil
+        /// The line its agent set through the bridge (`set_status`,
+        /// ERA-N8): its own words, drawn as such.
+        package var status: AgentStatusLine? = nil
     }
 
     /// What an agent spends, it and everything under it (its tools, its
@@ -138,6 +141,7 @@ package final class AgentOverviewModel: ObservableObject {
                     card.screen = screen(tab, pane).map { AgentScreenLines.last($0) } ?? []
                 }
                 if card.activity.mark == .waiting, let tab = tabs.first(where: { $0.id == card.id }) { card.prompt = choices(tab) }
+                card.status = tabs.first { $0.id == card.id }?.agentStatus
                 return card
             })
         if highlighted == nil || !self.cards.contains(where: { $0.id == highlighted }) { highlighted = self.cards.first?.id }
@@ -275,6 +279,7 @@ package final class AgentOverviewModel: ObservableObject {
         if let prompt = card.prompt {
             parts.append("It asks: \(oneLine(prompt.question)); answers " + prompt.choices.map(\.label).joined(separator: ", "))
         }
+        if let status = card.status { parts.append(status.shown(now: now)) }
         var place: [String] = []
         if let directory = card.directory { place.append("in \((directory as NSString).lastPathComponent)") }
         if let branch = card.branch { place.append("on \(branch)") }

@@ -173,6 +173,14 @@ private struct AgentCard: View {
                 }
             }
             if let prompt = card.prompt, let onAnswer { answers(prompt, onAnswer) }
+            // What its agent said of itself (ERA-N8): its words, labelled as its own.
+            if let status = card.status {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    Text(verbatim: status.shown(now: context.date))
+                        .font(.system(size: ChromeMetrics.text(11)).italic()).foregroundStyle(theme.dimText).lineLimit(2)
+                        .accessibilityIdentifier("overview.agentStatus")
+                }
+            }
             if let claude = card.claude {
                 if let title = claude.title {
                     Text(verbatim: title).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
