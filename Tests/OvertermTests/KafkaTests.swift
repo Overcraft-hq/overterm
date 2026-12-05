@@ -464,6 +464,94 @@ final class KafkaTests: XCTestCase {
         XCTAssertEqual(alter, [2, 2, 2, 0x74, 3, 2, 0x61, 0, 2, 0x31, 0, 2, 0x62, 1, 0, 0, 0, 0, 0])
     }
 
+    @MainActor func testOffsetResetCommands() throws {
+        XCTAssertEqual(try KafkaText.parse("RESET OFFSETS billing TO EARLIEST"), .resetOffsets(group: "billing", topic: nil, to: .earliest, execute: false))
+        XCTAssertEqual(
+            try KafkaText.parse("reset offsets \"my group\" TOPIC orders TO OFFSET 42 EXECUTE"),
+            .resetOffsets(group: "my group", topic: "orders", to: .offset(42), execute: true))
+        XCTAssertEqual(try KafkaText.parse("RESET OFFSETS g TO TIMESTAMP 1764579600000"), .resetOffsets(group: "g", topic: nil, to: .timestamp(1_764_579_600_000), execute: false))
+        XCTAssertEqual(try KafkaText.parse("RESET OFFSETS g TO TIMESTAMP 2025-12-01T09:00:00Z"), .resetOffsets(group: "g", topic: nil, to: .timestamp(1_764_579_600_000), execute: false))
+        XCTAssertEqual(KafkaText.milliseconds("2025-12-01T12:00:00+03:00"), 1_764_579_600_000, "its zone")
+        XCTAssertEqual(KafkaText.milliseconds("2025-12-01T09:00:00.250Z"), 1_764_579_600_250)
+        XCTAssertEqual(KafkaText.milliseconds("2025-12-01"), 1_764_547_200_000, "a day: its midnight UTC")
+        XCTAssertNil(KafkaText.milliseconds("yesterday"))
+        for wrong in [
+            "RESET OFFSETS g", "RESET OFFSETS g TO", "RESET OFFSETS g TO SOMEWHERE", "RESET OFFSETS g TO OFFSET -1", "RESET OFFSETS g TO EARLIEST NOW",
+            "RESET OFFSETS TO EARLIEST", "RESET g TO EARLIEST", "RESET OFFSETS g TO TIMESTAMP soon",
+        ] {
+            XCTAssertThrowsError(try KafkaText.parse(wrong), wrong)
+        }
+        // Without EXECUTE it only reads; with it, a write — refused read-only, asked of an agent, its preview run first.
+        XCTAssertTrue(DatabaseKind.kafka.onlyReads("RESET OFFSETS g TO LATEST"))
+        XCTAssertTrue(DatabaseKind.kafka.agentReads("RESET OFFSETS g TO LATEST"))
+        XCTAssertFalse(DatabaseKind.kafka.onlyReads("RESET OFFSETS g TO LATEST EXECUTE"))
+        XCTAssertFalse(DatabaseKind.kafka.agentReads("RESET OFFSETS g TO LATEST EXECUTE"))
+        XCTAssertEqual(DatabaseKind.kafka.preview(of: "RESET OFFSETS g TOPIC t TO OFFSET 3 EXECUTE"), "RESET OFFSETS g TOPIC t TO OFFSET 3")
+        XCTAssertNil(DatabaseKind.kafka.preview(of: "RESET OFFSETS g TO LATEST"), "a preview isn't asked about")
+        XCTAssertNil(DatabaseKind.kafka.preview(of: "PUBLISH t x"))
+        XCTAssertNil(DatabaseKind.postgres.preview(of: "DELETE FROM t"))
+        XCTAssertEqual(DatabaseKind.kafka.verb(of: "RESET OFFSETS g TO LATEST EXECUTE"), "RESET OFFSETS")
+        XCTAssertEqual(DatabaseKind.kafka.subject(of: "RESET OFFSETS g TO LATEST"), "g")
+        for command: KafkaText.Command in [
+            .resetOffsets(group: "a b", topic: "orders", to: .timestamp(5), execute: true), .resetOffsets(group: "g", topic: nil, to: .latest, execute: false),
+        ] {
+            XCTAssertEqual(try KafkaText.parse(KafkaText.statement(command)), command, KafkaText.statement(command))
+        }
+        // RESET begins a statement only before OFFSETS: ALTER TOPIC's RESET may go on a line of its own.
+        let text = "ALTER TOPIC t SET a=1\nRESET b\nRESET OFFSETS g TO LATEST"
+        XCTAssertEqual(KafkaText.statements(in: text).map { (text as NSString).substring(with: $0) }, ["ALTER TOPIC t SET a=1\nRESET b", "RESET OFFSETS g TO LATEST"])
+        // The question: each partition's old → new.
+        var preview = QueryResult()
+        preview.columns = ["topic", "partition", "current", "new", "change"]
+        preview.rows = [["orders", "0", "40", "0", "-40"], ["orders", "1", nil, "0", nil]]
+        XCTAssertEqual(DatabaseKind.kafka.previewText(preview), "orders[0]: 40 → 0\norders[1]: none committed → 0")
+        let asked = SQLConsole.previewQuestion("RESET OFFSETS g TO EARLIEST EXECUTE", preview: preview, on: DatabaseConnection(name: "k", kind: .kafka))
+        XCTAssertTrue(asked.detail.contains("orders[0]: 40 → 0"), asked.detail)
+        XCTAssertTrue(asked.destroys)
+    }
+
+    func testOffsetCommitAndPlan() throws {
+        // OffsetCommit 9: compact, generation -1, no member, no instance, no retention.
+        XCTAssertEqual(
+            KafkaWire.offsetCommitRequest(version: 9, group: "g", ["t": [0: 5]]),
+            [2, 0x67, 255, 255, 255, 255, 1, 0, 2, 2, 0x74, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 255, 255, 255, 255, 1, 0, 0, 0])
+        // 2: classic, the broker's retention.
+        XCTAssertEqual(
+            KafkaWire.offsetCommitRequest(version: 2, group: "g", ["t": [0: 5]]),
+            [0, 1, 0x67, 255, 255, 255, 255, 0, 0] + [UInt8](repeating: 255, count: 8) + [0, 0, 0, 1, 0, 1, 0x74, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0])
+        let refused: [UInt8] = [0, 0, 0, 0, 2, 2, 0x74, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 68, 0, 0, 0]
+        let answer = try KafkaWire.offsetCommit(refused, version: 9)
+        XCTAssertEqual(answer.map(\.partition), [1])
+        XCTAssertEqual(answer.first?.error, 68)
+        XCTAssertThrowsError(try KafkaWire.offsetCommit(Array(refused.dropLast(4)), version: 9), "cut short")
+
+        // The plan: earliest, latest, a time (none after it: the end), an offset kept within bounds.
+        let partitions: [String: [Int32]] = ["t": [0, 1]]
+        let current: [String: [Int32: Int64]] = ["t": [0: 7]]
+        let earliest: [String: [Int32: Int64]] = ["t": [0: 2, 1: 0]]
+        let latest: [String: [Int32: Int64]] = ["t": [0: 10, 1: 4]]
+        func plan(_ to: KafkaWire.ResetTarget, found: [String: [Int32: Int64]] = [:]) -> [Int64] {
+            KafkaWire.resetPlan(partitions: partitions, current: current, earliest: earliest, latest: latest, found: found, to: to).map(\.new)
+        }
+        XCTAssertEqual(plan(.earliest), [2, 0])
+        XCTAssertEqual(plan(.latest), [10, 4])
+        XCTAssertEqual(plan(.timestamp(1), found: ["t": [0: 6, 1: -1]]), [6, 4])
+        XCTAssertEqual(plan(.offset(3)), [3, 3])
+        XCTAssertEqual(plan(.offset(0)), [2, 0], "below the earliest: the earliest")
+        XCTAssertEqual(plan(.offset(99)), [10, 4], "past the end: the end")
+        XCTAssertEqual(
+            KafkaWire.resetPlan(partitions: partitions, current: current, earliest: earliest, latest: latest, to: .earliest).map(\.current), [7, nil])
+        XCTAssertEqual(
+            KafkaWire.resetPlan(partitions: partitions, current: [:], earliest: ["t": [0: 0]], latest: ["t": [0: 1]], to: .earliest).count, 1,
+            "a partition whose bounds weren't read is left out")
+        // Only an empty group.
+        XCTAssertNil(KafkaWire.resetRefusal(group: "g", state: "Empty", members: 0))
+        XCTAssertEqual(
+            KafkaWire.resetRefusal(group: "g", state: "Stable", members: 2), "“g” is Stable, 2 members — its offsets are reset only while it is empty. Stop its consumers, then reset.")
+        XCTAssertNotNil(KafkaWire.resetRefusal(group: "g", state: "PreparingRebalance", members: 0))
+        XCTAssertNotNil(KafkaWire.resetRefusal(group: "g", state: nil, members: 0), "a state not read: refused")
+    }
+
     func testConnection() {
         XCTAssertEqual(DatabaseKind.kafka.defaultPort, 9092)
         XCTAssertEqual(DatabaseKind.kafka.features, [.monitoring])
@@ -641,6 +729,72 @@ final class KafkaTests: XCTestCase {
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("No topic"), error.localizedDescription)
         }
+        await driver.close()
+    }
+
+    /// A group's offsets: what would move, then moved — only while it is
+    /// empty, refused on a read-only connection; PEEK moves none of them.
+    func testOffsetReset() async throws {
+        try XCTSkipUnless(servers, "OVERTERM_DB_TESTS=1 with Scripts/database-test-servers.sh kafka")
+        let topic = "ot.reset.\(UUID().uuidString.prefix(8))"
+        let group = "ot.reset.group.\(UUID().uuidString.prefix(8))"
+        let driver = KafkaDriver(connection(), password: nil)
+        try await driver.connect()
+        _ = try await driver.execute("CREATE TOPIC \(topic) PARTITIONS 2", limit: 1)
+        for i in 0..<6 { _ = try await driver.execute("PUBLISH \(topic) PARTITION \(i % 2) m\(i)", limit: 1) }
+        do {
+            _ = try await driver.execute("RESET OFFSETS \(group) TO EARLIEST", limit: 100)
+            XCTFail("a group nobody made")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("No consumer group"), error.localizedDescription)
+        }
+        var committed: [Int32: Int64]?
+        // An admin's commit makes the group, empty, at 1 on partition 0.
+        let refused = try await driver.commitOffsets(group, [topic: [0: 1]])
+        XCTAssertTrue(refused.isEmpty, "\(refused)")
+        do {
+            _ = try await driver.execute("RESET OFFSETS \(KafkaText.quoted(group)) TO EARLIEST", limit: 100)
+        } catch {
+            XCTFail(error.localizedDescription)
+        }
+        // What would move, nothing moved.
+        var preview = try await driver.execute("RESET OFFSETS \(group) TO LATEST", limit: 100)
+        XCTAssertEqual(preview.columns, ["topic", "partition", "current", "new", "change"])
+        XCTAssertEqual(preview.rows, [[topic, "0", "1", "3", "+2"], [topic, "1", nil, "3", nil]], "every partition of the topics it committed for")
+        committed = try await driver.committed(group)[topic]
+        XCTAssertEqual(committed, [0: 1], "a preview moves nothing")
+        preview = try await driver.execute("RESET OFFSETS \(group) TOPIC \(topic) TO OFFSET 2", limit: 100)
+        XCTAssertEqual(preview.rows, [[topic, "0", "1", "2", "+1"], [topic, "1", nil, "2", nil]], "the topic's every partition")
+        // Read-only: the preview reads, EXECUTE is refused.
+        let reader = KafkaDriver(connection(readOnly: true), password: nil)
+        _ = try await reader.execute("RESET OFFSETS \(group) TO LATEST", limit: 100)
+        do {
+            _ = try await reader.execute("RESET OFFSETS \(group) TO LATEST EXECUTE", limit: 100)
+            XCTFail("a read-only connection reset offsets")
+        } catch {
+            XCTAssertEqual(error as? DatabaseError, .readOnly("RESET OFFSETS"))
+        }
+        await reader.close()
+        // Executed: committed where the preview said.
+        let moved = try await driver.execute("RESET OFFSETS \(group) TOPIC \(topic) TO LATEST EXECUTE", limit: 100)
+        XCTAssertEqual(moved.affected, 2)
+        XCTAssertTrue(moved.message?.hasPrefix("Reset “\(group)”: 2 partitions moved to the latest") == true, "\(String(describing: moved.message))")
+        committed = try await driver.committed(group)[topic]
+        XCTAssertEqual(committed, [0: 3, 1: 3])
+        _ = try await driver.execute("RESET OFFSETS \(group) TO EARLIEST EXECUTE", limit: 100)
+        committed = try await driver.committed(group)[topic]
+        XCTAssertEqual(committed, [0: 0, 1: 0])
+        let lag = try await driver.execute("LAG \(group)", limit: 100)
+        XCTAssertEqual(lag.rows.compactMap { $0[4] }, ["3", "3"])
+        // A time after every message: the end.
+        _ = try await driver.execute("RESET OFFSETS \(group) TO TIMESTAMP \(Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000) EXECUTE", limit: 100)
+        committed = try await driver.committed(group)[topic]
+        XCTAssertEqual(committed, [0: 3, 1: 3])
+        // PEEK reads as no group: the offsets stay.
+        _ = try await driver.execute("PEEK \(topic) 10 FROM BEGINNING", limit: 10)
+        committed = try await driver.committed(group)[topic]
+        XCTAssertEqual(committed, [0: 3, 1: 3])
+        _ = try await driver.execute("DELETE TOPIC \(topic)", limit: 1)
         await driver.close()
     }
 

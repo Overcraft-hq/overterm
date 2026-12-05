@@ -306,6 +306,21 @@ private struct ConnectionTree: View {
                     .disabled(connection.readOnly)
                 Divider()
                 Button("Copy Name") { copy(table.name) }
+            } else if connection.kind == .kafka, table.schema == KafkaText.groupsSchema {
+                Button("Show Lag") { actions.run(connection, select(table, limit: 100)) }
+                Button("New Console") { actions.console(connection) }
+                Divider()
+                // Each asked with its old → new first (`KafkaText.preview`), and only while the group is empty.
+                Button("Reset Offsets to Earliest…") {
+                    actions.run(connection, KafkaText.statement(.resetOffsets(group: table.name, topic: nil, to: .earliest, execute: true)))
+                }
+                .disabled(connection.readOnly)
+                Button("Reset Offsets to Latest…") {
+                    actions.run(connection, KafkaText.statement(.resetOffsets(group: table.name, topic: nil, to: .latest, execute: true)))
+                }
+                .disabled(connection.readOnly)
+                Divider()
+                Button("Copy Name") { copy(table.name) }
             } else if connection.kind == .kafkaConnect, table.schema == ConnectText.connectorsSchema {
                 let name = table.name
                 Button("Status") { actions.run(connection, ConnectText.statement(.status(name))) }

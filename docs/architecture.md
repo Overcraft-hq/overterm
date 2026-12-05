@@ -4036,6 +4036,26 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   console and run them there: Create Topic… on `topics`, Show Configs and
   Delete Topic… on a topic (greyed on a read-only connection). A database
   connection has no production class of its own: read-only is the switch.
+- **Group offsets reset** (`KafkaOffsets`, KAFKA-3): `RESET OFFSETS
+  <group> [TOPIC t] TO EARLIEST | LATEST | TIMESTAMP <ms or ISO 8601> |
+  OFFSET <n> [EXECUTE]`. Without EXECUTE it only reads and shows what would
+  move: every partition of the topics the group has committed for (or of
+  the one named), each partition's current and new offset — ListOffsets' earliest,
+  latest or first at the time (none after it: the end), an offset kept
+  within the partition's bounds (`KafkaWire.resetPlan`, pure); a partition
+  without a leader refuses the whole reset, never a part. With EXECUTE it
+  is a write: refused on a read-only connection, asked of an agent, and
+  always asked with that preview first — `KindConsoleText.preview` names
+  the statement that reads, which the console (`SQLConsole.previewQuestion`)
+  and `db_query` (`DatabaseMCP.allow`) run and show as old → new before the
+  question. Then the group is checked empty again — DescribeGroups, or
+  ListGroups' state for a group the classic API doesn't describe
+  (`resetRefusal`: anything but Empty with no member, or a state not read,
+  refuses) — and the offsets are committed as an admin's OffsetCommit (no
+  member, generation -1, which a coordinator takes only for an empty
+  group); a partition it refused is named. Neither this nor PEEK joins a
+  group. A group's menu in the tree: Show Lag, Reset Offsets to
+  Earliest…/Latest… (greyed on a read-only connection).
 - **The tree**: `topics` (their partitions, with offsets and leader) and
   `groups` (their partitions' lag); Select Top is `PEEK`/`LAG`. The Server
   page's overview (`KafkaOps.health`): cluster id, brokers, controller,
