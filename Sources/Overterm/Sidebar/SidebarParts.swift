@@ -72,6 +72,10 @@ package struct WorktreeActions {
     package var review: (Worktree) -> Void = { _ in }
     /// Finish Task: its review, pull request, stack, tabs and removal, in the right slot (AGT-N2).
     package var finish: (Worktree) -> Void = { _ in }
+    /// The repository's run command (#61), nil when it has none.
+    package var runCommand: (Worktree) -> String? = { _ in nil }
+    /// That command typed in a new tab of the worktree.
+    package var run: (Worktree) -> Void = { _ in }
     /// Its compose stack, said ("stack 3/4 up"), nil without one — the window's, from Docker's model.
     package var stack: (Worktree) -> String? = { _ in nil }
     /// Its branch's note in the vault, opened — made the first time (NOTE-N1).
@@ -503,6 +507,9 @@ package struct WorktreeRowView: View {
             }
             Divider()
             Button("New Tab Here") { actions.newTab(worktree) }
+            if let command = actions.runCommand(worktree) {
+                Button(TaskScripts.runTitle(command)) { actions.run(worktree) }
+            }
             ForEach(Agent.allCases) { agent in
                 Button("New \(agent.name) Tab Here" as String) { actions.newAgentTab(worktree, agent) }
             }

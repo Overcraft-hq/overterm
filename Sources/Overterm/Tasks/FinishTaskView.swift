@@ -17,6 +17,22 @@ package final class FinishTaskModel: ObservableObject {
     package var read: (URL) -> FinishTask.Facts? = { _ in nil }
     /// A step's button.
     package var perform: (FinishTask.Step, URL) -> Void = { _, _ in }
+    /// A step's second button (Skip, Go On Anyway).
+    package var performSecondary: (FinishTask.Step, URL) -> Void = { _, _ in }
+
+    /// How far each worktree's archive command got, by its folder: kept
+    /// while the app runs, so a tab closed and the pane opened again still
+    /// say it.
+    package var archiveStates: [String: FinishTask.ArchiveState] = [:]
+
+    package func archiveState(_ path: URL) -> FinishTask.ArchiveState {
+        archiveStates[path.standardizedFileURL.path] ?? .notRun
+    }
+
+    package func setArchiveState(_ state: FinishTask.ArchiveState, for path: URL) {
+        archiveStates[path.standardizedFileURL.path] = state
+        if path.standardizedFileURL == self.path?.standardizedFileURL { refresh() }
+    }
 
     package func open(_ path: URL) {
         self.path = path
@@ -39,6 +55,11 @@ package final class FinishTaskModel: ObservableObject {
     package func act(_ step: FinishTask.Step) {
         guard let path else { return }
         perform(step, path)
+    }
+
+    package func actSecondary(_ step: FinishTask.Step) {
+        guard let path else { return }
+        performSecondary(step, path)
     }
 }
 
@@ -112,6 +133,11 @@ package struct FinishTaskView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
+            if let secondary = row.secondary {
+                Button(secondary) { model.actSecondary(row.step) }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("finish.\(row.step.rawValue).secondary")
+            }
             if let button = row.button {
                 Button(button) { model.act(row.step) }
                     .controlSize(.small)

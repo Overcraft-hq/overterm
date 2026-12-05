@@ -34,11 +34,14 @@ package enum FinishTask {
         package var stack: String?
         /// Whether any of the stack's containers is up.
         package var stackUp: Bool
+        /// The repository's archive command and how far it got; nil when
+        /// the repository has none (#61).
+        package var archive: ArchiveScript?
 
         package init(
             name: String, path: String, branch: String? = nil, isMain: Bool = false, base: String? = nil, ahead: Int? = nil, files: Int = 0,
             insertions: Int = 0, deletions: Int = 0, pullRequest: PullRequestSummary? = nil, merged: String? = nil, tabs: [String] = [],
-            working: Int = 0, stack: String? = nil, stackUp: Bool = false
+            working: Int = 0, stack: String? = nil, stackUp: Bool = false, archive: ArchiveScript? = nil
         ) {
             self.name = name
             self.path = path
@@ -55,13 +58,57 @@ package enum FinishTask {
             self.working = working
             self.stack = stack
             self.stackUp = stackUp
+            self.archive = archive
         }
 
         package var hasWork: Bool { (ahead ?? 0) > 0 || files > 0 }
     }
 
+    /// The repository's archive command, typed in a tab of the worktree
+    /// before it is removed: run, skipped, or failed and gone on from.
+    package struct ArchiveScript: Equatable, Sendable {
+        package var command: String
+        package var state: ArchiveState
+
+        package init(command: String, state: ArchiveState = .notRun) {
+            self.command = command
+            self.state = state
+        }
+    }
+
+    package enum ArchiveState: Equatable, Sendable {
+        case notRun
+        /// Typed in its tab; its end not heard yet.
+        case running
+        /// Its exit code, nil when the shell didn't say one.
+        case finished(exit: Int?)
+        /// Its tab closed before it ended.
+        case stopped
+        case skipped
+        /// It failed, and the person went on anyway.
+        case wentOn
+
+        /// Whether removing the worktree may go ahead.
+        package var allowsRemoval: Bool {
+            switch self {
+            case .finished(let exit): exit == nil || exit == 0
+            case .skipped, .wentOn: true
+            case .notRun, .running, .stopped: false
+            }
+        }
+
+        /// It ended badly: a non-zero exit, or its tab closed first.
+        package var failed: Bool {
+            switch self {
+            case .finished(let exit): exit.map { $0 != 0 } ?? false
+            case .stopped: true
+            default: false
+            }
+        }
+    }
+
     package enum Step: String, CaseIterable, Identifiable, Sendable {
-        case review, pullRequest, stack, tabs, worktree
+        case review, pullRequest, stack, archive, tabs, worktree
         package var id: String { rawValue }
     }
 
@@ -83,6 +130,8 @@ package enum FinishTask {
         package let button: String?
         /// Whether its button destroys something (asked first, always).
         package let destroys: Bool
+        /// A second button's words — Skip, Go On Anyway; nil for none.
+        package var secondary: String? = nil
 
         package var id: Step { step }
     }
@@ -100,8 +149,9 @@ package enum FinishTask {
     }
 
     /// The steps, in the order they are done.
+    /// The archive step only where the repository has an archive command.
     package static func rows(_ facts: Facts) -> [Row] {
-        Step.allCases.map { row($0, facts) }
+        Step.allCases.filter { $0 != .archive || facts.archive != nil }.map { row($0, facts) }
     }
 
     /// The first step still to do: the one the pane points at.
@@ -169,6 +219,9 @@ package enum FinishTask {
                 step: step, title: "Its compose stack", detail: "\(stack.prefix(1).uppercased() + stack.dropFirst()): docker compose down, in a tab. Its volumes stay.",
                 state: .todo, button: "Take Down…", destroys: true)
 
+        case .archive:
+            return archiveRow(facts)
+
         case .tabs:
             guard !facts.tabs.isEmpty else {
                 return Row(step: step, title: "Its tabs", detail: "No tab is open in it.", state: .done, button: nil, destroys: false)
@@ -185,10 +238,49 @@ package enum FinishTask {
             if !facts.tabs.isEmpty {
                 return Row(step: step, title: "The worktree", detail: "Close its tabs first: a shell would be left in a deleted folder.", state: .blocked, button: nil, destroys: false)
             }
+            if let archive = facts.archive, !archive.state.allowsRemoval {
+                let why =
+                    archive.state.failed
+                    ? "Its archive command failed: run it again, or go on anyway." : "Run its archive command first, or skip it."
+                return Row(step: step, title: "The worktree", detail: why, state: .blocked, button: nil, destroys: false)
+            }
             var detail = "Deletes \(facts.path)."
             if facts.files > 0 { detail += " Its \(files(facts.files)) not committed go with it: asked again, with Force." }
             detail += facts.branch.map { " The branch \($0) is kept." } ?? ""
             return Row(step: step, title: "The worktree", detail: detail, state: .todo, button: "Remove Worktree…", destroys: true)
+        }
+    }
+
+    /// The archive step's row: what it types, and where it got.
+    private static func archiveRow(_ facts: Facts) -> Row {
+        let title = "Its archive command"
+        guard let archive = facts.archive else {
+            return Row(step: .archive, title: title, detail: "None is set for this repository.", state: .done, button: nil, destroys: false)
+        }
+        let command = "“\(archive.command)”"
+        switch archive.state {
+        case .notRun:
+            return Row(
+                step: .archive, title: title, detail: "\(command), typed in a new tab in the worktree before it is removed. Its output stays in that tab.",
+                state: .todo, button: "Run", destroys: false, secondary: "Skip")
+        case .running:
+            return Row(
+                step: .archive, title: title, detail: "\(command) is running in its tab.", state: .todo, button: nil, destroys: false, secondary: "Skip")
+        case .finished(let exit) where exit == nil || exit == 0:
+            let said = exit == nil ? "Finished" : "Finished (exit 0)"
+            return Row(step: .archive, title: title, detail: "\(said): its output is in its tab.", state: .done, button: nil, destroys: false)
+        case .finished(let exit):
+            return Row(
+                step: .archive, title: title, detail: "\(command) failed (exit \(exit ?? 0)): its output is in its tab. The worktree stays until you run it again or go on.",
+                state: .todo, button: "Run Again", destroys: false, secondary: "Go On Anyway")
+        case .stopped:
+            return Row(
+                step: .archive, title: title, detail: "Its tab closed before \(command) ended. The worktree stays until you run it again or go on.",
+                state: .todo, button: "Run Again", destroys: false, secondary: "Go On Anyway")
+        case .skipped:
+            return Row(step: .archive, title: title, detail: "Skipped.", state: .done, button: nil, destroys: false)
+        case .wentOn:
+            return Row(step: .archive, title: title, detail: "It failed; you went on anyway.", state: .done, button: nil, destroys: false)
         }
     }
 

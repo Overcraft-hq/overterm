@@ -348,6 +348,7 @@ package struct ActivityPageView: View {
                     .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 14).padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("activity.listeningNote")
+                ActivityPortBlocksNote(theme: theme)
             }
         }
     }
@@ -621,5 +622,23 @@ package struct ActivityMetersView: View {
         let hours = (minutes % 1_440) / 60
         if days > 0 { return "\(days) d \(hours) h" }
         return hours > 0 ? "\(hours) h \(minutes % 60) min" : "\(minutes) min"
+    }
+}
+
+/// Under Listening: the port blocks New Task reserved (ACT-N1), each with
+/// its checkout — reserved, whether or not anything listens in them yet.
+package struct ActivityPortBlocksNote: View {
+    @ObservedObject package var reservations = TaskPortReservations.shared
+    @ObservedObject package var theme: ChromeTheme
+
+    package init(theme: ChromeTheme) { self.theme = theme }
+
+    package var body: some View {
+        if let summary = TaskPortAllocation.summary(reservations.blocks) {
+            Text(verbatim: summary)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 14).padding(.bottom, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("activity.portBlocks")
+        }
     }
 }

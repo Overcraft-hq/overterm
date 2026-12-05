@@ -76,6 +76,11 @@ package struct NewTaskView: View {
     @State private var copyField = ""
     @State private var setupCommand = ""
     @State private var showsSetup = false
+    @State private var runCommand = ""
+    @State private var archiveCommand = ""
+    @State private var portsOn = false
+    @State private var portSize = TaskPorts.defaultSize
+    @State private var portVariables = ""
     /// The repository's branches, read once as the sheet opens (From's menu,
     /// and whether Branch exists).
     @State private var localBranches: [String] = []
@@ -243,6 +248,26 @@ package struct NewTaskView: View {
                     TextField("Then run", text: $setupCommand, prompt: Text("npm ci"))
                         .help("Typed in the task's tab before its agent starts, which starts only if this succeeds.")
                         .accessibilityIdentifier("newTask.setup")
+                    TextField("Run", text: $runCommand, prompt: Text("npm run dev"))
+                        .help("Typed in a new tab of a checkout by Run, from its tab's menu, its worktree's row and the command palette.")
+                        .accessibilityIdentifier("newTask.run")
+                    TextField("Archive", text: $archiveCommand, prompt: Text("docker compose down -v"))
+                        .help("Typed in a tab of a checkout before Finish Task or Archive Task removes its worktree; a failure stops the removal unless you go on.")
+                        .accessibilityIdentifier("newTask.archive")
+                    Toggle("Give each new checkout its own ports", isOn: $portsOn)
+                        .help(
+                            "New Task reserves a block of ports for each new checkout; its tabs get PORT, the block's first, and the variables named below the next ones. Tools that read PORT start there instead of their default."
+                        )
+                        .accessibilityIdentifier("newTask.ports")
+                    if portsOn {
+                        Stepper(value: $portSize, in: TaskPorts.sizes) {
+                            Text(verbatim: "\(portSize) ports a checkout")
+                        }
+                        TextField("Variables", text: $portVariables, prompt: Text("VITE_PORT, API_PORT"))
+                            .help("Given the block's next ports after PORT, in this order")
+                            .accessibilityIdentifier("newTask.portVariables")
+                        if let problem = currentSetup.ports.problem { fieldNote((problem, true)) }
+                    }
                 }
                 .padding(.top, 4)
                 Text("Kept by Overterm for this repository, not in it.").font(.caption).foregroundStyle(.secondary)
@@ -276,6 +301,11 @@ package struct NewTaskView: View {
             agent = Self.startingAgent(defaultAgent, agents)
             copyField = setup.copy.joined(separator: ", ")
             setupCommand = setup.command
+            runCommand = setup.run
+            archiveCommand = setup.archive
+            portsOn = setup.ports.enabled
+            portSize = setup.ports.size
+            portVariables = setup.ports.variables.joined(separator: ", ")
             showsSetup = !setup.isEmpty
             presetList = presets
             if let initialPreset, presets.contains(where: { $0.name == initialPreset }) { pick(initialPreset) }
@@ -318,6 +348,15 @@ package struct NewTaskView: View {
                 pin = applied.kubeContext ?? read.suggested
             }
         }
+    }
+
+    /// The setup as the fields say it: the copies and the command, the run
+    /// and archive commands, the ports.
+    private var currentSetup: TaskSetup {
+        TaskSetup(
+            copy: TaskSetup.paths(copyField), command: setupCommand.trimmingCharacters(in: .whitespaces),
+            run: runCommand.trimmingCharacters(in: .whitespaces), archive: archiveCommand.trimmingCharacters(in: .whitespaces),
+            ports: TaskPorts(enabled: portsOn, size: portSize, variables: TaskPorts.variables(portVariables)))
     }
 
     /// Where the worktree goes — Try with…'s first sibling's, "+ N more".
@@ -486,7 +525,7 @@ package struct NewTaskView: View {
         let branch = branch.trimmingCharacters(in: .whitespaces)
         let base = base.trimmingCharacters(in: .whitespaces)
         Task { @MainActor in
-            let setup = TaskSetup(copy: TaskSetup.paths(copyField), command: setupCommand.trimmingCharacters(in: .whitespaces))
+            let setup = currentSetup
             let picked = layouts.first { $0.name == layout }
             let from = base.isEmpty ? "HEAD" : base
             // A preset's {{branch}} and {{base}}, filled as typed text's are.

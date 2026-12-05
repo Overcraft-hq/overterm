@@ -62,7 +62,8 @@ package enum ActivityMCP {
                 "proto": ["type": "string", "description": "tcp (the default) or udp."],
             ], required: ["port"]),
         tool(
-            "port_list", "Listening ports with their owners, reach (This Mac or Network), URLs and collisions.",
+            "port_list",
+            "Listening ports with their owners, reach (This Mac or Network), URLs and collisions; and the port block New Task reserved for your checkout (reserved: PORT and the variables your panes were given).",
             [
                 "scope": ["type": "string", "description": "mine (your pane), checkout (the default: your checkout's tabs) or all."],
                 "proto": ["type": "string", "description": "tcp or udp; both when left out."],
@@ -128,6 +129,7 @@ package enum ActivityMCP {
         }
         let caller = scene.caller
         let made = options
+        let blocks = await MainActor.run { TaskPortReservations.shared.blocks }
         let text = await Task.detached(priority: .userInitiated) { () -> String in
             var options = made
             // As the page makes its options (`ActivityPageModel.make`), off
@@ -143,7 +145,8 @@ package enum ActivityMCP {
                 tab.title = ActivityText.title(tab.title)
                 return tab
             }
-            let answer = ActivityMCPAnswer.Scene(caller: caller, content: content, snapshot: snapshot, tabs: tabs, containers: options.containers, isolated: options.isolated)
+            var answer = ActivityMCPAnswer.Scene(caller: caller, content: content, snapshot: snapshot, tabs: tabs, containers: options.containers, isolated: options.isolated)
+            answer.portBlocks = blocks
             return ActivityMCPAnswer.text(request, answer)
         }.value
         return BrowserMCP.textResult(text)

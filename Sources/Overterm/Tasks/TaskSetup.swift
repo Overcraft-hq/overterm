@@ -6,18 +6,67 @@ import Foundation
 /// support folder by the repository's path (`TaskSetupStore`), never in
 /// the repository: a committed setup command would be someone else's line
 /// run on every machine that pulls it.
+///
+/// Beside the setup, the repository's other scripts (#61): `run`, typed in
+/// a new tab of a checkout from its menus and ⌘K, and `archive`, typed in
+/// a tab of a checkout before Finish Task or Archive Task removes it; and
+/// `ports`, a block of ports each new checkout gets as its panes'
+/// environment (ACT-N1, D-8 (b): opt-in, off by default). Every one is the
+/// person's own line, typed in a tab they see — never run by an agent's
+/// tool, never in a hidden shell.
 package struct TaskSetup: Codable, Equatable, Sendable {
     /// Paths relative to the repository, as typed.
     package var copy: [String] = []
     /// One line, typed in the tab; empty for none.
     package var command: String = ""
+    /// One line: what Run types in a new tab of a checkout; empty for none.
+    package var run: String = ""
+    /// One line: what is typed in a tab of a checkout before its worktree
+    /// is removed; empty for none.
+    package var archive: String = ""
+    /// The port block each new checkout gets; off unless turned on.
+    package var ports = TaskPorts()
 
-    package init(copy: [String] = [], command: String = "") {
+    package init(copy: [String] = [], command: String = "", run: String = "", archive: String = "", ports: TaskPorts = TaskPorts()) {
         self.copy = copy
         self.command = command
+        self.run = run
+        self.archive = archive
+        self.ports = ports
     }
 
-    package var isEmpty: Bool { copy.isEmpty && command.isEmpty }
+    private enum CodingKeys: String, CodingKey { case copy, command, run, archive, ports }
+
+    /// An older file's entry, without the scripts or the ports, still reads.
+    package init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        copy = try container.decodeIfPresent([String].self, forKey: .copy) ?? []
+        command = try container.decodeIfPresent(String.self, forKey: .command) ?? ""
+        run = try container.decodeIfPresent(String.self, forKey: .run) ?? ""
+        archive = try container.decodeIfPresent(String.self, forKey: .archive) ?? ""
+        ports = try container.decodeIfPresent(TaskPorts.self, forKey: .ports) ?? TaskPorts()
+    }
+
+    package var isEmpty: Bool { copy.isEmpty && command.isEmpty && run.isEmpty && archive.isEmpty && ports == TaskPorts() }
+
+    /// The part a preset doesn't carry — the scripts and the ports, the
+    /// repository's whatever preset a task came from — taken from `other`.
+    package func withRepositoryParts(of other: TaskSetup) -> TaskSetup {
+        var setup = self
+        setup.run = other.run
+        setup.archive = other.archive
+        setup.ports = other.ports
+        return setup
+    }
+
+    /// Why one of the lines, or the ports, can't be kept as typed; nil when
+    /// all can. Pure.
+    package var problem: String? {
+        if let problem = Self.commandProblem(command) { return problem }
+        if run.contains(where: \.isNewline) { return "The run command is one line; join commands with && or ;." }
+        if archive.contains(where: \.isNewline) { return "The archive command is one line; join commands with && or ;." }
+        return ports.problem
+    }
 
     /// The sheet's field: paths by commas or new lines, blanks dropped, each
     /// once, in order. Pure.

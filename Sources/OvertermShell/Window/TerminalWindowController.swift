@@ -151,6 +151,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let sessionTranscript = SessionTranscriptModel()
     /// Finish Task's worktree, in the right slot (AGT-N2).
     package let finishTaskModel = FinishTaskModel()
+    /// The panes a task's run or archive command was typed in (#61).
+    package let taskScripts = TaskScriptWatch()
     /// Try with…'s siblings, in the right slot (ERA-N9).
     package let agentComparison = AgentComparisonModel()
     package var agentComparisonWired = false
@@ -660,6 +662,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     actions.openPullRequest = { [weak self] in self?.openWorktreePullRequest($0) }
                     actions.review = { [weak self] in self?.reviewWorktree($0) }
                     actions.finish = { [weak self] in self?.finishTask($0) }
+                    actions.runCommand = { [weak self] in self?.taskRunCommand(in: $0.path) }
+                    actions.run = { [weak self] in self?.runTaskRunCommand(in: $0.path) }
                     actions.openBranchNote = { [weak self] in self?.openBranchNote(of: $0) }
                     actions.stack = { [weak self] in self?.worktreeStack($0) }
                 },
@@ -1384,6 +1388,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         pane.onEvent = { [weak self, weak tab, weak pane] event in
             guard let self, let tab else { return }
             self.blocks(of: pane).handle(event)
+            // An archive command's end (#61): its exit code decides the removal.
+            if case .commandFinished(let exit, _) = event, let pane { self.taskScripts.commandFinished(in: pane, exit: exit) }
             self.noteAttentionSignal(event, from: pane)
             // The pane that asks is the one the Inbox reads and answers.
             let settings = Settings.shared
@@ -2849,6 +2855,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         // The removed worktrees' checkpoints go with them.
         Checkpoints.shared.pruneGone()
+        TaskPortReservations.shared.pruneGone()
         await worktrees.refresh()
         if !failures.isEmpty { showAlert("Some worktrees weren’t removed", failures.joined(separator: "\n")) }
     }
@@ -2896,10 +2903,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     guard let self else { return nil }
                     do {
                         let setup = request.setup
-                        if let problem = TaskSetup.commandProblem(setup.command) { return problem }
+                        if let problem = setup.problem { return problem }
                         // Kept for the next task of this repository, in Overterm's folder —
-                        // unless it came from a preset, which keeps its own.
-                        if request.preset == nil, setup != TaskSetupStore.setup(for: repo) { try? TaskSetupStore.save(setup, for: repo) }
+                        // its copies and command unless they came from a preset, which
+                        // keeps its own; its run and archive commands and ports always.
+                        let stored = TaskSetupStore.setup(for: repo)
+                        let kept = request.preset == nil ? setup : stored.withRepositoryParts(of: setup)
+                        if kept != stored { try? TaskSetupStore.save(kept, for: repo) }
                         if request.agents.count > 1 {
                             try await self.createComparison(
                                 repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext,
@@ -3445,6 +3455,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         if let askWhy = kubernetesAttentionMenuItem(for: tab) { menu.addItem(askWhy) }
         if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
+        if let run = taskRunMenuItem(for: tab) { menu.addItem(run) }
         if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
         if let compare = agentComparisonMenuItem(for: tab) { menu.addItem(compare) }
         if let save = saveSessionMenuItem(for: tab) { menu.addItem(save) }
@@ -4376,6 +4387,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 [weak self] _, _ in self?.newTask(nil)
             },
         ]
+        // The repository's run command (#61), in the selected tab's checkout.
+        items += taskRunPaletteItems()
         // A repository's New Task presets (GIT-N10): a row each, the sheet opened filled in.
         if let repo = worktrees.main?.path {
             for preset in TaskPresetStore.presets(for: repo) {
@@ -4769,6 +4782,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
         if let kubeContext { checked = try await kubernetesTaskPin(kubeContext, repo: repo) }
         let path = try await TaskCreator.create(repo: repo, branch: branch, base: base, location: Settings.shared.worktreeLocation)
+        // Its port block, before any pane opens in it (ACT-N1): only where
+        // the repository turned it on.
+        reserveTaskPorts(for: path, repo: repo, name: branch, ports: setup.ports)
         // Its untracked files before anything runs in it (D-7 (a)): copied, never read.
         // Off the main thread (a folder may be large), awaited before the tab: nothing starts before it is copied.
         let copied: TaskSetupCopy.Report? =
