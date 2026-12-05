@@ -508,6 +508,27 @@ package final class APIWorkspace: ObservableObject {
         return name.flatMap { name in collection.environments.contains { $0.name == name } ? name : nil }
     }
 
+    /// Picks `name` (nil: none) for `collection` — the panel's pick when
+    /// it is the collection the panel shows, else the one it will open
+    /// with: a request's chip may be of another collection than the panel's.
+    package func pickEnvironment(_ name: String?, for collection: BrunoCollection) {
+        if collection.root.standardizedFileURL == self.collection?.root.standardizedFileURL {
+            environmentName = name
+        } else {
+            AppEnvironment.defaults.set(name, forKey: Self.environmentKey(collection.root))
+        }
+        environmentPicked.send()
+    }
+
+    /// Any pick, in the panel or a request's chip, of any collection: what
+    /// a request open in the editor redraws and resolves again on.
+    package let environmentPicked = PassthroughSubject<Void, Never>()
+
+    /// What the environment menu, the panel's and a request's chip, asks
+    /// the window for: open a file, name a new one, its secrets. Nil
+    /// without a window (tests).
+    package var actions: APIActions?
+
     /// The choice made fixed: what `.panel` means now.
     package func fixed(_ choice: EnvironmentChoice, for collection: BrunoCollection) -> EnvironmentChoice {
         guard choice == .panel else { return choice }

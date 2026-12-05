@@ -59,6 +59,7 @@ package struct APIRequestView: View {
                 .foregroundStyle(theme.text)
                 .onSubmit { model.send() }
                 .accessibilityIdentifier("apiURL")
+            environmentChip
             Button {
                 model.send()
             } label: {
@@ -91,6 +92,33 @@ package struct APIRequestView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: ChromeMetrics.row(40))
+    }
+
+    /// The environment ⌘↩ sends with, and the panel's own menu to change
+    /// it. Not coloured: API environments have no production class yet
+    /// (docs/vocabulary.md, 8 — P10, decision D-3).
+    @ViewBuilder private var environmentChip: some View {
+        if let workspace = model.workspace, let collection = model.collection {
+            let name = workspace.pickedEnvironment(for: collection)
+            Menu {
+                APIEnvironmentMenuItems(workspace: workspace, collection: collection, actions: workspace.actions)
+            } label: {
+                Label(name ?? "No Environment", systemImage: "globe")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .lineLimit(1)
+                    .foregroundStyle(name == nil ? theme.text3 : theme.text2)
+            }
+            .menuStyle(.borderlessButton)
+            .padding(.horizontal, 8)
+            .frame(height: ChromeMetrics.row(22))
+            .background(Capsule().fill(theme.rowHover.opacity(0.7)))
+            // A long name is cut, never let to squeeze the URL.
+            .frame(maxWidth: 170)
+            .fixedSize(horizontal: false, vertical: true)
+            .help("The environment Send uses — the API panel's pick for this collection")
+            .accessibilityLabel(Text(verbatim: "Environment: \(name ?? "None")"))
+            .accessibilityIdentifier("apiRequestEnvironment")
+        }
     }
 
     // MARK: Under the address bar

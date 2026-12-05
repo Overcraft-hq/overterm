@@ -42,6 +42,55 @@ package struct APIActions {
     }
 }
 
+/// The environment menu's items: the panel's picker and a request's chip
+/// in its address bar open this same menu, for the collection they are of.
+package struct APIEnvironmentMenuItems: View {
+    @ObservedObject package var workspace: APIWorkspace
+    package let collection: BrunoCollection
+    /// Nil without a window: only the picks.
+    package let actions: APIActions?
+
+    package var body: some View {
+        let picked = workspace.pickedEnvironment(for: collection)
+        Button("No Environment") { workspace.pickEnvironment(nil, for: collection) }
+        if !collection.environments.isEmpty { Divider() }
+        ForEach(collection.environments) { environment in
+            Button {
+                workspace.pickEnvironment(environment.name, for: collection)
+            } label: {
+                if picked == environment.name { Label(environment.name, systemImage: "checkmark") } else { Text(environment.name) }
+            }
+        }
+        if let actions {
+            Divider()
+            if let name = picked, let ref = collection.environments.first(where: { $0.name == name }) {
+                Button("Edit “\(name)”" as String) { actions.open(ref.url) }
+                Button("Secrets of “\(name)”…" as String) { actions.editSecrets(name, collection) }
+            }
+            Button("New Environment…") { newEnvironment(actions) }
+        }
+    }
+
+    private func newEnvironment(_ actions: APIActions) {
+        actions.prompt("New Environment", "Local") { name in
+            do {
+                let folder = collection.root.appendingPathComponent("environments", isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = folder.appendingPathComponent(APIWorkspace.fileName(name) + ".bru")
+                guard !FileManager.default.fileExists(atPath: file.path) else { throw APIWorkspace.FileError.exists(file.lastPathComponent) }
+                var environment = BruFile()
+                environment.variables = [BruPair(key: "baseUrl", value: "http://localhost:3000")]
+                try environment.text.write(to: file, atomically: true, encoding: .utf8)
+                workspace.reload()
+                workspace.pickEnvironment(APIWorkspace.fileName(name), for: collection)
+                actions.open(file)
+            } catch {
+                actions.report(error)
+            }
+        }
+    }
+}
+
 /// The sidebar's API panel: the checkout's Bruno collection — its
 /// requests by folder, its environments — or, without one, a way to start.
 package struct APIPanelView: View {
@@ -164,21 +213,7 @@ package struct APIPanelView: View {
             .accessibilityLabel(Text(verbatim: "Collection: \(collection.name)"))
             .accessibilityIdentifier("apiCollection")
             Menu {
-                Button("No Environment") { workspace.environmentName = nil }
-                if !collection.environments.isEmpty { Divider() }
-                ForEach(collection.environments) { environment in
-                    Button {
-                        workspace.environmentName = environment.name
-                    } label: {
-                        if workspace.environmentName == environment.name { Label(environment.name, systemImage: "checkmark") } else { Text(environment.name) }
-                    }
-                }
-                Divider()
-                if let name = workspace.environmentName, let ref = collection.environments.first(where: { $0.name == name }) {
-                    Button("Edit “\(name)”" as String) { actions.open(ref.url) }
-                    Button("Secrets of “\(name)”…" as String) { actions.editSecrets(name, collection) }
-                }
-                Button("New Environment…") { newEnvironment(collection) }
+                APIEnvironmentMenuItems(workspace: workspace, collection: collection, actions: actions)
             } label: {
                 Label(workspace.environmentName ?? "No Environment", systemImage: "globe")
                     .font(.system(size: ChromeMetrics.text(11.5)))
@@ -481,23 +516,6 @@ package struct APIPanelView: View {
     private func newPersonalCollection() {
         actions.prompt("New Personal Collection — on this Mac only", "My API") { name in
             run { _ = try workspace.newPersonalCollection(named: name) }
-        }
-    }
-
-    private func newEnvironment(_ collection: BrunoCollection) {
-        actions.prompt("New Environment", "Local") { name in
-            run {
-                let folder = collection.root.appendingPathComponent("environments", isDirectory: true)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let file = folder.appendingPathComponent(APIWorkspace.fileName(name) + ".bru")
-                guard !FileManager.default.fileExists(atPath: file.path) else { throw APIWorkspace.FileError.exists(file.lastPathComponent) }
-                var environment = BruFile()
-                environment.variables = [BruPair(key: "baseUrl", value: "http://localhost:3000")]
-                try environment.text.write(to: file, atomically: true, encoding: .utf8)
-                workspace.reload()
-                workspace.environmentName = APIWorkspace.fileName(name)
-                actions.open(file)
-            }
         }
     }
 

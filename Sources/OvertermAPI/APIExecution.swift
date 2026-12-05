@@ -44,6 +44,9 @@ package enum APIExecution {
         package var nextRequest: String?
         package var stop = false
         package var skipped = false
+        /// The environment it was sent with, as it was picked when Send
+        /// was pressed — nil for none (the response's summary says it).
+        package var environmentName: String?
 
         package init(
             plan: APIRequestPlan? = nil, response: APIResponse? = nil, error: String? = nil, tests: [APITestResult] = [], logs: [APILogLine] = [], runtime: [String: String] = [:],
@@ -70,6 +73,7 @@ package enum APIExecution {
 
     package static func run(_ setup: Setup, client: APIClient, scripts: APIScriptRuntime = .shared) async -> Result {
         var result = Result(runtime: setup.runtime, runtimeJSON: setup.runtimeJSON)
+        result.environmentName = setup.environmentName
         var file = setup.file
         var environment = setup.environment
         var options = setup.options

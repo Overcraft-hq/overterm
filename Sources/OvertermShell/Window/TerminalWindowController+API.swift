@@ -10,6 +10,7 @@ extension TerminalWindowController {
         // The window holding the pane, whichever set this last (TERM-G3).
         BrowserBridge.shared.resolveAPI = { tag in Self.locate(pane: tag)?.0.agentAPI(forPane: tag) }
         apiWorkspace.askAgent = { [weak self] text, folder in self?.askAgentAboutAPI(text, folder: folder) }
+        apiWorkspace.actions = makeAPIActions()
         // Where to look for an API being served: the selected tab's ports.
         // A checkout's API often runs in its compose stack: those ports too.
         apiWorkspace.ports = { [weak self] in self?.store.selected.map { ($0.ports + $0.containerPorts).map(\.port) } ?? [] }
@@ -36,6 +37,22 @@ extension TerminalWindowController {
             }
             .store(in: &cancellables)
         updateAPIVisibility()
+    }
+
+    /// What the API panel and a request's environment chip ask the window to do.
+    package func makeAPIActions() -> APIActions {
+        APIActions(
+            open: { [weak self] in self?.openInEditor($0) },
+            prompt: { [weak self] title, initial, done in self?.askForAPIName(title: title, initial: initial, done: done) },
+            report: { [weak self] in self?.reportAPIError($0) },
+            run: { [weak self] items, title in self?.runAPI(items, title: title) },
+            inform: { [weak self] title, detail in self?.informAPI(title: title, detail: detail) },
+            editSecrets: { [weak self] environment, collection in self?.editAPISecrets(environment, in: collection) },
+            rename: { [weak self] item, name in try self?.renameAPIItem(item, to: name) ?? item.url },
+            trash: { [weak self] item in self?.trashItem(item.url) },
+            openDocs: { [weak self] in self?.openAPIDocs($0) },
+            openMCP: { [weak self] in self?.inspectMCP($0) }
+        )
     }
 
     /// The panel reads the disk only while it is the one on screen and the

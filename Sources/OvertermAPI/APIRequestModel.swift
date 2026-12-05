@@ -67,6 +67,18 @@ package final class APIRequestModel: ObservableObject {
                 .dropFirst()
                 .sink { [weak self] _ in self?.objectWillChange.send() }
                 .store(in: &cancellables)
+            // The address bar's chip: a pick of this request's collection
+            // that isn't the panel's, and the collections read (the chip
+            // shows once the request's is known).
+            workspace.environmentPicked
+                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .store(in: &cancellables)
+            workspace.$collections
+                .map { $0.map(\.environments) }
+                .removeDuplicates()
+                .dropFirst()
+                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .store(in: &cancellables)
         }
     }
 
@@ -168,6 +180,14 @@ package final class APIRequestModel: ObservableObject {
         }
         return names
     }
+
+    // MARK: The environment
+
+    /// The collection this request is in, as the workspace has read it.
+    package var collection: BrunoCollection? { workspace?.collection(containing: url) }
+
+    /// The environment Send would use now: its collection's pick.
+    package var environmentName: String? { collection.flatMap { workspace?.pickedEnvironment(for: $0) } }
 
     // MARK: Sending
 

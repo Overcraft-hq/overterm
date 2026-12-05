@@ -237,6 +237,7 @@ version is tagged `v<version>`.
 - Search: a list cut short says so — the scope's chip shows "50+", All's row "N+ in Files", and Files and Notes end with "More matches — refine the search"; the Files scope reads the checkout wider (100 names, 10 lines a file, 300 lines), as Notes does its vault
 - Search: the Files and Notes scopes say why they show nothing — "Searching…", "No files or lines match" (Notes: "No notes or lines match"), or "Not a git checkout" — instead of an empty space under the chips
 - API client: Copy as cURL and Prettify say why they did nothing — the request's problem under the address bar, the JSON's error beside Prettify — instead of a beep
+- API client: the request's address bar has an environment chip that opens the panel's environment menu, and the response's summary names the environment it was sent with
 
 ## 1.6.8 — 2026-11-26
 

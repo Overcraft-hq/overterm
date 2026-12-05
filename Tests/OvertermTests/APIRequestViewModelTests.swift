@@ -69,4 +69,47 @@ final class APIRequestViewModelTests: XCTestCase {
             XCTAssertEqual(error.localizedDescription, "Not JSON: the body is empty.")
         }
     }
+
+    // MARK: API-U3 — the environment in the address bar and the summary
+
+    /// A checkout with two collections, each with environments.
+    private func twoCollections() throws -> (APIWorkspace, BrunoCollection, BrunoCollection) {
+        for name in ["one", "two"] {
+            let root = dir.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("environments"), withIntermediateDirectories: true)
+            try "{\"version\":\"1\",\"name\":\"\(name)\"}".write(to: root.appendingPathComponent("bruno.json"), atomically: true, encoding: .utf8)
+            for environment in ["Local", "Staging"] {
+                try "vars {\n  baseUrl: http://\(environment.lowercased())\n}\n".write(
+                    to: root.appendingPathComponent("environments/\(environment).bru"), atomically: true, encoding: .utf8)
+            }
+        }
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        let one = try XCTUnwrap(workspace.collections.first { $0.name == "one" })
+        let two = try XCTUnwrap(workspace.collections.first { $0.name == "two" })
+        workspace.selectedRoot = one.root
+        return (workspace, one, two)
+    }
+
+    func testTheChipPicksForItsOwnCollectionNotThePanels() throws {
+        let (workspace, one, two) = try twoCollections()
+        let request = APIRequestModel(url: two.root.appendingPathComponent("R.bru"), text: "get {\n  url: {{baseUrl}}/\n}\n", workspace: workspace)
+        XCTAssertEqual(request.collection?.root.standardizedFileURL, two.root.standardizedFileURL)
+        workspace.pickEnvironment("Staging", for: two)
+        XCTAssertEqual(request.environmentName, "Staging", "the request's collection's pick")
+        XCTAssertNil(workspace.environmentName, "the panel's collection's pick is left alone")
+        workspace.pickEnvironment("Local", for: one)
+        XCTAssertEqual(workspace.environmentName, "Local", "the panel's own collection: the panel's pick")
+        XCTAssertEqual(request.environmentName, "Staging")
+        XCTAssertEqual(workspace.setup(for: request.url, file: request.file).environmentName, "Staging", "and Send uses it")
+    }
+
+    func testAResultKeepsTheEnvironmentItWasSentWith() async throws {
+        var setup = APIExecution.Setup(file: BruFile(parsing: "get {\n  url: \n}\n"))
+        setup.environmentName = "Staging"
+        let result = await APIExecution.run(setup, client: APIClient(), scripts: APIScriptRuntime())
+        XCTAssertNotNil(result.error, "nothing to send to")
+        XCTAssertEqual(result.environmentName, "Staging")
+    }
 }

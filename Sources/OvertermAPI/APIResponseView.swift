@@ -66,6 +66,22 @@ package struct APIResponseView: View {
                     .lineLimit(2)
                     .accessibilityIdentifier("apiError")
             }
+            // Where it went: the environment picked when Send was pressed,
+            // whatever has been picked since.
+            if let name = result.environmentName {
+                Label(name, systemImage: "globe")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text2)
+                    .help("Sent with the environment “\(name)”")
+                    .accessibilityLabel(Text(verbatim: "Sent with environment \(name)"))
+                    .accessibilityIdentifier("apiSentEnvironment")
+            } else if model.collection?.environments.isEmpty == false {
+                Label("No Environment", systemImage: "globe")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text3)
+                    .help("Sent with no environment")
+                    .accessibilityIdentifier("apiSentEnvironment")
+            }
             if !result.tests.isEmpty {
                 Text(verbatim: "\(result.passed)/\(result.tests.count) passed")
                     .font(.system(size: ChromeMetrics.text(11.5), weight: .medium))
