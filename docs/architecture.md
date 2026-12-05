@@ -2925,6 +2925,21 @@ like Zed needs a GPU renderer.
   link opens in the editor.
 - **Git gutter**: the file at HEAD (`git show HEAD:./name`), diffed by line
   (`LineDiff`) off the main thread a moment after typing stops.
+- **Inline diff (EDIT-N2).** The header's ± (`editor.inlineDiff`, no
+  default key) shows the buffer against HEAD, or the branch's merge base
+  (`DiffModel.branchComparison`), inside the text: `InlineDiff` (pure, Core)
+  cuts `LineDiff.blocks` into hunks carrying the base's removed lines, and
+  `EditorLineHeight` makes the line under them taller by a gap that many
+  lines high, its text at the bottom — the removed lines are drawn there
+  (`CodeTextView.inlineDiff`), never put in the buffer, which stays the
+  file. `lineRect(at:)`, the caret and the gutter keep to the line's own
+  part; the gutter draws a red bar down each gap. The base is read once
+  (`git show <commit>:./name`, a file the commit lacks all new); the hunks
+  are recounted off the main thread a moment after an edit, and on a
+  reload. `EditorInlineDiffBar` counts the change at the caret, picks the
+  base, steps ‹ › (Next/Previous Change), and Revert Hunk — asked, then
+  `InlineDiff.revert` through `apply(TextEdit)`, one undo group, unsaved.
+  A clean file rewritten on disk offers it in the same bar.
 
 ## Browser
 
