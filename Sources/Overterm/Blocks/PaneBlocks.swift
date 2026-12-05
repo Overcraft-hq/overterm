@@ -99,6 +99,23 @@ package final class PaneBlocks: ObservableObject {
 
     package nonisolated static let noIntegration = "No commands recorded here. Shell integration isn't loaded"
 
+    /// An agent here running without Overterm's tools (MCP-U5), as the
+    /// census last saw it: said in the header with Copy for the line that
+    /// starts it with them, until dismissed for that run.
+    @Published package private(set) var bridgeHint: AgentBridgeHint?
+    /// The run whose hint was dismissed.
+    @Published package var bridgeHintDismissed: ActivityProcessID?
+
+    /// The hint to say, if any: none once its run was dismissed.
+    package var shownBridgeHint: AgentBridgeHint? {
+        guard let bridgeHint, bridgeHint.identity != bridgeHintDismissed else { return nil }
+        return bridgeHint
+    }
+
+    package func noteBridgeHint(_ hint: AgentBridgeHint?) {
+        if bridgeHint != hint { bridgeHint = hint }
+    }
+
     /// libghostty's renderer said it is unhealthy (TERM-G9): what is drawn
     /// may be stale. Said in the header until it says it is well again.
     @Published package private(set) var rendererUnhealthy = false

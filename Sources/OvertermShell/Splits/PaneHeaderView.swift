@@ -26,6 +26,9 @@ package struct PaneHeaderActions {
     package var toggleLock: (TerminalView) -> Void = { _ in }
     /// Mirror Keys off (TERM-N8): the label on every mirrored pane.
     package var stopMirror: () -> Void = {}
+    /// Copy the line that starts a hand-started agent with Overterm's
+    /// tools (MCP-U5).
+    package var copyBridgeLine: (AgentBridgeHint, TerminalView) -> Void = { _, _ in }
 }
 
 /// The bar across the top of every terminal pane: what is running here,
@@ -134,6 +137,33 @@ package struct PaneHeaderView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(PaneBlocks.unhealthy)
                 .accessibilityIdentifier("pane.rendererUnhealthy")
+            }
+            if let hint = blocks.shownBridgeHint {
+                // An agent started by hand gets none of Overterm's tools
+                // (MCP-U5): the line that would, to copy — never a restart.
+                HStack(spacing: 4) {
+                    Image(systemName: "wrench.and.screwdriver").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text(verbatim: hint.text).font(.system(size: ChromeMetrics.text(11), weight: .medium)).lineLimit(1)
+                    Button("Copy") { actions.copyBridgeLine(hint, pane) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(11), weight: .semibold))
+                        .foregroundStyle(theme.accentText)
+                        .help("Copy the line that starts \(hint.agent.name) with Overterm's tools" as String)
+                        .accessibilityIdentifier("pane.bridgeHint.copy")
+                    Button {
+                        blocks.bridgeHintDismissed = hint.identity
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Don't say it again for this run")
+                    .accessibilityLabel("Dismiss")
+                }
+                .foregroundStyle(theme.text2)
+                .help(hint.help)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(hint.text)
+                .accessibilityIdentifier("pane.bridgeHint")
             }
             Spacer(minLength: 4)
             if let link = blocks.hoveredLink {
