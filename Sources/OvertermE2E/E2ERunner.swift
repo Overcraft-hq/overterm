@@ -571,6 +571,29 @@ package final class E2ERunner {
         app.closeSelectedTab(nil)
         await pause(0.3)
         check("⌘W on a pinned tab does nothing", window.attachedSheet == nil && app.store.tabs.count == 2)
+        // TERM-U12: it says why, under the tab, instead of a beep.
+        check(
+            "⌘W on a pinned tab says why under it",
+            await eventually(2) {
+                self.app.pinnedTabPopover?.isShown == true
+                    && self.app.pinnedTabPopover?.contentViewController is NSHostingController<PinnedCloseNote>
+            },
+            "frame \(String(describing: app.store.tabFrames[second.id])), popover \(app.pinnedTabPopover != nil), shown \(app.pinnedTabPopover?.isShown == true), "
+                + Self.accessibilityElementTexts(app.pinnedTabPopover?.contentViewController?.view ?? NSView()).joined(separator: " | "))
+        app.pinnedTabPopover?.close()
+        // A pinned tab is renamed in a popover: there is no room in place.
+        let pinnedMenu = app.menu(for: second)
+        let rename = pinnedMenu.items.firstIndex { $0.title == "Rename Tab…" }
+        check("a pinned tab's menu offers Rename Tab…", rename != nil)
+        if let rename { pinnedMenu.performActionForItem(at: rename) }
+        check(
+            "it opens a popover under the tab, not the in-place field",
+            await eventually(2) { self.app.pinnedRename != nil && self.app.pinnedTabPopover?.isShown == true } && app.store.renamingID == nil,
+            "rename \(rename != nil) model \(app.pinnedRename != nil) shown \(app.pinnedTabPopover?.isShown == true) renaming \(app.store.renamingID != nil)")
+        app.pinnedRename?.draft = "pinned name"
+        app.pinnedRename?.commit()
+        check("its name is taken", second.customTitle == "pinned name" && app.pinnedRename == nil, second.title)
+        second.customTitle = nil
         let items = app.menu(for: second).items.map(\.title)
         // The menu auto-enables: an item shows disabled when it has no action.
         let close = app.menu(for: second).items.first { $0.title == "Close Tab" }

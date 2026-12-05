@@ -432,6 +432,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// "Does this tab belong in the island?", when nothing in the strip
     /// answers it (`askNewTabGroup`).
     package var newTabPopover: NSPopover?
+    /// A pinned tab's popover — ⌘W's note or its rename
+    /// (`TerminalWindowController+PinnedTab`, TERM-U12).
+    package var pinnedTabPopover: NSPopover?
+    /// The pinned tab's rename, while its popover is open.
+    package var pinnedRename: PinnedRenameModel?
 
     private static let sidebarVisibleKey = "sidebarVisible"
     private static let diffVisibleKey = "diffVisible"
@@ -3193,9 +3198,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             } else if !dragged {
                 switch subject {
                 case .tab(let tab):
-                    // A double-click renames — a pinned tab has no name to edit.
-                    if event.clickCount >= 2, !tab.isPinned {
-                        store.renamingID = tab.id
+                    // A double-click renames — a pinned tab in a popover,
+                    // it has no room for its name in place.
+                    if event.clickCount >= 2 {
+                        beginRename(tab)
                     } else {
                         // Under a page (Settings, a review), a click only uncovers it.
                         hideOverlay()
@@ -3234,13 +3240,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     package func menu(for tab: Tab) -> NSMenu {
         let menu = NSMenu()
-        if !tab.isPinned {
-            menu.addItem(
-                ClosureMenuItem("Rename Tab…") { [weak self] in
-                    self?.store.select(tab)
-                    self?.store.renamingID = tab.id
-                })
-        }
+        menu.addItem(
+            ClosureMenuItem("Rename Tab…") { [weak self] in
+                self?.store.select(tab)
+                self?.beginRename(tab)
+            })
         if tab.customTitle != nil {
             menu.addItem(ClosureMenuItem("Reset Name") { tab.customTitle = nil })
         }
@@ -5157,7 +5161,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if tab.isSplit {
             closePane(tab.terminal, in: tab)
         } else if tab.isPinned {
-            NSSound.beep()
+            // Says why under the tab, with the way out, rather than a beep.
+            showPinnedCloseNote(for: tab)
         } else {
             closeTab(tab)
         }

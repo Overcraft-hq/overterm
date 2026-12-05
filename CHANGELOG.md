@@ -19,6 +19,7 @@ version is tagged `v<version>`.
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
+- Tabs: ⌘W on a pinned tab says "Pinned: unpin to close" under it, with Unpin, instead of beeping, and a pinned tab can be renamed in a small popover
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
 - Terminal: Mirror Keys (⌃⌘M) sends every key typed in one pane live to the others of a split tab or a group, framed; production, suspended, locked panes and those whose agent asks are left out and named
 - A tab you can't see that starts waiting while Overterm is in front says so in a notice in the window, with Open; the notification sound can be switched off

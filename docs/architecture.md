@@ -182,6 +182,14 @@ to the Ghostty pin, so an upgrade's new default is a decision, not a dead key
 `close_surface_cb` (shell exited, or Ghostty's ⌘W) → `closeTab` (pinned tabs
 ignore it unless the process actually exited).
 
+A pinned tab is only its icon (TERM-U12, `TerminalWindowController+PinnedTab`):
+⌘W on it (`closeSelectedTab`) shows "Pinned: unpin to close" in a popover
+under the tab, with Unpin, gone after 4 s — not a beep — and Rename Tab…
+or a double-click (`beginRename`) edits its name in a popover too
+(`PinnedRenameModel`), since there is no room to edit it in place. Both
+commit a name by `TabRename.customTitle` (pure): trimmed, and empty or the
+shell's own title back to following the shell.
+
 ## Tab groups (islands)
 
 A group is a name, a colour and a set of tabs (`Sources/Overterm/Groups/`).

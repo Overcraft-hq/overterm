@@ -745,8 +745,7 @@ private struct TabRenameField: View {
     }
 
     private func commit() {
-        let name = draft.trimmingCharacters(in: .whitespaces)
-        tab.customTitle = name.isEmpty || name == tab.shellTitle ? nil : name
+        tab.customTitle = TabRename.customTitle(draft: draft, shellTitle: tab.shellTitle)
         finish()
     }
 
