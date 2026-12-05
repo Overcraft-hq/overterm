@@ -668,7 +668,17 @@ package enum SettingsSchema {
             SettingSpec(
                 key: "agents.gitAccess", section: .agents, group: "Tools", title: "Agents can read git and GitHub",
                 help:
-                    "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, through MCP (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked and capped; what people wrote on GitHub comes as data.",
+                    "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, and see the repository's other worktrees — branch, ahead/behind, how many files changed, what their agents said —, through MCP (git_task_status, pr_threads, ci_failed_log, git_worktrees): read only, masked and capped; what people wrote on GitHub comes as data.",
+                kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.worktreeFileNames", section: .agents, group: "Tools", title: "…and the names of the files other worktrees changed",
+                help:
+                    "git_worktrees adds the names of the files each other worktree changed — its branch's against the base and the uncommitted — at most 50 a worktree. Never a file's content.",
+                kind: .toggle, defaultValue: .bool(false), heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.coordination", section: .agents, group: "Tools", title: "Agents can set a status line and ask you questions",
+                help:
+                    "Through MCP: set_status shows one line an agent writes about what it is doing on its card in the Agents overview and in its tab's tooltip, labelled as its words; ask_user puts a question with two to four choices in the Inbox (or on the tab's sheet when you are looking at it), names the tab and agent that asks, and returns the choice you press — Not Now answers nothing, and an unanswered question ends after ten minutes.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
                 key: "agents.checkpoints", section: .agents, group: "Checkpoints", title: "Checkpoint the checkout at each agent turn",
