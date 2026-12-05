@@ -381,6 +381,7 @@ private struct RootRow: View {
             panel.takeKeyboard()
         }
         .contextMenu { menu }
+        .background { if panel.keyPath == card.path { RowMenuAnchor(panel.keyAnchor) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "\(card.name), \(card.rootClass.title)"))
         .accessibilityIdentifier("terraform.panel.root.\(card.path)")
@@ -616,43 +617,52 @@ private struct RootRow: View {
         .foregroundStyle(theme.text)
     }
 
-    @ViewBuilder private var menu: some View {
-        // New Task's init writes this root's .terraform now: nothing runs in it meanwhile.
-        let initializing = setup.isInitializing(card.folder)
-        Group {
-            Button("Plan") { actions.plan(card) }
-            Button("Plan Destroy…") { actions.planDestroy(card) }
-            Button("Init…") { actions.initialize(card) }
-            // The lock file written, asked every time (TF-G5).
-            Button("Upgrade Providers…") { actions.writeLockFile(card, .upgrade) }.disabled(card.facts.openTofu != nil)
-            if card.facts.needsInit { Button("Add Missing Providers…") { actions.writeLockFile(card, .addMissing) }.disabled(card.facts.openTofu != nil) }
-        }
-        .disabled(initializing || openTofu != nil)
-        Button("Select Workspace…") { actions.chooseWorkspace(card) }
-        Button("Var Files…") { actions.chooseVarFiles(card) }
-        Group {
-            Button("State and Outputs") { actions.showState(card) }
-            Button("Check Drift") { actions.checkDrift(card) }.disabled(openTofu != nil)
-            Button("Test") { actions.test(card) }
-            // terraform query's list blocks → import blocks, on a press (TF-N5).
-            Button("Find Resources to Import…") { actions.query(card) }.disabled(openTofu != nil)
-        }
-        .disabled(initializing)
-        Divider()
-        Button("Terminal in This Root") { actions.openTerminal(card) }
-        Button("Validate") { actions.validate(card) }
-        Button("Lint") { actions.lint(card) }
-        if let file = mainFile { Button("Open \(file.lastPathComponent)" as String) { actions.openFile(file) } }
-        Button("Copy Path") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(card.folder.path, forType: .string)
-        }
+    private var menu: some View {
+        RowMenuEntries(TerraformRootMenu.entries(card, actions: actions, initializing: setup.isInitializing(card.folder)))
     }
+}
 
-    private var mainFile: URL? {
+/// A root card's menu, one list: the right click's and the keyboard's `m`
+/// (docs/vocabulary.md, rule 16). Greyed while New Task's init writes the
+/// root's .terraform, and where OpenTofu's files refuse a verb.
+package enum TerraformRootMenu {
+    @MainActor package static func entries(_ card: TerraformRootCard, actions: TerraformPanelActions, initializing: Bool) -> [RowMenuEntry] {
+        let openTofu = card.openTofuRefusal
+        func item(_ title: String, greyed: Bool = false, _ action: @escaping @MainActor () -> Void) -> RowMenuEntry {
+            greyed ? .unavailable(title) : .item(title, action: action)
+        }
+        let runs = initializing || openTofu != nil
+        var entries: [RowMenuEntry] = [
+            item("Plan", greyed: runs) { actions.plan(card) },
+            item("Plan Destroy…", greyed: runs) { actions.planDestroy(card) },
+            item("Init…", greyed: runs) { actions.initialize(card) },
+            // The lock file written, asked every time (TF-G5).
+            item("Upgrade Providers…", greyed: runs || card.facts.openTofu != nil) { actions.writeLockFile(card, .upgrade) },
+        ]
+        if card.facts.needsInit {
+            entries.append(item("Add Missing Providers…", greyed: runs || card.facts.openTofu != nil) { actions.writeLockFile(card, .addMissing) })
+        }
+        entries += [
+            .item("Select Workspace…") { actions.chooseWorkspace(card) },
+            .item("Var Files…") { actions.chooseVarFiles(card) },
+            item("State and Outputs", greyed: initializing) { actions.showState(card) },
+            item("Check Drift", greyed: initializing || openTofu != nil) { actions.checkDrift(card) },
+            item("Test", greyed: initializing) { actions.test(card) },
+            // terraform query's list blocks → import blocks, on a press (TF-N5).
+            item("Find Resources to Import…", greyed: initializing || openTofu != nil) { actions.query(card) },
+            .divider,
+            .item("Terminal in This Root") { actions.openTerminal(card) },
+            .item("Validate") { actions.validate(card) },
+            .item("Lint") { actions.lint(card) },
+        ]
         let main = card.folder.appendingPathComponent("main.tf")
-        if FileManager.default.fileExists(atPath: main.path) { return main }
-        return nil
+        if FileManager.default.fileExists(atPath: main.path) { entries.append(.item("Open main.tf") { actions.openFile(main) }) }
+        entries.append(
+            .item("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(card.folder.path, forType: .string)
+            })
+        return entries
     }
 }
 

@@ -116,7 +116,7 @@ package struct SidebarView: View {
                         ForEach(tree.visibleRows) { row in
                             FileRowView(
                                 row: row, mark: tree.marks.mark(for: row.entry.url, isDirectory: row.entry.isDirectory), tree: tree, opener: opener,
-                                theme: theme, actions: actions
+                                theme: theme, actions: actions, anchor: sidebar.keyAnchor
                             )
                             .id(row.id)
                         }
@@ -154,6 +154,8 @@ private struct FileRowView: View {
     @ObservedObject var opener: ExternalOpener
     @ObservedObject var theme: ChromeTheme
     let actions: FileTreeActions
+    /// Where `m` opens the row's menu, while the keyboard stands here.
+    let anchor: RowMenuAnchor.Holder
     @State private var hovering = false
 
     private var isSelected: Bool { tree.selection == row.id }
@@ -225,6 +227,7 @@ private struct FileRowView: View {
         // path), Finder, another app.
         .onDrag { FileTreeDrag.item(for: row.entry.url) }
         .contextMenu { menu }
+        .background { if isSelected { RowMenuAnchor(anchor) } }
         .help(
             row.entry.linkTarget.map { "\(row.entry.url.path) → \($0)\(row.entry.isBrokenLink ? " (missing)" : "")" } ?? row.entry.url.path
         )
@@ -252,38 +255,12 @@ private struct FileRowView: View {
         }
     }
 
-    @ViewBuilder private var menu: some View {
-        let url = row.entry.url
-        // Into a folder, or beside a file.
-        let folder = row.entry.isDirectory ? url : url.deletingLastPathComponent()
-        Button("New File…") { actions.newFile(folder) }
-        Button("New Folder…") { actions.newFolder(folder) }
-        Divider()
-        Button("Insert Path in Terminal") { actions.insertPath(url) }
-        if row.entry.isDirectory {
-            Button("New Tab Here") { actions.newTab(url) }
-        } else {
-            Button("Open in Editor") { actions.openInEditor(url) }
-            Button(OpenWith.openTitle(opener.current)) { actions.openExternally(url) }
-            Menu(OpenWith.submenuTitle) { OpenWithItems(file: url, opener: opener) }
-            // Its commits in Overgit (GIT-G7).
-            Button("File History") { actions.fileHistory(url) }
-        }
-        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-        Divider()
-        Button("Copy Path") { copy(url.path) }
-        Button("Copy Relative Path") { copy(actions.relativePath(url)) }
-        // Through every symlink — /private/tmp for /tmp, a worktree's target.
-        Button("Copy Real Path") { copy(url.resolvingSymlinksInPath().path) }
-        Divider()
-        Button("Rename…") { actions.rename(url) }
-        Button("Move to Trash…") { actions.trash(url) }
+    /// Its entries' own view: Open With's apps are read as the menu is
+    /// built, not on every redraw of the row.
+    private var menu: some View {
+        RowMenuEntries(SidebarRowMenus.file(row.entry.url, isDirectory: row.entry.isDirectory, actions: actions, opener: opener))
     }
 
-    private func copy(_ string: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(string, forType: .string)
-    }
 }
 
 /// A file's Open With submenu — the editor ↗'s right-click menu in SwiftUI
@@ -362,7 +339,7 @@ private struct SessionListView: View {
                                 SessionRowView(
                                     session: session, running: model.running[session.id] != nil,
                                     worktree: Worktree.containing(session.directory, in: worktrees.worktrees),
-                                    keyed: sidebar.sessionKey == session.id, theme: theme, actions: actions
+                                    keyed: sidebar.sessionKey == session.id, theme: theme, actions: actions, anchor: sidebar.keyAnchor
                                 )
                                 .id(session.id)
                             }
@@ -442,6 +419,8 @@ private struct SessionRowView: View {
     var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SessionActions
+    /// Where `m` opens the row's menu, while the keyboard stands here.
+    let anchor: RowMenuAnchor.Holder
     @State private var hovering = false
 
     private var title: String {
@@ -490,19 +469,8 @@ private struct SessionRowView: View {
         .onHover { hovering = $0 }
         .onTapGesture { actions.resume(session) }
         .help(session.lastPrompt.map { "You: \($0)" } ?? session.directory)
-        .contextMenu {
-            Button(running ? "Go to Its Tab" : "Resume") { actions.resume(session) }
-            Button("Resume in a New Tab") { actions.resumeInNewTab(session) }
-            Button("Show Transcript") { actions.show(session) }
-            Divider()
-            Button("Copy Session ID") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(session.id, forType: .string)
-            }
-            if let file = session.file {
-                Button("Show Transcript in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
-            }
-        }
+        .contextMenu { RowMenuEntries(SidebarRowMenus.session(session, running: running, actions: actions)) }
+        .background { if keyed { RowMenuAnchor(anchor) } }
     }
 }
 
@@ -549,7 +517,7 @@ private struct SnippetListView: View {
                             ForEach(shown) { snippet in
                                 let target = snippet.id
                                 SnippetRowView(
-                                    snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions,
+                                    snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions, anchor: sidebar.keyAnchor,
                                     // Dragged onto another row, it takes that row's place: the saved order is the list's.
                                     // The snippet is the one the drag names, and only if this list has it.
                                     drop: { [store] moving in
@@ -578,6 +546,8 @@ private struct SnippetRowView: View {
     var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
+    /// Where `m` opens the row's menu, while the keyboard stands here.
+    let anchor: RowMenuAnchor.Holder
     /// A list drag dropped on this row: the snippet it carries.
     let drop: @MainActor @Sendable (UUID) -> Void
     @State private var hovering = false
@@ -611,14 +581,8 @@ private struct SnippetRowView: View {
             SnippetDrag.loadID(from: provider, then: drop)
             return true
         }
-        .contextMenu {
-            Button("Run") { actions.use(snippet, true) }
-            Button("Insert") { actions.use(snippet, false) }
-            Divider()
-            Button("Edit…") { actions.edit(snippet) }
-            // Asked first, naming it: there is no undo (EDIT-U10).
-            Button("Delete…") { actions.delete(snippet) }
-        }
+        .contextMenu { RowMenuEntries(SidebarRowMenus.snippet(snippet, actions: actions)) }
+        .background { if keyed { RowMenuAnchor(anchor) } }
         .help(snippet.command)
     }
 }
@@ -698,4 +662,72 @@ package final class SidebarKeyView: NSView {
     }
 
     package override func accessibilityIdentifier() -> String { "sidebar.keyboard" }
+}
+
+/// The rows' menus of Files, Sessions and Snippets, one list each: the
+/// right click's and the keyboard's `m` (docs/vocabulary.md, rule 16).
+package enum SidebarRowMenus {
+    @MainActor package static func file(_ url: URL, isDirectory: Bool, actions: FileTreeActions, opener: ExternalOpener) -> [RowMenuEntry] {
+        // Into a folder, or beside a file.
+        let folder = isDirectory ? url : url.deletingLastPathComponent()
+        var entries: [RowMenuEntry] = [
+            .item("New File…") { actions.newFile(folder) },
+            .item("New Folder…") { actions.newFolder(folder) },
+            .divider,
+            .item("Insert Path in Terminal") { actions.insertPath(url) },
+        ]
+        if isDirectory {
+            entries.append(.item("New Tab Here") { actions.newTab(url) })
+        } else {
+            entries += [
+                .item("Open in Editor") { actions.openInEditor(url) },
+                .item(OpenWith.openTitle(opener.current)) { actions.openExternally(url) },
+                .drawn(OpenWith.submenuTitle, swiftUI: { AnyView(OpenWithItems(file: url, opener: opener)) }, appKit: { opener.menu(for: url) }),
+                // Its commits in Overgit (GIT-G7).
+                .item("File History") { actions.fileHistory(url) },
+            ]
+        }
+        entries += [
+            .item("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) },
+            .divider,
+            .item("Copy Path") { copy(url.path) },
+            .item("Copy Relative Path") { copy(actions.relativePath(url)) },
+            // Through every symlink — /private/tmp for /tmp, a worktree's target.
+            .item("Copy Real Path") { copy(url.resolvingSymlinksInPath().path) },
+            .divider,
+            .item("Rename…") { actions.rename(url) },
+            .item("Move to Trash…") { actions.trash(url) },
+        ]
+        return entries
+    }
+
+    @MainActor package static func session(_ session: AgentSession, running: Bool, actions: SessionActions) -> [RowMenuEntry] {
+        var entries: [RowMenuEntry] = [
+            .item(running ? "Go to Its Tab" : "Resume") { actions.resume(session) },
+            .item("Resume in a New Tab") { actions.resumeInNewTab(session) },
+            .item("Show Transcript") { actions.show(session) },
+            .divider,
+            .item("Copy Session ID") { copy(session.id) },
+        ]
+        if let file = session.file {
+            entries.append(.item("Show Transcript in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) })
+        }
+        return entries
+    }
+
+    @MainActor package static func snippet(_ snippet: Snippet, actions: SnippetActions) -> [RowMenuEntry] {
+        [
+            .item("Run") { actions.use(snippet, true) },
+            .item("Insert") { actions.use(snippet, false) },
+            .divider,
+            .item("Edit…") { actions.edit(snippet) },
+            // Asked first, naming it: there is no undo (EDIT-U10).
+            .item("Delete…") { actions.delete(snippet) },
+        ]
+    }
+
+    private static func copy(_ string: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(string, forType: .string)
+    }
 }

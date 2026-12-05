@@ -127,8 +127,9 @@ extension TerminalWindowController {
     /// `r` runs, `e` edits, ⌫ deletes after asking) and Terraform
     /// (`TerraformPanelKey`); the other panels Esc alone. Overgit's
     /// Changes: Space stages, unstages or marks resolved, `c` goes to the
-    /// commit message, `m` opens the row's menu. Only ever the sidebar's
-    /// key view's: the terminal's keys never come here.
+    /// commit message. `m` (⇧F10) opens the row's menu in every panel
+    /// with keyboard rows (docs/vocabulary.md, rule 16). Only ever the
+    /// sidebar's key view's: the terminal's keys never come here.
     package func sidebarKey(_ event: NSEvent) -> Bool {
         if sidebarPanel.panel == .files, let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags) {
             return fileTreeKey(key)
@@ -172,7 +173,10 @@ extension TerminalWindowController {
             case .open:
                 guard let row = tree.selectedRow else { return false }
                 if row.entry.isDirectory { tree.toggle(row) } else { openInEditor(row.entry.url) }
-            case .escape, .toggle, .commitMessage, .menu: return false
+            case .menu:
+                guard let row = tree.selectedRow else { return sidebarRowMenu(nil) }
+                return sidebarRowMenu(SidebarRowMenus.file(row.entry.url, isDirectory: row.entry.isDirectory, actions: fileTreeActions, opener: opener))
+            case .escape, .toggle, .commitMessage: return false
             }
         case .git:
             return overgitKey(key)
@@ -188,6 +192,8 @@ extension TerminalWindowController {
                 // Space: its transcript in the right slot (AGT-N5).
                 guard let session = keySession else { return false }
                 showSessionTranscript(session)
+            case .menu:
+                return sidebarRowMenu(keySession.map { SidebarRowMenus.session($0, running: sessions.running[$0.id] != nil, actions: sessionActions) })
             default: return false
             }
         case .snippets:
@@ -198,6 +204,8 @@ extension TerminalWindowController {
                 // As a click: typed in, not run — Return stays yours.
                 guard let snippet = keySnippet else { return false }
                 useSnippet(snippet, run: false)
+            case .menu:
+                return sidebarRowMenu(keySnippet.map { SidebarRowMenus.snippet($0, actions: snippetActions) })
             default: return false
             }
         default:
@@ -222,6 +230,58 @@ extension TerminalWindowController {
         case .trash: trashItem(url)
         }
         return true
+    }
+
+    /// `m` (⇧F10) on a row of Files, Sessions or Snippets: its menu — the
+    /// right click's, from the same list (docs/vocabulary.md, rule 16) —
+    /// at the row; nothing picked, a beep. `sidebarMenuRecorder` takes the
+    /// titles instead in a scenario.
+    package func sidebarRowMenu(_ entries: [RowMenuEntry]?) -> Bool {
+        guard let entries else {
+            NSSound.beep()
+            return true
+        }
+        if let recorder = sidebarMenuRecorder { return recorder(RowMenuEntry.titles(entries)) }
+        let menu = RowMenuEntry.menu(entries)
+        if let anchor = sidebarPanel.keyAnchor.view, anchor.window != nil {
+            menu.popUp(positioning: nil, at: NSPoint(x: 24, y: anchor.bounds.maxY), in: anchor)
+        } else if let view = sidebarKeyTarget?() {
+            menu.popUp(positioning: nil, at: NSPoint(x: 24, y: view.bounds.maxY - 24), in: view)
+        }
+        return true
+    }
+
+    /// What the Files panel asks the window to do: its rows' clicks and menus.
+    package var fileTreeActions: FileTreeActions {
+        FileTreeActions(
+            insertPath: { [weak self] in self?.insertPath($0) },
+            openInEditor: { [weak self] in self?.openInEditor($0) },
+            openExternally: { [weak self] in self?.openExternally($0) },
+            newTab: { [weak self] in self?.newTab(in: $0) },
+            relativePath: { [weak self] in self?.relativePath($0) ?? $0.path },
+            newFile: { [weak self] in self?.createItem(in: $0, folder: false) },
+            newFolder: { [weak self] in self?.createItem(in: $0, folder: true) },
+            rename: { [weak self] in self?.renameItem($0) },
+            trash: { [weak self] in self?.trashItem($0) },
+            fileHistory: { [weak self] in self?.showFileHistory($0) }
+        )
+    }
+
+    package var snippetActions: SnippetActions {
+        SnippetActions(
+            use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
+            edit: { [weak self] in self?.editSnippet($0) },
+            delete: { [weak self] snippet in Task { _ = await self?.deleteSnippet(snippet) } }
+        )
+    }
+
+    package var sessionActions: SessionActions {
+        SessionActions(
+            resume: { [weak self] in self?.resume($0) },
+            resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) },
+            refresh: { [weak self] in self?.refreshSessions() },
+            show: { [weak self] in self?.showSessionTranscript($0) }
+        )
     }
 
     /// The session the keyboard stands on in Sessions, while it is listed.
@@ -286,7 +346,7 @@ extension TerminalWindowController {
                 NSSound.beep()
                 return true
             }
-            if let recorder = overgitMenuRecorder { return recorder(OvergitMenuEntry.titles(entries)) }
+            if let recorder = sidebarMenuRecorder { return recorder(OvergitMenuEntry.titles(entries)) }
             OvergitMenuEntry.menu(entries).popUp(positioning: nil, at: NSPoint(x: 24, y: anchor.bounds.maxY), in: anchor)
         case .escape: break
         }

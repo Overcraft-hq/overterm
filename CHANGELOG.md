@@ -101,6 +101,7 @@ version is tagged `v<version>`.
 - The Pull Request pane draws a description's headings, lists, task boxes, code and quotes (its images as links), and its links and checks open in the browser column when Settings ▸ Browser says so
 - Terraform's state and test views answer the plan's keys: ↑↓ or j/k, ↩ to open a resource or go to where a test failed, / to filter, o to open the block, ⌘C to copy the address
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
+- Files, Sessions, Snippets and Terraform's roots open a row's menu with `m` (⇧F10 too), as Overgit does; Docker's keys that can't act say why beside the section's title; Activity's `?` says its letters are htop's on purpose; a Redis row's Delete… shows it asks
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
 - Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
 - Editor: the files open in the editor come back with the session — the one showing, where the caret and scroll were; the others are read when first shown, unsaved edits are never kept, and a file gone from disk is said over the editor
