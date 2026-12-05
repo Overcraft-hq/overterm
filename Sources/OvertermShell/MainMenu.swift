@@ -246,6 +246,9 @@ package enum MainMenu {
         windowMenu.addItem(.separator())
         command(windowMenu, "Show Next Tab", #selector(TerminalWindowController.selectNextTab(_:)), "tabs.next")
         command(windowMenu, "Show Previous Tab", #selector(TerminalWindowController.selectPreviousTab(_:)), "tabs.previous")
+        windowMenu.addItem(.separator())
+        command(windowMenu, "Move Tab to New Window", #selector(TerminalWindowController.moveSelectedTabToNewWindow(_:)), "tabs.moveToNewWindow")
+        command(windowMenu, "Move Group to New Window", #selector(TerminalWindowController.moveSelectedGroupToNewWindow(_:)), "groups.moveToNewWindow")
         windowItem.submenu = windowMenu
         main.addItem(windowItem)
         NSApp.windowsMenu = windowMenu

@@ -1235,6 +1235,18 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let tab = Tab(terminal: terminal, agent: agent)
         wire(terminal, in: tab)
 
+        installHost(for: tab)
+        let placement = placement ?? store.placementForNewTab(opening, after: anchor, in: directory)
+        // `.ask` opens the tab outside the island and asks afterwards: the
+        // tab is what you pressed + for, and a question you can ignore
+        // should never stand between you and a prompt.
+        store.insert(tab, after: anchor, joining: { if case .join(let id) = placement { id } else { nil } }())
+        peek.relayout()
+        if case .ask(let id) = placement, let group = store.group(id) { askNewTabGroup(for: tab, in: group) }
+    }
+
+    /// The view that lays out `tab`'s panes, made and put in the body.
+    package func installHost(for tab: Tab) {
         let host = SplitHostView(dividerColor: Self.paneDivider, dimColor: Self.paneDim)
         host.onRatioChange = { [weak self, weak tab] path, ratio in
             guard let self, let tab else { return }
@@ -1273,13 +1285,28 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         ])
         hosts[tab.id] = host
         refreshHost(tab)
-        let placement = placement ?? store.placementForNewTab(opening, after: anchor, in: directory)
-        // `.ask` opens the tab outside the island and asks afterwards: the
-        // tab is what you pressed + for, and a question you can ignore
-        // should never stand between you and a prompt.
-        store.insert(tab, after: anchor, joining: { if case .join(let id) = placement { id } else { nil } }())
-        peek.relayout()
-        if case .ask(let id) = placement, let group = store.group(id) { askNewTabGroup(for: tab, in: group) }
+    }
+
+    /// `tab`'s panes and host taken out of this window, nothing closed —
+    /// the tab is going to another one (TERM-G3). Returns the panes' ledgers.
+    package func releaseViews(of tab: Tab) -> [ObjectIdentifier: PaneBlocks] {
+        var blocks: [ObjectIdentifier: PaneBlocks] = [:]
+        for pane in tab.terminals {
+            let key = ObjectIdentifier(pane)
+            if let ledger = paneBlocks.removeValue(forKey: key) { blocks[key] = ledger }
+            pane.removeFromSuperview()
+        }
+        hosts[tab.id]?.removeFromSuperview()
+        hosts[tab.id] = nil
+        return blocks
+    }
+
+    /// A tab from another window: its ledgers kept, its panes wired to
+    /// this one, a host of its own here.
+    package func adoptViews(of tab: Tab, blocks: [ObjectIdentifier: PaneBlocks]) {
+        for (key, ledger) in blocks { paneBlocks[key] = ledger }
+        for pane in tab.terminals { wire(pane, in: tab) }
+        installHost(for: tab)
     }
 
     /// Connects one pane to its tab and the window. The tab's title and
@@ -3454,6 +3481,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem("New Tab to the Right") { [weak self] in self?.newTab(from: tab.terminal) })
+        addMoveItems(to: menu, for: tab)
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem("Close Tab", enabled: !tab.isPinned) { [weak self] in self?.closeTab(tab) })
         let others = closeScope(.others, of: tab)
@@ -5939,6 +5967,11 @@ extension TerminalWindowController: NSMenuItemValidation {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
+        if menuItem.action == #selector(moveSelectedTabToNewWindow(_:)) { return store.selected.map { canMoveToNewWindow([$0]) } == true }
+        if menuItem.action == #selector(moveSelectedGroupToNewWindow(_:)) {
+            guard let tab = store.selected, let group = store.group(of: tab) else { return false }
+            return canMoveToNewWindow(store.tabs(in: group))
+        }
         if menuItem.action == #selector(toggleKeyMirror(_:)) {
             menuItem.state = keyMirror.isOn ? .on : .off
             return keyMirror.isOn || store.selected.map { $0.isSplit || store.group(of: $0) != nil } == true

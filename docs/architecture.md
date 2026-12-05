@@ -166,6 +166,19 @@ quitting does. At launch the windows come back in order, only those with
 a tab to restore (`SessionState.restoresAnyTab`), and saving starts once
 all are back.
 
+A tab moves between windows running (`TerminalWindowController+MoveTabs`):
+Window ▸ Move Tab to New Window and Move Group to New Window
+(`tabs.moveToNewWindow`, `groups.moveToNewWindow`, no default key, so ⌘K
+lists them), and the tab's menu — those two and Move Tab to Window ▸ any
+other window —, an island's menu its Move Group. Nothing is closed or
+asked: each pane is taken out of its host and wired to the other window
+(`releaseViews`/`adoptViews`), its command ledger and the tab's browser
+pages go with it, and the tab lands at the end of the other strip,
+selected. An island moves whole — name, colour, folder, theme — shown, not
+stashed; a tab moved alone joins no island there. A window's only tabs
+never move to a new window (nothing would change); moved into another
+window, they leave theirs empty, and it closes as after its last tab.
+
 ## Ownership
 
 `AppDelegate` → `WindowList`'s `TerminalWindowController`s, each of which owns:
