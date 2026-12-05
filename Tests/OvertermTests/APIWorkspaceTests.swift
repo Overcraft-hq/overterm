@@ -155,4 +155,24 @@ final class APIWorkspaceTests: XCTestCase {
         try "".write(to: made, atomically: true, encoding: .utf8)
         XCTAssertEqual(before, APIWorkspace.canonicalPath(made))
     }
+
+    /// ⌘K's rows come from what was read, never a read of their own: none
+    /// before the collection is loaded, then each request with its folders.
+    func testThePaletteListsOnlyWhatWasRead() throws {
+        let users = dir.appendingPathComponent("api/Users/Admin", isDirectory: true)
+        try FileManager.default.createDirectory(at: users, withIntermediateDirectories: true)
+        try BruFile.newRequest(name: "Ping", method: "post", url: "http://x", seq: 1).text.write(
+            to: dir.appendingPathComponent("api/Ping.bru"), atomically: true, encoding: .utf8)
+        try BruFile.newRequest(name: "Ban", url: "http://x", seq: 1).text.write(to: users.appendingPathComponent("Ban.bru"), atomically: true, encoding: .utf8)
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        XCTAssertEqual(workspace.paletteRequests, [], "nothing read, nothing listed")
+        XCTAssertEqual(workspace.paletteEnvironments, [])
+        workspace.loadNow()
+        XCTAssertEqual(workspace.paletteRequests.map(\.name).sorted(), ["Ban", "Ping"])
+        XCTAssertEqual(workspace.paletteRequests.first { $0.name == "Ban" }?.folder, "Users / Admin")
+        XCTAssertEqual(workspace.paletteRequests.first { $0.name == "Ping" }?.folder, "")
+        XCTAssertEqual(workspace.paletteRequests.first { $0.name == "Ping" }?.method, "POST")
+        XCTAssertEqual(workspace.paletteEnvironments, ["Local"])
+    }
 }

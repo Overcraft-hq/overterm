@@ -92,6 +92,46 @@ extension TerminalWindowController {
         updateAPIVisibility()
     }
 
+    /// ⌘K's rows of the API client: each request of the collection already
+    /// read (method, name, folders), opened in the editor; then a row a
+    /// switch to each other environment. Never a read of the disk — with
+    /// the panel never shown, there are none.
+    package func apiPaletteItems() -> [PaletteItem] {
+        guard Settings.shared.apiEnabled, let collection = apiWorkspace.collection else { return [] }
+        var items = apiWorkspace.paletteRequests.map { request in
+            PaletteItem(
+                id: "api.request.\(request.url.path)", group: .api, title: "\(request.method.uppercased()) \(request.name)",
+                subtitle: ([collection.name] + (request.folder.isEmpty ? [] : [request.folder])).joined(separator: " / "),
+                symbol: "arrow.left.arrow.right"
+            ) { [weak self] _, _ in self?.openInEditor(request.url) }
+        }
+        let current = apiWorkspace.environmentName
+        for name in apiWorkspace.paletteEnvironments where name != current {
+            items.append(
+                PaletteItem(
+                    id: "api.environment.\(name)", group: .action, title: "Switch Environment to \(name)",
+                    subtitle: "API client — \(collection.name)", symbol: "globe"
+                ) { [weak self] _, _ in self?.switchAPIEnvironment(to: name, in: collection.root) })
+        }
+        if current != nil {
+            items.append(
+                PaletteItem(
+                    id: "api.environment.none", group: .action, title: "Switch Environment to None", subtitle: "API client — \(collection.name)",
+                    symbol: "globe"
+                ) { [weak self] _, _ in self?.switchAPIEnvironment(to: nil, in: collection.root) })
+        }
+        return items
+    }
+
+    /// A palette row's switch: only while the collection it was offered
+    /// for is still the one picked — a row chosen after the checkout
+    /// changed would set another collection's environment.
+    package func switchAPIEnvironment(to name: String?, in root: URL) {
+        guard let collection = apiWorkspace.collection, collection.root.standardizedFileURL == root.standardizedFileURL else { return NSSound.beep() }
+        guard name == nil || collection.environments.contains(where: { $0.name == name }) else { return NSSound.beep() }
+        apiWorkspace.environmentName = name
+    }
+
     /// Runs requests and folders into the right-hand pane's Runner.
     package func runAPI(_ items: [APIItem], title: String) {
         guard

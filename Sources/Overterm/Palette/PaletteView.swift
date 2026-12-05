@@ -95,6 +95,7 @@ package struct PaletteView: View {
         case .kubernetes: "Kubernetes"
         case .terraform: "Terraform"
         case .activity: "Activity"
+        case .api: "API"
         case .setting: "Settings"
         case .selection: "Selected"
         }
@@ -164,6 +165,7 @@ package struct PaletteView: View {
         case .kubernetes: "show it on the Kubernetes page"
         case .terraform: "show it in the Terraform panel"
         case .activity: "show it on the Activity page"
+        case .api: "open the request"
         case .setting: "open it in Settings"
         case .selection: item.unavailable == nil ? "do it to the selected row" : "nothing: it can't be done now"
         }

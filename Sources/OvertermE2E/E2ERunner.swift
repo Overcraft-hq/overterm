@@ -810,6 +810,30 @@ package final class E2ERunner {
         }
         api.environmentName = "Local"
 
+        // ⌘K: the collection's requests, and a switch to each other environment.
+        app.showPalette(nil)
+        app.palette.query = "Missing"
+        let listed = app.palette.results.first { $0.group == .api && $0.title == "GET Missing" }
+        check("⌘K lists a request with its method", listed != nil, "\(app.palette.results.map(\.title))")
+        check("…and its folders", listed?.subtitle == "Shop API / Users", listed?.subtitle ?? "")
+        if let listed { app.choosePaletteItem(listed, run: true) } else { app.hidePalette() }
+        check(
+            "…and opens it", await eventually(3) { self.app.editor?.active?.url?.lastPathComponent == "Missing.bru" },
+            app.editor?.active?.url?.path ?? "none")
+        app.showPalette(nil)
+        app.palette.query = "Switch Environment"
+        let titles = app.palette.results.map(\.title)
+        check(
+            "⌘K offers the other environment, not the one picked",
+            titles.contains("Switch Environment to A very long staging environment name") && !titles.contains("Switch Environment to Local"), "\(titles)")
+        if let row = app.palette.results.first(where: { $0.title == "Switch Environment to A very long staging environment name" }) {
+            app.choosePaletteItem(row, run: true)
+        } else {
+            app.hidePalette()
+        }
+        check("…and switches to it", api.environmentName == "A very long staging environment name", api.environmentName ?? "none")
+        api.environmentName = "Local"
+
         // Bruno's docs: marked in the panel, read rendered.
         let items = api.collection?.tree.children ?? []
         check(

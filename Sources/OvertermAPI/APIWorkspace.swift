@@ -1012,3 +1012,39 @@ extension APIWorkspace {
         }
     }
 }
+
+// MARK: ⌘K
+
+/// A request as ⌘K lists it: its method, its name, the folders it is in.
+package struct APIPaletteRequest: Equatable, Sendable {
+    package let url: URL
+    package let method: String
+    package let name: String
+    /// "Users / Admin"; empty at the collection's top.
+    package let folder: String
+}
+
+extension APIWorkspace {
+    /// The picked collection's requests, in the tree's order — only from
+    /// what has been read already: ⌘K never reads the disk for them, the
+    /// panel hidden or not (CLAUDE.md: a panel reads nothing off screen).
+    package var paletteRequests: [APIPaletteRequest] {
+        guard let collection else { return [] }
+        var found: [APIPaletteRequest] = []
+        func walk(_ items: [APIItem], _ folders: [String]) {
+            for item in items {
+                if let children = item.children {
+                    walk(children, folders + [item.name])
+                } else {
+                    found.append(
+                        APIPaletteRequest(url: item.url, method: item.method ?? "GET", name: item.name, folder: folders.joined(separator: " / ")))
+                }
+            }
+        }
+        walk(collection.tree.children ?? [], [])
+        return found
+    }
+
+    /// The picked collection's environments, by name, as read already.
+    package var paletteEnvironments: [String] { collection?.environments.map(\.name) ?? [] }
+}
