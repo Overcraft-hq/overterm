@@ -418,6 +418,7 @@ package actor KafkaDriver: DatabaseDriver {
         case .createTopic(let topic): result = try await createTopic(topic)
         case .alterTopic(let topic, let changes): result = try await alterTopic(topic, changes)
         case .deleteTopic(let topic): result = try await deleteTopic(topic)
+        case .resetOffsets(let group, let topic, let to, let execute): result = try await resetOffsets(group, topic: topic, to: to, execute: execute)
         }
         if result.rows.count > limit {
             result.rows = Array(result.rows.prefix(limit))
@@ -635,27 +636,39 @@ package actor KafkaDriver: DatabaseDriver {
     package func produce(_ name: String, partition: Int32?, key: [UInt8]?, value: [UInt8]) async throws -> (partition: Int32, offset: Int64) {
         if config.readOnly { throw DatabaseError.readOnly("PUBLISH") }
         if bootstrap == nil { try await connect() }
-        let topic = try await topicToWrite(name)
-        let index: Int32
-        if let partition {
-            guard topic.partitions.contains(where: { $0.index == partition }) else {
-                throw DatabaseError.failed("“\(name)” has partitions 0–\(max(0, topic.partitions.count - 1)); there is no \(partition).")
-            }
-            index = partition
-        } else if let key {
-            index = KafkaWire.partition(forKey: key, of: topic.partitions.count)
-        } else {
-            index = topic.partitions.randomElement()?.index ?? 0
-        }
-        guard let target = topic.partitions.first(where: { $0.index == index }), target.leader >= 0 else {
-            throw DatabaseError.failed("Partition \(index) of “\(name)” has no leader now.")
-        }
-        let connection = try await connection(to: target.leader)
         let batch = KafkaWire.batch(key: key, value: value, timestamp: Int64(Date().timeIntervalSince1970 * 1000))
-        let (body, version) = try await call(
-            .produce, upTo: topic.id == nil ? KafkaWire.lastProduceByName : nil,
-            { KafkaWire.produceRequest(version: $0, topic: name, topicID: topic.id, partition: index, batch: batch) }, on: connection)
-        return (index, try decode { try KafkaWire.produce(body, version: version) })
+        var attempt = 0
+        while true {
+            let topic = try await topicToWrite(name)
+            let index: Int32
+            if let partition {
+                guard topic.partitions.contains(where: { $0.index == partition }) else {
+                    throw DatabaseError.failed("“\(name)” has partitions 0–\(max(0, topic.partitions.count - 1)); there is no \(partition).")
+                }
+                index = partition
+            } else if let key {
+                index = KafkaWire.partition(forKey: key, of: topic.partitions.count)
+            } else {
+                index = topic.partitions.randomElement()?.index ?? 0
+            }
+            guard let target = topic.partitions.first(where: { $0.index == index }), target.leader >= 0 else {
+                throw DatabaseError.failed("Partition \(index) of “\(name)” has no leader now.")
+            }
+            let connection = try await connection(to: target.leader)
+            let (body, version) = try await call(
+                .produce, upTo: topic.id == nil ? KafkaWire.lastProduceByName : nil,
+                { KafkaWire.produceRequest(version: $0, topic: name, topicID: topic.id, partition: index, batch: batch) }, on: connection)
+            do {
+                return (index, try KafkaWire.produce(body, version: version))
+            } catch let failure as KafkaWire.Failure {
+                // A leader moving (a topic just made, a broker restarting) wrote
+                // nothing: asked again of the leader Metadata names now, as a
+                // producer retries. Anything else is the answer.
+                guard let code = failure.code, [5, 6].contains(code), attempt < 5 else { throw DatabaseError.failed(failure.message) }
+                attempt += 1
+                try await Task.sleep(nanoseconds: UInt64(200_000_000 * attempt))
+            }
+        }
     }
 
     // MARK: Groups
@@ -881,6 +894,106 @@ extension KafkaDriver {
             }.joined(separator: ", ") + "."
         return result
     }
+}
+
+/// A group's offsets reset: what moves where, read from the group's
+/// commits and each partition's bounds (ListOffsets) — then, with EXECUTE,
+/// committed as an admin's OffsetCommit. Only while DescribeGroups (or,
+/// for a group the classic API doesn't describe, ListGroups) says the
+/// group is empty, checked again just before the commit; refused on a
+/// read-only connection before this (`execute`). PEEK never joins a group,
+/// and nor does this. docs/architecture.md, Kafka.
+extension KafkaDriver {
+    /// Why the group's offsets can't be moved now, thrown; nothing when it is empty.
+    private func requireEmpty(_ group: String) async throws {
+        guard let listing = try await groupList().first(where: { $0.id == group }) else {
+            throw DatabaseError.failed("No consumer group “\(group)” in this cluster.")
+        }
+        if let described = (try? await describeGroup(group)) ?? nil, described.error == 0, !described.state.isEmpty, described.state != "Dead" {
+            if let why = KafkaWire.resetRefusal(group: group, state: described.state, members: described.members.count) { throw DatabaseError.failed(why) }
+            return
+        }
+        // A group the classic API doesn't describe (KIP-848's): ListGroups' state.
+        if let why = KafkaWire.resetRefusal(group: group, state: listing.state, members: 0) { throw DatabaseError.failed(why) }
+    }
+
+    func resetOffsets(_ group: String, topic name: String?, to target: KafkaWire.ResetTarget, execute: Bool) async throws -> QueryResult {
+        try await requireEmpty(group)
+        let metadata = try await refresh()
+        let current = try await committed(group)
+        var partitions: [String: [KafkaWire.Partition]] = [:]
+        if let name {
+            partitions[name] = try await topic(name).partitions
+        } else {
+            guard !current.isEmpty else {
+                throw DatabaseError.failed(
+                    "“\(group)” has committed no offsets — RESET OFFSETS \(KafkaText.quoted(group)) TOPIC <topic> TO … names the topic to start it on.")
+            }
+            for topic in metadata.topics where current[topic.name] != nil && topic.error == 0 { partitions[topic.name] = topic.partitions }
+        }
+        let leaderless = partitions.flatMap { topic, list in list.filter { $0.leader < 0 }.map { "\(topic)[\($0.index)]" } }.sorted()
+        guard leaderless.isEmpty else {
+            throw DatabaseError.failed("No leader for \(leaderless.joined(separator: ", ")) — nothing is reset while a partition can't be read.")
+        }
+        let earliest = try await offsets(partitions, at: KafkaWire.earliest)
+        let latest = try await offsets(partitions, at: KafkaWire.latest)
+        var found: [String: [Int32: Int64]] = [:]
+        if case .timestamp(let ms) = target { found = try await offsets(partitions, at: ms) }
+        let indexes = partitions.mapValues { $0.map(\.index) }
+        let moves = KafkaWire.resetPlan(partitions: indexes, current: current, earliest: earliest, latest: latest, found: found, to: target)
+        let wanted = indexes.values.reduce(0) { $0 + $1.count }
+        guard moves.count == wanted else {
+            throw DatabaseError.failed("Only \(moves.count) of \(wanted) partitions' offsets could be read — nothing is reset on a part of the group.")
+        }
+        // Topics it committed for that are gone: said, not moved.
+        let gone = current.keys.filter { partitions[$0] == nil && name == nil }.sorted()
+
+        var result = QueryResult()
+        result.columns = ["topic", "partition", "current", "new", "change"]
+        result.types = ["string", "int", "int", "int", "int"]
+        result.rows = moves.map { move in
+            [move.topic, "\(move.partition)", move.current.map(String.init), "\(move.new)", move.current.map { Self.signed(move.new - $0) }]
+        }
+        let where_: String =
+            switch target {
+            case .earliest: "the earliest"
+            case .latest: "the latest"
+            case .timestamp(let ms): "the first at or after \(Self.time(ms))"
+            case .offset(let n): "offset \(n) (or the nearest each partition holds)"
+            }
+        let goneNote = gone.isEmpty ? "" : " Not moved: \(gone.joined(separator: ", ")), no longer in the cluster."
+        guard execute else {
+            result.message = "What would move to \(where_) — nothing moved yet; EXECUTE moves it.\(goneNote)"
+            return result
+        }
+        // Checked again just before: a consumer may have joined since.
+        try await requireEmpty(group)
+        var commit: [String: [Int32: Int64]] = [:]
+        for move in moves { commit[move.topic, default: [:]][move.partition] = move.new }
+        let refused = try await commitOffsets(group, commit)
+        guard refused.isEmpty else {
+            let which = refused.map { "\($0.topic)[\($0.partition)]: \(KafkaWire.error($0.error))" }
+            throw DatabaseError.failed(
+                "\(refused.count) of \(moves.count) partitions weren't moved — \(which.prefix(5).joined(separator: "; "))\(which.count > 5 ? "…" : ""). LAG \(KafkaText.quoted(group)) shows where it is now."
+            )
+        }
+        result.affected = moves.count
+        result.message = "Reset “\(group)”: \(moves.count) partition\(moves.count == 1 ? "" : "s") moved to \(where_).\(goneNote)"
+        return result
+    }
+
+    /// An admin's OffsetCommit to the group's coordinator — no member,
+    /// generation -1, which a coordinator takes only for an empty group
+    /// (and makes one that is missing: the tests' groups). The partitions
+    /// it refused, and why.
+    package func commitOffsets(_ group: String, _ offsets: [String: [Int32: Int64]]) async throws -> [(topic: String, partition: Int32, error: Int16)] {
+        if bootstrap == nil { try await connect() }
+        let connection = try await coordinator(group)
+        let (body, version) = try await call(.offsetCommit, { KafkaWire.offsetCommitRequest(version: $0, group: group, offsets) }, on: connection)
+        return try decode { try KafkaWire.offsetCommit(body, version: version) }
+    }
+
+    private static func signed(_ n: Int64) -> String { n > 0 ? "+\(n)" : "\(n)" }
 }
 
 /// One broker's socket: requests out, each answer to the one that waits

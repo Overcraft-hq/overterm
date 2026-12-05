@@ -81,7 +81,19 @@ package final class SQLConsole: ObservableObject {
             cancel: "Don't Run", typedName: name, critical: true, destroys: true)
     }
 
-    /// The statements in order, each a tab. One confirmed by a name typed
+    /// The question a statement with a preview is asked with (a Kafka
+    /// offset reset): the statement, then what its preview read — each
+    /// partition's old → new. Pure.
+    package static func previewQuestion(_ sql: String, preview: QueryResult, on connection: DatabaseConnection) -> WriteConfirmation {
+        WriteConfirmation(
+            title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
+            detail: VisibleText.displayed(sql) + "\n\n" + connection.kind.previewText(preview)
+                + "\n\nRead again when it runs, and refused if a consumer has joined since.",
+            button: "Run", cancel: "Don't Run", destroys: true)
+    }
+
+    /// The statements in order, each a tab. One with a preview is asked
+    /// with what the preview read (its failure shown, nothing run); one confirmed by a name typed
     /// is asked so always; another destroying one first when Settings ▸
     /// Database says; a read-only connection refuses a write.
     package func run(_ statements: [String]) {
@@ -89,6 +101,21 @@ package final class SQLConsole: ObservableObject {
         task = Task { @MainActor in
             for sql in statements {
                 // A write the connection refuses anyway isn't asked about.
+                if let preview = session.connection.kind.preview(of: sql), !session.connection.readOnly {
+                    var answer: Result<QueryResult, Error>?
+                    await session.run([preview], limit: Settings.shared.databaseRowLimit) { _, outcome in answer = outcome }
+                    switch answer {
+                    case .success(let result)?:
+                        guard await confirmWrite(Self.previewQuestion(sql, preview: result, on: session.connection)) else { return }
+                    case .failure(let error)?:
+                        runs.append(Run(sql: sql, error: error.localizedDescription))
+                        selected = runs.last?.id
+                        return
+                    case nil:
+                        return
+                    }
+                    continue
+                }
                 if let name = session.connection.kind.typedName(of: sql), !session.connection.readOnly {
                     let typed = await confirmNamed(Self.namedQuestion(sql, name: name, why: session.connection.kind.danger(of: sql), on: session.connection))
                     guard typed?.trimmingCharacters(in: .whitespacesAndNewlines) == name else { return }
