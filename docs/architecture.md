@@ -1000,8 +1000,18 @@ while it is on screen — which is also the only time a strip over it would
 mean anything.
 
 What gets built is one string (`AskAgentModel.prompt`), which is the part
-worth testing; it is **typed, not sent**, so what to do with it is still
-yours to finish.
+worth testing. Where the target's agent's own hooks speak (ERA-G2; a
+`Target.sends`), the sheet's default is **Send ↩** (ERA-U7, D-22):
+`send(_:toAgent:)` types it and presses Return on its own only when the
+hooks say its turn is over and nothing is asked — `PromptQueue.hold` over
+the prompt alone — and otherwise puts it in the pane's queue (ERA-N4),
+behind what is queued already, to go when the turn ends; never into a
+turn or over a question, never sent into a pane pinned to production
+(typed only there), never typed at a Terraform ask. **Type It ⌥↩** types
+it, Return yours; with no hooks (any other agent, a new tab) Type It is
+the only button. "Stay here" (`AskAgentModel.staysHere`, kept between
+sheets) leaves the tab you are in in front and says in its pane what was
+done.
 
 Other places open the same sheet with what they know: a note, a browser
 page, an API response, a Docker container. What they bring is the text,
@@ -3488,7 +3498,24 @@ in it, and `.obsidian/` is read for where things go, never written.
   else the note without frontmatter and title), filled only when pressed;
   the Pull Request pane lists its open tasks; `notes_branch` gives the
   calling pane's agent its checkout's note, as data, with its open tasks.
-  Reads go through `NoteFiles`; nothing is written but by Open Branch Note.
+  Reads go through `NoteFiles`; nothing is written but by Open Branch Note
+  and Save Session to Note.
+- **A session's result** (NOTE-N3): Save Session to Note — an agent tab's
+  menu, its Agents card's menu, ⌘K — writes a new note,
+  `Sessions/<repo>/<branch> <yyyy-MM-dd HHmm>.md` (numbered, never over
+  one), on the person's command only: the task (its record's text, quoted),
+  the branch, its base and pull request, its commits and changed files
+  against the merge base with the worktree list's base (uncommitted and
+  untracked included; 100 commits and 200 files at most), and the cost from
+  the agent's own log as Tab Info reads it — Claude Code's transcript,
+  Codex's rollout, an estimate at list prices said so; any other agent's
+  "not read". `SessionNote` (`Sources/Overterm/Tasks/`, pure) makes the
+  path, the text and the branch note's line, which goes at the end of that
+  note's `## Sessions` (made when missing; the note made as Open Branch
+  Note makes it) — in its buffer when it is open, else through `NoteFiles`
+  (`TerminalWindowController+SessionNote`). Everything is read locally and
+  sent nowhere; what the agent last said isn't included — what a session's
+  last message gives was never checked.
 
 ## Database (⌥⌘B, sidebar)
 

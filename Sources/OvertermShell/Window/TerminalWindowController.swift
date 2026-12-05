@@ -1133,6 +1133,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.openLink(url, for: tab)
                 },
                 onAnswer: { [weak self] card, choice in self?.answerOverviewCard(card, choice) },
+                onSaveSession: { [weak self] card in
+                    guard let self, let tab = self.store.tabs.first(where: { $0.id == card.id }) else { return }
+                    self.saveSessionToNote(tab)
+                },
                 onTask: { [weak self] row in self?.chooseTaskRow(row) },
                 onForgetTask: { [weak self] row in self?.forgetTask(row) },
                 onDismiss: { [weak self] in self?.hideAgentOverview() }))
@@ -3346,6 +3350,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let askWhy = kubernetesAttentionMenuItem(for: tab) { menu.addItem(askWhy) }
         if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
         if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
+        if let save = saveSessionMenuItem(for: tab) { menu.addItem(save) }
         menu.addItem(
             tab.isSuspended
                 ? ClosureMenuItem("Resume Tab") { [weak self] in self?.resumeTab(tab) }
@@ -3753,7 +3758,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             AskAgentModel.Target(
                 id: other.id, title: other.title,
                 detail: other.activity.isWorking ? "busy" : "idle", color: store.group(of: other)?.color,
-                agent: other.askableAgent?.agent)
+                agent: other.askableAgent?.agent, sends: agentHook(ofPane: other.askableAgent?.pane ?? other.terminal) != nil)
         }
         // The agent New Task starts (agents.newTaskAgent), never Claude regardless (AGT-U8).
         let fresh = Self.newTabAgent
@@ -3766,9 +3771,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         presentSheet { [weak self] close in
             AskAgentView(
                 model: self?.askAgent ?? AskAgentModel(), theme: theme,
-                send: {
+                send: { delivery in
                     close()
-                    self?.sendToAgent()
+                    self?.sendToAgent(delivery)
                 },
                 cancel: {
                     close()
@@ -3789,10 +3794,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// Types the prompt into the chosen agent, or into a new agent tab.
-    private func sendToAgent() {
+    private func sendToAgent(_ delivery: AskAgentModel.Delivery) {
         Task { [weak self] in
             guard let self else { return }
-            self.deliverToAgent(await self.askAgentText())
+            self.deliverToAgent(await self.askAgentText(), delivery: delivery)
         }
     }
 
@@ -3827,20 +3832,25 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         return text.utf8.count >= limit ? text + "\n… diff truncated." : text
     }
 
-    private func deliverToAgent(_ prompt: AgentText) {
+    private func deliverToAgent(_ prompt: AgentText, delivery: AskAgentModel.Delivery = .type) {
         let folder = askAgent.folder
         let chosen = askAgent.chosen
+        let staying = askAgent.staysHere && chosen != nil
         askAgent.stop()
         guard !prompt.isEmpty else { return }
         // A page over the tabs (Docker's) steps aside: the agent's tab is
         // selected under it otherwise, and the prompt typed out of sight.
-        if store.showingOverlay != nil { hideOverlay(focus: false) }
+        // Staying here, nothing is selected under it.
+        if store.showingOverlay != nil, !staying { hideOverlay(focus: false) }
         // A new tab is typed into only once it is open, and only that one:
         // the PATH's warning may stand first, and its Cancel opens none.
         let typeInto: (Tab) -> Void = { [weak self] tab in _ = self?.type(prompt, intoAgent: tab) }
         if let chosen {
             guard let target = store.tabs.first(where: { $0.id == chosen }) else { return }
-            typeInto(target)
+            switch delivery {
+            case .send: send(prompt, toAgent: target, staying: staying)
+            case .type: type(prompt, intoAgent: target, staying: staying)
+            }
         } else if let folder {
             newAgentTab(Self.newTabAgent, in: URL(fileURLWithPath: folder), then: typeInto)
         } else {
@@ -3852,24 +3862,93 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// with it is yours to finish. Never into a tab at a Terraform ask
     /// (3.3): the text would land in the agent's permission prompt. Only
     /// `AgentText`: what is typed into an agent has been scrubbed (SEC-N1).
+    /// `staying`: "Stay here" — typed without switching to its tab.
     @discardableResult
-    package func type(_ prompt: AgentText, intoAgent target: Tab) -> Bool {
+    package func type(_ prompt: AgentText, intoAgent target: Tab, staying: Bool = false) -> Bool {
         guard !terraformAsking(target) else {
             NSSound.beep()
             return false
         }
-        store.reveal(target)
         // The pane its agent runs in, never the shell beside it (AGT-U8).
         let pane = target.askableAgent?.pane ?? target.terminal
+        if !staying { revealAgentPane(pane, of: target) }
+        checkpointBeforePrompt(in: target, pane: pane)
+        // A pane locked by hand takes nothing (TERM-N3): its header says so.
+        guard pane.insertText(prompt.text) else { return false }
+        if staying {
+            sayHere("Typed into \(target.title) — not sent")
+        } else {
+            window?.makeFirstResponder(pane)
+        }
+        return true
+    }
+
+    private func revealAgentPane(_ pane: TerminalView, of target: Tab) {
+        store.reveal(target)
         if pane !== target.terminal {
             target.focus(pane)
             refreshHost(target)
         }
-        checkpointBeforePrompt(in: target, pane: pane)
-        // A pane locked by hand takes nothing (TERM-N3): its header says so.
-        guard pane.insertText(prompt.text) else { return false }
-        window?.makeFirstResponder(pane)
-        return true
+    }
+
+    /// A word in the pane you are in: what was done in a tab you stayed away from.
+    private func sayHere(_ text: String) {
+        guard let here = store.selected?.terminal else { return }
+        blocks(of: here).say(text, done: true)
+    }
+
+    /// What Ask Agent's Send did (ERA-U7).
+    package enum AskSendOutcome: Equatable {
+        /// Typed and Return pressed: its turn was over and it asked nothing.
+        case sent
+        /// In its pane's queue: it goes when its turn ends (`PromptQueue`).
+        case queued(PromptQueue.Hold)
+        /// Typed, not sent: no hooks to tell its turn is over, or a pane
+        /// pinned to production.
+        case typedOnly
+        /// Nothing typed: a Terraform ask, its input locked, its queue full.
+        case refused
+    }
+
+    /// Ask Agent's Send (ERA-U7, D-22): typed and sent only when its own
+    /// hooks say its turn is over and nothing is asked — otherwise queued
+    /// for then, behind what is queued already, never typed into a turn
+    /// or over a question. Never sent into a pane pinned to production
+    /// (typed only, as Type It), never typed at a Terraform ask.
+    @discardableResult
+    package func send(_ prompt: AgentText, toAgent target: Tab, staying: Bool = false, now: Date = Date()) -> AskSendOutcome {
+        guard !terraformAsking(target) else {
+            NSSound.beep()
+            return .refused
+        }
+        let pane = target.askableAgent?.pane ?? target.terminal
+        let facts = promptQueueFacts(target, pane)
+        if facts.production || facts.hook == nil {
+            return type(prompt, intoAgent: target, staying: staying) ? .typedOnly : .refused
+        }
+        let blocks = blocks(of: pane)
+        if !staying { revealAgentPane(pane, of: target) }
+        var alone = PromptQueue()
+        alone.add(prompt: prompt.text)
+        let hold = blocks.promptQueue.isEmpty ? alone.hold(facts, now: now) : .sent
+        if hold == nil {
+            guard typeAndSend(prompt.text, tab: target, pane: pane, now: now) else { return .refused }
+            if staying { sayHere("Sent to \(target.title)") } else { window?.makeFirstResponder(pane) }
+            return .sent
+        }
+        if hold == .locked {
+            NSSound.beep()
+            return .refused
+        }
+        guard blocks.promptQueue.add(prompt: prompt.text) else {
+            NSSound.beep()
+            return .refused
+        }
+        drainPromptQueues(now: now)
+        let why = blocks.promptQueueHold ?? hold ?? .working
+        let words = "Queued for \(target.title): \(why.words)"
+        if staying { sayHere(words) } else { blocks.say(words, done: false) }
+        return .queued(why)
     }
 
     // MARK: Inbox
@@ -4320,6 +4399,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             PaletteItem(
                 id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append"
             ) { [weak self] _, _ in self?.lastOutputToNote(nil) },
+            PaletteItem(
+                id: "a.sessionToNote", group: .action, title: SessionNote.commandTitle,
+                subtitle: "The task, commits, changed files and cost, linked from the branch’s note", symbol: "doc.text.below.ecg"
+            ) { [weak self] _, _ in
+                guard let self, let tab = self.store.selected else { return NSSound.beep() }
+                self.saveSessionToNote(tab)
+            },
         ]
         // Obsidian's Insert template, while a note is open in the editor.
         if editor?.active?.isNote == true {

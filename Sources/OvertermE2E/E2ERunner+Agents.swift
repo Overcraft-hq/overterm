@@ -1,5 +1,6 @@
 #if E2E
 import AppKit
+import SwiftUI
 
 /// opencode, pi and Gemini CLI as Overterm knows them: in the menus, their
 /// launches (the bridge each the way it takes one), their processes
@@ -59,6 +60,7 @@ extension E2ERunner {
 
         await agentHooksChecks()
         await promptQueueChecks()
+        await askAgentSendChecks()
 
         // The stand-ins: each prints its question and waits.
         let bin = scratch.appendingPathComponent("agents-bin", isDirectory: true)
@@ -364,6 +366,62 @@ extension E2ERunner {
         app.drainPromptQueues()
         check("resumed, the second goes", await eventually(8) { FileManager.default.fileExists(atPath: second.path) })
         check("and the header's label is gone", await eventually(5) { !Self.accessibilityPress("pane.promptQueue", in: content, press: false) })
+    }
+    /// ERA-U7: Ask Agent's Send types and presses Return only when the
+    /// target's own hooks say its turn is over; mid-turn it is queued for
+    /// then; with no hooks it is typed only. "Stay here" leaves you where
+    /// you are. A shell stands in for the agent, its hooks told to the window.
+    func askAgentSendChecks() async {
+        app.newTab(in: scratch)
+        guard let target = app.store.selected, let window = app.window else { return check("an Ask Agent target", false) }
+        let pane = target.terminal
+        check("its shell is up", await eventually(15) { pane.shellReported })
+        app.newTab(in: scratch)
+        guard let here = app.store.selected else { return check("a tab to stay in", false) }
+        check("its shell is up too", await eventually(15) { here.terminal.shellReported })
+        let tag = pane.processTag
+        let ended = Date().addingTimeInterval(-5)
+        app.receiveAgentHook(tag: tag, event: .turnStarted, now: ended.addingTimeInterval(-1))
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil), now: ended)
+
+        // The sheet offers Send for a target whose hooks speak, Type It a key away.
+        app.presentAskAgent(text: "ask-send-check", command: nil, folder: nil, targets: [target])
+        check("the sheet opens", await eventually(3) { window.attachedSheet != nil })
+        check("Send is offered where the hooks speak", app.askAgent.chosenSends)
+        Self.accessibilityTree(true)
+        func button(_ id: String) -> Bool {
+            guard let root = window.attachedSheet?.contentView else { return false }
+            return Self.accessibilityPress(id, in: root, press: false)
+        }
+        check("Send ↩, and Type It a keystroke away", await eventually(5) { button("askAgent.send") && button("askAgent.typeIt") })
+        Self.accessibilityTree(false)
+        (window.attachedSheet?.contentViewController as? NSHostingController<AskAgentView>)?.rootView.cancel()
+        check("Cancel puts it away", await eventually(5) { window.attachedSheet == nil })
+
+        let sent = out("ask-sent")
+        let outcome = app.send(AgentText(scrubbing: "echo sent > \(sent.path)"), toAgent: target, staying: true)
+        check("idle by its hooks: sent", outcome == .sent, "\(outcome)")
+        check("Return pressed: it ran", await eventually(8) { FileManager.default.fileExists(atPath: sent.path) })
+        check("staying here: the tab you were in is still in front", app.store.selected === here)
+        check("and it says what was done", app.blocks(of: here.terminal).notice?.text.hasPrefix("Sent to") == true)
+        check("its run ended: its hooks forgotten", await eventually(8) { self.app.agentHook(ofPane: pane) == nil })
+
+        let queued = out("ask-queued")
+        app.receiveAgentHook(tag: tag, event: .turnStarted)
+        let midTurn = app.send(AgentText(scrubbing: "echo queued > \(queued.path)"), toAgent: target, staying: true)
+        check("mid-turn: queued for its end, never typed into it", midTurn == .queued(.working), "\(midTurn)")
+        check("nothing typed yet", app.blocks(of: pane).promptQueue.count == 1 && !FileManager.default.fileExists(atPath: queued.path))
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil))
+        check("sent once the turn ended", await eventually(8) { FileManager.default.fileExists(atPath: queued.path) })
+        check("its hooks forgotten again", await eventually(8) { self.app.agentHook(ofPane: pane) == nil })
+
+        let typed = out("ask-typed")
+        let silent = app.send(AgentText(scrubbing: "echo typed > \(typed.path)"), toAgent: target, staying: false)
+        check("no hooks: typed only, Return yours", silent == .typedOnly, "\(silent)")
+        check("not staying: its tab is in front", app.store.selected === target)
+        try? await Task.sleep(for: .seconds(1))
+        check("and nothing ran", !FileManager.default.fileExists(atPath: typed.path))
+        pane.pressControlC()
     }
 }
 #endif

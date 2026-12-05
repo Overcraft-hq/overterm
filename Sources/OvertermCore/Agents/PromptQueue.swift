@@ -50,13 +50,25 @@ package struct PromptQueue: Equatable, Sendable {
         return true
     }
 
-    package static func clean(_ text: String) -> String? {
+    /// Ask Agent's prompt queued as it would be typed (ERA-U7): its lines
+    /// kept — it goes as one paste, where a newline doesn't send — and
+    /// not cut, Ask Agent bounds it; other control characters dropped.
+    @discardableResult
+    package mutating func add(prompt text: String) -> Bool {
+        guard let clean = Self.clean(text, keepsLines: true), items.count < Self.capacity else { return false }
+        items.append(Item(text: clean))
+        return true
+    }
+
+    package static func clean(_ text: String, keepsLines: Bool = false) -> String? {
         let words = text.unicodeScalars.map { scalar -> String in
-            if scalar == "\n" || scalar == "\r" || scalar == "\t" { return " " }
+            if scalar == "\n" || scalar == "\t" { return keepsLines ? String(scalar) : " " }
+            if scalar == "\r" { return keepsLines ? "" : " " }
             return CharacterSet.controlCharacters.contains(scalar) ? "" : String(scalar)
         }.joined()
-        let line = words.trimmingCharacters(in: .whitespaces)
-        return line.isEmpty ? nil : String(line.prefix(longest))
+        let line = words.trimmingCharacters(in: keepsLines ? .whitespacesAndNewlines : .whitespaces)
+        guard !line.isEmpty else { return nil }
+        return keepsLines ? line : String(line.prefix(longest))
     }
 
     package mutating func remove(_ id: UUID) { items.removeAll { $0.id == id } }
