@@ -14,6 +14,7 @@ extension E2ERunner {
         registry.add(7, .init(text: #"{"type": "record", "name": "Order", "fields": [{"name": "id", "type": "long"}, {"name": "sku", "type": "string"}]}"#))
         let avro: [UInt8] = [0, 0, 0, 0, 7, 0x54] + [6] + Array("A-1".utf8)  // id 42, sku "A-1"
         await kafkaSchemaChecks(registry, avro)
+        await kafkaAuthChecks()
 
         var connection = DatabaseConnection(name: "Kafka", kind: .kafka)
         connection.host = "127.0.0.1"
@@ -74,6 +75,52 @@ extension E2ERunner {
                 return row[4] == #"{"id":42,"sku":"A-1"}"# && row[6] == "Avro #7"
             }, "\(String(describing: editor.active?.sqlConsole?.current?.result?.rows)) \(editor.active?.sqlConsole?.current?.error ?? "")")
         await model.session(withRegistry).close()
+        await session.close()
+    }
+
+    /// KAFKA-5: OAUTHBEARER's token from a fake token URL, kept and asked
+    /// once; the form's rules for the new ways in. With the broker's SASL
+    /// listener on :59093, a connection signs in with that token through
+    /// the database model, its secret in the store's keychain.
+    private func kafkaAuthChecks() async {
+        let tokens = FakeOAuthServer(clientID: "ot-client", secret: "s3cret", life: 3600)
+        do { try tokens.start() } catch { return check("a fake token URL", false, "\(error)") }
+        defer { tokens.stop() }
+        var connection = DatabaseConnection(name: "Kafka OAuth", kind: .kafka)
+        connection.host = "localhost"
+        connection.port = 59093
+        connection.sslMode = .disable
+        connection.authSource = "OAUTHBEARER"
+        connection.user = "ot-client"
+        check("OAUTHBEARER asks for its token URL", connection.problem?.contains("token URL") == true, connection.problem ?? "")
+        connection.tokenURL = "http://login.example.com/token"
+        check("a token URL in the clear is refused", connection.problem?.contains("https") == true, connection.problem ?? "")
+        connection.tokenURL = tokens.url
+        check("OAUTHBEARER's connection is complete", connection.problem == nil, connection.problem ?? "")
+        var certificate = connection
+        certificate.clientCertificate = .pkcs12
+        check("a client certificate needs TLS", certificate.problem?.contains("TLS") == true, certificate.problem ?? "")
+        if let oauth = KafkaOAuth(connection, secret: "s3cret") {
+            let first = try? await oauth.current()
+            let second = try? await oauth.current()
+            let fetches = await oauth.fetches
+            check("a token is fetched once and kept", first != nil && first == second && fetches == 1, "\(fetches)")
+        } else {
+            check("a token client", false)
+        }
+        let probe = KafkaDriver(connection, password: "s3cret")
+        do {
+            try await probe.connect()
+            await probe.close()
+        } catch {
+            print("E2E SKIP Kafka's OAUTHBEARER sign-in: \(error.localizedDescription) — Scripts/database-test-servers.sh kafka starts its listener")
+            return
+        }
+        let model = DatabaseModel.shared
+        try? model.store.save(connection, password: "s3cret")
+        let session = model.session(connection)
+        await session.open()
+        check("a Kafka connection signs in with OAUTHBEARER", session.state == .open, "\(session.state)")
         await session.close()
     }
 

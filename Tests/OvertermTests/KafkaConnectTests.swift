@@ -7,7 +7,7 @@ import XCTest
 /// Kafka Connect's and ksqlDB's console languages and answers — offline;
 /// their drivers against `FakeKafkaREST`, always; against Confluent's
 /// images when OVERTERM_DB_TESTS=1 and `Scripts/database-test-servers.sh
-/// kafka` runs them (Connect on :58083, ksqlDB on :58088).
+/// kafka` runs them (Connect on :58083, ksqlDB on :58089).
 final class KafkaConnectTests: XCTestCase {
     // MARK: Connect's language
 
@@ -396,7 +396,7 @@ final class KafkaConnectTests: XCTestCase {
 
     // MARK: Real servers
 
-    /// `Scripts/database-test-servers.sh kafka`'s Connect (:58083) and ksqlDB (:58088).
+    /// `Scripts/database-test-servers.sh kafka`'s Connect (:58083) and ksqlDB (:58089).
     func testAgainstRealConnectAndKsqlDB() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["OVERTERM_DB_TESTS"] == "1", "OVERTERM_DB_TESTS=1 with Scripts/database-test-servers.sh kafka")
         let connect = KafkaConnectDriver(connection(.kafkaConnect, port: 58083), password: nil)
@@ -424,7 +424,7 @@ final class KafkaConnectTests: XCTestCase {
         XCTAssertFalse(left.contains { $0.name == name })
         await connect.close()
 
-        let ksql = KsqlDBDriver(connection(.ksqldb, port: 58088), password: nil)
+        let ksql = KsqlDBDriver(connection(.ksqldb, port: 58089), password: nil)
         try await ksql.connect()
         let stream = "OT_\(UUID().uuidString.prefix(8).uppercased())"
         _ = try await ksql.execute(

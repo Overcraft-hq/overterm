@@ -4086,10 +4086,42 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   is reached directly, never through the SSH tunnel. Tested against
   `FakeSchemaRegistry` and hand-written values, and against the script's
   Confluent registry with values its console producers wrote.
+- **Other ways in** (`KafkaClientIdentity`, `KafkaOAuth`, `KafkaKerberos`,
+  issue-tracker#136 KAFKA-5). mTLS: a PEM chain (its file named — it is
+  public) and its key, or a PKCS#12 bundle; the key or the bundle is read
+  once when chosen into the keychain (`.clientKey`; a bundle as base64),
+  its passphrase beside it (`.clientPassphrase`), and given to NIOSSL
+  in memory — a PEM key always with a passphrase callback, or BoringSSL
+  would ask on stdin. `problem` wants TLS on for one. SASL OAUTHBEARER:
+  the client credentials grant at the token URL (https, or http to this
+  Mac only; no credentials in it), the client ID the connection's user,
+  its secret the password, by Basic auth form-encoded as RFC 6749 and
+  Kafka's client send them; the token kept for the driver and fetched
+  again at 80 % of its life (Kafka's refresh window, never later than a
+  minute before it ends) — `expires_in`, else the JWT's `exp`, else five
+  minutes —, one fetch at a time; RFC 7628's message; a refusal's
+  challenge answered with ^A and said. Every SASL session's end
+  (SaslAuthenticate v1's `session_lifetime_ms`, a token's expiry) closes
+  the connection 10 s early and the next command signs in again
+  (`KafkaConnection.isActive`), before a broker with
+  `connections.max.reauth.ms` would. GSSAPI: macOS's GSS.framework —
+  no dependency, no keytab or password of Overterm's: the ticket kinit got
+  (its default cache, or the principal named), its lifetime asked first
+  since macOS acquires lazily (no ticket says to run kinit); the service
+  `kafka@<broker host>` (the service name settable), mutual
+  authentication, then RFC 4752's security-layer offer answered "none".
+  GSS blocks while it asks the KDC, so each step runs on a queue of its
+  own, never on the cooperative pool; the OIDs are passed by their bytes
+  (GSS's globals aren't concurrency-safe to Swift).
 - **Tests**: `KafkaTests` — the bytes, versions, codecs, the language,
   always; a broker's topics, PEEK, PUBLISH, each codec and every SASL
-  mechanism with `Scripts/database-test-servers.sh kafka` and
-  `OVERTERM_DB_TESTS=1`.
+  password mechanism with `Scripts/database-test-servers.sh kafka` and
+  `OVERTERM_DB_TESTS=1`. `KafkaAuthTests` — the token client against
+  `FakeOAuthServer`, certificates openssl makes, a Kerberos sign-in with
+  no ticket (its own krb5.conf and file cache, never this Mac's), always;
+  with the script, its broker's mTLS listener (PEM and PKCS#12),
+  OAUTHBEARER with Kafka's unsecured tokens and GSSAPI against the
+  script's KDC (realm OT.TEST, kinit into a file cache of the test's).
 
 ### Kafka Connect and ksqlDB (their REST APIs)
 
@@ -4141,7 +4173,7 @@ again before sending.
   decoding from fixtures, both drivers against `FakeKafkaREST` (one fake
   for both APIs: connectors made, failed, restarted, deleted; a push query
   counted closed), always; Connect and ksqlDB of `Scripts/database-test-
-  servers.sh kafka` (:58083, :58088) with `OVERTERM_DB_TESTS=1`. The
+  servers.sh kafka` (:58083, :58089) with `OVERTERM_DB_TESTS=1`. The
   `database` scenario's `kafkaRESTChecks`.
 
 ### Oracle Database
