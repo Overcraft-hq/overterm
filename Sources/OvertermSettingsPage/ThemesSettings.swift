@@ -46,6 +46,10 @@ package struct ThemesSettings: View {
     @State private var editing: ThemeEditorView.Target?
     /// What an import or a save said went wrong.
     @State private var problem: String?
+    /// The card the keyboard is on (SET-U7): arrows move it, Return picks.
+    @FocusState private var focusedTheme: String?
+    /// The gallery's width, for how many cards a row holds (↑ ↓ move a row).
+    @State private var galleryWidth: CGFloat = 0
 
     /// Where ⌘K's Themes settings land: the block that holds them, marked.
     package static let currentID = "themes.current"
@@ -262,23 +266,73 @@ package struct ThemesSettings: View {
         return model.themeShowing == .popular ? "Search the ten" : "Search \(catalog.entries.count) themes"
     }
 
+    /// A card picked, by a click or Return: the theme set, the keyboard left on it.
+    private func pick(_ entry: ThemeCatalog.Entry) {
+        settings.set(slot.key, .string(entry.theme.name))
+        focusedTheme = entry.id
+    }
+
+    /// What a card's menu offers — the right click's and the "…" button's,
+    /// one list. Edit, Show in Finder and Delete only for your own themes' files.
+    private func actions(_ entry: ThemeCatalog.Entry) -> ThemeCardActions {
+        var edit: (() -> Void)?
+        var reveal: (() -> Void)?
+        var remove: (() -> Void)?
+        if entry.source == .user {
+            edit = { editing = .init(entry: entry, duplicate: false) }
+            if let url = entry.url {
+                reveal = { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                remove = { delete(entry) }
+            }
+        }
+        return ThemeCardActions(
+            duplicate: { editing = .init(entry: entry, duplicate: true) }, edit: edit, showInFinder: reveal, delete: remove)
+    }
+
+    /// An arrow on a card: the next one along, or a row up or down —
+    /// scrolled to first, so a card the lazy grid hadn't made yet is there
+    /// to take the keyboard.
+    private func move(from index: Int, _ direction: MoveCommandDirection, proxy: ScrollViewProxy) {
+        let move: ThemeGallery.Move
+        switch direction {
+        case .left: move = .left
+        case .right: move = .right
+        case .up: move = .up
+        case .down: move = .down
+        @unknown default: return
+        }
+        let list = shown
+        guard let next = ThemeGallery.target(from: index, move, columns: ThemeGallery.columns(width: galleryWidth), count: list.count) else { return }
+        let id = list[next].id
+        proxy.scrollTo(id)
+        DispatchQueue.main.async { focusedTheme = id }
+    }
+
     private var gallery: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 208, maximum: 280), spacing: 14)], alignment: .leading, spacing: 14) {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
-                ThemeCard(
-                    entry: entry, isSelected: entry.theme.name == chosen, index: index, theme: theme,
-                    pick: { settings.set(slot.key, .string(entry.theme.name)) }
-                )
-                .contextMenu {
-                    Button("Duplicate and Edit…") { editing = .init(entry: entry, duplicate: true) }
-                    if entry.source == .user {
-                        Button("Edit…") { editing = .init(entry: entry, duplicate: false) }
-                        if let url = entry.url { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
-                        Divider()
-                        Button("Delete…", role: .destructive) { delete(entry) }
+        ScrollViewReader { proxy in
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: ThemeGallery.minimumWidth, maximum: 280), spacing: ThemeGallery.spacing)], alignment: .leading,
+                spacing: ThemeGallery.spacing
+            ) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
+                    ThemeCard(
+                        entry: entry, isSelected: entry.theme.name == chosen, isFocused: focusedTheme == entry.id, index: index, theme: theme,
+                        actions: actions(entry), pick: { pick(entry) }
+                    )
+                    .id(entry.id)
+                    // A button the keyboard reaches (SET-U7): Tab onto it, the
+                    // arrows along the grid, Return or Space to pick.
+                    .focusable(interactions: .edit)
+                    .focusEffectDisabled()
+                    .focused($focusedTheme, equals: entry.id)
+                    .onKeyPress(keys: [.return, .space]) { _ in
+                        pick(entry)
+                        return .handled
                     }
+                    .onMoveCommand { direction in move(from: index, direction, proxy: proxy) }
                 }
             }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { galleryWidth = $0 })
         }
         .motionAnimation(.easeInOut(duration: 0.2), value: shown.count)
         // A theme file dropped on the gallery is imported.
@@ -311,14 +365,83 @@ package struct ThemesSettings: View {
     }
 }
 
+/// The gallery's keys and words (SET-U7). Pure.
+package enum ThemeGallery {
+    /// A card's narrowest, and the gap between cards, as the grid lays them.
+    package static let minimumWidth: CGFloat = 208
+    package static let spacing: CGFloat = 14
+
+    /// How many cards a row holds at `width`: as many of the narrowest as
+    /// fit with their gaps, as an adaptive grid item lays them; one at least.
+    package static func columns(width: CGFloat) -> Int {
+        guard width > 0 else { return 1 }
+        return max(1, Int(((width + spacing) / (minimumWidth + spacing)).rounded(.down)))
+    }
+
+    package enum Move: Sendable { case left, right, up, down }
+
+    /// The card an arrow goes to from `index` among `count`, `columns` a
+    /// row: nil at an edge, where it stays. No card yet: the first.
+    package static func target(from index: Int?, _ move: Move, columns: Int, count: Int) -> Int? {
+        guard count > 0 else { return nil }
+        guard let index, (0..<count).contains(index) else { return 0 }
+        let row = max(1, columns)
+        let next: Int
+        switch move {
+        case .left: next = index % row == 0 ? -1 : index - 1
+        case .right: next = (index + 1) % row == 0 ? -1 : index + 1
+        case .up: next = index - row
+        case .down: next = index + row
+        }
+        return (0..<count).contains(next) ? next : nil
+    }
+
+    /// What VoiceOver says of a card: "Dracula, dark, selected".
+    package static func spokenLabel(name: String, isDark: Bool, isSelected: Bool, isYours: Bool) -> String {
+        var words = [name, isDark ? "dark" : "light"]
+        if isYours { words.append("yours") }
+        if isSelected { words.append("selected") }
+        return words.joined(separator: ", ")
+    }
+}
+
+/// A card's verbs: Duplicate and Edit for every theme; plain Edit, Show in
+/// Finder and Delete only for one of yours (nil: greyed, or not offered).
+struct ThemeCardActions {
+    let duplicate: () -> Void
+    let edit: (() -> Void)?
+    let showInFinder: (() -> Void)?
+    let delete: (() -> Void)?
+}
+
 /// One theme in the gallery: its preview, its name, and what it costs to
 /// look at — nothing moves until the pointer is on it.
 private struct ThemeCard: View {
     let entry: ThemeCatalog.Entry
     let isSelected: Bool
+    let isFocused: Bool
     let index: Int
     @ObservedObject var theme: ChromeTheme
+    let actions: ThemeCardActions
     let pick: () -> Void
+
+    /// The right click's and the "…" button's menu, one list; what only
+    /// your own themes can do greyed on the others, saying so.
+    @ViewBuilder private var menuItems: some View {
+        Button("Duplicate and Edit…", action: actions.duplicate)
+        if let edit = actions.edit {
+            Button("Edit…", action: edit)
+        } else {
+            Button("Edit… (only your own themes)") {}.disabled(true)
+        }
+        if let reveal = actions.showInFinder { Button("Show in Finder", action: reveal) }
+        Divider()
+        if let delete = actions.delete {
+            Button("Delete…", role: .destructive, action: delete)
+        } else {
+            Button("Delete… (only your own themes)") {}.disabled(true)
+        }
+    }
 
     @State private var hovering = false
     @State private var shown = false
@@ -331,6 +454,12 @@ private struct ThemeCard: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(theme.accent, lineWidth: isSelected ? 2 : 0)
                         .padding(-2.5)
+                )
+                // Where the keyboard stands, outside the selection's ring.
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: isFocused ? 3 : 0)
+                        .padding(-6)
                 )
                 .overlay(alignment: .topTrailing) {
                     if isSelected {
@@ -357,6 +486,18 @@ private struct ThemeCard: View {
                         .background(RoundedRectangle(cornerRadius: 3).fill(theme.iconBg))
                 }
                 Spacer(minLength: 0)
+                // The verbs in sight, not only under a right click (SET-U7).
+                Menu {
+                    menuItems
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.system(size: ChromeMetrics.text(12)))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .foregroundStyle(theme.text3)
+                .help("Duplicate, edit or delete this theme")
+                .accessibilityIdentifier("theme.menu.\(entry.theme.name)")
             }
         }
         .scaleEffect(hovering ? 1.03 : 1)
@@ -373,7 +514,23 @@ private struct ThemeCard: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: pick)
+        .contextMenu { menuItems }
         .help(entry.theme.isDark ? "Dark" : "Light")
+        // One element for VoiceOver: a button named by what it is, its
+        // menu's verbs as its actions.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            Text(
+                verbatim: ThemeGallery.spokenLabel(
+                    name: entry.theme.name, isDark: entry.theme.isDark, isSelected: isSelected, isYours: entry.source == .user))
+        )
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAction(.default, pick)
+        .accessibilityActions {
+            Button("Duplicate and Edit…", action: actions.duplicate)
+            if let edit = actions.edit { Button("Edit…", action: edit) }
+            if let delete = actions.delete { Button("Delete…", action: delete) }
+        }
         .accessibilityIdentifier("theme.\(entry.theme.name)")
     }
 }

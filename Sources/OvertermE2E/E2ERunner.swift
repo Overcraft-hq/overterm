@@ -5804,6 +5804,20 @@ package final class E2ERunner {
             await eventually(3) { app.store.tabs.allSatisfy { $0.terminals.allSatisfy { $0.appliedConfigs > 0 } } },
             "\(app.store.tabs.flatMap(\.terminals).map(\.appliedConfigs))")
 
+        // SET-U7: each card is one button VoiceOver names — its name, its
+        // kind, picked or not — with its menu's verbs as its actions.
+        Self.accessibilityTree(true)
+        await pause(0.5)
+        let picked = app.settingsView.flatMap { Self.accessibilityActions("theme.Claude Dark", in: $0) }
+        check("a card says its name, its kind and that it is the one picked", picked?.text.contains("Claude Dark, dark, selected") == true, "\(picked as Any)")
+        check("and offers its menu's verbs to VoiceOver", picked?.actions.contains("Duplicate and Edit…") == true, "\(picked?.actions ?? [])")
+        let other = app.settingsView.flatMap { Self.accessibilityActions("theme.Dracula", in: $0) }
+        check(
+            "another, bundled and not picked, says so, with no Edit or Delete",
+            other?.text.contains("Dracula, dark") == true && other?.text.contains("selected") == false && other?.actions.contains("Delete…") == false,
+            "\(other as Any)")
+        Self.accessibilityTree(false)
+
         // The chrome is drawn from the terminal's theme, and used to wait
         // for the next launch to say so.
         check(

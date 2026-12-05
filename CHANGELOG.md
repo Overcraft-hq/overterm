@@ -242,6 +242,7 @@ version is tagged `v<version>`.
 - Settings: a number can be typed beside its stepper, checked against its range; a slider saves when let go; a font can be typed by name, and one not installed is said
 - Settings: Open Your Ghostty Config opens it in Overterm's editor, and a config that doesn't exist yet is said, with Create, instead of being made
 - Settings: the JSON view is Overterm's editor — JSON's colours, line numbers, and settings' keys, their choices and command ids completed as you type
+- Settings ▸ Themes: the gallery works from the keyboard — Tab onto a card, the arrows move between them, Return picks — each card has a "…" menu with Duplicate, Edit and Delete, and VoiceOver says it as "Dracula, dark, selected"
 
 ## 1.6.8 — 2026-11-26
 
