@@ -24,6 +24,7 @@ version is tagged `v<version>`.
 - Agents: Claude Code started from Overterm tells it through its own hooks — added for that launch beside yours, nothing written into ~/.claude — when its turn starts and ends and which tool it asks to run; the tab's mark and the Inbox's card say the tool and its command, secrets masked (Settings ▸ Agents ▸ Hear Claude Code's own hooks)
 - Agents: the Mac stays awake while an agent's turn runs and sleeps again when it ends, waits for you or its tab closes — shown in Activity's Preventing Sleep column, switched off in Settings ▸ Agents
 - Editor: the header's ± shows the file against HEAD or the branch's base inline — removed lines above the lines that replaced them, new ones shaded — with Next/Previous Change and Revert Hunk (asked, undoable); a clean file another program rewrote offers it
+- Editor: a conflicted file can be resolved in three panes — ours, the result and theirs side by side, each conflict shaded and followed, Accept on either side; the conflict bar keeps its buttons and Mark Resolved
 - Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming

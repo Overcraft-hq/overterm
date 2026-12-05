@@ -1393,7 +1393,14 @@ the readers it uses are in `Sources/Overterm/Git/`.
   conflict (`isConflicted`, the window's `DiffModel.files`), greyed while
   markers are left: the buffer saved unformatted, then `DiffModel.markResolved`
   (`git add`) through `onMarkConflictResolved`; the bar follows
-  `DiffModel.conflicts`. No three-pane ours/result/theirs view yet.
+  `DiffModel.conflicts`. Three Panes (the bar's toggle, `editor.conflictPanes`)
+  lays ours left of the result and theirs right of it, a third each
+  (`EditorConflictSidePane`, read only): each side is the buffer with every
+  conflict taken from that side (`ConflictSides`, pure, Core — the
+  buffer's own markers, never the index, so a side shows what its Accept
+  would write), its conflicts shaded, the one at the result's caret
+  stronger and scrolled to; a side's Accept is `acceptConflict` on it. The
+  result stays the editable text. With no conflict left the panes go.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the
