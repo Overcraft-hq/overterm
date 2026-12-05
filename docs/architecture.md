@@ -1754,9 +1754,12 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   is (`MCPApprovals.request(handBack:)`: the Inbox's card, the tab marked,
   the asker named, the sheet in front, 10 minutes), at most two a pane
   from the check to the answer. Its button only opens the page's own
-  flow — Init…'s fetch list, Plan with its questions, Activity's Free :N
-  (the holder read again there), Left Behind for the tab — read again at
-  the press; the person presses the real button. Not Now opens nothing.
+  flow — Init…'s fetch list (which always asks), the root's card in the
+  Terraform panel (its tab selected; the press never starts a plan, even
+  where Plan would ask nothing), Activity's Free :N (the holder read again
+  there), Left Behind for the tab — read again at the press, in the
+  checkout the card named only, the feature still on; the person presses
+  the real button. Not Now opens nothing.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's
@@ -2548,6 +2551,26 @@ reset has passed, nor one with no reset to tell — once a window (by its
 reset, `UsageModel.alerted`, app-wide), and the notice says how old the
 figures are (`AttentionNotifier.notifyUsage`, under Notifications'
 switch).
+
+Spend budgets (ERA-N5): Settings ▸ General ▸ Usage ▸ Budget a day and
+Budget a task (`general.usageDayBudget`, `general.usageTaskBudget`,
+dollars at list prices, 0 none) and Offer to stop an agent past its task
+budget (`general.usageBudgetStop`, off) — all four of the group's caps
+held when edited outside the page. `UsageBudget` (pure) reads a week's
+`UsageBreakdown`: today's spend against the day's cap, each session's
+(its logs together, a week) against the task's; a breach once a day or a
+session (`sent`), every sentence an estimate, tokens with no price named
+and never counted; `concerns` says which tabs — a task's by its session
+id, else its agent and folder (a subfolder's log counts), the day's by the
+folders that spent today. `UsageBudgetWatch` (OvertermShell, one for the
+app): while a cap is set, every two minutes, its own `UsageTailScanner`
+over both agents' logs off the main thread — no network —; a breach is
+posted (`notifyUsage`), its tabs marked (`TabActivity.budgetPassed`,
+`.failed`) and, for a task with the offer on and its agent running
+(`PaneAgent.lookup`), asked in its window (`UsageBudgetQuestion`): Stop
+Agent… is Activity's `activityStop`, which reads it again and asks its own
+question before anything is sent; Keep Going sends nothing. Tab Info's
+session lines carry the estimate and "≈ $X of your $Y a task".
 
 What isn't read is said (AGT-U10, `UsageReadability`, pure): a line an
 agent the app starts — Claude Code's and Codex's what is read and from
@@ -3434,6 +3457,20 @@ in it, and `.obsidian/` is read for where things go, never written.
   Graph View (`NotesGraph`, deterministic force layout off the main thread)
   joins the right-hand slot; the panel's lower half is backlinks, outline,
   tags and tasks (`NotesDetailView`).
+- **The branch note** (NOTE-N1): `Branches/<repo>/<branch>.md`
+  (`BranchNote.path`, `<repo>` the main checkout's folder) is the task's
+  context. `BranchNotes` (`Sources/Overterm/Tasks/`) holds which branches
+  have one and each one's open tasks — taken from the index the vault
+  already loaded (`installBranchNotes`, a sink on `NotesModel.index`), never
+  a read of its own, so a vault nothing has loaded marks nothing yet — and
+  each worktree's repository from the windows' worktree lists. Overgit's
+  worktree row and the strip (the selected tab's branch) mark it with its
+  open tasks and open it; the row's menu makes one. New Task offers the
+  note as the agent's first prompt (`BranchNoteBrief`: its Brief section,
+  else the note without frontmatter and title), filled only when pressed;
+  the Pull Request pane lists its open tasks; `notes_branch` gives the
+  calling pane's agent its checkout's note, as data, with its open tasks.
+  Reads go through `NoteFiles`; nothing is written but by Open Branch Note.
 
 ## Database (⌥⌘B, sidebar)
 

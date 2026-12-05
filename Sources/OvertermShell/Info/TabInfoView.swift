@@ -291,13 +291,14 @@ package struct TabInfoView: View {
     /// The Codex session's line under its numbers: turns aren't counted,
     /// the money is an estimate, and a quota reading carries its age —
     /// a window that has rolled over gives no percentage. Pure.
-    package nonisolated static func codexLines(_ usage: CodexSessionUsage, now: Date = Date()) -> [String] {
+    package nonisolated static func codexLines(_ usage: CodexSessionUsage, taskBudget: Double? = nil, now: Date = Date()) -> [String] {
         var total = "\(tokens(usage.tokens.total)) tokens in all"
         if usage.reasoning > 0 { total += " · \(tokens(usage.reasoning)) of the output reasoning" }
         if let dollars = usage.dollars {
             total += " · ≈ " + String(format: "$%.2f", dollars) + " at list prices (an estimate)"
         }
         var lines = [total]
+        if let budget = UsageBudget.ofTask(usage.dollars, cap: taskBudget) { lines.append(budget) }
         if let meter = usage.meters.first(where: \.isSession) ?? usage.meters.first {
             let age = usage.lastActivity.map { " · as of " + duration(max(0, now.timeIntervalSince($0))) + " ago" } ?? ""
             let reading = meter.isSpent(now) ? "rolled over — no reading for the window running now" : "\(meter.reading(now)) used, \(meter.resets(now))"
@@ -323,7 +324,7 @@ package struct TabInfoView: View {
                     tokenStat("output", usage.tokens.output)
                     tokenStat("cache read", usage.tokens.cacheRead)
                 }
-                ForEach(Self.codexLines(usage), id: \.self) { line in
+                ForEach(Self.codexLines(usage, taskBudget: Settings.shared.usageTaskBudget), id: \.self) { line in
                     Text(verbatim: line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
                 }
             }
@@ -335,6 +336,23 @@ package struct TabInfoView: View {
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
             }
         }
+    }
+
+    /// What a Claude session cost at list prices, an estimate; nil where
+    /// its model has no price. Pure.
+    package nonisolated static func claudeDollars(_ usage: ClaudeUsage) -> Double? {
+        guard let model = usage.model else { return nil }
+        return ModelPricing.cost(
+            UsageTokens(input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite5m: usage.cacheWrite), model: model)
+    }
+
+    /// The Claude session's lines under its numbers: replies and tokens, the
+    /// estimate, and the task budget it is counted against (ERA-N5). Pure.
+    package nonisolated static func claudeLines(_ usage: ClaudeUsage, taskBudget: Double? = nil) -> [String] {
+        var total = "\(usage.replies) replies · \(tokens(usage.total)) tokens in all"
+        let dollars = claudeDollars(usage)
+        if let dollars { total += " · ≈ " + String(format: "$%.2f", dollars) + " at list prices (an estimate)" }
+        return [total] + [UsageBudget.ofTask(dollars, cap: taskBudget)].compactMap { $0 }
     }
 
     @ViewBuilder private var claudeSection: some View {
@@ -357,9 +375,9 @@ package struct TabInfoView: View {
                     tokenStat("cache read", usage.cacheRead)
                     tokenStat("cache write", usage.cacheWrite)
                 }
-                Text(verbatim: "\(usage.replies) replies · \(Self.tokens(usage.total)) tokens in all")
-                    .font(.system(size: ChromeMetrics.text(11)))
-                    .foregroundStyle(theme.dimText)
+                ForEach(Self.claudeLines(usage, taskBudget: Settings.shared.usageTaskBudget), id: \.self) { line in
+                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+                }
             }
         }
     }

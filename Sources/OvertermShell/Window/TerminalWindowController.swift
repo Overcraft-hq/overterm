@@ -636,6 +636,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     actions.openPullRequest = { [weak self] in self?.openWorktreePullRequest($0) }
                     actions.review = { [weak self] in self?.reviewWorktree($0) }
                     actions.finish = { [weak self] in self?.finishTask($0) }
+                    actions.openBranchNote = { [weak self] in self?.openBranchNote(of: $0) }
                     actions.stack = { [weak self] in self?.worktreeStack($0) }
                 },
                 overgitActions: overgitActions,
@@ -2776,6 +2777,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 layouts: SavedLayouts.load(),
                 presets: TaskPresetStore.presets(for: repo),
                 initialPreset: preset,
+                branchNoteBrief: Settings.shared.notesEnabled ? { [weak self] branch in await self?.branchNoteBrief(repo: repo, branch: branch) } : nil,
                 onSavePreset: { preset in
                     do { return .success(try TaskPresetStore.save(preset, for: repo)) } catch let problem as TaskPresetStore.Problem {
                         return .failure(problem)
@@ -5509,6 +5511,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // The gauge in the strip wants the agents' limits whether or not
         // the pane is open; the walk over their logs waits for the pane.
         usage.start()
+        // The spend budgets: one watch for the app, reading only while one is set (ERA-N5).
+        UsageBudgetWatch.shared.start()
         // A log's folder counts under its worktree (AGT-N3).
         worktrees.$worktrees
             .map { $0.map { $0.path.standardizedFileURL.path } }
@@ -5516,6 +5520,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .sink { [weak self] roots in self?.usage.worktreeRoots = roots }
             .store(in: &cancellables)
         installTaskRecords()
+        installBranchNotes()
         pullRequestPoll = Timer.scheduledTimer(withTimeInterval: WorktreeModel.pullRequestMaxAge, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, NSApp.isActive || AppEnvironment.isIsolated else { return }

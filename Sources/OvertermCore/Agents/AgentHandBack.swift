@@ -29,14 +29,18 @@ package struct AgentHandBack: Equatable, Sendable {
     package var port: Int?
     /// The checkout's folder name, where it says more.
     package var checkout: String?
+    /// The checkout the card names, whole: a Terraform root is opened in
+    /// it alone, never in another the pane moved to while the card waited.
+    package var checkoutPath: String?
 
-    package init(kind: Kind, root: String? = nil, rootLabel: String? = nil, production: Bool = false, port: Int? = nil, checkout: String? = nil) {
+    package init(kind: Kind, root: String? = nil, rootLabel: String? = nil, production: Bool = false, port: Int? = nil, checkout: String? = nil, checkoutPath: String? = nil) {
         self.kind = kind
         self.root = root
         self.rootLabel = rootLabel
         self.production = production
         self.port = port
         self.checkout = checkout
+        self.checkoutPath = checkoutPath
     }
 
     /// Hand-backs waiting at most at once from one pane.
@@ -64,7 +68,7 @@ package struct AgentHandBack: Equatable, Sendable {
             guard arguments["port"] == nil else { return .failure(ParseError("\(kind.rawValue) takes no port.")) }
             return .success((kind, root, nil))
         case .freePort:
-            let port = (arguments["port"] as? Int) ?? (arguments["port"] as? Double).flatMap { $0 == $0.rounded() ? Int($0) : nil }
+            let port = (arguments["port"] as? Int) ?? (arguments["port"] as? Double).flatMap { Int(exactly: $0) }
             guard let port, (1...65535).contains(port) else { return .failure(ParseError("free_port needs “port”: a number from 1 to 65535.")) }
             guard arguments["root"] == nil else { return .failure(ParseError("free_port takes no root.")) }
             return .success((kind, nil, port))
@@ -104,8 +108,8 @@ package struct AgentHandBack: Equatable, Sendable {
         case .terraformInit:
             "Opens Init… for this root: Overterm shows what init will fetch, and you press Init yourself. Nothing runs from this card."
         case .terraformPlan:
-            "Opens Plan for this root in the Terraform panel, with its usual questions"
-                + (production ? " — production's first plan is asked, as always" : "") + ". The agent can't plan it; nothing runs from this card."
+            "Opens this root in the Terraform panel, where you press Plan yourself"
+                + (production ? " — production's first plan is asked, as always" : "") + ". Nothing runs from this card."
         case .freePort:
             "Opens Activity's Free :\(port ?? 0): who holds it is read again, the sheet says what letting it go stops, and you press it. Nothing is stopped from this card."
         case .stopLeftBehind:
@@ -117,7 +121,7 @@ package struct AgentHandBack: Equatable, Sendable {
     package var button: String {
         switch kind {
         case .terraformInit: "Open Init…"
-        case .terraformPlan: "Open Plan"
+        case .terraformPlan: "Open Root"
         case .freePort: "Open Free :\(port ?? 0)…"
         case .stopLeftBehind: "Open Left Behind"
         }
@@ -128,7 +132,7 @@ package struct AgentHandBack: Equatable, Sendable {
         switch kind {
         case .terraformInit: "The person opened Init for \(rootLabel ?? "the root"). Whether they run it is theirs; tf_roots will say once it's initialized."
         case .terraformPlan:
-            "The person opened Plan for \(rootLabel ?? "the root"). Whether they run it is theirs; if they do, tf_run_status lists the run."
+            "The person opened \(rootLabel ?? "the root") in the Terraform panel. Whether they plan it is theirs; if they do, tf_run_status lists the run."
         case .freePort: "The person opened Free :\(port ?? 0). Whether they free it is theirs; port_holder says who holds it now."
         case .stopLeftBehind: "The person opened Left Behind. What they stop is theirs; proc_left_behind says what still runs."
         }

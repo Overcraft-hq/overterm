@@ -109,7 +109,7 @@ package enum AgentHandBackMCP {
             return .success(
                 AgentHandBack(
                     kind: parsed.kind, root: card.path, rootLabel: "\(card.name) · \(card.rootClass.title)", production: card.isProduction,
-                    checkout: checkout.lastPathComponent))
+                    checkout: checkout.lastPathComponent, checkoutPath: checkout.standardizedFileURL.path))
         case .freePort:
             guard Settings.shared.activityEnabled else { return .failure(Refusal(message: "Activity is off in Overterm (Settings ▸ Activity).")) }
             return .success(AgentHandBack(kind: .freePort, port: parsed.port))
@@ -126,8 +126,13 @@ package enum AgentHandBackMCP {
         controller.window?.makeKeyAndOrderFront(nil)
         switch handBack.kind {
         case .terraformInit, .terraformPlan:
+            guard Settings.shared.terraformEnabled else { return "Terraform was turned off in Overterm before the person opened it." }
             guard let checkout = await TerminalWindowController.paneCheckout(pane) ?? tab.checkoutSource?.root else {
                 return "Your pane works in no checkout Overterm knows."
+            }
+            // The card named one checkout: never its root's namesake in another.
+            guard handBack.checkoutPath == nil || handBack.checkoutPath == checkout.standardizedFileURL.path else {
+                return "Your pane moved to another checkout while the card waited: nothing was opened. Ask again from there."
             }
             let card: TerraformRootCard
             do {
@@ -137,11 +142,13 @@ package enum AgentHandBackMCP {
             } catch {
                 return error.localizedDescription
             }
-            controller.showTerraformHandBack(card, checkout: checkout, plan: handBack.kind == .terraformPlan)
+            controller.showTerraformHandBack(card, tab: tab, checkout: checkout, plan: handBack.kind == .terraformPlan)
         case .freePort:
+            guard Settings.shared.activityEnabled else { return "Activity was turned off in Overterm before the person opened it." }
             controller.showActivityPage(.listening)
             controller.activityPage.free(port: handBack.port ?? 0)
         case .stopLeftBehind:
+            guard Settings.shared.activityEnabled else { return "Activity was turned off in Overterm before the person opened it." }
             controller.showLeftBehind(of: tab.id)
         }
         return nil
@@ -149,13 +156,15 @@ package enum AgentHandBackMCP {
 }
 
 extension TerminalWindowController {
-    /// A Terraform hand-back opened: the panel on the root, then its own
-    /// Init… or Plan, with every question they ask.
-    package func showTerraformHandBack(_ card: TerraformRootCard, checkout: URL, plan: Bool) {
-        if plan {
-            planTerraformRoot(card, checkout: checkout)
-        } else {
-            initTerraformRoot(card, checkout: checkout)
-        }
+    /// A Terraform hand-back opened. A plan: the pane's tab selected and
+    /// the panel open on the root's card, where the person presses Plan —
+    /// the card's press never starts one, even where Plan asks nothing.
+    /// An init: Init…'s fetch list, which always asks before it runs.
+    package func showTerraformHandBack(_ card: TerraformRootCard, tab: Tab, checkout: URL, plan: Bool) {
+        guard plan else { return initTerraformRoot(card, checkout: checkout) }
+        store.select(tab)
+        showTerraformPanel(nil)
+        terraformPanel.selectedPath = card.path
+        terraformPanel.keyPath = card.path
     }
 }

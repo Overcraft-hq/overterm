@@ -4012,6 +4012,7 @@ package final class E2ERunner {
         }
         app.infoPopover?.close()
         await agentSessionInfo()
+        await budgetInfo()
     }
 
     /// Tab Info's session section follows the tab's agent (ACT-G4): a
@@ -4063,6 +4064,53 @@ package final class E2ERunner {
         check(
             "a Gemini tab says its usage isn't read",
             gemini.sessionAgent.map(TabInfoView.unreadSentence)?.contains("Gemini CLI's usage isn't read") == true)
+    }
+
+    /// Spend budgets (ERA-N5): a Codex session past the task budget, read
+    /// from its rollout in the isolated run's sessions folder, marks its
+    /// tab and says so in a notification, once; with no agent running in
+    /// the tab nothing is offered to stop, and nothing is ever sent.
+    private func budgetInfo() async {
+        let dir = scratch.appendingPathComponent("budget-proj")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let sessions = AppEnvironment.codexSessionsDirectory.appendingPathComponent("2026/12/05")
+        try? FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        let stamp = Date().addingTimeInterval(-60).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let id = "019a0000-0000-4000-8000-0000000000e5"
+        let rollout =
+            [
+                #"{"timestamp":"\#(stamp)","type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(dir.path)","model":"gpt-5.5"}}"#,
+                #"{"timestamp":"\#(stamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2000000,"cached_input_tokens":0,"output_tokens":0,"total_tokens":2000000},"last_token_usage":{"input_tokens":2000000,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0,"total_tokens":2000000}}}}"#,
+            ].joined(separator: "\n") + "\n"
+        try? rollout.write(to: sessions.appendingPathComponent("rollout-2026-12-05T10-00-00-\(id).jsonl"), atomically: true, encoding: .utf8)
+        app.newTab(in: dir, agent: .codex, startAgent: false)
+        guard let tab = app.store.selected else { return check("a budget tab", false) }
+        var asked = 0
+        UsageBudgetWatch.askStop = { _, _, _, _ in asked += 1 }
+        Settings.shared.set("general.usageTaskBudget", .int(1))
+        Settings.shared.set("general.usageBudgetStop", .bool(true))
+        defer {
+            Settings.shared.set("general.usageTaskBudget", nil)
+            Settings.shared.set("general.usageBudgetStop", nil)
+            UsageBudgetWatch.askStop = nil
+        }
+        let posted = AttentionNotifier.usagePosted.count
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in UsageBudgetWatch.shared.check { done.resume() } }
+        let breach = UsageBudgetWatch.shared.said.last { if case .task(_, let session, _) = $0.kind { return session == id } else { return false } }
+        check(
+            "the session past its task budget is said, as an estimate",
+            breach.map { $0.title.contains("past your $1.00 a task") && $0.body.contains("estimate") } == true,
+            UsageBudgetWatch.shared.said.map(\.title).joined(separator: " | "))
+        check(
+            "its tab is marked with what it says",
+            tab.activity.mark == .failed && tab.activity.note?.contains("past your $1.00 a task") == true, tab.activity.note ?? "no note")
+        check("a notification says so", AttentionNotifier.usagePosted.count > posted, "\(AttentionNotifier.usagePosted.suffix(2))")
+        // Read again: said once.
+        let before = UsageBudgetWatch.shared.said.count
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in UsageBudgetWatch.shared.check { done.resume() } }
+        check("said once", UsageBudgetWatch.shared.said.count == before)
+        await pause(1)
+        check("no agent running: nothing is offered to stop", asked == 0)
     }
 
     /// Tab Info measures a checkout's disk use, biggest entries first — and
