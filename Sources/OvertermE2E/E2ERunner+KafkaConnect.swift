@@ -2,8 +2,9 @@
 import AppKit
 
 /// KAFKA-6: Kafka Connect and ksqlDB in the database client, against
-/// `FakeKafkaREST` — a connector made, read, paused, restarted and deleted
-/// from the console (the delete only once its name is typed), a read-only
+/// `FakeKafkaREST` — a connector made, read, paused, restarted, its config
+/// merged by UPDATE (asked with each key's old → new) and replaced by
+/// REPLACE, and deleted from the console (the delete only once its name is typed), a read-only
 /// connection refusing a write, an agent's write asked first; ksqlDB's
 /// tree, a pull query's rows, a push query stopped and closed, TERMINATE.
 /// The database scenario's.
@@ -61,6 +62,34 @@ extension E2ERunner {
         _ = await ran(console, "PAUSE orders-sink")
         check("PAUSE pauses it", fake.connector("orders-sink")?.state == "PAUSED")
 
+        // UPDATE merges: asked with each key's old → new, then only those keys change.
+        var configQuestion: WriteConfirmation?
+        console.confirmWrite = { confirmation in
+            configQuestion = confirmation
+            return true
+        }
+        let updated = await ran(console, #"UPDATE orders-sink {"tasks.max": "2", "topics": null}"#)
+        check(
+            "UPDATE is asked with what changes, old → new",
+            configQuestion?.detail.contains("tasks.max: (not set) → 2") == true
+                && configQuestion?.detail.contains("topics: orders → (removed") == true
+                && configQuestion?.detail.contains("hunter2") == false,
+            configQuestion?.detail ?? "-")
+        check(
+            "UPDATE keeps the keys it wasn't given",
+            updated?.affected == 1
+                && fake.connector("orders-sink")?.config == ["connector.class": "FileStreamSinkConnector", "connection.password": "hunter2", "tasks.max": "2"],
+            "\(String(describing: fake.connector("orders-sink")?.config)) \(console.current?.error ?? "")")
+        _ = await ran(console, #"REPLACE orders-sink {"connector.class": "FileStreamSinkConnector", "topics": "orders", "connection.password": "hunter2"}"#)
+        check(
+            "REPLACE replaces the whole config",
+            fake.connector("orders-sink")?.config == ["connector.class": "FileStreamSinkConnector", "topics": "orders", "connection.password": "hunter2"],
+            "\(String(describing: fake.connector("orders-sink")?.config))")
+        configQuestion = nil
+        console.confirmWrite = { _ in false }
+        _ = await ran(console, #"UPDATE orders-sink {"topics": "other"}"#)
+        check("a declined UPDATE writes nothing", fake.connector("orders-sink")?.config["topics"] == "orders")
+
         // An agent: reads freely, a write refused unless allowed, then asked.
         func call(_ arguments: [String: Any]) async -> (text: String, isError: Bool) {
             let message: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "db_query", "arguments": arguments]]
@@ -81,6 +110,15 @@ extension E2ERunner {
         }
         let resumed = await call(["connection": "Connect", "sql": "RESUME orders-sink"])
         check("allowed, it is asked, then runs", asked == ["RESUME orders-sink"] && !resumed.isError && fake.connector("orders-sink")?.state == "RUNNING", resumed.text)
+        let diffsBefore = fake.seen.filter { $0.method == "GET" && $0.path.hasSuffix("/config") }.count
+        let agentUpdate = await call(["connection": "Connect", "sql": #"UPDATE orders-sink {"tasks.max": "4"}"#])
+        check(
+            "an agent's UPDATE is asked after its DIFF is read, and merges",
+            !agentUpdate.isError && fake.seen.filter { $0.method == "GET" && $0.path.hasSuffix("/config") }.count >= diffsBefore + 2
+                && fake.connector("orders-sink")?.config == [
+                    "connector.class": "FileStreamSinkConnector", "topics": "orders", "connection.password": "hunter2", "tasks.max": "4",
+                ],
+            "\(agentUpdate.text) \(String(describing: fake.connector("orders-sink")?.config))")
         DatabaseMCP.askOverride = nil
         Settings.shared.set("database.agentWrites", nil)
 

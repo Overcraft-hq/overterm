@@ -16,6 +16,8 @@ package final class FakeKafkaREST: @unchecked Sendable {
         package var state = "RUNNING"
         package var tasks: [String] = ["RUNNING"]
         package var trace: String?
+        /// Just made: real Connect lists it, but answers its status 404 for a moment.
+        package var noStatusYet = false
     }
 
     private let queue = DispatchQueue(label: "overterm.fake-kafka-rest")
@@ -158,7 +160,9 @@ package final class FakeKafkaREST: @unchecked Sendable {
                     return missing(name)
                 }
                 switch (method, parts.dropFirst(2).joined(separator: "/")) {
-                case ("GET", "status"): return (200, status(name, c))
+                case ("GET", "status"):
+                    return c.noStatusYet ? (404, ["error_code": 404, "message": "No status found for connector \(name)"]) : (200, status(name, c))
+                case ("GET", ""): return (200, ["name": name, "config": c.config, "tasks": [], "type": "sink"])
                 case ("GET", "config"): return (200, c.config)
                 case ("PUT", "config"):
                     c.config = (body as? [String: String]) ?? [:]

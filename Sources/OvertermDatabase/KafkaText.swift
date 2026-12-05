@@ -425,6 +425,10 @@ package enum KafkaText: KindConsoleText {
         return (lines + more).joined(separator: "\n")
     }
 
+    package static func previewNote(of statement: String) -> String? {
+        preview(of: statement) == nil ? nil : "Read again when it runs, and refused if a consumer has joined since."
+    }
+
     package static func danger(of statement: String) -> String? {
         guard case .deleteTopic(let name)? = try? parse(statement) else { return nil }
         return "DELETE TOPIC deletes “\(name)” and every message in it — they can't be had back, and its consumers' offsets go with it."

@@ -24,6 +24,8 @@ package protocol KindConsoleText {
     static func preview(of statement: String) -> String?
     /// That answer as the question's text.
     static func previewText(_ result: QueryResult) -> String
+    /// What the question says after the preview (when it is read again); nil for nothing.
+    static func previewNote(of statement: String) -> String?
     /// What a statement inserted from the history ends with: `;`, or
     /// nothing for a language whose statement is its line.
     static var terminator: String { get }
@@ -40,6 +42,7 @@ extension KindConsoleText {
     package static func typedName(of statement: String) -> String? { nil }
     package static func preview(of statement: String) -> String? { nil }
     package static func previewText(_ result: QueryResult) -> String { result.message ?? "" }
+    package static func previewNote(of statement: String) -> String? { nil }
 
     /// The statement the caret is in — or, between two, the one it just left.
     package static func statement(at caret: Int, in text: String) -> NSRange? {
@@ -73,6 +76,8 @@ extension DatabaseKind {
     package func preview(of statement: String) -> String? { consoleText?.preview(of: statement) }
 
     package func previewText(_ result: QueryResult) -> String { consoleText?.previewText(result) ?? (result.message ?? "") }
+
+    package func previewNote(of statement: String) -> String? { consoleText?.previewNote(of: statement) }
 
     /// What the panel's "Select Top" runs for a table of a kind that isn't
     /// SQL — nil for those that are.
