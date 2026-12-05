@@ -118,12 +118,7 @@ package enum NoteAppend {
 /// about, decisions, links — found again from any tab on that branch.
 package enum BranchNote {
     /// `Branches/<repo>/<branch>.md`, a branch's slashes as dashes.
-    package static func path(repo: String, branch: String) -> String {
-        func clean(_ name: String) -> String {
-            name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespaces)
-        }
-        return "Branches/\(clean(repo))/\(clean(branch)).md"
-    }
+    package static func path(repo: String, branch: String) -> String { BranchNotes.path(repo: repo, branch: branch) }
 
     package static func text(repo: String, branch: String, checkout: String, date: Date) -> String {
         """

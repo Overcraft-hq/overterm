@@ -26,6 +26,8 @@ package struct PullRequestView: View {
     /// A link in the description or a check's page: the browser column or
     /// the system's browser, as Settings ▸ Browser says (GIT-U12).
     package var onOpenLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// The branch's note, from the vault's loaded index (NOTE-N1).
+    @ObservedObject private var branchNotes = BranchNotes.shared
     @State private var draft = ""
     @State private var replies: [Int: String] = [:]
     @State private var checksOpen = false
@@ -51,7 +53,7 @@ package struct PullRequestView: View {
     package var body: some View {
         VStack(spacing: 0) {
             header
-            if model.picked != nil { pickedBar }
+            if model.picked != nil { pickedBar } else { branchNoteTasks }
             Divider().opacity(0.4)
             switch model.phase {
             case .idle,
@@ -95,6 +97,42 @@ package struct PullRequestView: View {
         .foregroundStyle(theme.dimText)
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
+    }
+
+    /// The open tasks of the branch's note, each a line; the note a press
+    /// away (NOTE-N1). Nothing when the branch has no note in the index.
+    @ViewBuilder private var branchNoteTasks: some View {
+        if let path = branchNotes.note(checkout: model.root, branch: model.branch) {
+            let open = branchNotes.openTasks(path)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Image(systemName: "note.text").font(.system(size: ChromeMetrics.text(10)))
+                    Text(verbatim: open.isEmpty ? "Branch note: no open tasks" : "Branch note: \(BranchNoteMark.count(open.count))")
+                        .font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                    Spacer(minLength: 4)
+                    Button("Open Note") { BranchNotes.shared.open?(path) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                        .foregroundStyle(theme.accentText)
+                        .accessibilityIdentifier("pullRequest.branchNote.open")
+                }
+                ForEach(Array(open.prefix(8).enumerated()), id: \.offset) { _, task in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "circle").font(.system(size: ChromeMetrics.text(8)))
+                        Text(verbatim: task).font(.system(size: ChromeMetrics.text(11))).lineLimit(2)
+                    }
+                    .foregroundStyle(theme.text2)
+                }
+                if open.count > 8 {
+                    Text(verbatim: "and \(open.count - 8) more").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.dimText)
+                }
+            }
+            .foregroundStyle(theme.dimText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("pullRequest.branchNote")
+        }
     }
 
     private var header: some View {

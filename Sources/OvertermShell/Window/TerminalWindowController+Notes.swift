@@ -235,7 +235,13 @@ extension TerminalWindowController {
 
     /// The note for the selected tab's branch, made the first time.
     package func openBranchNote() {
-        guard Settings.shared.notesEnabled, let root = store.selected?.checkoutSource?.root else { return NSSound.beep() }
+        guard let root = store.selected?.checkoutSource?.root else { return NSSound.beep() }
+        openBranchNote(in: root)
+    }
+
+    /// The note for a checkout's branch, made the first time.
+    package func openBranchNote(in root: URL) {
+        guard Settings.shared.notesEnabled else { return NSSound.beep() }
         Task { [weak self] in
             let branch = (try? await Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
             let top = (try? await Git.run(["rev-parse", "--show-toplevel"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)

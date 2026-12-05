@@ -109,6 +109,8 @@ package struct TabBarView: View {
     @ObservedObject package var browser: BrowserButtonState
     /// The keys its tooltips name, as bound now.
     @ObservedObject private var keys = Keybindings.shared
+    /// The selected tab's branch note, from the vault's loaded index (NOTE-N1).
+    @ObservedObject private var branchNotes = BranchNotes.shared
     package let actions: TabBarActions
     package let groupActions: TabGroupActions
 
@@ -286,6 +288,10 @@ package struct TabBarView: View {
                 .padding(.trailing, 4)
             if let pr = diff.branch.flatMap({ worktrees.pullRequests[$0] }) {
                 PullRequestChip(pr: pr, theme: theme, action: actions.showPullRequest)
+                    .padding(.trailing, 6)
+            }
+            if let path = branchNotes.note(repo: worktrees.main.map { BranchNotes.repoName(main: $0.path) }, branch: diff.branch) {
+                BranchNoteChip(open: branchNotes.openTasks(path).count, theme: theme) { BranchNotes.shared.open?(path) }
                     .padding(.trailing, 6)
             }
             if browser.isEnabled {
@@ -919,6 +925,34 @@ private struct PullRequestChip: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help("#\(pr.number) \(pr.title)" as String)
+    }
+}
+
+/// The selected tab's branch has a note (NOTE-N1): the note's glyph and
+/// its open tasks; a press opens it.
+private struct BranchNoteChip: View {
+    let open: Int
+    @ObservedObject var theme: ChromeTheme
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "note.text").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                if open > 0 { Text(verbatim: "\(open)").font(.system(size: ChromeMetrics.text(12), weight: .medium, design: .monospaced)) }
+            }
+            .foregroundStyle(theme.text)
+            .padding(.horizontal, 8)
+            .frame(height: ChromeMetrics.row(24))
+            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? theme.selected : theme.hover))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(BranchNoteMark.help(open: open))
+        .accessibilityLabel(BranchNoteMark.help(open: open))
+        .accessibilityIdentifier("strip.branchNote")
     }
 }
 
