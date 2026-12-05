@@ -96,7 +96,8 @@ extension TerminalWindowController {
 
     /// The tabs as the board reads them.
     package func taskTabFacts() -> [TaskBoard.TabFacts] {
-        store.tabs.compactMap { tab in
+        // Every window's tabs: a task's agent may be in another (TERM-G3).
+        WindowList.tabs(first: self).compactMap { tab in
             (tab.agentDirectory ?? tab.workingDirectory).map {
                 TaskBoard.TabFacts(id: tab.id, directory: $0, mark: tab.activity.mark, working: tab.activity.isWorking)
             }

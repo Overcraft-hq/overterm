@@ -106,7 +106,7 @@ Overterm):
 | ⇧⌘W, ⌥⇧⌘W | close_window, close_all_windows | handled → window close |
 | ⇧⌘P | toggle_command_palette | handled → Overterm palette |
 | ⌘K | clear_screen | handled → Overterm palette; clearing moved to ⇧⌘K, and `ghosttyLines` writes the unbind |
-| ⌘N | new_window | answered: the pane's header says a second window isn't available (one window; D-10) |
+| ⌘N | new_window | handled → File ▸ New Window (TERM-G3) |
 | ⌥⌘I | inspector | answered: the header says Ghostty's inspector isn't part of Overterm |
 | ⌘⏎ | toggle_fullscreen | handled → the window's full screen (⌃⌘F, its other key, is Focus on This Group and unbound) |
 | ⇧⌘, | reload_config | handled → the config read again, said in the header |

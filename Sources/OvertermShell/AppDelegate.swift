@@ -8,7 +8,9 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
     /// build has them (`OvertermE2E`), nil in a shipped app.
     package static var e2eStart: (@MainActor (String, TerminalWindowController) -> Void)?
 
-    private var windowController: TerminalWindowController?
+    /// The window in front (TERM-G3): what an action aimed at the app —
+    /// Settings, a file from Finder — opens in.
+    private var windowController: TerminalWindowController? { WindowList.front }
     /// This launch, as `FirstRun` decided it before anything was written:
     /// a fresh install, an update, or the same version again.
     package private(set) static var launch: FirstRun.Launch = .same
@@ -65,8 +67,17 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // An isolated run (E2E, layout dump) reads and writes its own support
         // directory — empty unless a test prepared a session there.
         let env = ProcessInfo.processInfo.environment
-        if Settings.shared.restoreTabs, let saved = SessionState.load(), !saved.tabs.isEmpty {
-            controller.restore(saved)
+        // Every window the session kept (TERM-G3) — a file from before them
+        // is one window —, only those with a tab to bring back.
+        let windows = Settings.shared.restoreTabs ? (SessionState.load()?.windows ?? []).filter(\.restoresAnyTab) : []
+        var others: [TerminalWindowController] = []
+        if let first = windows.first {
+            controller.restore(first)
+            for saved in windows.dropFirst() {
+                let other = TerminalWindowController()
+                other.restore(saved)
+                others.append(other)
+            }
         } else if AppEnvironment.isIsolated {
             // Never the home folder of whoever runs it: the window follows the
             // first tab's folder, and its panels read what they find there —
@@ -82,7 +93,13 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             controller.newTab(from: nil)
         }
         GhosttyRuntime.shared.setColorScheme()
+        // Saving starts once every window is back: an earlier save would
+        // write a file without the windows not restored yet.
         controller.autosaveSession()
+        for other in others {
+            other.autosaveSession()
+            other.showWindow(nil)
+        }
         controller.showWindow(nil)
         // The Start card (onboarding 7.2): only now, after the window and
         // whatever the session restored; never by itself in an isolated run
@@ -98,7 +115,6 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // After an update, the strip's What's New chip (onboarding 7.9):
         // never by itself in an isolated run — a scenario hands it a launch.
         if !AppEnvironment.isIsolated { UpdateChecker.shared.noteLaunch(Self.launch) }
-        windowController = controller
         controller.dumpLayoutIfRequested()
         if let scenario = AppEnvironment.e2eScenario {
             if let start = Self.e2eStart {
@@ -136,7 +152,13 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // Unsaved editor changes ask first, whatever Settings says about tabs
         // (closing the window asks about them itself).
         // A cluster object's YAML with edits not applied counts too: it is never saved.
-        if let controller = windowController, !controller.closeConfirmed, let file = controller.unsavedNames(everyWindow: true).first {
+        // Every window's: the first also says the app's kept YAML edits.
+        let open = WindowList.controllers.filter { !$0.closeConfirmed }
+        var unsaved: String?
+        for (index, controller) in open.enumerated() where unsaved == nil {
+            unsaved = controller.unsavedNames(everyWindow: index == 0).first
+        }
+        if let file = unsaved {
             let alert = NSAlert()
             alert.messageText = "“\(file)” has unsaved changes."
             alert.informativeText =
@@ -148,7 +170,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         }
         // A terraform write typed in a pane dies with it (4.8): asked
         // whatever the close setting says; Interrupt cancels the quit.
-        let controllers = NSApp.windows.compactMap { $0.windowController as? TerminalWindowController }
+        let controllers = WindowList.controllers
         let writes = controllers.flatMap { $0.terraformWrites(tabs: $0.store.tabs, path: .quit) }
         if let question = TerraformCloseGuard.question(writes, path: .quit) {
             switch TerminalWindowController.terraformCloseAlert(question).runModal() {
@@ -210,12 +232,14 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             alert.alertStyle = .warning
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         }
-        guard let controller = windowController, !controller.closeConfirmed, !controller.store.tabs.isEmpty,
-            TerminalWindowController.needsCloseConfirmation(controller.store.tabs, quitting: true)
-        else { return quitting() }
-        let tabs = controller.store.tabs
+        // Every window's tabs but a window whose own close just asked.
+        let tabs = open.flatMap(\.store.tabs)
+        guard !tabs.isEmpty, TerminalWindowController.needsCloseConfirmation(tabs, quitting: true) else { return quitting() }
+        let windows = open.filter { !$0.store.tabs.isEmpty }.count
         let alert = NSAlert()
-        alert.messageText = tabs.count == 1 ? "Quit Overterm?" : "Quit Overterm and close \(tabs.count) tabs?"
+        alert.messageText =
+            tabs.count == 1
+            ? "Quit Overterm?" : windows > 1 ? "Quit Overterm and close \(tabs.count) tabs in \(windows) windows?" : "Quit Overterm and close \(tabs.count) tabs?"
         alert.informativeText =
             TerminalWindowController.closeWarning(for: tabs, quitting: true) + " Tabs come back on the next launch; agents resume their conversation."
             + {
@@ -241,8 +265,11 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
     package func endRun() {
         // Save first: the autosave is debounced and would miss a quick quit.
         // With each pane's text — unless closing the window already did.
-        windowController?.saveFinalSession()
-        windowController?.store.tabs.forEach { $0.terminals.forEach { $0.close() } }
+        // Every window's part first, then the panes: one window's save must
+        // find the others' still there.
+        let windows = WindowList.controllers
+        windows.forEach { $0.saveFinalSession() }
+        windows.forEach { $0.store.tabs.forEach { $0.terminals.forEach { $0.close() } } }
         // Copies made to be read (a resolved compose config) don't outlive the app.
         NSApp.windows.compactMap { $0.windowController as? TerminalWindowController }.forEach { $0.removeDockerReadCopies() }
         // shutdown/exit to each language server, so none outlives the app.
@@ -271,6 +298,13 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // A scan's Scout, or it outlives the app.
         DockerScoutScans.shared.cancelAll()
         BrowserBridge.shared.stop()
+    }
+
+    /// File ▸ New Window (⌘N, TERM-G3): another window beside the one in
+    /// front, a tab in it. Reached from any window: the menu's target is
+    /// the responder chain, which ends here.
+    @objc package func newWindow(_ sender: Any?) {
+        TerminalWindowController.openWindow(beside: windowController)
     }
 
     /// Overterm ▸ Settings… (⌘,): the Settings tab.
@@ -350,7 +384,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             defaultIdentifier: UNNotificationDefaultActionIdentifier, dismissIdentifier: UNNotificationDismissActionIdentifier)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if let id { self.windowController?.handleNotification(answer, tabID: id) }
+                // The window holding the tab, whichever is in front (TERM-G3).
+                if let id { (WindowList.owner(ofTab: id) ?? self.windowController)?.handleNotification(answer, tabID: id) }
             }
         }
         completionHandler()

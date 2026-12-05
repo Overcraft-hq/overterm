@@ -469,6 +469,8 @@ package enum KeyCommands {
         .init("terminal.scrollTop", "Scroll to the Top", group: "Terminal", ghostty: "scroll_to_top", menu: false),
         .init("terminal.scrollBottom", "Scroll to the Bottom", group: "Terminal", ghostty: "scroll_to_bottom", menu: false),
         // Window
+        // TERM-G3: ⌘N, Ghostty's new_window too (`GhosttyRuntime` asks the app).
+        .init("window.new", "New Window", group: "Window", key: "cmd+n", ghostty: "new_window"),
         .init("window.close", "Close Window", group: "Window", key: "shift+cmd+w", ghostty: "close_window"),
         .init("window.minimize", "Minimize", group: "Window", key: "cmd+m"),
         // Editor — Zed's keys (its VS Code keymap), only while editing.

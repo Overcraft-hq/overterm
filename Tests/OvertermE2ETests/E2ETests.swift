@@ -521,6 +521,24 @@ final class E2ETests: XCTestCase {
         try Data(session.utf8).write(to: support.appendingPathComponent("session.json"))
         try run("session", env: ["OVERTERM_SUPPORT_DIR": support.path, "OVERTERM_E2E_CWD": dir.path])
     }
+
+    /// TERM-G3: a session of two windows comes back as two; New Window
+    /// opens a third; the Inbox, the counts and a notification reach a tab
+    /// in another window; a closed window leaves the file.
+    func testWindows() throws {
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-e2e-windows-\(UUID().uuidString)")
+        let dir = support.appendingPathComponent("work")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: support) }
+        let session = """
+            {"selectedIndex":0,"tabs":[{"workingDirectory":"\(dir.path)","customTitle":"first window","isPinned":false}],
+             "otherWindows":[{"selectedIndex":1,"tabs":[
+               {"workingDirectory":"\(dir.path)","customTitle":"second a","isPinned":false},
+               {"workingDirectory":"\(dir.path)","customTitle":"second b","isPinned":false}]}]}
+            """
+        try Data(session.utf8).write(to: support.appendingPathComponent("session.json"))
+        try run("windows", env: ["OVERTERM_SUPPORT_DIR": support.path, "OVERTERM_E2E_CWD": dir.path])
+    }
 }
 
 /// What a scenario printed, gathered on the pipe's queue.

@@ -43,7 +43,8 @@ extension TerminalWindowController {
             guard let self, let tab = self.store.selected else { return nil }
             return self.browserWorkspace(for: tab)
         }
-        BrowserBridge.shared.resolve = { [weak self] tag in self?.agentBrowser(forPane: tag) }
+        // The window holding the pane, whichever set this last (TERM-G3).
+        BrowserBridge.shared.resolve = { tag in Self.locate(pane: tag)?.0.agentBrowser(forPane: tag) }
         store.$selectedID
             .sink { [weak self] _ in
                 // @Published fires before the value lands.

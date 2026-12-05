@@ -48,8 +48,8 @@ package enum GhosttyDefaultKeys {
         .init(key: "super+shift+enter", action: "toggle_split_zoom", answer: .handled),
         .init(key: "super+shift+p", action: "toggle_command_palette", answer: .handled),
         .init(key: "super+q", action: "quit", answer: .handled),
-        // ⌘N: a second window is decision D-10, still open.
-        .init(key: "super+n", action: "new_window", answer: .unavailable),
+        // ⌘N: File ▸ New Window (TERM-G3, decision D-10).
+        .init(key: "super+n", action: "new_window", answer: .handled),
         .init(key: "super+w", action: "close_surface", answer: .handled),
         .init(key: "super+alt+w", action: "close_tab", answer: .handled),
         .init(key: "super+shift+w", action: "close_window", answer: .handled),
@@ -73,9 +73,6 @@ package enum GhosttyDefaultKeys {
     @MainActor
     package static func unavailable(_ action: String, keys: Keybindings = .shared) -> String? {
         switch action {
-        case "new_window":
-            KeyHints.text("New Window isn't available: Overterm has one window. %@ opens a tab", command: "tabs.new", keys: keys)
-                ?? "New Window isn't available: Overterm has one window"
         case "inspector": "The terminal inspector isn't part of Overterm"
         default: nil
         }

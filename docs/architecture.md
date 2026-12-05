@@ -1,6 +1,6 @@
 # Architecture
 
-One process, one window (for now), everything on the main thread except
+One process, one or more windows (TERM-G3: Windows, below), everything on the main thread except
 libghostty's own threads and git calls.
 
 ## Targets
@@ -124,9 +124,51 @@ keeps its lines as they were.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
 - Sidebar, diff panel, tab strip, pane headers, palette: SwiftUI in `NSHostingView`/`NSHostingController`. Terminal, editor text, editor header: AppKit.
 
+## Windows
+
+More than one window (TERM-G3, decision D-10): File ▸ New Window (⌘N —
+`window.new`, Ghostty's `new_window` too) opens another
+`TerminalWindowController` beside the one in front, cascaded from it, with
+a tab where a new tab of that window would open (`openWindow(beside:)`;
+its tab joins no island — an island is a window's). `WindowList` lists the
+controllers in the order they opened, each from its `init`, and takes one
+off when its window closes while another stays (the last stays listed: the
+app quits after it). Each window keeps its own models — tabs, sidebar,
+changes, pages, `ChromeTheme` — and a slot (`WindowList.freeSlot`): the
+first slot keeps the one window's frame and column keys
+(`OvertermMainWindow`, `OvertermColumns.v5`), a later one its own
+(`OvertermWindow<n>`, `OvertermColumns.v5.window<n>`), so two windows'
+dividers never move each other.
+
+What used to mean "the window" asks `WindowList`: the window in front
+(`front`) for what is aimed at the app — Settings, What's New, a file from
+Finder or a drop on the Dock, the editor's database hooks; the window
+holding a tab (`owner(ofTab:)`, a controller's `holder(of:)`) for what is
+about that tab — a notification's click and answers, an agent's browser and
+API calls (`BrowserBridge.resolve`/`resolveAPI` through `locate(pane:)`);
+every window for what the app shows once — the Dock badge and the menu bar
+item count every window's tabs (`attentionCountsChanged`), and the Inbox
+and the Agent overview list every window's tabs, each press answered in
+the window holding its tab, the card the pressing window showed handed
+along. Quitting asks once over every window's tabs, and every window's
+unsaved files.
+
+The session file is every window's (`writeAppSession`): the first
+window's part at the top level, where every older file kept its one
+window, the others in `otherWindows`. An older file loads as one window; an
+older Overterm reads a newer file's first window and ignores the key — a
+downgrade loses the other windows' tabs, never the file. Every window's
+save writes the whole file, deduplicated; a window's save at quit keeps
+its part (`finalSession`) and deletes only the saved texts no window points
+at. A window closed while another stays leaves the file (`leaveSession`):
+its tabs were closed with it. The last window's close keeps its tabs, as
+quitting does. At launch the windows come back in order, only those with
+a tab to restore (`SessionState.restoresAnyTab`), and saving starts once
+all are back.
+
 ## Ownership
 
-`AppDelegate` → one `TerminalWindowController`, which owns:
+`AppDelegate` → `WindowList`'s `TerminalWindowController`s, each of which owns:
 
 | Object | Role |
 |---|---|
@@ -172,7 +214,8 @@ libghostty → `GhosttyRuntime.perform(target:action:)` → the surface's
 | `MOUSE_SHAPE`, `QUIT` | handled directly |
 | `NEW_SPLIT`, `GOTO_SPLIT`, `RESIZE_SPLIT`, `EQUALIZE_SPLITS`, `TOGGLE_SPLIT_ZOOM` | the tab's splits (Ghostty's defaults: ⌘D, ⇧⌘D, ⌘[ ⌘], ⌥⌘arrows, ⌃⌘arrows, ⌃⌘=, ⇧⌘↩) |
 | `TOGGLE_FULLSCREEN`, `RELOAD_CONFIG` | the window's full screen (⌘⏎); the config read again, "Reloaded the terminal's configuration" in the pane's header (⇧⌘,; a soft reload says nothing) |
-| `NEW_WINDOW`, `INSPECTOR` | not Overterm's (one window — D-10; no inspector): the pane's header says so, so ⌘N and ⌥⌘I are never swallowed silently (TERM-U9) |
+| `NEW_WINDOW` | File ▸ New Window (TERM-G3): `newWindow:` sent down the responder chain, which ends at the app delegate |
+| `INSPECTOR` | not Overterm's (no inspector): the pane's header says so, so ⌥⌘I is never swallowed silently (TERM-U9) |
 | `SELECTION_CHANGED` | the selection bar follows a selection made without the mouse (⌘A, a search) — a drag's steps are left to its release (TERM-G9) |
 | `RENDERER_HEALTH` | "Drawing Failed" in the pane's header while libghostty's renderer is unhealthy (`PaneBlocks.rendererUnhealthy`) |
 | `KEY_SEQUENCE` | a multi-key binding's first keys in the pane's header, "⌃A … waiting for the next key", until the sequence ends (`PaneBlocks.pendingKeys`) |
@@ -13009,13 +13052,13 @@ opener (the browser).
 
 | What | Where |
 |---|---|
-| Tabs (cwd, name, colour, pin, agent) + selection | `~/Library/Application Support/Overterm/session.json` (1 s debounced + on quit) |
+| Tabs (cwd, name, colour, pin, agent) + selection, every window's | `~/Library/Application Support/Overterm/session.json` (1 s debounced + on quit; the first window at the top level, the others in `otherWindows`) |
 | Shell panes' text (the last lines, with their colours) | `…/Overterm/scrollback/<uuid>.txt`, named in session.json; the autosave's copy every 30 s, a few changed panes a round, then the final one at quit or window close |
 | Snippets | `…/Overterm/snippets.json` |
 | Sidebar/changes visible, sidebar panel, changes scope | `UserDefaults` (`sidebarVisible`, `diffVisible`, `sidebarPanel`, `diffScope`) |
 | The app files open in | `UserDefaults` (`openWithApp`, a bundle id) |
 | Files dropped as promises (Photos, Safari) | `~/Library/Caches/io.github.overcraft-hq.overterm/Drops/<uuid>/` (`AppEnvironment.dropsDirectory`) |
-| Divider positions | `UserDefaults` split autosave (`OvertermColumns.v5`) |
+| Divider positions | `UserDefaults` split autosave (`OvertermColumns.v5`; a later window's `OvertermColumns.v5.window<n>`) |
 
 Bundle id `io.github.overcraft-hq.overterm`.
 
