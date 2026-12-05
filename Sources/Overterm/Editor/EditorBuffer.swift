@@ -83,6 +83,8 @@ package final class EditorBuffer {
     package var keptDiskVersion: Date?
     package var gitBase: String?
     package var gitMarks: [GitGutterMark] = []
+    /// Its conflicts shown as ours, the result and theirs side by side (GIT-N5).
+    package var showsConflictPanes = false
     /// The file shown against a base inline (EDIT-N2); nil while off.
     package var inlineDiff: InlineDiffState?
     /// Reloaded because another program rewrote it while it had no edits:

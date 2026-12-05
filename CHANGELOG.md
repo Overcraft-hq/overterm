@@ -24,6 +24,7 @@ version is tagged `v<version>`.
 - Agents: Claude Code started from Overterm tells it through its own hooks — added for that launch beside yours, nothing written into ~/.claude — when its turn starts and ends and which tool it asks to run; the tab's mark and the Inbox's card say the tool and its command, secrets masked (Settings ▸ Agents ▸ Hear Claude Code's own hooks)
 - Agents: the Mac stays awake while an agent's turn runs and sleeps again when it ends, waits for you or its tab closes — shown in Activity's Preventing Sleep column, switched off in Settings ▸ Agents
 - Editor: the header's ± shows the file against HEAD or the branch's base inline — removed lines above the lines that replaced them, new ones shaded — with Next/Previous Change and Revert Hunk (asked, undoable); a clean file another program rewrote offers it
+- Editor: a conflicted file can be resolved in three panes — ours, the result and theirs side by side, each conflict shaded and followed, Accept on either side; the conflict bar keeps its buttons and Mark Resolved
 - Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - A pane can be locked against typing into it by accident — from its header, its menu or Panes ▸ Lock Pane Input: keys, pastes, drops, snippets and broadcasts are refused and said in its header while its output keeps coming
@@ -111,6 +112,7 @@ version is tagged `v<version>`.
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - Files, Sessions, Snippets and Terraform's roots open a row's menu with `m` (⇧F10 too), as Overgit does; Docker's keys that can't act say why beside the section's title; Activity's `?` says its letters are htop's on purpose; a Redis row's Delete… shows it asks
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
+- Tasks: New Task keeps a record of each task apart from its tab — its text, branch, worktree, agent, conversation and pull request; the Agents overview says a tab's task, keeps a task whose tab was closed and opens it again in its own conversation, and `t` shows a board with a row a worktree, by Needs You, Working, In Review, Open, No Tab and Done.
 - Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
 - Editor: the files open in the editor come back with the session — the one showing, where the caret and scroll were; the others are read when first shown, unsaved edits are never kept, and a file gone from disk is said over the editor
 - Clean Up Merged lists the processes that keep a merged worktree and offers to stop them and remove it, asked again with each process named

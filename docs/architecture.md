@@ -841,6 +841,25 @@ marked, AGT-G1; never a Terraform write's) — and a press goes through the
 Inbox's `answer`, which types it only if the screen still asks that
 question; the overview stays open for the rest.
 
+
+Tasks (ERA-N1): New Task keeps a record of the task apart from its tab —
+`TaskRecord` (`Sources/Overterm/Tasks/TaskRecord.swift`): its text, branch,
+base, worktree, agent, the agent's conversation and its pull request, one a
+worktree, in `AppEnvironment.taskRecordsFile` (0600, Overterm's folder,
+never the repository — D-7 (a)). `TaskRecords` (the app's) learns what it
+holds from what the window already reads: the conversation from the
+census's `notePaneAgents` (`noteTaskAgent`), the pull request from
+`WorktreeModel.pullRequests`; a worktree gone from disk takes its record
+(`pruneGone`, on the list's change). The overview's card says its tab's
+task, the tasks whose tab was closed are listed under the cards, and `t`
+(or the header's Agents | Tasks) shows the board: `TaskBoard` (pure) puts
+one row a worktree — every record, and this repository's linked worktrees
+New Task didn't make — in Needs You, Working, In Review, Open, No Tab or
+Done, from its tabs' marks and its pull request. A row's press goes to its
+tab, or opens the task again (`reopenTask`): a tab in the worktree named
+after the branch, its agent started with `AgentResume`'s command — Claude
+its own conversation by id, any other its last in the folder.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
@@ -1393,7 +1412,14 @@ the readers it uses are in `Sources/Overterm/Git/`.
   conflict (`isConflicted`, the window's `DiffModel.files`), greyed while
   markers are left: the buffer saved unformatted, then `DiffModel.markResolved`
   (`git add`) through `onMarkConflictResolved`; the bar follows
-  `DiffModel.conflicts`. No three-pane ours/result/theirs view yet.
+  `DiffModel.conflicts`. Three Panes (the bar's toggle, `editor.conflictPanes`)
+  lays ours left of the result and theirs right of it, a third each
+  (`EditorConflictSidePane`, read only): each side is the buffer with every
+  conflict taken from that side (`ConflictSides`, pure, Core — the
+  buffer's own markers, never the index, so a side shows what its Accept
+  would write), its conflicts shaded, the one at the result's caret
+  stronger and scrolled to; a side's Accept is `acceptConflict` on it. The
+  result stays the editable text. With no conflict left the panes go.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the
