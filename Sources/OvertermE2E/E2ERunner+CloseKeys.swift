@@ -47,7 +47,7 @@ extension E2ERunner {
     }
 
     /// TERM-U9: Ghostty's defaults with no counterpart in Overterm say so in
-    /// the pane's header instead of swallowing the key.
+    /// the pane's header instead of swallowing the key; ⌘N is New Window.
     private func ghosttyDefaultKeyChecks() async {
         guard let tab = app.store.selected else { return check("a tab for ⌘N", false) }
         let pane = tab.terminal
@@ -58,10 +58,19 @@ extension E2ERunner {
             windowNumber: window.windowNumber, context: nil, characters: "n", charactersIgnoringModifiers: "n", isARepeat: false,
             keyCode: 45)!
         let tabs = app.store.tabs.count
+        let windows = WindowList.controllers.count
         let taken = window.performKeyEquivalent(with: commandN) || NSApp.mainMenu?.performKeyEquivalent(with: commandN) == true
-        let said = await eventually(3) { blocks.notice?.text == GhosttyDefaultKeys.unavailable("new_window") }
-        check("⌘N says a second window isn't available", taken && said, "taken \(taken), said \(blocks.notice?.text ?? "nothing")")
-        check("and opens nothing", app.store.tabs.count == tabs && NSApp.windows.filter { $0.windowController is TerminalWindowHost }.count == 1)
+        // TERM-G3: Ghostty's new_window is File ▸ New Window.
+        let opened = await eventually(3) { WindowList.controllers.count == windows + 1 }
+        check(
+            "⌘N in a pane opens a second window, with a tab of its own", taken && opened && WindowList.controllers.last?.store.tabs.count == 1,
+            "taken \(taken), \(WindowList.controllers.count) windows")
+        check("and no tab here", app.store.tabs.count == tabs)
+        if opened, let second = WindowList.controllers.last, second !== app {
+            second.window?.close()
+            check("closed, it leaves the list", await eventually(3) { WindowList.controllers.count == windows })
+        }
+        window.makeFirstResponder(pane)
 
         pane.perform(binding: "inspector:toggle")
         check(

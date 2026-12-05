@@ -7,7 +7,8 @@ import Combine
 extension TerminalWindowController {
     package func wireAPI() {
         editor?.apiWorkspace = apiWorkspace
-        BrowserBridge.shared.resolveAPI = { [weak self] tag in self?.agentAPI(forPane: tag) }
+        // The window holding the pane, whichever set this last (TERM-G3).
+        BrowserBridge.shared.resolveAPI = { tag in Self.locate(pane: tag)?.0.agentAPI(forPane: tag) }
         apiWorkspace.askAgent = { [weak self] text, folder in self?.askAgentAboutAPI(text, folder: folder) }
         // Where to look for an API being served: the selected tab's ports.
         // A checkout's API often runs in its compose stack: those ports too.

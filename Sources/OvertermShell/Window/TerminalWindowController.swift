@@ -226,6 +226,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Asks GitHub again every minute: CI moves while nothing local changes.
     private var pullRequestPoll: Timer?
     private var finalSaveDone = false
+    /// What the last save of this window kept — its session and the saved
+    /// texts it points at — once the save at quit or close was made: the
+    /// other windows' saves write it again (TERM-G3), and its panes are gone.
+    private var finalSession: (state: SessionState, files: Set<String>)?
+    /// Where this window's session goes (`autosaveSession`): one file for
+    /// every window.
+    private var sessionURL = SessionState.defaultURL
+    /// Which of the app's window places this one holds (`WindowList`): its
+    /// frame and its columns' widths are kept under its slot.
+    package let slot: Int
     /// The tabs closed in this window, to reopen (TERM-G4): memory only.
     package var closedTabs = ClosedTabs()
     package private(set) var editor: EditorViewController?
@@ -431,8 +441,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let inbox = InboxModel()
     package private(set) var inboxItem: NSSplitViewItem?
     private var inboxPoll: Timer?
-    /// Shown in the menu bar only while something waits.
-    private var menuBarItem: NSStatusItem?
+    /// Shown in the menu bar only while something waits in any window:
+    /// one for the app.
+    private static var menuBarItem: NSStatusItem?
 
     /// What each pane has run (`CommandLedger`), kept for as long as the
     /// pane is. Keyed by the view because a pane outlives nothing else.
@@ -472,6 +483,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package init() {
         // The sizes everything below is built at.
         ChromeMetrics.apply()
+        slot = WindowList.freeSlot()
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -503,10 +515,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             // text read off the window no longer fit).
             Self.placeIsolatedWindow(window)
         } else {
-            // The old name, kept: it is where macOS has the window's size.
-            window.setFrameAutosaveName("OvertermMainWindow")
+            // The old name, kept for the first window: it is where macOS
+            // has the window's size. A later window's is its slot's.
+            window.setFrameAutosaveName(WindowList.frameAutosaveName(slot: slot))
         }
         super.init(window: window)
+        WindowList.add(self)
         window.delegate = self
         buildLayout(in: window)
 
@@ -918,16 +932,18 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             rootView: InboxView(
                 model: inbox, theme: theme,
                 actions: InboxActions(
+                    // Its cards are every window's tabs (TERM-G3): each
+                    // press goes to the window holding the card's tab.
                     answer: { [weak self] id, choice in self?.answerFromInbox(choice, in: id) },
                     reply: { [weak self] id, text in self?.replyFromInbox(text, in: id) ?? false },
-                    open: { [weak self] id in self?.reveal(tabID: id) },
+                    open: { [weak self] id in self?.holder(of: id).reveal(tabID: id) },
                     askWhy: { [weak self] id in
-                        guard let self, let tab = self.store.tabs.first(where: { $0.id == id }) else { return }
-                        self.askWhy(onMarkOf: tab)
+                        guard let owner = self?.holder(of: id), let tab = owner.store.tabs.first(where: { $0.id == id }) else { return }
+                        owner.askWhy(onMarkOf: tab)
                     },
-                    showLeftBehind: { [weak self] id in self?.showLeftBehind(of: id) },
-                    showCILog: { [weak self] id in self?.showCILog(on: id) },
-                    fixCI: { [weak self] id in self?.askAgentToFixCI(on: id) },
+                    showLeftBehind: { [weak self] id in self?.holder(of: id).showLeftBehind(of: id) },
+                    showCILog: { [weak self] id in self?.holder(of: id).showCILog(on: id) },
+                    fixCI: { [weak self] id in self?.holder(of: id).askAgentToFixCI(on: id) },
                     dismiss: { [weak self] id in self?.dismissInboxEntry(id) },
                     clearFinished: { [weak self] in self?.clearFinishedInboxEntries() },
                     close: { [weak self] in self?.toggleInbox(nil) })))
@@ -999,7 +1015,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // (or restore) divider positions. The key changes whenever a column's
         // width means something new (v3: the cards and their 10 pt gaps), so
         // old positions aren't misapplied (v4: the inbox is a column).
-        if !AppEnvironment.isIsolated { split.splitView.autosaveName = "OvertermColumns.v5" }
+        if !AppEnvironment.isIsolated { split.splitView.autosaveName = WindowList.columnsAutosaveName(slot: slot) }
         self.sidebarItem = sidebarItem
 
         // Its natural size only, never a required minimum: with every tab's
@@ -1133,14 +1149,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 },
                 onOpen: { [weak self] card, url in
                     guard let self else { return }
-                    let tab = self.store.tabs.first { $0.id == card.id }
+                    let owner = self.holder(of: card.id)
+                    let tab = owner.store.tabs.first { $0.id == card.id }
                     self.hideAgentOverview()
-                    self.openLink(url, for: tab)
+                    owner.openLink(url, for: tab)
                 },
                 onAnswer: { [weak self] card, choice in self?.answerOverviewCard(card, choice) },
                 onSaveSession: { [weak self] card in
-                    guard let self, let tab = self.store.tabs.first(where: { $0.id == card.id }) else { return }
-                    self.saveSessionToNote(tab)
+                    guard let owner = self?.holder(of: card.id), let tab = owner.store.tabs.first(where: { $0.id == card.id }) else { return }
+                    owner.saveSessionToNote(tab)
                 },
                 onTask: { [weak self] row in self?.chooseTaskRow(row) },
                 onForgetTask: { [weak self] row in self?.forgetTask(row) },
@@ -1730,8 +1747,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package func kubernetesAttentionChanged() { updateAttentionBadge() }
 
     package func updateAttentionBadge() {
-        AttentionNotifier.updateBadge(count: store.tabs.filter { $0.activity.needsAttention }.count)
-        updateMenuBarItem(count: store.tabs.count { $0.activity.needsAttention })
+        Self.attentionCountsChanged()
         // This window's own: its card's Open Inbox opens this window's Inbox.
         let needsYou = store.tabs.contains { tab in tab.activity.needsAttention }
         if sidebarPanel.needsYou != needsYou { sidebarPanel.needsYou = needsYou }
@@ -2072,19 +2088,64 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The last save, at quit or when the window closes (whichever comes
     /// first — after it the terminals are gone): with each shell pane's
     /// text. Agent tabs' aren't kept: their conversation resumes instead.
-    package func saveFinalSession(to url: URL = SessionState.defaultURL) {
+    package func saveFinalSession(to url: URL? = nil) {
         guard !finalSaveDone else { return }
         finalSaveDone = true
         var saved: [ObjectIdentifier: String] = [:]
         for pane in scrollbackPanes() {
             if let text = Self.savedText(of: pane), let name = Scrollback.save(text, keeping: Settings.shared.scrollbackLines) { saved[ObjectIdentifier(pane)] = name }
         }
-        Scrollback.removeAll(except: Set(saved.values))
+        finalSession = (sessionState(scrollback: saved), Set(saved.values))
+        // Every window's texts are kept: only what no window points at goes.
+        Scrollback.removeAll(except: Self.keptScrollbackFiles())
+        Self.writeAppSession(to: url ?? sessionURL)
+    }
+
+    /// This window's part of the session file: what its last save kept,
+    /// else its tabs now with the autosave's copies of their text.
+    package var windowSession: SessionState {
+        finalSession?.state ?? sessionState(scrollback: scrollbackSnapshots.files, savedAt: scrollbackSnapshots.savedAt)
+    }
+
+    /// The saved texts this window's part points at.
+    private var keptFiles: Set<String> { finalSession?.files ?? Set(scrollbackSnapshots.files.values) }
+
+    /// Every window's saved texts (TERM-G3): a window's save at quit must
+    /// not delete the copies another window's part still points at.
+    private static func keptScrollbackFiles() -> Set<String> {
+        WindowList.controllers.reduce(into: Set<String>()) { $0.formUnion($1.keptFiles) }
+    }
+
+    /// The session of every window, in the order they were opened.
+    package static var appSession: SessionState {
+        SessionState.combining(WindowList.controllers.map(\.windowSession))
+    }
+
+    /// What the last write was, so an unchanged session isn't written again.
+    private static var savedSession: (url: URL, data: Data)?
+
+    /// The one session file, every window's part in it (TERM-G3).
+    package static func writeAppSession(to url: URL = SessionState.defaultURL) {
         do {
-            try sessionState(scrollback: saved).save(to: url)
+            let data = try appSession.encoded()
+            if let savedSession, savedSession.url == url, savedSession.data == data { return }
+            try SessionState.write(data, to: url)
+            savedSession = (url, data)
         } catch {
             GhosttyRuntime.logger.error("session save failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// A window closed while another stays open: its tabs were closed, so
+    /// they don't come back — its part leaves the file, its texts are
+    /// deleted, and it stops saving. The last window's close keeps its
+    /// tabs instead (`saveFinalSession`), as quitting does.
+    package func leaveSession() {
+        guard !finalSaveDone else { return }
+        finalSaveDone = true
+        for file in scrollbackSnapshots.keep(only: []) { Scrollback.remove(named: file) }
+        WindowList.remove(self)
+        Self.writeAppSession(to: sessionURL)
     }
 
     /// Rebuilds saved tabs: a fresh shell in each old directory (home if it
@@ -2252,6 +2313,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// debounce: a working agent changes its tab's title and activity many
     /// times a second, and a debounce waiting for a quiet second never saved.
     package func autosaveSession(to url: URL = SessionState.defaultURL) {
+        sessionURL = url
         let tabChanges = store.$tabs
             .map { tabs in Publishers.MergeMany(tabs.map { $0.objectWillChange }).map { _ in () }.prepend(()) }
             .switchToLatest()
@@ -2302,22 +2364,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The autosave's copies of the panes' text.
     package private(set) var scrollbackSnapshots = ScrollbackSnapshots()
 
-    /// What the last save wrote, so an unchanged session isn't written again.
-    private var savedSession: (url: URL, data: Data)?
-
-    package func saveSession(to url: URL = SessionState.defaultURL) {
+    package func saveSession(to url: URL? = nil) {
         // After the final save, a late autosave — the terminals closing
         // change their tabs — would write over it without the scrollback.
         guard !finalSaveDone else { return }
         pruneScrollbackSnapshots()
-        do {
-            let data = try sessionState(scrollback: scrollbackSnapshots.files, savedAt: scrollbackSnapshots.savedAt).encoded()
-            if let savedSession, savedSession.url == url, savedSession.data == data { return }
-            try SessionState.write(data, to: url)
-            savedSession = (url, data)
-        } catch {
-            GhosttyRuntime.logger.error("session save failed: \(error.localizedDescription, privacy: .public)")
-        }
+        Self.writeAppSession(to: url ?? sessionURL)
     }
 
     /// An agent tab in the selected tab's directory. A CLI found nowhere —
@@ -3976,14 +4028,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
     }
 
+    /// Every window's tabs (TERM-G3): an agent waiting in another window
+    /// is in this window's Inbox too, answered in its own.
     package func refreshInbox() {
         inbox.refresh(
-            tabs: store.tabs, group: { [weak self] in self?.store.group(of: $0) },
+            tabs: WindowList.tabs(first: self), group: { [weak self] in self?.holder(of: $0.id).store.group(of: $0) },
             screen: { tab in
                 // The pane that asked — its notification, its bell, or the
                 // screen check's question —, whichever has the keyboard.
                 tab.askingTerminal.visibleText
-            }, approval: { [weak self] in self?.approval(of: $0) }, hook: { [weak self] in self?.agentHook(of: $0) })
+            }, approval: { [weak self] in self?.holder(of: $0.id).approval(of: $0) },
+            hook: { [weak self] in self?.holder(of: $0.id).agentHook(of: $0) })
     }
 
     /// The Inbox's keys, while the panel has the keyboard: J and K move,
@@ -4012,7 +4067,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// has the keyboard, it goes back to the terminal after the answer
     /// unless another entry still waits to be answered (AGT-U2).
     package func answerFromInbox(_ choice: AgentPrompt.Choice, in id: Tab.ID) {
-        answer(choice, in: id)
+        // The card this Inbox showed: the tab may be another window's.
+        let card = inbox.entries.first { $0.id == id }?.prompt
+        holder(of: id).answer(choice, in: id, asked: card)
+        if holder(of: id) !== self { refreshInbox() }
         if focusedColumn == .inbox, !inbox.othersWait(besides: id) { focusSelectedTerminal() }
     }
 
@@ -4023,14 +4081,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// their own buttons). Returns whether it was typed.
     @discardableResult
     package func replyFromInbox(_ text: String, in id: Tab.ID) -> Bool {
-        guard let tab = store.tabs.first(where: { $0.id == id }), let line = InboxModel.reply(text) else { return false }
+        let owner = holder(of: id)
+        guard let tab = owner.store.tabs.first(where: { $0.id == id }), let line = InboxModel.reply(text) else { return false }
         refreshInbox()
-        guard let entry = inbox.entries.first(where: { $0.id == id }), InboxModel.repliable(entry), !terraformAsking(tab) else {
+        guard let entry = inbox.entries.first(where: { $0.id == id }), InboxModel.repliable(entry), !owner.terraformAsking(tab) else {
             NSSound.beep()
             return false
         }
         let pane = tab.askingTerminal
-        checkpointBeforePrompt(in: tab, pane: pane)
+        owner.checkpointBeforePrompt(in: tab, pane: pane)
         pane.insertText(line)
         pane.pressReturn()
         refreshInbox()
@@ -4046,10 +4105,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A finished or failed entry let go of without going to its tab
     /// (AGT-U6): its mark is the tab's, so the tab is marked seen.
     package func dismissInboxEntry(_ id: Tab.ID) {
-        guard let tab = store.tabs.first(where: { $0.id == id }) else { return }
+        let owner = holder(of: id)
+        guard let tab = owner.store.tabs.first(where: { $0.id == id }) else { return }
         tab.activity.seen()
         AttentionNotifier.withdraw(tab: tab)
-        updateAttentionBadge()
+        owner.updateAttentionBadge()
         refreshInbox()
     }
 
@@ -4098,9 +4158,22 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         return now == card && now.choices.contains(choice)
     }
 
+    /// The tabs that need you, in every window (TERM-G3): the Dock badge
+    /// and the menu bar item are the app's, not a window's.
+    package static var attentionCount: Int {
+        WindowList.tabs().count { $0.activity.needsAttention }
+    }
+
+    /// The Dock badge and the menu bar item, from every window's tabs.
+    package static func attentionCountsChanged() {
+        let count = attentionCount
+        AttentionNotifier.updateBadge(count: count)
+        updateMenuBarItem(count: count)
+    }
+
     /// In the menu bar while anything waits, and gone when nothing does —
     /// an icon that is always there saying nothing is noise.
-    package func updateMenuBarItem(count: Int) {
+    private static func updateMenuBarItem(count: Int) {
         guard !AppEnvironment.isIsolated else { return }
         guard count > 0 else {
             menuBarItem.map { NSStatusBar.system.removeStatusItem($0) }
@@ -4112,12 +4185,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         item.button?.image = NSImage(
             systemSymbolName: "tray.full", accessibilityDescription: "Overterm Inbox")
         item.button?.title = " \(count)"
-        item.button?.target = self
-        item.button?.action = #selector(showFromMenuBar(_:))
-        item.button?.toolTip = inbox.summary
+        item.button?.target = MenuBarInbox.shared
+        item.button?.action = #selector(MenuBarInbox.show(_:))
+        item.button?.toolTip = WindowList.front?.inbox.summary
     }
 
-    @objc private func showFromMenuBar(_ sender: Any?) {
+    /// The menu bar item pressed: the window in front's Inbox, which lists
+    /// every window's tabs.
+    package func showFromMenuBar() {
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         if inboxItem?.isCollapsed == true { toggleInbox(nil) }
@@ -4154,11 +4229,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// ⌘L's selection would be — scrubbed (`askSelection`) — and only
     /// while the overview shows (AGT-U4).
     package func refreshAgentOverview() async {
-        await overview.refresh(store.tabs, tasks: taskTexts()) { [weak self] tab, pane in
-            guard let self, let text = pane.visibleText else { return nil }
-            return self.askSelection(text, of: pane, in: tab).text
+        // Every window's agents (TERM-G3), each read by its own window.
+        let tasks = WindowList.controllers.reduce(into: taskTexts()) { texts, other in
+            texts.merge(other.taskTexts()) { mine, _ in mine }
+        }
+        await overview.refresh(WindowList.tabs(first: self), tasks: tasks) { [weak self] tab, pane in
+            guard let owner = self?.holder(of: tab.id), let text = pane.visibleText else { return nil }
+            return owner.askSelection(text, of: pane, in: tab).text
         } choices: { [weak self] tab in
-            self?.askedChoices(tab)
+            self?.holder(of: tab.id).askedChoices(tab)
         }
         overview.board = taskBoardRows()
     }
@@ -4201,16 +4280,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// overview stays, read again.
     package func answerOverviewCard(_ card: AgentOverviewModel.Card, _ choice: AgentPrompt.Choice) {
         guard let prompt = card.prompt else { return NSSound.beep() }
-        answer(choice, in: card.id, asked: prompt)
+        holder(of: card.id).answer(choice, in: card.id, asked: prompt)
         Task { await refreshAgentOverview() }
     }
 
     /// A card clicked: its tab, with the keyboard.
     package func chooseOverviewCard(_ id: Tab.ID) {
-        guard let tab = store.tabs.first(where: { $0.id == id }) else { return }
+        let owner = holder(of: id)
+        guard let tab = owner.store.tabs.first(where: { $0.id == id }) else { return }
         hideAgentOverview()
-        store.reveal(tab)
-        focusSelectedTerminal()
+        owner.store.reveal(tab)
+        // Another window's tab: that window comes to the front.
+        if owner !== self { owner.window?.makeKeyAndOrderFront(nil) }
+        owner.focusSelectedTerminal()
     }
 
     package func hideAgentOverview() {
@@ -5791,7 +5873,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         peek.close()
         AgentTurnAwake.shared.forget(ObjectIdentifier(self))
-        saveFinalSession()
+        // Another window stays: this one's tabs were closed with it. The
+        // last one's come back on the next launch, as at quit.
+        if WindowList.controllers.contains(where: { $0 !== self }) {
+            leaveSession()
+        } else {
+            saveFinalSession()
+        }
         endLightTick()
         agentScreenLoop?.cancel()
         BrowserBridge.shared.hookReceivers[ObjectIdentifier(self)] = nil
@@ -5802,7 +5890,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         NotesModel.shared.setVisible(false, for: self)
         forgetKubernetesCheckouts()
         for page in pages.all { page.windowClosing?() }
-        updateMenuBarItem(count: 0)
+        // The Dock badge and the menu bar item count the windows still open.
+        Self.attentionCountsChanged()
         for tab in store.tabs {
             for pane in tab.terminals {
                 // What its panes leave is a closed pane's, as a tab's close says (6.9).
@@ -5811,6 +5900,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
         }
     }
+}
+
+/// The menu bar item's target: the app's, whichever windows are open.
+@MainActor
+private final class MenuBarInbox: NSObject {
+    static let shared = MenuBarInbox()
+
+    @objc func show(_ sender: Any?) { WindowList.front?.showFromMenuBar() }
 }
 
 extension TerminalWindowController: NSMenuItemValidation {

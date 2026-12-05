@@ -40,7 +40,10 @@ extension TerminalWindowController {
     /// A press on a tab's notification: Open (or the notification itself)
     /// brings the tab up; a choice or a reply is typed when it still
     /// stands, else the tab is brought up so the person sees why not.
+    /// Handled by the window holding the tab, whichever window is asked.
     package func handleNotification(_ response: NotificationAnswers.Response, tabID: UUID) {
+        let holder = holder(of: tabID)
+        guard holder === self else { return holder.handleNotification(response, tabID: tabID) }
         switch response {
         case .none: return
         case .open: reveal(tabID: tabID)

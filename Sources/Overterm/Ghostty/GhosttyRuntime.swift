@@ -475,13 +475,16 @@ package final class GhosttyRuntime {
             }
             return true
 
-        // ⌘N and ⌥⌘I: a second window (decision D-10) and Ghostty's
-        // inspector aren't Overterm's. Said in the pane's header rather
-        // than swallowed silently.
-        case GHOSTTY_ACTION_NEW_WINDOW, GHOSTTY_ACTION_INSPECTOR:
-            let name = action.tag == GHOSTTY_ACTION_NEW_WINDOW ? "new_window" : "inspector"
+        // ⌘N: File ▸ New Window (TERM-G3), the app delegate's — the
+        // responder chain ends there, whichever window asks.
+        case GHOSTTY_ACTION_NEW_WINDOW:
+            return NSApp.sendAction(Selector(("newWindow:")), to: nil, from: view)
+
+        // ⌥⌘I: Ghostty's inspector isn't Overterm's. Said in the pane's
+        // header rather than swallowed silently.
+        case GHOSTTY_ACTION_INSPECTOR:
             guard let host = window ?? Self.frontHost,
-                let words = GhosttyDefaultKeys.unavailable(name)
+                let words = GhosttyDefaultKeys.unavailable("inspector")
             else { return false }
             host.blocks(of: view ?? host.store.selected?.terminal).say(words, done: false)
             return true

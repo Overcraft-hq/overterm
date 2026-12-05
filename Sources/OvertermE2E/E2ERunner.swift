@@ -63,6 +63,7 @@ package final class E2ERunner {
         "diffStyle": { await $0.diffStyleScenario() },
         "layout": { await $0.layout() },
         "session": { await $0.session() },
+        "windows": { await $0.windowsScenario() },
         "task": { await $0.task() },
         "onboarding": { await $0.onboardingScenario() },
         "snippets": { await $0.snippetsScenario() },

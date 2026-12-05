@@ -52,7 +52,7 @@ extension TerminalWindowController {
                 path: TaskRecord.key(worktree.path), branch: worktree.branch,
                 pullRequest: worktree.branch.flatMap { worktrees.pullRequests[$0] }.map(Self.taskPullRequest))
         }
-        let tabs = store.tabs.compactMap { tab in
+        let tabs = WindowList.tabs(first: self).compactMap { tab in
             (tab.agentDirectory ?? tab.workingDirectory).map {
                 TaskBoard.TabFacts(id: tab.id, directory: $0, mark: tab.activity.mark, working: tab.activity.isWorking)
             }

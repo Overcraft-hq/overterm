@@ -174,15 +174,71 @@ package struct SessionState: Codable, Equatable {
     /// paths only, never a buffer's text. Absent in older session files,
     /// and when no file was open; an older version ignores it.
     package var editor: EditorSession? = nil
+    /// The windows after the first (TERM-G3), each a session of its own
+    /// without windows of its own. The first window stays at the top level,
+    /// as every session file before it was: an older Overterm reads that
+    /// window and ignores this key — so going back loses the other
+    /// windows' tabs, never the file. Absent with one window.
+    package var otherWindows: [SessionState]? = nil
 
     package init(
-        tabs: [TabState], selectedIndex: Int? = nil, groups: [GroupState]? = nil, scrollbackSavedAt: Date? = nil, editor: EditorSession? = nil
+        tabs: [TabState], selectedIndex: Int? = nil, groups: [GroupState]? = nil, scrollbackSavedAt: Date? = nil, editor: EditorSession? = nil,
+        otherWindows: [SessionState]? = nil
     ) {
         self.tabs = tabs
         self.selectedIndex = selectedIndex
         self.groups = groups
         self.scrollbackSavedAt = scrollbackSavedAt
         self.editor = editor
+        self.otherWindows = otherWindows
+    }
+
+    /// Every window's session, the first first; a window's own windows
+    /// (a file that nests them) are not read.
+    package var windows: [SessionState] {
+        var first = self
+        first.otherWindows = nil
+        return [first]
+            + (otherWindows ?? []).map { window in
+                var window = window
+                window.otherWindows = nil
+                return window
+            }
+    }
+
+    /// The windows as one file: the first at the top level, the rest in
+    /// `otherWindows`. None is an empty session.
+    package static func combining(_ windows: [SessionState]) -> SessionState {
+        guard var first = windows.first else { return .empty }
+        first.otherWindows = nil
+        let rest = windows.dropFirst().map { window in
+            var window = window
+            window.otherWindows = nil
+            return window
+        }
+        first.otherWindows = rest.isEmpty ? nil : Array(rest)
+        return first
+    }
+
+    /// Whether restoring it brings back any tab: one in no island, or in
+    /// an island that comes back on launch. A window with none isn't opened.
+    package var restoresAnyTab: Bool {
+        tabs.contains { tab in
+            guard let index = tab.group, let groups, groups.indices.contains(index) else { return true }
+            return groups[index].restoresOnLaunch
+        }
+    }
+
+    /// Every saved text any window points at.
+    package var scrollbackFiles: Set<String> {
+        var files: Set<String> = []
+        for window in windows {
+            for tab in window.tabs {
+                if let file = tab.scrollback { files.insert(file) }
+                files.formUnion(tab.panes?.scrollbackFiles ?? [])
+            }
+        }
+        return files
     }
 
     package static let empty = SessionState(tabs: [], selectedIndex: nil)

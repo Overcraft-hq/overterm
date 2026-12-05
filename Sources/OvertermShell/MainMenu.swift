@@ -35,6 +35,8 @@ package enum MainMenu {
 
         let fileItem = NSMenuItem()
         let fileMenu = NSMenu(title: "File")
+        // TERM-G3: another window, a tab in it (AppDelegate's: any window, or none, asks it).
+        command(fileMenu, "New Window", #selector(AppDelegate.newWindow(_:)), "window.new")
         command(fileMenu, "New Tab", #selector(TerminalWindowController.newTab(_:)), "tabs.new")
         command(fileMenu, "New Claude Tab", #selector(TerminalWindowController.newClaudeTab(_:)), "tabs.newClaude")
         command(fileMenu, "New Codex Tab", #selector(TerminalWindowController.newCodexTab(_:)), "tabs.newCodex")
