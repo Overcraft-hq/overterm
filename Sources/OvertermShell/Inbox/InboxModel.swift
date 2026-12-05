@@ -49,6 +49,11 @@ package final class InboxModel: ObservableObject {
         /// question with no choices read is answered in words typed there
         /// (AGT-N4) — never into a pane where no agent was seen.
         package var askingAgent: Agent? = nil
+        /// What the asking pane's agent's own hooks say it asks to run
+        /// (ERA-G2, `AgentHooks`): the tool and what it acts on, masked —
+        /// data, not read off the screen. The answers are still the
+        /// screen's (`prompt`).
+        package var hookTool: AgentHooks.Tool? = nil
 
         /// What the card is called: the tab, and what it is asking for.
         package var headline: String {
@@ -61,7 +66,7 @@ package final class InboxModel: ObservableObject {
         package static func == (a: Entry, b: Entry) -> Bool {
             a.id == b.id && a.mark == b.mark && a.note == b.note && a.prompt == b.prompt && a.asksWhy == b.asksWhy && a.terraform == b.terraform
                 && a.leftBehind == b.leftBehind && a.ci == b.ci && a.approval == b.approval && a.goesOnItsOwn == b.goesOnItsOwn
-                && a.askingAgent == b.askingAgent && a.since == b.since
+                && a.askingAgent == b.askingAgent && a.since == b.since && a.hookTool == b.hookTool
         }
     }
 
@@ -83,7 +88,8 @@ package final class InboxModel: ObservableObject {
     /// visible text — passed in so the model stays testable.
     /// `approval`: the agent's MCP write a tab's panes ask (MCPApprovals).
     package func refresh(
-        tabs: [Tab], group: (Tab) -> TabGroup?, screen: (Tab) -> String?, approval: (Tab) -> MCPApprovals.Request? = { _ in nil }, now: Date = Date()
+        tabs: [Tab], group: (Tab) -> TabGroup?, screen: (Tab) -> String?, approval: (Tab) -> MCPApprovals.Request? = { _ in nil },
+        hook: (Tab) -> AgentHookPane? = { _ in nil }, now: Date = Date()
     ) {
         let asked = Dictionary(uniqueKeysWithValues: tabs.compactMap { tab in approval(tab).map { (tab.id, $0) } })
         let wanting = tabs.filter { $0.activity.needsAttention || $0.terraformAsk != nil || $0.ciFailure != nil || asked[$0.id] != nil }
@@ -103,7 +109,8 @@ package final class InboxModel: ObservableObject {
                 // Since it began to wait, not since the list was read (AGT-U7).
                 since: tab.activity.mark == .waiting ? tab.activity.waitingSince ?? now : nil, asksWhy: !tab.kubeAlerts.isEmpty, terraform: tab.terraformAsk,
                 leftBehind: tab.activity.fromLeftBehind, ci: tab.ciFailure, approval: asked[tab.id],
-                goesOnItsOwn: Self.goesOnItsOwn(tab.activity), askingAgent: Self.askingAgent(of: tab))
+                goesOnItsOwn: Self.goesOnItsOwn(tab.activity), askingAgent: Self.askingAgent(of: tab),
+                hookTool: Self.hookTool(for: tab, hook: hook(tab), asked: asked[tab.id] != nil))
         }
         if built != entries { entries = built }
         if highlighted == nil || !built.contains(where: { $0.id == highlighted }) { highlighted = built.first?.id }
@@ -116,6 +123,13 @@ package final class InboxModel: ObservableObject {
     package static func choices(for tab: Tab, asked: Bool, screen: () -> String?) -> AgentPrompt? {
         guard tab.activity.mark == .waiting, tab.terraformAsk == nil, !asked, let text = screen() else { return nil }
         return TerraformPrompt.parse(text) == nil ? AgentPrompt.question(in: text) : nil
+    }
+
+    /// The tool a waiting tab's asking pane's hooks say it asks about —
+    /// none for a Terraform ask or an MCP write, whose cards say theirs (ERA-G2). Pure.
+    package static func hookTool(for tab: Tab, hook: AgentHookPane?, asked: Bool) -> AgentHooks.Tool? {
+        guard tab.activity.mark == .waiting, tab.terraformAsk == nil, !asked, let hook, hook.phase == .asking else { return nil }
+        return hook.tool
     }
 
     /// Blocked first — the longest waiting first —, then failed, then
@@ -149,6 +163,7 @@ package final class InboxModel: ObservableObject {
     /// agent's MCP write's (AGT-U6). Pure.
     package nonisolated static func goesOnItsOwn(_ activity: TabActivity) -> Bool {
         activity.fromCluster || activity.fromTerraform || activity.fromScreen || activity.fromLeftBehind || activity.fromCI || activity.fromMCP
+            || activity.fromHook
     }
 
     /// Whether an entry can be let go of from the list (AGT-U6): a tab
