@@ -424,12 +424,28 @@ package final class Settings: ObservableObject {
     /// resumes: the arguments above, then the bridge for a pane made now —
     /// each agent the way it takes one (`AgentLaunch`) — and its attention
     /// signal where it has a switch for one launch.
-    package func launch(for agent: Agent) -> AgentLaunch {
+    package func launch(for agent: Agent, mode: String? = nil) -> AgentLaunch {
         AgentLaunch.make(
             agent,
             AgentLaunchFiles.facts(
-                for: agent, arguments: userArguments(for: agent), serving: BrowserBridge.shared.isServing, hooks: BrowserBridge.shared.takesHooks))
+                for: agent, arguments: launchArguments(for: agent, mode: mode), serving: BrowserBridge.shared.isServing,
+                hooks: BrowserBridge.shared.takesHooks))
     }
+
+    /// The permission mode `agent` starts with (ERA-N6): `mode` when New
+    /// Task picked one, else Settings'; one not offered is its default.
+    package func permissionMode(for agent: Agent, mode: String? = nil) -> AgentPermissionMode? {
+        guard !agent.permissionModes.isEmpty else { return nil }
+        return agent.permissionMode(mode ?? string(agent.permissionModeKey))
+    }
+
+    /// The mode's flags, then Settings ▸ Agents' arguments.
+    package func launchArguments(for agent: Agent, mode: String? = nil) -> String {
+        [permissionMode(for: agent, mode: mode)?.flags ?? "", userArguments(for: agent)].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// The policy profiles turned on (ERA-N6).
+    package var agentPolicyProfiles: Set<AgentPolicyProfile> { Set(AgentPolicyProfile.allCases.filter { bool($0.settingKey) }) }
 
     /// The arguments part of it (`launch(for:)`).
     package func arguments(for agent: Agent) -> String { launch(for: agent).arguments }

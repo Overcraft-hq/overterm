@@ -80,7 +80,7 @@ package struct PaneHeaderView: View {
             }
             KubeRunWarningLabel(blocks: blocks, kubeconfig: pane.environment["KUBECONFIG"], pin: pane.kubePin, lost: pane.kubePinLost != nil)
             TerraformRunWarningLabel(tag: pane.processTag, pinnedRoot: pane.terraformRoot, agentGuard: pane.terraformAgentGuard)
-            KillsNotGuardedLabel(guard: pane.killGuard)
+            KillsNotGuardedLabel(guard: pane.killGuard, policy: pane.policyGuard)
             if isFocused, secure.protects(pane) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
@@ -649,14 +649,27 @@ package struct KubeRunWarningLabel: View {
     }
 }
 
-/// An agent started here with no way to deny mass process kills (ACT-N3,
-/// `AgentKillGuard`): Codex, pi — said for as long as the pane lives.
+/// An agent started here with no way to deny what Overterm denies at
+/// launch — mass process kills (ACT-N3, `AgentKillGuard`) and the policy
+/// profiles (ERA-N6, `AgentPolicy`): Codex, pi — said for as long as the
+/// pane lives, one chip for both.
 package struct KillsNotGuardedLabel: View {
     package let `guard`: AgentKillGuard.Launch
+    package var policy: AgentPolicy.Launch = .none
+
+    /// The chip's words and its help; nil when everything was guarded.
+    package static func said(kills: AgentKillGuard.Launch, policy: AgentPolicy.Launch) -> (text: String, help: String)? {
+        var notes: [String] = []
+        if case .notGuarded(let why) = kills { notes.append(why) }
+        if case .notGuarded(let why, _) = policy { notes.append(why) }
+        guard !notes.isEmpty else { return nil }
+        let policyToo: Bool = if case .notGuarded = policy { true } else { false }
+        return (policyToo ? "not guarded" : "kills not guarded", notes.joined(separator: ". ") + ". " + AgentPolicy.seatBelt)
+    }
 
     package var body: some View {
-        if case .notGuarded(let why) = `guard` {
-            Text(verbatim: "kills not guarded")
+        if let said = Self.said(kills: `guard`, policy: policy) {
+            Text(verbatim: said.text)
                 .font(.system(size: ChromeMetrics.text(10), weight: .medium))
                 .foregroundStyle(TerraformPanelView.remote)
                 .padding(.horizontal, 5)
@@ -664,7 +677,7 @@ package struct KillsNotGuardedLabel: View {
                 .background(RoundedRectangle(cornerRadius: 4).stroke(TerraformPanelView.remote.opacity(0.6)))
                 .lineLimit(1)
                 .fixedSize()
-                .help(why)
+                .help(said.help)
                 .accessibilityIdentifier("pane.killsNotGuarded")
         }
     }

@@ -65,6 +65,9 @@ package final class TerminalView: NSView {
     /// How mass process kills were guarded at its agent's launch
     /// (`AgentKillGuard`, ACT-N3): its header says when not.
     package var killGuard: AgentKillGuard.Launch = .none
+    /// The policy profiles its agent was started with (`AgentPolicy`,
+    /// ERA-N6): its header says when they couldn't be applied.
+    package var policyGuard: AgentPolicy.Launch = .none
     /// A pod's tab (`e`, `A`, `t`): the pod's plain env values, which ⌘L
     /// on its output scrubs as the page's Logs tab does. In memory only.
     package var kubePodEnv: [(key: String, value: String)] = []

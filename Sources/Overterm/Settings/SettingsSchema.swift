@@ -662,12 +662,43 @@ package enum SettingsSchema {
         }
     }
 
+    /// What each policy profile's toggle says (ERA-N6).
+    package static func policyHelp(_ profile: AgentPolicyProfile) -> String {
+        let what: String
+        switch profile {
+        case .productionClusterWrites:
+            what =
+                "kubectl's writes (apply, create, delete, edit, patch, scale, rollout restart, exec, cp…) and helm's (install, upgrade, uninstall, rollback…), when the agent's kubectl reaches a production context: its tab pinned to one, else your kubeconfig's current context, classed as the Kubernetes page classes it — not read yet, it is denied. Off with Kubernetes. A --context naming production from a pane that reaches another isn't caught."
+        case .forcePush: what = "git push with --force, -f, --force-with-lease or a +refspec."
+        case .pullRequestMerge: what = "gh pr merge, and gh api calls to a pull request's merge endpoint or GraphQL's mergePullRequest."
+        case .dockerPrune: what = "docker system prune, docker volume prune and docker image prune."
+        }
+        return what
+            + " Claude Code gets --disallowedTools rules for that launch only, opencode OPENCODE_PERMISSION deny rules, Gemini CLI an --admin-policy file; nothing is written to their settings. Codex and pi have no per-command deny: their pane says \"not guarded\". "
+            + AgentPolicy.seatBelt
+    }
+
     private static let agents: [SettingSpec] =
         []
         + Agent.allCases.map { agent in
             SettingSpec(
                 key: agent.argumentsKey, section: .agents, group: "Arguments", title: agent.name, help: argumentsHelp(agent),
                 kind: .text(placeholder: agent.argumentsPlaceholder, monospaced: true), defaultValue: .string(""))
+        }
+        // ERA-N6: how each agent asks, picked — never a mode that skips every permission.
+        + Agent.allCases.filter { !$0.permissionModes.isEmpty }.map { agent in
+            SettingSpec(
+                key: agent.permissionModeKey, section: .agents, group: "Permission mode", title: agent.name,
+                help:
+                    "What \(agent.productName) is started with wherever it starts or picks up again, before the arguments above; New Task can pick another for one task. No mode that skips every permission is offered (--dangerously-skip-permissions, --yolo, bypassing approvals and the sandbox). opencode's permissions are its own config's; pi asks before nothing.",
+                kind: .choice(agent.permissionModes.map { .init(value: $0.value, label: $0.label) }),
+                defaultValue: .string(AgentPermissionMode.defaultValue), heldWhenEditedOutside: true)
+        }
+        // ERA-N6: the policy profiles, denied at an agent's launch.
+        + AgentPolicyProfile.allCases.map { profile in
+            SettingSpec(
+                key: profile.settingKey, section: .agents, group: "Denied at launch", title: "Deny agents \(profile.title)",
+                help: policyHelp(profile), kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true)
         } + [
             SettingSpec(
                 key: "agents.newTaskAgent", section: .agents, group: "New Task", title: "Starts",
@@ -696,7 +727,7 @@ package enum SettingsSchema {
                     "Through MCP: set_status shows one line an agent writes about what it is doing on its card in the Agents overview and in its tab's tooltip, labelled as its words; ask_user puts a question with two to four choices in the Inbox (or on the tab's sheet when you are looking at it), names the tab and agent that asks, and returns the choice you press — Not Now answers nothing, and an unanswered question ends after ten minutes. request_action hands work back to you as an Inbox card in Overterm's own words — a Terraform root's Init or Plan, freeing a port, stopping what agents left running — and its button only opens that page's own flow, where you press the real button; at most two wait a pane.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
-                key: "agents.killGuard", section: .agents, group: "Tools", title: "Start agents with mass process kills denied",
+                key: "agents.killGuard", section: .agents, group: "Denied at launch", title: "Start agents with mass process kills denied",
                 help:
                     "Claude Code started from Overterm (New Task, an agent tab, a resumed or restored one) gets --disallowedTools rules for that launch only: pkill and killall whatever their arguments, kill of a process group or of everything (kill -9 -1, kill -- -4242, kill 0), and kill of what a command or a pipe found (kill -9 $(lsof -ti :3000), lsof -ti :3000 | xargs kill) — one worktree's agent freeing its port that way kills every worktree's server. kill of a pid stays: Activity's port_holder and proc_mine name the pid to stop. Nothing is written to its settings. opencode gets the same as OPENCODE_PERMISSION deny rules, Gemini CLI as an --admin-policy file (not where an administrator's Gemini policies are installed); Codex and pi have no per-command deny, and their pane says \"kills not guarded\". Read against Claude Code's own matcher, not run: whether the rules hold under --dangerously-skip-permissions is its documentation's word. A seat belt, not a wall: a script, bash -c or make get around it.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),

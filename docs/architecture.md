@@ -2614,6 +2614,43 @@ of that, not Claude Code's code; whether the rules hold under
 `--dangerously-skip-permissions` is its documentation's word. A seat belt:
 a script, `bash -c`, `make` or a typed-out list of pids get around it.
 
+Agent policy profiles (ERA-N6, `Sources/Overterm/Tabs/AgentPolicy.swift`,
+pure) are named deny sets on the same path: `productionClusterWrites`
+(kubectl's writes — `apply`, `delete`, `scale`, `rollout restart`, `exec`,
+`cp`… — and helm's `install`, `upgrade`, `uninstall`, `rollback`), `forcePush`
+(`--force`, `-f`, `--force-with-lease`, a `+refspec`), `pullRequestMerge`
+(`gh pr merge`, the API's merge endpoint and `mergePullRequest`) and
+`dockerPrune` (`system`, `volume`, `image`). Each is an `agents.deny…`
+toggle, on by default and held when edited outside the page;
+`AgentPolicy.applicable` keeps the production cluster's only where the
+agent's kubectl reaches one — `KubePaneWarning.reachesProduction`: the
+tab's pin (New Task's, a restored or saved-layout pane's), else with
+Kubernetes on the plain kubectl's files' current context
+(`KubeAmbientContexts`), classed as the page classes it; files not read yet
+count as production (the safe side, as Terraform's guard) and are read for
+the next launch, and New Task waits for them (`readOnce`). `agentCommand`
+adds `AgentPolicy.denials` to the same `AgentDenials` — the Gemini file is
+then `gemini-terraform-kill-policy-deny.toml` — and returns the
+`AgentPolicy.Launch` the pane keeps (`TerminalView.policyGuard`). Codex and
+pi are `.notGuarded`: one chip with the kill guard's
+(`KillsNotGuardedLabel.said`: "kills not guarded", or "not guarded" once a
+profile is involved), its help naming what isn't blocked. Settings ▸
+Agents' table says each agent's support in words with the seat belt
+sentence (`AgentPolicy.support`). A `--context` naming production from a
+pane whose kubectl reaches another is not caught, nor a script, `bash -c`
+or `make`.
+
+The permission mode is picked, not typed: `Agent.permissionModes`
+(Claude Code's `--permission-mode acceptEdits`/`plan`, Codex's
+`--sandbox read-only`, `--ask-for-approval untrusted`, `--full-auto`,
+Gemini CLI's `--approval-mode auto_edit`, each agent's own default first and
+adding nothing), `agents.<agent>PermissionMode` (a choice, held), and New
+Task's Permissions picker for one task (`NewTaskRequest.permissionMode`,
+over Settings'). No mode that skips every permission is offered, and a
+value not offered is the default (`AgentPermissionMode.skipping`, the
+tests). Its flags go before Settings' arguments (`Settings.launchArguments`);
+opencode and pi have none to pick, said beside the field.
+
 ## Usage
 
 What is left of each agent's quota, and what the work would have cost, in
