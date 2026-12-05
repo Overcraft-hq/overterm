@@ -933,6 +933,21 @@ history row is a guess at what you meant, and an action named for what you
 typed is not (a long command containing n, c and l somewhere outranked
 "New Claude Tab" for "ncl").
 
+**Over a page that lists resources, the selected row's verbs come first**
+(SET-N1). A `WorkspacePage` says what is selected with `selectedVerbs` —
+Docker's, Kubernetes' and Activity's models return the row's name and its
+`ResourceVerb`s, the very list its right-click menu and detail draw — and
+`PaletteItem.verbs(of:page:)` (pure) makes them rows of the `Selected`
+group in the menu's order, a submenu's items `Parent ▸ Child`. Nothing is
+copied: Return runs the verb's own `perform`, so a write still asks
+through its page's guard. A verb that can't be done now is a row all the
+same, dimmed, its reason in the subtitle; Return on it beeps and leaves the
+palette open (`choosePaletteItem`). The rows are made once as the palette
+opens and kept while you type: a verb's guard may read. A command the
+page already offers for its selection (Kubernetes' `Kubernetes: Copy as
+kubectl`) stands for the verb of that name, which isn't listed twice; and
+typed, a verb ranks as an action but loses a tie to one.
+
 **⌘K is Ghostty's `clear_screen`**, and Ghostty answers keys in
 `performKeyEquivalent` before the menu sees them — so clearing moves to
 ⇧⌘K and `Keybindings.ghosttyLines` writes the unbind. That unbind is not

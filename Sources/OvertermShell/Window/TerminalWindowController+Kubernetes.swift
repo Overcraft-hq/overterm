@@ -501,6 +501,7 @@ extension TerminalWindowController {
         }
         page.windowClosing = { [weak self] in self?.kubernetesWindowClosing() }
         page.paletteItems = { [weak self] in self?.kubernetesPaletteItems() ?? [] }
+        page.selectedVerbs = { [weak self] in self?.kubernetesPage.selectedVerbs() }
         return page
     }
 

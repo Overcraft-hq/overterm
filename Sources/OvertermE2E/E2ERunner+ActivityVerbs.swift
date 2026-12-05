@@ -370,6 +370,7 @@ extension E2ERunner {
         let command = page.content.processes.first { $0.identity == holder }?.command
         verbs.first { $0.title == "Copy Command" }?.perform()
         check("Copy PID and Copy Command, the command as masked", copied == [["\(holder.pid)"], [command ?? "-"]] && command != nil)
+        await activityPaletteVerbChecks()
         page.selection = []
         check("the focus given back with the selection", await eventually(5) { !monitor.demand.focus.contains(holder) })
 

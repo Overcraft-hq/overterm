@@ -30,6 +30,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The menu's and the settings' rows, built once a showing — the
     /// palette is rebuilt on every keystroke, and they don't change with it.
     private var paletteFixedRows: [PaletteItem]?
+    /// The page's selected row's verbs as ⌘K rows, made once as the palette
+    /// opens (a verb's guard may read): ranked again as you type, never
+    /// asked for again.
+    private var paletteSelectionRows: [PaletteItem]?
     package private(set) var tabBarView: NSView?
     private var rightClickMonitor: Any?
     /// The pages' lists' single-letter keys (each page's `ResourceKey`
@@ -1082,10 +1086,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             rootView: PaletteView(
                 model: palette,
                 theme: theme,
-                onChoose: { [weak self] item, run in
-                    self?.hidePalette()
-                    item.perform(run, self?.palette.values ?? [:])
-                },
+                onChoose: { [weak self] item, run in self?.choosePaletteItem(item, run: run) },
                 onDismiss: { [weak self] in self?.hidePalette() }
             ))
         // History is ranked against what has been typed, so its rows have
@@ -3391,6 +3392,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         paletteOpener = window?.firstResponder
         paletteFixedRows = nil
+        paletteSelectionRows = nil
         palette.reset(with: paletteItems())
         palette.tip = countingTip ? paletteTip() : nil
         paletteView.isHidden = false
@@ -4061,6 +4063,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     package func hidePalette() {
         paletteView?.isHidden = true
+        paletteSelectionRows = nil
         updateTipRoom()
         focusSelectedTerminal()
         releaseKubernetesSwitcher()
@@ -4070,7 +4073,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Actions first, then tabs, worktrees and snippets — the order shown
     /// before typing.
     private func paletteItems(matching query: String = "") -> [PaletteItem] {
-        var items: [PaletteItem] = [
+        if paletteSelectionRows == nil { paletteSelectionRows = selectedRowPaletteItems() }
+        // The selected row's verbs first: over a page, they are what ⌘K is for.
+        var items: [PaletteItem] = paletteSelectionRows ?? []
+        items += [
             PaletteItem(id: "a.newTab", group: .action, title: "New Tab", subtitle: nil, symbol: "plus", command: "tabs.new") { [weak self] _, _ in
                 self?.newTab(from: self?.store.selected?.terminal)
             },
@@ -4314,7 +4320,21 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 }
             }
         }
-        for page in pages.all { items += page.paletteItems?() ?? [] }
+        for page in pages.all {
+            let offered = page.paletteItems?() ?? []
+            items += offered
+            // A command the showing page already offers for its selection
+            // (Kubernetes' Copy as kubectl) is that row, not a second one.
+            if page.overlay == store.showingOverlay {
+                let prefix = PaletteCommands.normalized(page.overlay.title) + ": "
+                let titles = Set(
+                    offered.filter { $0.group == .action }.map { item in
+                        let title = PaletteCommands.normalized(item.title)
+                        return title.hasPrefix(prefix) ? String(title.dropFirst(prefix.count)) : title
+                    })
+                items.removeAll { $0.group == .selection && titles.contains(PaletteCommands.normalized($0.title)) }
+            }
+        }
         items += branchPaletteItems()
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
@@ -4329,6 +4349,29 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // want is an action; once you type, ranking decides.
         items += historyItems(matching: query)
         return items
+    }
+
+    /// Return (or a click) on a palette row: the palette goes, then the row
+    /// does what it does. A row greyed with why (a verb its menu greys)
+    /// keeps the palette and beeps, as the menu item would do nothing.
+    /// False when it was greyed.
+    @discardableResult
+    package func choosePaletteItem(_ item: PaletteItem, run: Bool) -> Bool {
+        guard item.unavailable == nil else {
+            NSSound.beep()
+            return false
+        }
+        hidePalette()
+        item.perform(run, palette.values)
+        return true
+    }
+
+    /// The verbs of the row selected on the page that shows (SET-N1), as
+    /// its right-click menu has them — none over the terminal, or with
+    /// nothing selected.
+    package func selectedRowPaletteItems() -> [PaletteItem] {
+        guard let overlay = store.showingOverlay, let selection = pages[overlay]?.selectedVerbs?(), !selection.verbs.isEmpty else { return [] }
+        return PaletteItem.verbs(of: selection, page: overlay.title)
     }
 
     /// Every menu command ⌘K hasn't a row for: its title, where it is in

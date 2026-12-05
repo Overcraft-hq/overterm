@@ -948,6 +948,7 @@ extension E2ERunner {
             "Port-forward… on a read-only context's Service, once kubectl auth can-i says yes",
             await eventually(15) { verb("Port-forward…") != nil && verb("Port-forward…")?.unavailable == nil },
             verb("Port-forward…")?.unavailable ?? "no verb")
+        await kubernetesPaletteVerbChecks(id: "shop/web")
         check(
             "can-i asked create pods/portforward with --context and -n",
             canIs().contains { $0.hasPrefix(kubeconfig.path + "|auth can-i create pods/portforward --context fake-dev -n shop") }, "\(canIs())")

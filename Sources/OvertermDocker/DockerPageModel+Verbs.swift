@@ -598,3 +598,66 @@ extension DockerPageModel {
         return verbs
     }
 }
+
+// MARK: The selection, for ⌘K
+
+extension DockerPageModel {
+    /// The section's selected row and its verbs, as its right-click menu has
+    /// them (`DockerPageView.listVerbs` and each list's menu): ⌘K's rows
+    /// while the page shows (SET-N1). Several containers, several images:
+    /// the first one's verbs acting on them all, as the menu's. Nil with
+    /// nothing selected.
+    package func selectedVerbs() -> ResourceSelection? {
+        func several(_ name: String, _ count: Int) -> String { count > 1 ? "\(name) and \(count - 1) more" : name }
+        switch section {
+        case .containers:
+            let containers = selection.compactMap { docker.container($0) }.sorted { $0.name < $1.name }
+            if let first = containers.first {
+                return ResourceSelection(
+                    subject: several(first.name, containers.count), verbs: verbs(for: first, targets: containers.count > 1 ? containers : nil))
+            }
+            guard selection.count == 1, let tag = selection.first else { return nil }
+            if let name = Self.project(of: tag), let project = project(named: name) {
+                return ResourceSelection(subject: "Compose project \(project.name)", verbs: verbs(for: project))
+            }
+            if let (name, service) = Self.service(of: tag), let project = project(named: name),
+                let found = project.services.first(where: { $0.name == service })
+            {
+                return ResourceSelection(subject: "Service \(project.name)/\(found.name)", verbs: verbs(for: found, in: project))
+            }
+            if let id = Self.session(of: tag), let session = docker.testcontainers.first(where: { $0.id == id }) {
+                return ResourceSelection(subject: "Test run", verbs: verbs(for: session))
+            }
+            return nil
+        case .images:
+            let images = docker.images.filter { imageSelection.contains($0.Id) }
+            guard let first = images.first else { return nil }
+            return ResourceSelection(
+                subject: several(first.tags.first ?? first.shortID, images.count), verbs: verbs(for: first, targets: images.count > 1 ? images : nil))
+        case .volumes:
+            guard let volume = docker.volumes.first(where: { volumeSelection.contains($0.Name) }) else { return nil }
+            return ResourceSelection(subject: "Volume \(volume.Name)", verbs: verbs(for: volume))
+        case .networks:
+            guard let network = docker.networks.first(where: { networkSelection.contains($0.Id) }) else { return nil }
+            return ResourceSelection(subject: "Network \(network.Name)", verbs: verbs(for: network))
+        case .builds:
+            guard let build = builds.first(where: { buildSelection.contains($0.id) }) else { return nil }
+            return ResourceSelection(subject: "Build \(build.name)", verbs: verbs(for: build))
+        case .models:
+            guard let model = selectedModels.first else { return nil }
+            return ResourceSelection(subject: "Model \(model.id)", verbs: verbs(for: model))
+        case .apple:
+            switch appleTab {
+            case .containers:
+                guard let container = appleDetailed else { return nil }
+                return ResourceSelection(subject: container.id, verbs: verbs(for: container))
+            case .images:
+                guard let image = appleSelectedImages.first else { return nil }
+                return ResourceSelection(subject: image.reference, verbs: verbs(for: image))
+            case .volumes:
+                guard let volume = appleSelectedVolumes.first else { return nil }
+                return ResourceSelection(subject: "Volume \(volume.name)", verbs: verbs(for: volume))
+            }
+        }
+    }
+}
