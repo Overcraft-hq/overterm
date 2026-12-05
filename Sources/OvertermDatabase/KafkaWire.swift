@@ -528,11 +528,11 @@ package enum KafkaWire {
     package static let lastFetchByName: Int16 = 12
 
     package static func fetchRequest(
-        version: Int16, topic: String, topicID: [UInt8]? = nil, partitions: [(partition: Int32, offset: Int64)], maxBytes: Int32
+        version: Int16, topic: String, topicID: [UInt8]? = nil, partitions: [(partition: Int32, offset: Int64)], maxBytes: Int32, maxWait: Int32 = 500
     ) -> [UInt8] {
         var w = Writer(flexible: API.fetch.isFlexible(version))
         if version <= 14 { w.int32(-1) }  // replica_id: a consumer, never a follower (15+: ReplicaState, a tagged field, not sent)
-        w.int32(500)  // max_wait_ms
+        w.int32(maxWait)  // max_wait_ms: a tail's long poll waits longer
         w.int32(1)  // min_bytes
         w.int32(maxBytes)
         w.int8(0)  // read_uncommitted: what is there, as a console consumer sees it

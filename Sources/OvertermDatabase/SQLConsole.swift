@@ -13,6 +13,8 @@ package final class SQLConsole: ObservableObject {
         package var result: QueryResult?
         package var error: String?
         package var running = false
+        /// A Kafka TAIL's live tab: its records followed while it shows.
+        package var tail: KafkaTopicTail?
     }
 
     package let file: URL
@@ -51,6 +53,7 @@ package final class SQLConsole: ObservableObject {
     package var session: DatabaseSession? { connection.map(model.session) }
 
     package func use(_ connection: DatabaseConnection?) {
+        for run in runs { run.tail?.stop() }
         self.connection = connection
         model.attach(file, to: connection?.id)
         observeSession()
@@ -139,6 +142,11 @@ package final class SQLConsole: ObservableObject {
                 switch outcome {
                 case .success(let result):
                     self.runs[at].result = result
+                    // TAIL checked by the driver: its tab follows the topic.
+                    if case .tail(let topic, let partition, let from)? = try? KafkaText.parse(statements[index]), let kafka = session.kafka {
+                        self.runs[at].tail = KafkaTopicTail(driver: kafka, topic: topic, partition: partition, start: from)
+                        self.selected = self.runs[at].id
+                    }
                     self.model.record(statements[index], on: session.connection.id, rows: result.hasRows ? result.rows.count : result.affected, error: nil)
                     if result.hasRows { self.selected = self.runs[at].id }
                 case .failure(let error):
@@ -151,6 +159,7 @@ package final class SQLConsole: ObservableObject {
             runs.removeAll { $0.running }
             // The oldest go past ten — never one with row edits not saved.
             while runs.count > 10, let old = runs.firstIndex(where: { unsavedEdits(in: $0) == 0 }) {
+                runs[old].tail?.stop()
                 editors[runs[old].id] = nil
                 runs.remove(at: old)
             }
@@ -185,6 +194,7 @@ package final class SQLConsole: ObservableObject {
 
     package func close(_ run: Run) {
         if live == run.id { stopFollowing() }
+        run.tail?.stop()
         editors[run.id] = nil
         runs.removeAll { $0.id == run.id }
         if selected == run.id { selected = runs.last?.id }

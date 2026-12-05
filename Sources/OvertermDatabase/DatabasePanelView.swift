@@ -298,6 +298,8 @@ private struct ConnectionTree: View {
         .contextMenu {
             if connection.kind == .kafka, table.schema == KafkaText.topicsSchema {
                 Button("Peek Newest 100") { actions.run(connection, select(table, limit: 100)) }
+                // Its new records as they come, as no group (KAFKA-7).
+                Button("Follow New Messages") { actions.run(connection, KafkaText.statement(.tail(topic: table.name, partition: nil, from: .latest))) }
                 Button("Show Configs") { actions.run(connection, KafkaText.statement(.configs(table.name))) }
                 Button("New Console") { actions.console(connection) }
                 Divider()

@@ -17,6 +17,15 @@ package protocol LogSource: AnyObject {
     /// Asked when a stream ended by itself: whether to follow it again —
     /// a container restarted, whose start came before its old stream's end.
     func followsAgain() async -> Bool
+
+    /// It keeps its own place — a Kafka topic's offsets — so followed again
+    /// it brings nothing twice: nothing it brings is dropped by time (a
+    /// partition's record may be older than another's already shown).
+    var resumesItself: Bool { get }
+}
+
+extension LogSource {
+    package var resumesItself: Bool { false }
 }
 
 /// One source's log followed into a feed: the last lines, then what comes;
@@ -52,7 +61,7 @@ package final class LogFollower {
     package func start(tail: Int) {
         task?.cancel()
         let after = lastStamp
-        resuming = lastStamp.map { (LogFeed.sortable($0), atLastStamp) }
+        resuming = source.resumesItself ? nil : lastStamp.map { (LogFeed.sortable($0), atLastStamp) }
         task = Task { [weak self, source] in
             guard let stream = await source.follow(tail: tail, after: after) else { return }
             // Stopped while it was opened: the loop below ends at once,

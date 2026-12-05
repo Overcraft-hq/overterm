@@ -4086,6 +4086,28 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   is reached directly, never through the SSH tunnel. Tested against
   `FakeSchemaRegistry` and hand-written values, and against the script's
   Confluent registry with values its console producers wrote.
+- **A live topic** (`KafkaTail`, `KafkaTopicTail`, issue-tracker#136
+  KAFKA-7): `TAIL <topic> [PARTITION p] [FROM BEGINNING | <offset> | <time>
+  | -15m]` in the console, or Follow New Messages on a topic in the tree,
+  makes the run's tab a log tab (`KafkaTailView` over `LogsPane`). Its
+  `KafkaTopicLogSource` is a `LogSource` over `Logs/`: each stream on a
+  driver of its own (`KafkaDriver.sibling` — the console's connection never
+  waits behind a fetch the leader holds up to a second), the starts from
+  ListOffsets (the ends, the first kept, or by timestamp — none that late,
+  the end), then a round at a time: one Fetch to each leader for its
+  partitions, 500 records a partition, 1 MB grown to 16 MB for a big batch,
+  decoded as PEEK decodes them (the registry's JSON). As no group: nothing
+  joined, nothing committed. A record is a line — its time, the value as
+  the message, offset, key, headers and schema as fields the filter reads,
+  `p<n>` its source when more than one partition is read (the pane's
+  picker shows one) — merged into the feed by time (5,000 kept). The source
+  keeps each partition's next offset (`resumesItself`: the follower drops
+  nothing by time), so a dropped connection is followed again from there,
+  waiting longer each time, nothing twice; a missing topic, a refused user
+  end it. Read only while the tab shows; shown again, a partition further
+  behind than the feed keeps skips to its newest, said; an offset retention
+  took restarts from the first kept, said; closing the tab or another
+  connection stops it. Agents read with PEEK (`db_query` refuses TAIL).
 - **Other ways in** (`KafkaClientIdentity`, `KafkaOAuth`, `KafkaKerberos`,
   issue-tracker#136 KAFKA-5). mTLS: a PEM chain (its file named — it is
   public) and its key, or a PKCS#12 bundle; the key or the bundle is read
@@ -5871,7 +5893,9 @@ A log tab's pieces, whoever writes the log (`Sources/Overterm/Logs/`):
   stream was down. Past that time nothing is dropped. Docker's source is
   `DockerLogSource` (the engine's frames, `since` in whole seconds, a
   restart followed again), a pod's `KubePodLogSource` (Kubernetes,
-  below); what a source may do is read.
+  below), a Kafka topic's `KafkaTopicLogSource` (Database, Kafka — it
+  keeps its own offsets, `resumesItself`, so nothing it brings is dropped
+  by time); what a source may do is read.
 - `LogsPane` (filter, level, the source picker, Following/Stopped, wrap,
   timestamps, newest first, Save As when the page gives it a place,
   Follow Logs in a Tab), `LogFilter` (pure: the text plain or a

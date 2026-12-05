@@ -48,6 +48,9 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// a trace, the live tail.
     package var observability: ObservabilityDriver? { driver as? ObservabilityDriver }
 
+    /// The driver as Kafka: a TAIL's tab reads on a sibling of it.
+    package var kafka: KafkaDriver? { driver as? KafkaDriver }
+
     /// The Server page's reads — the driver's own connection, nothing else.
     package var monitoring: (any DatabaseMonitoring)? {
         connection.kind.features.contains(.monitoring) ? driver as? any DatabaseMonitoring : nil
