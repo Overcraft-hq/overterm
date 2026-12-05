@@ -67,8 +67,13 @@ package enum APIExecution {
 
         package var passed: Int { tests.filter(\.passed).count }
         package var failed: Int { tests.count - passed }
-        /// Sent, answered below 400, and every test passed.
-        package var succeeded: Bool { error == nil && (response?.status ?? 0) < 400 && response != nil && failed == 0 }
+        /// Sent and answered, then judged: by its tests and assertions when
+        /// it has any — a 404 they expect passes —, else by the status, below
+        /// 400. The status's own colour is the view's, apart from this.
+        package var succeeded: Bool {
+            guard error == nil, let response else { return false }
+            return tests.isEmpty ? response.status < 400 : failed == 0
+        }
     }
 
     package static func run(_ setup: Setup, client: APIClient, scripts: APIScriptRuntime = .shared) async -> Result {

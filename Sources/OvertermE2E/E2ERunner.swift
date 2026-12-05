@@ -968,6 +968,20 @@ package final class E2ERunner {
                 "one passes, one fails", api.runner.passedCount == 1 && api.runner.failedCount == 1,
                 "\(api.runner.entries.map { "\($0.name): \($0.result?.response?.status ?? 0)" })")
         }
+        // A 404 its assertion expects: passed, in the run and in the panel.
+        let gone = root.appendingPathComponent("Users/Gone.bru")
+        write("Users/Gone.bru", BruFile.newRequest(name: "Gone", url: "{{baseUrl}}/status/404", seq: 2).text + "\nassert {\n  res.status: eq 404\n}\n")
+        api.ensureLoaded(for: gone)
+        if let item = BrunoCollection.load(root)?.item(at: gone) {
+            app.runAPI([item], title: "Gone")
+            check("a 404 its assertion expects runs", await eventually(5) { !api.runner.isRunning && api.runner.done == 1 })
+            check(
+                "…and passes", api.runner.passedCount == 1 && api.runner.failedCount == 0 && api.result(for: gone)?.succeeded == true,
+                "\(api.runner.entries.map { "\($0.name): \($0.result?.response?.status ?? 0) \($0.result?.tests.map(\.passed) ?? [])" })")
+        } else {
+            check("the 404 request is listed", false)
+        }
+        try? FileManager.default.removeItem(at: gone)
 
         // New Request, Postman's way: open, send, and only then save it —
         // with its collection's environment even when the panel has moved

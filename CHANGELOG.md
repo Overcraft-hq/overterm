@@ -244,6 +244,7 @@ version is tagged `v<version>`.
 - API client: the response's body has a find bar (Edit ▸ Find…) and Save Body As…, which writes its bytes as they came; an image or a PDF is shown as one, and any other binary body says its size and type instead of showing garbage
 - API client: an environment opens as a table of its variables — marking one secret moves its value to the keychain and leaves only its name in the file — and Folder Settings and collection.bru open with the request's Headers, Auth, Vars, Script, Tests and Docs tabs; the eye still shows the text
 - API client: an MCP tool with a flat input schema takes its arguments in a form — a picker for choices, a switch for booleans, fields for text and numbers, required ones marked — with the JSON a click away; Call checks required arguments and types first and says what is wrong under them
+- API client: a request whose tests or assertions pass counts as passed whatever its status — a 404 they expect is passed in the panel, the Runner and an agent's run; the panel shows the status's colour and the tests' tick apart
 
 ## 1.6.8 — 2026-11-26
 

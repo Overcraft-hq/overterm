@@ -595,8 +595,16 @@ private struct APIRowView: View {
             if isSending {
                 ProgressView().controlSize(.mini)
             } else if let result, !item.isFolder {
+                // The tests' mark apart from the status's colour: a 404 its
+                // tests expect is an amber dot with a green tick.
+                if !result.tests.isEmpty {
+                    Image(systemName: result.failed == 0 ? "checkmark" : "xmark")
+                        .font(.system(size: ChromeMetrics.text(8), weight: .bold))
+                        .foregroundStyle(result.failed == 0 ? APIResponseView.statusColor(200) : APIResponseView.statusColor(500))
+                        .accessibilityIdentifier("apiRowTests-\(item.name)")
+                }
                 Circle()
-                    .fill(result.succeeded ? APIResponseView.statusColor(200) : APIResponseView.statusColor(500))
+                    .fill(APIResponseView.statusColor(result.response?.status ?? 0))
                     .frame(width: 6, height: 6)
                     .help(result.response.map { "\($0.status) — \(result.passed)/\(result.tests.count) tests passed" } ?? (result.error ?? ""))
             }
