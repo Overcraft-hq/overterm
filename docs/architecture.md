@@ -3375,7 +3375,9 @@ Obsidian vault as it is — the same folder opens in Obsidian, on the phone
 through iCloud, and here (Settings ▸ Notes names it; empty is "Overterm
 Notes" in iCloud Drive; the panel's header switches between the vaults
 Obsidian lists in its `obsidian.json`). Overterm keeps nothing of its own
-in it, and `.obsidian/` is read for where things go, never written.
+in it, and `.obsidian/` is read for where things go, never written. Beside that one
+vault, a checkout's `docs/` can be opened as a second, clearly labelled
+one (below).
 
 - **Writing** (`NoteWriting`, `NoteSlashCommands`, `NoteFolding`, pure): Return
   in a list, task or quote line begins the next item (a number one more, a
@@ -3426,6 +3428,25 @@ in it, and `.obsidian/` is read for where things go, never written.
   the index now (a note open, ⌘F, an agent): `whenLoaded`. Obsidian's
   settings are read again with every reload; its workspace file, rewritten
   on nearly every click, wakes nothing.
+- **A checkout's docs as a second vault** (NOTE-N10): beside the one
+  vault, the Notes panel's header offers the selected tab's checkout's
+  `docs/` folder ("This Checkout"), opened as a vault of its own —
+  `NotesModel.docs(of:)`, one model a folder for the app, made only for a
+  folder that is there (never created), never the setting's and never
+  switched by it (`settingsChanged` leaves it), read through `NoteFiles`
+  with the same index and `LinkResolver`: wikilinks, backlinks, outline,
+  tags, the reading view and the graph. The window's choice is
+  `NotesVaultChoice` (memory only; the app's vault untouched by it), the
+  panel and the graph (`NotesGraphHost`) follow it, and only the vault on
+  screen reads for that window. The header labels it "<checkout> docs"
+  with a book, and drops Today's Note, which is the app vault's. A
+  Markdown file in an opened docs vault is a note in the editor
+  (`NotesModel.owning`), its links resolved in that vault. Overterm writes
+  nothing of its own there — no `.obsidian/`, no index; the only writes
+  are the person's own (an edit, New Note, a rename and the links it
+  rewrites, a move). Agents' notes tools stay on the app's vault: a
+  checkout's docs is off for them (its files are the checkout's, which the
+  agent reads as files anyway).
 - **Reading view** (`NoteReaderView`, `Resources/notes`): a WKWebView with
   markdown-it, DOMPurify, KaTeX, highlight.js and mermaid, bundled, pinned
   and SHA-checked (`Scripts/fetch-notes-web.sh`). Swift resolves every link

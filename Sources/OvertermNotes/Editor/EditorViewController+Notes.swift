@@ -5,12 +5,14 @@ import Combine
 /// reading view, Obsidian's — links followed, tasks ticked in the text,
 /// embeds and diagrams drawn.
 extension EditorViewController {
-    package var notes: NotesModel { NotesModel.shared }
+    /// The vault of the note in front: the app's, or a checkout's docs
+    /// opened as one (NOTE-N10) — its links mean what that vault's say.
+    package var notes: NotesModel { active?.url.flatMap(NotesModel.owning) ?? NotesModel.shared }
 
-    /// A Markdown file inside the vault is a note.
+    /// A Markdown file inside the vault — or a checkout's docs opened as one — is a note.
     package func attachNote(_ buffer: EditorBuffer) {
         guard Settings.shared.notesEnabled, let url = buffer.url, url.pathExtension.lowercased() == "md",
-            buffer.document.unavailable == nil, notes.vault.contains(url)
+            buffer.document.unavailable == nil, NotesModel.owning(url) != nil
         else { return }
         buffer.isNote = true
         buffer.livePreview = Settings.shared.notesLivePreview
@@ -52,8 +54,15 @@ extension EditorViewController {
             guard let self, let buffer = self.active, buffer.showsPreview else { return }
             self.renderNote(buffer)
         }
-        // A note written or renamed elsewhere: links in this one may
-        // resolve now.
+        noteReader = reader
+        return reader
+    }
+
+    /// A note written or renamed elsewhere: links in this one may resolve
+    /// now — followed in the vault of the note shown, the app's or a docs one.
+    private func observeNotes(_ notes: NotesModel) {
+        guard noteObservedModel !== notes else { return }
+        noteObservedModel = notes
         noteObserver = notes.$index
             .dropFirst()
             .receive(on: DispatchQueue.main)
@@ -61,8 +70,6 @@ extension EditorViewController {
                 guard let self, let buffer = self.active, buffer.isNote, buffer.showsPreview else { return }
                 self.renderNote(buffer)
             }
-        noteReader = reader
-        return reader
     }
 
     /// A link out of a note: the web, mail, Obsidian's own — the schemes a
@@ -78,6 +85,7 @@ extension EditorViewController {
         guard let url = buffer.url, let reader = noteReader else { return }
         reader.loadsRemoteImages = Settings.shared.notesRemoteImages
         let notes = self.notes
+        observeNotes(notes)
         notes.whenLoaded { [weak self, weak buffer] in
             guard let self, let buffer, buffer === self.active, buffer.showsPreview else { return }
             let path = notes.path(of: url)
