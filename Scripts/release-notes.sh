@@ -26,9 +26,16 @@ ${entry}
 ### Install
 
 1. Open \`Overterm-${VERSION}.dmg\` and drag **Overterm** to **Applications**.
-2. The app isn't notarized. The first time, System Settings → Privacy & Security →
-   **Open Anyway**, or run
-   \`xattr -dr com.apple.quarantine /Applications/Overterm.app\`.
+2. The app is signed ad hoc and isn't notarized, so macOS blocks the first open
+   (right-click → Open no longer gets past it on macOS 15):
+   - Open Overterm and choose **Done** when macOS says it was not opened.
+   - System Settings → Privacy & Security → **Open Anyway**, then your password
+     and **Open Anyway** again.
+   - Or run \`xattr -dr com.apple.quarantine /Applications/Overterm.app\`.
+
+   Step by step: [README, The first open](https://github.com/Overcraft-hq/overterm#the-first-open).
+3. Each update is a new app to macOS, so a permission such as the microphone may
+   be asked for again.
 
 Apple Silicon, macOS 15 or later. Your \`~/.config/ghostty/config\` applies as-is.
 NOTES
