@@ -28,6 +28,13 @@ extension TerminalWindowController {
         page.askAboutSelection = { [weak self] in self?.activityPage.askAboutSelection() ?? false }
         page.optionPress = { [weak self] characters in self?.activityPage.pressOption(characters) ?? false }
         page.paletteItems = { [weak self] in self?.activityPaletteItems() ?? [] }
+        page.selectedVerbs = { [weak self] in
+            self?.activityPage.selectedVerbs { lines in
+                guard !lines.isEmpty else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+            }
+        }
         page.occlusionChanged = { [weak self] in self?.updateActivityWindowVisible() }
         page.windowClosing = { [weak self] in self?.activityPage.close() }
         return page

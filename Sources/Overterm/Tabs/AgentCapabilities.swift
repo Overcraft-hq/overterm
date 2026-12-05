@@ -41,6 +41,9 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
     /// Terraform's guard; nil when the Terraform feature isn't there.
     package let terraform: Guard?
     package let terraformNote: String
+    /// The mass kill guard (`AgentKillGuard`, ACT-N3), where it is on.
+    package let kills: Guard
+    package let killsNote: String
 
     package var id: String { agent.rawValue }
 
@@ -68,7 +71,10 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
     /// One agent's row from the facts its launch is made from (`facts`:
     /// `AgentLaunchFiles.facts`, Settings' arguments and whether the
     /// bridge serves now).
-    package static func make(_ agent: Agent, facts: AgentLaunch.Facts, terraform: (Guard, String)?) -> AgentCapabilities {
+    package static func make(
+        _ agent: Agent, facts: AgentLaunch.Facts, terraform: (Guard, String)?, kills: (Guard, String)? = nil
+    ) -> AgentCapabilities {
+        let kills = kills ?? AgentKillGuard.support(for: agent)
         let launch = AgentLaunch.make(agent, facts)
         // The bridge: what a launch adds when it serves, against one when
         // it doesn't.
@@ -107,7 +113,8 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
         let inbox = choices ? "Yes — its choices as buttons, or a reply typed" : "A reply typed — its choices aren't read"
         return AgentCapabilities(
             agent: agent, launchLine: launch.line(agent.command), bridge: bridge, bridgeHow: bridgeHow, waiting: waiting,
-            inboxChoices: choices, inbox: inbox, terraform: terraform?.0, terraformNote: terraform?.1 ?? "Terraform isn't part of this build")
+            inboxChoices: choices, inbox: inbox, terraform: terraform?.0, terraformNote: terraform?.1 ?? "Terraform isn't part of this build",
+            kills: kills.0, killsNote: kills.1)
     }
 
     /// What `with` adds over `without`, named: the variables by name, else
@@ -124,7 +131,9 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
     @MainActor package static func all(settings: Settings = .shared) -> [AgentCapabilities] {
         Agent.allCases.map { agent in
             let facts = AgentLaunchFiles.facts(for: agent, arguments: settings.userArguments(for: agent), serving: BrowserBridge.shared.isServing)
-            return make(agent, facts: facts, terraform: terraformGuardStorage?(agent))
+            return make(
+                agent, facts: facts, terraform: terraformGuardStorage?(agent),
+                kills: AgentKillGuard.support(for: agent, geminiAdminPolicies: agent == .gemini && AgentLaunchFiles.geminiAdminPoliciesDefined()))
         }
     }
 }

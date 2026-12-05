@@ -11,6 +11,19 @@ extension TerminalWindowController {
         case .down: panel.moveKey(by: 1)
         case .open: panel.toggleKeyCard()
         case .help: presentTerraformPanelKeys()
+        case .menu:
+            // The card's menu, the right click's; greyed as the card's are.
+            let entries = panel.keyCard.map {
+                TerraformRootMenu.entries($0, actions: terraformPanelActions, initializing: TerraformWorktreeSetup.shared.isInitializing($0.folder))
+            }
+            guard let entries else { return sidebarRowMenu(nil) }
+            if let recorder = sidebarMenuRecorder { return recorder(RowMenuEntry.titles(entries)) }
+            let menu = RowMenuEntry.menu(entries)
+            if let anchor = panel.keyAnchor.view, anchor.window != nil {
+                menu.popUp(positioning: nil, at: NSPoint(x: 24, y: anchor.bounds.maxY), in: anchor)
+            } else {
+                return sidebarRowMenu(entries)
+            }
         default:
             guard let card = panel.keyCard else {
                 NSSound.beep()
@@ -44,7 +57,7 @@ extension TerminalWindowController {
                     return true
                 }
                 askWhy(run: run)
-            case .up, .down, .open, .help: break
+            case .up, .down, .open, .help, .menu: break
             }
         }
         return true

@@ -62,6 +62,11 @@ package final class Tab: ObservableObject, Identifiable {
 
     @Published package var activity = TabActivity()
 
+    /// The one line its agent last set through the bridge (`set_status`,
+    /// ERA-N8): the agent's words, shown as its own on its card and in the
+    /// tab's tooltip; nil when none was set or it was cleared.
+    @Published package var agentStatus: AgentStatusLine?
+
     /// What its checkout deploys has failed (attention marks, 3.13): the
     /// newest first — Ask Why on the mark asks about the first.
     @Published package var kubeAlertsStorage: [AnyHashable] = []

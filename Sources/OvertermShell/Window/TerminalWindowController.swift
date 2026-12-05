@@ -30,6 +30,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The menu's and the settings' rows, built once a showing — the
     /// palette is rebuilt on every keystroke, and they don't change with it.
     private var paletteFixedRows: [PaletteItem]?
+    /// The page's selected row's verbs as ⌘K rows, made once as the palette
+    /// opens (a verb's guard may read): ranked again as you type, never
+    /// asked for again.
+    private var paletteSelectionRows: [PaletteItem]?
     package private(set) var tabBarView: NSView?
     private var rightClickMonitor: Any?
     /// The pages' lists' single-letter keys (each page's `ResourceKey`
@@ -94,6 +98,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var agentScreenPanes: [String: AgentScreenPane] = [:]
     /// A round still reading: the next one skips.
     package var agentScreenInFlight = false
+    /// What each pane's agent's hooks last said, by `processTag` (ERA-G2,
+    /// `TerminalWindowController+AgentHooks`).
+    package var agentHookPanes: [String: AgentHookPane] = [:]
+    /// Told each time a pane's hooks move it on (the prompt queue's turn end).
+    package var agentHookChanged: ((Tab, TerminalView, AgentHookPane) -> Void)?
     /// A quiet agent's log, as last stat'd (AGT-N8, `+AgentQuiet`), by tab.
     package var agentQuietLogs: [UUID: AgentQuietLog] = [:]
     /// The quiet spell each tab was last told about (its `since`).
@@ -292,7 +301,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A scenario's: where a conflict would open in the editor (path, line).
     package var conflictOpenRecorder: ((String, Int?) -> Void)?
     /// The tests' stand-in for `m`'s menu: the titles it would show (GIT-U1).
-    package var overgitMenuRecorder: (([String]) -> Bool)?
+    package var sidebarMenuRecorder: (([String]) -> Bool)?
 
     /// What Overgit asks of the window — its rows, its keyboard's menu.
     package var overgitActions: OvergitActions {
@@ -332,6 +341,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var reviewSubmitRecorder: (([ReviewDraftComment]) -> (ReviewComments.Event, String)?)?
     /// A scenario's: a New Task text not sent is said here, not in a sheet.
     package var taskTextRecorder: ((TaskTextOutcome) -> Void)?
+    /// What opening a task again typed to start its agent (ERA-N1), for the scenarios.
+    package var taskReopenRecorder: ((String?) -> Void)?
     /// A scenario's: what New Task's setup didn't copy, said here.
     package var taskSetupRecorder: ((TaskSetupCopy.Report) -> Void)?
     /// Where an agent's CLI is, as a new tab's shell would find it
@@ -612,18 +623,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 store: store,
                 opener: opener,
                 theme: theme,
-                actions: FileTreeActions(
-                    insertPath: { [weak self] in self?.insertPath($0) },
-                    openInEditor: { [weak self] in self?.openInEditor($0) },
-                    openExternally: { [weak self] in self?.openExternally($0) },
-                    newTab: { [weak self] in self?.newTab(in: $0) },
-                    relativePath: { [weak self] in self?.relativePath($0) ?? $0.path },
-                    newFile: { [weak self] in self?.createItem(in: $0, folder: false) },
-                    newFolder: { [weak self] in self?.createItem(in: $0, folder: true) },
-                    rename: { [weak self] in self?.renameItem($0) },
-                    trash: { [weak self] in self?.trashItem($0) },
-                    fileHistory: { [weak self] in self?.showFileHistory($0) }
-                ),
+                actions: fileTreeActions,
                 worktreeActions: WorktreeActions(
                     open: { [weak self] in self?.openWorktree($0) },
                     newTab: { [weak self] in self?.newTab(in: $0.path) },
@@ -641,20 +641,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     actions.openPullRequest = { [weak self] in self?.openWorktreePullRequest($0) }
                     actions.review = { [weak self] in self?.reviewWorktree($0) }
                     actions.finish = { [weak self] in self?.finishTask($0) }
+                    actions.openBranchNote = { [weak self] in self?.openBranchNote(of: $0) }
                     actions.stack = { [weak self] in self?.worktreeStack($0) }
                 },
                 overgitActions: overgitActions,
-                snippetActions: SnippetActions(
-                    use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
-                    edit: { [weak self] in self?.editSnippet($0) },
-                    delete: { [weak self] snippet in Task { _ = await self?.deleteSnippet(snippet) } }
-                ),
-                sessionActions: SessionActions(
-                    resume: { [weak self] in self?.resume($0) },
-                    resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) },
-                    refresh: { [weak self] in self?.refreshSessions() },
-                    show: { [weak self] in self?.showSessionTranscript($0) }
-                ),
+                snippetActions: snippetActions,
+                sessionActions: sessionActions,
                 apiActions: APIActions(
                     open: { [weak self] in self?.openInEditor($0) },
                     prompt: { [weak self] title, initial, done in self?.askForAPIName(title: title, initial: initial, done: done) },
@@ -1020,6 +1012,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         watchLightTick()
         watchActivityContext()
         startAgentScreenCheck()
+        listenToAgentHooks()
 
         let content = NSView()
         let body = split.view
@@ -1107,10 +1100,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             rootView: PaletteView(
                 model: palette,
                 theme: theme,
-                onChoose: { [weak self] item, run in
-                    self?.hidePalette()
-                    item.perform(run, self?.palette.values ?? [:])
-                },
+                onChoose: { [weak self] item, run in self?.choosePaletteItem(item, run: run) },
                 onDismiss: { [weak self] in self?.hidePalette() }
             ))
         // History is ranked against what has been typed, so its rows have
@@ -1148,6 +1138,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.openLink(url, for: tab)
                 },
                 onAnswer: { [weak self] card, choice in self?.answerOverviewCard(card, choice) },
+                onSaveSession: { [weak self] card in
+                    guard let self, let tab = self.store.tabs.first(where: { $0.id == card.id }) else { return }
+                    self.saveSessionToNote(tab)
+                },
+                onTask: { [weak self] row in self?.chooseTaskRow(row) },
+                onForgetTask: { [weak self] row in self?.forgetTask(row) },
                 onDismiss: { [weak self] in self?.hideAgentOverview() }))
         overviewView.onEscape = { [weak self] in self?.hideAgentOverview() }
         overviewView.onKey = { [weak self] in self?.overviewKey($0) }
@@ -1507,7 +1503,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 self?.showInActivity(.port(port.port, proto: port.proto, pid: port.pid > 0 ? port.pid : nil, tab: tab?.id))
             },
             toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) },
-            stopMirror: { [weak self] in self?.stopKeyMirror() })
+            stopMirror: { [weak self] in self?.stopKeyMirror() },
+            copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
+            showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
@@ -1579,6 +1577,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let input = TaskSetup.firstLine(setup: setup, agent: startAgent ? start?.command : nil).map { $0 + "\n" }
         let terminal = TerminalView(workingDirectory: directory.path, initialInput: input, fontSize: fontSize)
         terminal.terraformAgentGuard = start?.launch ?? .none
+        terminal.killGuard = start?.kills ?? .none
         addTab(terminal, .folder, agent: agent, after: store.selected, in: directory.path)
         if agent != nil, startAgent { Start.shared.note(.agentTabStarted) }
         return tab(containing: terminal)
@@ -1587,18 +1586,26 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// What starts `agent` in `directory`: its command (`base`, else its
     /// plain one) with Settings ▸ Agents' arguments, and — in a checkout
     /// with a production root — Terraform's writes denied for this launch
-    /// (`TerraformAgentGuard`, analysis 3.4). `arguments`: a New Task
-    /// preset's, after Settings ▸ Agents' (GIT-N10).
+    /// (`TerraformAgentGuard`, analysis 3.4), and mass process kills denied
+    /// (`AgentKillGuard`, ACT-N3), both in one set of rules
+    /// (`AgentDenials`). `arguments`: a New Task preset's, after Settings ▸
+    /// Agents' (GIT-N10).
     package func agentCommand(_ agent: Agent, base: String? = nil, in directory: URL, arguments: String = "") -> (
-        command: String, launch: TerraformAgentGuard.Launch
+        command: String, launch: TerraformAgentGuard.Launch, kills: AgentKillGuard.Launch
     ) {
         let launch = TerraformAgentGuards.shared.launch(for: agent, in: directory)
+        let kills = AgentKillGuard.launch(
+            for: agent, enabled: Settings.shared.agentKillGuard,
+            geminiAdminPolicies: agent == .gemini && AgentLaunchFiles.geminiAdminPoliciesDefined())
         var agentLaunch = Settings.shared.launch(for: agent)
         let extra = TaskPreset.argumentsLine(arguments)
         if !extra.isEmpty { agentLaunch.arguments = (agentLaunch.arguments + " " + extra).trimmingCharacters(in: .whitespaces) }
         let command = base ?? agent.command(agentLaunch)
-        let policy = agent == .gemini && launch == .denied ? AgentLaunchFiles.geminiPolicy() : nil
-        return (TerraformAgentGuard.command(command, launch: launch, agent: agent, geminiPolicy: policy), launch)
+        var denials = AgentDenials()
+        if launch == .denied { denials = denials + TerraformAgentGuard.denials }
+        if kills == .denied { denials = denials + AgentKillGuard.denials }
+        let policy = agent == .gemini ? AgentLaunchFiles.geminiPolicy(denials) : nil
+        return (denials.command(command, agent: agent, geminiPolicy: policy), launch, kills)
     }
 
     /// An agent's tab (or a shell's), pinned as Terminal in this context
@@ -1610,6 +1617,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             workingDirectory: directory.path, initialInput: TaskSetup.firstLine(setup: setup, agent: start?.command).map { $0 + "\n" }, fontSize: fontSize,
             environment: environment, kubePin: kubePin)
         terminal.terraformAgentGuard = start?.launch ?? .none
+        terminal.killGuard = start?.kills ?? .none
         addTab(terminal, .folder, agent: agent, after: store.selected, in: directory.path)
         if agent != nil { Start.shared.note(.agentTabStarted) }
         followKubernetesPins()
@@ -1728,6 +1736,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let needsYou = store.tabs.contains { tab in tab.activity.needsAttention }
         if sidebarPanel.needsYou != needsYou { sidebarPanel.needsYou = needsYou }
         if inboxItem?.isCollapsed == false { refreshInbox() }
+        // A turn started or ended, a tab closed: the Mac kept awake or not.
+        AgentTurnAwake.shared.report(ObjectIdentifier(self), tabs: store.tabs)
     }
 
     /// Brings up a tab a notification was about — into the strip first:
@@ -2022,7 +2032,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         boundFolder: $0.folder, restoresOnLaunch: $0.restoresOnLaunch,
                         takesNewTabs: $0.takesNewTabs, theme: $0.theme)
                 },
-            scrollbackSavedAt: scrollback.isEmpty ? nil : savedAt)
+            scrollbackSavedAt: scrollback.isEmpty ? nil : savedAt,
+            editor: editor?.sessionFiles(shown: editorItem.map { !$0.isCollapsed || isEditorZoomed } ?? false))
     }
 
     /// A tab's text size as the session keeps it: its focused pane's, only
@@ -2111,12 +2122,26 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if kube != nil { followKubernetesPins() }
         if let first = lost.first { kubernetesPage.terminalProblem = first.help }
         if let i = state.selectedIndex, store.tabs.indices.contains(i) { store.select(index: i) }
+        if let saved = state.editor { restoreEditor(saved) }
         // A tab inside a stashed or collapsed island must not stay selected.
         if let selected = store.selected, let group = store.group(of: selected), group.isStashed || group.isCollapsed,
             let out = store.tabs.first(where: { store.group(of: $0)?.isStashed != true && store.group(of: $0)?.isCollapsed != true })
         {
             store.select(out)
         }
+    }
+
+    /// The editor's files back (EDIT-G2): the one that showed read, the
+    /// rest named in their tabs; its column open again if it was. A file
+    /// gone from disk is said over the editor — shown for it even when no
+    /// other file came back, until its OK.
+    package func restoreEditor(_ saved: EditorSession) {
+        guard let editor, let editorItem else { return }
+        editor.restoreSession(saved)
+        let hasFiles = !editor.buffers.isEmpty
+        let opens = (saved.shown ?? true) && (hasFiles || editor.restoredNote != nil)
+        if opens, editorItem.isCollapsed { editorItem.isCollapsed = false }
+        if !hasFiles, !opens { editor.restoredNote = nil }
     }
 
     /// One saved tab built again at the end of `after`'s run: a fresh
@@ -2131,12 +2156,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     ) -> Tab? {
         func existing(_ path: String?) -> String? { path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } }
         // A resumed agent is started as a new one is: Terraform's writes denied where they apply (3.4).
-        func resuming(_ resume: AgentResume?, in path: String?) -> (input: String?, launch: TerraformAgentGuard.Launch) {
-            guard resumesAgents, let resume else { return (nil, .none) }
+        func resuming(_ resume: AgentResume?, in path: String?) -> (input: String?, launch: TerraformAgentGuard.Launch, kills: AgentKillGuard.Launch) {
+            guard resumesAgents, let resume else { return (nil, .none, .none) }
             let agent = resume.agent
             let folder = URL(fileURLWithPath: path ?? FileManager.default.homeDirectoryForCurrentUser.path, isDirectory: true)
             let made = agentCommand(agent, base: resume.command(Settings.shared.launch(for: agent)), in: folder)
-            return (made.command + "\n", made.launch)
+            return (made.command + "\n", made.launch, made.kills)
         }
         // A pinned pane comes back pinned, looked up again with a new file —
         // else marked lost with a KUBECONFIG that reaches nothing, never a
@@ -2165,12 +2190,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 workingDirectory: existing(directory), initialInput: AppEnvironment.isIsolated ? nil : start.input, fontSize: saved.fontSize,
                 restoring: text, environment: environment(kube, restoring: text), kubePin: kube?.pin, kubePinLost: kube?.lost)
             pane.terraformAgentGuard = start.launch
+            pane.killGuard = start.kills
             if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(pane)] = input }
             made.append(pane)
             return pane
         }
         let single = made.isEmpty ? pinned(saved.kubeContext) : nil
-        let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory)) : (nil, .none)
+        let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory)) : (nil, .none, .none)
         let singleText = made.isEmpty ? Scrollback.file(named: saved.scrollback) : nil
         let terminal =
             made.first
@@ -2180,6 +2206,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 kubePinLost: single?.lost)
         if made.isEmpty {
             terminal.terraformAgentGuard = start.launch
+            terminal.killGuard = start.kills
             if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(terminal)] = input }
         }
         let agent = resumesAgents ? saved.agent ?? saved.paneAgents?.lazy.compactMap({ $0?.agent }).first : nil
@@ -2228,7 +2255,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let tabChanges = store.$tabs
             .map { tabs in Publishers.MergeMany(tabs.map { $0.objectWillChange }).map { _ in () }.prepend(()) }
             .switchToLatest()
-        tabChanges.merge(with: store.$selectedID.map { _ in () })
+        // The editor's files too: a tab opened, closed or shown (EDIT-G2).
+        let editorChanges = editor?.filesChanged.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()
+        tabChanges.merge(with: store.$selectedID.map { _ in () }, editorChanges)
             .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] in self?.saveSession(to: url) }
             .store(in: &cancellables)
@@ -2511,38 +2540,34 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     private func confirmRemoveWorktree(_ worktree: Worktree, force: Bool, repo: URL, on window: NSWindow) {
+        let leftovers = worktreeLeftovers(worktree)
         let alert = NSAlert()
         alert.messageText = force ? "Force-remove “\(worktree.displayName)”?" : "Remove worktree “\(worktree.displayName)”?"
         alert.informativeText =
-            force
-            ? "It has uncommitted or untracked changes. Force-removing deletes them. The branch is kept."
-            : "Deletes \(worktree.path.path). The branch is kept."
+            (force
+                ? "It has uncommitted or untracked changes. Force-removing deletes them. The branch is kept."
+                : "Deletes \(worktree.path.path). The branch is kept.") + (leftovers.isEmpty ? "" : "\n\n" + leftovers.paragraph)
         alert.addButton(withTitle: force ? "Force Remove" : "Remove")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = force ? .critical : .warning
+        // FLOW-G8: its stack and records, each a checkbox.
+        let boxes = Self.leftoverBoxes(leftovers)
+        if let boxes {
+            alert.accessoryView = boxes.view
+            // A stack taken down too: Return on Cancel, Remove takes a click.
+            if !leftovers.stacks.isEmpty { DestructiveKeys.install(on: alert, field: nil, name: nil) }
+        }
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
-            self?.performRemoveWorktree(worktree, force: force, repo: repo)
+            self?.performRemoveWorktree(worktree, force: force, repo: repo, leftovers: boxes?.choice() ?? .none)
         }
     }
 
-    /// `git worktree remove`, the dirty case offered with --force.
-    package func performRemoveWorktree(_ worktree: Worktree, force: Bool, repo: URL) {
+    /// `git worktree remove`, the dirty case offered with --force; what
+    /// was ticked of its stack and records with it (FLOW-G8).
+    package func performRemoveWorktree(_ worktree: Worktree, force: Bool, repo: URL, leftovers: WorktreeLeftovers.Choice = .none) {
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                _ = try await Git.run(["worktree", "remove"] + (force ? ["--force"] : []) + [worktree.path.path], in: repo)
-                // Its checkpoints go with it.
-                Checkpoints.shared.pruneGone()
-                await self.worktrees.refresh()
-            } catch {
-                // git refuses a dirty worktree without --force; offer it.
-                if !force, (error as? GitError)?.stderr.contains("--force") == true {
-                    self.removeWorktree(worktree, force: true)
-                } else {
-                    self.showAlert("Couldn’t remove the worktree", error.localizedDescription)
-                }
-            }
+            await self?.removeWorktree(worktree, force: force, repo: repo, leftovers: leftovers)
         }
     }
 
@@ -2557,6 +2582,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             await self.worktrees.refresh(fetch: true)
             var removable: [Worktree] = []
             var kept: [(Worktree, String)] = []
+            var held: [HeldWorktree] = []
             for worktree in self.worktrees.cleanable {
                 if worktree.isPrunable {
                     removable.append(worktree)
@@ -2564,38 +2590,51 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     kept.append((worktree, "locked"))
                 } else if !self.tabs(in: worktree).isEmpty {
                     kept.append((worktree, "open in a tab"))
-                } else if let running = await self.runningInWorktree(worktree) {
+                } else if let stack = self.worktreeLeftovers(worktree).keptReason {
+                    // FLOW-G8: never removed under its stack; Remove
+                    // Worktree… offers to take it down.
+                    kept.append((worktree, stack))
+                } else if case let read = await self.worktreeProcesses(worktree.path), !read.found.isEmpty || !read.complete {
                     // 6.9: never removed under what runs in it, nor when
-                    // that couldn't be read; removing it alone lists them.
-                    kept.append((worktree, running))
+                    // that couldn't be read. ACT-G2: what runs is listed,
+                    // and offered to stop where the whole listing allows.
+                    if read.found.isEmpty {
+                        kept.append((worktree, "what runs in it couldn’t be read"))
+                    } else {
+                        let facts = CleanUpKept.Held(
+                            name: worktree.displayName, lines: read.found.map { DockerMCP.displayed($0.line) },
+                            stoppable: read.found.count { $0.excluded == nil }, complete: read.complete, dirty: await Self.hasChanges(worktree.path))
+                        kept.append((worktree, facts.reason))
+                        held.append(HeldWorktree(worktree: worktree, processes: read.found, facts: facts))
+                    }
                 } else if await Self.hasChanges(worktree.path) {
                     kept.append((worktree, "uncommitted changes"))
                 } else {
                     removable.append(worktree)
                 }
             }
-            self.confirmCleanUp(removable: removable, kept: kept, repo: repo)
+            self.confirmCleanUp(removable: removable, kept: kept, held: held, repo: repo)
         }
     }
 
-    /// Why Clean Up Merged keeps `worktree` for what runs in it; nil when
-    /// nothing does, as a complete read says.
-    private func runningInWorktree(_ worktree: Worktree) async -> String? {
-        let read = await worktreeProcesses(worktree.path)
-        if !read.found.isEmpty { return "processes run in it" }
-        return read.complete ? nil : "what runs in it couldn’t be read"
+    /// A merged worktree Clean Up keeps for its processes (ACT-G2).
+    package struct HeldWorktree {
+        package var worktree: Worktree
+        package var processes: [WorktreeProcess]
+        package var facts: CleanUpKept.Held
     }
 
-    private static func hasChanges(_ path: URL) async -> Bool {
-        let status = try? await Git.run(["status", "--porcelain"], in: path)
-        // Unreadable counts as changed: never delete what we couldn't check.
-        return status.map { !$0.isEmpty } ?? true
-    }
+    private static func hasChanges(_ path: URL) async -> Bool { await worktreeHasChanges(path) }
 
-    private func confirmCleanUp(removable: [Worktree], kept: [(Worktree, String)], repo: URL) {
+    private func confirmCleanUp(removable: [Worktree], kept: [(Worktree, String)], held: [HeldWorktree] = [], repo: URL) {
         guard let window else { return }
-        let keptLines = kept.map { "• \($0.0.displayName) — \($0.1)" }
+        // ACT-G2: a worktree kept for its processes lists them.
+        let keptLines = kept.flatMap { entry in
+            held.first { $0.worktree == entry.0 }.map { CleanUpKept.lines($0.facts) } ?? ["• \(entry.0.displayName) — \(entry.1)"]
+        }
+        let offered = held.filter(\.facts.offered)
         guard !removable.isEmpty else {
+            if !offered.isEmpty { return offerStopKept(offered, keptLines: keptLines, repo: repo, on: window) }
             showAlert(
                 "Nothing to clean up",
                 kept.isEmpty ? "No linked worktree is merged." : "Merged, but kept:\n" + keptLines.joined(separator: "\n"))
@@ -2616,11 +2655,51 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
             return "• \(worktree.displayName) — \(why)"
         }
+        // FLOW-G8: what Overterm keeps for the ones going — ports of their
+        // own, Kubernetes bindings —, listed and offered.
+        let records = removable.compactMap { worktree -> (worktree: Worktree, leftovers: WorktreeLeftovers)? in
+            let leftovers = worktreeLeftovers(worktree)
+            return leftovers.hasRecords ? (worktree, leftovers) : nil
+        }
+        let recordLines = records.map { record in
+            "• \(record.worktree.displayName) — "
+                + ((record.leftovers.portFolders.isEmpty ? [] : ["ports of its own"])
+                + (record.leftovers.binding.map { ["Kubernetes binding (\($0))"] } ?? [])).joined(separator: ", ")
+        }
+        let stackKept = kept.contains { worktreeLeftovers($0.0).keptReason == $0.1 }
         let alert = NSAlert()
         alert.messageText =
             removable.count == 1 ? "Remove 1 merged worktree?" : "Remove \(removable.count) merged worktrees?"
         alert.informativeText =
-            goingLines.joined(separator: "\n") + (kept.isEmpty ? "" : "\n\nKept:\n" + keptLines.joined(separator: "\n"))
+            goingLines.joined(separator: "\n")
+            + (records.isEmpty ? "" : "\n\nOverterm keeps for them:\n" + recordLines.joined(separator: "\n"))
+            + (kept.isEmpty ? "" : "\n\nKept:\n" + keptLines.joined(separator: "\n"))
+            + (stackKept ? "\nRemove Worktree… offers to bring a stack down." : "")
+        var forgetBox: NSButton?
+        var stopBox: NSButton?
+        let accessory = NSStackView()
+        accessory.orientation = .vertical
+        accessory.alignment = .leading
+        accessory.spacing = 4
+        if !records.isEmpty {
+            let box = NSButton(checkboxWithTitle: "Also forget what Overterm keeps for them", target: nil, action: nil)
+            box.state = .on
+            box.setAccessibilityIdentifier("cleanup.forgetRecords")
+            accessory.addArrangedSubview(box)
+            forgetBox = box
+        }
+        if !offered.isEmpty {
+            // Unticked: stopping is asked again, each process listed.
+            let box = NSButton(checkboxWithTitle: CleanUpKept.boxTitle(offered.map(\.facts)), target: nil, action: nil)
+            box.state = .off
+            box.setAccessibilityIdentifier("cleanup.stopKept")
+            accessory.addArrangedSubview(box)
+            stopBox = box
+        }
+        if !accessory.arrangedSubviews.isEmpty {
+            accessory.frame = NSRect(x: 0, y: 0, width: 420, height: accessory.fittingSize.height)
+            alert.accessoryView = accessory
+        }
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = "Also delete their branches"
         alert.suppressionButton?.state = .on
@@ -2633,14 +2712,30 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
             let deleteBranches = alert.suppressionButton?.state == .on
+            let forget: [String: WorktreeLeftovers.Choice] =
+                forgetBox?.state == .on
+                ? Dictionary(
+                    records.map { ($0.worktree.path.path, $0.leftovers.choice(ticked: [.ports, .binding])) }, uniquingKeysWith: { first, _ in first })
+                : [:]
+            let stop = stopBox?.state == .on
             Task { @MainActor [weak self] in
-                await self?.cleanUp(removable, deleteBranches: deleteBranches, repo: repo)
+                await self?.cleanUp(removable, deleteBranches: deleteBranches, forget: forget, repo: repo)
+                if stop, let self, let window = self.window { self.confirmStopKept(offered, repo: repo, on: window) }
             }
         }
     }
 
-    private func cleanUp(_ removable: [Worktree], deleteBranches: Bool, repo: URL) async {
+    private func cleanUp(_ removable: [Worktree], deleteBranches: Bool, forget: [String: WorktreeLeftovers.Choice] = [:], repo: URL) async {
         var failures: [String] = []
+        // Bindings by their keys now, while the folders still resolve.
+        let bound = Dictionary(
+            removable.compactMap { worktree in KubeBindingStore.shared.binding(for: worktree.path).map { (worktree.path.path, $0.checkout) } },
+            uniquingKeysWith: { first, _ in first })
+        func forgetRecords(_ worktree: Worktree) {
+            guard let choice = forget[worktree.path.path] else { return }
+            for folder in choice.forgetPorts { ComposePortStore.shared.forget(folder) }
+            if choice.unbind, let key = bound[worktree.path.path] { KubeBindingStore.shared.remove(URL(fileURLWithPath: key)) }
+        }
         for worktree in removable where !worktree.isPrunable {
             do {
                 // No --force: anything dirty since the check makes git refuse.
@@ -2649,6 +2744,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 failures.append("\(worktree.displayName): \(error.localizedDescription)")
                 continue
             }
+            forgetRecords(worktree)
             if deleteBranches, let branch = worktree.branch {
                 // -D: a squash-merged branch isn't an ancestor, so -d refuses it;
                 // merged-ness was decided above.
@@ -2659,6 +2755,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         if removable.contains(where: \.isPrunable) {
             _ = try? await Git.run(["worktree", "prune"], in: repo)
+            for worktree in removable where worktree.isPrunable { forgetRecords(worktree) }
             if deleteBranches {
                 for branch in removable.filter(\.isPrunable).compactMap(\.branch) where worktrees.merged[branch] != nil {
                     _ = try? await Git.run(["branch", "-D", branch], in: repo)
@@ -2701,6 +2798,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 layouts: SavedLayouts.load(),
                 presets: TaskPresetStore.presets(for: repo),
                 initialPreset: preset,
+                branchNoteBrief: Settings.shared.notesEnabled ? { [weak self] branch in await self?.branchNoteBrief(repo: repo, branch: branch) } : nil,
                 onSavePreset: { preset in
                     do { return .success(try TaskPresetStore.save(preset, for: repo)) } catch let problem as TaskPresetStore.Problem {
                         return .failure(problem)
@@ -3256,6 +3354,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let askWhy = kubernetesAttentionMenuItem(for: tab) { menu.addItem(askWhy) }
         if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
         if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
+        if let save = saveSessionMenuItem(for: tab) { menu.addItem(save) }
         menu.addItem(
             tab.isSuspended
                 ? ClosureMenuItem("Resume Tab") { [weak self] in self?.resumeTab(tab) }
@@ -3362,6 +3461,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         paletteOpener = window?.firstResponder
         paletteFixedRows = nil
+        paletteSelectionRows = nil
         palette.reset(with: paletteItems())
         palette.tip = countingTip ? paletteTip() : nil
         paletteView.isHidden = false
@@ -3450,7 +3550,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     package func copyOutput(of pane: TerminalView) {
         let blocks = blocks(of: pane)
-        guard let block = blocks.ledger.lastFinished else { return blocks.say("No command recorded here", done: false) }
+        guard let block = blocks.ledger.lastFinished else { return blocks.sayNothingRecorded(shellReported: pane.shellReported) }
         guard let text = output(of: block, in: pane), !text.isEmpty else {
             return blocks.say("\(PaneCommandList.short(block.command)) printed nothing to copy", done: false)
         }
@@ -3480,7 +3580,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func rerun(in pane: TerminalView) {
-        guard let block = blocks(of: pane).ledger.lastFinished else { return blocks(of: pane).say("No command recorded here", done: false) }
+        guard let block = blocks(of: pane).ledger.lastFinished else {
+            return blocks(of: pane).sayNothingRecorded(shellReported: pane.shellReported)
+        }
         pane.insertText(block.command)
         window?.makeFirstResponder(pane)
     }
@@ -3554,6 +3656,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func hideSelectionBar() { selectionBar?.isHidden = true }
+    /// Whether the selection bar shows — the scenarios' check (TERM-G9).
+    package var selectionBarShown: Bool { selectionBar?.isHidden == false }
 
     private func copySelection(asMarkdown: Bool) {
         guard let text = store.selected?.terminal.selectionText else { return }
@@ -3571,9 +3675,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// The last command's output into today's note.
     @objc package func lastOutputToNote(_ sender: Any?) {
-        guard let pane = store.selected?.terminal, let block = blocks(of: pane).ledger.lastFinished,
-            let text = output(of: block, in: pane), !text.isEmpty
-        else { return NSSound.beep() }
+        guard let pane = store.selected?.terminal else { return NSSound.beep() }
+        guard let block = blocks(of: pane).ledger.lastFinished else {
+            return blocks(of: pane).sayNothingRecorded(shellReported: pane.shellReported)
+        }
+        guard let text = output(of: block, in: pane), !text.isEmpty else {
+            return blocks(of: pane).say("\(PaneCommandList.short(block.command)) printed nothing to put in the note", done: false)
+        }
         appendToTodaysNote(text, command: block.command, folder: pane.workingDirectory)
     }
 
@@ -3654,7 +3762,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             AskAgentModel.Target(
                 id: other.id, title: other.title,
                 detail: other.activity.isWorking ? "busy" : "idle", color: store.group(of: other)?.color,
-                agent: other.askableAgent?.agent)
+                agent: other.askableAgent?.agent, sends: agentHook(ofPane: other.askableAgent?.pane ?? other.terminal) != nil)
         }
         // The agent New Task starts (agents.newTaskAgent), never Claude regardless (AGT-U8).
         let fresh = Self.newTabAgent
@@ -3667,9 +3775,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         presentSheet { [weak self] close in
             AskAgentView(
                 model: self?.askAgent ?? AskAgentModel(), theme: theme,
-                send: {
+                send: { delivery in
                     close()
-                    self?.sendToAgent()
+                    self?.sendToAgent(delivery)
                 },
                 cancel: {
                     close()
@@ -3690,10 +3798,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// Types the prompt into the chosen agent, or into a new agent tab.
-    private func sendToAgent() {
+    private func sendToAgent(_ delivery: AskAgentModel.Delivery) {
         Task { [weak self] in
             guard let self else { return }
-            self.deliverToAgent(await self.askAgentText())
+            self.deliverToAgent(await self.askAgentText(), delivery: delivery)
         }
     }
 
@@ -3728,20 +3836,25 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         return text.utf8.count >= limit ? text + "\n… diff truncated." : text
     }
 
-    private func deliverToAgent(_ prompt: AgentText) {
+    private func deliverToAgent(_ prompt: AgentText, delivery: AskAgentModel.Delivery = .type) {
         let folder = askAgent.folder
         let chosen = askAgent.chosen
+        let staying = askAgent.staysHere && chosen != nil
         askAgent.stop()
         guard !prompt.isEmpty else { return }
         // A page over the tabs (Docker's) steps aside: the agent's tab is
         // selected under it otherwise, and the prompt typed out of sight.
-        if store.showingOverlay != nil { hideOverlay(focus: false) }
+        // Staying here, nothing is selected under it.
+        if store.showingOverlay != nil, !staying { hideOverlay(focus: false) }
         // A new tab is typed into only once it is open, and only that one:
         // the PATH's warning may stand first, and its Cancel opens none.
         let typeInto: (Tab) -> Void = { [weak self] tab in _ = self?.type(prompt, intoAgent: tab) }
         if let chosen {
             guard let target = store.tabs.first(where: { $0.id == chosen }) else { return }
-            typeInto(target)
+            switch delivery {
+            case .send: send(prompt, toAgent: target, staying: staying)
+            case .type: type(prompt, intoAgent: target, staying: staying)
+            }
         } else if let folder {
             newAgentTab(Self.newTabAgent, in: URL(fileURLWithPath: folder), then: typeInto)
         } else {
@@ -3753,24 +3866,93 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// with it is yours to finish. Never into a tab at a Terraform ask
     /// (3.3): the text would land in the agent's permission prompt. Only
     /// `AgentText`: what is typed into an agent has been scrubbed (SEC-N1).
+    /// `staying`: "Stay here" — typed without switching to its tab.
     @discardableResult
-    package func type(_ prompt: AgentText, intoAgent target: Tab) -> Bool {
+    package func type(_ prompt: AgentText, intoAgent target: Tab, staying: Bool = false) -> Bool {
         guard !terraformAsking(target) else {
             NSSound.beep()
             return false
         }
-        store.reveal(target)
         // The pane its agent runs in, never the shell beside it (AGT-U8).
         let pane = target.askableAgent?.pane ?? target.terminal
+        if !staying { revealAgentPane(pane, of: target) }
+        checkpointBeforePrompt(in: target, pane: pane)
+        // A pane locked by hand takes nothing (TERM-N3): its header says so.
+        guard pane.insertText(prompt.text) else { return false }
+        if staying {
+            sayHere("Typed into \(target.title) — not sent")
+        } else {
+            window?.makeFirstResponder(pane)
+        }
+        return true
+    }
+
+    private func revealAgentPane(_ pane: TerminalView, of target: Tab) {
+        store.reveal(target)
         if pane !== target.terminal {
             target.focus(pane)
             refreshHost(target)
         }
-        checkpointBeforePrompt(in: target, pane: pane)
-        // A pane locked by hand takes nothing (TERM-N3): its header says so.
-        guard pane.insertText(prompt.text) else { return false }
-        window?.makeFirstResponder(pane)
-        return true
+    }
+
+    /// A word in the pane you are in: what was done in a tab you stayed away from.
+    private func sayHere(_ text: String) {
+        guard let here = store.selected?.terminal else { return }
+        blocks(of: here).say(text, done: true)
+    }
+
+    /// What Ask Agent's Send did (ERA-U7).
+    package enum AskSendOutcome: Equatable {
+        /// Typed and Return pressed: its turn was over and it asked nothing.
+        case sent
+        /// In its pane's queue: it goes when its turn ends (`PromptQueue`).
+        case queued(PromptQueue.Hold)
+        /// Typed, not sent: no hooks to tell its turn is over, or a pane
+        /// pinned to production.
+        case typedOnly
+        /// Nothing typed: a Terraform ask, its input locked, its queue full.
+        case refused
+    }
+
+    /// Ask Agent's Send (ERA-U7, D-22): typed and sent only when its own
+    /// hooks say its turn is over and nothing is asked — otherwise queued
+    /// for then, behind what is queued already, never typed into a turn
+    /// or over a question. Never sent into a pane pinned to production
+    /// (typed only, as Type It), never typed at a Terraform ask.
+    @discardableResult
+    package func send(_ prompt: AgentText, toAgent target: Tab, staying: Bool = false, now: Date = Date()) -> AskSendOutcome {
+        guard !terraformAsking(target) else {
+            NSSound.beep()
+            return .refused
+        }
+        let pane = target.askableAgent?.pane ?? target.terminal
+        let facts = promptQueueFacts(target, pane)
+        if facts.production || facts.hook == nil {
+            return type(prompt, intoAgent: target, staying: staying) ? .typedOnly : .refused
+        }
+        let blocks = blocks(of: pane)
+        if !staying { revealAgentPane(pane, of: target) }
+        var alone = PromptQueue()
+        alone.add(prompt: prompt.text)
+        let hold = blocks.promptQueue.isEmpty ? alone.hold(facts, now: now) : .sent
+        if hold == nil {
+            guard typeAndSend(prompt.text, tab: target, pane: pane, now: now) else { return .refused }
+            if staying { sayHere("Sent to \(target.title)") } else { window?.makeFirstResponder(pane) }
+            return .sent
+        }
+        if hold == .locked {
+            NSSound.beep()
+            return .refused
+        }
+        guard blocks.promptQueue.add(prompt: prompt.text) else {
+            NSSound.beep()
+            return .refused
+        }
+        drainPromptQueues(now: now)
+        let why = blocks.promptQueueHold ?? hold ?? .working
+        let words = "Queued for \(target.title): \(why.words)"
+        if staying { sayHere(words) } else { blocks.say(words, done: false) }
+        return .queued(why)
     }
 
     // MARK: Inbox
@@ -3801,7 +3983,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 // The pane that asked — its notification, its bell, or the
                 // screen check's question —, whichever has the keyboard.
                 tab.askingTerminal.visibleText
-            }, approval: { [weak self] in self?.approval(of: $0) })
+            }, approval: { [weak self] in self?.approval(of: $0) }, hook: { [weak self] in self?.agentHook(of: $0) })
     }
 
     /// The Inbox's keys, while the panel has the keyboard: J and K move,
@@ -3881,12 +4063,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// `asked`: the question the card answered showed (Tab Peek's); the
     /// Inbox's card's by default.
-    package func answer(_ choice: AgentPrompt.Choice, in id: Tab.ID, asked: AgentPrompt? = nil) {
-        guard let tab = store.tabs.first(where: { $0.id == id }) else { return }
+    /// Returns whether the choice was typed.
+    @discardableResult
+    package func answer(_ choice: AgentPrompt.Choice, in id: Tab.ID, asked: AgentPrompt? = nil) -> Bool {
+        guard let tab = store.tabs.first(where: { $0.id == id }) else { return false }
         // A Terraform write is never answered by Overterm (3.3): not by a
         // button, a key or anything automated — read again here, in case
         // the screen changed since the card was made.
-        guard !terraformAsking(tab) else { return NSSound.beep() }
+        guard !terraformAsking(tab) else {
+            NSSound.beep()
+            return false
+        }
         let pane = tab.askingTerminal
         // The screen read again: the card's question must still be the one
         // there, with this choice — else nothing is typed, and the card is
@@ -3894,12 +4081,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let card = asked ?? inbox.entries.first { $0.id == id }?.prompt
         guard Self.answerStands(choice, card: card, screen: pane.visibleText) else {
             NSSound.beep()
-            return refreshInbox()
+            refreshInbox()
+            return false
         }
         pane.insertText(choice.key)
         // Gemini CLI takes the digit alone; a Return would reach its prompt.
         if !choice.confirmsOnKey { pane.pressReturn() }
         refreshInbox()
+        return true
     }
 
     /// Whether `choice` still answers what `screen` asks: the question the
@@ -3965,17 +4154,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// ⌘L's selection would be — scrubbed (`askSelection`) — and only
     /// while the overview shows (AGT-U4).
     package func refreshAgentOverview() async {
-        await overview.refresh(store.tabs) { [weak self] tab, pane in
+        await overview.refresh(store.tabs, tasks: taskTexts()) { [weak self] tab, pane in
             guard let self, let text = pane.visibleText else { return nil }
             return self.askSelection(text, of: pane, in: tab).text
         } choices: { [weak self] tab in
             self?.askedChoices(tab)
         }
+        overview.board = taskBoardRows()
     }
 
     /// The overview's keys (AGT-U3): the highlight moved, its card's tab,
     /// or the nth card's.
     package func overviewKey(_ action: AgentOverviewKeys.Action) {
+        if overview.mode == .tasks { return taskBoardKey(action) }
         switch action {
         case .move(let offset): overview.move(offset)
         case .choose:
@@ -3985,6 +4176,23 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             guard overview.cards.indices.contains(index) else { return NSSound.beep() }
             chooseOverviewCard(overview.cards[index].id)
         case .close: hideAgentOverview()
+        case .toggleMode: overview.mode = .tasks
+        }
+    }
+
+    /// The board's keys (ERA-N1): the highlight one row on either way, ↩
+    /// its tab or the task opened again, 1–9 the nth row, `t` the cards.
+    private func taskBoardKey(_ action: AgentOverviewKeys.Action) {
+        switch action {
+        case .move(let offset): overview.moveTask(offset < 0 ? -1 : 1)
+        case .choose:
+            guard let row = overview.board.first(where: { $0.id == overview.highlightedTask }) else { return NSSound.beep() }
+            chooseTaskRow(row)
+        case .chooseNth(let index):
+            guard overview.board.indices.contains(index) else { return NSSound.beep() }
+            chooseTaskRow(overview.board[index])
+        case .close: hideAgentOverview()
+        case .toggleMode: overview.mode = .agents
         }
     }
 
@@ -4017,6 +4225,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     package func hidePalette() {
         paletteView?.isHidden = true
+        paletteSelectionRows = nil
         updateTipRoom()
         focusSelectedTerminal()
         releaseKubernetesSwitcher()
@@ -4026,7 +4235,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Actions first, then tabs, worktrees and snippets — the order shown
     /// before typing.
     private func paletteItems(matching query: String = "") -> [PaletteItem] {
-        var items: [PaletteItem] = [
+        if paletteSelectionRows == nil { paletteSelectionRows = selectedRowPaletteItems() }
+        // The selected row's verbs first: over a page, they are what ⌘K is for.
+        var items: [PaletteItem] = paletteSelectionRows ?? []
+        items += [
             PaletteItem(id: "a.newTab", group: .action, title: "New Tab", subtitle: nil, symbol: "plus", command: "tabs.new") { [weak self] _, _ in
                 self?.newTab(from: self?.store.selected?.terminal)
             },
@@ -4191,6 +4403,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             PaletteItem(
                 id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append"
             ) { [weak self] _, _ in self?.lastOutputToNote(nil) },
+            PaletteItem(
+                id: "a.sessionToNote", group: .action, title: SessionNote.commandTitle,
+                subtitle: "The task, commits, changed files and cost, linked from the branch’s note", symbol: "doc.text.below.ecg"
+            ) { [weak self] _, _ in
+                guard let self, let tab = self.store.selected else { return NSSound.beep() }
+                self.saveSessionToNote(tab)
+            },
         ]
         // Obsidian's Insert template, while a note is open in the editor.
         if editor?.active?.isNote == true {
@@ -4270,7 +4489,21 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 }
             }
         }
-        for page in pages.all { items += page.paletteItems?() ?? [] }
+        for page in pages.all {
+            let offered = page.paletteItems?() ?? []
+            items += offered
+            // A command the showing page already offers for its selection
+            // (Kubernetes' Copy as kubectl) is that row, not a second one.
+            if page.overlay == store.showingOverlay {
+                let prefix = PaletteCommands.normalized(page.overlay.title) + ": "
+                let titles = Set(
+                    offered.filter { $0.group == .action }.map { item in
+                        let title = PaletteCommands.normalized(item.title)
+                        return title.hasPrefix(prefix) ? String(title.dropFirst(prefix.count)) : title
+                    })
+                items.removeAll { $0.group == .selection && titles.contains(PaletteCommands.normalized($0.title)) }
+            }
+        }
         items += branchPaletteItems()
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
@@ -4285,6 +4518,29 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // want is an action; once you type, ranking decides.
         items += historyItems(matching: query)
         return items
+    }
+
+    /// Return (or a click) on a palette row: the palette goes, then the row
+    /// does what it does. A row greyed with why (a verb its menu greys)
+    /// keeps the palette and beeps, as the menu item would do nothing.
+    /// False when it was greyed.
+    @discardableResult
+    package func choosePaletteItem(_ item: PaletteItem, run: Bool) -> Bool {
+        guard item.unavailable == nil else {
+            NSSound.beep()
+            return false
+        }
+        hidePalette()
+        item.perform(run, palette.values)
+        return true
+    }
+
+    /// The verbs of the row selected on the page that shows (SET-N1), as
+    /// its right-click menu has them — none over the terminal, or with
+    /// nothing selected.
+    package func selectedRowPaletteItems() -> [PaletteItem] {
+        guard let overlay = store.showingOverlay, let selection = pages[overlay]?.selectedVerbs?(), !selection.verbs.isEmpty else { return [] }
+        return PaletteItem.verbs(of: selection, page: overlay.title)
     }
 
     /// Every menu command ⌘K hasn't a row for: its title, where it is in
@@ -4411,6 +4667,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             newTab(in: path, agent: agent, setup: setup.command, arguments: arguments)
         }
         store.selected?.customTitle = branch
+        // Its record, which outlives the tab (ERA-N1).
+        TaskRecords.shared.started(
+            TaskRecord(
+                worktree: TaskRecord.key(path), repo: TaskRecord.key(repo), branch: branch, base: base,
+                task: task.trimmingCharacters(in: .whitespacesAndNewlines), agent: agent))
         // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).
         if let layout, let tab = store.selected { openLayout(layout, in: path, island: branch, joining: tab) }
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: branch) }
@@ -4858,6 +5119,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     self.terraformPanelSettingsChanged()
                     self.terraformPageSettingsChanged()
                 }
+                // Claude Code's hooks are heard by the bridge (ERA-G2).
+                if keys.contains("agents.hooks") { BrowserBridge.shared.update() }
                 if keys.contains("activity.interval") { self.activityIntervalChanged() }
                 if keys.contains(where: { $0.hasPrefix("activity.") }) { self.activitySettingsChanged() }
                 if !keys.isDisjoint(with: Self.sidebarPanelKeys) { self.sidebarPanelsChanged() }
@@ -5277,12 +5540,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // The gauge in the strip wants the agents' limits whether or not
         // the pane is open; the walk over their logs waits for the pane.
         usage.start()
+        // The spend budgets: one watch for the app, reading only while one is set (ERA-N5).
+        UsageBudgetWatch.shared.start()
         // A log's folder counts under its worktree (AGT-N3).
         worktrees.$worktrees
             .map { $0.map { $0.path.standardizedFileURL.path } }
             .removeDuplicates()
             .sink { [weak self] roots in self?.usage.worktreeRoots = roots }
             .store(in: &cancellables)
+        installTaskRecords()
+        installBranchNotes()
         pullRequestPoll = Timer.scheduledTimer(withTimeInterval: WorktreeModel.pullRequestMaxAge, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, NSApp.isActive || AppEnvironment.isIsolated else { return }
@@ -5523,9 +5790,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             Start.shared.closeWelcome()
         }
         peek.close()
+        AgentTurnAwake.shared.forget(ObjectIdentifier(self))
         saveFinalSession()
         endLightTick()
         agentScreenLoop?.cancel()
+        BrowserBridge.shared.hookReceivers[ObjectIdentifier(self)] = nil
         usage.stop()
         pullRequestPoll?.invalidate()
         overviewPoll?.invalidate()

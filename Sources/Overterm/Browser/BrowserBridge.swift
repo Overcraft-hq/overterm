@@ -41,10 +41,24 @@ package final class BrowserBridge {
     /// whenever `BrowserMCP.offered` would list a tool.
     private var wanted: Bool { Self.wanted(in: .shared) }
 
+    /// Agents' hooks are taken (ERA-G2, `agents.hooks`): the server
+    /// listens for them even when no tool is offered.
+    private var hooksWanted: Bool { Settings.shared.agentHooks }
+
+    /// The server listens: for tools, for hooks, or both.
+    private var listens: Bool { wanted || hooksWanted }
+
+    /// A pane made now reports its agent's hooks (`AgentHooks`).
+    package var takesHooks: Bool { port != nil && hooksWanted }
+
+    /// Where each window hears a pane's hook: the first that holds the
+    /// pane answers true (`TerminalWindowController+AgentHooks`).
+    package var hookReceivers: [ObjectIdentifier: (String, AgentHooks.Event) -> Bool] = [:]
+
     package static func wanted(in settings: Settings) -> Bool {
         settings.browserAgentControl || settings.apiAgentControl || settings.notesAgentAccess || settings.databaseAgentAccess
             || settings.dockerAgentAccess || settings.kubernetesAgentAccess || settings.terraformAgentAccess || settings.activityAgentAccess
-            || settings.gitAgentAccess
+            || settings.gitAgentAccess || settings.agentCoordination
     }
 
     private var server: BridgeServer?
@@ -62,11 +76,12 @@ package final class BrowserBridge {
 
     /// Starts listening (once); the config files of an earlier run go.
     package func start() {
-        guard server == nil, wanted else { return }
+        guard server == nil, listens else { return }
         try? FileManager.default.removeItem(at: configDirectory)
         let server = BridgeServer(tokens: tokens) { [weak self] tag, message in
             await self?.handle(tag: tag, message: message)
         }
+        server.hook = { [weak self] tag, event in self?.receiveHook(tag: tag, event: event) }
         self.server = server
         server.start { [weak self] port in
             MainActor.assumeIsolated { self?.port = port }
@@ -75,7 +90,12 @@ package final class BrowserBridge {
 
     /// Serving exactly while Settings gives agents something.
     package func update() {
-        if wanted { start() } else { stop() }
+        if listens { start() } else { stop() }
+    }
+
+    /// A pane's hook: to the window that holds the pane.
+    package func receiveHook(tag: String, event: AgentHooks.Event) {
+        for receiver in hookReceivers.values where receiver(tag, event) { return }
     }
 
     package func stop() {
@@ -91,9 +111,20 @@ package final class BrowserBridge {
     /// What a new pane's environment gets — its config file's path and its
     /// token — or nil when agents don't get the bridge.
     package func environment(forPane tag: String) -> [String: String]? {
-        guard let path = configPath(forPane: tag), let port else { return nil }
-        return [Self.configVariable: path, Self.tokenVariable: tokens.token(for: tag), Self.urlVariable: Self.url(port: port, tag: tag)]
+        guard let port else { return nil }
+        var environment: [String: String] = [:]
+        if let path = configPath(forPane: tag) {
+            environment[Self.configVariable] = path
+            environment[Self.urlVariable] = Self.url(port: port, tag: tag)
+        }
+        if hooksWanted { environment[AgentHooks.urlVariable] = Self.hookURL(port: port, tag: tag) }
+        guard !environment.isEmpty else { return nil }
+        environment[Self.tokenVariable] = tokens.token(for: tag)
+        return environment
     }
+
+    /// A pane's hook address: its own path beside its MCP one.
+    package nonisolated static func hookURL(port: UInt16, tag: String) -> String { "http://127.0.0.1:\(port)/hook/\(tag)" }
 
     /// A pane's Claude Code config: its path, and the token by name only —
     /// Claude Code expands `${OVERTERM_MCP_TOKEN}` in a header from the
@@ -189,6 +220,8 @@ package final class BridgeServer: @unchecked Sendable {
     package typealias Handler = @MainActor (String, [String: Any]) async -> [String: Any]?
     private let tokens: PaneTokens
     private let handler: Handler
+    /// A pane's hook, read (`AgentHooks.parse`): set before `start`.
+    package var hook: (@MainActor (String, AgentHooks.Event) -> Void)?
     private let queue = DispatchQueue(label: "overterm.browser-bridge")
     private var listener: NWListener?
 
@@ -244,6 +277,8 @@ package final class BridgeServer: @unchecked Sendable {
     package enum Route: Equatable {
         /// The pane whose tools the request may reach.
         case pane(String)
+        /// A pane's agent's hook (`AgentHooks`), its token checked as the tools' is.
+        case hook(String)
         case refused(status: Int)
     }
 
@@ -251,10 +286,10 @@ package final class BridgeServer: @unchecked Sendable {
     /// token — another pane's included — is a 401, before anything is read.
     package static func route(_ request: HTTPRequest, tokens: PaneTokens) -> Route {
         let parts = request.path.split(separator: "?", omittingEmptySubsequences: false)[0].split(separator: "/")
-        guard parts.count == 2, parts[0] == "mcp" else { return .refused(status: 404) }
+        guard parts.count == 2, parts[0] == "mcp" || parts[0] == "hook" else { return .refused(status: 404) }
         let tag = String(parts[1])
         guard tokens.authorizes(request.headers["authorization"], tag: tag) else { return .refused(status: 401) }
-        return .pane(tag)
+        return parts[0] == "hook" ? .hook(tag) : .pane(tag)
     }
 
     private func serve(_ request: HTTPRequest, on connection: NWConnection) {
@@ -262,6 +297,13 @@ package final class BridgeServer: @unchecked Sendable {
         switch Self.route(request, tokens: tokens) {
         case .refused(let status): return respond(connection, status: status, body: nil)
         case .pane(let pane): tag = pane
+        case .hook(let pane):
+            guard request.method == "POST" else { return respond(connection, status: 405, body: nil) }
+            // Read here, told on the main actor; the hook waits for nothing.
+            if let event = AgentHooks.parse(request.body), let hook {
+                Task { @MainActor in hook(pane, event) }
+            }
+            return respond(connection, status: 202, body: nil)
         }
         switch request.method {
         case "POST": break

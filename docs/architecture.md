@@ -94,7 +94,7 @@ keeps its lines as they were.
         card inside the terminal container, chrome drawn over them
 ```
 
-- **The keyboard between columns** (`TerminalWindowController+Columns`, A11Y-U3): Focus the Sidebar, Terminal, Editor, Right Pane, Inbox (⌃⌥⌘1–5, left to right) and Next/Previous Column (F6, ⇧F6) — ⌃⌥⌘ and F6 are none of Ghostty v1.4.0's defaults. A closed column is a beep, never opened for it; which column has the keyboard is the one whose view holds the first responder (`focusedColumn`). Only these commands, or a click, move it: a column appearing or its content changing never takes it. The sidebar's keys (A11Y-U2) are `SidebarKeyView`'s, a view behind the panel that takes the keyboard only when given it (`sidebarKeyTarget`) and hands keys to `sidebarKey`: in Files ↑↓/jk move (`FileTreeModel.moveSelection`), →/← open and close a folder or go to its child or parent, ↩ opens; in Overgit they stand on the sections' titles, an open Changes' files (GIT-U1: `KeyItem.conflict`/`.change`, in `OvergitChangeList.keyItems`' order — the order drawn) and an open Commits' commits (`OvergitModel.keyFocus`), ↩ opens the commit, the file's diff or a conflict at its first marker, or toggles the section; Space stages, unstages or marks resolved — markers left asked as the box asks — and stands on the next file of the group (`OvergitChangeList.after`); `c` asks the commit message for the keyboard (`wantsCommitFocus`, taken by the field once drawn); `m` or ⇧F10 opens the row's menu at the row (`OvergitKeyAnchor`) — one `OvergitMenuEntry` list drawn by SwiftUI for the right click and as an `NSMenu` for the key, its questions (`discarding`, `taking`, `markingAnyway`) the model's; a click on a row stands there and gives the sidebar the keyboard (`OvergitModel.clicked`); an open Worktrees' worktrees are rows too (`KeyItem.worktree`, by path, from the window's `WorktreeModel`), ↩ opening one as a click does; in Sessions and Snippets ↑↓/jk move the row the keyboard stands on (`SidebarModel.sessionKey`/`snippetKey`, walked by `SidebarKeyList`, pure), ↩ resumes a session (⇧↩ in a new tab) or types a snippet in without running it, as a click, `r` runs it and `e` edits it; Esc gives the keyboard back to the terminal everywhere. The row moved to is scrolled into view.
+- **The keyboard between columns** (`TerminalWindowController+Columns`, A11Y-U3): Focus the Sidebar, Terminal, Editor, Right Pane, Inbox (⌃⌥⌘1–5, left to right) and Next/Previous Column (F6, ⇧F6) — ⌃⌥⌘ and F6 are none of Ghostty v1.4.0's defaults. A closed column is a beep, never opened for it; which column has the keyboard is the one whose view holds the first responder (`focusedColumn`). Only these commands, or a click, move it: a column appearing or its content changing never takes it. The sidebar's keys (A11Y-U2) are `SidebarKeyView`'s, a view behind the panel that takes the keyboard only when given it (`sidebarKeyTarget`) and hands keys to `sidebarKey`: in Files ↑↓/jk move (`FileTreeModel.moveSelection`), →/← open and close a folder or go to its child or parent, ↩ opens; in Overgit they stand on the sections' titles, an open Changes' files (GIT-U1: `KeyItem.conflict`/`.change`, in `OvergitChangeList.keyItems`' order — the order drawn) and an open Commits' commits (`OvergitModel.keyFocus`), ↩ opens the commit, the file's diff or a conflict at its first marker, or toggles the section; Space stages, unstages or marks resolved — markers left asked as the box asks — and stands on the next file of the group (`OvergitChangeList.after`); `c` asks the commit message for the keyboard (`wantsCommitFocus`, taken by the field once drawn); `m` or ⇧F10 opens the row's menu at the row (`OvergitKeyAnchor`) — one `OvergitMenuEntry` list drawn by SwiftUI for the right click and as an `NSMenu` for the key, its questions (`discarding`, `taking`, `markingAnyway`) the model's; a click on a row stands there and gives the sidebar the keyboard (`OvergitModel.clicked`); an open Worktrees' worktrees are rows too (`KeyItem.worktree`, by path, from the window's `WorktreeModel`), ↩ opening one as a click does; in Sessions and Snippets ↑↓/jk move the row the keyboard stands on (`SidebarModel.sessionKey`/`snippetKey`, walked by `SidebarKeyList`, pure), ↩ resumes a session (⇧↩ in a new tab) or types a snippet in without running it, as a click, `r` runs it and `e` edits it; Esc gives the keyboard back to the terminal everywhere. The row moved to is scrolled into view. `m` or ⇧F10 opens the row's menu in Files, Sessions, Snippets and Terraform's roots too (docs/vocabulary.md, rule 16): `OvergitMenuEntry` became the sidebar's `RowMenuEntry` (`Sources/Overterm/Sidebar/RowMenu.swift`; greyed entries `.unavailable`, Open With's apps a `.drawn` submenu each side builds from `ExternalOpener`), each panel's rows one list (`SidebarRowMenus`, `TerraformRootMenu`) drawn by `RowMenuEntries` for the right click and by `RowMenuEntry.menu` at the row the keyboard stands on (`RowMenuAnchor`, held by `SidebarModel.keyAnchor` and `TerraformPanelModel.keyAnchor`); a scenario reads the titles through `sidebarMenuRecorder`.
 - **A pane's right-click menu** (`TerminalWindowController+PaneMenu`, TERM-U1): `TerminalView.menu(for:)` answers a right press — which AppKit asks only after `rightMouseDown` found libghostty didn't take it, so a program reading the mouse keeps it — and every ⌃-click, through the `TerminalView.contextMenu` hook each window's controller sets. Its entries are `PaneMenu.groups` (pure: the Edit, View and Panes menus' commands and the header's, greyed when they can't be done now, never left out); opening it gives the pane under the pointer the keyboard, so each acts on that pane.
 - **A pane read by VoiceOver** (`TerminalWindowController+PaneAccessibility`, A11Y-G1): `TerminalView` is a text area — its label "Terminal, <tab>" (a split's "pane N of M"), its value the viewport's text (`visibleText`), its selection libghostty's, and the line and range calls AppKit asks for over that value; `TerminalAccessibility` (pure) trims each row's padding and finds the selection in the value. Both texts go through the `TerminalView.accessibilityText` hook first, which the window sets to `askSelection`'s scrub: a pinned tab's, a pod's or a pane that printed Terraform's secrets is read as ⌘L hands it on. A selection changed by the mouse posts `selectedTextChanged`; the screen is read when VoiceOver asks, never pushed.
 - **Reduce Motion is asked in one place** (`Motion`, `Sources/OvertermCore/Motion.swift`, A11Y-U4): `NSWorkspace`'s `accessibilityDisplayShouldReduceMotion`, followed through `accessibilityDisplayOptionsDidChangeNotification`, with an `override` a test or a scenario sets — SwiftUI's own `accessibilityReduceMotion` can't be set from outside. Every animation asks it: the columns collapsing and opening (`setCollapsed`, never `animator()` directly), Tab Peek (opened and closed in one step, the cards not following the fingers), the tab status loops, and SwiftUI's through `withMotion` and `.motionAnimation`. With it on, a change lands at once.
@@ -104,6 +104,7 @@ keeps its lines as they were.
 - **Settings ▸ Accessibility** (`AccessibilityOptions`, `Sources/Overterm/Settings/AccessibilityOptions.swift`, A11Y-N1): four `SettingsSchema` entries, each following macOS until set — `accessibility.motion` (system, reduced, full) is `Motion.preference`; `accessibility.contrast` (system, standard, high) is `IncreaseContrast.preference` (`Sources/OvertermCore/IncreaseContrast.swift`, `Motion`'s pattern over the system's Increase Contrast), which the window hands to `ChromeTheme.apply(highContrast:)` — the secondary and tertiary text floored at 7:1 and 4.5:1 (`ChromeContrast.floors(high:)`), the hairlines, edges and selected row heavier — and repaints on a change; `accessibility.statusShapes` (system, always) is `StatusShapes.always`; `accessibility.announceAgents` is `Announcer.announcesMarks` (a tab's mark said or not; a write's outcome always is). `AccessibilityOptions.start()` applies them at launch and on each change (`Settings.changes`); a test's or a scenario's `override` still wins. Nothing changes for anyone who leaves them, but that Increase Contrast, followed by default, now raises the chrome's too. The `settings` scenario finds and draws the section, `appearance` shows each effect (`E2ERunner+AccessibilitySettings`).
 - **Reduce Transparency is followed** (`ReduceTransparency`, `Sources/OvertermCore/ReduceTransparency.swift`, A11Y-G5; `IncreaseContrast`'s pattern — the other half of the item, Increase Contrast, is A11Y-N1's above): `NSWorkspace`'s `accessibilityDisplayShouldReduceTransparency`, followed through `accessibilityDisplayOptionsDidChangeNotification`, with an `override` a test or a scenario sets. On, the window is opaque whatever Settings ▸ Appearance ▸ Opacity says: `windowOpacity` is 1 (`ReduceTransparency.opacity`), so `ChromeTheme` paints its ground and the window its own background, and Ghostty's overrides leave `background-opacity` and its blur out (`Settings.windowLines(values:opaque:)`; a background image stays). The setting is kept and comes back when macOS lets it; a change rewrites the overrides and repaints the chrome. The `appearance` scenario turns it on and off over a translucent window.
 - **The drawn views say what they draw** (A11Y-G6): a commit row in Overgit is one element whose label is `CommitRowRefs.accessibilityLabel` (pure: subject, short SHA, author and age, HEAD, its branches, remotes and tags, and the graph beside it in words — a merge of N parents, N branches joining here, a branch's newest commit); its `GraphGutter` is hidden. The scroll map is one element, "Scrollback map", its value `CommandLedger.accessibilitySummary` (pure: "N commands, M failed", one running; "No commands yet"), hidden while the map is. The notes graph's canvas is hidden: dots without words say nothing, and the notes it links are in the panel's list and a note's backlinks. The time charts already carried a summary.
+- **The git rows are buttons, said in words** (GIT-U15): Overgit's change, conflict, branch, pull request, stash and plain rows, and a review's file row, are each one element with a button's trait — its press what a click does (`.accessibilityAction(.default, …)`), its label `GitRowSpeech`'s (pure, OvertermCore: the name first, then what a letter, a mark or a glyph only shows — "app.swift, modified, in Sources, 3 lines added, 1 removed"; a branch's ahead/behind and a gone upstream; a pull request's marks and CI), the stage box's state its value ("staged", "partly staged", "not staged"; a review row's "viewed"), its menu its named actions (`overgitRowActions`, `OvergitMenuEntry.actions`: a submenu's items as "Copy ▸ Path"). Icon buttons in the changes and Pull Request panes are named by their tooltip, not their symbol; `CIGlyph` and a check's glyph say passing, failing, running. The `overgit` scenario's `gitRowsAccessibilityChecks` and the review scenario's `reviewRowAccessibilityChecks` read them with `accessibilityTree(true)`.
 - **An accessibility audit as a scenario** (`AccessibilityAudit`, `Sources/OvertermCore/AccessibilityAudit.swift`, pure; scenario `accessibilityAudit`, A11Y-N2): the isolated app's window walked through each element's own accessibility methods — `accessibilityChildren` and visible subviews, a table's shown row views — on the terminal, each sidebar panel, Settings and the Docker, Kubernetes, Activity and Terraform pages; nothing pressed, posted or typed. It fails on a pressable element (button, checkbox, popup, menu button, link) that says nothing — a window's own buttons by their subrole, a stepper's arrows and a scroll bar's parts by their control —, a list row with no label, and something taking a click (`AXPress`) as a group, text or picture. Labels first: whether the app is a full VoiceOver target is decision D-16 (#38), and contrast has its own floor. What it can't judge, it says: a window that is never key — an E2E run's — builds no SwiftUI accessibility nodes, so SwiftUI's own content is out of reach, and the AppKit controls SwiftUI draws (a Toggle's switch, a Menu's popup cell, a split button's segment) carry their label on such a node: counted as not judged (`Report.unverified`), never passed as labelled. The image-only menus it found (Overgit's filter and More, the API, Notes and Database panels' headers, Docker's engine menu, the strip's +) and Settings' controls, whose own label is hidden, got `accessibilityLabel`s.
 - **Numbers are said as written** (A11Y-U7): a string literal with an interpolation given to SwiftUI as a title (`Text`, `Button`, `Label`, `.help`, `.accessibilityLabel`…) is a `LocalizedStringKey`, which formats its numbers for the locale — Redis's MONITOR note read "2.000 commands" in Turkish, a port "8.080", a pull request "#1.234". Overterm has no translations, so every such literal is `Text(verbatim:)` or `"…" as String` (a date by `.formatted(…)` inside it). `VerbatimTextTests` scans `Sources` and fails on a new one.
 - **The chrome's text has a contrast floor** (`ChromeContrast`, A11Y-U1): the secondary and tertiary text start at 62% and 54% of the foreground and are raised — more opaque, then mixed toward white or black, whichever reads better by the grounds' luminance — until they read at 4.5:1 and 3:1 on the window, the cards and the terminal's background. `ChromeContrastTests` checks every bundled theme; on grounds where no colour reaches the floor (a saturated red), the best one does.
@@ -118,6 +119,7 @@ keeps its lines as they were.
 - Every terminal pane carries a **38 pt header** (`PaneHeaderView`): what is running there, its island, its status, its ports, and split / split / zoom / close. The terminal gives up the room, not the pane's share of the tab. The host frames it; the window supplies it (`SplitHostView.makeHeader`), because what goes in it needs the tab and the window's actions.
 - **A mark is the pane's that raised it** (TERM-U8): a pane's bell, notification, progress or long command that raises the tab's mark records that pane (`Tab.marked(by:)`), with the mark and its note — a mark raised another way since (a cluster's, a CI run's, cleared and raised again) isn't the pane's (`markedTerminal`). That pane's header says the tab's state (`statusTerminal`, else the focused pane's), and going to the tab — the Inbox, the attention chip, ⌥⌘↓, a notification — focuses it (`reveal(tabID:)`), else the pane that last asked.
 - **A tab out of sight that starts waiting says so in the window** (AGT-U9): macOS shows Overterm's notifications only while it is in the background, so in front the strip's mark was all there was. `notifyUnlessHeld` — past a group's focus, as the system's notification is — hands the mark to `noticeInApp` (`TerminalWindowController+InAppNotice`), which puts up `InAppNotice` in that window's top right corner when `InAppNotice.shows` (pure) says so: the mark `.waiting`, Overterm in front (`appIsActive`, a scenario's by hand), the tab not the one on screen and `notifications.inApp` on. It names the tab and its agent and says the question on its screen (`askedChoices`), else its note; Open reveals the tab and gives its terminal the keyboard, and it goes after 12 s, at ×, or once its tab is selected. It never takes the keyboard (`InAppNoticeHostingView`) and offers no answer — an answer is typed only from a card that reads the screen again. `notifications.sound` switches the system notification's sound. The `groups` scenario checks it (`E2ERunner+InAppNotice`).
+- **A waiting agent is answered from its notification** (AGT-U9's second half, D-12 (b); no server, this Mac only). `notifyUnlessHeld` asks `notificationAnswers(for:)` (`TerminalWindowController+NotificationAnswers`) for the tab's own mark: the Inbox's card for it, read now — its choices (`AgentPrompt`), else a reply where `InboxModel.repliable` takes one —, made into `NotificationAnswers` (pure: only with an agent seen in the pane that asks, never at a Terraform ask or an MCP write's, at most four choices, the one that says no destructive, then Open; `notifications.answers`). `AttentionNotifier` registers a `UNNotificationCategory` a set of buttons (choices answer in the background, Open comes forward, a `UNTextInputNotificationAction` for the reply), keeps the question the buttons were made for (`asked`), and the body says the question with the lines above it, scrubbed by `askSelection`. The app delegate's `didReceive` — nonisolated, the response read there as plain values (`NotificationAnswers.response`) — hands it to `handleNotification`: a choice goes through `answer(_:in:asked:)` (Terraform and the screen read again, the same question and choice), a reply through `replyFromInbox` (control characters dropped); when either refuses, the tab opens instead. The `inbox` scenario checks it through those methods (`E2ERunner+NotificationAnswers`); nothing is posted in a test.
 - Colours come from `ChromeTheme`, one object per window built from libghostty's background and foreground and held by every SwiftUI root. Three grounds a step apart — `win` (between the cards), `card` (a panel), `term` (the terminal) — then text in three weights, fills, and the status colours. A theme picked in Settings ▸ Themes reloads the config, and `TerminalWindowController.applyTerminalColors` recomputes the object: the views observe it, and the layers nobody binds (the window's background, the cards' fills, the pane dividers) are repainted by hand.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
 - Sidebar, diff panel, tab strip, pane headers, palette: SwiftUI in `NSHostingView`/`NSHostingController`. Terminal, editor text, editor header: AppKit.
@@ -171,7 +173,10 @@ libghostty → `GhosttyRuntime.perform(target:action:)` → the surface's
 | `NEW_SPLIT`, `GOTO_SPLIT`, `RESIZE_SPLIT`, `EQUALIZE_SPLITS`, `TOGGLE_SPLIT_ZOOM` | the tab's splits (Ghostty's defaults: ⌘D, ⇧⌘D, ⌘[ ⌘], ⌥⌘arrows, ⌃⌘arrows, ⌃⌘=, ⇧⌘↩) |
 | `TOGGLE_FULLSCREEN`, `RELOAD_CONFIG` | the window's full screen (⌘⏎); the config read again, "Reloaded the terminal's configuration" in the pane's header (⇧⌘,; a soft reload says nothing) |
 | `NEW_WINDOW`, `INSPECTOR` | not Overterm's (one window — D-10; no inspector): the pane's header says so, so ⌘N and ⌥⌘I are never swallowed silently (TERM-U9) |
-| anything else | returns false: unhandled |
+| `SELECTION_CHANGED` | the selection bar follows a selection made without the mouse (⌘A, a search) — a drag's steps are left to its release (TERM-G9) |
+| `RENDERER_HEALTH` | "Drawing Failed" in the pane's header while libghostty's renderer is unhealthy (`PaneBlocks.rendererUnhealthy`) |
+| `KEY_SEQUENCE` | a multi-key binding's first keys in the pane's header, "⌃A … waiting for the next key", until the sequence ends (`PaneBlocks.pendingKeys`) |
+| anything else | returns false: unhandled — `COLOR_CHANGE` among them on purpose: the chrome's colours are one `ChromeTheme` per window, not a pane's OSC 10/11 |
 
 Every Ghostty macOS default the app is asked to carry out is listed in
 `GhosttyDefaultKeys` with its answer — handled, unbound for a menu command
@@ -370,6 +375,25 @@ goes and what stays — kept: a tab in it (a shell's directory or where its
 agent works), uncommitted changes, locked. It runs
 `git worktree remove` without `--force` and, if ticked, `git branch -D`
 (`-d` refuses a squash-merged branch). The Worktrees reload button fetches too.
+
+What a worktree leaves besides its processes (FLOW-G8, `WorktreeLeftovers`,
+pure): its compose projects (Docker's, by folder), the ports of its own kept
+in `Compose/Ports`, its Kubernetes binding. Remove Worktree… (and Finish
+Task's last step) lists them in the same question as its processes, a
+checkbox each — the stack's `docker compose down` and the records ticked,
+`--volumes` not —, and `WorktreeRemoval` runs them in order: each down first,
+run here through `DockerCLI` with `ComposePortStore.arguments` and waited for
+(never a tab, which would sit in the folder; a failure removes nothing), then
+`git worktree remove`, then the override forgotten and the binding removed.
+Clean Up Merged keeps a worktree with a stack ("its stack “x” is up") and
+offers to forget what Overterm keeps for the ones it removes.
+A worktree it keeps for its processes (ACT-G2, `CleanUpKept`, pure) lists
+them under its Kept line — the read it already makes — and, where the
+listing was whole, every one is stoppable and nothing is uncommitted,
+offers "Also stop … and remove" (unticked); ticked, the stop is asked again
+in a `WriteConfirmation` listing each process, then each worktree goes
+through single removal's stop path (`stopThenRemove`: read again, SIGTERM by
+identity, removed once every one has ended), its branch kept.
 
 Each worktree's own state (GIT-N6) is a line under its row: how far it is
 ahead of and behind `MergedWorktrees.base`, its uncommitted `+/−` against
@@ -788,6 +812,15 @@ Claude `ClaudeActivity` from the last 512 KB of the session transcript:
 reply, and the tool call after it if there is one — what it is doing now.
 A card selects its tab; Esc (the host takes the keyboard) closes.
 
+Which transcript (FLOW-G7, `ClaudeTranscriptPairing`, pure): two Claude
+tabs in one folder each read their own. A Claude whose conversation is
+known — its pane's, from `Tab.paneResumes` (the id its session file names,
+`ClaudeProcessSession`), else its `--resume` — reads that conversation's
+transcript; one whose conversation isn't known reads the folder's newest
+transcript no other Claude there claims, only when it is the folder's one
+such Claude. Two unknown ones in a folder get none rather than each other's.
+Tab Info's token count reads its pane's conversation the same way.
+
 The other agents (AGT-U4, decision D-24 (b)): a Codex card reads its
 rollout the same way (`CodexSessionActivity`, `Sources/OvertermAgents/`) —
 the newest rollout of the last seven day folders whose `session_meta` names
@@ -815,6 +848,25 @@ the Inbox reads them (`askedChoices` → `InboxModel.choices`: only a choice
 marked, AGT-G1; never a Terraform write's) — and a press goes through the
 Inbox's `answer`, which types it only if the screen still asks that
 question; the overview stays open for the rest.
+
+
+Tasks (ERA-N1): New Task keeps a record of the task apart from its tab —
+`TaskRecord` (`Sources/Overterm/Tasks/TaskRecord.swift`): its text, branch,
+base, worktree, agent, the agent's conversation and its pull request, one a
+worktree, in `AppEnvironment.taskRecordsFile` (0600, Overterm's folder,
+never the repository — D-7 (a)). `TaskRecords` (the app's) learns what it
+holds from what the window already reads: the conversation from the
+census's `notePaneAgents` (`noteTaskAgent`), the pull request from
+`WorktreeModel.pullRequests`; a worktree gone from disk takes its record
+(`pruneGone`, on the list's change). The overview's card says its tab's
+task, the tasks whose tab was closed are listed under the cards, and `t`
+(or the header's Agents | Tasks) shows the board: `TaskBoard` (pure) puts
+one row a worktree — every record, and this repository's linked worktrees
+New Task didn't make — in Needs You, Working, In Review, Open, No Tab or
+Done, from its tabs' marks and its pull request. A row's press goes to its
+tab, or opens the task again (`reopenTask`): a tab in the worktree named
+after the branch, its agent started with `AgentResume`'s command — Claude
+its own conversation by id, any other its last in the folder.
 
 ## Tab peek (⇧⌘E, three fingers down)
 
@@ -915,6 +967,21 @@ history row is a guess at what you meant, and an action named for what you
 typed is not (a long command containing n, c and l somewhere outranked
 "New Claude Tab" for "ncl").
 
+**Over a page that lists resources, the selected row's verbs come first**
+(SET-N1). A `WorkspacePage` says what is selected with `selectedVerbs` —
+Docker's, Kubernetes' and Activity's models return the row's name and its
+`ResourceVerb`s, the very list its right-click menu and detail draw — and
+`PaletteItem.verbs(of:page:)` (pure) makes them rows of the `Selected`
+group in the menu's order, a submenu's items `Parent ▸ Child`. Nothing is
+copied: Return runs the verb's own `perform`, so a write still asks
+through its page's guard. A verb that can't be done now is a row all the
+same, dimmed, its reason in the subtitle; Return on it beeps and leaves the
+palette open (`choosePaletteItem`). The rows are made once as the palette
+opens and kept while you type: a verb's guard may read. A command the
+page already offers for its selection (Kubernetes' `Kubernetes: Copy as
+kubectl`) stands for the verb of that name, which isn't listed twice; and
+typed, a verb ranks as an action but loses a tie to one.
+
 **⌘K is Ghostty's `clear_screen`**, and Ghostty answers keys in
 `performKeyEquivalent` before the menu sees them — so clearing moves to
 ⇧⌘K and `Keybindings.ghosttyLines` writes the unbind. That unbind is not
@@ -941,8 +1008,18 @@ while it is on screen — which is also the only time a strip over it would
 mean anything.
 
 What gets built is one string (`AskAgentModel.prompt`), which is the part
-worth testing; it is **typed, not sent**, so what to do with it is still
-yours to finish.
+worth testing. Where the target's agent's own hooks speak (ERA-G2; a
+`Target.sends`), the sheet's default is **Send ↩** (ERA-U7, D-22):
+`send(_:toAgent:)` types it and presses Return on its own only when the
+hooks say its turn is over and nothing is asked — `PromptQueue.hold` over
+the prompt alone — and otherwise puts it in the pane's queue (ERA-N4),
+behind what is queued already, to go when the turn ends; never into a
+turn or over a question, never sent into a pane pinned to production
+(typed only there), never typed at a Terraform ask. **Type It ⌥↩** types
+it, Return yours; with no hooks (any other agent, a new tab) Type It is
+the only button. "Stay here" (`AskAgentModel.staysHere`, kept between
+sheets) leaves the tab you are in in front and says in its pane what was
+done.
 
 Other places open the same sheet with what they know: a note, a browser
 page, an API response, a Docker container. What they bring is the text,
@@ -1082,6 +1159,41 @@ takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
 
+**The agent's own word for it** (ERA-G2; the spike is
+docs/design/agent-hooks/spike.md): Claude Code started from Overterm gets
+`--settings` with Overterm's `claude-hooks.json` (`AgentHooks.claudeSettings`,
+`AgentLaunchFiles`) — merged with the user's own hooks, nothing written into
+`~/.claude`, no token in it. Its `UserPromptSubmit`, `PreToolUse`,
+`PermissionRequest`, `Notification` and `Stop` hooks are `async` and run one
+fixed line (`AgentHooks.command`) that posts the hook's JSON to the pane's
+`OVERTERM_HOOK_URL` — `POST /hook/<pane>` on the bridge, the pane's token
+checked as the tools' is (`BridgeServer.route`), read by curl from its stdin,
+never an argument. The bridge listens for hooks while `agents.hooks` is on,
+tools or not. `AgentHooks.parse` reads the payload (a tool's command masked
+through `Secrets`, only what it acts on), `AgentHookPane` is a pane's phase —
+working, asking, idle — as its hooks last said, kept per pane by the window
+(`agentHookPanes`, `TerminalWindowController+AgentHooks`; dropped when the
+pane's command ends) and told to `agentHookChanged`. Asking marks the tab
+(`TabActivity.hookAsked` — over Claude's own OSC 777 for the same question
+the words get better and nobody is told twice; a Terraform ask's or an MCP
+write's mark stays) and the card shows the tool as data (`Entry.hookTool`);
+the answers are still the screen's. The screen check stays the fallback for
+every other agent and any pane whose hooks said nothing.
+
+**A prompt queue** (ERA-N4): Edit ▸ Queue a Prompt for This Agent… (and the
+pane header's "N queued") keeps prompts for a pane's agent in its
+`PaneBlocks.promptQueue` (`PromptQueue`, pure; 20 at most, one line each).
+`TerminalWindowController+PromptQueue` sends the first one only when
+`PromptQueue.hold` finds nothing holding it: the pane's hooks say the turn
+ended (no hooks, nothing sent — never a guess from the screen), not asking,
+1.5 s settled, the last one sent has begun and ended its turn, no waiting or
+failed mark of a Terraform ask's or an MCP write's, no Terraform ask, input
+not locked, not paused — and never for a pane pinned to production. It is
+typed as the Inbox types (`checkpointBeforePrompt`, a paste, Return on its
+own), the pane marked working at once. Looked at after every hook and on the
+screen check's round; `promptQueueHold` says why it waits. The agent's run
+ending pauses what is left, so nothing goes to whatever starts there next.
+
 **How long it has waited** (AGT-U7): a waiting tab's wait is counted
 from when its mark went up (`TabActivity.waitingSince`), not from when a
 list was read, and said one way — `TabActivity.waited`, "waiting 12 min" —
@@ -1212,6 +1324,17 @@ word in the pane's header for `noticeLasts` — "Copied N lines of
 here" — and the last command's output is read as every command's is,
 up to the next command's line.
 
+With no finished command to act on, ⇧⌘C, ⌘R and Last Output to Note say
+why (TERM-G8, `PaneBlocks.sayNothingRecorded` over the pure
+`nothingRecorded`): the ledger is only as good as shell integration, so
+the first time in a pane it says "No commands recorded here. Shell
+integration isn't loaded" — or, when a command is still running (`ssh
+host`, a shell inside a shell), that it is and that what runs inside it
+isn't recorded — and after that just "No command recorded here"; a shell
+that has reported (`TerminalView.shellReported`) and run nothing yet says
+"No command recorded here yet". Integration snippets for ssh servers stay
+out of scope.
+
 **A pane's commands** (TERM-N1: `PaneCommandList` (pure),
 `TerminalWindowController+PaneCommands`): ⇧⌘H, Edit ▸ Commands Run in
 This Pane…, the pane's menu and ⌘K list the whole ledger, newest first —
@@ -1321,7 +1444,14 @@ the readers it uses are in `Sources/Overterm/Git/`.
   conflict (`isConflicted`, the window's `DiffModel.files`), greyed while
   markers are left: the buffer saved unformatted, then `DiffModel.markResolved`
   (`git add`) through `onMarkConflictResolved`; the bar follows
-  `DiffModel.conflicts`. No three-pane ours/result/theirs view yet.
+  `DiffModel.conflicts`. Three Panes (the bar's toggle, `editor.conflictPanes`)
+  lays ours left of the result and theirs right of it, a third each
+  (`EditorConflictSidePane`, read only): each side is the buffer with every
+  conflict taken from that side (`ConflictSides`, pure, Core — the
+  buffer's own markers, never the index, so a side shows what its Accept
+  would write), its conflicts shaded, the one at the result's caret
+  stronger and scrolled to; a side's Accept is `acceptConflict` on it. The
+  result stays the editable text. With no conflict left the panes go.
 - **Nothing is read unless it is being looked at.** The panel is one of
   four and most of the time it is not the one on screen, so `OvergitModel`
   reads only while `visible` **and** only the sections that are open — the
@@ -1513,6 +1643,15 @@ one slot and a card wide, and a review side by side needs the width.
   j/k next and previous file, n/p next and previous change (past the last,
   the next file), v viewed — which moves on to the next file not viewed.
   Viewed marks belong to the review tab, not to the repository.
+- **The file list's filter and width** (GIT-U11): the field above the list
+  (`/` gives it the keyboard; Esc clears it, then leaves; ↩ leaves) keeps
+  the files whose path — or old path — holds every word, any case, and
+  `is:unviewed` / `is:viewed` by the Viewed mark (`ReviewFileFilter`, pure).
+  j/k, `v`'s next file and the first file shown all walk the filtered list
+  (`ReviewModel.shownFiles`), "N of M" beside the field, "No file matches"
+  when nothing does. The line between the list and the diff drags the
+  list's width (`ReviewListDivider`, 180–640 pt, double-click for 290),
+  kept as `reviewListWidth` in `AppEnvironment.defaults`.
 - **Opened from** View ▸ Review Branch (⇧⌘R) and the palette (Review Branch,
   Review Pull Request), the changes pane's Review (Branch scope), Overgit
   (a commit's Review Commit / Select as Start of Review, a branch's Review
@@ -1595,6 +1734,40 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   line (`GitAgentText`, pure), the whole answer within 24 KB, and the
   bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
   and Create Pull Request stay the person's.
+- Coordination (ERA-N8): `git_worktrees` (in `GitMCP`) lists the
+  repository's worktrees — branch, ahead/behind the base, uncommitted and
+  untracked counts, the last commit's age, the status line an agent set
+  there (quoted as data) — and the changed files' names (the branch's
+  against the base, then the uncommitted, 50 a worktree) only behind
+  `agents.worktreeFileNames` (off, held); never a file's content
+  (`WorktreesText`, pure). `AgentCoordinationMCP`, behind
+  `agents.coordination` (held): `set_status` puts one line on the pane's
+  tab (`Tab.agentStatus`, `AgentStatusLine`: one line, `VisibleText`,
+  `AgentText`-masked, 140 characters), shown on its Agents card and in
+  its tooltip under "Its agent says"; `ask_user` (`AgentQuestion`: 2–4
+  short choices, 1,000 characters) is held as an MCP write is —
+  `MCPApprovals.ask(question:)`, the request's `question`: the Inbox's
+  card with a button a choice and Not Now, the pane's sheet when its
+  window is in front, the tab marked, the asker named, 10 minutes —, one
+  a pane, the choice pressed returned. The agent's words are labelled as
+  its own wherever they are drawn and press nothing.
+- Hand-backs (MCP-N3): `request_action` (`AgentHandBackMCP`, in the
+  shell, behind `agents.coordination`) takes a kind from a closed list —
+  `terraform_init`, `terraform_plan`, `free_port`, `stop_left_behind` —
+  and its root or port, nothing else: an extra key is refused, so no word
+  of the agent's reaches the card. `AgentHandBack` (pure) makes the
+  card's title, scope, detail and button from what Overterm checked (the
+  root `TerraformMCP.card` finds in the pane's checkout, its class; the
+  port; the checkout), production's critical. It is held as an MCP write
+  is (`MCPApprovals.request(handBack:)`: the Inbox's card, the tab marked,
+  the asker named, the sheet in front, 10 minutes), at most two a pane
+  from the check to the answer. Its button only opens the page's own
+  flow — Init…'s fetch list (which always asks), the root's card in the
+  Terraform panel (its tab selected; the press never starts a plan, even
+  where Plan would ask nothing), Activity's Free :N (the holder read again
+  there), Left Behind for the tab — read again at the press, in the
+  checkout the card named only, the feature still on; the person presses
+  the real button. Not Now opens nothing.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's
@@ -1651,7 +1824,7 @@ A popover per tab, live while open (`TabInfoModel`, `Sources/Overterm/Info/`):
 | Location | tab cwd → checkout, branch, worktree-of, changed files (git) |
 | Running | The census's light slice for its tab (`ActivityMonitor`, docs/design/activity/analysis.md 6.12), every second while it is open — no scan of its own: each pane's tree under its `login` (paired to its surface by `SurfaceProcesses`, since libghostty doesn't expose the pid), and what carries the pane's `OVERTERM_TAB_ID` outside it. A split tab is a group a pane, labelled by what the pane runs (`CommandLedger.running`), else its title, masked; the shell its group's dimmed root; what left its terminal (nohup, disown) under its pane, marked ↗. CPU% since the census's last sample ("—" for a first one), a pane's baselines kept while its processes live, so a split tab reads every pane's; Memory the footprint, Activity Monitor's, real memory (RSS) in the tooltip. A row's tooltip: the command masked as it was read, its folder, its start. |
 | Listening | The census's socket walk of the tab's processes (`ListeningPorts.of(_:in:)`), no lsof — a process's sockets on one port one entry, with their families, scope and the holder's start; then its checkout's containers' and its forwards' ports, a forward's scope from the address kubectl listens on; the address said beside a port bound to one address that isn't loopback, and beside a forward that isn't this Mac's alone (`TabInfoView.address(of:)`: one to the whole network never looks like a loopback one); Open → where it listens (`ListeningPort.url`, Live ports and links); each row says "tcp · v4 + v6 · This Mac" (`TabInfoView.portWords`), its ⋯ Copy URL and Show in Activity. The header's gauge and a process's menu show it in Activity too (`showInActivity`); Tab Info itself signals nothing |
-| Claude session | `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id |
+| Agent session | The tab's agent (ACT-G4, `TabInfoModel.agentSession`): the first agent process in its panes, else the tab's own. Claude Code: `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id | Codex: its rollout (`TabInfoModel.codexRollout` — its id when the pane's resume knows it, else the newest of the last week whose `session_meta` names the folder), read backwards to the last `token_count` carrying `total_token_usage`, the session's running total (`CodexSessionUsage`, the cached part taken out of the input); the money at list prices, labelled an estimate; its quota window with the line's age, "rolled over" past its reset. opencode, pi and Gemini CLI: a sentence saying their usage isn't read |
 | Disk | `DiskUsage` of the checkout only, cancellable, cached 60 s |
 
 macOS hides the environment of Apple-signed binaries (zsh, sleep, git) from
@@ -2222,6 +2395,32 @@ token and no URL (those are the pane's variables), so nothing a pane owns
 is left behind when it closes; the pane's Claude file goes with the pane
 as before.
 
+**An agent started by hand** (MCP-U5, `AgentBridgeHint`, pure): `claude`
+typed into a plain tab gets none of this. At each light tick
+(`notePaneAgents`) the pane's agent is checked — Claude by `--mcp-config`
+in its argv, Codex by its `mcp_servers.overterm-browser.` override,
+opencode and Gemini CLI (their bridge is a variable the census doesn't
+read) by whether the tab is one Overterm started for that agent, pi never —
+and only while the bridge serves. One without it is said
+in the pane's header ("Claude has no Overterm tools", `PaneBlocks.bridgeHint`)
+with Copy: the line a new agent tab would type in that folder
+(`agentCommand` — the arguments, the bridge, Terraform's guard), and a word
+on what to do with it. Dismissed for that run (by its identity) only.
+Overterm never restarts the agent: that would end its session and type
+into the pane.
+
+**Kept awake during a turn** (ERA-N7, `AgentTurnAwake`): while any tab's
+agent works — its progress (OSC 9;4, `TabActivity.isWorking`) in a tab
+with an agent (`askableAgent`), not marked waiting — Overterm holds one
+`PreventUserIdleSystemSleep` assertion (`IOPMAssertionCreateWithName`), so
+the Mac doesn't idle-sleep mid-turn; the display may still sleep. Each
+window reports its count at `updateAttentionBadge` — every terminal event
+and tab close — and forgets it at `windowWillClose`; the last turn ending,
+waiting on you, or its tab closing gives it back, and quit releases it.
+`agents.keepAwake` (on by default) switches it off at once. Activity's
+Preventing Sleep column shows it on Overterm's own row
+(`ActivitySleepHold`); `pmset -g assertions` names it.
+
 **Saying when they wait.** Claude Code needs no configuration for tab
 flags: with `TERM_PROGRAM=ghostty` its default notification channel is
 OSC 777 and its progress bar (OSC 9;4) is on by default (checked against
@@ -2313,6 +2512,34 @@ splitter, not run; not possible: Codex, pi, Gemini under an
 administrator's policies). The installed CLI's version is left out: no
 version is kept in the code, and asking each CLI would run it.
 
+**Mass process kills denied at launch** (ACT-N3, D-13; `AgentKillGuard`,
+pure). One worktree's agent freeing "its" port with `pkill node` kills
+every worktree's server. With `agents.killGuard` (on by default, held when
+edited outside the page) `agentCommand` — new, resumed, restored and
+saved-layout agents alike — adds deny rules for `pkill` and `killall`
+whatever their arguments, `kill` of a group or of everything (`kill -9 -1`,
+`kill -TERM -4242`, `kill -- -4242`, `kill 0`), and `kill` of what a
+command or a pipe found (`kill -9 $(lsof -ti :3000)`, a backquoted one,
+`… | xargs kill`); `kill <pid>` stays, the pid Activity's `proc_mine` and
+`port_holder` name. Terraform's guard and this one are one set of rules
+(`AgentDenials`): Claude Code's in one `--disallowedTools` word, last (it
+takes every word after it); opencode's in one `OPENCODE_PERMISSION`;
+Gemini's in one `--admin-policy` file named by the guards in it
+(`gemini-terraform-kill-deny.toml`). Codex and pi have no per-command deny:
+`.notGuarded`, their pane's header says "kills not guarded"
+(`KillsNotGuardedLabel`); Settings ▸ Agents' table has a row for it.
+The spike, read in Claude Code 2.1.322's bundled code (not run: a session
+reaches its model provider): a rule with `*` is an anchored regex, `*` any
+run, blanks collapsed; `X:*` matches `X`, `X …` and `xargs X …`; a deny
+rule is tried against the whole command and each command of a pipe or
+chain, with redirections, leading assignments, the wrappers it knows
+(`sudo`, `env`, `nohup`, `timeout`, `nice`, `exec`, `command`…) and a
+path's directory taken off first — so `sudo pkill -f x`, `/usr/bin/pkill`
+and `cd a && pkill x` meet the prefix rules. `denies` is the tests' model
+of that, not Claude Code's code; whether the rules hold under
+`--dangerously-skip-permissions` is its documentation's word. A seat belt:
+a script, `bash -c`, `make` or a typed-out list of pids get around it.
+
 ## Usage
 
 What is left of each agent's quota, and what the work would have cost, in
@@ -2360,6 +2587,26 @@ reset has passed, nor one with no reset to tell — once a window (by its
 reset, `UsageModel.alerted`, app-wide), and the notice says how old the
 figures are (`AttentionNotifier.notifyUsage`, under Notifications'
 switch).
+
+Spend budgets (ERA-N5): Settings ▸ General ▸ Usage ▸ Budget a day and
+Budget a task (`general.usageDayBudget`, `general.usageTaskBudget`,
+dollars at list prices, 0 none) and Offer to stop an agent past its task
+budget (`general.usageBudgetStop`, off) — all four of the group's caps
+held when edited outside the page. `UsageBudget` (pure) reads a week's
+`UsageBreakdown`: today's spend against the day's cap, each session's
+(its logs together, a week) against the task's; a breach once a day or a
+session (`sent`), every sentence an estimate, tokens with no price named
+and never counted; `concerns` says which tabs — a task's by its session
+id, else its agent and folder (a subfolder's log counts), the day's by the
+folders that spent today. `UsageBudgetWatch` (OvertermShell, one for the
+app): while a cap is set, every two minutes, its own `UsageTailScanner`
+over both agents' logs off the main thread — no network —; a breach is
+posted (`notifyUsage`), its tabs marked (`TabActivity.budgetPassed`,
+`.failed`) and, for a task with the offer on and its agent running
+(`PaneAgent.lookup`), asked in its window (`UsageBudgetQuestion`): Stop
+Agent… is Activity's `activityStop`, which reads it again and asks its own
+question before anything is sent; Keep Going sends nothing. Tab Info's
+session lines carry the estimate and "≈ $X of your $Y a task".
 
 What isn't read is said (AGT-U10, `UsageReadability`, pure): a line an
 agent the app starts — Claude Code's and Codex's what is read and from
@@ -2740,6 +2987,21 @@ like Zed needs a GPU renderer.
   come back to, problems and git marks. A file opens in a tab after the one
   showing; ⌘W in the editor closes a tab (asking about edits), not the
   terminal.
+- **With the session** (EDIT-G2, `EditorSession`,
+  `EditorViewController+Session`): the window's open files are saved in
+  `session.json` under `editor` — each path, caret, selection and scroll,
+  which one showed, whether the column was open. Paths only: an unsaved
+  buffer's edits are written nowhere, and what is no file (a cluster
+  object's YAML or Overterm's copy of one, a pane's output, a comparison,
+  a new request not saved — the API client's `ephemeral` hook) is never
+  kept. The key is optional, so older files read as no editor and an older
+  version ignores it. At launch only the file that showed is read; the
+  others are named in their tabs (`EditorDocument.isPending`, which refuses
+  a save, so an unread buffer never writes over its file) and read when
+  first shown. A file gone from disk is left out and said in the bar over
+  the editor, with an OK — the column opens for that sentence even when no
+  file came back. Autosaved when a tab opens, closes or is shown
+  (`filesChanged`); the caret's moves wait for the next save.
 - **Zoom**: a file opens beside the terminal; ⇧⎋ or the header's ⤢ shuts
   the terminal, inbox and changes columns (Settings ▸ Editor can open every
   file that way). ⇧⎋ or ⤢ again, choosing a tab,
@@ -2824,6 +3086,21 @@ like Zed needs a GPU renderer.
   link opens in the editor.
 - **Git gutter**: the file at HEAD (`git show HEAD:./name`), diffed by line
   (`LineDiff`) off the main thread a moment after typing stops.
+- **Inline diff (EDIT-N2).** The header's ± (`editor.inlineDiff`, no
+  default key) shows the buffer against HEAD, or the branch's merge base
+  (`DiffModel.branchComparison`), inside the text: `InlineDiff` (pure, Core)
+  cuts `LineDiff.blocks` into hunks carrying the base's removed lines, and
+  `EditorLineHeight` makes the line under them taller by a gap that many
+  lines high, its text at the bottom — the removed lines are drawn there
+  (`CodeTextView.inlineDiff`), never put in the buffer, which stays the
+  file. `lineRect(at:)`, the caret and the gutter keep to the line's own
+  part; the gutter draws a red bar down each gap. The base is read once
+  (`git show <commit>:./name`, a file the commit lacks all new); the hunks
+  are recounted off the main thread a moment after an edit, and on a
+  reload. `EditorInlineDiffBar` counts the change at the caret, picks the
+  base, steps ‹ › (Next/Previous Change), and Revert Hunk — asked, then
+  `InlineDiff.revert` through `apply(TextEdit)`, one undo group, unsaved.
+  A clean file rewritten on disk offers it in the same bar.
 
 ## Browser
 
@@ -3212,10 +3489,60 @@ in it, and `.obsidian/` is read for where things go, never written.
   one tool that writes: a new drawing, never over a file, from Excalidraw's
   element skeletons, converted by Excalidraw itself on a page no window shows
   (`DrawingConverter`) and opened in the front window's editor.
+  Every tool keeps to the folders Settings ▸ Notes ▸ "Folders agents can
+  read" opens (`notes.agentFolders`, held when edited outside; NOTE-G5,
+  D-47): `NotesAgentScope` (pure) allows a path as written — no `..`,
+  inside a listed folder, case ignored — and as the disk resolves it, its
+  symlinks and the folders' own followed, so a link in an open folder to a
+  closed note is refused; a note whose properties say `agents: false` is
+  never handed on — checked on the index and again on the text read, which
+  an iCloud placeholder was indexed without. A closed note is answered as a
+  missing one and never named in search results or a note's "Links to" and
+  "Linked from" lists (an open note's own text goes as written, its
+  `[[links]]` too); a volume that is case-sensitive is compared exactly; `notes_branch` asks the folder
+  before the index; `notes_draw` writes only into an open folder, the drawing's own path
+  checked before it is converted and again once named. `*` is
+  the whole vault — the setting's default, so an install from before keeps
+  what it had — and a fresh install starts with `Branches` alone
+  (`FreshInstall.agentNoteFolders`, written once by
+  `FreshInstallSetup.chooseAgentNoteFolders`, never over the person's own
+  value). What a tool returns still leaves through the agents' one text
+  gate (`AgentText`), secrets masked.
 - **Elsewhere**: ⌘F lists notes after the checkout (`NotesSearch`); the
   Graph View (`NotesGraph`, deterministic force layout off the main thread)
   joins the right-hand slot; the panel's lower half is backlinks, outline,
   tags and tasks (`NotesDetailView`).
+- **The branch note** (NOTE-N1): `Branches/<repo>/<branch>.md`
+  (`BranchNote.path`, `<repo>` the main checkout's folder) is the task's
+  context. `BranchNotes` (`Sources/Overterm/Tasks/`) holds which branches
+  have one and each one's open tasks — taken from the index the vault
+  already loaded (`installBranchNotes`, a sink on `NotesModel.index`), never
+  a read of its own, so a vault nothing has loaded marks nothing yet — and
+  each worktree's repository from the windows' worktree lists. Overgit's
+  worktree row and the strip (the selected tab's branch) mark it with its
+  open tasks and open it; the row's menu makes one. New Task offers the
+  note as the agent's first prompt (`BranchNoteBrief`: its Brief section,
+  else the note without frontmatter and title), filled only when pressed;
+  the Pull Request pane lists its open tasks; `notes_branch` gives the
+  calling pane's agent its checkout's note, as data, with its open tasks.
+  Reads go through `NoteFiles`; nothing is written but by Open Branch Note
+  and Save Session to Note.
+- **A session's result** (NOTE-N3): Save Session to Note — an agent tab's
+  menu, its Agents card's menu, ⌘K — writes a new note,
+  `Sessions/<repo>/<branch> <yyyy-MM-dd HHmm>.md` (numbered, never over
+  one), on the person's command only: the task (its record's text, quoted),
+  the branch, its base and pull request, its commits and changed files
+  against the merge base with the worktree list's base (uncommitted and
+  untracked included; 100 commits and 200 files at most), and the cost from
+  the agent's own log as Tab Info reads it — Claude Code's transcript,
+  Codex's rollout, an estimate at list prices said so; any other agent's
+  "not read". `SessionNote` (`Sources/Overterm/Tasks/`, pure) makes the
+  path, the text and the branch note's line, which goes at the end of that
+  note's `## Sessions` (made when missing; the note made as Open Branch
+  Note makes it) — in its buffer when it is open, else through `NoteFiles`
+  (`TerminalWindowController+SessionNote`). Everything is read locally and
+  sent nowhere; what the agent last said isn't included — what a session's
+  last message gives was never checked.
 
 ## Database (⌥⌘B, sidebar)
 

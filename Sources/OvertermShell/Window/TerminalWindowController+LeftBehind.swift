@@ -249,7 +249,10 @@ extension TerminalWindowController {
     /// miss some, and says so. An isolated run lists only its own (9.9).
     package func worktreeProcesses(_ folder: URL) async -> (found: [WorktreeProcess], complete: Bool) {
         guard let snapshot = await Self.census(within: .seconds(2)) else { return ([], false) }
-        let paths = Array(Set([folder.standardizedFileURL.path, folder.resolvingSymlinksInPath().path])).sorted()
+        // As given, and as the kernel says a folder: `resolvingSymlinksInPath`
+        // strips /private again, so a worktree under /var or /tmp is also
+        // read by its real path (`realpath`).
+        let paths = Array(Set([folder.standardizedFileURL.path, folder.resolvingSymlinksInPath().path, FileTreeModel.realPath(folder)])).sorted()
         let kept = LeftBehindLedger.shared.kept
         var only: Set<ActivityProcessID>?
         if AppEnvironment.isIsolated {
@@ -292,6 +295,9 @@ extension TerminalWindowController {
         if !complete {
             words += (words.isEmpty ? "" : "\n\n") + "The listing may be incomplete: reading each process’s folder and open files took too long."
         }
+        // FLOW-G8: its stack and records in the same question, each a checkbox.
+        let leftovers = worktreeLeftovers(worktree)
+        if !leftovers.isEmpty { words += "\n\n" + leftovers.paragraph }
         alert.informativeText = words
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Remove Anyway")
@@ -299,13 +305,16 @@ extension TerminalWindowController {
         alert.buttons[0].keyEquivalent = "\r"
         alert.buttons[1].keyEquivalent = ""
         alert.alertStyle = .warning
+        let boxes = Self.leftoverBoxes(leftovers)
+        alert.accessoryView = boxes?.view
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }
+            let choice = boxes?.choice() ?? .none
             switch response {
             case .alertSecondButtonReturn:
-                self.performRemoveWorktree(worktree, force: force, repo: repo)
+                self.performRemoveWorktree(worktree, force: force, repo: repo, leftovers: choice)
             case .alertThirdButtonReturn:
-                self.confirmStopThenRemove(stoppable, worktree: worktree, force: force, repo: repo, on: window)
+                self.confirmStopThenRemove(stoppable, worktree: worktree, force: force, repo: repo, leftovers: choice, on: window)
             default:
                 break
             }
@@ -313,20 +322,70 @@ extension TerminalWindowController {
     }
 
     /// The stop asked as every write is (D-10): each process listed.
-    private func confirmStopThenRemove(_ processes: [WorktreeProcess], worktree: Worktree, force: Bool, repo: URL, on window: NSWindow) {
+    private func confirmStopThenRemove(
+        _ processes: [WorktreeProcess], worktree: Worktree, force: Bool, repo: URL, leftovers: WorktreeLeftovers.Choice, on window: NSWindow
+    ) {
         let confirmation = WriteConfirmation(
             title: "Stop \(processes.count == 1 ? "1 process" : "\(processes.count) processes") and remove “\(worktree.displayName)”?",
             detail: processes.prefix(20).map { "\(DockerMCP.displayed($0.name)) (pid \($0.identity.pid))" }.joined(separator: "\n")
                 + (processes.count > 20 ? "\n…and \(processes.count - 20) more" : "")
                 + "\n\nEach gets SIGTERM, by the process listed, where Activity’s policy allows a Stop; the worktree goes once every one has ended.",
             button: processes.count == 1 ? "Stop and Remove" : "Stop \(processes.count) and Remove")
-        confirmation.present(on: window) { [weak self] _ in self?.stopThenRemove(processes, worktree: worktree, force: force, repo: repo) }
+        confirmation.present(on: window) { [weak self] _ in
+            self?.stopThenRemove(processes, worktree: worktree, force: force, repo: repo, leftovers: leftovers)
+        }
+    }
+
+    /// Clean Up Merged with nothing removable but worktrees kept for their
+    /// processes (ACT-G2): the kept ones listed, Stop and Remove… offered,
+    /// Cancel the default.
+    func offerStopKept(_ offered: [HeldWorktree], keptLines: [String], repo: URL, on window: NSWindow) {
+        let alert = NSAlert()
+        alert.messageText = "Merged worktrees kept for what runs in them"
+        alert.informativeText = "Kept:\n" + keptLines.joined(separator: "\n")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: offered.count == 1 ? "Stop and Remove…" : "Stop and Remove \(offered.count)…")
+        alert.buttons[0].keyEquivalent = "\r"
+        alert.buttons[1].keyEquivalent = ""
+        alert.alertStyle = .warning
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn else { return }
+            self?.confirmStopKept(offered, repo: repo, on: window)
+        }
+    }
+
+    /// The stop asked as single removal's is (D-10), every process of every
+    /// worktree listed; then each worktree through `stopThenRemove` — read
+    /// again, SIGTERM by identity, removed once every one has ended, else
+    /// "still running — Remove Anyway?". Its branch is kept, and what
+    /// Overterm keeps for it forgotten once it is gone (FLOW-G8).
+    func confirmStopKept(_ offered: [HeldWorktree], repo: URL, on window: NSWindow) {
+        guard !offered.isEmpty else { return }
+        let total = offered.reduce(0) { $0 + $1.processes.count }
+        var lines: [String] = []
+        for held in offered {
+            lines.append("\(held.worktree.displayName):")
+            lines += held.processes.prefix(20).map { "  \(DockerMCP.displayed($0.name)) (pid \($0.identity.pid))" }
+            if held.processes.count > 20 { lines.append("  …and \(held.processes.count - 20) more") }
+        }
+        let confirmation = WriteConfirmation(
+            title: "Stop \(total == 1 ? "1 process" : "\(total) processes") and remove \(offered.count == 1 ? "“\(offered[0].worktree.displayName)”" : "\(offered.count) worktrees")?",
+            detail: lines.joined(separator: "\n")
+                + "\n\nEach gets SIGTERM, by the process listed, where Activity’s policy allows a Stop; each worktree goes once every one of its processes has ended. Their branches are kept.",
+            button: total == 1 ? "Stop and Remove" : "Stop \(total) and Remove")
+        confirmation.present(on: window) { [weak self] _ in
+            guard let self else { return }
+            for held in offered {
+                let records = self.worktreeLeftovers(held.worktree).choice(ticked: [.ports, .binding])
+                self.stopThenRemove(held.processes, worktree: held.worktree, force: false, repo: repo, leftovers: records)
+            }
+        }
     }
 
     /// Each read again and asked of the policy, then SIGTERM by its
     /// identity; the removal once every one is gone, else "still running —
     /// Remove Anyway?" naming what was refused.
-    private func stopThenRemove(_ processes: [WorktreeProcess], worktree: Worktree, force: Bool, repo: URL) {
+    private func stopThenRemove(_ processes: [WorktreeProcess], worktree: Worktree, force: Bool, repo: URL, leftovers: WorktreeLeftovers.Choice) {
         let targets = processes.map { ActivitySignalTarget($0.identity, path: $0.path) }
         let wait = Self.worktreeStopWait
         Task { @MainActor [weak self] in
@@ -350,7 +409,7 @@ extension TerminalWindowController {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     guard !left.isEmpty || !refused.isEmpty, let window = self.window else {
-                        return self.performRemoveWorktree(worktree, force: force, repo: repo)
+                        return self.performRemoveWorktree(worktree, force: force, repo: repo, leftovers: leftovers)
                     }
                     var lines = refused.prefix(20).map { "Not stopped — " + DockerMCP.displayed($0.line) }
                     if !left.isEmpty { lines.append("pid \(left.map(String.init).joined(separator: ", ")) didn’t end within \(Int(wait)) s.") }
@@ -363,7 +422,7 @@ extension TerminalWindowController {
                     alert.buttons[1].keyEquivalent = ""
                     alert.beginSheetModal(for: window) { [weak self] response in
                         guard response == .alertSecondButtonReturn else { return }
-                        self?.performRemoveWorktree(worktree, force: force, repo: repo)
+                        self?.performRemoveWorktree(worktree, force: force, repo: repo, leftovers: leftovers)
                     }
                 }
             }

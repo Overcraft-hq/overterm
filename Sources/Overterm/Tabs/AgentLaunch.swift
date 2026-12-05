@@ -29,6 +29,11 @@ import Foundation
 ///   theirs by default (OSC 777 / OSC 9); opencode's is off by default and
 ///   lives in its TUI config — not changed here; the screen check
 ///   (`AgentScreenCheck`) covers it.
+/// - **Its hooks, as data** (ERA-G2, `AgentHooks`): Claude Code's
+///   `--settings`, Overterm's file (`claude-hooks.json`, the same for every
+///   pane, no token), merged with the user's own hooks — its turn, the
+///   tool it runs or asks about, its waiting — posted to the pane's
+///   `OVERTERM_HOOK_URL`. Only Claude Code: docs/design/agent-hooks/spike.md.
 ///
 /// Pure: the files' paths and the facts come in.
 package struct AgentLaunch: Equatable, Sendable {
@@ -59,11 +64,14 @@ package struct AgentLaunch: Equatable, Sendable {
         package var geminiSystemDefaultsInUse = false
         /// pi's notify extension.
         package var piNotify: String? = nil
+        /// Claude Code's hooks file (`AgentHooks.claudeSettings`), when the
+        /// bridge takes hooks (`agents.hooks`).
+        package var claudeHooks: String? = nil
 
         package static func == (a: Facts, b: Facts) -> Bool {
             a.arguments == b.arguments && a.serving == b.serving && a.geminiDefaults?.mcp == b.geminiDefaults?.mcp
                 && a.geminiDefaults?.plain == b.geminiDefaults?.plain && a.geminiSystemDefaultsInUse == b.geminiSystemDefaultsInUse
-                && a.piNotify == b.piNotify
+                && a.piNotify == b.piNotify && a.claudeHooks == b.claudeHooks
         }
     }
 
@@ -73,6 +81,7 @@ package struct AgentLaunch: Equatable, Sendable {
         switch agent {
         case .claude:
             if facts.serving { add("--mcp-config \"$\(BrowserBridge.configVariable)\"") }
+            if let hooks = facts.claudeHooks { add("--settings " + quoted(hooks)) }
         case .codex:
             if facts.serving { add(codexBridge) }
         case .opencode:
@@ -157,9 +166,11 @@ package enum AgentLaunchFiles {
     package static let geminiSystemPolicies = "/Library/Application Support/GeminiCli/policies"
 
     /// The facts a launch is made from, its files written.
-    @MainActor package static func facts(for agent: Agent, arguments: String, serving: Bool) -> AgentLaunch.Facts {
+    @MainActor package static func facts(for agent: Agent, arguments: String, serving: Bool, hooks: Bool = false) -> AgentLaunch.Facts {
         var facts = AgentLaunch.Facts(arguments: arguments, serving: serving)
         switch agent {
+        case .claude:
+            if hooks { facts.claudeHooks = write("claude-hooks.json", AgentHooks.claudeSettings()) }
         case .gemini:
             facts.geminiSystemDefaultsInUse =
                 ProcessInfo.processInfo.environment["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"] != nil
@@ -171,7 +182,7 @@ package enum AgentLaunchFiles {
             }
         case .pi:
             facts.piNotify = write("pi-notify.ts", AgentLaunch.piNotifyExtension)
-        case .claude, .codex, .opencode:
+        case .codex, .opencode:
             break
         }
         return facts

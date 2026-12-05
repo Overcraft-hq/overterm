@@ -59,10 +59,18 @@ final class SettingsHeldTests: XCTestCase {
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
                 // P11 (MCP-G1): where an agent's browser goes without asking.
                 "browser.agentHosts",
+                // ERA-N8: status lines and questions, other worktrees' file names.
+                "agents.coordination", "agents.worktreeFileNames",
                 // TF-N2: which scanner binaries a Lint runs.
                 "terraform.tflintPath", "terraform.trivyPath", "terraform.checkovPath",
                 // GIT-N9: git's and GitHub's reads.
                 "agents.gitAccess",
+                // ERA-N5: the spend caps and the stop offer.
+                "general.usageWarnAt", "general.usageDayBudget", "general.usageTaskBudget", "general.usageBudgetStop",
+                // NOTE-G5: the vault's folders agents reach.
+                "notes.agentFolders",
+                // ACT-N3: mass process kills denied at an agent's launch.
+                "agents.killGuard",
             ])
         // Agents' access anywhere, and the binaries Overterm runs with a cluster's credentials.
         for spec in SettingsSchema.all where spec.key.hasPrefix("kubernetes.agent") || spec.key.hasSuffix("Path") && spec.key.hasPrefix("kubernetes.") {

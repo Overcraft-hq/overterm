@@ -460,7 +460,7 @@ package struct RedisKeyView: View {
             }
             if !model.readOnly {
                 Divider()
-                Button("Delete") { remove(row) }
+                Button("Delete…") { remove(row) }
             }
         }
         .accessibilityIdentifier("redisRow-\(row.id)")
@@ -495,7 +495,7 @@ package struct RedisKeyView: View {
                 }
                 Spacer()
                 if !model.readOnly {
-                    Button("Delete") { remove(row) }.controlSize(.small)
+                    Button("Delete…") { remove(row) }.controlSize(.small)
                     if model.type != "stream" {
                         Button("Save") {
                             Task {

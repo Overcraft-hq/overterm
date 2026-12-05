@@ -96,6 +96,7 @@ package struct PaletteView: View {
         case .terraform: "Terraform"
         case .activity: "Activity"
         case .setting: "Settings"
+        case .selection: "Selected"
         }
     }
 
@@ -164,6 +165,7 @@ package struct PaletteView: View {
         case .terraform: "show it in the Terraform panel"
         case .activity: "show it on the Activity page"
         case .setting: "open it in Settings"
+        case .selection: item.unavailable == nil ? "do it to the selected row" : "nothing: it can't be done now"
         }
     }
 
@@ -249,6 +251,8 @@ package struct PaletteView: View {
                 Text(title(of: item.group)).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
             }
         }
+        // Greyed as its menu item is, the reason in its subtitle.
+        .opacity(item.unavailable == nil ? 1 : 0.5)
         .padding(.horizontal, 8)
         .frame(height: ChromeMetrics.row(item.subtitle == nil ? 36 : 44))
         .background(RoundedRectangle(cornerRadius: 8).fill(selected ? theme.selected : .clear))

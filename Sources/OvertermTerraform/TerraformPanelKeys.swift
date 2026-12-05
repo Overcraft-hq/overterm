@@ -10,7 +10,7 @@ package enum TerraformPanelKey: Equatable, CaseIterable {
     case up, down, open
     case plan, validate, initialize, terminal, workspace, askWhy
     case state, drift, test
-    case help
+    case menu, help
 
     /// The key a press is, from its key code and characters as typed
     /// (shift kept: `T` is Test, `t` Terminal). Nil for any other.
@@ -19,6 +19,8 @@ package enum TerraformPanelKey: Equatable, CaseIterable {
         case 126: self = .up
         case 125: self = .down
         case 36, 76: self = .open
+        // ⇧F10, as m: the card's menu (docs/vocabulary.md, rule 16).
+        case 109: self = .menu
         default:
             switch characters {
             case "k": self = .up
@@ -32,6 +34,7 @@ package enum TerraformPanelKey: Equatable, CaseIterable {
             case "s": self = .state
             case "d": self = .drift
             case "T": self = .test
+            case "m": self = .menu
             case "?": self = .help
             default: return nil
             }
@@ -53,6 +56,7 @@ package enum TerraformPanelKey: Equatable, CaseIterable {
         case .state: "s"
         case .drift: "d"
         case .test: "⇧T"
+        case .menu: "m"
         case .help: "?"
         }
     }
@@ -71,6 +75,7 @@ package enum TerraformPanelKey: Equatable, CaseIterable {
         case .state: "State and Outputs"
         case .drift: "Check Drift"
         case .test: "Test"
+        case .menu: "The root's menu — its right click's"
         case .help: "These keys"
         }
     }

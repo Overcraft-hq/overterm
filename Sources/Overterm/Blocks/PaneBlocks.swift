@@ -64,6 +64,94 @@ package final class PaneBlocks: ObservableObject {
         }
     }
 
+    /// Whether this pane has said once why it records nothing (TERM-G8).
+    package private(set) var explainedIntegration = false
+
+    /// A block command (Copy Last Output, Rerun, Last Output to Note) with
+    /// no finished command to act on: says why in the header rather than
+    /// nothing — once a pane in full, then briefly.
+    package func sayNothingRecorded(shellReported: Bool) {
+        let words = Self.nothingRecorded(ledger: ledger, shellReported: shellReported, explained: explainedIntegration)
+        if words.explains { explainedIntegration = true }
+        say(words.text, done: false)
+    }
+
+    /// What a block command says when the ledger has no finished command.
+    ///
+    /// The ledger is as good as shell integration (`CommandLedger`): with
+    /// none — a shell started without it, a server reached by ssh — it stays
+    /// empty, or holds only the command still running (`ssh host`), and
+    /// what runs inside that is never recorded. Said in full once a pane;
+    /// a shell whose integration reported (`TerminalView.shellReported`)
+    /// and has run nothing yet just says so.
+    package nonisolated static func nothingRecorded(
+        ledger: CommandLedger, shellReported: Bool, explained: Bool
+    ) -> (text: String, explains: Bool) {
+        if let running = ledger.running {
+            let name = PaneCommandList.short(running.command)
+            if explained { return ("Nothing finished here yet: \(name) is still running", false) }
+            return ("Nothing finished here yet: \(name) is still running. What runs inside it isn't recorded without shell integration", true)
+        }
+        if shellReported, ledger.blocks.isEmpty { return ("No command recorded here yet", false) }
+        if explained { return ("No command recorded here", false) }
+        return (noIntegration, true)
+    }
+
+    package nonisolated static let noIntegration = "No commands recorded here. Shell integration isn't loaded"
+
+    /// Prompts waiting for this pane's agent's turn to end (ERA-N4), and
+    /// why the first one waits now; the header says "2 queued".
+    @Published package var promptQueue = PromptQueue()
+    @Published package var promptQueueHold: PromptQueue.Hold?
+
+    /// An agent here running without Overterm's tools (MCP-U5), as the
+    /// census last saw it: said in the header with Copy for the line that
+    /// starts it with them, until dismissed for that run.
+    @Published package private(set) var bridgeHint: AgentBridgeHint?
+    /// The run whose hint was dismissed.
+    @Published package var bridgeHintDismissed: ActivityProcessID?
+
+    /// The hint to say, if any: none once its run was dismissed.
+    package var shownBridgeHint: AgentBridgeHint? {
+        guard let bridgeHint, bridgeHint.identity != bridgeHintDismissed else { return nil }
+        return bridgeHint
+    }
+
+    package func noteBridgeHint(_ hint: AgentBridgeHint?) {
+        if bridgeHint != hint { bridgeHint = hint }
+    }
+
+    /// libghostty's renderer said it is unhealthy (TERM-G9): what is drawn
+    /// may be stale. Said in the header until it says it is well again.
+    @Published package private(set) var rendererUnhealthy = false
+    /// The keys of a multi-key binding typed so far ("⌃A"), while Ghostty
+    /// waits for the next one (TERM-G9); nil when none is pending.
+    @Published package private(set) var pendingKeys: String?
+
+    package func rendererHealth(healthy: Bool) {
+        if rendererUnhealthy == healthy { rendererUnhealthy = !healthy }
+    }
+
+    package func keySequence(active: Bool, key: String?) {
+        let next = Self.pendingKeys(after: pendingKeys, active: active, key: key)
+        if next != pendingKeys { pendingKeys = next }
+    }
+
+    /// What is pending after one `KEY_SEQUENCE`: an active one adds its key
+    /// (a sequence may be longer than two); an ended one clears them all.
+    package nonisolated static func pendingKeys(after current: String?, active: Bool, key: String?) -> String? {
+        guard active else { return nil }
+        let key = key ?? "a key"
+        guard let current else { return key }
+        return current + " " + key
+    }
+
+    /// The header's words while a sequence waits.
+    package nonisolated static func waiting(for keys: String) -> String { "\(keys) … waiting for the next key" }
+
+    /// The header's words while the renderer is unhealthy.
+    package nonisolated static let unhealthy = "Drawing failed: the terminal's output may be out of date"
+
     /// Told when a command finishes, so the palette's history gets it.
     package var onCommandFinished: ((CommandBlock) -> Void)?
 

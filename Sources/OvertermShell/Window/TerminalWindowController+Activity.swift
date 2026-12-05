@@ -255,8 +255,10 @@ extension TerminalWindowController {
             }
             guard let agent = PaneAgent.first([pane.processTag], tab: tab.id, in: snapshot) else {
                 reads[key] = nil
+                noteBridgeHint(nil, identity: nil, command: "", in: pane, of: tab)
                 continue
             }
+            noteBridgeHint(agent.kind, identity: agent.identity, command: agent.command, in: pane, of: tab)
             let last = reads[key]
             let same = last?.identity == agent.identity
             var resume = AgentResume(agent: agent.kind, session: same ? tab.paneResumes[key]?.session : nil)
@@ -267,16 +269,18 @@ extension TerminalWindowController {
             }
             reads[key] = (agent.identity, now)
             let identity = agent.identity
-            Task { @MainActor [weak tab, weak pane] in
+            Task { @MainActor [weak self, weak tab, weak pane] in
                 let id = await Self.claudeSession(of: identity)
                 guard let tab, let pane, let id, tab.paneAgentReads[ObjectIdentifier(pane)]?.identity == identity,
                     tab.paneResumes[ObjectIdentifier(pane)]?.session != id
                 else { return }
                 tab.paneResumes[ObjectIdentifier(pane)]?.session = id
+                self?.noteTaskAgent(tab)
             }
         }
         tab.paneAgentReads = reads.filter { resumes[$0.key] != nil }
         if tab.paneResumes != resumes { tab.paneResumes = resumes }
+        noteTaskAgent(tab)
     }
 
     /// A tab's panes, the focused one first: its agent comes first.

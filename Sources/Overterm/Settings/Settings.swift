@@ -396,6 +396,8 @@ package final class Settings: ObservableObject {
     package var notificationSound: Bool { bool("notifications.sound") }
     /// A notice in the window for a tab out of sight that starts waiting (AGT-U9).
     package var inAppNotices: Bool { bool("notifications.inApp") }
+    /// A waiting agent answered from its notification (AGT-U9, D-12 (b)).
+    package var notificationAnswers: Bool { notifications && bool("notifications.answers") }
 
     /// Whether a mark of this kind sends a notification.
     package func notifies(_ mark: TabActivity.Mark) -> Bool {
@@ -423,7 +425,10 @@ package final class Settings: ObservableObject {
     /// each agent the way it takes one (`AgentLaunch`) — and its attention
     /// signal where it has a switch for one launch.
     package func launch(for agent: Agent) -> AgentLaunch {
-        AgentLaunch.make(agent, AgentLaunchFiles.facts(for: agent, arguments: userArguments(for: agent), serving: BrowserBridge.shared.isServing))
+        AgentLaunch.make(
+            agent,
+            AgentLaunchFiles.facts(
+                for: agent, arguments: userArguments(for: agent), serving: BrowserBridge.shared.isServing, hooks: BrowserBridge.shared.takesHooks))
     }
 
     /// The arguments part of it (`launch(for:)`).
@@ -438,6 +443,10 @@ package final class Settings: ObservableObject {
     package var usageCost: Bool { bool("general.usageCost") }
     /// The percentage a quota window notifies at (AGT-N3); nil, never.
     package var usageWarnAt: Int? { Int(string("general.usageWarnAt")) }
+    /// Spend caps in dollars (ERA-N5); 0 or unset: none.
+    package var usageDayBudget: Double? { number("general.usageDayBudget").flatMap { $0 > 0 ? $0 : nil } }
+    package var usageTaskBudget: Double? { number("general.usageTaskBudget").flatMap { $0 > 0 ? $0 : nil } }
+    package var usageBudgetStop: Bool { bool("general.usageBudgetStop") }
 
     /// How many commits Overgit's history and graph read.
     package var overgitCommits: Int { Int(number("general.overgitCommits") ?? 300) }
@@ -521,6 +530,8 @@ package final class Settings: ObservableObject {
     package var notesAgentAccess: Bool { notesEnabled && bool("notes.agentAccess") }
     package var notesRemoteImages: Bool { notesEnabled && bool("notes.remoteImages") }
     package var notesAgentDrawings: Bool { notesAgentAccess && bool("notes.agentDrawings") }
+    /// The vault's folders agents' notes tools reach (NOTE-G5): `*` the whole vault.
+    package var notesAgentFolders: [String] { value("notes.agentFolders")?.list ?? ["*"] }
     package var databaseEnabled: Bool { bool("database.enabled") }
     package var sessionsEnabled: Bool { bool("general.sessions") }
     package var snippetsEnabled: Bool { bool("general.snippets") }
@@ -561,8 +572,22 @@ package final class Settings: ObservableObject {
     /// Agents' `git_task_status`, `pr_threads` and `ci_failed_log` (GitMCP,
     /// GIT-N9): read only, held when edited outside the page.
     package var gitAgentAccess: Bool { bool("agents.gitAccess") }
+    /// `git_worktrees` names the other worktrees' changed files (ERA-N8):
+    /// off by default, held when edited outside the page.
+    package var worktreeFileNames: Bool { bool("agents.worktreeFileNames") }
+    /// Agents' `set_status` and `ask_user` (AgentCoordinationMCP, ERA-N8)
+    /// and `request_action` (AgentHandBackMCP, MCP-N3):
+    /// held when edited outside the page.
+    package var agentCoordination: Bool { bool("agents.coordination") }
     /// Per-turn checkpoints of agents' checkouts (ERA-N2).
     package var checkpoints: Bool { bool("agents.checkpoints") }
+    /// Keep the Mac awake while an agent's turn runs (`AgentTurnAwake`).
+    package var keepAwakeDuringTurns: Bool { bool("agents.keepAwake") }
+    /// Claude Code started from Overterm tells it its turn, the tool it
+    /// runs or asks about, and its waiting through its own hooks (ERA-G2).
+    package var agentHooks: Bool { bool("agents.hooks") }
+    /// Agents launched with mass process kills denied (`AgentKillGuard`, ACT-N3).
+    package var agentKillGuard: Bool { bool("agents.killGuard") }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).
     package var kubernetesAgentAccess: Bool { kubernetesEnabled && bool("kubernetes.agentAccess") }

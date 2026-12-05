@@ -385,6 +385,8 @@ package struct DiffPanelView: View {
         .buttonStyle(.plain)
         .foregroundStyle(theme.dimText)
         .help(help)
+        // GIT-U15: named for what it does, not its symbol's name.
+        .accessibilityLabel(Text(verbatim: help))
     }
 }
 

@@ -38,6 +38,8 @@ package struct UsageSlice: Equatable, Sendable {
 /// What a scan found is kept against the file's size and modification date,
 /// so a log nobody has written to since is never read twice.
 package final class UsageTailScanner: @unchecked Sendable {
+    package init() {}
+
     /// What one file's tail added up to, and what it was when we read it.
     private struct Scanned {
         let size: UInt64

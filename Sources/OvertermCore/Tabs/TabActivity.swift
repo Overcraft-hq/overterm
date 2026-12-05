@@ -270,6 +270,22 @@ package struct TabActivity: Equatable {
         return true
     }
 
+    /// An agent of the tab went past a spend budget (ERA-N5): `.failed`,
+    /// looked at or not — the spend isn't on the screen —, never over a
+    /// higher mark. True when the mark went up or said something new.
+    @discardableResult
+    package mutating func budgetPassed(_ text: String) -> Bool {
+        guard Mark.failed > mark || (mark == .failed && note != text) else { return false }
+        mark = .failed
+        note = text
+        fromCluster = false
+        fromTerraform = false
+        fromLeftBehind = false
+        fromScreen = false
+        fromCI = false
+        return true
+    }
+
     /// A Terraform run of the tab's checkout ended while nobody looked
     /// (TF-U6): a plan, an apply, a drift check or a test — `.failed` or
     /// `.done`, never over a higher mark. True when the mark went up or
@@ -397,7 +413,47 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func clipboardAnswered(_ text: String) -> Bool { mcpAnswered(text) }
 
+    /// The words a mark from an agent's own hooks carries (ERA-G2,
+    /// `AgentHooks`): the mark is the hook's while the note still says them.
+    package private(set) var hookNote: String?
+
+    /// The mark is the agent's hooks' (`hookAsked`): it goes once the
+    /// agent moves on (`hookAnswered`).
+    package var fromHook: Bool { hookNote != nil && note == hookNote && mark == .waiting }
+
+    /// An agent's hooks say it asks to run something (ERA-G2): marked
+    /// waiting with what — the tool and its command, masked — unless the
+    /// tab is in front of you. Over the terminal's own notification for
+    /// the same question (OSC 777, "needs your permission") the words get
+    /// better and nobody is told twice; a Terraform ask's or an MCP
+    /// write's mark stays. True when the mark just went up.
+    @discardableResult
+    package mutating func hookAsked(_ text: String, visible: Bool) -> Bool {
+        guard !visible, !fromTerraform, !fromMCP else { return false }
+        let rose = mark < .waiting
+        guard rose || note != text else { return false }
+        mark = .waiting
+        note = text
+        hookNote = text
+        fromCluster = false
+        fromLeftBehind = false
+        fromScreen = false
+        fromCI = false
+        return rose
+    }
+
+    /// The agent moved on — the tool allowed and running, a new prompt,
+    /// its turn over: the hooks' mark goes, unless something else has
+    /// marked the tab since.
+    @discardableResult
+    package mutating func hookAnswered() -> Bool {
+        guard fromHook else { return false }
+        seen()
+        return true
+    }
+
     package mutating func seen() {
+        hookNote = nil
         fromMCP = false
         mark = .none
         note = nil

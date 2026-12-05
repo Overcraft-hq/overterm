@@ -52,11 +52,19 @@ package final class TabInfoModel: ObservableObject {
     /// The terraform processes in the tab (analysis 8): what each does, where, for how long.
     @Published package private(set) var terraform: [TerraformInfoRow] = []
     @Published package private(set) var ports: [ListeningPort] = []
+    /// The agent whose session the section is about (ACT-G4): the first
+    /// running in its panes, else the tab's own. Nil: no section.
+    @Published package private(set) var sessionAgent: Agent?
     /// The Claude Code session in this tab, if there is one.
     @Published package private(set) var claude: ClaudeUsage?
-    /// True while a transcript is being read for the first time (a big one
-    /// takes a moment).
-    @Published package private(set) var readingClaude = false
+    /// The Codex session in this tab, read off its rollout's end.
+    @Published package private(set) var codex: CodexSessionUsage?
+    /// True while a session's log is being read for the first time (a big
+    /// one takes a moment).
+    @Published package private(set) var readingSession = false
+    /// Where Codex keeps its rollouts (an isolated run's own, see
+    /// AppEnvironment). Overridable for tests.
+    package nonisolated(unsafe) static var codexSessionsDirectory: URL = AppEnvironment.codexSessionsDirectory
     /// Disk use of the tab's checkout (never measured outside one: a home
     /// directory is hundreds of GB of walking).
     @Published package private(set) var disk: DiskReport?
@@ -130,7 +138,7 @@ package final class TabInfoModel: ObservableObject {
             await self?.refreshLocation()
             self?.measureDisk()
             while !Task.isCancelled {
-                await self?.refreshClaude()
+                await self?.refreshSession()
                 try? await Task.sleep(for: .seconds(3))
             }
         }
@@ -277,28 +285,118 @@ package final class TabInfoModel: ObservableObject {
         placed.first { $0.members.contains(identity) }?.tag
     }
 
-    /// Where Claude Code runs in this tab: a running `claude`'s directory,
-    /// else — for a Claude tab — the tab's.
-    package var claudeDirectory: String? {
-        let running = processes.flatMap(\.flattened).first { node in
-            node.name == "claude" || (node.maskedCommand.split(separator: " ").first.map { $0 == "claude" || $0.hasSuffix("/claude") } ?? false)
-        }
-        if let cwd = running?.workingDirectory { return cwd }
-        return tab.agent == .claude ? (tab.workingDirectory ?? tab.terminal.workingDirectory) : nil
+    /// The agent the session section is about and where it runs: the
+    /// first agent process in the tab's panes and its directory, else —
+    /// for an agent tab — the tab's agent and the tab's directory (ACT-G4).
+    package var agentSession: (agent: Agent, directory: String)? {
+        let tabDirectory = tab.workingDirectory ?? tab.terminal.workingDirectory
+        return Self.agentSession(
+            processes: processes.flatMap(\.flattened), tabAgent: tab.agent, tabDirectory: tabDirectory)
     }
 
-    package func refreshClaude() async {
-        guard let directory = claudeDirectory else {
+    /// The same, pure: a running agent with a folder wins over the tab's own.
+    package nonisolated static func agentSession(
+        processes: [ProcessNode], tabAgent: Agent?, tabDirectory: String?
+    ) -> (agent: Agent, directory: String)? {
+        for node in processes {
+            guard let agent = Agent.of(name: node.name, argv: node.argvAgent, command: node.maskedCommand) else { continue }
+            if let cwd = node.workingDirectory ?? (agent == tabAgent ? tabDirectory : nil) { return (agent, cwd) }
+        }
+        guard let tabAgent, let tabDirectory else { return nil }
+        return (tabAgent, tabDirectory)
+    }
+
+    /// Where Claude Code runs in this tab, when Claude is its agent.
+    package var claudeDirectory: String? {
+        agentSession.flatMap { $0.agent == .claude ? $0.directory : nil }
+    }
+
+    /// The session of the tab's agent, each its own way: Claude Code's
+    /// transcript, Codex's rollout; any other agent's usage isn't read,
+    /// and the section says so.
+    package func refreshSession() async {
+        guard let found = agentSession else {
+            sessionAgent = nil
             claude = nil
+            codex = nil
+            readingSession = false
             return
         }
-        if claude == nil { readingClaude = true }
-        let reader = claudeReader
+        if sessionAgent != found.agent { sessionAgent = found.agent }
+        switch found.agent {
+        case .claude:
+            codex = nil
+            await refreshClaude(in: found.directory)
+        case .codex:
+            claude = nil
+            await refreshCodex(in: found.directory)
+        case .opencode, .pi, .gemini:
+            claude = nil
+            codex = nil
+            readingSession = false
+        }
+    }
+
+    private func refreshCodex(in directory: String) async {
+        if codex == nil { readingSession = true }
+        var session: String?
+        for pane in tab.terminals {
+            if let resume = tab.resume(of: pane), resume.agent == .codex, let id = resume.session {
+                session = id
+                break
+            }
+        }
+        let known = session
+        let root = Self.codexSessionsDirectory
         let usage = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async { continuation.resume(returning: reader.usage(for: directory)) }
+            DispatchQueue.global(qos: .utility).async {
+                let file = Self.codexRollout(session: known, directory: directory, root: root)
+                continuation.resume(returning: file.flatMap(CodexSessionUsage.read))
+            }
+        }
+        codex = usage
+        readingSession = false
+    }
+
+    /// The rollout of a Codex session: its own by id when known, else the
+    /// newest of the last week's whose `session_meta` names `directory`
+    /// (as given or with its links resolved). Blocking: off the main thread.
+    package nonisolated static func codexRollout(session: String?, directory: String, root: URL) -> URL? {
+        let files = CodexSessionActivity.rollouts(in: root, days: 7, limit: 60)
+        if let session, let file = files.first(where: { UsageLogHeads.codexSession(of: $0) == session }) { return file }
+        func normal(_ path: String) -> Set<String> {
+            let url = URL(fileURLWithPath: path)
+            return [url.standardizedFileURL.path, url.resolvingSymlinksInPath().standardizedFileURL.path]
+        }
+        let wanted = normal(directory)
+        for file in files {
+            guard let cwd = CodexSessionActivity.cwd(of: file), !normal(cwd).isDisjoint(with: wanted) else { continue }
+            return file
+        }
+        return nil
+    }
+
+    private func refreshClaude(in directory: String) async {
+        if claude == nil { readingSession = true }
+        let reader = claudeReader
+        // Its own conversation when its pane's is known (FLOW-G7): another
+        // Claude tab in the same folder writes the folder's newest one.
+        var session: String?
+        for pane in tab.terminals {
+            if let resume = tab.resume(of: pane), resume.agent == .claude, let id = resume.session {
+                session = id
+                break
+            }
+        }
+        let known = session
+        let usage = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let file = known.flatMap { ClaudeUsageReader.transcript(session: $0, in: directory) }
+                continuation.resume(returning: file.map { reader.usage(of: $0) } ?? reader.usage(for: directory))
+            }
         }
         claude = usage
-        readingClaude = false
+        readingSession = false
     }
 
     package func refreshLocation() async {

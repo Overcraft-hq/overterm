@@ -16,6 +16,8 @@ package final class OvertermFeatures: NSObject {
         TerraformFeature.install()
         ActivityFeature.install()
         GitMCP.install()
+        AgentCoordinationMCP.install()
+        AgentHandBackMCP.install()
         MCPAsker.paneCheckoutStorage = { tag in await TerminalWindowController.paneCheckout(tag) }
     }
 }

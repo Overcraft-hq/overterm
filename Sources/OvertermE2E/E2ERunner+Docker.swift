@@ -614,6 +614,7 @@ extension E2ERunner {
         check("connects one", await eventually(5) { members() == [container.name] }, "\(members()) \(page.error ?? "")")
         let removal = docker.networks.first { $0.Name == "ot-net" }.flatMap { page.verbs(for: $0).first { $0.place == .remove } }
         check("a network in use can't be removed, and says why", removal?.unavailable == "\(container.name) is on it.", removal?.unavailable ?? "available")
+        await paletteVerbChecks(fake, container: container)
         await capture("network")
         if let network = docker.networks.first(where: { $0.Name == "ot-net" }) { page.disconnect(container, from: network) }
         check("and Disconnect takes it off", await eventually(5) { members().isEmpty }, "\(members())")
@@ -624,6 +625,45 @@ extension E2ERunner {
         panelVerbs.first { $0.title == "Restart" }?.perform()
         check("and act through it", await eventually(5) { fake.requests.contains { $0.contains("/containers/\(container.Id)/restart") } })
         page.press("1")
+    }
+
+    /// ⌘K over the page (SET-N1): the selected row's verbs first, as its
+    /// right-click menu has them — one that can't be done greyed with why,
+    /// Return on it keeping the palette; one that can done as the menu does.
+    private func paletteVerbChecks(_ fake: FakeDockerEngine, container: ContainerSummary) async {
+        let page = app.dockerPage
+        if app.store.showingOverlay != .docker { app.showOverlay(.docker) }
+        // The network in use, selected: its Remove… greyed with why.
+        app.openPalette(countingTip: false)
+        let rows = app.palette.results.filter { $0.group == .selection }
+        check(
+            "⌘K lists the selected network's verbs first", app.palette.results.first?.group == .selection && rows.contains { $0.title == "Copy Name" }, "\(app.palette.results.prefix(8).map(\.id))")
+        let remove = rows.first { $0.title == "Remove…" }
+        check("its Remove… greyed with why", remove?.unavailable == "\(container.name) is on it." && remove?.subtitle?.contains("is on it") == true, remove?.subtitle ?? "no row")
+        if let remove {
+            check("Return on it does nothing, the palette stays", !app.choosePaletteItem(remove, run: true) && app.paletteView?.isHidden == false)
+        }
+        app.hidePalette()
+        // A container, selected: Restart from ⌘K restarts it.
+        page.press("1")
+        page.selection = [container.Id]
+        app.openPalette(countingTip: false)
+        app.palette.query = "restart"
+        let restart = app.palette.results.first { $0.id == "v.Docker.Restart" }
+        check(
+            "\"restart\" in ⌘K finds the selected container's Restart", restart?.id == "v.Docker.Restart" && restart?.subtitle?.hasPrefix(container.name) == true,
+            "\(app.palette.results.prefix(5).map(\.id))")
+        let before = fake.requests.filter { $0.contains("/containers/\(container.Id)/restart") }.count
+        if let restart { app.choosePaletteItem(restart, run: true) }
+        check(
+            "chosen, it restarts the container as the menu does",
+            await eventually(5) { fake.requests.filter { $0.contains("/containers/\(container.Id)/restart") }.count > before }
+                && app.paletteView?.isHidden == true)
+        page.selection = []
+        app.openPalette(countingTip: false)
+        check("nothing selected: no row's verbs", !app.palette.results.contains { $0.group == .selection })
+        app.hidePalette()
+        page.press("4")
     }
 
     /// Docker Scout's Vulnerabilities tab, as a stub `docker` plays Scout:
@@ -1868,7 +1908,7 @@ extension E2ERunner {
                 model.parts.first?.title == "ot-shop-worker-1" && model.parts.first?.text.contains("Image: node:22") == true && model.subject == nil
                     && model.lines == 2, "\(model.parts.map(\.title)) \(model.lines)")
             model.chosen = shopTab.id
-            sheet()?.send()
+            sheet()?.send(.type)
             check(
                 "Send hides the page and types into the agent's tab",
                 await eventually(3) { self.app.store.showingOverlay == nil && self.app.store.selected?.id == shopTab.id },
@@ -1905,6 +1945,9 @@ extension E2ERunner {
               *"compose version --short"*) cat "$dir/version" ;;
               *" config "*"--format json"*) cat "$dir/config.json" ;;
               *" config --no-env-resolution") echo "name: resolved" ;;
+              "compose -p "*" down"|"compose -p "*" down --volumes")
+                # Whether the worktree a removal names was still there.
+                if [ -f "$dir/worktree" ] && [ -d "$(cat "$dir/worktree")" ]; then echo "down while present" >> "$dir/stub.log"; fi ;;
               *) echo "unexpected: $*" >&2; exit 1 ;;
             esac
             """#
@@ -2474,15 +2517,76 @@ extension E2ERunner {
             "a conflict's own Up on Free Ports moves its stack",
             movedAgain && commands.last?.command == upCommand && page.ports.override(in: real)?.moves.map(\.from) == [held, 38080] && alerts.isEmpty,
             "\(conflicted) \(button.map { "button at \($0)" } ?? "no button read") \(commands.last?.command ?? "nothing") \(page.error ?? "") \(alerts)")
+        await worktreeRemovalChecks(fake, ownWeb: ownWeb, name: name, real: real, repo: repo, tab: tab, bin: bin)
         page.ports.forget(real)
 
         try? await docker.remove(ownWeb, force: true)
         try? await docker.remove(mainWeb, force: true)
         page.selection = []
         if let previous { app.store.select(previous) }
-        if let tab, tab !== previous { app.closeTabsWithoutAsking([tab]) }
+        if let tab, tab !== previous, app.store.tabs.contains(where: { $0 === tab }) { app.closeTabsWithoutAsking([tab]) }
         // The changes pane finds the tab's repository a moment later.
         _ = await eventually(5) { self.app.diff.root.map(FileTreeModel.realPath) != real && !self.app.dockerPanelStack().isEmpty }
+    }
+
+    /// FLOW-G8: Remove Worktree… on a worktree whose stack is up, whose
+    /// ports are its own and which is bound to a Kubernetes namespace: the
+    /// question lists each and offers each; Remove takes the stack down
+    /// first — through the stub, recorded, while the folder is still there —
+    /// then the folder, then forgets the override and the binding.
+    private func worktreeRemovalChecks(
+        _ fake: FakeDockerEngine, ownWeb: String, name: String, real: String, repo: URL, tab: Tab?, bin: URL
+    ) async {
+        let docker = DockerModel.shared
+        func log() -> String { (try? String(contentsOf: bin.appendingPathComponent("stub.log"), encoding: .utf8)) ?? "" }
+        try? real.write(to: bin.appendingPathComponent("worktree"), atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: bin.appendingPathComponent("worktree")) }
+        fake.set(ownWeb, state: .running)
+        _ = await eventually(5) { docker.projects.first { $0.name == name }?.running == 1 }
+        KubeBindingStore.shared.set(KubeBinding(checkout: real, context: "kind-fake", namespace: "shop"))
+        // A tab in the main checkout keeps the window on this repository.
+        app.newTab(in: repo, agent: nil, startAgent: false)
+        let mainTab = app.store.selected
+        if let tab { app.closeTabsWithoutAsking([tab]) }
+        await app.worktrees.refresh()
+        guard let worktree = app.worktrees.worktrees.first(where: { FileTreeModel.realPath($0.path) == real }) else {
+            return check("the worktree is listed", false, app.worktrees.worktrees.map(\.path.path).joined(separator: ","))
+        }
+        _ = await eventually(5) { self.app.tabs(in: worktree).isEmpty }
+        let leftovers = app.worktreeLeftovers(worktree)
+        check(
+            "removing it finds its stack, its own ports and its binding",
+            leftovers.stackUp && !leftovers.portFolders.isEmpty && leftovers.binding == "kind-fake · shop", "\(leftovers)")
+        app.removeWorktree(worktree)
+        let asked = await eventually(10) { self.window.attachedSheet != nil }
+        let text = sheetTexts().joined(separator: " | ")
+        check(
+            "the question lists each",
+            asked && text.contains("Compose project “\(name)” — 1 container, running") && text.contains("Ports of its own")
+                && text.contains("Kubernetes binding — kind-fake · shop"), text)
+        var boxes: [NSButton] = []
+        func walk(_ view: NSView) {
+            if let button = view as? NSButton, button.accessibilityIdentifier().hasPrefix("worktree.leftover.") { boxes.append(button) }
+            view.subviews.forEach(walk)
+        }
+        if let root = window.attachedSheet?.contentView { walk(root) }
+        check(
+            "and offers each, the volumes unticked",
+            boxes.map { $0.accessibilityIdentifier() } == ["worktree.leftover.stack", "worktree.leftover.volumes", "worktree.leftover.ports", "worktree.leftover.binding"]
+                && boxes.map(\.state) == [.on, .off, .on, .on], "\(boxes.map { "\($0.accessibilityIdentifier())=\($0.state.rawValue)" })")
+        // What runs in it may still be its closed shell, ending: that question
+        // carries the same boxes.
+        _ = clickSheetButton("Remove Anyway") || clickSheetButton("Remove")
+        let gone = await eventually(15) { !FileManager.default.fileExists(atPath: real) }
+        check("the worktree is removed", gone)
+        check(
+            "its stack was taken down first, through the stub, by name",
+            log().contains("compose -p \(name) down\ndown while present"), log())
+        check(
+            "then its ports of its own and its binding are forgotten",
+            await eventually(5) { self.app.dockerPage.ports.override(in: real) == nil && KubeBindingStore.shared.bindings[real] == nil },
+            "\(String(describing: self.app.dockerPage.ports.override(in: real))) \(KubeBindingStore.shared.bindings.keys.sorted())")
+        if let mainTab { app.closeTabsWithoutAsking([mainTab]) }
     }
 
     /// A compose project's services and what its files say, as a stub
@@ -3724,6 +3828,13 @@ extension E2ERunner {
         fake.set(db, state: .exited, exitCode: 1)
         check("an exit is seen without asking", await eventually(5) { docker.container(db)?.exitCode == 1 })
         check("and the project shows the failure", docker.projects.first?.failing.map(\.Id) == [db])
+        // A key that can't act says why, in its verb's words (rule 6).
+        page.selection = [db]
+        check("e on a stopped container says why", page.press("e") && page.keySaid == "It isn't running.", page.keySaid ?? "nothing said")
+        let saidDrawn = await eventually(5) { self.app.dockerView.flatMap { Self.accessibilityElement("docker.keySaid", in: $0) }?.text == "It isn't running." }
+        check("in the page's header", saidDrawn)
+        page.selection = []
+        check("gone with the selection", page.keySaid == nil)
 
         // The filter.
         page.filter = "status:running"

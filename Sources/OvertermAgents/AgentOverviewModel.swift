@@ -44,6 +44,11 @@ package final class AgentOverviewModel: ObservableObject {
         /// Inbox reads it (`InboxModel.choices`: a choice marked, AGT-G1):
         /// the card's answer buttons (AGT-U3). Nil for anything else.
         package var prompt: AgentPrompt? = nil
+        /// What its task's record says it was opened for (ERA-N1).
+        package var task: String? = nil
+        /// The line its agent set through the bridge (`set_status`,
+        /// ERA-N8): its own words, drawn as such.
+        package var status: AgentStatusLine? = nil
     }
 
     /// What an agent spends, it and everything under it (its tools, its
@@ -59,6 +64,30 @@ package final class AgentOverviewModel: ObservableObject {
     }
 
     @Published package private(set) var cards: [Card] = []
+
+    /// Cards, one a tab, or the task board, one row a worktree (ERA-N1).
+    package enum Mode: Equatable, Sendable { case agents, tasks }
+    @Published package var mode: Mode = .agents
+    /// The board's rows (`TaskBoard.rows`), by column; set by the window
+    /// as the cards are read.
+    @Published package var board: [TaskBoard.Row] = [] {
+        didSet {
+            if highlightedTask == nil || !board.contains(where: { $0.id == highlightedTask }) { highlightedTask = board.first?.id }
+        }
+    }
+    /// The board row the keys are on, by its worktree.
+    @Published package var highlightedTask: String?
+
+    /// The board's rows without a tab that have a record: the tasks whose
+    /// tab was closed, listed under the cards too.
+    package var tasksWithoutTab: [TaskBoard.Row] { board.filter { $0.tab == nil && $0.record != nil } }
+
+    /// The board's highlight moved `offset` rows on, in the board's order.
+    package func moveTask(_ offset: Int) {
+        let at = board.firstIndex { $0.id == highlightedTask }
+        guard let next = AgentOverviewKeys.moved(from: at, by: offset, count: board.count) else { return }
+        highlightedTask = board[next].id
+    }
     /// The card the keys are on (AGT-U3): ← → ↑ ↓ and h j k l move it,
     /// ↩ goes to its tab. Kept across refreshes while its card is there.
     @Published package var highlighted: Tab.ID?
@@ -88,6 +117,9 @@ package final class AgentOverviewModel: ObservableObject {
         /// Its panes' tags, in the tab's order.
         package let tags: [String]
         package let panes: Int
+        /// Each pane's Claude conversation, by its tag, as the census last
+        /// read it (`Tab.paneResumes`): which transcript the card reads.
+        package var sessions: [String: String] = [:]
     }
 
     /// Every card again: each tab's agent a lookup in the app's census
@@ -102,7 +134,7 @@ package final class AgentOverviewModel: ObservableObject {
     /// that printed Terraform's secrets).
     /// `choices`: a waiting tab's question as the Inbox would offer it.
     package func refresh(
-        _ tabs: [Tab], census: ActivitySampler = .app, screen: @MainActor (Tab, TerminalView) -> String? = { _, pane in pane.visibleText },
+        _ tabs: [Tab], census: ActivitySampler = .app, tasks: [Tab.ID: String] = [:], screen: @MainActor (Tab, TerminalView) -> String? = { _, pane in pane.visibleText },
         choices: @MainActor (Tab) -> AgentPrompt? = { _ in nil }
     ) async {
         guard !isRefreshing else { return }
@@ -111,13 +143,15 @@ package final class AgentOverviewModel: ObservableObject {
         let snapshots = tabs.map { tab in
             Snapshot(
                 id: tab.id, title: tab.title, color: tab.color, agent: tab.agent, activity: tab.activity,
-                directory: tab.agentDirectory ?? tab.workingDirectory, tags: tab.terminals.map(\.processTag), panes: tab.terminals.count)
+                directory: tab.agentDirectory ?? tab.workingDirectory, tags: tab.terminals.map(\.processTag), panes: tab.terminals.count,
+                sessions: Self.sessions(of: tab))
         }
         // A pane not paired yet is paired from the lookup's snapshot and
         // read again (`PaneAgent.pairing`).
         let cards = await PaneAgent.pairing(census: census) {
             let (agents, snapshot) = PaneAgent.lookupAndSnapshot(snapshots.map { ($0.id, $0.tags) }, census: census, folders: true)
-            return (snapshots.map { Self.card(for: $0, agent: agents[$0.id], snapshot: snapshot) }, snapshot)
+            let transcripts = ClaudeTranscriptPairing.pair(snapshots.compactMap { Self.claude(of: $0, agent: agents[$0.id]) })
+            return (snapshots.map { Self.card(for: $0, agent: agents[$0.id], snapshot: snapshot, transcripts: transcripts) }, snapshot)
         }
         // What its agents' runs left that still runs (6.9).
         let ledger = LeftBehindLedger.shared
@@ -126,6 +160,7 @@ package final class AgentOverviewModel: ObservableObject {
             cards.map { card in
                 var card = card
                 card.left = ledger.leftCount(of: card.id, in: latest)
+                card.task = tasks[card.id]
                 if card.readsScreen, let tab = tabs.first(where: { $0.id == card.id }) {
                     // Its agent's pane, else (an agent tab whose agent has
                     // exited) the pane in front.
@@ -133,19 +168,50 @@ package final class AgentOverviewModel: ObservableObject {
                     card.screen = screen(tab, pane).map { AgentScreenLines.last($0) } ?? []
                 }
                 if card.activity.mark == .waiting, let tab = tabs.first(where: { $0.id == card.id }) { card.prompt = choices(tab) }
+                card.status = tabs.first { $0.id == card.id }?.agentStatus
                 return card
             })
         if highlighted == nil || !self.cards.contains(where: { $0.id == highlighted }) { highlighted = self.cards.first?.id }
     }
 
+    /// Each pane's Claude conversation, by its tag (`Tab.paneResumes`).
+    package static func sessions(of tab: Tab) -> [String: String] {
+        var sessions: [String: String] = [:]
+        for pane in tab.terminals {
+            guard let resume = tab.resume(of: pane), resume.agent == .claude, let session = resume.session else { continue }
+            sessions[pane.processTag] = session
+        }
+        return sessions
+    }
+
+    /// A tab's Claude as `ClaudeTranscriptPairing` pairs it: where it
+    /// works and, when known, its conversation — its pane's, else the one
+    /// its `--resume` named; a Claude tab whose Claude isn't running, its
+    /// first pane's. Nil for any other agent. Pure.
+    package nonisolated static func claude(of snapshot: Snapshot, agent running: PaneAgent?) -> ClaudeTranscriptPairing.Claude? {
+        guard (running?.kind ?? snapshot.agent) == .claude, let folder = running?.folder ?? snapshot.directory else { return nil }
+        let session: String?
+        if let running {
+            session = running.pane.flatMap { snapshot.sessions[$0] } ?? running.resumes
+        } else {
+            session = snapshot.tags.first { snapshot.sessions[$0] != nil }.flatMap { snapshot.sessions[$0] }
+        }
+        return ClaudeTranscriptPairing.Claude(tab: snapshot.id, folder: folder, session: session)
+    }
+
     /// A tab's card, with the agent the census found running in it — and,
-    /// from `census`, what that agent spends.
-    package nonisolated static func card(for snapshot: Snapshot, agent running: PaneAgent?, snapshot census: ActivitySnapshot? = nil) -> Card {
+    /// from `census`, what that agent spends. `transcripts`: each tab's
+    /// Claude transcript as `ClaudeTranscriptPairing` paired them across
+    /// the tabs; nil, this tab's paired alone.
+    package nonisolated static func card(
+        for snapshot: Snapshot, agent running: PaneAgent?, snapshot census: ActivitySnapshot? = nil, transcripts: [Tab.ID: URL]? = nil
+    ) -> Card {
         let agent = running?.kind ?? snapshot.agent
         let directory = running?.folder ?? snapshot.directory
-        let claude =
-            agent == .claude
-            ? directory.flatMap(ClaudeUsageReader.latestSession(for:)).flatMap { ClaudeActivity.read($0) } : nil
+        let transcript =
+            transcripts.map { $0[snapshot.id] }
+            ?? claude(of: snapshot, agent: running).flatMap { ClaudeTranscriptPairing.pair([$0])[snapshot.id] }
+        let claude = agent == .claude ? transcript.flatMap { ClaudeActivity.read($0) } : nil
         let codex = agent == .codex ? directory.flatMap { CodexSessionActivity.latest(for: $0) }.flatMap { $0.isEmpty ? nil : $0 } : nil
         return Card(
             id: snapshot.id, title: snapshot.title, color: snapshot.color, agent: agent, agentRunning: running != nil,
@@ -235,11 +301,13 @@ package final class AgentOverviewModel: ObservableObject {
         } else {
             parts.append("\(card.title), shell, " + (card.activity.mark == .none && card.activity.isWorking ? "a command is running" : state.lowercased()))
         }
+        if let task = card.task { parts.append("Task: \(oneLine(task))") }
         if let note = card.activity.note, card.activity.mark == .waiting || card.activity.mark == .failed { parts.append(oneLine(note)) }
         if card.activity.mark == .waiting, let since = card.activity.waitingSince { parts.append(TabActivity.waited(since: since, now: now)) }
         if let prompt = card.prompt {
             parts.append("It asks: \(oneLine(prompt.question)); answers " + prompt.choices.map(\.label).joined(separator: ", "))
         }
+        if let status = card.status { parts.append(status.shown(now: now)) }
         var place: [String] = []
         if let directory = card.directory { place.append("in \((directory as NSString).lastPathComponent)") }
         if let branch = card.branch { place.append("on \(branch)") }

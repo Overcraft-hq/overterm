@@ -442,6 +442,8 @@ package enum KeyCommands {
         .init("edit.paste", "Paste", group: "Editing", key: "cmd+v", ghostty: "paste_from_clipboard"),
         .init("edit.selectAll", "Select All", group: "Editing", key: "cmd+a", ghostty: "select_all"),
         .init("agents.askSelection", "Ask an Agent About the Selection", group: "Editing", key: "cmd+l"),
+        // ERA-N4: no default key — the person binds one if wanted.
+        .init("agents.queuePrompt", "Queue a Prompt for This Agent…", group: "Editing"),
         .init("edit.find", "Find in the Editor", group: "Editing", key: "cmd+f"),
         // EDIT-U4: the same search from any focus — the editor's ⌘F is its
         // find bar. Not ⇧⌘F: Ghostty v1.4.0 binds it (end_search, a
@@ -487,6 +489,7 @@ package enum KeyCommands {
         .init("editor.acceptTheirs", "Accept Theirs", group: "Editor", editor: true),
         .init("editor.acceptBoth", "Accept Both", group: "Editor", editor: true),
         .init("editor.markResolved", "Mark Resolved", group: "Editor", editor: true),
+        .init("editor.conflictPanes", "Toggle Three-Pane Conflict View", group: "Editor", editor: true),
         .init("editor.showHover", "Show Hover", group: "Editor", key: "alt+f1", editor: true),
         .init("editor.complete", "Show Completions", group: "Editor", key: "ctrl+space", editor: true),
         .init("editor.format", "Format Document", group: "Editor", key: "shift+alt+f", editor: true),
@@ -506,6 +509,11 @@ package enum KeyCommands {
         .init("editor.toggleSoftWrap", "Toggle Soft Wrap", group: "Editor", key: "alt+z", editor: true),
         .init("editor.toggleZoom", "Zoom Editor", group: "Editor", key: "shift+escape", editor: true),
         .init("editor.markdownPreview", "Toggle Markdown Preview", group: "Editor", key: "shift+cmd+v", editor: true),
+        // No default keys: bindable in Settings ▸ Keyboard Shortcuts.
+        .init("editor.inlineDiff", "Toggle Inline Diff", group: "Editor", editor: true),
+        .init("editor.nextChange", "Next Change", group: "Editor", editor: true),
+        .init("editor.previousChange", "Previous Change", group: "Editor", editor: true),
+        .init("editor.revertHunk", "Revert Hunk", group: "Editor", editor: true),
         // No default key (analysis 7: bindable); ⌥⌘E and ⌃⌘E are the panel's and the switcher's.
         .init("terraform.validate", "Validate Terraform", group: "Editor", editor: true),
         .init("editor.closeFile", "Close File", group: "Editor", key: "cmd+w", editor: true),

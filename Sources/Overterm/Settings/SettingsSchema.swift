@@ -392,7 +392,22 @@ package enum SettingsSchema {
             kind: .choice([
                 .init(value: "off", label: "Off"), .init(value: "80", label: "At 80%"), .init(value: "90", label: "At 90%"),
                 .init(value: "95", label: "At 95%"),
-            ]), defaultValue: .string("off")),
+            ]), defaultValue: .string("off"), heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "general.usageDayBudget", section: .general, group: "Usage", title: "Budget a day",
+            help:
+                "Every agent together, at list API prices from their own logs — an estimate, not your bill. Past it, the tabs that spent today are marked and a notification says so, once a day. 0 is no budget.",
+            kind: .integer(0...10_000, step: 5, unit: "$"), defaultValue: .int(0), heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "general.usageTaskBudget", section: .general, group: "Usage", title: "Budget a task",
+            help:
+                "One agent session, over its last seven days, at list API prices — an estimate. Past it, its tab is marked and a notification says so, once a session. 0 is no budget.",
+            kind: .integer(0...10_000, step: 1, unit: "$"), defaultValue: .int(0), heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "general.usageBudgetStop", section: .general, group: "Usage", title: "Offer to stop an agent past its task budget",
+            help:
+                "Asks in its window whether to stop it; Stop Agent… then asks again, as Activity does, before anything is sent. Nothing is ever stopped without asking.",
+            kind: .toggle, defaultValue: .bool(false), heldWhenEditedOutside: true),
         SettingSpec(
             key: "general.overgitCommits", section: .general, group: "Overgit", title: "Commits the panel reads",
             help: "How far back the history and its graph go. More is a longer read on a repository with a long history.",
@@ -668,12 +683,37 @@ package enum SettingsSchema {
             SettingSpec(
                 key: "agents.gitAccess", section: .agents, group: "Tools", title: "Agents can read git and GitHub",
                 help:
-                    "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, through MCP (git_task_status, pr_threads, ci_failed_log): their own checkout only, read only, masked and capped; what people wrote on GitHub comes as data.",
+                    "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, and see the repository's other worktrees — branch, ahead/behind, how many files changed, what their agents said —, through MCP (git_task_status, pr_threads, ci_failed_log, git_worktrees): read only, masked and capped; what people wrote on GitHub comes as data.",
+                kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.worktreeFileNames", section: .agents, group: "Tools", title: "…and the names of the files other worktrees changed",
+                help:
+                    "git_worktrees adds the names of the files each other worktree changed — its branch's against the base and the uncommitted — at most 50 a worktree. Never a file's content.",
+                kind: .toggle, defaultValue: .bool(false), heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.coordination", section: .agents, group: "Tools", title: "Agents can set a status line and ask you questions",
+                help:
+                    "Through MCP: set_status shows one line an agent writes about what it is doing on its card in the Agents overview and in its tab's tooltip, labelled as its words; ask_user puts a question with two to four choices in the Inbox (or on the tab's sheet when you are looking at it), names the tab and agent that asks, and returns the choice you press — Not Now answers nothing, and an unanswered question ends after ten minutes. request_action hands work back to you as an Inbox card in Overterm's own words — a Terraform root's Init or Plan, freeing a port, stopping what agents left running — and its button only opens that page's own flow, where you press the real button; at most two wait a pane.",
+                kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.killGuard", section: .agents, group: "Tools", title: "Start agents with mass process kills denied",
+                help:
+                    "Claude Code started from Overterm (New Task, an agent tab, a resumed or restored one) gets --disallowedTools rules for that launch only: pkill and killall whatever their arguments, kill of a process group or of everything (kill -9 -1, kill -- -4242, kill 0), and kill of what a command or a pipe found (kill -9 $(lsof -ti :3000), lsof -ti :3000 | xargs kill) — one worktree's agent freeing its port that way kills every worktree's server. kill of a pid stays: Activity's port_holder and proc_mine name the pid to stop. Nothing is written to its settings. opencode gets the same as OPENCODE_PERMISSION deny rules, Gemini CLI as an --admin-policy file (not where an administrator's Gemini policies are installed); Codex and pi have no per-command deny, and their pane says \"kills not guarded\". Read against Claude Code's own matcher, not run: whether the rules hold under --dangerously-skip-permissions is its documentation's word. A seat belt, not a wall: a script, bash -c or make get around it.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
                 key: "agents.checkpoints", section: .agents, group: "Checkpoints", title: "Checkpoint the checkout at each agent turn",
                 help:
                     "When an agent's turn ends, and before Overterm types into an agent's tab, the working tree — untracked files too, ignored ones not — is saved for Changes ▸ Since Checkpoint and its Restore…. Kept in Overterm's own folder, never in your repository: nothing is pushed, your index and stashes are untouched, and they go when the worktree does.",
+                kind: .toggle, defaultValue: .bool(true)),
+            SettingSpec(
+                key: "agents.keepAwake", section: .agents, group: "Turns", title: "Keep the Mac awake while an agent's turn runs",
+                help:
+                    "While an agent in any tab is working, Overterm holds a sleep assertion so the Mac doesn't idle-sleep in the middle of a turn — the display may still sleep. Given back when the turn ends, when the agent waits for you, or when its tab closes; Activity's Preventing Sleep column shows it on Overterm's row.",
+                kind: .toggle, defaultValue: .bool(true)),
+            SettingSpec(
+                key: "agents.hooks", section: .agents, group: "Turns", title: "Hear Claude Code's own hooks",
+                help:
+                    "Claude Code started from Overterm gets a settings file of Overterm's for that launch (--settings), added to your own hooks, never written into ~/.claude: when its turn starts and ends, which tool it runs or asks to run, and when it waits, it tells its own pane — the tab's mark and the Inbox's card say the tool and its command, secrets masked. No token in the file: the hook reads the pane's own. Reading the screen stays for everything else. Takes effect for agents started after the change.",
                 kind: .toggle, defaultValue: .bool(true)),
             SettingSpec(
                 key: "agents.newTaskBase", section: .agents, group: "New Task", title: "New branches start from",
@@ -837,6 +877,12 @@ package enum SettingsSchema {
             key: "notes.agentDrawings", section: .notes, group: "Agents", title: "Agents can add drawings",
             help: "notes_draw: an agent draws boxes, arrows and text into a new Excalidraw drawing, in the vault's Excalidraw folder. Only new files.",
             kind: .toggle, defaultValue: .bool(true), requires: "notes.agentAccess", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "notes.agentFolders", section: .notes, group: "Agents", title: "Folders agents can read",
+            help:
+                "The vault's folders agents' notes tools reach — search, read, the branch note, a new drawing — each with its subfolders, by its path from the vault's root (Projects/Work); * is the whole vault, and an empty list none. A note whose properties say agents: false is never handed to one. A new install starts with Branches alone, where branch notes are kept; an install from before keeps the whole vault.",
+            kind: .list(placeholder: "a folder, or * for the whole vault"), defaultValue: .list(["*"]), requires: "notes.agentAccess",
+            heldWhenEditedOutside: true),
     ]
 
     private static let database: [SettingSpec] = [
@@ -1118,6 +1164,12 @@ package enum SettingsSchema {
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
         SettingSpec(
             key: "notifications.sound", section: .notifications, group: "When a tab needs you", title: "Play a sound with a notification",
+            kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
+        SettingSpec(
+            key: "notifications.answers", section: .notifications, group: "When a tab needs you",
+            title: "Answer a waiting agent from its notification",
+            help:
+                "The agent's own choices as the notification's buttons where Overterm read them off its screen, else a reply field where the Inbox takes one, and Open. An answer is typed only if the screen still asks the same question, never into a pane where no agent was seen, never at a Terraform write; otherwise its tab opens. Only on this Mac: nothing leaves it.",
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
         SettingSpec(
             key: "notifications.inApp", section: .notifications, group: "While Overterm is in front",

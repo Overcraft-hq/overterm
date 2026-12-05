@@ -41,6 +41,7 @@ extension TerminalWindowController {
             agentScreenPanes[pane.processTag]?.workingOnScreen = false
         case .commandFinished:
             agentScreenPanes[pane.processTag] = nil
+            forgetAgentHook(pane.processTag)
         default:
             break
         }
@@ -82,6 +83,7 @@ extension TerminalWindowController {
             }
         }
         agentScreenPanes = agentScreenPanes.filter { live.contains($0.key) }
+        agentHookPanes = agentHookPanes.filter { live.contains($0.key) }
         let asked = looks
         let found: [(tag: String, agent: Agent??, question: String?, digest: Int?, working: Bool)] = await withCheckedContinuation {
             continuation in
@@ -134,6 +136,8 @@ extension TerminalWindowController {
             markScreenAsk(question, on: tab)
         }
         checkQuietAgents(now: now)
+        // A turn's end settled since the last hook: the queues looked at again.
+        drainPromptQueues(now: now)
     }
 
     /// The agent in a pane's foreground process group, if any: a lookup in

@@ -1,5 +1,6 @@
 #if E2E
 import AppKit
+import SwiftUI
 
 /// opencode, pi and Gemini CLI as Overterm knows them: in the menus, their
 /// launches (the bridge each the way it takes one), their processes
@@ -32,7 +33,12 @@ extension E2ERunner {
         let gemini = app.agentCommand(.gemini, in: scratch).command
         let defaults = AgentLaunchFiles.directory.appendingPathComponent(serving ? "gemini-defaults-mcp.json" : "gemini-defaults.json")
         check("Gemini gets a defaults file of Overterm's", gemini.contains("GEMINI_CLI_SYSTEM_DEFAULTS_PATH='\(defaults.path)' gemini"), gemini)
-        check("and its Terraform policy at the admin tier", gemini.contains("--admin-policy '\(AgentLaunchFiles.directory.path)/gemini-terraform-deny.toml'"), gemini)
+        // Terraform's and the kill guard's rules in one policy file, named once.
+        let policyFile = AgentLaunchFiles.directory.appendingPathComponent("gemini-terraform-kill-deny.toml")
+        check("and its Terraform and kill policy at the admin tier", gemini.contains("--admin-policy '\(policyFile.path)'"), gemini)
+        let policyText = (try? String(contentsOf: policyFile, encoding: .utf8)) ?? ""
+        check("the policy holds both", policyText.contains("terraform apply") && policyText.contains("'pkill'"), policyText)
+        await killGuardChecks(opencode: opencode, gemini: gemini)
         let mode = (try? FileManager.default.attributesOfItem(atPath: defaults.path))?[.posixPermissions] as? Int
         let defaultsText = (try? String(contentsOf: defaults, encoding: .utf8)) ?? ""
         check("written for the user alone", mode == 0o600, "\(mode ?? -1)")
@@ -51,6 +57,10 @@ extension E2ERunner {
             let want = BrowserBridge.url(port: port, tag: shell.processTag)
             check("a pane's OVERTERM_MCP_URL is its own path", await eventually(8) { (try? String(contentsOf: url, encoding: .utf8)) == want }, want)
         }
+
+        await agentHooksChecks()
+        await promptQueueChecks()
+        await askAgentSendChecks()
 
         // The stand-ins: each prints its question and waits.
         let bin = scratch.appendingPathComponent("agents-bin", isDirectory: true)
@@ -163,9 +173,43 @@ extension E2ERunner {
         // opencode answered in its tab (here: the stand-in moves on).
         try? Data().write(to: go)
         check("opencode's too", await eventually(15) { opencodeTab.activity.mark == .none && opencodeTab.screenAsk == nil })
+        await bridgeHintChecks(bin: bin, opencodeTab: opencodeTab, piTab: piTab)
         if let elsewhere { app.store.select(elsewhere) }
         await quietAgentChecks(bin: bin, piTab: piTab)
         await agentReviewChecks(piTab: piTab)
+    }
+
+    /// MCP-U5: an agent typed into a plain tab gets none of Overterm's
+    /// tools, and its pane's header says so with Copy for the line that
+    /// would; Overterm's own opencode tab and pi (no MCP) say nothing.
+    func bridgeHintChecks(bin: URL, opencodeTab: Tab, piTab: Tab) async {
+        guard BrowserBridge.shared.isServing else { return check("the bridge serves, for the hint", false) }
+        app.newTab(in: scratch)
+        guard let plain = app.store.selected, let content = app.window?.contentView else { return check("a plain tab", false) }
+        let pane = plain.terminal
+        _ = await eventually(15) { pane.shellReported }
+        await pause(0.5)
+        pane.insertText("(exec -a opencode /bin/bash \(bin.path)/pi.sh)")
+        pane.pressReturn()
+        let blocks = app.blocks(of: pane)
+        check(
+            "an agent typed into a plain tab: its header says it has no Overterm tools",
+            await eventually(15) { blocks.shownBridgeHint?.text == "opencode has no Overterm tools" },
+            "\(String(describing: blocks.shownBridgeHint)) seen: \(plain.paneResumes.values.map(\.agent.rawValue))")
+        Self.accessibilityTree(true)
+        check("drawn in the header, with Copy", await eventually(5) { Self.accessibilityPress("pane.bridgeHint.copy", in: content, press: false) })
+        Self.accessibilityTree(false)
+        check("Overterm's own opencode tab says nothing", app.blocks(of: opencodeTab.terminal).shownBridgeHint == nil)
+        check("nor pi, which has no MCP", app.blocks(of: piTab.terminal).shownBridgeHint == nil)
+        if let hint = blocks.shownBridgeHint {
+            app.copyBridgeLine(hint, in: pane)
+            let copied = NSPasteboard.general.string(forType: .string) ?? ""
+            check("Copy puts the line that starts it with the bridge", copied.contains("OPENCODE_CONFIG_CONTENT=") && copied.contains(" opencode"), copied)
+            check("and the header says what to do with it", blocks.notice?.text == hint.copied, blocks.notice?.text ?? "nothing")
+            blocks.bridgeHintDismissed = hint.identity
+            check("dismissed, it goes for this run", blocks.shownBridgeHint == nil)
+        }
+        pane.pressControlC()
     }
 
     /// AGT-N8: an agent that says it works — its timer ticking — with
@@ -202,6 +246,182 @@ extension E2ERunner {
         try? Data().write(to: next)
         check("new words on its screen take it back", await eventually(20) { tab.quiet == nil }, "\(String(describing: tab.quiet))")
         if let elsewhere { app.store.select(elsewhere) }
+    }
+}
+
+extension E2ERunner {
+    /// ACT-N3: every launch path's command carries the mass kill rules —
+    /// Claude Code's in the one `--disallowedTools` word, last; opencode's
+    /// in its `OPENCODE_PERMISSION`; Codex said not guarded on its pane;
+    /// the setting off, nothing added.
+    func killGuardChecks(opencode: String, gemini: String) async {
+        let claude = app.agentCommand(.claude, in: scratch)
+        check("Claude Code's launch carries the kill rules", AgentKillGuard.carriesRules(claude.command) && claude.kills == .denied, claude.command)
+        check("in the one --disallowedTools word, last", claude.command.components(separatedBy: "--disallowedTools").count == 2 && claude.command.hasSuffix(")'"))
+        check("opencode's deny pkill", opencode.contains("\"pkill*\":\"deny\""), opencode)
+        let codex = app.agentCommand(.codex, in: scratch)
+        check("Codex isn't guarded against kills, and says so", { if case .notGuarded = codex.kills { true } else { false } }())
+        check("nothing of it on Codex's line", !codex.command.contains("pkill"), codex.command)
+
+        // A resumed agent is started as a new one is.
+        let resumed = app.agentCommand(.claude, base: "claude --resume e2e-session", in: scratch).command
+        check("a resumed agent carries them", resumed.hasPrefix("claude --resume e2e-session") && AgentKillGuard.carriesRules(resumed), resumed)
+
+        // The pane remembers, and Codex's header says so.
+        app.newTab(in: scratch, agent: .codex, startAgent: false)
+        guard let codexTab = app.store.selected, codexTab.agent == .codex else { return check("a Codex tab", false) }
+        check("its pane knows it isn't guarded", { if case .notGuarded = codexTab.terminal.killGuard { true } else { false } }())
+        Self.accessibilityTree(true)
+        check("its header says \"kills not guarded\"", await eventually(5) { Self.accessibilityPress("pane.killsNotGuarded", in: self.window.contentView ?? NSView(), press: false) })
+        Self.accessibilityTree(false)
+        app.newTab(in: scratch, agent: .claude, startAgent: false)
+        check("a Claude tab's pane knows it was guarded", app.store.selected?.terminal.killGuard == .denied)
+
+        // Off: nothing added.
+        Settings.shared.set("agents.killGuard", .bool(false))
+        let off = app.agentCommand(.claude, in: scratch)
+        check("the setting off, no kill rules", !off.command.contains("Bash(pkill") && off.kills == .none, off.command)
+        Settings.shared.set("agents.killGuard", .bool(true))
+    }
+
+    /// ERA-G2: Claude Code's launch names Overterm's hooks file, and the
+    /// hook's own line, run in a real pane with that pane's environment,
+    /// reaches the bridge — the tab marked with the tool, the Inbox's card
+    /// saying it, the mark gone when the agent moves on.
+    func agentHooksChecks() async {
+        guard BrowserBridge.shared.takesHooks else { return check("the bridge takes hooks (agents.hooks)", false) }
+        let claude = app.agentCommand(.claude, in: scratch).command
+        let file = AgentLaunchFiles.directory.appendingPathComponent("claude-hooks.json")
+        check("Claude gets Overterm's hooks for its launch", claude.contains("--settings '\(file.path)'"), claude)
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let mode = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.posixPermissions] as? Int
+        check(
+            "the hooks file is the user's alone, and names the token without holding it",
+            mode == 0o600 && text.contains("$OVERTERM_MCP_TOKEN") && !text.contains(BrowserBridge.shared.token(forPane: "e2e-none")), text)
+        BrowserBridge.shared.tokens.revoke("e2e-none")
+
+        app.newTab(in: scratch)
+        guard let tab = app.store.selected, let pane = app.store.selected?.terminal else { return check("a hook's tab", false) }
+        check("its shell is up", await eventually(15) { pane.shellReported })
+        app.newTab(in: scratch)  // the hook's tab is behind another
+        let hook = out("hook.sh")
+        try? AgentHooks.command.write(to: hook, atomically: true, encoding: .utf8)
+        let asks = #"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"make deploy --token s3cr3t"}}"#
+        let runs = #"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"make deploy"}}"#
+        // One command standing in for the agent's run: what its hooks said
+        // is forgotten once the command that ran them ends.
+        pane.insertText("printf '%s' '\(asks)' | sh \(hook.path); read go; printf '%s' '\(runs)' | sh \(hook.path); sleep 3")
+        pane.pressReturn()
+        check(
+            "a hook marks its tab waiting, the tool in its words",
+            await eventually(8) { tab.activity.fromHook && tab.activity.note?.contains("Bash: make deploy") == true }, tab.activity.note ?? "")
+        check("the secret in its command masked", tab.activity.note?.contains("s3cr3t") == false, tab.activity.note ?? "")
+        app.refreshInbox()
+        let entry = app.inbox.entries.first { $0.id == tab.id }
+        check("the Inbox's card says the tool as data", entry?.hookTool?.name == "Bash", "\(String(describing: entry?.hookTool))")
+        pane.insertText("go")
+        pane.pressReturn()
+        check("allowed and running, the mark goes", await eventually(8) { tab.activity.mark == .none }, "\(tab.activity.mark)")
+        check("the pane is working by its hooks", app.agentHook(ofPane: pane)?.phase == .working)
+        check("and forgotten once its run ends", await eventually(8) { app.agentHook(ofPane: pane) == nil })
+    }
+    /// ERA-N4: a pane's prompt queue goes only when its agent's hooks say
+    /// the turn ended — one at a time, never at a question — and says why
+    /// it waits in the pane's header. A shell stands in for the agent; the
+    /// hooks are told to the window as the bridge would.
+    func promptQueueChecks() async {
+        app.newTab(in: scratch)
+        guard let tab = app.store.selected, let window = app.window, let content = window.contentView else {
+            return check("a queue's tab", false)
+        }
+        let pane = tab.terminal
+        check("its shell is up", await eventually(15) { pane.shellReported })
+        let blocks = app.blocks(of: pane)
+        let tag = pane.processTag
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+
+        let first = out("queued-first")
+        let second = out("queued-second")
+        check("no hooks: queued, never sent on a guess", app.queuePrompt("echo one > \(first.path)", in: pane))
+        check("it says it waits for the hooks", blocks.promptQueueHold == .noHooks, "\(String(describing: blocks.promptQueueHold))")
+        check("the header says what is queued", await eventually(5) { Self.accessibilityPress("pane.promptQueue", in: content, press: false) })
+        app.queuePrompt("echo two > \(second.path)", in: pane)
+
+        app.receiveAgentHook(tag: tag, event: .turnStarted)
+        check("held while the turn runs", blocks.promptQueueHold == .working, "\(String(describing: blocks.promptQueueHold))")
+        app.receiveAgentHook(tag: tag, event: .asks(AgentHooks.Tool(name: "Bash", detail: "make deploy")))
+        check("held at a question", blocks.promptQueueHold == .asking, "\(String(describing: blocks.promptQueueHold))")
+        app.receiveAgentHook(tag: tag, event: .turnStarted)
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil))
+        check("the turn just ended: settling", blocks.promptQueueHold == .settling, "\(String(describing: blocks.promptQueueHold))")
+        check("the first one is typed and sent once it settles", await eventually(8) { FileManager.default.fileExists(atPath: first.path) })
+        check("only the first", blocks.promptQueue.count == 1 && !FileManager.default.fileExists(atPath: second.path))
+        // Its command ended (the stand-in's): the next waits for the hooks again.
+        check("the rest paused once the agent's run ends", await eventually(8) { blocks.promptQueue.paused })
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil))
+        try? await Task.sleep(for: .seconds(2.5))
+        check("paused: nothing goes", !FileManager.default.fileExists(atPath: second.path))
+        blocks.promptQueue.paused = false
+        app.drainPromptQueues()
+        check("resumed, the second goes", await eventually(8) { FileManager.default.fileExists(atPath: second.path) })
+        check("and the header's label is gone", await eventually(5) { !Self.accessibilityPress("pane.promptQueue", in: content, press: false) })
+    }
+    /// ERA-U7: Ask Agent's Send types and presses Return only when the
+    /// target's own hooks say its turn is over; mid-turn it is queued for
+    /// then; with no hooks it is typed only. "Stay here" leaves you where
+    /// you are. A shell stands in for the agent, its hooks told to the window.
+    func askAgentSendChecks() async {
+        app.newTab(in: scratch)
+        guard let target = app.store.selected, let window = app.window else { return check("an Ask Agent target", false) }
+        let pane = target.terminal
+        check("its shell is up", await eventually(15) { pane.shellReported })
+        app.newTab(in: scratch)
+        guard let here = app.store.selected else { return check("a tab to stay in", false) }
+        check("its shell is up too", await eventually(15) { here.terminal.shellReported })
+        let tag = pane.processTag
+        let ended = Date().addingTimeInterval(-5)
+        app.receiveAgentHook(tag: tag, event: .turnStarted, now: ended.addingTimeInterval(-1))
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil), now: ended)
+
+        // The sheet offers Send for a target whose hooks speak, Type It a key away.
+        app.presentAskAgent(text: "ask-send-check", command: nil, folder: nil, targets: [target])
+        check("the sheet opens", await eventually(3) { window.attachedSheet != nil })
+        check("Send is offered where the hooks speak", app.askAgent.chosenSends)
+        Self.accessibilityTree(true)
+        func button(_ id: String) -> Bool {
+            guard let root = window.attachedSheet?.contentView else { return false }
+            return Self.accessibilityPress(id, in: root, press: false)
+        }
+        check("Send ↩, and Type It a keystroke away", await eventually(5) { button("askAgent.send") && button("askAgent.typeIt") })
+        Self.accessibilityTree(false)
+        (window.attachedSheet?.contentViewController as? NSHostingController<AskAgentView>)?.rootView.cancel()
+        check("Cancel puts it away", await eventually(5) { window.attachedSheet == nil })
+
+        let sent = out("ask-sent")
+        let outcome = app.send(AgentText(scrubbing: "echo sent > \(sent.path)"), toAgent: target, staying: true)
+        check("idle by its hooks: sent", outcome == .sent, "\(outcome)")
+        check("Return pressed: it ran", await eventually(8) { FileManager.default.fileExists(atPath: sent.path) })
+        check("staying here: the tab you were in is still in front", app.store.selected === here)
+        check("and it says what was done", app.blocks(of: here.terminal).notice?.text.hasPrefix("Sent to") == true)
+        check("its run ended: its hooks forgotten", await eventually(8) { self.app.agentHook(ofPane: pane) == nil })
+
+        let queued = out("ask-queued")
+        app.receiveAgentHook(tag: tag, event: .turnStarted)
+        let midTurn = app.send(AgentText(scrubbing: "echo queued > \(queued.path)"), toAgent: target, staying: true)
+        check("mid-turn: queued for its end, never typed into it", midTurn == .queued(.working), "\(midTurn)")
+        check("nothing typed yet", app.blocks(of: pane).promptQueue.count == 1 && !FileManager.default.fileExists(atPath: queued.path))
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil))
+        check("sent once the turn ended", await eventually(8) { FileManager.default.fileExists(atPath: queued.path) })
+        check("its hooks forgotten again", await eventually(8) { self.app.agentHook(ofPane: pane) == nil })
+
+        let typed = out("ask-typed")
+        let silent = app.send(AgentText(scrubbing: "echo typed > \(typed.path)"), toAgent: target, staying: false)
+        check("no hooks: typed only, Return yours", silent == .typedOnly, "\(silent)")
+        check("not staying: its tab is in front", app.store.selected === target)
+        try? await Task.sleep(for: .seconds(1))
+        check("and nothing ran", !FileManager.default.fileExists(atPath: typed.path))
+        pane.pressControlC()
     }
 }
 #endif

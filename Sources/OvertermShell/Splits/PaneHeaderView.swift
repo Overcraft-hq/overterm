@@ -26,6 +26,11 @@ package struct PaneHeaderActions {
     package var toggleLock: (TerminalView) -> Void = { _ in }
     /// Mirror Keys off (TERM-N8): the label on every mirrored pane.
     package var stopMirror: () -> Void = {}
+    /// Copy the line that starts a hand-started agent with Overterm's
+    /// tools (MCP-U5).
+    package var copyBridgeLine: (AgentBridgeHint, TerminalView) -> Void = { _, _ in }
+    /// The pane's prompt queue (ERA-N4).
+    package var showPromptQueue: (TerminalView) -> Void = { _ in }
 }
 
 /// The bar across the top of every terminal pane: what is running here,
@@ -75,6 +80,7 @@ package struct PaneHeaderView: View {
             }
             KubeRunWarningLabel(blocks: blocks, kubeconfig: pane.environment["KUBECONFIG"], pin: pane.kubePin, lost: pane.kubePinLost != nil)
             TerraformRunWarningLabel(tag: pane.processTag, pinnedRoot: pane.terraformRoot, agentGuard: pane.terraformAgentGuard)
+            KillsNotGuardedLabel(guard: pane.killGuard)
             if isFocused, secure.protects(pane) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
@@ -122,6 +128,65 @@ package struct PaneHeaderView: View {
                 .accessibilityLabel("Input Locked")
                 .accessibilityIdentifier("pane.inputLocked")
             }
+            if !blocks.promptQueue.isEmpty {
+                // What waits for the agent's turn to end, and why the first one waits.
+                Button {
+                    actions.showPromptQueue(pane)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: blocks.promptQueue.paused ? "pause.circle" : "text.line.first.and.arrowtriangle.forward")
+                            .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                        Text(verbatim: "\(blocks.promptQueue.count) queued").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                    }
+                    .foregroundStyle(theme.text2)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(blocks.promptQueueHold.map { "Prompt queue — \($0.words)" } ?? "Prompt queue")
+                .accessibilityLabel("\(blocks.promptQueue.count) queued" as String)
+                .accessibilityValue(blocks.promptQueueHold?.words ?? "")
+                .accessibilityIdentifier("pane.promptQueue")
+            }
+            if blocks.rendererUnhealthy {
+                // libghostty's renderer said it failed (TERM-G9): what shows
+                // may be stale until it says it recovered.
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text("Drawing Failed").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                }
+                .foregroundStyle(theme.orangeText)
+                .help(PaneBlocks.unhealthy)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(PaneBlocks.unhealthy)
+                .accessibilityIdentifier("pane.rendererUnhealthy")
+            }
+            if let hint = blocks.shownBridgeHint {
+                // An agent started by hand gets none of Overterm's tools
+                // (MCP-U5): the line that would, to copy — never a restart.
+                HStack(spacing: 4) {
+                    Image(systemName: "wrench.and.screwdriver").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text(verbatim: hint.text).font(.system(size: ChromeMetrics.text(11), weight: .medium)).lineLimit(1)
+                    Button("Copy") { actions.copyBridgeLine(hint, pane) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(11), weight: .semibold))
+                        .foregroundStyle(theme.accentText)
+                        .help("Copy the line that starts \(hint.agent.name) with Overterm's tools" as String)
+                        .accessibilityIdentifier("pane.bridgeHint.copy")
+                    Button {
+                        blocks.bridgeHintDismissed = hint.identity
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Don't say it again for this run")
+                    .accessibilityLabel("Dismiss")
+                }
+                .foregroundStyle(theme.text2)
+                .help(hint.help)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(hint.text)
+                .accessibilityIdentifier("pane.bridgeHint")
+            }
             Spacer(minLength: 4)
             if let link = blocks.hoveredLink {
                 // Where the pointer is, since libghostty gives no rectangle
@@ -150,6 +215,17 @@ package struct PaneHeaderView: View {
                 )
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("pane.clipboard")
+            } else if let keys = blocks.pendingKeys {
+                // A multi-key binding's first key was pressed (TERM-G9): the
+                // terminal waits for the next one instead of typing it.
+                HStack(spacing: 5) {
+                    Image(systemName: "keyboard").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text(verbatim: PaneBlocks.waiting(for: keys)).font(.system(size: ChromeMetrics.text(11.5))).lineLimit(1).truncationMode(.middle)
+                }
+                .foregroundStyle(theme.accentText)
+                .layoutPriority(1)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pane.keySequence")
             } else if let notice = blocks.notice {
                 // What ⇧⌘C or ⌘R just did, or why they did nothing (TERM-U6).
                 HStack(spacing: 5) {
@@ -569,6 +645,27 @@ package struct KubeRunWarningLabel: View {
             .accessibilityIdentifier("pane.kubeWarning")
             // Onboarding T2: the first pane whose header says production.
             .onAppear { Start.shared.note(.productionPane(.kubernetes(context: warning.displayName))) }
+        }
+    }
+}
+
+/// An agent started here with no way to deny mass process kills (ACT-N3,
+/// `AgentKillGuard`): Codex, pi — said for as long as the pane lives.
+package struct KillsNotGuardedLabel: View {
+    package let `guard`: AgentKillGuard.Launch
+
+    package var body: some View {
+        if case .notGuarded(let why) = `guard` {
+            Text(verbatim: "kills not guarded")
+                .font(.system(size: ChromeMetrics.text(10), weight: .medium))
+                .foregroundStyle(TerraformPanelView.remote)
+                .padding(.horizontal, 5)
+                .frame(height: 16)
+                .background(RoundedRectangle(cornerRadius: 4).stroke(TerraformPanelView.remote.opacity(0.6)))
+                .lineLimit(1)
+                .fixedSize()
+                .help(why)
+                .accessibilityIdentifier("pane.killsNotGuarded")
         }
     }
 }

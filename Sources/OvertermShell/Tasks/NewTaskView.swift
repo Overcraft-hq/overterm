@@ -49,6 +49,9 @@ package struct NewTaskView: View {
     /// with (⌘K's New Task: <name>).
     package var presets: [TaskPreset] = []
     package var initialPreset: String?
+    /// The branch's note in the vault, as the agent's first prompt — its
+    /// Brief section, else its text (NOTE-N1); nil when it has none.
+    package var branchNoteBrief: ((String) async -> String?)?
     /// Saves a preset; the repository's presets, or why it wasn't saved.
     package var onSavePreset: (TaskPreset) -> Result<[TaskPreset], TaskPresetStore.Problem> = { _ in .success([]) }
     /// Forgets a preset; the repository's presets.
@@ -87,6 +90,8 @@ package struct NewTaskView: View {
     @State private var savingPreset = false
     @State private var presetName = ""
     @State private var presetError: String?
+    /// What the branch's note offers as the task, while Branch names one.
+    @State private var noteBrief: String?
 
     private var branchNote: (text: String, isProblem: Bool)? { TaskFields.branchNote(branch, local: Set(localBranches)) }
     private var branchExists: Bool { localBranches.contains(branch.trimmingCharacters(in: .whitespaces)) }
@@ -161,6 +166,16 @@ package struct NewTaskView: View {
                         .lineLimit(3...8)
                         .help("Typed into \(agent.name) once it is ready, then Return. Leave it empty to start \(agent.name) as before." as String)
                         .accessibilityIdentifier("newTask.task")
+                    if let noteBrief, noteBrief != task {
+                        HStack(spacing: 6) {
+                            Image(systemName: "note.text").foregroundStyle(.secondary)
+                            Text("This branch has a note.").font(.caption).foregroundStyle(.secondary)
+                            Button("Start from the Branch Note") { task = noteBrief }
+                                .controlSize(.small)
+                                .help("Puts the note’s Brief section — or the whole note, without its title — in Task, to edit before it is sent")
+                                .accessibilityIdentifier("newTask.fromBranchNote")
+                        }
+                    }
                 }
                 if let composeFile {
                     Toggle("Start its compose stack (\(composeFile))" as String, isOn: $startStack)
@@ -239,6 +254,16 @@ package struct NewTaskView: View {
             let refs = await TaskFields.refs(in: repo)
             localBranches = refs.local
             remoteBranches = refs.remote
+        }
+        .task(id: branch) {
+            // A pause while typing, then the note's brief, if the vault has one.
+            noteBrief = nil
+            guard let branchNoteBrief else { return }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            let brief = await branchNoteBrief(branch)
+            guard !Task.isCancelled else { return }
+            noteBrief = brief
         }
         .task(id: base) {
             // A pause while typing, then git says whether it names a commit.

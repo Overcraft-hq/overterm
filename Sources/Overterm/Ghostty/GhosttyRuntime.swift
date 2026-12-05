@@ -575,6 +575,35 @@ package final class GhosttyRuntime {
             view.onEvent?(.linkHover(url?.isEmpty == true ? nil : url))
             return true
 
+        // TERM-G9: the selection changed — ⌘A, the keyboard, a search — so
+        // the selection bar follows, not only a mouse release. A drag reports
+        // every step; its release says the finished one (`mouseUp`).
+        case GHOSTTY_ACTION_SELECTION_CHANGED:
+            guard let view else { return false }
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return true }
+            DispatchQueue.main.async { [weak view] in
+                guard let view else { return }
+                view.onSelectionChanged?()
+                NSAccessibility.post(element: view, notification: .selectedTextChanged)
+            }
+            return true
+
+        // The renderer's health: unhealthy is said in the pane's header
+        // until it recovers.
+        case GHOSTTY_ACTION_RENDERER_HEALTH:
+            guard let window, let view else { return false }
+            window.blocks(of: view).rendererHealth(healthy: action.action.renderer_health == GHOSTTY_RENDERER_HEALTH_HEALTHY)
+            return true
+
+        // A multi-key binding's first key: the header says it waits for
+        // the next one, and stops when the sequence ends.
+        case GHOSTTY_ACTION_KEY_SEQUENCE:
+            guard let window, let view else { return false }
+            let sequence = action.action.key_sequence
+            let key = sequence.active ? KeyCombo(trigger: sequence.trigger)?.display : nil
+            window.blocks(of: view).keySequence(active: sequence.active, key: key)
+            return true
+
         case GHOSTTY_ACTION_COMMAND_FINISHED:
             guard let view else { return false }
             let finished = action.action.command_finished

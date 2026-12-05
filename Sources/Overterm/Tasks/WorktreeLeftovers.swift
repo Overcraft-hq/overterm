@@ -1,0 +1,162 @@
+import Foundation
+
+/// FLOW-G8: what removing a worktree would leave behind besides its
+/// processes — its compose stack, the ports of its own Overterm keeps for
+/// it (`Compose/Ports` in the support folder), its Kubernetes binding. The
+/// removal's question lists them and offers each as a checkbox; the stack
+/// is taken down before the files go, the records forgotten after.
+/// Clean Up Merged never removes a worktree whose stack has containers: it
+/// keeps it and says why, as it does for processes. Pure: the window reads
+/// the facts and runs the steps (`WorktreeRemoval`).
+package struct WorktreeLeftovers: Equatable, Sendable {
+    /// A compose project whose folder is in the worktree.
+    package struct Stack: Equatable, Sendable {
+        package var name: String
+        package var containers: Int
+        package var running: Int
+
+        package init(name: String, containers: Int, running: Int) {
+            self.name = name
+            self.containers = containers
+            self.running = running
+        }
+    }
+
+    /// Projects with containers, running or not.
+    package var stacks: [Stack]
+    /// The Compose project folders in it that run on ports of their own.
+    package var portFolders: [String]
+    /// Its Kubernetes binding, as said ("kind-dev · shop"); nil without one.
+    package var binding: String?
+
+    package init(stacks: [Stack] = [], portFolders: [String] = [], binding: String? = nil) {
+        self.stacks = stacks.filter { $0.containers > 0 }
+        self.portFolders = portFolders
+        self.binding = binding
+    }
+
+    package var isEmpty: Bool { stacks.isEmpty && portFolders.isEmpty && binding == nil }
+    package var stackUp: Bool { stacks.contains { $0.running > 0 } }
+    /// Overterm's own records for it, nothing of Docker's.
+    package var hasRecords: Bool { !portFolders.isEmpty || binding != nil }
+
+    /// "“shop” — 2 of 3 containers running", for a stack.
+    package static func said(_ stack: Stack) -> String {
+        let count = stack.containers == 1 ? "1 container" : "\(stack.containers) containers"
+        let state =
+            stack.running == 0
+            ? "\(count), stopped" : stack.running == stack.containers ? "\(count), running" : "\(stack.running) of \(count) running"
+        return "Compose project “\(stack.name)” — \(state)"
+    }
+
+    /// What the removal's question says, a line each.
+    package var lines: [String] {
+        stacks.map { "• " + Self.said($0) }
+            + (portFolders.isEmpty ? [] : ["• Ports of its own (Up on Free Ports), kept in Overterm’s folder"])
+            + (binding.map { ["• Kubernetes binding — \($0)"] } ?? [])
+    }
+
+    /// The paragraph under the question; empty when there is nothing.
+    package var paragraph: String {
+        isEmpty ? "" : "It also has:\n" + lines.joined(separator: "\n")
+    }
+
+    /// Why Clean Up Merged keeps it, or nil: never removed under a stack —
+    /// Remove Worktree… offers to take it down.
+    package var keptReason: String? {
+        guard let first = stacks.first else { return nil }
+        let name = stacks.count == 1 ? "its stack “\(first.name)”" : "its \(stacks.count) compose projects"
+        return stackUp ? "\(name) \(stacks.count == 1 ? "is" : "are") up" : "\(name) \(stacks.count == 1 ? "has" : "have") stopped containers"
+    }
+
+    // MARK: The checkboxes
+
+    package enum Box: String, CaseIterable, Sendable {
+        case stack, volumes, ports, binding
+    }
+
+    /// The boxes the question shows, each with its title and whether it
+    /// starts ticked: the stack's down and the records' forgetting are what
+    /// the removal is for; the volumes only when asked.
+    package var boxes: [(box: Box, title: String, ticked: Bool)] {
+        var boxes: [(Box, String, Bool)] = []
+        if !stacks.isEmpty {
+            boxes.append((.stack, stacks.count == 1 ? "Also bring its stack down (docker compose down)" : "Also bring its \(stacks.count) stacks down (docker compose down)", true))
+            boxes.append((.volumes, "…and remove its volumes too", false))
+        }
+        if !portFolders.isEmpty { boxes.append((.ports, "Forget its ports of its own", true)) }
+        if let binding { boxes.append((.binding, "Remove its Kubernetes binding (\(binding))", true)) }
+        return boxes
+    }
+
+    /// What the ticked boxes ask for.
+    package func choice(ticked: Set<Box>) -> Choice {
+        let down = ticked.contains(.stack) ? stacks.map(\.name) : []
+        return Choice(
+            takeDown: down, volumes: !down.isEmpty && ticked.contains(.volumes), forgetPorts: ticked.contains(.ports) ? portFolders : [],
+            unbind: binding != nil && ticked.contains(.binding))
+    }
+
+    /// What a removal does besides `git worktree remove`.
+    package struct Choice: Equatable, Sendable {
+        /// Compose projects taken down first, by name.
+        package var takeDown: [String] = []
+        /// `down --volumes`.
+        package var volumes = false
+        /// Port overrides forgotten after, by folder.
+        package var forgetPorts: [String] = []
+        package var unbind = false
+
+        package init(takeDown: [String] = [], volumes: Bool = false, forgetPorts: [String] = [], unbind: Bool = false) {
+            self.takeDown = takeDown
+            self.volumes = volumes
+            self.forgetPorts = forgetPorts
+            self.unbind = unbind
+        }
+
+        package static let none = Choice()
+        package var isEmpty: Bool { takeDown.isEmpty && forgetPorts.isEmpty && !unbind }
+        /// The down's words after `compose -p <name>`.
+        package var downVerb: [String] { volumes ? ["down", "--volumes"] : ["down"] }
+    }
+
+    /// The folders among `folders` that are `checkout` or inside it, both
+    /// as real paths.
+    package static func within(_ checkout: String, _ folders: some Sequence<String>) -> [String] {
+        let root = checkout.hasSuffix("/") ? String(checkout.dropLast()) : checkout
+        return folders.filter { $0 == root || $0.hasPrefix(root + "/") }.sorted()
+    }
+}
+
+/// The removal's order: each stack down first — while its files are still
+/// there, and a failure stops everything, nothing removed —, then the
+/// worktree, then Overterm's records for it, only once the folder is gone.
+package enum WorktreeRemoval {
+    package enum Failure: Error, Equatable {
+        /// A stack's down failed: the worktree is still there.
+        case stack(String, String)
+        /// `git worktree remove` failed; the stacks named were taken down.
+        case worktree(Error)
+
+        package static func == (a: Failure, b: Failure) -> Bool {
+            switch (a, b) {
+            case (.stack(let x, let y), .stack(let z, let w)): x == z && y == w
+            case (.worktree(let x), .worktree(let y)): x.localizedDescription == y.localizedDescription
+            default: false
+            }
+        }
+    }
+
+    @MainActor
+    package static func run(
+        _ choice: WorktreeLeftovers.Choice, down: (String, [String]) async throws -> Void, remove: () async throws -> Void,
+        forget: (String) -> Void, unbind: () -> Void
+    ) async throws(Failure) {
+        for name in choice.takeDown {
+            do { try await down(name, choice.downVerb) } catch { throw .stack(name, error.localizedDescription) }
+        }
+        do { try await remove() } catch { throw .worktree(error) }
+        for folder in choice.forgetPorts { forget(folder) }
+        if choice.unbind { unbind() }
+    }
+}

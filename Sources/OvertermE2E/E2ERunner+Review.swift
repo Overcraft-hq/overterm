@@ -42,6 +42,7 @@ extension E2ERunner {
             "\(review.phase) \(review.files.map(\.path))")
         check("it opens on the first file, read", await eventually(5) { review.selected == "NOTES.md" && review.diffs["NOTES.md"] != nil })
         check("its title is the branch", review.title == "feat/review")
+        await reviewRowAccessibilityChecks(review)
 
         // The page covers the window's body, inside the window.
         if let page = app.reviewView, let content = app.window?.contentView {
@@ -76,7 +77,7 @@ extension E2ERunner {
             window.makeKeyAndOrderFront(nil)
             _ = await eventually(2) { window.isKeyWindow }
             let frame = page.convert(page.bounds, to: nil)
-            let diffLeft = frame.minX + 291
+            let diffLeft = frame.minX + review.listWidth + 1
             let start = NSPoint(x: (diffLeft + (frame.maxX - diffLeft) * 0.5).rounded(), y: frame.minY + frame.height * 0.4)
             let end = NSPoint(x: start.x - 120, y: start.y)
             func mouse(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
@@ -108,6 +109,7 @@ extension E2ERunner {
         review.layout = .split
         press("v")
         check("v: viewed, and on to the next not viewed", review.viewed == ["Sources/app.swift"] && review.selected == "NOTES.md")
+        await reviewFileFilterChecks(review)
 
         // Opening it again goes to the same tab.
         app.reviewBranch(nil)

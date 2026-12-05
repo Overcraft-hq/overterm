@@ -59,6 +59,19 @@ extension E2ERunner {
         check("→ opens the folder", await eventually(3) { self.app.tree.rows.map(\.entry.name) == ["src", "main.swift", "README.md"] })
         press(38, "j")
         check("j moves down into it", app.tree.selectedRow?.entry.name == "main.swift")
+        // m: the row's menu, the right click's own list (rule 16).
+        var fileMenu: [String]?
+        app.sidebarMenuRecorder = {
+            fileMenu = $0
+            return true
+        }
+        press(46, "m")
+        app.sidebarMenuRecorder = nil
+        let fileTitles = fileMenu ?? []
+        check(
+            "m opens a file's menu — its right click's",
+            fileTitles.first == "New File…" && fileTitles.contains("Open in Editor") && fileTitles.contains(OpenWith.submenuTitle)
+                && fileTitles.last == "Move to Trash…", "\(fileTitles)")
         press(36, "\r")
         check(
             "↩ opens the file in the editor",
@@ -98,12 +111,12 @@ extension E2ERunner {
         guard case .change(let first, staged: false) = rows.first else { return check("an unstaged first row", false) }
         _ = await eventually(3) { self.app.overgit.keyAnchor?.window != nil }
         var menu: [String]?
-        app.overgitMenuRecorder = {
+        app.sidebarMenuRecorder = {
             menu = $0
             return true
         }
         press(46, "m")
-        app.overgitMenuRecorder = nil
+        app.sidebarMenuRecorder = nil
         check("m opens the row's menu — its right click's", menu == ["Stage", "Open Diff", "—", "Discard Changes…"], "\(menu ?? [])")
         press(36, "\r")
         check("↩ opens its diff in the right-hand pane", await eventually(3) { self.app.rightPane.mode == .changes })
@@ -153,6 +166,14 @@ extension E2ERunner {
         check("↓ the next", order.count > 1 && app.sidebarPanel.snippetKey == order[1])
         press(40, "k")
         check("k back", app.sidebarPanel.snippetKey == order.first)
+        var snippetMenu: [String]?
+        app.sidebarMenuRecorder = {
+            snippetMenu = $0
+            return true
+        }
+        press(46, "m")
+        app.sidebarMenuRecorder = nil
+        check("m opens a snippet's menu — its right click's", snippetMenu == ["Run", "Insert", "—", "Edit…", "Delete…"], "\(snippetMenu ?? [])")
         app.sidebarPanel.snippetKey = snippetOne.id
         press(36, "\r")
         check(

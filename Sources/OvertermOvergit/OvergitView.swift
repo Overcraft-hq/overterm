@@ -123,6 +123,9 @@ package struct OvergitView: View {
     package let worktreeActions: WorktreeActions
     /// So the header's tooltip follows a rebound key.
     @ObservedObject private var keys = Keybindings.shared
+    /// What each worktree's task is for (ERA-N1).
+    @ObservedObject private var tasks = TaskRecords.shared
+    @ObservedObject private var branchNotes = BranchNotes.shared
 
     package init(
         model: OvergitModel, diff: DiffModel, worktrees: WorktreeModel, store: TabStore, currentRoot: URL?, group: TabGroup?, theme: ChromeTheme, actions: OvergitActions,
@@ -395,6 +398,9 @@ package struct OvergitView: View {
                     pullRequest: worktree.branch.flatMap { worktrees.pullRequests[$0] },
                     status: worktrees.statuses[worktree.path], attention: worktrees.attention(of: worktree, tabs: tabsOf(worktree)),
                     conflicts: worktree.isMain ? [] : worktree.branch.flatMap { worktrees.conflicts[$0] } ?? [],
+                    task: tasks.record(for: TaskRecord.key(worktree.path)).flatMap { $0.task.isEmpty ? nil : $0.task },
+                    note: branchNotes.note(repo: worktrees.main.map { BranchNotes.repoName(main: $0.path) }, branch: worktree.branch)
+                        .map { ($0, branchNotes.openTasks($0).count) },
                     theme: theme, actions: worktreeActions
                 )
                 // Where the keyboard stands (A11Y-U2).
@@ -637,5 +643,10 @@ package struct OvergitPlainRow: View {
         .onHover { hovering = $0 }
         .onTapGesture { onTap?() }
         .help(help ?? title)
+        // GIT-U15: one element; a button where it does something.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [title, detail, trailing ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityAddTraits(onTap == nil ? [] : .isButton)
+        .accessibilityAction { onTap?() }
     }
 }

@@ -51,6 +51,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package let opener: ExternalOpener
 
     package private(set) var buffers: [EditorBuffer] = []
+    /// A tab opened, closed or shown: the session saves again (EDIT-G2).
+    package let filesChanged = PassthroughSubject<Void, Never>()
+    /// What the bar over the editor says about files the session had open
+    /// that are gone from disk, until its OK (EditorViewController+Session).
+    package var restoredNote: String?
     package private(set) var activeIndex = -1
     package var active: EditorBuffer? { buffers.indices.contains(activeIndex) ? buffers[activeIndex] : nil }
     /// Stands in while nothing is open, so `document` is never nil.
@@ -68,12 +73,26 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package private(set) var textView: CodeTextView!
     package private(set) var gutter: EditorGutter!
     package private(set) var scrollView: NSScrollView!
-    private var header: EditorHeaderView!
+    package internal(set) var header: EditorHeaderView!
     /// Over a file you have edits in that changed on disk (EDIT-G3).
     package private(set) var diskBar: EditorDiskBar!
     private var diskBarHeight: NSLayoutConstraint!
     package private(set) var conflictBar: EditorConflictBar!
     var conflictBarHeight: NSLayoutConstraint!
+    /// The three-pane resolver's sides (GIT-N5): ours left of the text, theirs right.
+    package private(set) var oursPane: EditorConflictSidePane!
+    package private(set) var theirsPane: EditorConflictSidePane!
+    /// The text edge to edge, or between the two sides.
+    var singlePaneConstraints: [NSLayoutConstraint] = []
+    var threePaneConstraints: [NSLayoutConstraint] = []
+    /// The sides' texts for the buffer version they were cut from.
+    var conflictSidesCache: (version: Int, ours: (text: String, ranges: [NSRange]), theirs: (text: String, ranges: [NSRange]))?
+    package private(set) var inlineDiffBar: EditorInlineDiffBar!
+    var inlineDiffBarHeight: NSLayoutConstraint!
+    /// The inline diff's recount after an edit, a moment later.
+    var pendingInlineDiff: DispatchWorkItem?
+    /// Revert Hunk's question; a scenario answers it without a sheet.
+    package var askInlineRevert: ((_ title: String, _ detail: String, _ answer: @escaping (Bool) -> Void) -> Void)?
     /// The active buffer's conflicts, as last read from its text (GIT-N5).
     package var conflictHunks: [ConflictHunk] = []
     /// Whether git holds a file in conflict: the window's `DiffModel` says.
@@ -206,6 +225,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         layout.addTextContainer(container)
         let textView = CodeTextView(frame: .zero, textContainer: container)
         textView.host = self
+        lineHeight.textView = textView
+        textView.inlineLineHeight = lineHeight.height
         textView.theme = theme
         textView.isRichText = false
         textView.importsGraphics = false
@@ -292,6 +313,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             buffer.keptDiskVersion = buffer.document.diskModification
             self.updateDiskBar()
         }
+        diskBar.onDismiss = { [weak self] in self?.dismissRestoredNote() }
 
         let conflictBar = EditorConflictBar(theme: theme)
         conflictBar.isHidden = true
@@ -299,6 +321,25 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         conflictBar.onNext = { [weak self] in self?.stepConflict(forward: true) }
         conflictBar.onAccept = { [weak self] in self?.acceptConflict($0) }
         conflictBar.onMarkResolved = { [weak self] in self?.markConflictResolved() }
+        conflictBar.onPanes = { [weak self] in self?.toggleConflictPanes() }
+        let oursPane = EditorConflictSidePane(side: .ours, theme: theme)
+        let theirsPane = EditorConflictSidePane(side: .theirs, theme: theme)
+        for pane in [oursPane, theirsPane] {
+            pane.isHidden = true
+            pane.onAccept = { [weak self, weak pane] in
+                guard let side = pane?.side else { return }
+                self?.acceptConflict(side.choice)
+            }
+        }
+        let inlineDiffBar = EditorInlineDiffBar(theme: theme)
+        inlineDiffBar.isHidden = true
+        inlineDiffBar.onBase = { [weak self] in self?.setInlineDiffBase($0) }
+        inlineDiffBar.onPrevious = { [weak self] in self?.stepInlineDiff(forward: false) }
+        inlineDiffBar.onNext = { [weak self] in self?.stepInlineDiff(forward: true) }
+        inlineDiffBar.onRevert = { [weak self] in self?.revertInlineHunk() }
+        inlineDiffBar.onDone = { [weak self] in self?.closeInlineDiffBar() }
+        inlineDiffBar.onShow = { [weak self] in self?.toggleInlineDiff() }
+        header.onInlineDiff = { [weak self] in self?.toggleInlineDiff() }
 
         let message = NSTextField(labelWithString: "")
         message.textColor = theme.text.withAlphaComponent(0.6)
@@ -316,7 +357,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         unshown.spacing = 14
         unshown.isHidden = true
 
-        for view in [header, breadcrumb, diskBar, conflictBar, scrollView, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
+        for view in [header, breadcrumb, diskBar, conflictBar, inlineDiffBar, scrollView, oursPane, theirsPane, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -335,9 +376,16 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             conflictBar.topAnchor.constraint(equalTo: diskBar.bottomAnchor),
             conflictBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             conflictBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: conflictBar.bottomAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            inlineDiffBar.topAnchor.constraint(equalTo: conflictBar.bottomAnchor),
+            inlineDiffBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            inlineDiffBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: inlineDiffBar.bottomAnchor),
+            oursPane.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            oursPane.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            oursPane.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            theirsPane.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            theirsPane.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            theirsPane.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: consoleHost.topAnchor),
             consoleHost.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             consoleHost.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -370,8 +418,26 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         diskBarHeight = diskBar.heightAnchor.constraint(equalToConstant: 0)
         diskBarHeight.isActive = true
         self.conflictBar = conflictBar
+        self.oursPane = oursPane
+        self.theirsPane = theirsPane
+        singlePaneConstraints = [
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            oursPane.widthAnchor.constraint(equalToConstant: 0),
+            theirsPane.widthAnchor.constraint(equalToConstant: 0),
+        ]
+        threePaneConstraints = [
+            oursPane.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 1 / 3),
+            theirsPane.widthAnchor.constraint(equalTo: oursPane.widthAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: oursPane.trailingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: theirsPane.leadingAnchor),
+        ]
+        NSLayoutConstraint.activate(singlePaneConstraints)
         conflictBarHeight = conflictBar.heightAnchor.constraint(equalToConstant: 0)
         conflictBarHeight.isActive = true
+        self.inlineDiffBar = inlineDiffBar
+        inlineDiffBarHeight = inlineDiffBar.heightAnchor.constraint(equalToConstant: 0)
+        inlineDiffBarHeight.isActive = true
         self.breadcrumb = breadcrumb
         self.statusBar = statusBar
         self.consoleHost = consoleHost
@@ -591,6 +657,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         }
     }
 
+    /// Files the session reopened, after the tabs open (EditorViewController+Session).
+    func appendRestored(_ made: [EditorBuffer]) {
+        buffers.append(contentsOf: made)
+    }
+
     /// Shows the buffer at `index`, keeping where you were in the last one.
     package func activate(_ index: Int, recordHistory: Bool = false) {
         guard buffers.indices.contains(index), textView.layoutManager != nil else { return }
@@ -609,6 +680,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         }
         activeIndex = index
         let buffer = buffers[index]
+        // A file the session reopened is read the first time it shows.
+        let readNow = readPending(buffer)
         attach(buffer.storage)
         updateResourceWatch()
         for hook in Self.hooks.rebind { hook(self, buffer, true) }
@@ -649,12 +722,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.diagnostics = buffer.diagnostics
         updateProblemLines()
         gutter.gitMarks = buffer.gitMarks
+        showInlineDiff()
         observeDocument(buffer)
         vim?.reset()
         updateVimChrome()
         paintVisible()
         refreshChrome()
         selectionDidChange()
+        if readNow { bufferDidOpen(buffer) }
+        filesChanged.send()
     }
 
     private func observeDocument(_ buffer: EditorBuffer) {
@@ -708,7 +784,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     }
 
     private func afterRemoving(at index: Int) {
+        filesChanged.send()
         if buffers.isEmpty {
+            // The editor closes: what it said about the last session goes too.
+            restoredNote = nil
             activeIndex = -1
             attach(emptyStorage)
             hideTransientUI()
@@ -728,6 +807,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let oldPath = old.standardizedFileURL.path
         for buffer in buffers {
             guard let url = buffer.url?.standardizedFileURL, url.path == oldPath || url.path.hasPrefix(oldPath + "/") else { continue }
+            let moved = URL(fileURLWithPath: new.standardizedFileURL.path + url.path.dropFirst(oldPath.count))
+            // Not read yet: named again where it went, read when it shows.
+            if buffer.document.isPending {
+                buffer.document.loadPending(moved)
+                continue
+            }
             bufferWillClose(buffer)
             buffer.document.moved(to: URL(fileURLWithPath: new.standardizedFileURL.path + url.path.dropFirst(oldPath.count)))
             bufferDidOpen(buffer)
@@ -811,6 +896,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             if let prefix, FileTreeMarks.relative(url.standardizedFileURL.path, to: prefix) == nil { continue }
             guard buffer.document.changedOnDisk, !buffer.document.isDirty else { continue }
             reloadFromDisk(buffer)
+            // Rewritten by someone else while it had no edits: see what changed, inline.
+            if buffer.inlineDiff == nil, buffer.document.unavailable == nil {
+                buffer.inlineDiffOffered = true
+                if buffer === active { updateInlineDiffBar() }
+            }
         }
         updateDiskBar()
     }
@@ -827,6 +917,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         Self.notes?.textChanged(buffer, in: self)
         buffer.selection = [NSRange(location: min(selection.location, buffer.storage.length), length: 0)]
         bufferDidReload(buffer)
+        if buffer.inlineDiff != nil { computeInlineDiff(buffer) }
         if isActive {
             textView.setSelectedRange(buffer.selection[0])
             gutter.textDidChange()
@@ -864,8 +955,13 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func updateDiskBar() {
         guard isViewLoaded, !embedded else { return }
-        let show = showsDiskConflict
-        if show, let name = active?.name { diskBar.show(name: name) }
+        let conflict = showsDiskConflict
+        let show = conflict || restoredNote != nil
+        if conflict, let name = active?.name {
+            diskBar.show(name: name)
+        } else if let restoredNote {
+            diskBar.show(note: restoredNote)
+        }
         guard diskBar.isHidden == show else { return }
         diskBar.isHidden = !show
         diskBarHeight.constant = show ? EditorDiskBar.height : 0
@@ -915,6 +1011,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.font = font
         lineHeight.font = font
         lineHeight.multiple = Settings.shared.editorLineHeight
+        textView.inlineLineHeight = lineHeight.height
         textView.showsIndentGuides = Settings.shared.editorIndentGuides
         gutter.relativeNumbers = Settings.shared.editorRelativeLineNumbers
         if Settings.shared.editorVimMode, vim == nil {
@@ -961,6 +1058,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.selectedTextAttributes = [.backgroundColor: theme.selection]
         scrollView.backgroundColor = theme.background
         gutter.theme = theme
+        oursPane?.recolor(theme)
+        theirsPane?.recolor(theme)
         Self.notes?.themeChanged(dark: theme.isDark, in: self)
         header.recolor(background: chrome.stripNS, text: theme.text, accent: theme.info)
         breadcrumb.recolor(background: theme.background, text: theme.text)
@@ -1040,6 +1139,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         gutter.textDidChange()
         bufferDidChange(buffer)
         scheduleGitMarks(buffer)
+        scheduleInlineDiff(buffer)
         updateConflicts()
     }
 
@@ -1198,6 +1298,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updateStatus()
         updateDiskBar()
         updateConflicts()
+        updateInlineDiffBar()
         onActiveChanged?(active?.url)
     }
 
@@ -1269,6 +1370,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updateStatus()
         updateCompletionForSelection()
         updateConflictBar()
+        if active?.inlineDiff != nil { updateInlineDiffBar() }
         gutter.needsDisplay = true
         // Brackets, matching words and the breadcrumb wait for the caret to rest.
         pendingSelectionWork?.cancel()

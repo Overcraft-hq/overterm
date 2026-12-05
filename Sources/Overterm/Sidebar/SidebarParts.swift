@@ -74,6 +74,8 @@ package struct WorktreeActions {
     package var finish: (Worktree) -> Void = { _ in }
     /// Its compose stack, said ("stack 3/4 up"), nil without one — the window's, from Docker's model.
     package var stack: (Worktree) -> String? = { _ in nil }
+    /// Its branch's note in the vault, opened — made the first time (NOTE-N1).
+    package var openBranchNote: (Worktree) -> Void = { _ in }
 
     package init(
         open: @escaping (Worktree) -> Void, newTab: @escaping (Worktree) -> Void, newAgentTab: @escaping (Worktree, Agent) -> Void, remove: @escaping (Worktree) -> Void,
@@ -314,15 +316,22 @@ package struct WorktreeRowView: View {
     package let attention: WorktreeAttention
     /// Branches it would conflict with if merged (GIT-N7).
     package let conflicts: [WorktreeConflict]
+    /// What its task's record says it is for (ERA-N1), if New Task made it.
+    package var task: String?
+    /// Its branch's note, when the vault's loaded index has one, with how
+    /// many of its tasks are open (NOTE-N1).
+    package var note: (path: String, open: Int)?
     @ObservedObject package var theme: ChromeTheme
     package let actions: WorktreeActions
     @State private var hovering = false
 
     package init(
         worktree: Worktree, isCurrent: Bool, tabs: [Tab], reason: CheckoutReason?, merged: MergedWorktrees.Reason?, pullRequest: PullRequestSummary?,
-        status: WorktreeStatus? = nil, attention: WorktreeAttention = .none, conflicts: [WorktreeConflict] = [], theme: ChromeTheme,
-        actions: WorktreeActions
+        status: WorktreeStatus? = nil, attention: WorktreeAttention = .none, conflicts: [WorktreeConflict] = [], task: String? = nil,
+        note: (path: String, open: Int)? = nil, theme: ChromeTheme, actions: WorktreeActions
     ) {
+        self.task = task
+        self.note = note
         self.status = status
         self.conflicts = conflicts
         self.attention = attention
@@ -384,6 +393,23 @@ package struct WorktreeRowView: View {
                 .fixedSize()
                 .help("#\(pullRequest.number) \(pullRequest.title)" as String)
             }
+            if let note {
+                Button {
+                    actions.openBranchNote(worktree)
+                } label: {
+                    HStack(spacing: 2) {
+                        Image(systemName: "note.text").font(.system(size: ChromeMetrics.text(9)))
+                        if note.open > 0 {
+                            Text(verbatim: "\(note.open)").font(.system(size: ChromeMetrics.text(10), design: .monospaced))
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help(BranchNoteMark.help(open: note.open))
+                .accessibilityLabel(BranchNoteMark.help(open: note.open))
+                .accessibilityIdentifier("worktree.note")
+            }
             if merged != nil {
                 Image(systemName: "arrow.triangle.merge").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(TabStatusStyle.merged)
                     .help(mergedHelp)
@@ -439,6 +465,16 @@ package struct WorktreeRowView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             top
+            if let task {
+                Text(verbatim: task.split(whereSeparator: \.isNewline).first.map(String.init) ?? task)
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.leading, 20)
+                    .help(task)
+                    .accessibilityIdentifier("worktree.task")
+            }
             stateLine
             if let subtitle {
                 Text(subtitle.text)
@@ -482,6 +518,9 @@ package struct WorktreeRowView: View {
                 Button(pullRequest.map { "Pull Request #\($0.number)" } ?? "Create Pull Request…") { actions.openPullRequest(worktree) }
                 Button("Review Its Changes") { actions.review(worktree) }
                 Button("Finish Task…") { actions.finish(worktree) }
+            }
+            if worktree.branch != nil {
+                Button(note == nil ? "New Branch Note" : "Open Branch Note") { actions.openBranchNote(worktree) }
             }
             Divider()
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([worktree.path]) }

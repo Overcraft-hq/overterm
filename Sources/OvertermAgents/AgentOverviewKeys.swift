@@ -9,6 +9,8 @@ package enum AgentOverviewKeys {
         case choose
         case chooseNth(Int)
         case close
+        /// Cards or the task board (ERA-N1): `t`.
+        case toggleMode
     }
 
     /// The grid's own sizes (`AgentOverviewView`): its cards at least
@@ -45,6 +47,7 @@ package enum AgentOverviewKeys {
         case "l": return .move(1)
         case "j": return .move(columns)
         case "k": return .move(-columns)
+        case "t": return .toggleMode
         case let digit? where digit.count == 1 && ("1"..."9").contains(digit): return .chooseNth(Int(digit)! - 1)
         default: return nil
         }

@@ -38,8 +38,9 @@ extension EditorViewController {
         let conflicted = activeIsConflicted
         let show = !conflictHunks.isEmpty || conflicted
         if show {
-            conflictBar.show(current: currentConflict, hunks: conflictHunks, canMarkResolved: conflicted)
+            conflictBar.show(current: currentConflict, hunks: conflictHunks, canMarkResolved: conflicted, panesShown: active?.showsConflictPanes == true)
         }
+        updateConflictPanes()
         guard conflictBar.isHidden == show else { return }
         conflictBar.isHidden = !show
         conflictBarHeight.constant = show ? EditorConflictBar.height : 0
@@ -82,4 +83,62 @@ extension EditorViewController {
         guard !buffer.document.isDirty else { return }
         onMarkConflictResolved?(url)
     }
+
+    // MARK: Three panes
+
+    /// The bar's Three Panes (and `editor.conflictPanes`): ours on the left
+    /// of the result, theirs on its right — or the file alone again.
+    package func toggleConflictPanes() {
+        guard let buffer = active, buffer.showsConflictPanes || !conflictHunks.isEmpty else { return NSSound.beep() }
+        buffer.showsConflictPanes.toggle()
+        updateConflictBar()
+    }
+
+    /// The sides laid out beside the text while the buffer asks and has
+    /// conflicts left — with none, the file alone again; each side's text
+    /// cut from the buffer once a version, the conflict at the caret shaded
+    /// and scrolled to in both.
+    package func updateConflictPanes() {
+        guard isViewLoaded, let oursPane, let theirsPane else { return }
+        guard let buffer = active else { return setConflictPanes(shown: false) }
+        if buffer.showsConflictPanes, conflictHunks.isEmpty {
+            // Every conflict taken: the result is the file.
+            buffer.showsConflictPanes = false
+        }
+        let shown = buffer.showsConflictPanes && !conflictHunks.isEmpty
+        setConflictPanes(shown: shown)
+        guard shown else { return }
+        let sides: (ours: (text: String, ranges: [NSRange]), theirs: (text: String, ranges: [NSRange]))
+        if let cache = conflictSidesCache, cache.version == buffer.version {
+            sides = (cache.ours, cache.theirs)
+        } else {
+            let text = textView.string as NSString
+            sides = (ConflictSides.text(.ours, of: text, hunks: conflictHunks), ConflictSides.text(.theirs, of: text, hunks: conflictHunks))
+            conflictSidesCache = (buffer.version, sides.ours, sides.theirs)
+        }
+        let current = currentConflict
+        let first = current.flatMap { conflictHunks.indices.contains($0) ? conflictHunks[$0] : nil } ?? conflictHunks.first
+        let font = textView.font ?? Self.font
+        let accepting = !buffer.isReadOnly
+        oursPane.show(text: sides.ours.text, ranges: sides.ours.ranges, current: current, label: first?.oursLabel, font: font, accepting: accepting)
+        theirsPane.show(
+            text: sides.theirs.text, ranges: sides.theirs.ranges, current: current, label: first?.theirsLabel, font: font, accepting: accepting)
+    }
+
+    private func setConflictPanes(shown: Bool) {
+        guard oursPane.isHidden == shown else { return }
+        oursPane.isHidden = !shown
+        theirsPane.isHidden = !shown
+        if shown {
+            NSLayoutConstraint.deactivate(singlePaneConstraints)
+            NSLayoutConstraint.activate(threePaneConstraints)
+        } else {
+            NSLayoutConstraint.deactivate(threePaneConstraints)
+            NSLayoutConstraint.activate(singlePaneConstraints)
+            conflictSidesCache = nil
+        }
+    }
+
+    /// Whether the three panes are on screen.
+    package var showsConflictPanes: Bool { oursPane?.isHidden == false }
 }

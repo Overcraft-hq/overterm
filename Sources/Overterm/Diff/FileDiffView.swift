@@ -189,6 +189,10 @@ package struct FileCard: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.dimText)
+            // GIT-U15: the file's whole name and state on the button that opens its diff.
+            .accessibilityLabel(Text(verbatim: GitRowSpeech.file(file)))
+            .accessibilityValue(Text(verbatim: collapsed ? "collapsed" : "expanded"))
+            .accessibilityIdentifier("diff.file.\(file.path)")
             if editable {
                 Button(action: onStage) {
                     Image(systemName: stageSymbol).font(.system(size: ChromeMetrics.text(12)))
@@ -196,14 +200,20 @@ package struct FileCard: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(file.stageState == .none ? theme.dimText : theme.text)
                 .help(file.stageState == .full ? "Unstage" : "Stage")
+                // The box says whether it is ticked, not "checkmark square fill".
+                .accessibilityLabel(Text(verbatim: file.stageState == .full ? "Unstage" : "Stage"))
+                .accessibilityValue(Text(verbatim: GitRowSpeech.stage(file.stageState)))
+                .accessibilityIdentifier("diff.stage.\(file.path)")
             }
             Text((file.path as NSString).lastPathComponent)
                 .font(.system(size: ChromeMetrics.text(13)))
                 .foregroundStyle(theme.text)
                 .lineLimit(1)
+                .accessibilityHidden(true)
             let dir = (file.path as NSString).deletingLastPathComponent
             if !dir.isEmpty {
                 Text(dir).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText).lineLimit(1).truncationMode(.head)
+                    .accessibilityHidden(true)
             }
             Button {
                 NSPasteboard.general.clearContents()
@@ -214,7 +224,8 @@ package struct FileCard: View {
             .buttonStyle(.plain)
             .foregroundStyle(theme.dimText)
             .help("Copy Path")
-            counts
+            .accessibilityLabel(Text(verbatim: "Copy Path"))
+            counts.accessibilityHidden(true)
             Spacer(minLength: 4)
             if editable {
                 Button(action: onDiscard) {
@@ -223,6 +234,7 @@ package struct FileCard: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.dimText)
                 .help("Discard Changes…")
+                .accessibilityLabel(Text(verbatim: "Discard Changes…"))
             }
             Button(action: onOpen) {
                 Image(systemName: "arrow.up.forward.square").font(.system(size: ChromeMetrics.text(11)))
@@ -230,6 +242,7 @@ package struct FileCard: View {
             .buttonStyle(.plain)
             .foregroundStyle(theme.dimText)
             .help("Open in Editor")
+            .accessibilityLabel(Text(verbatim: "Open in Editor"))
             .disabled(file.kind == .deleted)
         }
         .padding(.horizontal, 10)

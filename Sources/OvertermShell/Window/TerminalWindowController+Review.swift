@@ -17,6 +17,10 @@ extension TerminalWindowController {
             askAboutLines: { [weak self] in self?.askAboutReviewLines($0) },
             addressThread: { [weak self] review, thread in self?.addressReviewThread(thread, root: review.root, title: review.title) },
             submitReview: { [weak self] in self?.submitReview($0) },
+            focusPage: { [weak self] in
+                guard let self, let reviewView else { return }
+                window?.makeFirstResponder(reviewView)
+            },
             terraform: terraformReviewActions)
     }
 

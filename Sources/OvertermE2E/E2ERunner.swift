@@ -1515,6 +1515,7 @@ package final class E2ERunner {
         Settings.shared.set("editor.vimMode", nil)
         check("vim mode stops", await eventually(2) { editor.vim == nil && !textView.blockCursor })
         editor.saveDocument(nil)
+        await inlineDiffChecks(repo: repo, editor: editor)
         editor.requestClose()
         check("closing the editor closes its tabs", await eventually(2) { editor.buffers.isEmpty && self.app.editorItem?.isCollapsed == true })
     }
@@ -2414,6 +2415,7 @@ package final class E2ERunner {
         await inboxTruthChecks(agent: agent, shell: shell)
         await inboxKeysChecks(agent: agent, shell: shell)
         await inboxReplyChecks(agent: agent, shell: shell)
+        await notificationAnswerChecks(agent: agent, shell: shell, promptFile: out("prompt.txt"))
         await askingPane(agent, shell: shell)
 
         app.toggleInbox(nil)
@@ -2508,7 +2510,7 @@ package final class E2ERunner {
         let blocks = app.blocks(of: pane)
         // Nothing run yet: ⇧⌘C and ⌘R say so in the header rather than nothing (TERM-U6).
         app.copyOutput(of: pane)
-        check("⇧⌘C with nothing run says so", blocks.notice == PaneBlocks.Notice(text: "No command recorded here", done: false), blocks.notice?.text ?? "nothing said")
+        check("⇧⌘C with nothing run says so", blocks.notice == PaneBlocks.Notice(text: "No command recorded here yet", done: false), blocks.notice?.text ?? "nothing said")
         // SwiftUI builds its accessibility tree only when asked: on, as an assistive app would.
         Self.accessibilityTree(true)
         check("drawn in the header", await eventually(5) { Self.accessibilityPress("pane.notice", in: self.app.window!.contentView!, press: false) })
@@ -2606,6 +2608,8 @@ package final class E2ERunner {
         await paneAccessibilityChecks(pane)
         await secureInputChecks(pane)
         await paneOutputChecks(pane)
+        await nothingRecordedChecks()
+        await paneSignalChecks()
     }
 
     /// Islands in the strip: making one, what it does to the order, the
@@ -2862,6 +2866,7 @@ package final class E2ERunner {
             "a change is saved while another tab keeps changing",
             await eventually(4) { SessionState.load()?.tabs[1].customTitle == "renamed while busy" })
         churn.cancel()
+        await editorSessionChecks()
     }
 
     /// Each pane comes back with its own agent, Claude with its own
@@ -2948,6 +2953,7 @@ package final class E2ERunner {
         await runAndExpect("git branch --show-current > \(out("br").path)", file: out("br"), content: "feat/e2e-task", "its shell is on the new branch")
         await taskTextChecks()
         await taskPresetChecks(repo: repo)
+        await taskRecordChecks(repo: repo)
     }
 
     /// Snippets: a first run is empty; Run types and executes; placeholders ask.
@@ -3016,6 +3022,40 @@ package final class E2ERunner {
         // (Under load the run's app can end up active — then there is nothing to notify.)
         check("no real notification from an isolated run", NSApp.isActive || AttentionNotifier.suppressed >= 1)
         await bellAndLongCommandSettings()
+        await keepAwakeChecks()
+    }
+
+    /// ERA-N7: the Mac kept awake while an agent's turn runs — Overterm's
+    /// own assertion, as Activity's Preventing Sleep column reads it —
+    /// given back when the turn waits on you, the switch goes off, or the
+    /// tab closes; a plain shell's progress keeps nothing awake.
+    private func keepAwakeChecks() async {
+        defer { Settings.shared.set("agents.keepAwake", nil) }
+        let awake = AgentTurnAwake.shared
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let systemHeld = { ActivitySleepHold.read()?[pid]?.contains(.system) == true }
+        let before = systemHeld()
+        check("a plain shell's progress keeps nothing awake", await eventually(2) { !awake.isHolding })
+        app.newTab(in: FileManager.default.homeDirectoryForCurrentUser, agent: .claude, startAgent: false)
+        let agent = app.store.selected!
+        _ = await eventually(15) { agent.terminal.needsConfirmClose == false }
+        // In the background: a tab you look at is never marked waiting.
+        app.newTab(nil)
+        await waitForPrompt()
+        emit("9;4;3;0", from: agent)
+        check("an agent's turn keeps the Mac awake", await eventually { agent.activity.isWorking && awake.isHolding })
+        check("Activity's Preventing Sleep reads it on Overterm's row", systemHeld())
+        emit("777;notify;Claude Code;needs your permission", from: agent)
+        check("waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding })
+        emit("9;4;3;0", from: agent)
+        check("the next turn takes it again", await eventually { awake.isHolding })
+        Settings.shared.set("agents.keepAwake", .bool(false))
+        check("the setting off gives it back", await eventually { !awake.isHolding })
+        Settings.shared.set("agents.keepAwake", nil)
+        check("and on takes it again", await eventually { awake.isHolding })
+        app.closeTabsWithoutAsking([agent])
+        check("closing the tab gives it back", await eventually { !awake.isHolding })
+        if !before { check("and the system has it no more", await eventually { !systemHeld() }) }
     }
 
     /// TERM-G10: what a bell does is `terminal.bell`'s, and how long a
@@ -3153,6 +3193,7 @@ package final class E2ERunner {
                 "\(String(describing: app.commitDetail.detail?.commit.subject))")
         }
 
+        await gitRowsAccessibilityChecks(repo)
         await olderCommitsChecks(repo)
 
         // A folder that is no repository says so rather than showing seven
@@ -3992,6 +4033,107 @@ package final class E2ERunner {
             await pause(0.8)
             app.captureWindow(to: png, window: popoverWindow)
         }
+        app.infoPopover?.close()
+        await agentSessionInfo()
+        await budgetInfo()
+    }
+
+    /// Tab Info's session section follows the tab's agent (ACT-G4): a
+    /// Codex tab's session read off the end of its rollout in the isolated
+    /// run's sessions folder — its totals, an estimate, the quota with its
+    /// age —, a Gemini tab's said not read.
+    private func agentSessionInfo() async {
+        let dir = scratch.appendingPathComponent("codex-proj")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let sessions = AppEnvironment.codexSessionsDirectory.appendingPathComponent("2026/12/05")
+        try? FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        let stamp = Date().addingTimeInterval(-120).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let resets = Int(Date().addingTimeInterval(3600).timeIntervalSince1970)
+        let id = "019a0000-0000-4000-8000-0000000000d4"
+        for (index, path) in Set([dir.path, dir.resolvingSymlinksInPath().path]).enumerated() {
+            let rollout =
+                [
+                    #"{"timestamp":"\#(stamp)","type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(path)","model":"gpt-5.5"}}"#,
+                    #"{"timestamp":"\#(stamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":9000,"cached_input_tokens":6000,"output_tokens":800,"reasoning_output_tokens":300,"total_tokens":9800},"last_token_usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":1,"total_tokens":11}},"rate_limits":{"primary":{"used_percent":37.0,"window_minutes":300,"resets_at":\#(resets)},"plan_type":"plus"}}}"#,
+                ].joined(separator: "\n") + "\n"
+            try? rollout.write(
+                to: sessions.appendingPathComponent("rollout-2026-12-05T09-00-0\(index)-\(id).jsonl"), atomically: true, encoding: .utf8)
+        }
+        app.newTab(in: dir, agent: .codex, startAgent: false)
+        guard let codexTab = app.store.selected else { return check("a Codex tab", false) }
+        await eventually(3) { self.app.store.tabFrames[codexTab.id] != nil }
+        app.showInfo(for: codexTab)
+        guard let model = app.infoModel else { return check("Codex popover", false) }
+        check("the Codex session is read", await eventually(6) { model.codex != nil }, "\(String(describing: model.sessionAgent))")
+        check(
+            "its totals, the cached part out of the input",
+            model.sessionAgent == .codex && model.codex?.tokens.input == 3000 && model.codex?.tokens.cacheRead == 6000
+                && model.codex?.tokens.output == 800, "\(String(describing: model.codex))")
+        // What the section says, from the model it draws (the transient
+        // popover closes as soon as the run's window isn't key).
+        let said = model.codex.map { TabInfoView.codexLines($0) } ?? []
+        check(
+            "the section says the estimate and the quota's age",
+            said.contains { $0.contains("an estimate") } && said.contains { $0.contains("37% used") && $0.contains("ago") },
+            said.joined(separator: " | "))
+        app.infoPopover?.close()
+
+        app.newTab(in: dir, agent: .gemini, startAgent: false)
+        guard let geminiTab = app.store.selected else { return check("a Gemini tab", false) }
+        let gemini = TabInfoModel(tab: geminiTab, claudeReader: ClaudeUsageReader())
+        gemini.start()
+        defer { gemini.stop() }
+        check("a Gemini tab's section is about Gemini", await eventually(8) { gemini.sessionAgent == .gemini }, "\(String(describing: gemini.sessionAgent))")
+        check(
+            "a Gemini tab says its usage isn't read",
+            gemini.sessionAgent.map(TabInfoView.unreadSentence)?.contains("Gemini CLI's usage isn't read") == true)
+    }
+
+    /// Spend budgets (ERA-N5): a Codex session past the task budget, read
+    /// from its rollout in the isolated run's sessions folder, marks its
+    /// tab and says so in a notification, once; with no agent running in
+    /// the tab nothing is offered to stop, and nothing is ever sent.
+    private func budgetInfo() async {
+        let dir = scratch.appendingPathComponent("budget-proj")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let sessions = AppEnvironment.codexSessionsDirectory.appendingPathComponent("2026/12/05")
+        try? FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        let stamp = Date().addingTimeInterval(-60).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let id = "019a0000-0000-4000-8000-0000000000e5"
+        let rollout =
+            [
+                #"{"timestamp":"\#(stamp)","type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(dir.path)","model":"gpt-5.5"}}"#,
+                #"{"timestamp":"\#(stamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2000000,"cached_input_tokens":0,"output_tokens":0,"total_tokens":2000000},"last_token_usage":{"input_tokens":2000000,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0,"total_tokens":2000000}}}}"#,
+            ].joined(separator: "\n") + "\n"
+        try? rollout.write(to: sessions.appendingPathComponent("rollout-2026-12-05T10-00-00-\(id).jsonl"), atomically: true, encoding: .utf8)
+        app.newTab(in: dir, agent: .codex, startAgent: false)
+        guard let tab = app.store.selected else { return check("a budget tab", false) }
+        var asked = 0
+        UsageBudgetWatch.askStop = { _, _, _, _ in asked += 1 }
+        Settings.shared.set("general.usageTaskBudget", .int(1))
+        Settings.shared.set("general.usageBudgetStop", .bool(true))
+        defer {
+            Settings.shared.set("general.usageTaskBudget", nil)
+            Settings.shared.set("general.usageBudgetStop", nil)
+            UsageBudgetWatch.askStop = nil
+        }
+        let posted = AttentionNotifier.usagePosted.count
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in UsageBudgetWatch.shared.check { done.resume() } }
+        let breach = UsageBudgetWatch.shared.said.last { if case .task(_, let session, _) = $0.kind { return session == id } else { return false } }
+        check(
+            "the session past its task budget is said, as an estimate",
+            breach.map { $0.title.contains("past your $1.00 a task") && $0.body.contains("estimate") } == true,
+            UsageBudgetWatch.shared.said.map(\.title).joined(separator: " | "))
+        check(
+            "its tab is marked with what it says",
+            tab.activity.mark == .failed && tab.activity.note?.contains("past your $1.00 a task") == true, tab.activity.note ?? "no note")
+        check("a notification says so", AttentionNotifier.usagePosted.count > posted, "\(AttentionNotifier.usagePosted.suffix(2))")
+        // Read again: said once.
+        let before = UsageBudgetWatch.shared.said.count
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in UsageBudgetWatch.shared.check { done.resume() } }
+        check("said once", UsageBudgetWatch.shared.said.count == before)
+        await pause(1)
+        check("no agent running: nothing is offered to stop", asked == 0)
     }
 
     /// Tab Info measures a checkout's disk use, biggest entries first — and
@@ -4463,16 +4605,44 @@ package final class E2ERunner {
         let busy = await worktree("busy")
         try? await git(["merge", "-q", "--no-ff", "-m", "Merge busy", "busy"], in: repo)
         let open = await worktree("open")
+        // ACT-G2: merged, and a process of the run's own runs in it —
+        // reparented, in a session of its own, no terminal.
+        let running = await worktree("running")
+        try? await git(["merge", "-q", "--no-ff", "-m", "Merge running", "running"], in: repo)
         try? await git(["push", "-q", "origin", "main"], in: repo)
 
         app.newTab(in: busy)
         await eventually { self.app.store.selected?.workingDirectory != nil }
         app.newTab(in: repo)
         await eventually { self.app.worktrees.main != nil }
+        let script = out("cleanup-held.py")
+        let pidFile = out("cleanup-held.pid")
+        try? """
+        import os, sys, time
+        os.chdir(sys.argv[1])
+        if os.fork() == 0:
+            os.setsid()
+            if os.fork() == 0:
+                fd = os.open("/dev/null", os.O_RDWR)
+                for n in (0, 1, 2): os.dup2(fd, n)
+                open(sys.argv[2], "w").write(str(os.getpid()))
+                os.execv("/bin/sleep", ["sleep", "173"])
+            os._exit(0)
+        """.write(to: script, atomically: true, encoding: .utf8)
+        _ = await waitForPrompt()
+        await runAndExpect("python3 \(script.path) \(running.path) \(pidFile.path)", file: pidFile, content: nil, "a process held in a merged worktree")
+        let held = contents(pidFile).flatMap { pid_t($0) }.flatMap { LiveActivityKernel().process($0)?.identity }
+        if let held { ActivitySignalGate.shared.register(held) }
+        defer {
+            if let held {
+                ActivitySignalGate.shared.unregister(held)
+                _ = Self.stop([held])
+            }
+        }
         await app.worktrees.refresh(fetch: true)
         check(
             "the merged ones are marked — not the open one, nor one with unpushed commits",
-            Set(app.worktrees.merged.keys) == ["merged", "goneMerged", "dirty", "busy"],
+            Set(app.worktrees.merged.keys) == ["merged", "goneMerged", "dirty", "busy", "running"],
             app.worktrees.merged.keys.sorted().joined(separator: ","))
         check(
             "and say why", app.worktrees.merged["goneMerged"] == .upstreamGone && app.worktrees.merged["merged"] == .mergedInto("origin/main"))
@@ -4488,7 +4658,28 @@ package final class E2ERunner {
         check("listing the two it will remove", text.contains("Remove 2 merged worktrees?"), text)
         check("and why the others stay", text.contains("dirty — uncommitted changes") && text.contains("busy — open in a tab"), text)
         check("not the unmerged one", !text.contains("• open"), text)
+        check(
+            "one kept for what runs in it lists its processes",
+            held != nil && text.contains("• running — 1 process runs in it:") && text.contains("sleep (pid \(held?.pid ?? 0))"), text)
+        var stopBox: NSButton?
+        func walk(_ view: NSView) {
+            if let button = view as? NSButton, button.accessibilityIdentifier() == "cleanup.stopKept" { stopBox = button }
+            view.subviews.forEach(walk)
+        }
+        if let root = window.attachedSheet?.contentView { walk(root) }
+        check(
+            "and offers to stop them and remove it, unticked",
+            stopBox?.title == "Also stop its process and remove “running”…" && stopBox?.state == .off, stopBox?.title ?? "no box")
+        stopBox?.state = .on
         clickSheetButton("Remove")
+        let stopAsked = await eventually(10) { self.sheetTexts().contains { $0.hasPrefix("Stop 1 process and remove “running”?") } }
+        check("stopping is asked again, each process listed", stopAsked && sheetTexts().joined().contains("(pid \(held?.pid ?? 0))"), "\(sheetTexts())")
+        clickSheetButton("Stop and Remove")
+        check(
+            "the process is stopped by its identity and the worktree removed",
+            await eventually(15) {
+                !FileManager.default.fileExists(atPath: running.path) && held.map { LiveActivityKernel().process($0.pid)?.identity != $0 } == true
+            })
         let gone = await eventually(10) {
             !FileManager.default.fileExists(atPath: merged.path) && !FileManager.default.fileExists(atPath: squashed.path)
         }
@@ -4501,7 +4692,7 @@ package final class E2ERunner {
         check(
             "keeps the rest",
             [dirty, busy, open, continued].allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
-                && names.isSuperset(of: ["dirty", "busy", "open", "continued"]))
+                && names.isSuperset(of: ["dirty", "busy", "open", "continued", "running"]))
         check(
             "the list updates", await eventually { self.app.worktrees.worktrees.count == 5 },
             app.worktrees.worktrees.map(\.displayName).joined(separator: ","))
@@ -4953,6 +5144,42 @@ package final class E2ERunner {
         check("with the keyboard", await eventually(3) { self.app.store.selected?.terminal === self.window.firstResponder })
         await overviewKeys(agentTab: agentTab, shell: shell)
         await overviewOtherAgents()
+        await overviewOwnTranscripts(agentTab: agentTab, in: dir, projects: projects)
+    }
+
+    /// FLOW-G7: a second Claude tab in the same folder whose pane's
+    /// conversation is known reads its own transcript — older than the
+    /// folder's newest —, and the first tab keeps the newest one.
+    private func overviewOwnTranscripts(agentTab: Tab, in dir: URL, projects: URL) async {
+        let session = "0e2e0000-0000-4000-8000-00000000f1a7"
+        let transcript =
+            [
+                #"{"type":"ai-title","aiTitle":"Write the release notes"}"#,
+                #"{"type":"user","message":{"role":"user","content":"draft the notes for 1.6.9"}}"#,
+            ].joined(separator: "\n") + "\n"
+        for path in Set([dir.path, dir.resolvingSymlinksInPath().path]) {
+            let file = projects.appendingPathComponent(ClaudeUsageReader.projectFolder(for: path)).appendingPathComponent("\(session).jsonl")
+            try? transcript.write(to: file, atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)], ofItemAtPath: file.path)
+        }
+        app.newTab(in: dir, agent: .claude, startAgent: false)
+        guard let second = app.store.selected, second.id != agentTab.id else { return check("a second Claude tab in the folder", false) }
+        // Its pane's conversation, as the census reads it off a running
+        // Claude's session file; set just before each read, since no
+        // Claude runs here for the census to keep it.
+        let own = await eventuallyAsync(6) {
+            second.paneResumes[ObjectIdentifier(second.terminal)] = AgentResume(agent: .claude, session: session)
+            await self.app.overview.refresh(self.app.store.tabs)
+            return self.app.overview.cards.first { $0.id == second.id }?.claude?.title == "Write the release notes"
+        }
+        let cards = app.overview.cards
+        check(
+            "two Claude tabs in one folder: the second's card reads its own conversation", own,
+            cards.map { "\($0.title): \($0.claude?.title ?? "nil")" }.joined(separator: ", "))
+        check(
+            "and the first's keeps the folder's newest, never the second's",
+            cards.first { $0.id == agentTab.id }?.claude?.title == "Fix the flaky login",
+            cards.first { $0.id == agentTab.id }?.claude?.title ?? "nil")
     }
 
     /// AGT-U3: the cards by keyboard — the highlight on the first, moved

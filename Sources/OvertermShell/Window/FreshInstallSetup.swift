@@ -56,6 +56,31 @@ package enum FreshInstallSetup {
         return true
     }
 
+    // MARK: Agents' notes
+
+    /// The vault's folders agents reach set to `FreshInstall.agentNoteFolders`
+    /// — on a fresh install only, once, never over the person's own value
+    /// (NOTE-G5, D-47). Reads nothing of the user's; an isolated run decides
+    /// nothing unless a scenario asks (`isolatedToo`): every scenario starts
+    /// as a fresh install and reads the whole of its own vault. Returns
+    /// whether it set them.
+    @MainActor @discardableResult
+    package static func chooseAgentNoteFolders(
+        _ launch: FirstRun.Launch, settings: Settings = .shared, defaults: UserDefaults = AppEnvironment.defaults, isolatedToo: Bool = false
+    ) -> Bool {
+        guard launch == .fresh, defaults.object(forKey: FreshInstall.agentNoteFoldersDecidedKey) == nil else { return false }
+        guard !AppEnvironment.isIsolated || isolatedToo else { return false }
+        guard FreshInstall.setsAgentNoteFolders(isSet: settings.isSet(FreshInstall.agentNoteFoldersKey)) else {
+            defaults.set(true, forKey: FreshInstall.agentNoteFoldersDecidedKey)
+            return false
+        }
+        settings.set(FreshInstall.agentNoteFoldersKey, .list(FreshInstall.agentNoteFolders))
+        // Decided only once the file holds it: a write that failed is tried at the next launch.
+        guard (try? SettingsJSON.object(from: settings.fileText))?[FreshInstall.agentNoteFoldersKey] != nil else { return false }
+        defaults.set(true, forKey: FreshInstall.agentNoteFoldersDecidedKey)
+        return true
+    }
+
     // MARK: Panels
 
     /// The optional panels whose tool isn't on this Mac turned off — on a
