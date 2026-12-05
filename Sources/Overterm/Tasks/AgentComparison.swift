@@ -113,6 +113,7 @@ package enum AgentComparison {
         case .open: "Idle"
         case .noTab: "No tab"
         case .done: "Done"
+        case .archived: "Archived"
         }
     }
 

@@ -19,16 +19,20 @@ package struct AgentOverviewView: View {
     package var onTask: ((TaskBoard.Row) -> Void)? = nil
     /// A row's record forgotten.
     package var onForgetTask: ((TaskBoard.Row) -> Void)? = nil
+    /// A row's task archived (#61): asked first.
+    package var onArchiveTask: ((TaskBoard.Row) -> Void)? = nil
     package let onDismiss: () -> Void
 
     package init(
         model: AgentOverviewModel, worktrees: WorktreeModel, theme: ChromeTheme, onChoose: @escaping (Tab.ID) -> Void, onActivity: ((AgentOverviewModel.Card) -> Void)? = nil,
         onOpen: ((AgentOverviewModel.Card, URL) -> Void)? = nil, onAnswer: ((AgentOverviewModel.Card, AgentPrompt.Choice) -> Void)? = nil,
         onSaveSession: ((AgentOverviewModel.Card) -> Void)? = nil,
-        onTask: ((TaskBoard.Row) -> Void)? = nil, onForgetTask: ((TaskBoard.Row) -> Void)? = nil, onDismiss: @escaping () -> Void
+        onTask: ((TaskBoard.Row) -> Void)? = nil, onForgetTask: ((TaskBoard.Row) -> Void)? = nil,
+        onArchiveTask: ((TaskBoard.Row) -> Void)? = nil, onDismiss: @escaping () -> Void
     ) {
         self.onTask = onTask
         self.onForgetTask = onForgetTask
+        self.onArchiveTask = onArchiveTask
         self._model = ObservedObject(wrappedValue: model)
         self._worktrees = ObservedObject(wrappedValue: worktrees)
         self._theme = ObservedObject(wrappedValue: theme)
@@ -47,7 +51,8 @@ package struct AgentOverviewView: View {
                 header
                 if model.mode == .tasks {
                     TaskBoardView(
-                        rows: model.board, highlighted: model.highlightedTask, theme: theme, onTask: { onTask?($0) }, onForget: onForgetTask)
+                        rows: model.board, highlighted: model.highlightedTask, theme: theme, onTask: { onTask?($0) }, onForget: onForgetTask,
+                        onArchive: onArchiveTask)
                 } else {
                     cardGrid
                 }

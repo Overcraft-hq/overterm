@@ -30,10 +30,29 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
     package var comparison: String?
     /// The sibling Keep This One chose.
     package var kept = false
+    /// Archived (#61): its worktree removed, its branch and this record
+    /// kept, to restore; nil while its worktree is there.
+    package var archived: Archived?
     package var created: Date
     package var updated: Date
 
     package var id: String { worktree }
+
+    /// When it was archived, the commit its branch was left at, and
+    /// whether Archive Task committed what wasn't committed.
+    package struct Archived: Codable, Equatable, Sendable {
+        package var date: Date
+        package var head: String?
+        package var committed: Bool
+
+        package init(date: Date, head: String? = nil, committed: Bool = false) {
+            self.date = date
+            self.head = head
+            self.committed = committed
+        }
+    }
+
+    package var isArchived: Bool { archived != nil }
 
     package struct PullRequestRef: Codable, Equatable, Sendable {
         package enum State: String, Codable, Sendable { case open, draft, merged, closed }
@@ -64,7 +83,7 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case worktree, repo, branch, base, task, agent, session, pullRequest, comparison, kept, created, updated
+        case worktree, repo, branch, base, task, agent, session, pullRequest, comparison, kept, archived, created, updated
     }
 
     /// A file edited by hand or written by an older version: what is
@@ -81,6 +100,7 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
         pullRequest = try? c.decodeIfPresent(PullRequestRef.self, forKey: .pullRequest)
         comparison = (try? c.decodeIfPresent(String.self, forKey: .comparison)) ?? nil
         kept = (try? c.decodeIfPresent(Bool.self, forKey: .kept)) ?? false
+        archived = (try? c.decodeIfPresent(Archived.self, forKey: .archived)) ?? nil
         created = (try? c.decodeIfPresent(Date.self, forKey: .created)) ?? Date(timeIntervalSince1970: 0)
         updated = (try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? created
     }
@@ -156,7 +176,7 @@ package final class TaskRecords: ObservableObject {
 
     /// The record of the worktree `directory` is in, if it has one.
     package func record(containing directory: String) -> TaskRecord? {
-        TaskRecord.worktree(containing: directory, among: records.map(\.worktree)).flatMap(record(for:))
+        TaskRecord.worktree(containing: directory, among: records.filter { !$0.isArchived }.map(\.worktree)).flatMap(record(for:))
     }
 
     /// New Task's record: a worktree made again replaces what was kept
@@ -217,9 +237,29 @@ package final class TaskRecords: ObservableObject {
         save(records.filter { $0.worktree != worktree })
     }
 
-    /// The records whose worktree is gone from disk, forgotten.
+    /// Archive Task (#61): `record` kept as archived, its worktree about
+    /// to go — the board lists it, `pruneGone` keeps it.
+    package func archive(_ record: TaskRecord, head: String?, committed: Bool, now: Date = Date()) {
+        var record = record
+        record.archived = TaskRecord.Archived(date: now, head: head, committed: committed)
+        record.updated = now
+        started(record)
+    }
+
+    /// Restore (#61): the archived record live again, at `worktree` — its
+    /// old place or the one Restore found free.
+    package func restore(_ record: TaskRecord, at worktree: String, now: Date = Date()) {
+        var restored = record
+        restored.archived = nil
+        restored.worktree = worktree
+        restored.updated = now
+        save(records.filter { $0.worktree != record.worktree && $0.worktree != worktree } + [restored])
+    }
+
+    /// The records whose worktree is gone from disk, forgotten — but an
+    /// archived one, whose worktree is gone on purpose.
     package func pruneGone(exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) {
-        let kept = records.filter { exists($0.worktree) }
+        let kept = records.filter { $0.isArchived || exists($0.worktree) }
         if kept.count != records.count { save(kept) }
     }
 
@@ -234,7 +274,7 @@ package final class TaskRecords: ObservableObject {
 /// puts it: needs you, working, in review, open, no tab, done. Pure.
 package enum TaskBoard {
     package enum Column: Int, CaseIterable, Sendable, Comparable {
-        case needsYou, working, review, open, noTab, done
+        case needsYou, working, review, open, noTab, done, archived
 
         package var title: String {
             switch self {
@@ -244,6 +284,7 @@ package enum TaskBoard {
             case .open: "Open"
             case .noTab: "No Tab"
             case .done: "Done"
+            case .archived: "Archived"
             }
         }
 
@@ -313,7 +354,7 @@ package enum TaskBoard {
     /// (`worktrees`, the window's repository's). Each tab counts for the
     /// worktree it works in. Ordered by column, then newest first.
     package static func rows(records: [TaskRecord], worktrees: [WorktreeFacts], tabs: [TabFacts]) -> [Row] {
-        var listed = records.map(\.worktree)
+        var listed = records.filter { !$0.isArchived }.map(\.worktree)
         for worktree in worktrees where !listed.contains(worktree.path) { listed.append(worktree.path) }
         var byWorktree: [String: [TabFacts]] = [:]
         for tab in tabs {
@@ -325,6 +366,16 @@ package enum TaskBoard {
         }
         var rows: [(Row, Date)] = []
         for record in records {
+            // Archived (#61): no worktree, so no tab; Restore puts it back.
+            if record.isArchived {
+                rows.append(
+                    (
+                        Row(
+                            worktree: record.worktree, branch: record.branch, title: record.title, task: record.task, agent: record.agent, tab: nil,
+                            tabs: 0, pullRequest: record.pullRequest, column: .archived, record: record), record.created
+                    ))
+                continue
+            }
             let tabs = byWorktree[record.worktree] ?? []
             let live = worktrees.first { $0.path == record.worktree }?.pullRequest
             let pr = live ?? record.pullRequest

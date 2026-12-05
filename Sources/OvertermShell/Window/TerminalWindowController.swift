@@ -662,6 +662,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     actions.openPullRequest = { [weak self] in self?.openWorktreePullRequest($0) }
                     actions.review = { [weak self] in self?.reviewWorktree($0) }
                     actions.finish = { [weak self] in self?.finishTask($0) }
+                    actions.archive = { [weak self] in self?.archiveTask($0) }
                     actions.runCommand = { [weak self] in self?.taskRunCommand(in: $0.path) }
                     actions.run = { [weak self] in self?.runTaskRunCommand(in: $0.path) }
                     actions.openBranchNote = { [weak self] in self?.openBranchNote(of: $0) }
@@ -1171,6 +1172,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 },
                 onTask: { [weak self] row in self?.chooseTaskRow(row) },
                 onForgetTask: { [weak self] row in self?.forgetTask(row) },
+                onArchiveTask: { [weak self] row in self?.archiveTaskRow(row) },
                 onDismiss: { [weak self] in self?.hideAgentOverview() }))
         overviewView.onEscape = { [weak self] in self?.hideAgentOverview() }
         overviewView.onKey = { [weak self] in self?.overviewKey($0) }
@@ -3457,6 +3459,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let review = reviewMenuItem(for: tab) { menu.addItem(review) }
         if let run = taskRunMenuItem(for: tab) { menu.addItem(run) }
         if let finish = finishTaskMenuItem(for: tab) { menu.addItem(finish) }
+        if let archive = archiveTaskMenuItem(for: tab) { menu.addItem(archive) }
         if let compare = agentComparisonMenuItem(for: tab) { menu.addItem(compare) }
         if let save = saveSessionMenuItem(for: tab) { menu.addItem(save) }
         menu.addItem(

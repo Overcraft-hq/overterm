@@ -74,6 +74,7 @@ extension TerminalWindowController {
     /// `start: false` opens it without typing its agent's command (the scenarios).
     package func chooseTaskRow(_ row: TaskBoard.Row, start: Bool = true) {
         if let tab = row.tab { return chooseOverviewCard(tab) }
+        if let record = row.record, record.isArchived { return restoreTask(record, start: start) }
         hideAgentOverview()
         if let record = row.record { return reopenTask(record, start: start) }
         newTab(in: URL(fileURLWithPath: row.worktree))
@@ -84,6 +85,7 @@ extension TerminalWindowController {
     /// (`claude --resume <id>`), any other its last one in the folder.
     /// `start: false` opens the tab without typing (the scenarios).
     package func reopenTask(_ record: TaskRecord, start: Bool = true) {
+        if record.isArchived { return restoreTask(record, start: start) }
         guard FileManager.default.fileExists(atPath: record.worktree) else {
             TaskRecords.shared.forget(record.worktree)
             return tell("The task’s worktree is gone", "\(record.worktree) no longer exists, so “\(record.title)” was taken off the list.")
