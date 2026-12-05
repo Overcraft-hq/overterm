@@ -35,6 +35,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// The canvas showing, when the active buffer is a drawing.
     package var shownDrawingStorage: NSView?
     package var noteObserver: AnyCancellable?
+    /// The vault `noteObserver` follows (the notes' module's model).
+    package weak var noteObservedModel: AnyObject?
     /// A #tag clicked in a note.
     package var onNoteTag: ((String) -> Void)?
     /// A note's shell block to run: its command, for the window to ask

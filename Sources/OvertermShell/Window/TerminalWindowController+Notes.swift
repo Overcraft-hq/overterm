@@ -1,12 +1,52 @@
 import AppKit
 import Combine
 
-/// Notes: the sidebar's panel over the vault (NotesModel, the app's one),
-/// its notes opened in the editor.
+/// Notes: the sidebar's panel over the vault (NotesModel, the app's one) —
+/// or, beside it, a checkout's docs (NOTE-N10, `notesVaults`) — its notes
+/// opened in the editor.
 extension TerminalWindowController {
+    /// The app's one vault: today's note, the branch note, ⌘F's notes.
     package var notes: NotesModel { NotesModel.shared }
 
+    /// The vault the Notes panel shows now: the app's, or a checkout's docs.
+    package var panelNotes: NotesModel { notesVaults.model }
+
+    /// The vault a file is in — the app's or a docs vault opened — else the panel's.
+    package func notesModel(for url: URL?) -> NotesModel {
+        url.flatMap(NotesModel.owning) ?? panelNotes
+    }
+
+    /// The panel on `checkout`'s docs/ as a second vault; false when it has none.
+    @discardableResult
+    package func showDocsVault(of checkout: URL) -> Bool {
+        guard Settings.shared.notesEnabled, notesVaults.showDocs(of: checkout) else { return false }
+        showNotes(nil)
+        return true
+    }
+
+    /// The panel back on the app's vault.
+    package func showAppVault() {
+        notesVaults.showAppVault()
+    }
+
     package func wireNotes() {
+        // The panel's vault changed: the one it left stops reading for this window.
+        notesVaults.$model
+            .dropFirst()
+            .sink { [weak self] model in
+                DispatchQueue.main.async { self?.updateNotesVisibility(showing: model) }
+            }
+            .store(in: &cancellables)
+        // The header offers the selected tab's checkout's docs.
+        store.$selectedID
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    let checkout = self.store.selected?.checkoutSource?.root
+                    if self.notesVaults.checkout != checkout { self.notesVaults.checkout = checkout }
+                }
+            }
+            .store(in: &cancellables)
         sidebarPanel.$panel
             // @Published fires before the value lands.
             .sink { [weak self] panel in
@@ -16,9 +56,12 @@ extension TerminalWindowController {
         // A #tag clicked in a note: the Notes panel, on that tag's notes.
         editor?.onNoteTag = { [weak self] tag in
             guard let self else { return }
+            // The panel on the vault the note is in.
+            let model = self.notesModel(for: self.editor?.active?.url)
+            if let checkout = model.docsCheckout { self.notesVaults.showDocs(of: checkout) } else if model === self.notes { self.notesVaults.showAppVault() }
             self.showNotes(nil)
-            self.notes.tagFilter = tag
-            self.notes.detail = .tags
+            model.tagFilter = tag
+            model.detail = .tags
         }
         // A note's shell block, ▶ Run in terminal: asked, then typed into the selected tab.
         editor?.onRunNoteBlock = { [weak self] command in self?.runNoteCommand(command) }
@@ -42,14 +85,18 @@ extension TerminalWindowController {
     }
 
     /// The panel reads the vault only while some window shows it (CLAUDE.md).
-    package func updateNotesVisibility(panel: SidebarPanel? = nil) {
+    /// Only the vault the panel shows reads for this window.
+    package func updateNotesVisibility(panel: SidebarPanel? = nil, showing: NotesModel? = nil) {
         let shown = sidebarItem?.isCollapsed == false && window?.isVisible != false
-        notes.setVisible(shown && (panel ?? sidebarPanel.panel) == .notes && Settings.shared.notesEnabled, for: self)
+        let visible = shown && (panel ?? sidebarPanel.panel) == .notes && Settings.shared.notesEnabled
+        let showing = showing ?? panelNotes
+        for model in [notes] + NotesModel.openedDocs { model.setVisible(visible && model === showing, for: self) }
     }
 
     /// The note in the editor, highlighted in the tree — said only when it
     /// changes: the editor reports on every edit.
     private func editorShows(_ url: URL?) {
+        let notes = panelNotes
         let note = url.flatMap { notes.vault.contains($0) ? $0 : nil }
         guard notes.current?.standardizedFileURL != note?.standardizedFileURL else { return }
         notes.current = note
@@ -83,7 +130,7 @@ extension TerminalWindowController {
     /// the folder Obsidian's settings say. Cancel makes nothing.
     package func newNote(in folder: URL?) {
         guard Settings.shared.notesEnabled else { return }
-        let notes = self.notes
+        let notes = notesModel(for: folder)
         let folder = notes.newNoteFolder(in: folder, beside: notes.current)
         let place = notes.vault.relativePath(of: folder)
         askForName(
@@ -104,7 +151,7 @@ extension TerminalWindowController {
     package func newDrawing(in folder: URL?) {
         guard Settings.shared.notesEnabled else { return }
         do {
-            openNote(try notes.newDrawing(in: folder))
+            openNote(try notesModel(for: folder).newDrawing(in: folder))
         } catch {
             reportNotesError(error)
         }
@@ -112,7 +159,7 @@ extension TerminalWindowController {
 
     package func newNotesFolder(in folder: URL?) {
         do {
-            let url = try notes.newFolder(in: folder)
+            let url = try notesModel(for: folder).newFolder(in: folder)
             renameNote(url)
         } catch {
             reportNotesError(error)
@@ -120,7 +167,7 @@ extension TerminalWindowController {
     }
 
     package func openNote(_ url: URL, line: Int? = nil) {
-        notes.expandFolders(of: url)
+        notesModel(for: url).expandFolders(of: url)
         openInEditor(url, line: line.map { $0 + 1 })
     }
 
@@ -150,7 +197,7 @@ extension TerminalWindowController {
             let text = try NoteFiles.read(url)
             guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return NSSound.beep() }
             try NoteFiles.write((text as NSString).replacingCharacters(in: edit.range, with: edit.replacement), to: url)
-            notes.reload()
+            notesModel(for: url).reload()
         } catch {
             reportNotesError(error)
         }
@@ -168,6 +215,7 @@ extension TerminalWindowController {
         panel.directoryURL = notes.vault.root.deletingLastPathComponent()
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
+            self?.notesVaults.showAppVault()
             self?.notes.switchVault(to: url)
         }
     }
@@ -308,7 +356,7 @@ extension TerminalWindowController {
             let target = url.deletingLastPathComponent().appendingPathComponent(file)
             // A change of case only is the same file to a case-insensitive disk.
             if file.lowercased() != url.lastPathComponent.lowercased(), let problem = Self.nameProblem(file, at: target) { return problem }
-            guard self.notes.vault.contains(target) else { return "The name can't leave the vault." }
+            guard self.notesModel(for: url).vault.contains(target) else { return "The name can't leave the vault." }
             self.moveNote(url, to: target)
             return nil
         }
@@ -318,6 +366,7 @@ extension TerminalWindowController {
     /// (NoteMove), the links to it written again — not onto a name there is
     /// already, nor out of the vault.
     package func moveNotes(_ urls: [URL], into folder: URL) {
+        let notes = notesModel(for: folder)
         let root = notes.vault.root
         for url in urls {
             guard let target = NoteMove.target(of: url, into: folder, vault: root) else { continue }
@@ -338,7 +387,7 @@ extension TerminalWindowController {
     /// thread; a note open with unsaved edits — in any window — gets the
     /// change in its buffer, still unsaved, and tabs everywhere follow.
     package func moveNote(_ url: URL, to target: URL) {
-        let notes = self.notes
+        let notes = notesModel(for: url)
         notes.whenLoaded { [weak self] in
             guard let self else { return }
             let index = notes.index

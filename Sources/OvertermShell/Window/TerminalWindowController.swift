@@ -19,6 +19,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Which panel the sidebar shows — the window's, not the view's, so
     /// Overgit can be told when to read git and when to stop.
     package let sidebarPanel = SidebarModel()
+    /// Which vault this window's Notes panel shows: the app's, or a checkout's docs (NOTE-N10).
+    package let notesVaults = NotesVaultChoice()
     /// The checkout's history, branches, stashes, tags and remotes.
     package let overgit = OvergitModel()
     package let snippets = SnippetStore()
@@ -632,7 +634,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 snippets: snippets,
                 sessions: sessions,
                 api: apiWorkspace,
-                notes: NotesModel.shared,
+                notesVaults: notesVaults,
                 database: DatabaseModel.shared,
                 dockerPanel: dockerPanel,
                 kubernetesPanel: kubernetesPanel,
@@ -892,7 +894,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 redis: RedisSlotView(model: redisSlot, theme: theme, actions: redisSlotActions),
                 database: DatabaseSlotView(model: databaseSlot, theme: theme, actions: databaseSlotActions),
                 mcp: MCPPageView(inspector: apiWorkspace.mcp, theme: theme, close: { [weak self] in self?.toggleDiff(nil) }),
-                graph: NotesGraphView(model: NotesModel.shared, theme: theme, open: { [weak self] in self?.openNote($0) }),
+                graph: NotesGraphHost(choice: notesVaults, theme: theme, open: { [weak self] in self?.openNote($0) }),
                 manifest: KubeManifestDiffView(
                     pane: kubernetesManifest, page: kubernetesPage, theme: theme, onClose: { [weak self] in self?.toggleDiff(nil) },
                     onOpen: { [weak self] in self?.openInEditor($0) }, onShowPage: { [weak self] in self?.showKubernetesExpandedSource($0) }),
@@ -5907,6 +5909,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         overviewPoll?.invalidate()
         inboxPoll?.invalidate()
         NotesModel.shared.setVisible(false, for: self)
+        for docs in NotesModel.openedDocs { docs.setVisible(false, for: self) }
         forgetKubernetesCheckouts()
         for page in pages.all { page.windowClosing?() }
         // The Dock badge and the menu bar item count the windows still open.

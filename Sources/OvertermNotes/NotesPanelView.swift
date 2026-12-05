@@ -63,11 +63,19 @@ package struct NotesPanelView: View {
     /// The keys it names, as bound now.
     @ObservedObject var keys = Keybindings.shared
     package let actions: NotesActions
+    /// The window's choice of vault: the app's, or a checkout's docs (NOTE-N10).
+    package let vaults: NotesVaultChoice?
 
-    package init(model: NotesModel, theme: ChromeTheme, actions: NotesActions) {
+    package init(model: NotesModel, theme: ChromeTheme, actions: NotesActions, vaults: NotesVaultChoice? = nil) {
         self._model = ObservedObject(wrappedValue: model)
         self._theme = ObservedObject(wrappedValue: theme)
         self.actions = actions
+        self.vaults = vaults
+    }
+
+    /// What the header says of the vault shown — a checkout's docs said so.
+    package static func vaultLabel(_ model: NotesModel) -> String {
+        model.isDocs ? "Vault: \(model.title), a checkout's docs" : "Vault: \(model.vault.name)"
     }
 
     package var body: some View {
@@ -119,22 +127,47 @@ package struct NotesPanelView: View {
     private var header: some View {
         HStack(spacing: 2) {
             Menu {
-                ForEach(model.knownVaults, id: \.self) { root in
-                    Toggle(
-                        isOn: Binding(
-                            get: { root.standardizedFileURL == model.vault.root },
-                            set: { _ in model.switchVault(to: root) })
-                    ) {
-                        Text(verbatim: root.lastPathComponent)
+                Section("Your Vault") {
+                    ForEach(NotesModel.shared.knownVaults, id: \.self) { root in
+                        Toggle(
+                            isOn: Binding(
+                                get: { !model.isDocs && root.standardizedFileURL == model.vault.root },
+                                set: { _ in
+                                    vaults?.showAppVault()
+                                    NotesModel.shared.switchVault(to: root)
+                                })
+                        ) {
+                            Text(verbatim: root.lastPathComponent)
+                        }
+                        .help(root.path)
                     }
-                    .help(root.path)
+                }
+                // A checkout's docs/, beside the vault — never instead of it.
+                if let vaults, let checkout = model.docsCheckout ?? (vaults.docsOffer != nil ? vaults.checkout : nil) {
+                    Section("This Checkout") {
+                        Toggle(
+                            isOn: Binding(
+                                get: { model.isDocs },
+                                set: { on in
+                                    if on { vaults.showDocs(of: checkout) } else { vaults.showAppVault() }
+                                })
+                        ) {
+                            Text(verbatim: "\(checkout.lastPathComponent)/docs")
+                        }
+                        .help(checkout.appendingPathComponent("docs").path)
+                    }
                 }
                 Divider()
                 Button("Open Folder as Vault…", action: actions.chooseVault)
-                Button("Reveal Vault in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.vault.root]) }
+                Button(model.isDocs ? "Reveal Docs in Finder" : "Reveal Vault in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([model.vault.root])
+                }
             } label: {
                 HStack(spacing: 3) {
-                    Text(verbatim: model.vault.name)
+                    if model.isDocs {
+                        Image(systemName: "book.closed").font(.system(size: ChromeMetrics.text(10)))
+                    }
+                    Text(verbatim: model.title)
                         .font(.system(size: ChromeMetrics.text(11), weight: .semibold))
                         .textCase(.uppercase)
                         .lineLimit(1)
@@ -149,7 +182,7 @@ package struct NotesPanelView: View {
             // The vault's name before the buttons: they fold into ⋯ first.
             .layoutPriority(1)
             .help(model.vault.root.path)
-            .accessibilityLabel(Text(verbatim: "Vault: \(model.vault.name)"))
+            .accessibilityLabel(Text(verbatim: Self.vaultLabel(model)))
             .accessibilityIdentifier("notesVault")
             Spacer(minLength: 4)
             if model.isLoading && model.tree != nil { ProgressView().controlSize(.mini) }
@@ -167,7 +200,8 @@ package struct NotesPanelView: View {
             .help("New Note or Drawing")
             .accessibilityLabel("New Note or Drawing")
             .accessibilityIdentifier("notesNew")
-            PanelHeaderButton(symbol: "calendar", help: "Today’s Note", action: actions.dailyNote, theme: theme)
+            // Today's note is the app vault's: not offered over a checkout's docs.
+            if !model.isDocs { PanelHeaderButton(symbol: "calendar", help: "Today’s Note", action: actions.dailyNote, theme: theme) }
             Menu {
                 Button("New Folder") { actions.newFolder(nil) }
                 Button("Collapse All", action: model.collapseAll)

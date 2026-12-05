@@ -264,6 +264,8 @@ extension E2ERunner {
                         == projects.resolvingSymlinksInPath().path
             }, app.store.selected?.workingDirectory ?? "-")
 
+        await docsVaultChecks()
+
         app.sidebarPanel.panel = .files
         check("another panel stops the reading", await eventually(2) { !notes.visible })
     }
