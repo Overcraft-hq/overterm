@@ -61,6 +61,8 @@ final class SettingsHeldTests: XCTestCase {
                 "browser.agentHosts",
                 // ERA-N8: status lines and questions, other worktrees' file names.
                 "agents.coordination", "agents.worktreeFileNames",
+                // MCP-G13: a file or a review opened for the person.
+                "agents.openInFront",
                 // TF-N2: which scanner binaries a Lint runs.
                 "terraform.tflintPath", "terraform.trivyPath", "terraform.checkovPath",
                 // GIT-N9: git's and GitHub's reads.

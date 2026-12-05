@@ -175,6 +175,7 @@ extension E2ERunner {
             "\(app.store.reviews.count)")
         for open in app.store.reviews { app.closeReview(open) }
         check("closing them all leaves the terminal", app.store.reviews.isEmpty && app.reviewView?.isHidden == true)
+        await agentShowChecks(repo: repo, terminalTab: terminalTab)
     }
 
     /// One of the page's keys, handed to the page itself — no system event.

@@ -597,6 +597,10 @@ package final class Settings: ObservableObject {
     /// and `request_action` (AgentHandBackMCP, MCP-N3):
     /// held when edited outside the page.
     package var agentCoordination: Bool { bool("agents.coordination") }
+    /// Agents' `ui_open_file` and `ui_open_review` (AgentShowMCP, MCP-G13):
+    /// a file or a review opened beside the terminal, never the keyboard
+    /// taken; held when edited outside the page.
+    package var agentOpensInFront: Bool { bool("agents.openInFront") }
     /// Per-turn checkpoints of agents' checkouts (ERA-N2).
     package var checkpoints: Bool { bool("agents.checkpoints") }
     /// Keep the Mac awake while an agent's turn runs (`AgentTurnAwake`).

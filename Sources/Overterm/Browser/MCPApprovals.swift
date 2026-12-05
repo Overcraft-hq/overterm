@@ -35,6 +35,10 @@ package final class MCPApprovals: ObservableObject {
         /// Work an agent hands back (`request_action`, MCP-N3): the card's
         /// words are Overterm's, made from it; Allow opens its page.
         package var handBack: AgentHandBack? = nil
+        /// Something an agent offers to show (`ui_open_file`,
+        /// `ui_open_review`, MCP-G13): never a sheet — a sheet would take
+        /// the keyboard —, only the card and the tab's mark; Open shows it.
+        package var show: AgentShow? = nil
 
         package static func == (a: Request, b: Request) -> Bool { a.id == b.id }
 
@@ -70,11 +74,11 @@ package final class MCPApprovals: ObservableObject {
 
     /// The request, answered: by the sheet, the card, or the clock.
     package func request(
-        _ confirmation: WriteConfirmation, pane: String?, question: AgentQuestion? = nil, handBack: AgentHandBack? = nil
+        _ confirmation: WriteConfirmation, pane: String?, question: AgentQuestion? = nil, handBack: AgentHandBack? = nil, show: AgentShow? = nil
     ) async -> Outcome {
         var asked = confirmation
         if asked.asker == nil { asked.asker = await MCPAsker.current() }
-        let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date(), question: question, handBack: handBack)
+        let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date(), question: question, handBack: handBack, show: show)
         let timeout = Self.timeout
         MCPCallLog.shared.asked()
         let outcome = await withCheckedContinuation { continuation in
@@ -103,6 +107,11 @@ package final class MCPApprovals: ObservableObject {
     /// How many hand-backs `pane` has waiting (`AgentHandBack.perPane`).
     package func handBacks(pane: String) -> Int {
         pending.count { $0.pane == pane && $0.handBack != nil }
+    }
+
+    /// The offer `pane` has waiting to show something, if any: one a pane.
+    package func showing(pane: String) -> Request? {
+        pending.first { $0.pane == pane && $0.show != nil }
     }
 
     /// Whether `pane` has a question waiting: one at a time a pane.
@@ -143,7 +152,7 @@ package final class MCPApprovals: ObservableObject {
     /// A pane's request as today's sheet, on its window — when its tab is
     /// looked at again, or at once when that window is in front. Once.
     package func showSheet(_ id: UUID, on window: NSWindow) {
-        guard sheets[id] == nil, window.attachedSheet == nil, let request = pending.first(where: { $0.id == id }) else { return }
+        guard sheets[id] == nil, window.attachedSheet == nil, let request = pending.first(where: { $0.id == id }), request.show == nil else { return }
         if let question = request.question {
             let alert = Self.questionAlert(request, question)
             sheets[id] = (window, alert.window)

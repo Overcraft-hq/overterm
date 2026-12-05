@@ -87,6 +87,7 @@ extension E2ERunner {
         let others = [
             "browser.agentControl", "api.agentControl", "notes.agentAccess", "database.agentAccess", "docker.agentAccess",
             "kubernetes.agentAccess", "terraform.agentAccess", "agents.gitAccess", "agents.coordination",
+            "agents.openInFront",
         ]
         let before = others.map { Settings.shared.fileValue($0) }
         for key in others { Settings.shared.set(key, .bool(false)) }
