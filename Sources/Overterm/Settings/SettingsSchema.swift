@@ -681,6 +681,11 @@ package enum SettingsSchema {
                     "While an agent in any tab is working, Overterm holds a sleep assertion so the Mac doesn't idle-sleep in the middle of a turn — the display may still sleep. Given back when the turn ends, when the agent waits for you, or when its tab closes; Activity's Preventing Sleep column shows it on Overterm's row.",
                 kind: .toggle, defaultValue: .bool(true)),
             SettingSpec(
+                key: "agents.hooks", section: .agents, group: "Turns", title: "Hear Claude Code's own hooks",
+                help:
+                    "Claude Code started from Overterm gets a settings file of Overterm's for that launch (--settings), added to your own hooks, never written into ~/.claude: when its turn starts and ends, which tool it runs or asks to run, and when it waits, it tells its own pane — the tab's mark and the Inbox's card say the tool and its command, secrets masked. No token in the file: the hook reads the pane's own. Reading the screen stays for everything else. Takes effect for agents started after the change.",
+                kind: .toggle, defaultValue: .bool(true)),
+            SettingSpec(
                 key: "agents.newTaskBase", section: .agents, group: "New Task", title: "New branches start from",
                 help: "Empty: the main worktree's branch.", kind: .text(placeholder: "the main worktree's branch", monospaced: true),
                 defaultValue: .string("")),
