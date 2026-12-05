@@ -88,10 +88,10 @@ package struct SelectionBar: View {
 package struct AskAgentView: View {
     @ObservedObject package var model: AskAgentModel
     @ObservedObject package var theme: ChromeTheme
-    package let send: () -> Void
+    package let send: (AskAgentModel.Delivery) -> Void
     package let cancel: () -> Void
 
-    package init(model: AskAgentModel, theme: ChromeTheme, send: @escaping () -> Void, cancel: @escaping () -> Void) {
+    package init(model: AskAgentModel, theme: ChromeTheme, send: @escaping (AskAgentModel.Delivery) -> Void, cancel: @escaping () -> Void) {
         self._model = ObservedObject(wrappedValue: model)
         self._theme = ObservedObject(wrappedValue: theme)
         self.send = send
@@ -100,7 +100,7 @@ package struct AskAgentView: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            label("Type into")
+            label(model.chosenSends ? "Send to" : "Type into")
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(model.targets) { target in
                     Button {
@@ -184,11 +184,26 @@ package struct AskAgentView: View {
                 .padding(.horizontal, 10)
                 .frame(height: ChromeMetrics.row(30))
                 .background(RoundedRectangle(cornerRadius: 7).fill(theme.term))
-                .onSubmit(send)
-            HStack {
+                .onSubmit { send(model.chosenSends ? .send : .type) }
+            HStack(spacing: 8) {
+                // The agent's tab isn't switched to: what you were doing stays in front.
+                if model.chosen != nil {
+                    chip("Stay here", $model.staysHere).accessibilityIdentifier("askAgent.stayHere")
+                }
                 Spacer()
                 Button("Cancel", action: cancel)
-                Button("Type It  ↩", action: send).keyboardShortcut(.defaultAction)
+                if model.chosenSends {
+                    // Typed, Return yours: a keystroke away (D-22).
+                    Button("Type It  ⌥↩") { send(.type) }.keyboardShortcut(.return, modifiers: .option).accessibilityIdentifier("askAgent.typeIt")
+                    Button("Send  ↩") { send(.send) }.keyboardShortcut(.defaultAction).accessibilityIdentifier("askAgent.send")
+                        .help("Sent when its turn is over and it asks nothing; queued for then otherwise")
+                } else {
+                    Button("Type It  ↩") { send(.type) }.keyboardShortcut(.defaultAction)
+                        .help(
+                            model.chosen == nil
+                                ? "Typed into the new tab once its agent starts; Return is yours"
+                                : "Typed, not sent: only an agent whose hooks speak (Claude Code started from Overterm) can be sent to")
+                }
             }
         }
         .padding(14)

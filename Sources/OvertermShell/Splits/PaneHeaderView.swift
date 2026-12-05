@@ -80,6 +80,7 @@ package struct PaneHeaderView: View {
             }
             KubeRunWarningLabel(blocks: blocks, kubeconfig: pane.environment["KUBECONFIG"], pin: pane.kubePin, lost: pane.kubePinLost != nil)
             TerraformRunWarningLabel(tag: pane.processTag, pinnedRoot: pane.terraformRoot, agentGuard: pane.terraformAgentGuard)
+            KillsNotGuardedLabel(guard: pane.killGuard)
             if isFocused, secure.protects(pane) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
@@ -644,6 +645,27 @@ package struct KubeRunWarningLabel: View {
             .accessibilityIdentifier("pane.kubeWarning")
             // Onboarding T2: the first pane whose header says production.
             .onAppear { Start.shared.note(.productionPane(.kubernetes(context: warning.displayName))) }
+        }
+    }
+}
+
+/// An agent started here with no way to deny mass process kills (ACT-N3,
+/// `AgentKillGuard`): Codex, pi — said for as long as the pane lives.
+package struct KillsNotGuardedLabel: View {
+    package let `guard`: AgentKillGuard.Launch
+
+    package var body: some View {
+        if case .notGuarded(let why) = `guard` {
+            Text(verbatim: "kills not guarded")
+                .font(.system(size: ChromeMetrics.text(10), weight: .medium))
+                .foregroundStyle(TerraformPanelView.remote)
+                .padding(.horizontal, 5)
+                .frame(height: 16)
+                .background(RoundedRectangle(cornerRadius: 4).stroke(TerraformPanelView.remote.opacity(0.6)))
+                .lineLimit(1)
+                .fixedSize()
+                .help(why)
+                .accessibilityIdentifier("pane.killsNotGuarded")
         }
     }
 }

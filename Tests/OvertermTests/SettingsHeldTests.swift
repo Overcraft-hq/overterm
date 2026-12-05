@@ -69,6 +69,8 @@ final class SettingsHeldTests: XCTestCase {
                 "general.usageWarnAt", "general.usageDayBudget", "general.usageTaskBudget", "general.usageBudgetStop",
                 // NOTE-G5: the vault's folders agents reach.
                 "notes.agentFolders",
+                // ACT-N3: mass process kills denied at an agent's launch.
+                "agents.killGuard",
             ])
         // Agents' access anywhere, and the binaries Overterm runs with a cluster's credentials.
         for spec in SettingsSchema.all where spec.key.hasPrefix("kubernetes.agent") || spec.key.hasSuffix("Path") && spec.key.hasPrefix("kubernetes.") {

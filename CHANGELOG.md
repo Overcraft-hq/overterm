@@ -24,6 +24,7 @@ version is tagged `v<version>`.
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - ⌘K over the Docker, Kubernetes and Activity pages lists the selected row's actions first, as its right-click menu has them: the ones that can't be done now dimmed with why, a write asked first as from the menu
 - Agents: Claude Code started from Overterm tells it through its own hooks — added for that launch beside yours, nothing written into ~/.claude — when its turn starts and ends and which tool it asks to run; the tab's mark and the Inbox's card say the tool and its command, secrets masked (Settings ▸ Agents ▸ Hear Claude Code's own hooks)
+- Ask Agent sends to a Claude Code tab started from Overterm: Send ↩ presses Return when its turn is over and it asks nothing, else queues it for then; Type It ⌥↩ only types; Stay here sends without switching tabs
 - Agents: prompts can be queued for a Claude Code tab (Edit ▸ Queue a Prompt for This Agent…, or the pane header's "N queued"): each is sent when its own hooks say the turn ended and nothing is asked — reordered, paused or cleared from the sheet, never sent to a pane pinned to production
 - Agents: the Mac stays awake while an agent's turn runs and sleeps again when it ends, waits for you or its tab closes — shown in Activity's Preventing Sleep column, switched off in Settings ▸ Agents
 - Editor: the header's ± shows the file against HEAD or the branch's base inline — removed lines above the lines that replaced them, new ones shaded — with Next/Previous Change and Revert Hunk (asked, undoable); a clean file another program rewrote offers it
@@ -113,6 +114,7 @@ version is tagged `v<version>`.
 - New Task from This Pull Request (Overgit's pull request row), and New Task says when From is behind its upstream, with Fetch and Use origin/… — nothing fetched unasked
 - The Pull Request pane draws a description's headings, lists, task boxes, code and quotes (its images as links), and its links and checks open in the browser column when Settings ▸ Browser says so
 - Terraform's state and test views answer the plan's keys: ↑↓ or j/k, ↩ to open a resource or go to where a test failed, / to filter, o to open the block, ⌘C to copy the address
+- Agents: Claude Code, opencode and Gemini CLI started from Overterm are refused pkill, killall, kill of a process group and kill of what a command or xargs found, so one worktree's agent can't kill every worktree's servers; Codex's and pi's panes say "kills not guarded" (Settings ▸ Agents)
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - Files, Sessions, Snippets and Terraform's roots open a row's menu with `m` (⇧F10 too), as Overgit does; Docker's keys that can't act say why beside the section's title; Activity's `?` says its letters are htop's on purpose; a Redis row's Delete… shows it asks
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there

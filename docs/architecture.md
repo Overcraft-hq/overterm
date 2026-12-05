@@ -1000,8 +1000,18 @@ while it is on screen — which is also the only time a strip over it would
 mean anything.
 
 What gets built is one string (`AskAgentModel.prompt`), which is the part
-worth testing; it is **typed, not sent**, so what to do with it is still
-yours to finish.
+worth testing. Where the target's agent's own hooks speak (ERA-G2; a
+`Target.sends`), the sheet's default is **Send ↩** (ERA-U7, D-22):
+`send(_:toAgent:)` types it and presses Return on its own only when the
+hooks say its turn is over and nothing is asked — `PromptQueue.hold` over
+the prompt alone — and otherwise puts it in the pane's queue (ERA-N4),
+behind what is queued already, to go when the turn ends; never into a
+turn or over a question, never sent into a pane pinned to production
+(typed only there), never typed at a Terraform ask. **Type It ⌥↩** types
+it, Return yours; with no hooks (any other agent, a new tab) Type It is
+the only button. "Stay here" (`AskAgentModel.staysHere`, kept between
+sheets) leaves the tab you are in in front and says in its pane what was
+done.
 
 Other places open the same sheet with what they know: a note, a browser
 page, an API response, a Docker container. What they bring is the text,
@@ -2493,6 +2503,34 @@ Gemini CLI; unverified: Claude Code, its rules checked against its
 splitter, not run; not possible: Codex, pi, Gemini under an
 administrator's policies). The installed CLI's version is left out: no
 version is kept in the code, and asking each CLI would run it.
+
+**Mass process kills denied at launch** (ACT-N3, D-13; `AgentKillGuard`,
+pure). One worktree's agent freeing "its" port with `pkill node` kills
+every worktree's server. With `agents.killGuard` (on by default, held when
+edited outside the page) `agentCommand` — new, resumed, restored and
+saved-layout agents alike — adds deny rules for `pkill` and `killall`
+whatever their arguments, `kill` of a group or of everything (`kill -9 -1`,
+`kill -TERM -4242`, `kill -- -4242`, `kill 0`), and `kill` of what a
+command or a pipe found (`kill -9 $(lsof -ti :3000)`, a backquoted one,
+`… | xargs kill`); `kill <pid>` stays, the pid Activity's `proc_mine` and
+`port_holder` name. Terraform's guard and this one are one set of rules
+(`AgentDenials`): Claude Code's in one `--disallowedTools` word, last (it
+takes every word after it); opencode's in one `OPENCODE_PERMISSION`;
+Gemini's in one `--admin-policy` file named by the guards in it
+(`gemini-terraform-kill-deny.toml`). Codex and pi have no per-command deny:
+`.notGuarded`, their pane's header says "kills not guarded"
+(`KillsNotGuardedLabel`); Settings ▸ Agents' table has a row for it.
+The spike, read in Claude Code 2.1.322's bundled code (not run: a session
+reaches its model provider): a rule with `*` is an anchored regex, `*` any
+run, blanks collapsed; `X:*` matches `X`, `X …` and `xargs X …`; a deny
+rule is tried against the whole command and each command of a pipe or
+chain, with redirections, leading assignments, the wrappers it knows
+(`sudo`, `env`, `nohup`, `timeout`, `nice`, `exec`, `command`…) and a
+path's directory taken off first — so `sudo pkill -f x`, `/usr/bin/pkill`
+and `cd a && pkill x` meet the prefix rules. `denies` is the tests' model
+of that, not Claude Code's code; whether the rules hold under
+`--dangerously-skip-permissions` is its documentation's word. A seat belt:
+a script, `bash -c`, `make` or a typed-out list of pids get around it.
 
 ## Usage
 

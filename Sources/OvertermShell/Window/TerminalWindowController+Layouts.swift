@@ -169,6 +169,7 @@ extension TerminalWindowController {
                 workingDirectory: folder, initialInput: typed, fontSize: fontSize, environment: outcome?.environment ?? [:], kubePin: outcome?.pin,
                 kubePinLost: outcome?.lost)
             pane.terraformAgentGuard = agent?.launch ?? .none
+            pane.killGuard = agent?.kills ?? .none
             if AppEnvironment.isIsolated, let input { layoutStartInputs[ObjectIdentifier(pane)] = input }
             return pane
         }

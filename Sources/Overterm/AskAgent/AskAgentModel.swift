@@ -19,15 +19,24 @@ package final class AskAgentModel: ObservableObject {
         package let detail: String
         package let color: TabColor?
         package let agent: Agent?
+        /// Send can press Return here: its agent's own hooks speak
+        /// (ERA-G2), so whether its turn is over is known, not guessed.
+        package let sends: Bool
 
-        package init(id: Tab.ID?, title: String, detail: String, color: TabColor?, agent: Agent?) {
+        package init(id: Tab.ID?, title: String, detail: String, color: TabColor?, agent: Agent?, sends: Bool = false) {
             self.id = id
             self.title = title
             self.detail = detail
             self.color = color
             self.agent = agent
+            self.sends = sends
         }
     }
+
+    /// How the text goes (ERA-U7, D-22): typed and sent — Return pressed
+    /// once its turn is over, else queued for it — or only typed, the
+    /// rest yours to finish.
+    package enum Delivery: Equatable, Sendable { case send, type }
 
     /// What goes along with the selection. Each is only offered when there
     /// is something to put in it.
@@ -83,6 +92,13 @@ package final class AskAgentModel: ObservableObject {
     /// "Send unmasked": what the gate masked goes as it was (AGT-G4). Off
     /// at every sheet; only what the gate masked, never a feature's own.
     @Published package var sendsUnmasked = false
+    /// "Stay here": the text goes without switching to the agent's tab.
+    /// Kept from one sheet to the next, as the person left it.
+    @Published package var staysHere = false
+
+    /// Whether the chosen target takes Send: an agent tab whose hooks speak.
+    /// A new tab's agent has said nothing yet: its text is only typed.
+    package var chosenSends: Bool { chosen != nil && targets.first { $0.id == chosen }?.sends == true }
 
     package var lines: Int { selection.isEmpty ? 0 : selection.components(separatedBy: "\n").count }
 
