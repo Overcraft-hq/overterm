@@ -55,7 +55,7 @@ final class SettingsHeldTests: XCTestCase {
                 "terraform.enabled", "terraform.agentWriteGuard", "terraform.agentAccess", "activity.enabled",
                 "activity.agentAccess",
                 // P01 (MCP-G6): every feature's agent switches.
-                "browser.agentControl", "api.agentControl", "notes.agentAccess", "notes.agentDrawings", "database.agentAccess",
+                "browser.agentControl", "api.agentControl", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
                 // P11 (MCP-G1): where an agent's browser goes without asking.
                 "browser.agentHosts",

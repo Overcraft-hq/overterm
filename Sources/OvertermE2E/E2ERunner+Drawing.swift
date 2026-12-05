@@ -128,6 +128,8 @@ extension E2ERunner {
             again != nil && FileManager.default.fileExists(atPath: root.appendingPathComponent("Sketches/Architecture 1.excalidraw.md").path)
                 && (try? String(contentsOf: architecture, encoding: .utf8)).flatMap { DrawingFile.parse($0, markdown: true) } == written)
 
+        await agentNoteChecks(notes: notes, root: root)
+
         // Embedded in a note: drawn as its picture in the reading view.
         let board = root.appendingPathComponent("Board.md")
         try? "# Board\n\n![[Architecture.excalidraw]]\n".write(to: board, atomically: true, encoding: .utf8)

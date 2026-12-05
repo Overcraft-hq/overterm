@@ -3526,6 +3526,17 @@ in it, and `.obsidian/` is read for where things go, never written.
   `FreshInstallSetup.chooseAgentNoteFolders`, never over the person's own
   value). What a tool returns still leaves through the agents' one text
   gate (`AgentText`), secrets masked.
+  `notes_add` (NOTE-N2, D-14 (b); Settings ▸ Notes ▸ "Agents can ask to change
+  the vault — new notes only", `notes.agentWrites`, off by default and held when edited outside)
+  is the second tool that writes: a new Markdown note, asked every time
+  through `MCPApprovals` — the calling pane's sheet or Inbox card — with its
+  title, folder and first lines (`NoteAddition`, pure: the name from the
+  title, never a path; what looks secret masked by `Secrets` before it is
+  shown or written; a header of properties — `added-by`, `checkout`,
+  `branch`, `added` — from the pane's agent, `GitMCP.scene` and its HEAD).
+  Only into a folder open to agents (the first the setting lists by
+  default), its path checked before asking and again once named; written by
+  `NoteFiles.add`, which refuses a file that is there, here or in iCloud.
 - **Elsewhere**: ⌘F lists notes after the checkout (`NotesSearch`); the
   Graph View (`NotesGraph`, deterministic force layout off the main thread)
   joins the right-hand slot; the panel's lower half is backlinks, outline,

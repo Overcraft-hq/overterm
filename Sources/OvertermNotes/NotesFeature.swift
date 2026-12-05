@@ -113,6 +113,9 @@ package enum NotesFeature {
                         + (settings.notesAgentDrawings
                             ? " notes_draw makes a new Excalidraw drawing from boxes, arrows and text — a diagram the user asked for, opened beside the terminal."
                             : "")
+                        + (settings.notesAgentWrites
+                            ? " notes_add asks the user to add a new Markdown note — a summary of your work — never over one that is there."
+                            : "")
                 },
                 call: { name, arguments, context in try await NotesMCP.call(name, arguments, notes: NotesModel.shared, pane: context.pane) }))
     }
