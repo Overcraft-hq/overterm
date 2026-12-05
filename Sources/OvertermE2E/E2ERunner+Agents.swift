@@ -32,7 +32,12 @@ extension E2ERunner {
         let gemini = app.agentCommand(.gemini, in: scratch).command
         let defaults = AgentLaunchFiles.directory.appendingPathComponent(serving ? "gemini-defaults-mcp.json" : "gemini-defaults.json")
         check("Gemini gets a defaults file of Overterm's", gemini.contains("GEMINI_CLI_SYSTEM_DEFAULTS_PATH='\(defaults.path)' gemini"), gemini)
-        check("and its Terraform policy at the admin tier", gemini.contains("--admin-policy '\(AgentLaunchFiles.directory.path)/gemini-terraform-deny.toml'"), gemini)
+        // Terraform's and the kill guard's rules in one policy file, named once.
+        let policyFile = AgentLaunchFiles.directory.appendingPathComponent("gemini-terraform-kill-deny.toml")
+        check("and its Terraform and kill policy at the admin tier", gemini.contains("--admin-policy '\(policyFile.path)'"), gemini)
+        let policyText = (try? String(contentsOf: policyFile, encoding: .utf8)) ?? ""
+        check("the policy holds both", policyText.contains("terraform apply") && policyText.contains("'pkill'"), policyText)
+        await killGuardChecks(opencode: opencode, gemini: gemini)
         let mode = (try? FileManager.default.attributesOfItem(atPath: defaults.path))?[.posixPermissions] as? Int
         let defaultsText = (try? String(contentsOf: defaults, encoding: .utf8)) ?? ""
         check("written for the user alone", mode == 0o600, "\(mode ?? -1)")
@@ -243,6 +248,40 @@ extension E2ERunner {
 }
 
 extension E2ERunner {
+    /// ACT-N3: every launch path's command carries the mass kill rules —
+    /// Claude Code's in the one `--disallowedTools` word, last; opencode's
+    /// in its `OPENCODE_PERMISSION`; Codex said not guarded on its pane;
+    /// the setting off, nothing added.
+    func killGuardChecks(opencode: String, gemini: String) async {
+        let claude = app.agentCommand(.claude, in: scratch)
+        check("Claude Code's launch carries the kill rules", AgentKillGuard.carriesRules(claude.command) && claude.kills == .denied, claude.command)
+        check("in the one --disallowedTools word, last", claude.command.components(separatedBy: "--disallowedTools").count == 2 && claude.command.hasSuffix(")'"))
+        check("opencode's deny pkill", opencode.contains("\"pkill*\":\"deny\""), opencode)
+        let codex = app.agentCommand(.codex, in: scratch)
+        check("Codex isn't guarded against kills, and says so", { if case .notGuarded = codex.kills { true } else { false } }())
+        check("nothing of it on Codex's line", !codex.command.contains("pkill"), codex.command)
+
+        // A resumed agent is started as a new one is.
+        let resumed = app.agentCommand(.claude, base: "claude --resume e2e-session", in: scratch).command
+        check("a resumed agent carries them", resumed.hasPrefix("claude --resume e2e-session") && AgentKillGuard.carriesRules(resumed), resumed)
+
+        // The pane remembers, and Codex's header says so.
+        app.newTab(in: scratch, agent: .codex, startAgent: false)
+        guard let codexTab = app.store.selected, codexTab.agent == .codex else { return check("a Codex tab", false) }
+        check("its pane knows it isn't guarded", { if case .notGuarded = codexTab.terminal.killGuard { true } else { false } }())
+        Self.accessibilityTree(true)
+        check("its header says \"kills not guarded\"", await eventually(5) { Self.accessibilityPress("pane.killsNotGuarded", in: self.window.contentView ?? NSView(), press: false) })
+        Self.accessibilityTree(false)
+        app.newTab(in: scratch, agent: .claude, startAgent: false)
+        check("a Claude tab's pane knows it was guarded", app.store.selected?.terminal.killGuard == .denied)
+
+        // Off: nothing added.
+        Settings.shared.set("agents.killGuard", .bool(false))
+        let off = app.agentCommand(.claude, in: scratch)
+        check("the setting off, no kill rules", !off.command.contains("Bash(pkill") && off.kills == .none, off.command)
+        Settings.shared.set("agents.killGuard", .bool(true))
+    }
+
     /// ERA-G2: Claude Code's launch names Overterm's hooks file, and the
     /// hook's own line, run in a real pane with that pane's environment,
     /// reaches the bridge — the tab marked with the tool, the Inbox's card

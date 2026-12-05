@@ -62,6 +62,9 @@ package final class TerminalView: NSView {
     /// An agent started here and how Terraform's writes were guarded at
     /// its launch (`TerraformAgentGuard`, 3.4): its header says when not.
     package var terraformAgentGuardStorage: Any?
+    /// How mass process kills were guarded at its agent's launch
+    /// (`AgentKillGuard`, ACT-N3): its header says when not.
+    package var killGuard: AgentKillGuard.Launch = .none
     /// A pod's tab (`e`, `A`, `t`): the pod's plain env values, which ⌘L
     /// on its output scrubs as the page's Logs tab does. In memory only.
     package var kubePodEnv: [(key: String, value: String)] = []

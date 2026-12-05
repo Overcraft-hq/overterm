@@ -67,6 +67,8 @@ final class SettingsHeldTests: XCTestCase {
                 "agents.gitAccess",
                 // ERA-N5: the spend caps and the stop offer.
                 "general.usageWarnAt", "general.usageDayBudget", "general.usageTaskBudget", "general.usageBudgetStop",
+                // ACT-N3: mass process kills denied at an agent's launch.
+                "agents.killGuard",
             ])
         // Agents' access anywhere, and the binaries Overterm runs with a cluster's credentials.
         for spec in SettingsSchema.all where spec.key.hasPrefix("kubernetes.agent") || spec.key.hasSuffix("Path") && spec.key.hasPrefix("kubernetes.") {
