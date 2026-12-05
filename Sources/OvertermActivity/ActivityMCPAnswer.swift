@@ -126,6 +126,8 @@ package enum ActivityMCPAnswer {
         /// A test run lists only its own tabs' processes (9.9).
         package var isolated = false
         package var home = ActivityText.home
+        /// The port blocks New Task reserved (ACT-N1).
+        package var portBlocks: [TaskPortBlock] = []
 
         package init(
             caller: ActivityMCPCaller, content: ActivityPageContent, snapshot: ActivitySnapshot, tabs: [UUID: ActivityTabFacts], containers: [ActivityContainer] = [], isolated: Bool = false,
@@ -498,8 +500,30 @@ package enum ActivityMCPAnswer {
             case .all: break
             }
             listed.sort { ($0.port, $0.proto) < ($1.port, $1.proto) }
-            var answer: [String: Any] = ["scope": scope.rawValue, "count": listed.count, "ports": listed.prefix(listCap).map(port)]
+            let blocks = scene.portBlocks.sorted { $0.start < $1.start }
+            var answer: [String: Any] = [
+                "scope": scope.rawValue, "count": listed.count,
+                "ports": listed.prefix(listCap).map { listener -> [String: Any] in
+                    var object = port(listener)
+                    if let block = blocks.first(where: { $0.range.contains(listener.port) }) {
+                        object["block"] = field(block.name)
+                        if let variable = block.variable(for: listener.port) { object["blockVariable"] = variable }
+                    }
+                    return object
+                },
+            ]
             if listed.count > listCap { answer["more"] = listed.count - listCap }
+            // The blocks New Task reserved (ACT-N1): the caller's checkout's,
+            // or every one for `all` — reserved, listened on or not.
+            let shown = scope == .all ? blocks : blocks.filter { block in caller.checkout.map { block.contains(directory: $0) } ?? false }
+            if !shown.isEmpty {
+                answer["reserved"] = shown.map { block -> [String: Any] in
+                    var object: [String: Any] = ["checkout": field(block.name), "first": block.start, "last": block.end, "PORT": block.start]
+                    let named = block.variables.enumerated().filter { $0.offset + 1 < block.size }
+                    if !named.isEmpty { object["variables"] = Dictionary(uniqueKeysWithValues: named.map { ($0.element, block.start + $0.offset + 1) }) }
+                    return object
+                }
+            }
             if scope == .all, !scene.isolated {
                 answer["note"] = "Other users' and macOS's listeners aren't read here."
             } else if scene.isolated {

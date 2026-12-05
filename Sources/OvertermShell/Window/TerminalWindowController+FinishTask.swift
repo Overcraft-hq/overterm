@@ -44,6 +44,7 @@ extension TerminalWindowController {
         finishTaskWired = true
         finishTaskModel.read = { [weak self] path in self?.finishTaskFacts(path) }
         finishTaskModel.perform = { [weak self] step, path in self?.finishTaskStep(step, path) }
+        finishTaskModel.performSecondary = { [weak self] step, path in self?.finishTaskSecondary(step, path) }
         // Read again as what it says changes, only while it shows.
         let changes: [AnyPublisher<Void, Never>] = [
             store.$tabs.map { _ in () }.eraseToAnyPublisher(),
@@ -80,7 +81,8 @@ extension TerminalWindowController {
             name: worktree.displayName, path: worktree.path.path, branch: worktree.branch, isMain: worktree.isMain, base: status?.base,
             ahead: status?.ahead, files: status?.files ?? 0, insertions: status?.insertions ?? 0, deletions: status?.deletions ?? 0,
             pullRequest: pr, merged: merged, tabs: open.map(\.title), working: open.filter(\.activity.isWorking).count,
-            stack: worktreeStack(worktree), stackUp: projects.contains { $0.running > 0 })
+            stack: worktreeStack(worktree), stackUp: projects.contains { $0.running > 0 },
+            archive: taskArchiveCommand().map { FinishTask.ArchiveScript(command: $0, state: finishTaskModel.archiveState(worktree.path)) })
     }
 
     /// A step's button: the verb that already does it, asking as it does.
@@ -92,8 +94,32 @@ extension TerminalWindowController {
         case .review: reviewWorktree(worktree)
         case .pullRequest: openWorktreePullRequest(worktree)
         case .stack: takeWorktreeStackDown(worktree)
+        case .archive: runFinishArchive(worktree)
         case .tabs: closeTabs(tabs(in: worktree))
         case .worktree: removeWorktree(worktree)
+        }
+    }
+
+    /// A step's second button: the archive command skipped, or gone on from.
+    package func finishTaskSecondary(_ step: FinishTask.Step, _ path: URL) {
+        guard step == .archive else { return }
+        let state = finishTaskModel.archiveState(path)
+        finishTaskModel.setArchiveState(state.failed ? .wentOn : .skipped, for: path)
+    }
+
+    /// The archive command typed in a new tab of the worktree; its end,
+    /// heard from the shell, is the step's.
+    private func runFinishArchive(_ worktree: Worktree) {
+        guard let command = taskArchiveCommand() else { return NSSound.beep() }
+        let path = worktree.path
+        guard finishTaskModel.archiveState(path) != .running else { return }
+        finishTaskModel.setArchiveState(.running, for: path)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let state = await self.runTaskArchive(command, in: path, name: worktree.displayName)
+            // Skipped while it ran: the person's word stands.
+            guard self.finishTaskModel.archiveState(path) == .running else { return }
+            self.finishTaskModel.setArchiveState(state, for: path)
         }
     }
 

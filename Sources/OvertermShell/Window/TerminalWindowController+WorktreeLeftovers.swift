@@ -65,6 +65,7 @@ extension TerminalWindowController {
                 unbind: { if let bound { KubeBindingStore.shared.remove(URL(fileURLWithPath: bound)) } })
             // Its checkpoints go with it.
             Checkpoints.shared.pruneGone()
+            TaskPortReservations.shared.pruneGone()
             await worktrees.refresh()
         } catch {
             switch error {

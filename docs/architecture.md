@@ -1883,6 +1883,30 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   all but Branch, and ⌘K has a "New Task: <name>" row each, opening the
   sheet filled in. A task made from a preset leaves the repository's own
   setup (`TaskSetupStore`) as it was.
+- A repository's run and archive commands and its port blocks (#61,
+  ACT-N1, D-8 (b)) sit with its setup (`TaskSetup.run`, `.archive`,
+  `.ports`; the sheet's Setup section) and are kept whatever preset a
+  task came from (`withRepositoryParts`). Run “…” (a tab's menu, a
+  worktree row's menu, ⌘K; `TerminalWindowController+TaskScripts`) types
+  the run command in a new tab of that checkout with Return. The archive
+  command is Finish Task's step before the tabs (`FinishTask.Step.archive`,
+  only where one is set): typed in a new tab of the worktree, its end
+  heard from the shell's `COMMAND_FINISHED` (`TaskScriptWatch`, wired in
+  the pane's `onEvent`), the tab left with its output; a non-zero exit or
+  its tab closed first blocks the removal until Run Again or Go On Anyway,
+  and Skip passes it. Ports are off unless the repository turns them on:
+  New Task then reserves a block (`TaskPortReservations`,
+  `AppEnvironment.taskPortsFile`, 0600; `TaskPortAllocation.allocate`,
+  pure: the lowest free run of the size in 42000–48999, below macOS's
+  ephemeral range, past every other block and every port the census's
+  latest snapshot has listening) before its first pane opens, and every
+  pane started inside that checkout gets `PORT`, the named variables
+  (the next ports, in order) and `OVERTERM_PORT_RANGE` (`TerminalView`,
+  under the caller's own environment). Activity's Listening names the
+  blocks under its list (`ActivityPortBlocksNote`), and `port_list` gives
+  the caller's checkout's block (`reserved`; every one for `all`) and
+  marks a listener inside a block. A block is given back when its
+  worktree is removed (`pruneGone`).
 - Create Pull Request… (GIT-N1: `CreatePullRequestFacts`,
   `CreatePullRequestView`, `TerminalWindowController+PullRequestWrites`):
   from Overgit, the empty Pull Request pane, ⌘K and the View menu — the

@@ -291,6 +291,11 @@ package enum AppEnvironment {
     /// support directory, an isolated run's own.
     package static var taskSetupsFile: URL { supportDirectory.appendingPathComponent("task-setups.json") }
 
+    /// `TaskPortReservations`' file: the port block each New Task checkout
+    /// holds (ACT-N1) — its folder, its ports, the variables named. In the
+    /// support directory, an isolated run's own.
+    package static var taskPortsFile: URL { supportDirectory.appendingPathComponent("task-ports.json") }
+
     /// `TaskPresetStore`'s file: each repository's named New Task presets
     /// (GIT-N10) — From, agent and arguments, copies, setup command, stack,
     /// context, the task's text, layout. Never in the repository. In the
