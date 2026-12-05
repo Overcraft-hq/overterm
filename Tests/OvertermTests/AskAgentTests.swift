@@ -252,4 +252,37 @@ final class AskAgentDiffReadingTests: XCTestCase {
         XCTAssertEqual(AskAgentView.maskedNote(1, unmasked: false), "1 value masked as ••••••")
         XCTAssertEqual(AskAgentView.maskedNote(2, unmasked: true), "2 values go unmasked")
     }
+    /// ERA-U7: Send is offered only for a target whose agent's hooks speak;
+    /// a new tab's text is only typed. "Stay here" is kept from one sheet
+    /// to the next.
+    func testSendIsOfferedOnlyWhereTheHooksSpeakAndStayHereIsKept() {
+        let hooked = UUID()
+        let silent = UUID()
+        let model = AskAgentModel()
+        let targets: [AskAgentModel.Target] = [
+            .init(id: hooked, title: "api · claude", detail: "idle", color: .purple, agent: .claude, sends: true),
+            .init(id: silent, title: "web · codex", detail: "idle", color: .blue, agent: .codex),
+            .init(id: nil, title: "New agent tab in this folder", detail: "", color: nil, agent: .claude, sends: true),
+        ]
+        model.begin(selection: "a failing line", command: nil, folder: "/src", targets: targets, diff: false)
+        XCTAssertEqual(model.chosen, hooked)
+        XCTAssertTrue(model.chosenSends)
+        model.chosen = silent
+        XCTAssertFalse(model.chosenSends, "no hooks: typed only")
+        model.chosen = nil
+        XCTAssertFalse(model.chosenSends, "a new tab's agent has said nothing yet")
+        model.staysHere = true
+        model.stop()
+        model.begin(selection: "another", command: nil, folder: "/src", targets: targets, diff: false)
+        XCTAssertTrue(model.staysHere)
+    }
+
+    /// Ask Agent's prompt queued keeps its lines: one paste, where a newline doesn't send.
+    func testAQueuedAskAgentPromptKeepsItsLines() {
+        var queue = PromptQueue()
+        XCTAssertTrue(queue.add(prompt: "why does this fail?\r\n\n```\nline 1\n\tline 2\n```\u{07}\n"))
+        XCTAssertEqual(queue.items.first?.text, "why does this fail?\n\n```\nline 1\n\tline 2\n```")
+        XCTAssertFalse(queue.add(prompt: " \n\n "))
+        XCTAssertEqual(PromptQueue.clean("a\nb"), "a b", "a typed queue line stays one line")
+    }
 }

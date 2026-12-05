@@ -51,19 +51,28 @@ extension TerminalWindowController {
     /// One prompt typed as a paste, Return on its own once it settles —
     /// the checkout checkpointed first, as before any typing into an agent.
     private func sendQueued(_ item: PromptQueue.Item, tab: Tab, pane: TerminalView, blocks: PaneBlocks, now: Date) {
-        checkpointBeforePrompt(in: tab, pane: pane)
-        guard pane.insertText(item.text) else {
+        guard typeAndSend(item.text, tab: tab, pane: pane, now: now) else {
             blocks.promptQueue.putBack(item)
             blocks.promptQueueHold = .locked
             return
         }
-        // Working from here: nothing else goes until its hooks say the turn ended.
-        agentHookPanes[pane.processTag] = AgentHookPane(phase: .working, since: now)
         blocks.promptQueueHold = blocks.promptQueue.isEmpty ? nil : .working
+    }
+
+    /// `text` typed into `pane` and sent: the checkout checkpointed, a
+    /// paste, then Return on its own (a newline in a paste is literal),
+    /// the pane working from now until its hooks say the turn ended. False
+    /// when the pane took nothing (its input locked).
+    @discardableResult
+    package func typeAndSend(_ text: String, tab: Tab, pane: TerminalView, now: Date = Date()) -> Bool {
+        checkpointBeforePrompt(in: tab, pane: pane)
+        guard pane.insertText(text) else { return false }
+        agentHookPanes[pane.processTag] = AgentHookPane(phase: .working, since: now)
         Task { @MainActor [weak pane] in
             try? await Task.sleep(for: .milliseconds(300))
             pane?.pressReturn()
         }
+        return true
     }
 
     /// The hooks moved a pane on: its queue looked at now, and again once

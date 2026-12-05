@@ -1908,7 +1908,7 @@ extension E2ERunner {
                 model.parts.first?.title == "ot-shop-worker-1" && model.parts.first?.text.contains("Image: node:22") == true && model.subject == nil
                     && model.lines == 2, "\(model.parts.map(\.title)) \(model.lines)")
             model.chosen = shopTab.id
-            sheet()?.send()
+            sheet()?.send(.type)
             check(
                 "Send hides the page and types into the agent's tab",
                 await eventually(3) { self.app.store.showingOverlay == nil && self.app.store.selected?.id == shopTab.id },
