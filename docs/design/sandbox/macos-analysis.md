@@ -1,48 +1,46 @@
 # Agents in a host sandbox on macOS: the analysis (ERA-G5, second half)
 
-## Türkçe özet
+## Summary
 
-- **Ne soruldu.** D-11 (#33) kararı: sandbox kodundan önce, container
-  analizinin kapsamadığı macOS projeleri için bir host-sandbox analizi.
-  Soru: Overterm'in başlattığı her ajan CLI'ı (Claude Code, Codex, Gemini
-  CLI, opencode, pi) tek bir başlatma için kendi işletim sistemi
-  sandbox'ını açabiliyor mu, ve bölme başına bir profil neyi bozar?
-- **Kısa cevap.**
-  - **Claude Code:** evet. `--settings` ile `sandbox.enabled`. Yalnızca
-    Bash komutlarını kapatır; ajanın kendisi, MCP istemcisi ve hook'ları
-    dışarıda kalır. Ağ bir proxy ve alan adı listesiyle.
-  - **Codex:** evet, ve çoğu kurulumda zaten açık. `--sandbox
-    workspace-write`, ağ varsayılan kapalı. Bağlı bir worktree'de ana
-    deponun `.git`'i salt okunur kalıyor (kaynaktan; çalıştırılmadı):
-    commit için klasör eklenmeli.
-  - **Gemini CLI:** evet. `--sandbox` / `GEMINI_SANDBOX=sandbox-exec`,
-    altı hazır Seatbelt profili. Bütün süreci (MCP sunucuları dahil)
-    sandbox'a sokar; yazma yalnızca proje klasörüne.
-  - **opencode:** yok. Kendi güvenlik belgesi "No Sandbox" diyor; izinler
-    yalnızca bir kullanıcı deneyimi.
-  - **pi:** yok. README'si "built-in permission system yok" diyor; bir
-    eklentiyle bash aracı sarılabilir (denenmedi).
-- **Bu Mac'te denenen tek şey:** iç içe Seatbelt. Kısıtlayıcı bir
-  `sandbox-exec` profilinin içinde ikinci bir profil uygulanamıyor
-  (`sandbox_apply: Operation not permitted`). Yani Overterm ajanı kendi
-  profiliyle sararsa, ajanın kendi sandbox'ı başlayamaz. İkisinden biri
-  seçilmeli.
-- **Bölme başına profil neyi bozar:** Docker socket'i (bütün ajanlarda
-  kapalı), ssh-agent ve SSH ile git, Go ile yazılmış CLI'larda TLS (gh,
-  kubectl, terraform), dev server'ın port açması, Xcode ve E2E testleri
-  (bu deponun `make test`'i bugün de sandbox dışında koşuyor), Keychain
-  (Codex'te ağ kapalıyken hiç yok). Overterm'in yerel köprüsü (MCP) ajanın
-  ana sürecinden konuşur ve sandbox'tan etkilenmez; ama token ortamda
-  durduğu için sandbox'taki komutlar da onu görür.
-- **Öneri:** Overterm kendi profilini değil, her ajanın kendi sandbox'ını
-  başlatma başına açsın (Claude, Codex, Gemini); sandbox'ı olmayanlar
-  (opencode, pi) bölmede "sandbox yok" desin. Linux container yolu
-  Linux projeleri için ayrı bir arka uç olarak kalır.
-- **Kararlar verildi (2026-12-05):** container analizinin on altısı
-  (yalnızca Linux projeleri için) ve bu belgenin on beş yeni kararı (Y1–Y15)
-  önerildiği gibi; container'daki ajana `sudo` verilmez. Kod işi Bahis E
-  gereği ikinci pencereden sonra; ilk adım H1, H2, H4, H5 denemeleri.
-  Bölüm 10.
+- **The question.** Decision D-11 (#33): before any sandbox code, an
+  analysis of a host sandbox for macOS projects, which the container
+  analysis leaves out. Can each agent CLI Overterm launches (Claude Code,
+  Codex, Gemini CLI, opencode, pi) turn on its own OS sandbox for one
+  launch, and what would a per-pane profile break?
+- **The short answer.**
+  - **Claude Code:** yes, `sandbox.enabled` through `--settings`. It covers
+    Bash commands only; the agent itself, its MCP client and its hooks stay
+    outside. The network goes through a proxy and a domain list.
+  - **Codex:** yes, and on already in most setups: `--sandbox
+    workspace-write`, the network off by default. In a linked worktree the
+    main repository's `.git` stays read-only (from the source; not run), so
+    a commit needs the folder added.
+  - **Gemini CLI:** yes, `--sandbox` / `GEMINI_SANDBOX=sandbox-exec`, with
+    six built-in Seatbelt profiles. It puts the whole process, MCP servers
+    included, in the sandbox; writes only to the project folder.
+  - **opencode:** none. Its own security page says "No Sandbox"; its
+    permissions are a user-experience feature.
+  - **pi:** none. Its README says it has no built-in permission system; an
+    extension could wrap its bash tool (not tried).
+- **The one thing tried on this Mac:** nested Seatbelt. Inside a
+  restrictive `sandbox-exec` profile a second profile can't be applied
+  (`sandbox_apply: Operation not permitted`). So if Overterm wraps the agent
+  in its own profile, the agent's own sandbox can't start: one or the other.
+- **What a per-pane profile breaks:** the Docker socket (closed for every
+  agent), git over ssh-agent and SSH, TLS in CLIs written in Go (gh,
+  kubectl, terraform), a dev server opening a port, Xcode and E2E tests
+  (this repository's `make test` already runs outside the sandbox), the
+  Keychain (none at all in Codex with the network off). Overterm's local
+  bridge (MCP) talks to the agent's main process and is not affected; but
+  its token is in the environment, so sandboxed commands see it too.
+- **Recommendation:** Overterm turns on each agent's own sandbox per launch
+  (Claude, Codex, Gemini), not a profile of its own; the agents without one
+  (opencode, pi) say "no sandbox" on the pane. The Linux container stays a
+  separate backend for Linux projects.
+- **Decided (2026-12-05):** the container analysis's sixteen (Linux
+  projects only) and this document's fifteen (Y1–Y15), all as recommended;
+  the agent in the container gets no `sudo`. The code waits for the second
+  window (Bet E); its first step is Spikes H1, H2, H4 and H5. Section 10.
 
 ## 0. Scope and how this was checked
 
