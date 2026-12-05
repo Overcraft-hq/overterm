@@ -17,6 +17,11 @@ package struct DatabaseConnectionForm: View {
     @State private var serviceAccount = ""
     @State private var sshSecret = ""
     @State private var registryPassword = ""
+    /// mTLS: a key or bundle just chosen (its text, or base64), and its
+    /// passphrase — empty keeps the keychain's.
+    @State private var clientKey = ""
+    @State private var clientKeyName = ""
+    @State private var clientPassphrase = ""
     @State private var testing = false
     @State private var tested: Result<String, Error>?
     @State private var problem: String?
@@ -32,6 +37,8 @@ package struct DatabaseConnectionForm: View {
     private var hasSavedPassword: Bool { !isNew && store.secrets.value(.password, for: connection.id) != nil }
     private var hasSavedKey: Bool { !isNew && store.secrets.value(.serviceAccount, for: connection.id) != nil }
     private var hasSavedRegistry: Bool { !isNew && store.secrets.value(.registry, for: connection.id) != nil }
+    private var hasSavedClientKey: Bool { !isNew && store.secrets.value(.clientKey, for: connection.id) != nil }
+    private var hasSavedClientPassphrase: Bool { !isNew && store.secrets.value(.clientPassphrase, for: connection.id) != nil }
     private var hasSavedSSH: Bool { !isNew && store.secrets.value(.ssh, for: connection.id) != nil }
 
     package var body: some View {
@@ -312,7 +319,17 @@ package struct DatabaseConnectionForm: View {
             Text("No SASL").tag("")
             ForEach(KafkaDriver.mechanisms, id: \.self) { Text(verbatim: "SASL \($0)").tag($0) }
         }
-        if !connection.authSource.isEmpty {
+        switch connection.kafkaMechanism {
+        case "": EmptyView()
+        case "OAUTHBEARER":
+            TextField("Token URL", text: $connection.tokenURL, prompt: Text(verbatim: "https://login.example.com/oauth2/token"))
+            TextField("Client ID", text: $connection.user)
+            SecureField(hasSavedPassword ? "Client secret (saved — empty keeps it)" : "Client secret", text: $password)
+            TextField("Scope (optional)", text: $connection.oauthScope)
+        case "GSSAPI":
+            TextField("Principal (optional — else kinit's default)", text: $connection.user, prompt: Text(verbatim: "me@EXAMPLE.COM"))
+            TextField("Service name (optional — else kafka)", text: $connection.kerberosService)
+        default:
             TextField("User", text: $connection.user)
             SecureField(hasSavedPassword ? "Password (saved — empty keeps it)" : "Password", text: $password)
         }
@@ -333,6 +350,7 @@ package struct DatabaseConnectionForm: View {
                 }
             }
         }
+        if connection.sslMode != .disable { kafkaClientCertificateFields }
         Toggle("Through an SSH tunnel (one broker)", isOn: $connection.sshEnabled)
         if connection.sshEnabled { sshFields }
         TextField("Schema Registry (optional)", text: $connection.schemaRegistry, prompt: Text(verbatim: "https://registry.example.com:8081"))
@@ -341,9 +359,67 @@ package struct DatabaseConnectionForm: View {
             SecureField(hasSavedRegistry ? "Registry password (saved — empty keeps it)" : "Registry password (API secret)", text: $registryPassword)
         }
         Text(
-            "Reading never joins a consumer group: PEEK fetches by offset, so nobody's committed offset moves. Each partition is read from its leader, at the address the cluster advertises. With a Schema Registry, PEEK shows Avro, Protobuf and JSON Schema values as JSON — the registry is reached directly, never through the tunnel."
+            "Reading never joins a consumer group: PEEK fetches by offset, so nobody's committed offset moves. Each partition is read from its leader, at the address the cluster advertises. With a Schema Registry, PEEK shows Avro, Protobuf and JSON Schema values as JSON — the registry is reached directly, never through the tunnel. OAUTHBEARER gets its token from the token URL with the client's ID and secret and fetches another before it ends; GSSAPI uses the Kerberos ticket kinit got on this Mac. A client certificate's key, a PKCS#12 bundle, passwords and secrets are kept in the keychain."
         )
         .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+    }
+
+    /// mTLS: the certificate Kafka's broker asks of its clients — a PEM
+    /// chain (the file named) and its key, or a PKCS#12 bundle; the key or
+    /// the bundle is read once, into the keychain, with its passphrase.
+    @ViewBuilder private var kafkaClientCertificateFields: some View {
+        Picker("Client certificate", selection: $connection.clientCertificate) {
+            ForEach(DatabaseClientCertificate.allCases) { Text($0.title).tag($0) }
+        }
+        switch connection.clientCertificate {
+        case .none: EmptyView()
+        case .pem:
+            HStack {
+                TextField("Certificate (PEM)", text: $connection.clientCertificateFile)
+                Button("Choose…") {
+                    if let url = chooseFile() { connection.clientCertificateFile = (url.path as NSString).abbreviatingWithTildeInPath }
+                }
+            }
+            keyChooser("Private key (PEM)")
+        case .pkcs12:
+            keyChooser("Bundle (.p12, .pfx)")
+        }
+        if connection.clientCertificate != .none {
+            SecureField(
+                hasSavedClientPassphrase ? "Passphrase (saved — empty keeps it)" : "Passphrase (if it has one)", text: $clientPassphrase)
+        }
+    }
+
+    private func keyChooser(_ label: String) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Text(
+                verbatim: !clientKeyName.isEmpty
+                    ? "\(clientKeyName) — to the keychain on Save"
+                    : hasSavedClientKey ? "In the keychain" : "None chosen"
+            )
+            .foregroundStyle(.secondary)
+            Button("Choose…") {
+                guard let url = chooseFile() else { return }
+                do {
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    clientKey = try KafkaClientIdentity.stored(data, format: connection.clientCertificate)
+                    clientKeyName = url.lastPathComponent
+                    if connection.clientCertificate == .pkcs12 { connection.clientCertificateFile = url.lastPathComponent }
+                    problem = nil
+                } catch {
+                    problem = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func chooseFile() -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.allowsOtherFileTypes = true
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     /// Oracle's: an Easy Connect string (or a JDBC URL, or SQL*Plus's
@@ -572,6 +648,18 @@ package struct DatabaseConnectionForm: View {
     private var effectiveOthers: [DatabaseSecretKind: String] {
         var out = DatabaseSession.otherSecrets(connection, store.secrets)
         if !registryPassword.isEmpty { out[.registry] = registryPassword }
+        out.merge(kafkaCertificateSecrets) { _, typed in typed }
+        return out
+    }
+
+    /// The client certificate's secrets as Save writes them: what was
+    /// chosen or typed; a connection that presents none has them removed.
+    private var kafkaCertificateSecrets: [DatabaseSecretKind: String] {
+        guard connection.kind == .kafka else { return [:] }
+        guard connection.clientCertificate != .none else { return [.clientKey: "", .clientPassphrase: ""] }
+        var out: [DatabaseSecretKind: String] = [:]
+        if !clientKey.isEmpty { out[.clientKey] = clientKey }
+        if !clientPassphrase.isEmpty { out[.clientPassphrase] = clientPassphrase }
         return out
     }
 
@@ -643,7 +731,8 @@ package struct DatabaseConnectionForm: View {
         do {
             try store.save(
                 connection, password: password.isEmpty ? nil : password, serviceAccount: serviceAccount.isEmpty ? nil : serviceAccount,
-                sshSecret: sshSecret.isEmpty ? nil : sshSecret, secrets: registryPassword.isEmpty ? [:] : [.registry: registryPassword])
+                sshSecret: sshSecret.isEmpty ? nil : sshSecret,
+                secrets: (registryPassword.isEmpty ? [:] : [.registry: registryPassword]).merging(kafkaCertificateSecrets) { _, new in new })
             done(connection)
         } catch {
             problem = error.localizedDescription

@@ -27,11 +27,17 @@ package actor KafkaDriver: DatabaseDriver {
     package private(set) var metadata: KafkaWire.Metadata?
 
     /// SASL mechanisms the form offers; none is no SASL.
-    package static let mechanisms = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"]
+    package static let mechanisms = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512", "OAUTHBEARER", "GSSAPI"]
 
     /// The connection's Schema Registry, when it names one: PEEK reads
     /// Confluent-framed values through it.
     package let registry: KafkaSchemaRegistry?
+    /// mTLS: the client's key or PKCS#12 bundle and its passphrase, from
+    /// the keychain.
+    private let clientKey: String?
+    private let clientPassphrase: String?
+    /// OAUTHBEARER's tokens: fetched, kept and refreshed before they end.
+    package let oauth: KafkaOAuth?
 
     /// The newest version of each API this may speak — the tests' way to
     /// talk to a new broker as on an old one (the classic versions); none
@@ -45,6 +51,9 @@ package actor KafkaDriver: DatabaseDriver {
         self.password = password
         self.ceilings = ceilings
         registry = KafkaSchemaRegistry(connection, password: secrets[.registry])
+        clientKey = secrets[.clientKey]
+        clientPassphrase = secrets[.clientPassphrase]
+        oauth = connection.kafkaMechanism == "OAUTHBEARER" ? KafkaOAuth(connection, secret: password) : nil
     }
 
     /// The version this speaks of an API with the broker it is connected to.
@@ -120,12 +129,27 @@ package actor KafkaDriver: DatabaseDriver {
                     : "\(address) didn't answer as Kafka over TLS — it may not speak TLS on this port: try with TLS off. (\(error.localizedDescription))")
         }
         do {
-            try await authenticate(connection)
+            try await authenticate(connection, host: host)
         } catch {
             await connection.close()
             throw error
         }
         return connection
+    }
+
+    /// mTLS's certificate and key, from the keychain (and a PEM chain's
+    /// file); nil when the connection presents none.
+    private func clientIdentity() throws -> KafkaClientIdentity.Loaded? {
+        guard config.clientCertificate != .none else { return nil }
+        var chain: [UInt8]? = nil
+        if config.clientCertificate == .pem {
+            let path = (config.clientCertificateFile.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
+            guard let data = FileManager.default.contents(atPath: path), data.count <= KafkaClientIdentity.largest else {
+                throw DatabaseError.failed("The client certificate \(config.clientCertificateFile) can't be read — choose it again in Edit Connection….")
+            }
+            chain = Array(data)
+        }
+        return try KafkaClientIdentity.load(config.clientCertificate, stored: clientKey, passphrase: clientPassphrase, chainPEM: chain)
     }
 
     private func tlsHandler(serverName: String) throws -> NIOSSLClientHandler? {
@@ -142,6 +166,10 @@ package actor KafkaDriver: DatabaseDriver {
                 configuration.trustRoots = .file(path)
             }
         }
+        if let identity = try clientIdentity() {
+            configuration.certificateChain = identity.chain.map { .certificate($0) }
+            configuration.privateKey = .privateKey(identity.key)
+        }
         let isAddress = serverName.allSatisfy { $0.isNumber || $0 == "." } || serverName.contains(":")
         do {
             return try NIOSSLClientHandler(
@@ -154,11 +182,15 @@ package actor KafkaDriver: DatabaseDriver {
 
     /// SASL: the mechanism the connection names, through SaslHandshake
     /// then SaslAuthenticate's rounds. None named: no SASL.
-    private func authenticate(_ connection: KafkaConnection) async throws {
-        let mechanism = config.authSource.trimmingCharacters(in: .whitespaces).uppercased()
+    private func authenticate(_ connection: KafkaConnection, host: String) async throws {
+        let mechanism = config.kafkaMechanism
         guard !mechanism.isEmpty else { return }
-        guard let password, !password.isEmpty else {
-            throw DatabaseError.failed("Kafka signs \(config.user) in with \(mechanism) and a password, and none was given (authMechanismRequiresPassword).")
+        let password = password ?? ""
+        if mechanism != "GSSAPI", password.isEmpty {
+            throw DatabaseError.failed(
+                mechanism == "OAUTHBEARER"
+                    ? "Kafka signs in with OAUTHBEARER and the client secret, and none was given (authMechanismRequiresPassword)."
+                    : "Kafka signs \(config.user) in with \(mechanism) and a password, and none was given (authMechanismRequiresPassword).")
         }
         let handshake = try KafkaWire.saslHandshake(
             try await connection.send(.saslHandshake, version: 1, body: KafkaWire.saslHandshakeRequest(mechanism: mechanism), timeout: .seconds(10)))
@@ -167,23 +199,50 @@ package actor KafkaDriver: DatabaseDriver {
                 "Authentication failed: the broker doesn't take \(mechanism) on this listener — it takes \(handshake.mechanisms.joined(separator: ", ")).")
         }
         let version = try version(.saslAuthenticate)
+        let wrong =
+            switch mechanism {
+            case "OAUTHBEARER": "the broker refused the token"
+            case "GSSAPI": "the broker refused the Kerberos ticket"
+            default: "the user or the password is wrong"
+            }
         func round(_ token: [UInt8]) async throws -> [UInt8] {
             do {
-                return try KafkaWire.saslAuthenticate(
+                let (answer, lifetime) = try KafkaWire.saslSession(
                     try await connection.send(
                         .saslAuthenticate, version: version, body: KafkaWire.saslAuthenticateRequest(token, version: version), timeout: .seconds(15)),
                     version: version)
+                connection.session(lasting: lifetime)
+                return answer
             } catch let failure as KafkaWire.Failure {
                 let said = failure.message.hasPrefix("Authentication failed") ? failure.message : "Authentication failed: \(failure.message)"
-                throw DatabaseError.failed("\(said) — the user or the password is wrong.")
+                throw DatabaseError.failed("\(said) — \(wrong).")
             }
+        }
+        if mechanism == "OAUTHBEARER", let oauth {
+            let token = try await oauth.current()
+            let challenge = try await round(KafkaOAuth.initialResponse(token.value))
+            // A refusal comes as a challenge first (RFC 7628, 3.2.2): ^A
+            // ends the exchange, and the broker's error follows.
+            if !challenge.isEmpty {
+                await oauth.forget()
+                let why = KafkaOAuth.refusal(challenge)
+                _ = try? await round([1])
+                throw DatabaseError.failed("Authentication failed: \(why) — check the token URL, the client and the scope the broker wants.")
+            }
+            // Never longer than the token: the next connection fetches anew.
+            connection.session(until: token.expires)
+            return
+        }
+        if mechanism == "GSSAPI" {
+            try await KafkaKerberos.authenticate(service: config.kerberosService, host: host, principal: config.user, round: round)
+            return
         }
         if mechanism == "PLAIN" {
             _ = try await round([0] + Array(config.user.utf8) + [0] + Array(password.utf8))
             return
         }
         guard let scramMechanism = MongoSCRAM.Mechanism(rawValue: mechanism), scramMechanism != .sha1 else {
-            throw DatabaseError.failed("Overterm signs in to Kafka with PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512, not \(mechanism).")
+            throw DatabaseError.failed("Overterm signs in to Kafka with PLAIN, SCRAM-SHA-256, SCRAM-SHA-512, OAUTHBEARER or GSSAPI, not \(mechanism).")
         }
         // Kafka's ScramFormatter takes the password's UTF-8 as it is: no SASLprep.
         let nonce = Data((0..<24).map { _ in UInt8.random(in: 0...255) }).base64EncodedString()
@@ -951,7 +1010,24 @@ package final class KafkaConnection: @unchecked Sendable {
         handler = KafkaAnswerHandler(address: address)
     }
 
-    var isActive: Bool { channel?.isActive == true }
+    /// When the SASL session the broker opened ends — after it a broker
+    /// with `connections.max.reauth.ms` closes the connection, so it is
+    /// given up just before and a new one signed in.
+    private var sessionEnds: Date?
+
+    var isActive: Bool {
+        guard channel?.isActive == true else { return false }
+        return lock.withLock { sessionEnds.map { Date().addingTimeInterval(10) < $0 } ?? true }
+    }
+
+    func session(lasting milliseconds: Int64) {
+        guard milliseconds > 0 else { return }
+        session(until: Date().addingTimeInterval(TimeInterval(milliseconds) / 1000))
+    }
+
+    func session(until end: Date) {
+        lock.withLock { sessionEnds = min(sessionEnds ?? end, end) }
+    }
 
     func send(_ api: KafkaWire.API, version: Int16, body: [UInt8], timeout: TimeAmount) async throws -> [UInt8] {
         guard let channel else { throw DatabaseError.notConnected }
