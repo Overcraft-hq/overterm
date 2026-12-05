@@ -3971,10 +3971,19 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   MongoDB's and Redis' are (issue-tracker#134). The APIs the panel uses —
   ApiVersions, Metadata, ListOffsets, Fetch, Produce, FindCoordinator,
   ListGroups, DescribeGroups, OffsetFetch, SaslHandshake, SaslAuthenticate
-  — each in its non-flexible versions only (no tagged fields), from the
-  oldest a Kafka 4 broker still takes (KIP-896) to the last before tagged
-  fields; the version both speak picked from ApiVersions, a broker outside
-  the range said in words (`KafkaWire.version`). Record batches (magic 2)
+  — each from the oldest a Kafka 4 broker still takes (KIP-896) to the
+  newest whose fields Kafka 4.4's message specs give, the version both
+  speak picked from ApiVersions, a broker outside the range said in words
+  (`KafkaWire.version`). The flexible versions (KIP-482) and the classic
+  ones are one reader and one writer (`Writer(flexible:)`,
+  `Reader(flexible:)`): compact strings, arrays and bytes, a request's
+  header v2 and an answer's v1 (ApiVersions' always v0, so it stays the
+  first thing said, at v0), and tagged fields — none sent, every one
+  received passed over by its size, the count and size checked against
+  what is left. Fetch 13+ and Produce 13 name a topic by the id Metadata
+  10+ gives; a topic without one is asked by name, at 12 at most
+  (`lastFetchByName`). OffsetFetch stops at 9: 10 answers by topic id.
+  An older broker keeps the classic versions (`testVersions`). Record batches (magic 2)
   read with their CRC-32C checked, a transaction's markers left out, a
   batch cut at the fetch's end left for the next, LogAppendTime's records
   stamped with the batch's time; the old message format (before 0.11) is

@@ -29,10 +29,19 @@ package actor KafkaDriver: DatabaseDriver {
     /// SASL mechanisms the form offers; none is no SASL.
     package static let mechanisms = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"]
 
-    package init(_ connection: DatabaseConnection, password: String?) {
+    /// The newest version of each API this may speak — the tests' way to
+    /// talk to a new broker as on an old one (the classic versions); none
+    /// in the app.
+    private let ceilings: [KafkaWire.API: Int16]
+
+    package init(_ connection: DatabaseConnection, password: String?, ceilings: [KafkaWire.API: Int16] = [:]) {
         config = connection
         self.password = password
+        self.ceilings = ceilings
     }
+
+    /// The version this speaks of an API with the broker it is connected to.
+    package func spoken(_ api: KafkaWire.API) -> Int16? { try? version(api) }
 
     /// Through a tunnel: only the address given is reachable.
     private var oneAddress: Bool { config.usesTunnel }
@@ -154,7 +163,9 @@ package actor KafkaDriver: DatabaseDriver {
         func round(_ token: [UInt8]) async throws -> [UInt8] {
             do {
                 return try KafkaWire.saslAuthenticate(
-                    try await connection.send(.saslAuthenticate, version: version, body: KafkaWire.saslAuthenticateRequest(token), timeout: .seconds(15)))
+                    try await connection.send(
+                        .saslAuthenticate, version: version, body: KafkaWire.saslAuthenticateRequest(token, version: version), timeout: .seconds(15)),
+                    version: version)
             } catch let failure as KafkaWire.Failure {
                 let said = failure.message.hasPrefix("Authentication failed") ? failure.message : "Authentication failed: \(failure.message)"
                 throw DatabaseError.failed("\(said) — the user or the password is wrong.")
@@ -191,9 +202,10 @@ package actor KafkaDriver: DatabaseDriver {
 
     // MARK: Sending
 
-    private func version(_ api: KafkaWire.API) throws -> Int16 {
+    private func version(_ api: KafkaWire.API, upTo: Int16? = nil) throws -> Int16 {
         do {
-            return try KafkaWire.version(of: api, broker: versions)
+            let cap = [upTo, ceilings[api]].compactMap { $0 }.min()
+            return try KafkaWire.version(of: api, broker: versions, upTo: cap)
         } catch let failure as KafkaWire.Failure {
             throw DatabaseError.failed(failure.message)
         }
@@ -236,10 +248,14 @@ package actor KafkaDriver: DatabaseDriver {
         }
     }
 
-    private func call(_ api: KafkaWire.API, _ body: (Int16) -> [UInt8], on connection: KafkaConnection? = nil) async throws -> ([UInt8], Int16) {
+    /// One request, at the newest version both speak (at most `upTo`):
+    /// its answer's body and the version it was asked in.
+    private func call(
+        _ api: KafkaWire.API, upTo: Int16? = nil, _ body: (Int16) -> [UInt8], on connection: KafkaConnection? = nil
+    ) async throws -> ([UInt8], Int16) {
         let target: KafkaConnection
         if let connection { target = connection } else { target = try await liveBootstrap() }
-        let version = try version(api)
+        let version = try version(api, upTo: upTo)
         do {
             return (try await target.send(api, version: version, body: body(version), timeout: .seconds(30)), version)
         } catch let failure as KafkaWire.Failure {
@@ -418,7 +434,7 @@ package actor KafkaDriver: DatabaseDriver {
             case .offset(let offset): start = max(first, min(offset, end))
             }
             do {
-                keep(try await fetch(name, partition: p, from: start, until: min(end, start + Int64(count)), count: count))
+                keep(try await fetch(topic, partition: p, from: start, until: min(end, start + Int64(count)), count: count))
             } catch let error as DatabaseError {
                 notes.append("partition \(p.index): \(error.localizedDescription)")
             }
@@ -448,7 +464,7 @@ package actor KafkaDriver: DatabaseDriver {
 
     /// A partition's messages from `start` until `end` (exclusive), at most
     /// `count`, a fetch at a time from its leader.
-    private func fetch(_ topic: String, partition: KafkaWire.Partition, from start: Int64, until end: Int64, count: Int) async throws -> [KafkaWire.Message] {
+    private func fetch(_ topic: KafkaWire.Topic, partition: KafkaWire.Partition, from start: Int64, until end: Int64, count: Int) async throws -> [KafkaWire.Message] {
         guard partition.leader >= 0 else { throw DatabaseError.failed("it has no leader now") }
         let connection = try await connection(to: partition.leader)
         var offset = start
@@ -457,8 +473,11 @@ package actor KafkaDriver: DatabaseDriver {
         var rounds = 0
         while offset < end, out.count < count, rounds < 64 {
             rounds += 1
+            // By name up to 12, by id from 13 — only when Metadata gave the id.
             let (body, version) = try await call(
-                .fetch, { KafkaWire.fetchRequest(version: $0, topic: topic, partitions: [(partition.index, offset)], maxBytes: maxBytes) }, on: connection)
+                .fetch, upTo: topic.id == nil ? KafkaWire.lastFetchByName : nil,
+                { KafkaWire.fetchRequest(version: $0, topic: topic.name, topicID: topic.id, partitions: [(partition.index, offset)], maxBytes: maxBytes) },
+                on: connection)
             guard let answer = try decode({ try KafkaWire.fetch(body, version: version) }).first(where: { $0.partition == partition.index }) else { break }
             guard answer.error == 0 else { throw DatabaseError.failed(KafkaWire.error(answer.error)) }
             let read = try decode { try KafkaWire.messages(answer.records, from: offset, wanted: count - out.count, inflate: KafkaCompression.inflate) }
@@ -496,7 +515,9 @@ package actor KafkaDriver: DatabaseDriver {
         }
         let connection = try await connection(to: target.leader)
         let batch = KafkaWire.batch(key: key.map { Array($0.utf8) }, value: Array(value.utf8), timestamp: Int64(Date().timeIntervalSince1970 * 1000))
-        let (body, version) = try await call(.produce, { KafkaWire.produceRequest(version: $0, topic: name, partition: index, batch: batch) }, on: connection)
+        let (body, version) = try await call(
+            .produce, upTo: topic.id == nil ? KafkaWire.lastProduceByName : nil,
+            { KafkaWire.produceRequest(version: $0, topic: name, topicID: topic.id, partition: index, batch: batch) }, on: connection)
         let offset = try decode { try KafkaWire.produce(body, version: version) }
         var result = QueryResult()
         result.affected = 1
@@ -513,7 +534,7 @@ package actor KafkaDriver: DatabaseDriver {
         let brokers = oneAddress ? [metadata.brokers.first?.id ?? -1] : metadata.brokers.map(\.id)
         for id in brokers {
             let connection = oneAddress ? bootstrap : try await self.connection(to: id)
-            let (body, version) = try await call(.listGroups, { _ in [] }, on: connection)
+            let (body, version) = try await call(.listGroups, { KafkaWire.listGroupsRequest(version: $0) }, on: connection)
             for group in try decode({ try KafkaWire.listGroups(body, version: version) }) { seen[group.id] = group }
         }
         return seen.values.sorted { $0.id < $1.id }
@@ -677,7 +698,8 @@ package final class KafkaConnection: @unchecked Sendable {
             channel.writeAndFlush(channel.allocator.buffer(bytes: frame), promise: nil)
             channel.eventLoop.scheduleTask(in: timeout) { handler.fail(id, late) }
         }
-        return try await promise.futureResult.get()
+        // A flexible answer's header ends in tagged fields: passed over here.
+        return try KafkaWire.body(of: try await promise.futureResult.get(), api: api, version: version)
     }
 
     private func nextID() -> Int32 {
