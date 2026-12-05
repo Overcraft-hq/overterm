@@ -58,6 +58,8 @@ package enum DockerDatabaseGuess {
         guard !words.isEmpty, words.isDisjoint(with: DockerClient.toolWords) else { return nil }
         if isOracle(words) { return (.oracle, 1521) }
         if isKafka(words) { return (.kafka, 9092) }
+        if isKafkaConnect(words) { return (.kafkaConnect, 8083) }
+        if isKsqlDB(words) { return (.ksqldb, 8088) }
         return panelOnlyWords.first { !$0.2.isDisjoint(with: words) }.map { ($0.0, $0.port) }
     }
 
@@ -73,6 +75,20 @@ package enum DockerDatabaseGuess {
         guard words.isDisjoint(with: beside) else { return false }
         // Words are split at - _ and .: `cp-kafka` is cp and kafka.
         return words.contains("kafka") || words.contains("redpanda")
+    }
+
+    /// Kafka Connect's images — Confluent's (`cp-kafka-connect`,
+    /// `-base`), Debezium's (`debezium/connect`), Bitnami's — its REST API
+    /// on 8083; never MirrorMaker or a UI beside it.
+    package static func isKafkaConnect(_ words: Set<String>) -> Bool {
+        guard words.contains("connect"), words.isDisjoint(with: ["mirrormaker", "ui", "console", "cli"]) else { return false }
+        return !words.isDisjoint(with: ["kafka", "debezium", "cp"])
+    }
+
+    /// ksqlDB's server images — `confluentinc/ksqldb-server`,
+    /// `cp-ksqldb-server` — its REST API on 8088; never its CLI.
+    package static func isKsqlDB(_ words: Set<String>) -> Bool {
+        !words.isDisjoint(with: ["ksqldb", "ksql"]) && words.isDisjoint(with: ["cli", "ui"])
     }
 
     /// Oracle Database's images: gvenzl's (`oracle-free`, `oracle-xe`),
@@ -249,6 +265,10 @@ package enum DockerDatabaseGuess {
             } else {
                 connection.database = first("MONGO_INITDB_DATABASE", "MONGODB_DATABASE") ?? ""
             }
+            connection.sslMode = .disable
+        case .kafkaConnect, .ksqldb:
+            // A local worker's or server's REST API: plain, no user unless
+            // a proxy in front asks for one.
             connection.sslMode = .disable
         case .kafka:
             // A local broker's plaintext listener; one that signs in names

@@ -477,7 +477,8 @@ final class KafkaTests: XCTestCase {
         XCTAssertEqual(DockerDatabaseGuess.kind(of: "confluentinc/cp-kafka:7.6.0")?.0, .kafka)
         XCTAssertEqual(DockerDatabaseGuess.kind(of: "redpandadata/redpanda:v24.1.1")?.0, .kafka)
         XCTAssertNil(DockerDatabaseGuess.kind(of: "provectuslabs/kafka-ui"))
-        XCTAssertNil(DockerDatabaseGuess.kind(of: "confluentinc/cp-kafka-connect"))
+        // Connect is a kind of its own (KAFKA-6), never a broker.
+        XCTAssertEqual(DockerDatabaseGuess.kind(of: "confluentinc/cp-kafka-connect")?.0, .kafkaConnect)
         XCTAssertNil(DockerDatabaseGuess.kind(of: "confluentinc/cp-schema-registry"))
     }
 

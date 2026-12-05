@@ -40,6 +40,8 @@ extension DatabaseDrivers {
         case .oracle: OracleDriver.self
         case .duckdb: DuckDBDriver.self
         case .kafka: KafkaDriver.self
+        case .kafkaConnect: KafkaConnectDriver.self
+        case .ksqldb: KsqlDBDriver.self
         }
     }
 

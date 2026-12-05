@@ -64,7 +64,7 @@ package struct DatabaseConnectionForm: View {
                 case .elasticsearch, .opensearch: searchFields
                 case .oracle: oracleFields
                 case .kafka: kafkaFields
-                case .dynamodb, .influxdb, .neo4j, .rabbitmq:
+                case .dynamodb, .influxdb, .neo4j, .rabbitmq, .kafkaConnect, .ksqldb:
                     HTTPKindFields(connection: $connection, password: $password, hasSavedPassword: hasSavedPassword) { tested = nil }
                     // AWS's DynamoDB is signed for its own host: no tunnel.
                     if !(connection.kind == .dynamodb && DynamoItems.isAWS(connection.host)) {
@@ -621,7 +621,10 @@ package struct DatabaseConnectionForm: View {
                     let noun =
                         connection.kind.isRedis || connection.kind.isMongo || connection.kind == .influxdb || connection.kind == .neo4j
                         ? "database"
-                        : connection.kind == .dynamodb ? "region" : connection.kind == .rabbitmq ? "vhost" : connection.kind.isObservability || connection.kind.isSearch ? "folder" : "schema"
+                        : connection.kind == .dynamodb
+                            ? "region"
+                            : connection.kind == .rabbitmq
+                                ? "vhost" : connection.kind.isObservability || connection.kind.isSearch || connection.kind == .kafkaConnect || connection.kind == .ksqldb ? "folder" : "schema"
                     tested = .success(
                         "Connected\(through) in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(schemas) \(noun)\(schemas == 1 ? "" : "s")\(registry)")
                 }

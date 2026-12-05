@@ -27,8 +27,9 @@
 # .snappy, .lz4, .zstd — written by Kafka's own console producer; beside it
 # Confluent's Schema Registry on :58081 (in the broker's network, its own
 # container) and two topics its console producers wrote, ot.avro and
-# ot.proto. Then:
-#   OVERTERM_DB_TESTS=1 swift test --filter KafkaTests
+# ot.proto; Kafka Connect on :58083 (cp-kafka-connect, its file connectors)
+# and ksqlDB on :58088 (ksqldb-server 0.29), in the same network. Then:
+#   OVERTERM_DB_TESTS=1 swift test --filter 'KafkaTests|KafkaConnectTests'
 # `… kafka stop` removes it.
 # Oracle Database is larger still (~2.3 GB), and apart too:
 #   Scripts/database-test-servers.sh oracle
@@ -57,14 +58,14 @@ if [[ "${1:-}" == "queues" ]]; then
 fi
 
 if [[ "${1:-}" == "kafka" ]]; then
-  docker rm -f ot-kafka-registry ot-kafka >/dev/null 2>&1 || true
+  docker rm -f ot-kafka-connect ot-ksqldb ot-kafka-registry ot-kafka >/dev/null 2>&1 || true
   if [[ "${2:-}" == "stop" ]]; then
     echo "==> stopped"
     exit 0
   fi
-  # The registry shares the broker's network (it reaches its INTERNAL
-  # listener as localhost), so its port is published here.
-  docker run -d --name ot-kafka -p 59092:9092 -p 59093:9093 -p 58081:8081 \
+  # The registry, Connect and ksqlDB share the broker's network (they
+  # reach its INTERNAL listener as localhost), so their ports are published here.
+  docker run -d --name ot-kafka -p 59092:9092 -p 59093:9093 -p 58081:8081 -p 58083:8083 -p 58088:8088 \
     -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller \
     -e KAFKA_LISTENERS='PLAINTEXT://:9092,SASL_PLAINTEXT://:9093,CONTROLLER://:9094,INTERNAL://:9095' \
     -e KAFKA_ADVERTISED_LISTENERS='PLAINTEXT://127.0.0.1:59092,SASL_PLAINTEXT://127.0.0.1:59093,INTERNAL://localhost:9095' \
@@ -111,7 +112,30 @@ if [[ "${1:-}" == "kafka" ]]; then
     --bootstrap-server localhost:9095 --topic ot.proto --property schema.registry.url=http://localhost:8081 \
     --property value.schema='syntax = "proto3"; package ot; message Item { int32 id = 1; string name = 2; }' \
     >/dev/null 2>&1
-  echo "==> Kafka :59092 (plaintext), :59093 (SASL, ot/otpass); Schema Registry :58081"
+  # Kafka Connect (its file connectors on the plugin path) and ksqlDB, both
+  # on the INTERNAL listener, their REST APIs plain and without a user.
+  docker run -d --name ot-kafka-connect --network container:ot-kafka \
+    -e CONNECT_BOOTSTRAP_SERVERS=localhost:9095 -e CONNECT_REST_PORT=8083 -e CONNECT_REST_ADVERTISED_HOST_NAME=localhost \
+    -e CONNECT_GROUP_ID=ot-connect -e CONNECT_CONFIG_STORAGE_TOPIC=ot-connect-configs \
+    -e CONNECT_OFFSET_STORAGE_TOPIC=ot-connect-offsets -e CONNECT_STATUS_STORAGE_TOPIC=ot-connect-status \
+    -e CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR=1 -e CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR=1 \
+    -e CONNECT_STATUS_STORAGE_REPLICATION_FACTOR=1 \
+    -e CONNECT_KEY_CONVERTER=org.apache.kafka.connect.storage.StringConverter \
+    -e CONNECT_VALUE_CONVERTER=org.apache.kafka.connect.storage.StringConverter \
+    -e CONNECT_PLUGIN_PATH=/usr/share/java,/usr/share/filestream-connectors \
+    confluentinc/cp-kafka-connect:8.0.0 >/dev/null
+  docker run -d --name ot-ksqldb --network container:ot-kafka \
+    -e KSQL_BOOTSTRAP_SERVERS=localhost:9095 -e KSQL_LISTENERS=http://0.0.0.0:8088 -e KSQL_KSQL_SERVICE_ID=ot_ \
+    -e KSQL_KSQL_INTERNAL_TOPIC_REPLICAS=1 -e KSQL_KSQL_STREAMS_REPLICATION_FACTOR=1 -e KSQL_KSQL_SINK_REPLICAS=1 \
+    -e KSQL_KSQL_LOGGING_PROCESSING_TOPIC_REPLICATION_FACTOR=1 \
+    confluentinc/ksqldb-server:0.29.0 >/dev/null
+  for _ in $(seq 1 180); do
+    if curl -sf "http://127.0.0.1:58083/" >/dev/null 2>&1 && curl -sf "http://127.0.0.1:58088/info" >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  curl -sf "http://127.0.0.1:58083/" >/dev/null || { echo "error: Kafka Connect didn't come up" >&2; exit 1; }
+  curl -sf "http://127.0.0.1:58088/info" >/dev/null || { echo "error: ksqlDB didn't come up" >&2; exit 1; }
+  echo "==> Kafka :59092 (plaintext), :59093 (SASL, ot/otpass); Schema Registry :58081; Kafka Connect :58083; ksqlDB :58088"
   exit 0
 fi
 

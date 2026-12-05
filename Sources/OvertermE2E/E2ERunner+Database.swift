@@ -123,6 +123,7 @@ extension E2ERunner {
         }
 
         await duckdbChecks()
+        await kafkaRESTChecks()
         await kafkaChecks()
     }
 }
