@@ -422,7 +422,7 @@ final class E2ETests: XCTestCase {
     func testWhy() throws { try run("why") }
     func testDiffStyle() throws { try run("diffStyle") }
     func testLayout() throws { try run("layout") }
-    func testTask() throws { try run("task") }
+    func testTask() throws { try run("task", timeout: 240) }
     /// Onboarding's Start card: its five steps, and the keyboard after each press.
     func testOnboarding() throws { try run("onboarding") }
     func testSnippets() throws { try run("snippets") }

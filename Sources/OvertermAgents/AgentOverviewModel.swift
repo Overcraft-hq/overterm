@@ -44,6 +44,8 @@ package final class AgentOverviewModel: ObservableObject {
         /// Inbox reads it (`InboxModel.choices`: a choice marked, AGT-G1):
         /// the card's answer buttons (AGT-U3). Nil for anything else.
         package var prompt: AgentPrompt? = nil
+        /// What its task's record says it was opened for (ERA-N1).
+        package var task: String? = nil
         /// The line its agent set through the bridge (`set_status`,
         /// ERA-N8): its own words, drawn as such.
         package var status: AgentStatusLine? = nil
@@ -62,6 +64,30 @@ package final class AgentOverviewModel: ObservableObject {
     }
 
     @Published package private(set) var cards: [Card] = []
+
+    /// Cards, one a tab, or the task board, one row a worktree (ERA-N1).
+    package enum Mode: Equatable, Sendable { case agents, tasks }
+    @Published package var mode: Mode = .agents
+    /// The board's rows (`TaskBoard.rows`), by column; set by the window
+    /// as the cards are read.
+    @Published package var board: [TaskBoard.Row] = [] {
+        didSet {
+            if highlightedTask == nil || !board.contains(where: { $0.id == highlightedTask }) { highlightedTask = board.first?.id }
+        }
+    }
+    /// The board row the keys are on, by its worktree.
+    @Published package var highlightedTask: String?
+
+    /// The board's rows without a tab that have a record: the tasks whose
+    /// tab was closed, listed under the cards too.
+    package var tasksWithoutTab: [TaskBoard.Row] { board.filter { $0.tab == nil && $0.record != nil } }
+
+    /// The board's highlight moved `offset` rows on, in the board's order.
+    package func moveTask(_ offset: Int) {
+        let at = board.firstIndex { $0.id == highlightedTask }
+        guard let next = AgentOverviewKeys.moved(from: at, by: offset, count: board.count) else { return }
+        highlightedTask = board[next].id
+    }
     /// The card the keys are on (AGT-U3): ← → ↑ ↓ and h j k l move it,
     /// ↩ goes to its tab. Kept across refreshes while its card is there.
     @Published package var highlighted: Tab.ID?
@@ -108,7 +134,7 @@ package final class AgentOverviewModel: ObservableObject {
     /// that printed Terraform's secrets).
     /// `choices`: a waiting tab's question as the Inbox would offer it.
     package func refresh(
-        _ tabs: [Tab], census: ActivitySampler = .app, screen: @MainActor (Tab, TerminalView) -> String? = { _, pane in pane.visibleText },
+        _ tabs: [Tab], census: ActivitySampler = .app, tasks: [Tab.ID: String] = [:], screen: @MainActor (Tab, TerminalView) -> String? = { _, pane in pane.visibleText },
         choices: @MainActor (Tab) -> AgentPrompt? = { _ in nil }
     ) async {
         guard !isRefreshing else { return }
@@ -134,6 +160,7 @@ package final class AgentOverviewModel: ObservableObject {
             cards.map { card in
                 var card = card
                 card.left = ledger.leftCount(of: card.id, in: latest)
+                card.task = tasks[card.id]
                 if card.readsScreen, let tab = tabs.first(where: { $0.id == card.id }) {
                     // Its agent's pane, else (an agent tab whose agent has
                     // exited) the pane in front.
@@ -274,6 +301,7 @@ package final class AgentOverviewModel: ObservableObject {
         } else {
             parts.append("\(card.title), shell, " + (card.activity.mark == .none && card.activity.isWorking ? "a command is running" : state.lowercased()))
         }
+        if let task = card.task { parts.append("Task: \(oneLine(task))") }
         if let note = card.activity.note, card.activity.mark == .waiting || card.activity.mark == .failed { parts.append(oneLine(note)) }
         if card.activity.mark == .waiting, let since = card.activity.waitingSince { parts.append(TabActivity.waited(since: since, now: now)) }
         if let prompt = card.prompt {

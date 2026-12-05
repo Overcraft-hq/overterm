@@ -841,6 +841,25 @@ marked, AGT-G1; never a Terraform write's) — and a press goes through the
 Inbox's `answer`, which types it only if the screen still asks that
 question; the overview stays open for the rest.
 
+
+Tasks (ERA-N1): New Task keeps a record of the task apart from its tab —
+`TaskRecord` (`Sources/Overterm/Tasks/TaskRecord.swift`): its text, branch,
+base, worktree, agent, the agent's conversation and its pull request, one a
+worktree, in `AppEnvironment.taskRecordsFile` (0600, Overterm's folder,
+never the repository — D-7 (a)). `TaskRecords` (the app's) learns what it
+holds from what the window already reads: the conversation from the
+census's `notePaneAgents` (`noteTaskAgent`), the pull request from
+`WorktreeModel.pullRequests`; a worktree gone from disk takes its record
+(`pruneGone`, on the list's change). The overview's card says its tab's
+task, the tasks whose tab was closed are listed under the cards, and `t`
+(or the header's Agents | Tasks) shows the board: `TaskBoard` (pure) puts
+one row a worktree — every record, and this repository's linked worktrees
+New Task didn't make — in Needs You, Working, In Review, Open, No Tab or
+Done, from its tabs' marks and its pull request. A row's press goes to its
+tab, or opens the task again (`reopenTask`): a tab in the worktree named
+after the branch, its agent started with `AgentResume`'s command — Claude
+its own conversation by id, any other its last in the folder.
+
 ## Tab peek (⇧⌘E, three fingers down)
 
 Every tab's terminal at once, live (`Sources/Overterm/Peek/`). Three fingers
