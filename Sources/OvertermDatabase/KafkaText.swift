@@ -15,6 +15,8 @@ import Foundation
 ///     CREATE TOPIC <name> [PARTITIONS n] [REPLICATION r] [CONFIG k=v]…
 ///     ALTER TOPIC <name> SET k=v… | RESET k…    a config set on the topic, or back to what it inherits
 ///     DELETE TOPIC <name>                         the topic and every message in it
+///     RESET OFFSETS <group> [TOPIC t] TO EARLIEST | LATEST | TIMESTAMP <ms or ISO 8601> | OFFSET <n> [EXECUTE]
+///                                                 what moves where; EXECUTE moves it — the group empty, asked first
 ///
 /// PEEK reads as no consumer group: nobody's committed offset moves, and
 /// the topic's consumers never see it happened. The newest n messages
@@ -40,11 +42,15 @@ package enum KafkaText: KindConsoleText {
         case createTopic(KafkaWire.NewTopic)
         case alterTopic(String, [KafkaWire.ConfigChange])
         case deleteTopic(String)
+        /// A group's offsets moved — all its topics', or one's; without
+        /// `execute` only what would move, read and shown.
+        case resetOffsets(group: String, topic: String?, to: KafkaWire.ResetTarget, execute: Bool)
 
         /// It changes the cluster: refused on a read-only connection, asked of an agent.
         package var writes: Bool {
             switch self {
             case .publish, .createTopic, .alterTopic, .deleteTopic: true
+            case .resetOffsets(_, _, _, let execute): execute
             default: false
             }
         }
@@ -63,6 +69,7 @@ package enum KafkaText: KindConsoleText {
             case .createTopic: "CREATE TOPIC"
             case .alterTopic: "ALTER TOPIC"
             case .deleteTopic: "DELETE TOPIC"
+            case .resetOffsets: "RESET OFFSETS"
             }
         }
     }
@@ -72,7 +79,7 @@ package enum KafkaText: KindConsoleText {
     package static let defaultPeek = 10
     package static let maxPeek = 1000
 
-    package static let commands: Set<String> = ["TOPICS", "DESCRIBE", "PEEK", "TAIL", "PUBLISH", "GROUPS", "LAG", "CONFIGS", "CREATE", "ALTER", "DELETE"]
+    package static let commands: Set<String> = ["TOPICS", "DESCRIBE", "PEEK", "TAIL", "PUBLISH", "GROUPS", "LAG", "CONFIGS", "CREATE", "ALTER", "DELETE", "RESET"]
 
     package static let help = """
         # Kafka — a command a line; # starts a comment. Names with spaces in "double quotes".
@@ -90,6 +97,9 @@ package enum KafkaText: KindConsoleText {
         #   CREATE TOPIC <name> [PARTITIONS n] [REPLICATION r] [CONFIG retention.ms=86400000]…
         #   ALTER TOPIC <name> SET retention.ms=3600000 | RESET retention.ms
         #   DELETE TOPIC <name>                      the topic and its messages — its name typed to confirm
+        #   RESET OFFSETS <group> [TOPIC t] TO EARLIEST | LATEST | TIMESTAMP 2026-12-01T09:00:00Z | OFFSET 42
+        #                                            what would move where; add EXECUTE to move it — only while
+        #                                            the group is empty, its old → new shown and asked first
 
         """
 
@@ -118,7 +128,7 @@ package enum KafkaText: KindConsoleText {
             }
             let start = lineRange.location + (ns.substring(with: lineRange).prefix { $0.isWhitespace }.utf16.count)
             let length = line.utf16.count
-            if commands.contains(line.prefix { !$0.isWhitespace }.uppercased()) {
+            if startsCommand(line) {
                 end()
                 current = NSRange(location: start, length: length)
             } else if let started = current {
@@ -129,6 +139,14 @@ package enum KafkaText: KindConsoleText {
         }
         end()
         return ranges
+    }
+
+    /// A line that begins a statement: a command's word — RESET only
+    /// before OFFSETS, since ALTER TOPIC's RESET may go on a line of its own.
+    private static func startsCommand(_ line: String) -> Bool {
+        let words = line.split(whereSeparator: \.isWhitespace).prefix(2).map { $0.uppercased() }
+        guard let first = words.first, commands.contains(first) else { return false }
+        return first != "RESET" || words.dropFirst().first == "OFFSETS"
     }
 
     // MARK: Parsing
@@ -147,6 +165,7 @@ package enum KafkaText: KindConsoleText {
             switch command {
             case .describe(let n), .lag(let n), .peek(let n, _, _, _), .tail(let n, _, _), .publish(let n, _, _, _), .configs(let n), .alterTopic(let n, _), .deleteTopic(let n): n
             case .createTopic(let topic): topic.name
+            case .resetOffsets(let group, _, _, _): group
             default: nil
             }
         if let name, name.utf8.count > longestName { throw Problem(message: "A name is at most \(longestName) characters in Kafka.") }
@@ -300,9 +319,60 @@ package enum KafkaText: KindConsoleText {
             guard let name = try token(&rest) else { throw Problem(message: "DELETE TOPIC takes a name: DELETE TOPIC orders") }
             try done("DELETE TOPIC takes a topic, nothing more.")
             return .deleteTopic(name)
+        case "RESET":
+            let example = "RESET OFFSETS billing TO EARLIEST"
+            guard word(&rest)?.uppercased() == "OFFSETS" else { throw Problem(message: "Only a group's offsets are reset: \(example)") }
+            guard let group = try token(&rest), group.uppercased() != "TO" else { throw Problem(message: "RESET OFFSETS takes a consumer group: \(example)") }
+            var topic: String?
+            var next = word(&rest)?.uppercased()
+            if next == "TOPIC" {
+                guard let name = try token(&rest) else { throw Problem(message: "TOPIC takes a topic: RESET OFFSETS billing TOPIC orders TO LATEST") }
+                topic = name
+                next = word(&rest)?.uppercased()
+            }
+            guard next == "TO", let target = word(&rest) else {
+                throw Problem(message: "RESET OFFSETS says where to: TO EARLIEST, LATEST, TIMESTAMP <time> or OFFSET <n>.")
+            }
+            let to: KafkaWire.ResetTarget
+            switch target.uppercased() {
+            case "EARLIEST": to = .earliest
+            case "LATEST": to = .latest
+            case "TIMESTAMP":
+                guard let text = word(&rest), let ms = milliseconds(text) else {
+                    throw Problem(message: "TIMESTAMP takes milliseconds since 1970 or an ISO 8601 time: TIMESTAMP 2026-12-01T09:00:00Z")
+                }
+                to = .timestamp(ms)
+            case "OFFSET":
+                guard let n = word(&rest).flatMap({ Int64($0) }), n >= 0 else { throw Problem(message: "OFFSET takes a number, 0 or more: OFFSET 42") }
+                to = .offset(n)
+            default:
+                throw Problem(message: "RESET OFFSETS goes TO EARLIEST, LATEST, TIMESTAMP <time> or OFFSET <n>, not \(target).")
+            }
+            var execute = false
+            if let last = word(&rest) {
+                guard last.uppercased() == "EXECUTE" else { throw Problem(message: "RESET OFFSETS ends with EXECUTE, or nothing for what would move.") }
+                execute = true
+            }
+            try done("RESET OFFSETS ends with EXECUTE, nothing more.")
+            return .resetOffsets(group: group, topic: topic, to: to, execute: execute)
         default:
-            throw Problem(message: "\(first) isn't a Kafka command here: TOPICS, DESCRIBE, PEEK, TAIL, PUBLISH, GROUPS, LAG, CONFIGS, CREATE, ALTER, DELETE.")
+            throw Problem(message: "\(first) isn't a Kafka command here: TOPICS, DESCRIBE, PEEK, TAIL, PUBLISH, GROUPS, LAG, CONFIGS, CREATE, ALTER, DELETE, RESET.")
         }
+    }
+
+    /// A time as milliseconds since 1970: the number itself, an ISO 8601
+    /// time (its zone, else UTC), or a day — its midnight UTC.
+    package static func milliseconds(_ text: String) -> Int64? {
+        if let ms = Int64(text) { return ms >= 0 ? ms : nil }
+        let formatter = ISO8601DateFormatter()
+        for options: ISO8601DateFormatter.Options in [
+            [.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime], [.withFullDate, .withTime, .withColonSeparatorInTime], [.withFullDate],
+        ] {
+            formatter.formatOptions = options
+            formatter.timeZone = TimeZone(identifier: "UTC")
+            if let date = formatter.date(from: text) { return Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+        }
+        return nil
     }
 
     /// CREATE, ALTER and DELETE take TOPIC next.
@@ -363,6 +433,26 @@ package enum KafkaText: KindConsoleText {
 
     package static func agentReads(_ statement: String) -> Bool { onlyReads(statement) }
 
+    /// What a reset's EXECUTE is asked with: the same reset without it,
+    /// which only reads — its old → new shown in the question.
+    package static func preview(of statement: String) -> String? {
+        guard case .resetOffsets(let group, let topic, let to, true)? = try? parse(statement) else { return nil }
+        return self.statement(.resetOffsets(group: group, topic: topic, to: to, execute: false))
+    }
+
+    /// A reset's preview as the question shows it: a line a partition,
+    /// old → new, the first 50 and how many more.
+    package static func previewText(_ result: QueryResult) -> String {
+        guard let topic = result.columns.firstIndex(of: "topic"), let partition = result.columns.firstIndex(of: "partition"),
+            let current = result.columns.firstIndex(of: "current"), let new = result.columns.firstIndex(of: "new")
+        else { return result.message ?? "" }
+        let lines = result.rows.prefix(50).map { row in
+            "\(row[topic] ?? "")[\(row[partition] ?? "")]: \(row[current] ?? "none committed") → \(row[new] ?? "")"
+        }
+        let more = result.rows.count > 50 ? ["… and \(result.rows.count - 50) partitions more"] : []
+        return (lines + more).joined(separator: "\n")
+    }
+
     package static func danger(of statement: String) -> String? {
         guard case .deleteTopic(let name)? = try? parse(statement) else { return nil }
         return "DELETE TOPIC deletes “\(name)” and every message in it — they can't be had back, and its consumers' offsets go with it."
@@ -379,7 +469,7 @@ package enum KafkaText: KindConsoleText {
         case .describe(let topic)?, .peek(let topic, _, _, _)?, .tail(let topic, _, _)?, .publish(let topic, _, _, _)?, .configs(let topic)?, .alterTopic(let topic, _)?, .deleteTopic(let topic)?:
             topic
         case .createTopic(let topic)?: topic.name
-        case .lag(let group)?: group
+        case .lag(let group)?, .resetOffsets(let group, _, _, _)?: group
         default: nil
         }
     }
@@ -408,6 +498,16 @@ package enum KafkaText: KindConsoleText {
                     }
                 }.joined(separator: " ")
         case .lag(let group): "LAG \(quoted(group))"
+        case .resetOffsets(let group, let topic, let to, let execute):
+            (["RESET OFFSETS \(quoted(group))"] + (topic.map { ["TOPIC \(quoted($0))"] } ?? [])
+                + {
+                    switch to {
+                    case .earliest: ["TO EARLIEST"]
+                    case .latest: ["TO LATEST"]
+                    case .timestamp(let ms): ["TO TIMESTAMP \(ms)"]
+                    case .offset(let n): ["TO OFFSET \(n)"]
+                    }
+                }() + (execute ? ["EXECUTE"] : [])).joined(separator: " ")
         case .describe(let topic): "DESCRIBE \(quoted(topic))"
         case .topics: "TOPICS"
         case .groups: "GROUPS"

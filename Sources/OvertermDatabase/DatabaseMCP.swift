@@ -68,7 +68,18 @@ package enum DatabaseMCP {
                 guard !target.readOnly || (target.kind == .duckdb && DuckText.onlyReads(statement)) else {
                     throw BrowserMCP.ToolError(message: "“\(target.name)” is read-only.")
                 }
-                guard try await allow(statement, on: target) else { throw BrowserMCP.ToolError(message: "The user declined to run it.") }
+                // A reset's EXECUTE is asked with what its preview read: each partition's old → new.
+                var preview: QueryResult?
+                if let read = target.kind.preview(of: statement) {
+                    var answer: Result<QueryResult, Error>?
+                    await model.session(target).run([read], limit: 1000) { _, result in answer = result }
+                    switch answer {
+                    case .success(let result): preview = result
+                    case .failure(let error): return BrowserMCP.errorResult(error.localizedDescription)
+                    case nil: return BrowserMCP.errorResult("Nothing ran.")
+                    }
+                }
+                guard try await allow(statement, on: target, preview: preview) else { throw BrowserMCP.ToolError(message: "The user declined to run it.") }
             }
             let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 1000)
             var answer: Result<QueryResult, Error>?
@@ -172,7 +183,7 @@ package enum DatabaseMCP {
 
     /// A write an agent wants, put to the user in the window. Nothing runs
     /// unless they say so.
-    package static func allow(_ statement: String, on connection: DatabaseConnection) async throws -> Bool {
+    package static func allow(_ statement: String, on connection: DatabaseConnection, preview: QueryResult? = nil) async throws -> Bool {
         if let answer = askOverride { return answer(statement) }
         // The one confirmation every write is asked with: all of the
         // statement, every character visible, and who asks (MCPAsker) —
@@ -185,8 +196,9 @@ package enum DatabaseMCP {
         let name = connection.kind.typedName(of: statement)
         let confirmation = WriteConfirmation(
             title: "An agent wants to run this on “\(connection.name)”",
-            detail: VisibleText.displayed(statement) + (note.map { "\n\n\($0)" } ?? "") + (name.map { "\n\nType “\($0)” to run it." } ?? ""),
-            button: "Run It", cancel: "Don't Run", typedName: name, critical: name != nil, asker: await MCPAsker.current(), destroys: danger != nil)
+            detail: VisibleText.displayed(statement) + (note.map { "\n\n\($0)" } ?? "") + (preview.map { "\n\n" + connection.kind.previewText($0) } ?? "")
+                + (name.map { "\n\nType “\($0)” to run it." } ?? ""),
+            button: "Run It", cancel: "Don't Run", typedName: name, critical: name != nil, asker: await MCPAsker.current(), destroys: danger != nil || preview != nil)
         let typed = try await MCPApprovals.shared.ask(confirmation)
         guard let name else { return typed != nil }
         return typed?.trimmingCharacters(in: .whitespacesAndNewlines) == name

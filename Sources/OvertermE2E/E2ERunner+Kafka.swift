@@ -54,6 +54,7 @@ extension E2ERunner {
             "\(String(describing: console.current?.result?.rows)) \(console.current?.error ?? "")")
         await tailChecks(console, editor: editor, topic: topic, connection: connection)
         await topicChecks(console, session: session)
+        await offsetChecks(console, connection: connection)
 
         // KAFKA-4 with a broker: a framed value PEEK shows as JSON, its schema said.
         var withRegistry = connection
@@ -133,6 +134,43 @@ extension E2ERunner {
         console.close(tailRun)
         check("closing its tab stops it", await eventually(5) { !tail.feed.following && !tail.isShown })
         await writer.close()
+    }
+
+    /// KAFKA-3: an empty group's offsets reset — asked with each
+    /// partition's old → new first; declined, nothing moves.
+    private func offsetChecks(_ console: SQLConsole, connection: DatabaseConnection) async {
+        let topic = "ot.e2e.reset.\(UUID().uuidString.prefix(8).lowercased())"
+        let group = "ot.e2e.group.\(UUID().uuidString.prefix(8).lowercased())"
+        let probe = KafkaDriver(connection, password: nil)
+        defer { Task { await probe.close() } }
+        do {
+            _ = try await probe.execute("CREATE TOPIC \(topic) PARTITIONS 1", limit: 1)
+            for i in 0..<3 { _ = try await probe.execute("PUBLISH \(topic) m\(i)", limit: 1) }
+            // An admin's commit makes the group, empty, at 0.
+            _ = try await probe.commitOffsets(group, [topic: [0: 0]])
+        } catch {
+            return check("a group to reset", false, error.localizedDescription)
+        }
+        func committed() async -> Int64? { (try? await probe.committed(group))?[topic]?[0] }
+        var asked: WriteConfirmation?
+        console.confirmWrite = { confirmation in
+            asked = confirmation
+            return false
+        }
+        console.run(["RESET OFFSETS \(group) TO LATEST EXECUTE"])
+        check("RESET OFFSETS asks with each partition's old → new", await eventually(10) { asked?.detail.contains("\(topic)[0]: 0 → 3") == true }, "\(asked?.detail ?? "not asked")")
+        _ = await eventually(5) { !console.isRunning }
+        let declined = await committed()
+        check("declined, nothing moves", declined == 0, "\(String(describing: declined))")
+        console.confirmWrite = { _ in true }
+        let reset = "RESET OFFSETS \(group) TO LATEST EXECUTE"
+        console.run([reset])
+        check(
+            "confirmed, the group's offsets move", await eventually(10) { console.current?.sql == reset && console.current?.result?.affected == 1 },
+            "\(String(describing: console.current?.result?.message)) \(console.current?.error ?? "")")
+        let moved = await committed()
+        check("to where the question said", moved == 3, "\(String(describing: moved))")
+        _ = try? await probe.execute("DELETE TOPIC \(topic)", limit: 1)
     }
 
     /// KAFKA-2: a topic made, its configs shown and changed, then deleted —
