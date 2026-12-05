@@ -140,6 +140,8 @@ package final class TerraformPanelModel: ObservableObject {
     /// The root the keyboard stands on (TF-U1): ↑↓ move it, ↩ opens its
     /// card, a letter runs its verb. A click puts it there too.
     @Published package var keyPath: String?
+    /// The view behind the card the keyboard stands on: where `m` opens its menu.
+    package let keyAnchor = RowMenuAnchor.Holder()
     /// Roots whose workspace chip waits for `workspace list` (TF-U12): the
     /// chip says so, and a second press waits with it.
     @Published package var workspaceReading: Set<String> = []

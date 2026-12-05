@@ -96,6 +96,7 @@ extension E2ERunner {
         check("? lists g, Esc and ⌫ beside k", sheet)
         let words = Self.accessibilityElementTexts(view)
         check("and the filter's words", words.contains(KeySheet.filterGroup) && words.contains("mem:"), "\(words.filter { $0.hasSuffix(":") })")
+        check("and that its letters are htop's, the one exception (rule 4)", words.contains { $0.contains("htop's letters") }, "\(words.suffix(3))")
         page.cheatSheet = false
         // The run's rows are its own tabs' (9.9): the tree stops there, never
         // naming what launched the run.

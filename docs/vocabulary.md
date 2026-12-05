@@ -48,9 +48,11 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 4. **Activity's letters are htop's** — `k`, `t`, `l`, `s`, `F`, `Z`, `u`
    and the sort keys `P` `M` `T` `N` `I`. The one documented exception to
    the pages' letters: they are the keys the people on that page already
-   know, so Activity is not fitted to Docker's letters; its `?` says so.
+   know, so Activity is not fitted to Docker's letters; its `?` says so,
+   under the keys (`ActivityKey.htopNote`).
    *Tested:* `testActivitysLettersDifferOnlyWhereTheyAreHtops` — Activity
-   may differ from Docker and Kubernetes only on htop's letters.
+   may differ from Docker and Kubernetes only on htop's letters — and
+   `testActivitysKeysSayTheHtopException`, every one of them named in `?`.
 5. **The raw view is `y`** on Docker and Kubernetes; Docker's `i` still
    works. Each page keeps its name for it (Inspect, YAML). Docker and
    Kubernetes also share logs `l`, follow logs in a tab `t`, shell `e`,
@@ -58,18 +60,25 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    `testDockerAndKubernetesShareTheirVerbsLetters`.
 6. **A key that can't act says why** in the page's status line, in the
    words of the verb's "why it can't" (`ResourceVerb`'s disabled reason) —
-   never silence, never a beep alone. *Not tested yet:* where it doesn't
-   hold today wasn't listed.
+   never silence, never a beep alone. Activity's is `keySaid` in its header
+   (`ActivityPageModel.refuse`); Docker's the same, beside the section's
+   title (`DockerPageModel.keyRefusal`): a stopped container's `e`, `E`,
+   `q`, `p`, `,`, a container with no port's `o`, `a` where nothing failed,
+   a key with no container picked — said until the next key or another
+   selection. *Tested:* `testADockerKeyThatCantActSaysWhy`; Activity's by
+   its scenarios (`activity`). Kubernetes says a refused key in its
+   command bar's line or its write status, not yet checked as this rule.
 
 ## Confirmations and production
 
 7. **A destructive verb's confirmation** goes through one component,
    `WriteConfirmation`: the action button marked destructive and given no
    key, Return cancels; where the name must be typed, Return acts once the
-   name matches. *Today:* Docker's, Redis', the SQL console's DROP and
-   TRUNCATE and Files' Move to Trash questions don't use it, and Return
-   confirms them — CON-U2, CON-U3 (#60), P04 (#14), decision D-1 (#43).
-   *Not tested here yet.*
+   name matches. Docker's, Redis', the SQL console's DROP and TRUNCATE,
+   Files' Move to Trash and Overgit's questions are `WriteConfirmation`s
+   now (`destroys: true`) — CON-U2, CON-U3 (#60), P04 (#14), decision D-1
+   (#43). *Tested:* `DestructiveSheetTests` (Return is Cancel's, a typed
+   name arms it, each ask says what it reaches).
 8. **Production**: a write there is asked and the target's name typed;
    nothing is locked. The class is suggested from names and only raised
    by hand; a setting edited outside the page is held until confirmed
@@ -80,8 +89,14 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 ## Words
 
 9. **An ellipsis (…)** in a title only, and always, when a question or a
-    page comes before the action. *Today:* uneven — CON-U8 (#60). *Not
-    tested yet.*
+    page comes before the action: Kubernetes' writes ("Delete…", "Scale…")
+    and every removal are asked, so they carry one; a copy, Start, Stop and
+    Restart are done at once, so they don't; a button's short label
+    ("Delete", "Remove") never does, nor a confirmation's own button. A
+    Redis row's Delete, which asks, said it without one until CON-N1's
+    follow-up (CON-U8, #60). *Tested:* `testAnEllipsisMeansAQuestionComesFirst`
+    — Kubernetes' write verbs, a container's verbs, and the titles put
+    right staying so. "Ask Why" keeps rule 10's words.
 10. **Asking an agent**: "Ask Why" for a failure's summary, "Ask an Agent
     About <This X>…" otherwise (This Process, These Lines, This Output,
     This Chart…); one symbol, `sparkles`. A button's short label is "Ask
@@ -123,12 +138,25 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 ## A list page's parts
 
 14. **An empty list** says one true sentence; where the next step is
-    clear, it is a button. *Today:* each page has its own empty, error and
-    loading views — CON-G1, CON-N3 (#60). *Not tested yet.*
+    clear, it is a button. Docker's and Kubernetes' empty, error and
+    loading states are one view, `ResourceStateView`, its actions
+    `ResourceStateAction`s, and an error line `ResourceBanner` (Copy beside
+    Dismiss or Try Again); Activity's empty sections say theirs in the list
+    — CON-G1, CON-N3 (#60). *Not tested as a rule.*
 15. **The detail beside a list** is one pane, resized by dragging, its
-    width remembered per page. *Today:* three rules, none draggable —
-    CON-U6, CON-N3 (#60). *Not tested yet.*
+    width remembered per page: `ResourceDetailPane` on all three pages,
+    `ResourceDetailWidth` its one rule, `ResourceDetailWidths` each page's
+    dragged width — CON-U6, CON-N3 (#60). *Tested:*
+    `ResourceDetailWidthTests`, and `resourceDetailPaneCheck` in the
+    `docker`, `kubernetes` and `activity` scenarios.
 16. **A sidebar panel** takes the keyboard only on a click or a command;
     ↑ ↓ move, Return opens, a key opens the row's menu; its content
-    changing never takes the keyboard. *Today:* the keyboard scenario
-    checks the last part (`keyboard`) — A11Y-U2 (#58), P14 (#24).
+    changing never takes the keyboard. The menu's key is `m` (⇧F10 too) in
+    every panel that has keyboard rows — Files, Overgit, Sessions, Snippets
+    and Terraform's roots — and it opens the right click's own menu: each
+    row's is one list (`RowMenuEntry`, `SidebarRowMenus`,
+    `TerraformRootMenu`) drawn by SwiftUI for the click and by AppKit for
+    the key. The API, Notes, Database, Docker and Kubernetes panels have no
+    keyboard rows yet (Esc alone) — A11Y-U2 (#58), P14 (#24). *Tested:* the
+    `keyboard` scenario (`m` in each, content changing), and
+    `TerraformPanelKeyTests`.

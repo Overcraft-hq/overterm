@@ -243,7 +243,7 @@ final class EditorBesideTests: XCTestCase {
         let editor = EditorViewController(
             theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
         _ = editor.view
-        let titles = Self.buttons(in: editor.diskBar).map(\.title)
+        let titles = Self.buttons(in: editor.diskBar).filter { !$0.isHidden }.map(\.title)
         XCTAssertEqual(titles, ["Compare", "Reload", "Keep Mine"])
         editor.diskBar.isHidden = false
         var pressed: [String] = []

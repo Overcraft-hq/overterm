@@ -2391,6 +2391,7 @@ package final class E2ERunner {
         await inboxTruthChecks(agent: agent, shell: shell)
         await inboxKeysChecks(agent: agent, shell: shell)
         await inboxReplyChecks(agent: agent, shell: shell)
+        await notificationAnswerChecks(agent: agent, shell: shell, promptFile: out("prompt.txt"))
         await askingPane(agent, shell: shell)
 
         app.toggleInbox(nil)
@@ -2841,6 +2842,7 @@ package final class E2ERunner {
             "a change is saved while another tab keeps changing",
             await eventually(4) { SessionState.load()?.tabs[1].customTitle == "renamed while busy" })
         churn.cancel()
+        await editorSessionChecks()
     }
 
     /// Each pane comes back with its own agent, Claude with its own

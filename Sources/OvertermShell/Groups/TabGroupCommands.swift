@@ -470,7 +470,10 @@ extension TerminalWindowController {
         // VoiceOver hears it too, app in front or not (A11Y-G4): only
         // "needs you" and "failed", in words the strip already shows.
         Announcer.shared.announceMark(on: tab, mark: mark)
-        AttentionNotifier.notify(tab: tab, note: note, mark: mark)
+        // The tab's own mark: its notification answers the agent where the
+        // Inbox would (AGT-U9, D-12 (b)).
+        let answers = note == nil && !NSApp.isActive ? notificationAnswers(for: tab) : nil
+        AttentionNotifier.notify(tab: tab, note: note, mark: mark, answers: answers, body: answers.map { notificationBody(for: tab, $0) })
         // In front, the system says nothing: a notice in the window does (AGT-U9).
         noticeInApp(tab, note: note, mark: mark)
     }

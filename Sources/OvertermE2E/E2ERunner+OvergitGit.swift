@@ -278,12 +278,7 @@ extension E2ERunner {
             actions: OvergitActions(
                 showCommit: { _ in }, checkOut: { _ in }, newWorktree: { _ in }, showPullRequest: {}, openPullRequest: { _ in }, applyStash: { _ in },
                 dropStash: { _ in }, showChanges: {}))
-        let titles = menu.compactMap { entry -> String? in
-            switch entry {
-            case .item(let title, _, _), .submenu(let title, _): title
-            case .divider: nil
-            }
-        }
+        let titles = menu.compactMap(\.title)
         check("a branch commit's menu edits history", titles == ["Reword…", "Squash into Parent…", "Fix Up into", "Drop…"], "\(titles)")
 
         if case .success(let plan) = await app.historyEditPlan(beta, .drop, root: repo, branch: "rewrite") {

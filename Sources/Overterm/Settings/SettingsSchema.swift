@@ -1120,6 +1120,12 @@ package enum SettingsSchema {
             key: "notifications.sound", section: .notifications, group: "When a tab needs you", title: "Play a sound with a notification",
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
         SettingSpec(
+            key: "notifications.answers", section: .notifications, group: "When a tab needs you",
+            title: "Answer a waiting agent from its notification",
+            help:
+                "The agent's own choices as the notification's buttons where Overterm read them off its screen, else a reply field where the Inbox takes one, and Open. An answer is typed only if the screen still asks the same question, never into a pane where no agent was seen, never at a Terraform write; otherwise its tab opens. Only on this Mac: nothing leaves it.",
+            kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
+        SettingSpec(
             key: "notifications.inApp", section: .notifications, group: "While Overterm is in front",
             title: "Show a notice when a tab you can't see starts waiting",
             help: "The tab, its agent, what it asks and Open, in the window's corner. Held as notifications are while a group has focus.",

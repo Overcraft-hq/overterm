@@ -22,6 +22,9 @@ package struct EditorHooks {
     /// A save of a buffer that is no file yet (a new request): true when the
     /// feature took it, then calling `done` (nil: none waits).
     package var draft: [@MainActor (EditorViewController, EditorBuffer, _ done: ((Bool) -> Void)?) -> Bool] = []
+    /// A buffer the session never keeps though it has a path (a new
+    /// request not saved yet, EDIT-G2): true when the feature says so.
+    package var ephemeral: [@MainActor (EditorViewController, EditorBuffer) -> Bool] = []
     /// The buffer's tab closed (its document already closed).
     package var closed: [@MainActor (EditorViewController, EditorBuffer) -> Void] = []
     /// The buffer showing changed (nil: none): a panel under it shown or hidden.

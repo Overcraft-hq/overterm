@@ -100,7 +100,7 @@ package struct ActivityPageView: View {
         .overlay {
             if page.cheatSheet {
                 ResourceKeySheet<ActivityKey>(
-                    theme: theme, identifier: "activity.keys", title: "Keys on the Activity page", footnote: ActivityKey.foldHelp,
+                    theme: theme, identifier: "activity.keys", title: "Keys on the Activity page", footnote: ActivityKey.footnote,
                     windowCommands: ["activity."], filterWords: ActivityFilterKey.help
                 ) { page.cheatSheet = false }
             }
