@@ -39,7 +39,7 @@
   (opencode, pi) bölmede "sandbox yok" desin. Linux container yolu
   Linux projeleri için ayrı bir arka uç olarak kalır.
 - **Açık kararlar:** container analizinin on altısı (değişmeden, yalnızca
-  Linux projeleri için) ve bu belgenin on üç yeni kararı, Bölüm 10'da.
+  Linux projeleri için) ve bu belgenin on beş yeni kararı (Y1–Y15), Bölüm 10'da.
 
 ## 0. Scope and how this was checked
 
