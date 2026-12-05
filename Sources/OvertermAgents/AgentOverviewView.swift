@@ -13,6 +13,8 @@ package struct AgentOverviewView: View {
     package var onOpen: ((AgentOverviewModel.Card, URL) -> Void)? = nil
     /// A waiting card's answer (AGT-U3): typed as the Inbox types it.
     package var onAnswer: ((AgentOverviewModel.Card, AgentPrompt.Choice) -> Void)? = nil
+    /// Save Session to Note (NOTE-N3): the card's tab's session as a note.
+    package var onSaveSession: ((AgentOverviewModel.Card) -> Void)? = nil
     /// A board row chosen (ERA-N1): its tab, else the task opened again.
     package var onTask: ((TaskBoard.Row) -> Void)? = nil
     /// A row's record forgotten.
@@ -22,6 +24,7 @@ package struct AgentOverviewView: View {
     package init(
         model: AgentOverviewModel, worktrees: WorktreeModel, theme: ChromeTheme, onChoose: @escaping (Tab.ID) -> Void, onActivity: ((AgentOverviewModel.Card) -> Void)? = nil,
         onOpen: ((AgentOverviewModel.Card, URL) -> Void)? = nil, onAnswer: ((AgentOverviewModel.Card, AgentPrompt.Choice) -> Void)? = nil,
+        onSaveSession: ((AgentOverviewModel.Card) -> Void)? = nil,
         onTask: ((TaskBoard.Row) -> Void)? = nil, onForgetTask: ((TaskBoard.Row) -> Void)? = nil, onDismiss: @escaping () -> Void
     ) {
         self.onTask = onTask
@@ -33,6 +36,7 @@ package struct AgentOverviewView: View {
         self.onActivity = onActivity
         self.onOpen = onOpen
         self.onAnswer = onAnswer
+        self.onSaveSession = onSaveSession
         self.onDismiss = onDismiss
     }
 
@@ -86,6 +90,9 @@ package struct AgentOverviewView: View {
                             }
                             Button("Go to Tab") { onChoose(card.id) }
                             if Settings.shared.activityEnabled, let onActivity { Button("Show in Activity") { onActivity(card) } }
+                            if Settings.shared.notesEnabled, card.agent != nil, let onSaveSession {
+                                Button(SessionNote.commandTitle) { onSaveSession(card) }
+                            }
                         }
                     }
                 }
