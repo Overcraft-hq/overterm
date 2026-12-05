@@ -33,12 +33,15 @@ extension E2ERunner {
         let gemini = app.agentCommand(.gemini, in: scratch).command
         let defaults = AgentLaunchFiles.directory.appendingPathComponent(serving ? "gemini-defaults-mcp.json" : "gemini-defaults.json")
         check("Gemini gets a defaults file of Overterm's", gemini.contains("GEMINI_CLI_SYSTEM_DEFAULTS_PATH='\(defaults.path)' gemini"), gemini)
-        // Terraform's and the kill guard's rules in one policy file, named once.
-        let policyFile = AgentLaunchFiles.directory.appendingPathComponent("gemini-terraform-kill-deny.toml")
-        check("and its Terraform and kill policy at the admin tier", gemini.contains("--admin-policy '\(policyFile.path)'"), gemini)
+        // Terraform's, the kill guard's and the policy profiles' rules in one policy file, named once.
+        let policyFile = AgentLaunchFiles.directory.appendingPathComponent("gemini-terraform-kill-policy-deny.toml")
+        check("and its Terraform, kill and profiles' policy at the admin tier", gemini.contains("--admin-policy '\(policyFile.path)'"), gemini)
         let policyText = (try? String(contentsOf: policyFile, encoding: .utf8)) ?? ""
-        check("the policy holds both", policyText.contains("terraform apply") && policyText.contains("'pkill'"), policyText)
+        check(
+            "the policy holds them all", policyText.contains("terraform apply") && policyText.contains("'pkill'") && policyText.contains("prune"),
+            policyText)
         await killGuardChecks(opencode: opencode, gemini: gemini)
+        await policyProfileChecks()
         let mode = (try? FileManager.default.attributesOfItem(atPath: defaults.path))?[.posixPermissions] as? Int
         let defaultsText = (try? String(contentsOf: defaults, encoding: .utf8)) ?? ""
         check("written for the user alone", mode == 0o600, "\(mode ?? -1)")
@@ -282,6 +285,69 @@ extension E2ERunner {
         let off = app.agentCommand(.claude, in: scratch)
         check("the setting off, no kill rules", !off.command.contains("Bash(pkill") && off.kills == .none, off.command)
         Settings.shared.set("agents.killGuard", .bool(true))
+    }
+
+    /// ERA-N6: the policy profiles on every launch path — force-push, gh pr
+    /// merge and docker prune always, the production cluster's only where
+    /// kubectl reaches one (a pin, else the files' current context; unread,
+    /// denied); Codex's pane says "not guarded"; a permission mode picked
+    /// in Settings or for one New Task on the line, never a skipping one.
+    func policyProfileChecks() async {
+        let always: [AgentPolicyProfile] = [.forcePush, .pullRequestMerge, .dockerPrune]
+        // The plain kubectl's files read: an isolated run's have no production context.
+        await KubeAmbientContexts.shared.readOnce()
+        let claude = app.agentCommand(.claude, in: scratch)
+        check(
+            "Claude Code's launch carries force-push, merge and prune rules", always.allSatisfy { AgentPolicy.carries($0, claude.command) },
+            claude.command)
+        check("not the production cluster's where kubectl reaches none", claude.policy == .denied(always), "\(claude.policy)")
+        check("still one --disallowedTools word", claude.command.components(separatedBy: "--disallowedTools").count == 2)
+        let production = KubeTerminalPin(
+            context: "acme-prod", cluster: "acme-prod", user: "acme", namespace: nil, displayName: "acme-prod", isProduction: true)
+        let pinned = app.agentCommand(.claude, in: scratch, kubePin: production)
+        check(
+            "a tab pinned to production denies kubectl's and helm's writes",
+            pinned.policy == .denied(AgentPolicyProfile.allCases) && AgentPolicy.carries(.productionClusterWrites, pinned.command), pinned.command)
+        let dev = KubeTerminalPin(context: "kind-dev", cluster: "kind-dev", user: "dev", namespace: nil, displayName: "kind-dev", isProduction: false)
+        check("a tab pinned to a dev context doesn't", app.agentCommand(.claude, in: scratch, kubePin: dev).policy == .denied(always))
+        let opencode = app.agentCommand(.opencode, in: scratch).command
+        check("opencode's deny force-push", opencode.contains("\"git push --force*\":\"deny\""), opencode)
+        let codex = app.agentCommand(.codex, in: scratch)
+        check("Codex isn't guarded, and says so", { if case .notGuarded(_, let profiles) = codex.policy { profiles == always } else { false } }())
+        let resumed = app.agentCommand(.claude, base: "claude --resume e2e-session", in: scratch).command
+        check("a resumed agent carries them", AgentPolicy.carries(.forcePush, resumed), resumed)
+
+        // The pane: Codex's header says it, in one chip with the kills'.
+        app.newTab(in: scratch, agent: .codex, startAgent: false)
+        guard let codexTab = app.store.selected, codexTab.agent == .codex else { return check("a Codex tab", false) }
+        check("its pane knows the profiles weren't applied", { if case .notGuarded = codexTab.terminal.policyGuard { true } else { false } }())
+        let said = KillsNotGuardedLabel.said(kills: codexTab.terminal.killGuard, policy: codexTab.terminal.policyGuard)
+        check("its chip says \"not guarded\", a seat belt where it can", said?.text == "not guarded" && said?.help.contains("seat belt") == true)
+        Self.accessibilityTree(true)
+        check(
+            "the chip is drawn",
+            await eventually(5) {
+                Self.accessibilityElementTexts(self.window.contentView ?? NSView()).contains { $0.contains("not guarded") }
+            })
+        Self.accessibilityTree(false)
+
+        // A profile off: its rules gone, the others kept.
+        Settings.shared.set(AgentPolicyProfile.forcePush.settingKey, .bool(false))
+        let off = app.agentCommand(.claude, in: scratch)
+        check("force-push off, its rules gone", !AgentPolicy.carries(.forcePush, off.command) && off.policy == .denied([.pullRequestMerge, .dockerPrune]))
+        Settings.shared.set(AgentPolicyProfile.forcePush.settingKey, nil)
+
+        // The permission mode: Settings', New Task's over it; a skipping one is never offered.
+        Settings.shared.set(Agent.claude.permissionModeKey, .string("acceptEdits"))
+        let accepting = app.agentCommand(.claude, in: scratch).command
+        check("Settings' mode is on the line", accepting.hasPrefix("claude --permission-mode acceptEdits"), accepting)
+        let planning = app.agentCommand(.claude, in: scratch, mode: "plan").command
+        check("New Task's mode wins for its task", planning.hasPrefix("claude --permission-mode plan") && !planning.contains("acceptEdits"), planning)
+        Settings.shared.set(Agent.claude.permissionModeKey, nil)
+        check("by default, no mode added", !app.agentCommand(.claude, in: scratch).command.contains("--permission-mode"))
+        check(
+            "no offered mode skips permissions",
+            Agent.allCases.flatMap(\.permissionModes).allSatisfy { mode in !AgentPermissionMode.skipping.contains { mode.flags.contains($0) } })
     }
 
     /// ERA-G2: Claude Code's launch names Overterm's hooks file, and the

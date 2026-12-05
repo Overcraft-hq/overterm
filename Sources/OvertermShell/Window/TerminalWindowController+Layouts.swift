@@ -159,7 +159,9 @@ extension TerminalWindowController {
                     context: context, cluster: "", user: "", namespace: leaf.kubeNamespace, displayName: context, isProduction: false)
                 outcome = KubeTerminalRestore.pane(wanted, list: kube.list, kubeconfigs: kube.files)
             }
-            let agent = leaf.agent.map { agentCommand($0, in: URL(fileURLWithPath: folder, isDirectory: true)) }
+            let agent = leaf.agent.map {
+                agentCommand($0, in: URL(fileURLWithPath: folder, isDirectory: true), kubePin: outcome?.pin, kubeLost: outcome?.lost != nil)
+            }
             let hold = outcome?.pin?.isProduction == true || outcome?.lost != nil
             let command = leaf.command.map { line in outcome.flatMap { KubeTerminalLaunch.pinnedLine(line, environment: $0.environment) } ?? line }
             let input = SavedLayout.startInput(agentCommand: agent?.command, command: command, holdReturn: hold)
@@ -170,6 +172,7 @@ extension TerminalWindowController {
                 kubePinLost: outcome?.lost)
             pane.terraformAgentGuard = agent?.launch ?? .none
             pane.killGuard = agent?.kills ?? .none
+            pane.policyGuard = agent?.policy ?? .none
             if AppEnvironment.isIsolated, let input { layoutStartInputs[ObjectIdentifier(pane)] = input }
             return pane
         }

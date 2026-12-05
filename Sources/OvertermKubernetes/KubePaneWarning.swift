@@ -96,6 +96,22 @@ package struct KubePaneWarning: Equatable, Sendable {
     /// the pin's label says that already, in the same red.
     package var shown: Bool { isProduction && source != .pinned }
 
+    /// Whether an agent started now reaches a production context with a
+    /// plain kubectl (ERA-N6, `AgentPolicyProfile.productionClusterWrites`):
+    /// its pin's, else the files' current context; nil while the files
+    /// aren't read. A lost pin reaches nothing; no current context, none.
+    package static func reachesProduction(
+        pin: KubeTerminalPin?, lost: Bool, ambient: KubeContextList?, settings: [String: KubeContextSettings]
+    ) -> Bool? {
+        if lost { return false }
+        if pin == nil {
+            guard let ambient else { return nil }
+            guard ambient.current != nil else { return false }
+        }
+        return resolve(command: "kubectl apply", pin: pin, lost: false, ambient: ambient, kubeconfig: { _ in nil }, settings: settings)?.isProduction
+            ?? false
+    }
+
     /// What `command` reaches. `ambient` is the plain kubectl's files read;
     /// `kubeconfig` reads a file a command names (nil while unread);
     /// `paneFiles`, the files the pane's own `KUBECONFIG` names (a pin's
@@ -205,6 +221,13 @@ package final class KubeAmbientContexts: ObservableObject {
         }
         if let watcher, watcher.missing.contains(where: { FileManager.default.fileExists(atPath: $0) }) { again = true }
         if again { read() }
+    }
+
+    /// The plain kubectl's files read once, if they never were, and
+    /// waited for (an agent's launch, ERA-N6).
+    package func readOnce() async {
+        if list == nil, reading == nil { read() }
+        await reading?.value
     }
 
     /// Everything read again, off the main thread.

@@ -44,6 +44,9 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
     /// The mass kill guard (`AgentKillGuard`, ACT-N3), where it is on.
     package let kills: Guard
     package let killsNote: String
+    /// The policy profiles (`AgentPolicy`, ERA-N6), those on.
+    package let policy: Guard
+    package let policyNote: String
 
     package var id: String { agent.rawValue }
 
@@ -72,9 +75,10 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
     /// `AgentLaunchFiles.facts`, Settings' arguments and whether the
     /// bridge serves now).
     package static func make(
-        _ agent: Agent, facts: AgentLaunch.Facts, terraform: (Guard, String)?, kills: (Guard, String)? = nil
+        _ agent: Agent, facts: AgentLaunch.Facts, terraform: (Guard, String)?, kills: (Guard, String)? = nil, policy: (Guard, String)? = nil
     ) -> AgentCapabilities {
         let kills = kills ?? AgentKillGuard.support(for: agent)
+        let policy = policy ?? AgentPolicy.support(for: agent, on: AgentPolicyProfile.allCases)
         let launch = AgentLaunch.make(agent, facts)
         // The bridge: what a launch adds when it serves, against one when
         // it doesn't.
@@ -114,7 +118,7 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
         return AgentCapabilities(
             agent: agent, launchLine: launch.line(agent.command), bridge: bridge, bridgeHow: bridgeHow, waiting: waiting,
             inboxChoices: choices, inbox: inbox, terraform: terraform?.0, terraformNote: terraform?.1 ?? "Terraform isn't part of this build",
-            kills: kills.0, killsNote: kills.1)
+            kills: kills.0, killsNote: kills.1, policy: policy.0, policyNote: policy.1)
     }
 
     /// What `with` adds over `without`, named: the variables by name, else
@@ -130,10 +134,12 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
     /// arguments, the bridge as it serves, its files written.
     @MainActor package static func all(settings: Settings = .shared) -> [AgentCapabilities] {
         Agent.allCases.map { agent in
-            let facts = AgentLaunchFiles.facts(for: agent, arguments: settings.userArguments(for: agent), serving: BrowserBridge.shared.isServing)
+            let facts = AgentLaunchFiles.facts(for: agent, arguments: settings.launchArguments(for: agent), serving: BrowserBridge.shared.isServing, hooks: BrowserBridge.shared.takesHooks)
+            let admin = agent == .gemini && AgentLaunchFiles.geminiAdminPoliciesDefined()
+            let on = AgentPolicyProfile.allCases.filter { settings.agentPolicyProfiles.contains($0) }
             return make(
-                agent, facts: facts, terraform: terraformGuardStorage?(agent),
-                kills: AgentKillGuard.support(for: agent, geminiAdminPolicies: agent == .gemini && AgentLaunchFiles.geminiAdminPoliciesDefined()))
+                agent, facts: facts, terraform: terraformGuardStorage?(agent), kills: AgentKillGuard.support(for: agent, geminiAdminPolicies: admin),
+                policy: AgentPolicy.support(for: agent, on: on, geminiAdminPolicies: admin))
         }
     }
 }

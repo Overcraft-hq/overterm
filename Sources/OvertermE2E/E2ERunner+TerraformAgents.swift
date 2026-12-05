@@ -103,11 +103,14 @@ extension E2ERunner {
         // Not read yet: guarded, the safe side — and read for the next launch.
         check("a checkout not read yet is guarded", app.agentCommand(.claude, in: plain).launch == .denied)
         check("read off the main thread", await eventually(10) { TerraformAgentGuards.shared.known(plain) == false })
-        let plainLine = app.agentCommand(.claude, in: plain).command
+        let plainLaunch = app.agentCommand(.claude, in: plain)
+        let plainLine = plainLaunch.command
         check(
-            "no Terraform, only the kill guard's rules",
+            "no Terraform, only the kill guard's and the policy profiles' rules",
             !TerraformAgentGuard.carriesRules(plainLine)
-                && plainLine == AgentKillGuard.denials.command(Agent.claude.command(arguments: Settings.shared.arguments(for: .claude)), agent: .claude),
+                && plainLine
+                    == (AgentKillGuard.denials + AgentPolicy.denials(plainLaunch.policy.profiles)).command(
+                        Agent.claude.command(arguments: Settings.shared.arguments(for: .claude)), agent: .claude),
             plainLine)
         app.newTab(in: checkout, agent: .claude, startAgent: false)
         guard let agentTab = app.store.selected, agentTab.agent == .claude else { return check("the agent tab", false) }
