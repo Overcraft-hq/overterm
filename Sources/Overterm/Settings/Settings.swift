@@ -530,6 +530,8 @@ package final class Settings: ObservableObject {
     package var notesAgentAccess: Bool { notesEnabled && bool("notes.agentAccess") }
     package var notesRemoteImages: Bool { notesEnabled && bool("notes.remoteImages") }
     package var notesAgentDrawings: Bool { notesAgentAccess && bool("notes.agentDrawings") }
+    /// The vault's folders agents' notes tools reach (NOTE-G5): `*` the whole vault.
+    package var notesAgentFolders: [String] { value("notes.agentFolders")?.list ?? ["*"] }
     package var databaseEnabled: Bool { bool("database.enabled") }
     package var sessionsEnabled: Bool { bool("general.sessions") }
     package var snippetsEnabled: Bool { bool("general.snippets") }

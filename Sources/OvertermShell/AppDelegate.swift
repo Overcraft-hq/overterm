@@ -38,6 +38,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // A fresh install's theme, before the window writes Ghostty's
         // overrides from settings: the first pane already follows macOS.
         FreshInstallSetup.chooseTheme(Self.launch)
+        // A fresh install's agents reach only the branch notes' folder of the vault (NOTE-G5).
+        FreshInstallSetup.chooseAgentNoteFolders(Self.launch)
         // Settings ▸ Accessibility, before any window draws or animates.
         AccessibilityOptions.start()
         NSApp.mainMenu = MainMenu.build()

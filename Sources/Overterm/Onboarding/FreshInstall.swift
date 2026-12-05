@@ -21,6 +21,8 @@ package enum FreshInstall {
     package static let panelsHiddenKey = "onboarding.panelsHidden"
     /// The theme's decision was made (whether or not it chose one): never again.
     package static let themeDecidedKey = "onboarding.themeDecided"
+    /// The agents' notes folders were decided (whether or not it set them): never again.
+    package static let agentNoteFoldersDecidedKey = "onboarding.agentNoteFoldersDecided"
 
     // MARK: Panels
 
@@ -171,6 +173,23 @@ package enum FreshInstall {
         if next < list.count { return true }
         return theme.map { value in !value.isEmpty } ?? false
     }
+
+    // MARK: Agents' notes
+
+    /// The vault's folders agents' notes tools reach on a new install
+    /// (NOTE-G5, decision D-47: new installs start with an allow-list,
+    /// installs from before keep the whole vault — the setting's default,
+    /// `*`): `Branches`, where Open Branch Note keeps a branch's note, which
+    /// `notes_branch` hands its agent. The rest of a vault is usually the
+    /// person's own; they open more in Settings ▸ Notes.
+    package static let agentNoteFolders = ["Branches"]
+
+    /// The setting `agentNoteFolders` is written to.
+    package static let agentNoteFoldersKey = "notes.agentFolders"
+
+    /// Whether a fresh install writes them: not over the person's own
+    /// value already in settings.json. Pure.
+    package static func setsAgentNoteFolders(isSet: Bool) -> Bool { !isSet }
 
     /// The most config files `ghosttySetsTheme` reads: the default ones and what they include.
     package static let ghosttyFilesLimit = 16

@@ -872,6 +872,12 @@ package enum SettingsSchema {
             key: "notes.agentDrawings", section: .notes, group: "Agents", title: "Agents can add drawings",
             help: "notes_draw: an agent draws boxes, arrows and text into a new Excalidraw drawing, in the vault's Excalidraw folder. Only new files.",
             kind: .toggle, defaultValue: .bool(true), requires: "notes.agentAccess", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "notes.agentFolders", section: .notes, group: "Agents", title: "Folders agents can read",
+            help:
+                "The vault's folders agents' notes tools reach — search, read, the branch note, a new drawing — each with its subfolders, by its path from the vault's root (Projects/Work); * is the whole vault, and an empty list none. A note whose properties say agents: false is never handed to one. A new install starts with Branches alone, where branch notes are kept; an install from before keeps the whole vault.",
+            kind: .list(placeholder: "a folder, or * for the whole vault"), defaultValue: .list(["*"]), requires: "notes.agentAccess",
+            heldWhenEditedOutside: true),
     ]
 
     private static let database: [SettingSpec] = [
