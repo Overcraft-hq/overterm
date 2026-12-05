@@ -46,6 +46,10 @@ package final class APIWorkspace: ObservableObject {
     package var importable: [APIDiscovery.Source] {
         discovered + forwardSources.filter { source in !discovered.contains { $0.id == source.id } }
     }
+    /// What the last import had to say (a cookie scheme sent as a header,
+    /// no server named…): a strip in the panel until it is dismissed —
+    /// an alert stopped the work to say it. Nil for none.
+    @Published package var importNotice: ImportNotice?
     /// The ports the selected tab listens on — the window answers.
     package var ports: () -> [Int] = { [] }
 
@@ -112,6 +116,8 @@ package final class APIWorkspace: ObservableObject {
         root = url
         collections = []
         discovered = []
+        // The notes were of an import into the checkout left behind.
+        importNotice = nil
         // What was read belongs to the checkout it was read for: coming back
         // to that one, it is read again (an agent found nothing otherwise).
         loadedRoot = nil
@@ -300,6 +306,14 @@ package final class APIWorkspace: ObservableObject {
 
     // MARK: Importing
 
+    /// An import's notes, as the panel's strip says them.
+    package struct ImportNotice: Equatable {
+        /// What was imported, by its own name.
+        package let name: String
+        /// The notes, each once (`Imported.summary`).
+        package let summary: String
+    }
+
     package struct Imported {
         /// The collection, or the folder in it, that was written.
         package let folder: URL
@@ -365,7 +379,9 @@ package final class APIWorkspace: ObservableObject {
         let first =
             BrunoCollection.load(target?.root ?? folder).flatMap { $0.item(at: folder)?.allRequests.first?.url }
             ?? Self.firstRequest(in: folder)
-        return Imported(folder: folder, firstRequest: first, notes: notes)
+        let written = Imported(folder: folder, firstRequest: first, notes: notes)
+        importNotice = notes.isEmpty ? nil : ImportNotice(name: imported.name, summary: written.summary)
+        return written
     }
 
     private static func firstRequest(in folder: URL) -> URL? {

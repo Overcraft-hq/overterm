@@ -246,6 +246,7 @@ version is tagged `v<version>`.
 - API client: an MCP tool with a flat input schema takes its arguments in a form — a picker for choices, a switch for booleans, fields for text and numbers, required ones marked — with the JSON a click away; Call checks required arguments and types first and says what is wrong under them
 - API client: a request whose tests or assertions pass counts as passed whatever its status — a 404 they expect is passed in the panel, the Runner and an agent's run; the panel shows the status's colour and the tests' tick apart
 - API client: ⌘K lists the collection's requests — method, name and folders — and opens the one you pick, and offers Switch Environment to each other environment; both only from what the panel has already read
+- API client: an import's notes stay in a strip under the panel's pickers until dismissed, instead of an alert that stopped the work
 
 ## 1.6.8 — 2026-11-26
 

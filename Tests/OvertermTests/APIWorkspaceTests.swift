@@ -156,6 +156,24 @@ final class APIWorkspaceTests: XCTestCase {
         XCTAssertEqual(before, APIWorkspace.canonicalPath(made))
     }
 
+    /// An import's notes wait in the panel's strip — no alert — until
+    /// dismissed or the checkout changes; one without notes leaves none.
+    func testAnImportsNotesAreKeptForThePanelsStrip() throws {
+        let (workspace, _) = workspaceWithMyRequests()
+        workspace.selectedRoot = dir.appendingPathComponent("api")
+        let document = try XCTUnwrap(APIImport.parseDocument(Data(E2EEchoServer.openAPI.utf8)))
+        let noted = try OpenAPIImporter.make(document)
+        XCTAssertFalse(noted.notes.isEmpty, "no server named: said so")
+        _ = try workspace.write(noted)
+        XCTAssertEqual(workspace.importNotice?.name, noted.name)
+        XCTAssertEqual(workspace.importNotice?.summary.isEmpty, false)
+        _ = try workspace.write(try OpenAPIImporter.make(document, baseURL: "http://localhost:8000"))
+        XCTAssertNil(workspace.importNotice, "an import with nothing to say clears it")
+        _ = try workspace.write(noted)
+        workspace.setRoot(dir.appendingPathComponent("api"))
+        XCTAssertNil(workspace.importNotice, "another checkout: the notes were of the one left")
+    }
+
     /// ⌘K's rows come from what was read, never a read of their own: none
     /// before the collection is loaded, then each request with its folders.
     func testThePaletteListsOnlyWhatWasRead() throws {

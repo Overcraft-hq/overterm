@@ -1083,6 +1083,14 @@ package final class E2ERunner {
                 model.send()
                 check("and the server answers it", await eventually(5) { model.result?.response?.status == 200 }, model.result?.error ?? "")
             }
+            // The same document with no server named: notes, in the panel's
+            // strip — no alert over the work.
+            if let document = APIImport.parseDocument(Data(E2EEchoServer.openAPI.utf8)) {
+                _ = try api.write(try OpenAPIImporter.make(document))
+                check("an import's notes wait in the panel's strip", api.importNotice?.summary.isEmpty == false, "\(String(describing: api.importNotice))")
+                check("…not in an alert", window.attachedSheet == nil)
+                api.importNotice = nil
+            }
         } catch {
             check("the import succeeds", false, "\(error)")
         }

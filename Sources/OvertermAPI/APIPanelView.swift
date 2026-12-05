@@ -10,8 +10,6 @@ package struct APIActions {
     package var report: (Error) -> Void
     /// Runs requests and folders, in order, into the right-hand pane.
     package var run: (_ items: [APIItem], _ title: String) -> Void
-    /// Says something that went well, with what to know (an import's notes).
-    package var inform: (_ title: String, _ detail: String) -> Void
     /// The environment's secrets, in a sheet.
     package var editSecrets: (_ environment: String, _ collection: BrunoCollection) -> Void
     /// Renames a request or folder with the editor's tabs following it.
@@ -25,7 +23,7 @@ package struct APIActions {
 
     package init(
         open: @escaping (URL) -> Void, prompt: @escaping (_ title: String, _ initial: String, _ done: @escaping (String) -> Void) -> Void, report: @escaping (Error) -> Void,
-        run: @escaping (_ items: [APIItem], _ title: String) -> Void, inform: @escaping (_ title: String, _ detail: String) -> Void,
+        run: @escaping (_ items: [APIItem], _ title: String) -> Void,
         editSecrets: @escaping (_ environment: String, _ collection: BrunoCollection) -> Void, rename: @escaping (_ item: APIItem, _ name: String) throws -> URL,
         trash: @escaping (_ item: APIItem) -> Void, openDocs: @escaping (URL) -> Void = { _ in }, openMCP: @escaping (MCPServerConfig) -> Void = { _ in }
     ) {
@@ -33,7 +31,6 @@ package struct APIActions {
         self.prompt = prompt
         self.report = report
         self.run = run
-        self.inform = inform
         self.editSecrets = editSecrets
         self.rename = rename
         self.trash = trash
@@ -104,6 +101,8 @@ package struct APIPanelView: View {
     @State private var selection: String?
     /// A folder's (or the collection's) docs, read in a sheet.
     @State private var docs: FolderDocs?
+    /// The import's notes shown whole.
+    @State private var importNoticeOpen = false
 
     package init(workspace: APIWorkspace, group: TabGroup?, theme: ChromeTheme, actions: APIActions) {
         self._workspace = ObservedObject(wrappedValue: workspace)
@@ -155,6 +154,7 @@ package struct APIPanelView: View {
             }
             if let collection = workspace.collection {
                 pickers(collection)
+                if let notice = workspace.importNotice { importNoticeStrip(notice) }
                 searchField
                 tree(collection)
             } else if workspace.isLoading {
@@ -443,11 +443,65 @@ package struct APIPanelView: View {
 
     // MARK: Importing
 
+    /// The import's first request opens; its notes, if any, are the
+    /// strip's (`APIWorkspace.importNotice`), set by the write itself.
     private func finish(_ imported: APIWorkspace.Imported) {
         if let first = imported.firstRequest { actions.open(first) }
-        if !imported.notes.isEmpty {
-            actions.inform("Imported — with notes", imported.summary)
+    }
+
+    /// What an import had to say, under the pickers until dismissed: the
+    /// work goes on beside it — an alert stopped it to say so. Four notes
+    /// shown, the rest a press away, scrolling in a box of their own.
+    private func importNoticeStrip(_ notice: APIWorkspace.ImportNotice) -> some View {
+        let lines = notice.summary.split(separator: "\n", omittingEmptySubsequences: false).count
+        let text = Text(verbatim: notice.summary)
+            .font(.system(size: ChromeMetrics.text(11)))
+            .foregroundStyle(theme.text2)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "info.circle").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
+                Text(verbatim: "Imported \(notice.name) — with notes")
+                    .font(.system(size: ChromeMetrics.text(11.5), weight: .medium))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                Button {
+                    workspace.importNotice = nil
+                    importNoticeOpen = false
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).frame(width: 16, height: 16)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text3)
+                .help("Dismiss")
+                .accessibilityLabel("Dismiss the import's notes")
+                .accessibilityIdentifier("apiImportNoticeDismiss")
+            }
+            if lines > 4 && importNoticeOpen {
+                ScrollView { text }.frame(height: 160)
+            } else {
+                text.lineLimit(4)
+            }
+            if lines > 4 {
+                Button {
+                    importNoticeOpen.toggle()
+                } label: {
+                    Text(verbatim: importNoticeOpen ? "Show Less" : "Show All \(lines) Notes")
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(theme.accentText)
+            }
         }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("apiImportNotice")
     }
 
     private func importSource(_ source: APIDiscovery.Source) {
