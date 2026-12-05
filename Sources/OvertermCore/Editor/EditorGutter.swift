@@ -108,7 +108,18 @@ package final class EditorGutter: NSRulerView {
                 (mark.kind == .added ? theme.gitAdded : theme.gitModified).setFill()
                 NSRect(x: ruleThickness - 4, y: y, width: 2.5, height: fragment.height).fill()
             }
-            for mark in marks where mark.kind == .deleted && mark.lines.lowerBound == line {
+            // The inline diff's removed lines: a red bar down their gap.
+            let gapLines = codeView.inlineGapLines[start] ?? 0
+            if gapLines > 0 {
+                theme.gitDeleted.setFill()
+                let height = CGFloat(gapLines) * codeView.inlineLineHeight
+                NSRect(x: ruleThickness - 4, y: y - height, width: 2.5, height: height).fill()
+            }
+            if codeView.inlineGapLinesAtEnd > 0, NSMaxRange(visible) >= text.length, line == (lineStarts.count > 1 && lineStarts.last == text.length ? lineStarts.count - 1 : lineStarts.count) {
+                theme.gitDeleted.setFill()
+                NSRect(x: ruleThickness - 4, y: y + fragment.height, width: 2.5, height: CGFloat(codeView.inlineGapLinesAtEnd) * codeView.inlineLineHeight).fill()
+            }
+            for mark in marks where codeView.inlineDiff.isEmpty && mark.kind == .deleted && mark.lines.lowerBound == line {
                 theme.gitDeleted.setFill()
                 let tip = NSBezierPath()
                 tip.move(to: NSPoint(x: ruleThickness - 5, y: y - 3.5))

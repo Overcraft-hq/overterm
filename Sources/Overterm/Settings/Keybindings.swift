@@ -506,6 +506,11 @@ package enum KeyCommands {
         .init("editor.toggleSoftWrap", "Toggle Soft Wrap", group: "Editor", key: "alt+z", editor: true),
         .init("editor.toggleZoom", "Zoom Editor", group: "Editor", key: "shift+escape", editor: true),
         .init("editor.markdownPreview", "Toggle Markdown Preview", group: "Editor", key: "shift+cmd+v", editor: true),
+        // No default keys: bindable in Settings ▸ Keyboard Shortcuts.
+        .init("editor.inlineDiff", "Toggle Inline Diff", group: "Editor", editor: true),
+        .init("editor.nextChange", "Next Change", group: "Editor", editor: true),
+        .init("editor.previousChange", "Previous Change", group: "Editor", editor: true),
+        .init("editor.revertHunk", "Revert Hunk", group: "Editor", editor: true),
         // No default key (analysis 7: bindable); ⌥⌘E and ⌃⌘E are the panel's and the switcher's.
         .init("terraform.validate", "Validate Terraform", group: "Editor", editor: true),
         .init("editor.closeFile", "Close File", group: "Editor", key: "cmd+w", editor: true),

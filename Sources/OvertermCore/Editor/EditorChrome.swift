@@ -24,6 +24,8 @@ package final class EditorHeaderView: NSView {
     package var tabMenu: ((Int) -> NSMenu?)?
     package var onZoom: (() -> Void)?
     package var onPreview: (() -> Void)?
+    /// The ± toggle: the file against HEAD inline (EDIT-N2).
+    package var onInlineDiff: (() -> Void)?
     package var onReveal: (() -> Void)?
     package var onClose: (() -> Void)?
     package var revealMenu: (() -> NSMenu?)? {
@@ -37,6 +39,8 @@ package final class EditorHeaderView: NSView {
     private let scroll = NSScrollView()
     private let zoom = NSButton()
     private let preview = NSButton()
+    private let inlineDiff = NSButton()
+    private var inlineDiffShown: (available: Bool, showing: Bool) = (false, false)
     private let reveal = MenuButton()
     private let close = NSButton()
     private var items: [Item] = []
@@ -91,6 +95,11 @@ package final class EditorHeaderView: NSView {
         preview.identifier = NSUserInterfaceItemIdentifier("markdownPreviewButton")
         preview.isHidden = true
         Self.style(
+            inlineDiff, "plus.forwardslash.minus", tip: Self.tip("Show Inline Diff", command: "editor.inlineDiff"), color: text, target: self,
+            action: #selector(toggleInlineDiff))
+        inlineDiff.identifier = NSUserInterfaceItemIdentifier("inlineDiffButton")
+        inlineDiff.isHidden = true
+        Self.style(
             zoom, "arrow.up.left.and.arrow.down.right", tip: Self.tip("Zoom Editor", command: "editor.toggleZoom"), color: text, target: self,
             action: #selector(zoomEditor))
         zoom.identifier = NSUserInterfaceItemIdentifier("zoomEditor")
@@ -98,7 +107,7 @@ package final class EditorHeaderView: NSView {
         reveal.identifier = NSUserInterfaceItemIdentifier("openExternally")
         Self.style(close, "xmark", tip: "Close Editor", color: text, target: self, action: #selector(closeEditor))
         close.identifier = NSUserInterfaceItemIdentifier("closeEditor")
-        for view in [scroll, preview, zoom, reveal, close] as [NSView] {
+        for view in [scroll, inlineDiff, preview, zoom, reveal, close] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -106,7 +115,10 @@ package final class EditorHeaderView: NSView {
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.topAnchor.constraint(equalTo: topAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
-            scroll.trailingAnchor.constraint(equalTo: preview.leadingAnchor, constant: -6),
+            scroll.trailingAnchor.constraint(equalTo: inlineDiff.leadingAnchor, constant: -6),
+            inlineDiff.trailingAnchor.constraint(equalTo: preview.leadingAnchor, constant: -2),
+            inlineDiff.centerYAnchor.constraint(equalTo: centerYAnchor),
+            inlineDiff.widthAnchor.constraint(equalToConstant: 22),
             preview.trailingAnchor.constraint(equalTo: zoom.leadingAnchor, constant: -2),
             preview.centerYAnchor.constraint(equalTo: centerYAnchor),
             preview.widthAnchor.constraint(equalToConstant: 22),
@@ -139,10 +151,11 @@ package final class EditorHeaderView: NSView {
         self.background = background
         self.text = text
         self.accent = accent
-        for button in [zoom, preview, reveal as NSButton] {
+        for button in [zoom, preview, inlineDiff, reveal as NSButton] {
             button.contentTintColor = text.withAlphaComponent(0.7)
         }
         close.contentTintColor = text.withAlphaComponent(0.7)
+        setInlineDiff(available: inlineDiffShown.available, showing: inlineDiffShown.showing)
         // The tabs carry the colours they were built with.
         let (items, active) = (self.items, self.active)
         self.items = []
@@ -178,6 +191,7 @@ package final class EditorHeaderView: NSView {
     package func keysChanged() {
         setZoomed(zoomed)
         setPreview(available: previewShown.available, showing: previewShown.showing, request: previewShown.request)
+        setInlineDiff(available: inlineDiffShown.available, showing: inlineDiffShown.showing)
         // The tabs' unsaved dots name Save's key.
         let (items, active) = (self.items, self.active)
         self.items = []
@@ -229,6 +243,19 @@ package final class EditorHeaderView: NSView {
         preview.setAccessibilityLabel(preview.toolTip)
     }
 
+    /// A file on disk: the ± shows it against HEAD inline, accented while it does.
+    package func setInlineDiff(available: Bool, showing: Bool) {
+        inlineDiffShown = (available, showing)
+        inlineDiff.isHidden = !available
+        inlineDiff.contentTintColor = showing ? accent : text.withAlphaComponent(0.7)
+        inlineDiff.toolTip = Self.tip(showing ? "Hide Inline Diff" : "Show Inline Diff", command: "editor.inlineDiff")
+        inlineDiff.setAccessibilityLabel(inlineDiff.toolTip)
+        inlineDiff.setAccessibilityValue(showing ? "on" : "off")
+    }
+
+    package var inlineDiffToggle: (available: Bool, showing: Bool) { inlineDiffShown }
+
+    @objc private func toggleInlineDiff() { onInlineDiff?() }
     @objc private func togglePreview() { onPreview?() }
     @objc private func zoomEditor() { onZoom?() }
     @objc private func revealFile() { onReveal?() }
