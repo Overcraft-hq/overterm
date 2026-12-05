@@ -852,6 +852,7 @@ package final class E2ERunner {
         check(
             "its test and assertion pass", model.result?.tests.count == 2 && model.result?.failed == 0,
             "\(model.result?.tests.map { "\($0.name): \($0.error ?? "ok")" } ?? [])")
+        await apiRequestViewChecks(model)
         // README's picture of the API client: a request, answered, its tests
         // passed — beside its collection, which the window may have left
         // for the tab's own folder meanwhile.

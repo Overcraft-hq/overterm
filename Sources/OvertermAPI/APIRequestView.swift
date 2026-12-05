@@ -19,6 +19,7 @@ package struct APIRequestView: View {
     private var http: some View {
         VStack(spacing: 0) {
             addressBar
+            notices
             Rectangle().fill(theme.border).frame(height: 1)
             VSplitView {
                 requestPane
@@ -90,6 +91,19 @@ package struct APIRequestView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: ChromeMetrics.row(40))
+    }
+
+    // MARK: Under the address bar
+
+    /// What is wrong before anything is sent, a line each.
+    @ViewBuilder private var notices: some View {
+        if let problem = model.curlProblem {
+            APINoticeLine(
+                text: "Copy as cURL: " + problem, symbol: "exclamationmark.triangle.fill", color: APIResponseView.statusColor(500), theme: theme,
+                dismiss: { model.curlProblem = nil }
+            )
+            .accessibilityIdentifier("apiCurlProblem")
+        }
     }
 
     // MARK: The request's tabs
@@ -203,6 +217,38 @@ package struct APIRequestView: View {
 
     private func textBinding(_ path: WritableKeyPath<BruFile, String?>) -> Binding<String> {
         Binding(get: { model.file[keyPath: path] ?? "" }, set: { value in model.update { $0[keyPath: path] = value.isEmpty ? nil : value } })
+    }
+}
+
+/// One line under the address bar: something to know before Send, said
+/// in words — never a beep alone (docs/vocabulary.md, 6).
+package struct APINoticeLine: View {
+    package let text: String
+    package let symbol: String
+    package let color: Color
+    @ObservedObject package var theme: ChromeTheme
+    package var dismiss: (() -> Void)?
+
+    package var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(color)
+            Text(verbatim: text)
+                .font(.system(size: ChromeMetrics.text(11.5)))
+                .foregroundStyle(theme.text2)
+                .lineLimit(2)
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
+            if let dismiss {
+                Button(action: dismiss) {
+                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -427,10 +473,22 @@ package struct APIBodyEditor: View {
                 .accessibilityIdentifier("apiBodyMode")
                 Spacer()
                 if model.file.bodyMode == .json {
-                    Button("Prettify") { prettify() }
+                    if let problem = model.prettifyProblem {
+                        // Beside the button, in JSONSerialization's words.
+                        Label {
+                            Text(verbatim: problem).lineLimit(1).truncationMode(.middle).help(problem)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(APIResponseView.statusColor(500))
+                        }
+                        .font(.system(size: ChromeMetrics.text(11)))
+                        .foregroundStyle(theme.text2)
+                        .accessibilityIdentifier("apiPrettifyProblem")
+                    }
+                    Button("Prettify") { model.prettifyBody() }
                         .buttonStyle(.plain)
                         .font(.system(size: ChromeMetrics.text(11.5)))
                         .foregroundStyle(theme.accentText)
+                        .accessibilityIdentifier("apiPrettify")
                 }
             }
             .padding(.horizontal, 10)
@@ -491,17 +549,6 @@ package struct APIBodyEditor: View {
 
     private func bodyText(_ mode: BruFile.BodyMode) -> Binding<String> {
         Binding(get: { model.file.body(mode) ?? "" }, set: { value in model.update { $0.setBody(mode, value) } })
-    }
-
-    private func prettify() {
-        guard let text = model.file.body(.json), let data = text.data(using: .utf8),
-            let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
-            let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .withoutEscapingSlashes, .fragmentsAllowed])
-        else { return NSSound.beep() }
-        // JSONSerialization indents with two spaces and ` : `; Bruno's
-        // writer and most people use `: `.
-        let text2 = String(decoding: pretty, as: UTF8.self).replacingOccurrences(of: "\" : ", with: "\": ")
-        model.update { $0.setBody(.json, text2) }
     }
 
     /// Picks a file for a multipart field: `@file(path)`, relative to the

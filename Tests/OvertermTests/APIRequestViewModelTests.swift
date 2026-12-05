@@ -1,0 +1,72 @@
+import XCTest
+
+@testable import Overterm
+@testable import OvertermCore
+@testable import OvertermDatabase
+@testable import OvertermDocker
+@testable import OvertermKubernetes
+@testable import OvertermTerraform
+@testable import OvertermShell
+@testable import OvertermOvergit
+@testable import OvertermAPI
+@testable import OvertermNotes
+@testable import OvertermSimulator
+@testable import OvertermUsage
+@testable import OvertermSettingsPage
+@testable import OvertermAgents
+@testable import OvertermActivity
+@testable import OvertermE2E
+
+/// The request view's own words before anything is sent: why Copy as cURL
+/// or Prettify did nothing, the environment, the undefined variables, a
+/// credential moved to the keychain, and a request's own settings.
+@MainActor
+final class APIRequestViewModelTests: XCTestCase {
+    private var dir: URL!
+
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("request-view-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private func model(_ text: String) -> (APIRequestModel, () -> String) {
+        let model = APIRequestModel(url: dir.appendingPathComponent("R.bru"), text: text, workspace: nil)
+        var buffer = text
+        model.onEdit = { buffer = $0 }
+        return (model, { buffer })
+    }
+
+    // MARK: API-U9 — said, never a beep alone
+
+    func testCopyAsCurlSaysWhyItCopiedNothing() {
+        let (model, _) = model("get {\n  url: http://x/\n  auth: digest\n}\n\nauth:digest {\n  username: a\n  password: b\n}\n")
+        model.copyCurl()
+        XCTAssertEqual(model.curlProblem, APIRequestPlan.Problem.unsupportedAuth(BruFile.AuthMode.digest.title).errorDescription)
+        // The request changed: what was said may no longer hold.
+        model.update { $0.authMode = .none }
+        XCTAssertNil(model.curlProblem)
+    }
+
+    func testPrettifySaysTheJSONError() {
+        let (model, buffer) = model("post {\n  url: http://x/\n  body: json\n}\n\nbody:json {\n  {\"a\": 1,,}\n}\n")
+        model.prettifyBody()
+        let problem = model.prettifyProblem ?? ""
+        XCTAssertTrue(problem.hasPrefix("Not JSON: "), problem)
+        XCTAssertFalse(buffer().contains("\"a\": 1\n"), "the body is left as it was")
+        model.update { $0.setBody(.json, "{\"a\":1}") }
+        XCTAssertNil(model.prettifyProblem)
+        model.prettifyBody()
+        XCTAssertNil(model.prettifyProblem)
+        XCTAssertEqual(model.file.body(.json), "{\n  \"a\": 1\n}")
+    }
+
+    func testAnEmptyBodyIsSaidSo() {
+        XCTAssertThrowsError(try APIRequestModel.prettyJSON("  \n")) { error in
+            XCTAssertEqual(error.localizedDescription, "Not JSON: the body is empty.")
+        }
+    }
+}

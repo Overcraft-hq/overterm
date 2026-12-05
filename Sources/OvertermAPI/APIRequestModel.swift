@@ -14,6 +14,13 @@ package final class APIRequestModel: ObservableObject {
     @Published package var responseTab: ResponseTab = .body
     /// Body shown as sent (raw) rather than indented.
     @Published package var rawBody = false
+    /// Why the last Copy as cURL copied nothing — the plan's own message
+    /// (`APIRequestPlan.Problem`), said under the address bar; nil once
+    /// one worked or the request changed.
+    @Published package var curlProblem: String?
+    /// Why Prettify left the body as it was: the JSON's error, said beside
+    /// the button; nil once one worked or the request changed.
+    @Published package var prettifyProblem: String?
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?
@@ -69,6 +76,7 @@ package final class APIRequestModel: ObservableObject {
     package func textChanged(_ text: String) {
         guard text != file.text else { return }
         file = BruFile(parsing: text)
+        clearProblems()
     }
 
     /// Applies `change` and hands the new text to the editor.
@@ -77,7 +85,15 @@ package final class APIRequestModel: ObservableObject {
         change(&copy)
         guard copy != file else { return }
         file = copy
+        clearProblems()
         onEdit?(copy.text)
+    }
+
+    /// What a failed Copy as cURL or Prettify said is about the request as
+    /// it was: changed, it may hold no longer.
+    private func clearProblems() {
+        if curlProblem != nil { curlProblem = nil }
+        if prettifyProblem != nil { prettifyProblem = nil }
     }
 
     // MARK: The URL and its params, kept in step as Bruno keeps them
@@ -197,11 +213,62 @@ package final class APIRequestModel: ObservableObject {
         do {
             text = try plan().curl
         } catch {
-            NSSound.beep()
+            // Said, never a beep alone (docs/vocabulary.md, 6).
+            curlProblem = error.localizedDescription
             return
         }
+        curlProblem = nil
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The JSON body indented, or why it can't be: its JSON error, beside
+    /// the button.
+    package func prettifyBody() {
+        do {
+            let pretty = try Self.prettyJSON(file.body(.json) ?? "")
+            update { $0.setBody(.json, pretty) }
+            prettifyProblem = nil
+        } catch {
+            prettifyProblem = error.localizedDescription
+        }
+    }
+
+    package struct PrettifyProblem: LocalizedError, Equatable {
+        package let message: String
+        package var errorDescription: String? { message }
+    }
+
+    /// `text` indented as Bruno's writer and most people write JSON; what
+    /// JSONSerialization says is wrong with it, thrown.
+    package nonisolated static func prettyJSON(_ text: String) throws -> String {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PrettifyProblem(message: "Not JSON: the body is empty.")
+        }
+        let object: Any
+        do {
+            object = try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
+        } catch {
+            throw PrettifyProblem(message: "Not JSON: " + jsonMessage(error))
+        }
+        let pretty = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .withoutEscapingSlashes, .fragmentsAllowed])
+        // JSONSerialization indents with two spaces and ` : `; Bruno's
+        // writer and most people use `: `.
+        return String(decoding: pretty, as: UTF8.self).replacingOccurrences(of: "\" : ", with: "\": ")
+    }
+
+    /// JSONSerialization's own words for where the text went wrong — its
+    /// debug description ("Unexpected character … around line 1, column
+    /// 9."), else the error's.
+    private nonisolated static func jsonMessage(_ error: Error) -> String {
+        let error = error as NSError
+        if let said = error.userInfo[NSDebugDescriptionErrorKey] as? String, !said.isEmpty { return said }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError,
+            let said = underlying.userInfo[NSDebugDescriptionErrorKey] as? String, !said.isEmpty
+        {
+            return said
+        }
+        return error.localizedDescription
     }
 
     /// A GraphQL request: its Schema tab, its query completed from it.
