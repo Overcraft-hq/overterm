@@ -7,6 +7,30 @@ extension E2ERunner {
     func settingsPageChecks() async {
         await unsavedDraftChecks()
         await shortcutClashChecks()
+        await searchResultsChecks()
+    }
+
+    /// SET-U5: a search shows every match under its section in one list,
+    /// and each section in the list says how many.
+    private func searchResultsChecks() async {
+        let page = app.settingsPage
+        app.openSettings(.general)
+        page.search = "theme"
+        check("searching leaves the section where it was", page.section == .general && page.searching)
+        guard let view = app.settingsView else { return check("the settings view", false) }
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        check(
+            "every matching section's rows show under its header, together",
+            await eventually(3) {
+                Self.accessibilityPress(SettingsPageModel.resultsAnchor(.themes), in: view, press: false)
+                    && Self.accessibilityPress(SettingsPageModel.resultsAnchor(.editor), in: view, press: false)
+            })
+        let count = Self.accessibilityElement("settings.matchCount.editor", in: view)?.text ?? ""
+        check("the list counts each section's matches", count == "\(SettingsSection.editor.matchCount("theme"))", count)
+        page.reveal(.editor)
+        check("a section picked while searching is scrolled to, not opened", page.section == .general && page.searching)
+        page.search = ""
     }
 
     /// SET-U8: a key another command has is asked about in the row —

@@ -67,4 +67,16 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         if self == .about, ["version", "update", "changelog", "release"].contains(where: { $0.contains(query.lowercased()) }) { return true }
         return SettingsSchema.specs(in: self).contains { $0.matches(query) }
     }
+
+    /// How many rows a search shows here (SET-U5): its settings — every one
+    /// when the section's own title matches —, Keyboard Shortcuts' commands,
+    /// and About as one when only its words match. 0 with no search.
+    @MainActor package func matchCount(_ query: String) -> Int {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty, matches(query) else { return 0 }
+        let titled = title.lowercased().contains(query.lowercased())
+        if self == .shortcuts { return KeyCommands.all.filter { titled || $0.matches(query) }.count }
+        let rows = SettingsSchema.specs(in: self).filter { titled || $0.matches(query) }.count
+        return rows == 0 ? 1 : rows
+    }
 }

@@ -194,6 +194,22 @@ package final class SettingsPageModel: ObservableObject {
 
     package var sections: [SettingsSection] { SettingsSection.allCases.filter { $0.matches(search) } }
 
+    /// A search with text: every matching row, under its section, in one
+    /// list (SET-U5).
+    package var searching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// A section picked in the list while searching: its matches scrolled to.
+    @Published package private(set) var revealed: SettingsSection?
+    @Published package private(set) var revealRequest = 0
+
+    package func reveal(_ section: SettingsSection) {
+        revealed = section
+        revealRequest += 1
+    }
+
+    /// The anchor of a section's header in the search's list.
+    package nonisolated static func resultsAnchor(_ section: SettingsSection) -> String { "settings.results.\(section.rawValue)" }
+
     /// Fixed-pitch font families, for the font picker.
     package lazy var monospacedFamilies: [String] = NSFontManager.shared.availableFontFamilies.filter { family in
         guard let member = NSFontManager.shared.availableMembers(ofFontFamily: family)?.first, let name = member.first as? String else { return false }
@@ -248,10 +264,10 @@ package struct SettingsPageView: View {
         }
         .background(Color(nsColor: GhosttyRuntime.shared.backgroundColor))
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
-        .onChange(of: model.search) { _, _ in
-            if let first = model.sections.first, !model.sections.contains(model.section) { model.show(first) }
-        }
     }
+
+    /// The search's list instead of one section: while it has text, in the UI view.
+    private var showsResults: Bool { model.searching && model.mode == .ui }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -267,15 +283,23 @@ package struct SettingsPageView: View {
             .padding(.bottom, 8)
             ForEach(model.sections) { section in
                 Button {
-                    model.select(section, settings: settings, keybindings: keybindings)
+                    // Searching: its matches in the list, nothing left.
+                    if showsResults { model.reveal(section) } else { model.select(section, settings: settings, keybindings: keybindings) }
                 } label: {
-                    Label(section.title, systemImage: section.symbol)
-                        .foregroundStyle(model.section == section ? theme.text : theme.dimText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .frame(height: ChromeMetrics.row(30))
-                        .background(RoundedRectangle(cornerRadius: 7).fill(model.section == section ? theme.selected : .clear))
-                        .contentShape(Rectangle())
+                    HStack {
+                        Label(section.title, systemImage: section.symbol)
+                        Spacer(minLength: 4)
+                        if model.searching {
+                            Text(verbatim: "\(section.matchCount(model.search))").monospacedDigit().font(.caption)
+                                .accessibilityIdentifier("settings.matchCount.\(section.rawValue)")
+                        }
+                    }
+                    .foregroundStyle(model.section == section ? theme.text : theme.dimText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .frame(height: ChromeMetrics.row(30))
+                    .background(RoundedRectangle(cornerRadius: 7).fill(model.section == section ? theme.selected : .clear))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -288,9 +312,10 @@ package struct SettingsPageView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(model.section.title).font(.system(size: ChromeMetrics.text(22), weight: .semibold)).foregroundStyle(theme.text)
+                Text(verbatim: showsResults ? "Matches for “\(model.search.trimmingCharacters(in: .whitespaces))”" : model.section.title)
+                    .font(.system(size: ChromeMetrics.text(22), weight: .semibold)).foregroundStyle(theme.text)
                 Spacer()
-                if model.section != .about {
+                if model.section != .about && !showsResults {
                     // Edits in the JSON view not saved yet (SET-U2).
                     if model.draftEdited {
                         Circle().fill(theme.accent).frame(width: 7, height: 7)
@@ -310,7 +335,9 @@ package struct SettingsPageView: View {
             .padding(.horizontal, 32)
             .padding(.top, 24)
             .padding(.bottom, 12)
-            if model.mode == .json && model.section != .about {
+            if showsResults {
+                results
+            } else if model.mode == .json && model.section != .about {
                 SettingsJSONView(model: model, settings: settings, keybindings: keybindings, theme: theme)
             } else {
                 ScrollViewReader { proxy in
@@ -334,10 +361,62 @@ package struct SettingsPageView: View {
         }
     }
 
+    /// Every matching row under its section's header, one scrolling list
+    /// (SET-U5); a header opens its section.
+    private var results: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    if model.sections.isEmpty {
+                        Text(verbatim: "No setting or shortcut matches.").foregroundStyle(theme.dimText)
+                    }
+                    ForEach(model.sections) { section in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Label(section.title, systemImage: section.symbol)
+                                    .font(.system(size: ChromeMetrics.text(17), weight: .semibold)).foregroundStyle(theme.text)
+                                Spacer()
+                                Button("Open \(section.title)" as String) {
+                                    model.search = ""
+                                    model.select(section, settings: settings, keybindings: keybindings)
+                                }
+                                .buttonStyle(.link)
+                            }
+                            .id(SettingsPageModel.resultsAnchor(section))
+                            .accessibilityIdentifier(SettingsPageModel.resultsAnchor(section))
+                            matches(in: section)
+                        }
+                    }
+                }
+                .padding(.horizontal, 32)
+                .padding(.bottom, 32)
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: model.revealRequest) { _, _ in
+                guard let section = model.revealed else { return }
+                withMotion { proxy.scrollTo(SettingsPageModel.resultsAnchor(section), anchor: .top) }
+            }
+            .onAppear { scroll(proxy) }
+            .onChange(of: model.focusRequest) { _, _ in scroll(proxy) }
+        }
+    }
+
+    /// A section's rows the search found: its settings, or its commands.
+    /// Themes' gallery and About's page stay on their own pages.
+    @ViewBuilder private func matches(in section: SettingsSection) -> some View {
+        switch section {
+        case .shortcuts:
+            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme, filter: $model.search)
+        default:
+            SpecRows(section: section, model: model, settings: settings, theme: theme)
+        }
+    }
+
     private func scroll(_ proxy: ScrollViewProxy) {
         guard let key = model.focus else { return }
         // Themes draws its settings as one block, not a row each.
-        let anchor = model.section == .themes ? ThemesSettings.currentID : key
+        let anchor = model.section == .themes && !showsResults ? ThemesSettings.currentID : key
         DispatchQueue.main.async { withMotion { proxy.scrollTo(anchor, anchor: .center) } }
     }
 
@@ -476,7 +555,8 @@ private struct SpecRows: View {
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        let specs = SettingsSchema.specs(in: section).filter { $0.matches(model.search) || section.title.lowercased().contains(model.search.lowercased()) }
+        let query = model.search.trimmingCharacters(in: .whitespaces).lowercased()
+        let specs = SettingsSchema.specs(in: section).filter { $0.matches(query) || section.title.lowercased().contains(query) }
         let groups = specs.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
         ForEach(groups, id: \.self) { group in
             VStack(alignment: .leading, spacing: 0) {

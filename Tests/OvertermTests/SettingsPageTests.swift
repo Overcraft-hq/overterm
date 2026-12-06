@@ -150,4 +150,33 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(SettingsPageModel.clashText(key: "⌘T", holders: ["A", "B"]), "⌘T is already A and B")
         XCTAssertEqual(SettingsPageModel.clashText(key: "⌘T", holders: ["A", "B", "C"]), "⌘T is already A, B and C")
     }
+
+    // MARK: SET-U5
+
+    /// The list's counts are the rows the search shows in each section.
+    func testEachSectionCountsItsMatches() {
+        XCTAssertEqual(SettingsSection.general.matchCount(""), 0)
+        XCTAssertEqual(SettingsSection.themes.matchCount("theme"), SettingsSchema.specs(in: .themes).count, "its title matches: every row")
+        XCTAssertEqual(
+            SettingsSection.editor.matchCount("theme"), SettingsSchema.specs(in: .editor).filter { $0.matches("theme") }.count)
+        XCTAssertEqual(SettingsSection.shortcuts.matchCount("split"), KeyCommands.all.filter { $0.matches("split") }.count)
+        XCTAssertEqual(SettingsSection.about.matchCount("changelog"), 1, "About's page, when only its words match")
+        XCTAssertEqual(SettingsSection.notifications.matchCount("zzzz-nothing"), 0)
+        for section in SettingsSection.allCases {
+            XCTAssertEqual(section.matchCount("theme") > 0, section.matches("theme"), "\(section)")
+        }
+    }
+
+    func testSearchingShowsEveryMatchingSection() {
+        let page = SettingsPageModel()
+        XCTAssertFalse(page.searching)
+        page.search = "   "
+        XCTAssertFalse(page.searching)
+        page.search = "theme"
+        XCTAssertTrue(page.searching)
+        page.reveal(.editor)
+        XCTAssertEqual(page.revealed, .editor)
+        XCTAssertEqual(page.revealRequest, 1)
+        XCTAssertNotEqual(SettingsPageModel.resultsAnchor(.themes), SettingsPageModel.resultsAnchor(.editor))
+    }
 }
