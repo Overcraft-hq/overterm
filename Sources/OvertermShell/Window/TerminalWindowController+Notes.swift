@@ -186,16 +186,17 @@ extension TerminalWindowController {
     /// open (an edit like any), else in the file. The line is the index's,
     /// which may be older than the text: the task is found by its words.
     package func toggleNoteTask(_ url: URL, line: Int, text task: String? = nil) {
+        let moved = NotesSaid.taskMoved(task, in: url.deletingPathExtension().lastPathComponent)
         if let (editor, buffer) = openNoteBuffers(url).first {
             let text = buffer.storage.string
-            guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return NSSound.beep() }
+            guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return sayNotes(moved) }
             editor.replaceText(of: buffer, with: (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement))
             if buffer === editor.active, buffer.showsPreview { editor.renderNote(buffer) }
             return
         }
         do {
             let text = try NoteFiles.read(url)
-            guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return NSSound.beep() }
+            guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return sayNotes(moved) }
             try NoteFiles.write((text as NSString).replacingCharacters(in: edit.range, with: edit.replacement), to: url)
             notesModel(for: url).reload()
         } catch {
@@ -361,7 +362,7 @@ extension TerminalWindowController {
 
     /// The note for the selected tab's branch, made the first time.
     package func openBranchNote() {
-        guard let root = store.selected?.checkoutSource?.root else { return NSSound.beep() }
+        guard let root = store.selected?.checkoutSource?.root else { return sayNotes(NotesSaid.noCheckout) }
         openBranchNote(in: root)
     }
 
@@ -371,7 +372,8 @@ extension TerminalWindowController {
         Task { [weak self] in
             let branch = (try? await Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
             let top = (try? await Git.run(["rev-parse", "--show-toplevel"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let self, let branch, !branch.isEmpty, branch != "HEAD" else { return NSSound.beep() }
+            guard let self else { return }
+            guard let branch, !branch.isEmpty, branch != "HEAD" else { return self.sayNotes(NotesSaid.noBranch(root.lastPathComponent)) }
             // The main checkout's name, not a worktree's folder.
             let common = (try? await Git.run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root))?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -446,17 +448,17 @@ extension TerminalWindowController {
     package func moveNotes(_ urls: [URL], into folder: URL) {
         let notes = notesModel(for: folder)
         let root = notes.vault.root
+        // Every name already there said once, in one sheet (NOTE-U11).
+        var taken: [String] = []
         for url in urls {
             guard let target = NoteMove.target(of: url, into: folder, vault: root) else { continue }
             if FileManager.default.fileExists(atPath: target.path) {
-                reportNotesError(
-                    NSError(
-                        domain: "Overterm", code: 1,
-                        userInfo: [NSLocalizedDescriptionKey: "There is a “\(target.lastPathComponent)” in \(notes.vault.relativePath(of: folder)) already."]))
+                taken.append(target.lastPathComponent)
                 continue
             }
             moveNote(url, to: target)
         }
+        if let said = NotesSaid.dropConflicts(taken, in: notes.vault.relativePath(of: folder)) { sayNotes(said) }
     }
 
     /// Moves a note, file or folder of the vault, and writes again every
@@ -542,6 +544,15 @@ extension TerminalWindowController {
     package func reportNotesError(_ error: Error) {
         guard let window else { return }
         NSAlert(error: error).beginSheetModal(for: window)
+    }
+
+    /// What couldn't be done, said in a sentence (NOTE-U11) — where a beep
+    /// said it before.
+    package func sayNotes(_ text: String) {
+        guard let window else { return NSSound.beep() }
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.beginSheetModal(for: window)
     }
 }
 

@@ -347,6 +347,27 @@ final class NotesListsTests: XCTestCase {
     }
 }
 
+/// NOTE-U11: what can't be done is said in a sentence, a drop's clashes
+/// in one.
+final class NotesSaidTests: XCTestCase {
+    func testWhatCantBeDoneIsSaid() {
+        XCTAssertTrue(NotesSaid.taskMoved("ship it", in: "Plan").hasPrefix("“ship it” is no longer in “Plan”"))
+        XCTAssertTrue(NotesSaid.taskMoved(nil, in: "Plan").hasPrefix("The task is no longer in “Plan”"))
+        XCTAssertTrue(NotesSaid.noBranch("repo").contains("detached"))
+        XCTAssertTrue(NotesSaid.imageNotSaved(in: "Attachments", because: "The disk is full.").hasSuffix("“Attachments”: The disk is full."))
+        XCTAssertTrue(NotesSaid.linkNotOpened(URL(string: "x-evil://run")!).contains("“x-evil”"))
+    }
+
+    func testADropsClashesAreSaidOnce() {
+        XCTAssertNil(NotesSaid.dropConflicts([], in: "Projects"))
+        XCTAssertEqual(NotesSaid.dropConflicts(["Plan.md"], in: "Projects"), "There is a “Plan.md” in “Projects” already; it wasn't moved.")
+        XCTAssertEqual(
+            NotesSaid.dropConflicts(["A.md", "B.md"], in: ""), "The vault's top already has “A.md” and “B.md”; they weren't moved.")
+        let many = (1...7).map { "N\($0).md" }
+        XCTAssertTrue(NotesSaid.dropConflicts(many, in: "X")?.contains("“N5.md” and 2 more") == true, NotesSaid.dropConflicts(many, in: "X") ?? "")
+    }
+}
+
 /// NOTE-U6: the eye says what it shows for each kind of file, and a note's
 /// mode is read from its two switches.
 final class NoteModeTests: XCTestCase {

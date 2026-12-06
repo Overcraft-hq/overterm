@@ -146,6 +146,26 @@ extension E2ERunner {
         let taskLine = planText().components(separatedBy: "\n").firstIndex { $0.hasPrefix("- [ ] ship it") } ?? -1
         app.toggleNoteTask(plan, line: taskLine)
         check("a task ticked in the pane is ticked in its file", planText().contains("- [x] ship it"), planText())
+        // NOTE-U11: what can't be done is said, not beeped.
+        app.toggleNoteTask(plan, line: 999, text: "a task nobody wrote")
+        check(
+            "a task that moved says so", await eventually(2) { self.sheetTexts().contains { $0.contains("is no longer in “Plan”") } },
+            "\(sheetTexts())")
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        _ = await eventually(2) { self.window.attachedSheet == nil }
+        // A drop onto names already there: one sheet naming them all.
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent("Elsewhere"), withIntermediateDirectories: true)
+        try? "a\n".write(to: root.appendingPathComponent("Elsewhere/Start.md"), atomically: true, encoding: .utf8)
+        try? "b\n".write(to: root.appendingPathComponent("Elsewhere/Untitled.md"), atomically: true, encoding: .utf8)
+        app.moveNotes([root.appendingPathComponent("Elsewhere/Start.md"), root.appendingPathComponent("Elsewhere/Untitled.md")], into: root)
+        check(
+            "a drop's names already there are said once, together",
+            await eventually(2) { self.sheetTexts().contains { $0.contains("“Start.md”") && $0.contains("“Untitled.md”") } }, "\(sheetTexts())")
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        _ = await eventually(2) { self.window.attachedSheet == nil }
+        try? FileManager.default.removeItem(at: root.appendingPathComponent("Elsewhere"))
+        notes.reload()
+        _ = await eventually(3) { !notes.index.paths.contains { $0.hasPrefix("Elsewhere/") } }
 
         // `[[` completes the vault's notes; the link is closed on accepting.
         app.openNote(untitled)

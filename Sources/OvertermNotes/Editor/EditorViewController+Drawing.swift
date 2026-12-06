@@ -114,7 +114,7 @@ extension EditorViewController {
     private func openDrawingLink(_ link: String) {
         let trimmed = link.trimmingCharacters(in: .whitespaces)
         if let url = URL(string: trimmed), let scheme = url.scheme, ["http", "https", "mailto"].contains(scheme.lowercased()) {
-            Self.openExternal(url)
+            openNoteURL(url)
             return
         }
         var target = trimmed
