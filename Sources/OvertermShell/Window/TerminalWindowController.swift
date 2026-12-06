@@ -200,8 +200,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let setupPage = SetupPageModel()
     /// A scenario's: what Put in a New Tab on the Setup page would type, recorded instead.
     package var setupTabRecorder: ((String) -> Void)?
-    /// A scenario's: what the Settings page would type into a new tab, recorded instead.
-    package var settingsTabRecorder: ((String) -> Void)?
+    /// A scenario's: the tab the Settings page would open, recorded instead —
+    /// the request the real path opens, its `run` flag included.
+    package var settingsTabRecorder: ((ActivityTerminalRequest) -> Void)?
     /// The ⌃⌘A switcher's hold and rows, while the palette shows it.
     package let activitySwitcher = ActivitySwitcher()
     /// What an isolated run would have opened in the default browser (an Ingress).
@@ -5418,9 +5419,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// the person's to press —, the page put away. A scenario's recorder
     /// takes it instead.
     package func typeFromSettings(_ line: String) {
-        if let settingsTabRecorder { return settingsTabRecorder(line) }
-        hideOverlay(focus: false)
-        newTab(in: FileManager.default.homeDirectoryForCurrentUser, typing: line)
+        let request = ActivityTerminalRequest(directory: FileManager.default.homeDirectoryForCurrentUser.path, command: line, run: false)
+        if let settingsTabRecorder { return settingsTabRecorder(request) }
+        openTab(request)
     }
 
     /// Uncovers the selected terminal tab; the pages stay in the strip.

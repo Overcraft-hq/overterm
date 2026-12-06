@@ -6214,11 +6214,15 @@ package final class E2ERunner {
                 "About says it beside the update switch",
                 await eventually(3) { Self.accessibilityElement("about.updates.gh", in: root)?.text.contains("gh auth login") == true },
                 "\(Self.accessibilityElement("about.updates.gh", in: root) as Any)")
-            var typed: [String] = []
+            // The recorder gets the request the real path opens: its `run`
+            // flag is what types the line rather than running it.
+            var typed: [ActivityTerminalRequest] = []
             app.settingsTabRecorder = { typed.append($0) }
             let pressed = await eventually(3) { Self.accessibilityPress("about.updates.brew", in: root, press: false) }
             _ = Self.accessibilityPress("about.updates.brew", in: root)
-            check("a cask install's Upgrade in a Tab types brew upgrade, not run", pressed && typed == [UpdateChecker.brewUpgrade], "\(typed)")
+            check(
+                "a cask install's Upgrade in a Tab types brew upgrade, not run",
+                pressed && typed.map(\.command) == [UpdateChecker.brewUpgrade] && typed.allSatisfy { !$0.run }, "\(typed)")
             app.settingsTabRecorder = nil
         } else {
             check("the Settings page", false)
