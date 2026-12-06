@@ -59,6 +59,46 @@ package struct NotesVault: Equatable, Sendable {
         return path == resolvedRoot || path.hasPrefix(resolvedRoot + "/")
     }
 
+    /// Why a note, drawing or folder isn't made in an `.obsidian` folder.
+    package static let obsidianFolderRefusal =
+        "“.obsidian” is Obsidian's settings folder: Overterm reads it and writes nothing there."
+
+    /// A write `checkWritable` refuses, said plainly.
+    package struct WriteRefusal: LocalizedError, Equatable {
+        package let message: String
+        package var errorDescription: String? { message }
+    }
+
+    /// Whether Overterm may make or write `url`: inside the vault, and in
+    /// no `.obsidian` folder — Obsidian's settings, read and never written
+    /// — by its own path or through a link. Case ignored, as the disk
+    /// ignores it.
+    package func writable(_ url: URL) -> Bool {
+        guard contains(url) else { return false }
+        let standard = url.standardizedFileURL
+        // The parent resolved too: a file not made yet may not resolve.
+        let parent = standard.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(standard.lastPathComponent).path
+        for path in [standard.path, standard.resolvingSymlinksInPath().path, parent] {
+            let inside: Substring
+            if path.hasPrefix(root.path + "/") {
+                inside = path.dropFirst(root.path.count + 1)
+            } else if path.hasPrefix(resolvedRoot + "/") {
+                inside = path.dropFirst(resolvedRoot.count + 1)
+            } else {
+                continue
+            }
+            if inside.split(separator: "/").contains(where: { $0.lowercased() == ".obsidian" }) { return false }
+        }
+        return true
+    }
+
+    /// Throws unless `writable(url)`: outside the vault as before, in an
+    /// `.obsidian` folder with `obsidianFolderRefusal`.
+    package func checkWritable(_ url: URL) throws {
+        guard contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        guard writable(url) else { throw WriteRefusal(message: Self.obsidianFolderRefusal) }
+    }
+
     /// Where a new note goes, as Obsidian's "Default location for new notes" says.
     package func folderForNewNote(beside current: URL?) -> URL {
         switch settings.newFileLocation {

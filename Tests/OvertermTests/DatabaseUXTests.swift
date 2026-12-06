@@ -68,7 +68,8 @@ final class DatabaseUXTests: XCTestCase {
         let actions = DatabaseActions(edit: { _, _ in }, delete: { _ in }, console: { _ in }, run: { _, _ in })
         XCTAssertEqual(
             RowMenuEntry.titles(DatabaseRowMenus.table(table, connection: connection, actions: actions)),
-            ["Select Top 100", "New Console", "—", "Copy Name", "Copy Qualified Name", "Copy SELECT"])
+            ["Select Top 100", "New Console", "—", "Copy Name", "Copy Qualified Name", "Copy SELECT", "—", "Import CSV…"],
+            "a writable table's: DB-G9's Import CSV… last")
         var kafka = DatabaseConnection(name: "Events", kind: .kafka)
         kafka.readOnly = true
         let topic = CatalogTable(schema: KafkaText.topicsSchema, name: "events")

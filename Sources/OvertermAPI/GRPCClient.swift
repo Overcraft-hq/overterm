@@ -124,7 +124,7 @@ package final class GRPCConnection: @unchecked Sendable {
                     var headers: HPACKHeaders = [
                         ":method": "POST", ":scheme": scheme, ":path": path, ":authority": authority, "content-type": "application/grpc",
                         "te": "trailers", "user-agent": "overterm-grpc/\(MCPClient.appVersion)",
-                        "grpc-timeout": "\(max(1, Int(timeout)))S",
+                        "grpc-timeout": "\(max(1, Int(timeout)))S", "grpc-accept-encoding": GRPCCompression.accepted,
                     ]
                     for (name, value) in metadata { headers.add(name: name.lowercased(), value: value) }
                     try await outbound.write(.headers(.init(headers: headers, endStream: messages.isEmpty)))
@@ -167,8 +167,16 @@ package final class GRPCConnection: @unchecked Sendable {
                                     pending.readableBytes >= 5 + Int(length)
                                 else { break }
                                 pending.moveReaderIndex(forwardBy: 5)
-                                let bytes = Data(pending.readBytes(length: Int(length)) ?? [])
-                                if compressed != 0 { throw Failure(message: "The server compressed a message, which Overterm doesn't ask for or read.") }
+                                var bytes = Data(pending.readBytes(length: Int(length)) ?? [])
+                                // Compressed as its grpc-encoding says: gzip is read (API-G10).
+                                if compressed != 0 {
+                                    let encoding = reply.headers.first { $0.0 == "grpc-encoding" }?.1
+                                    do {
+                                        bytes = try GRPCCompression.decompress(bytes, encoding: encoding)
+                                    } catch {
+                                        throw Failure(message: error.localizedDescription)
+                                    }
+                                }
                                 reply.messages.append(bytes)
                                 onMessage?(bytes)
                             }

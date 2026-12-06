@@ -166,4 +166,15 @@ final class ExcalidrawSettingsTests: XCTestCase {
         try "x".write(to: root.appendingPathComponent("Art/T.excalidraw.md"), atomically: true, encoding: .utf8)
         XCTAssertEqual(settings.template(in: root)?.lastPathComponent, "T.excalidraw.md", "found with .md, as the plugin finds it")
     }
+
+    /// NOTE-G12: the page's export as a file's bytes — an SVG as written, a
+    /// PNG's data URL decoded; anything else refused.
+    func testAnExportedPictureIsAFilesBytes() {
+        XCTAssertEqual(DrawingView.imageData("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>", svg: true)?.count, 46)
+        XCTAssertNil(DrawingView.imageData("<html></html>", svg: true))
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        XCTAssertEqual(DrawingView.imageData("data:image/png;base64," + png.base64EncodedString(), svg: false), png)
+        XCTAssertNil(DrawingView.imageData("data:text/plain;base64,aGk=", svg: false))
+        XCTAssertNil(DrawingView.imageData("<svg></svg>", svg: false))
+    }
 }

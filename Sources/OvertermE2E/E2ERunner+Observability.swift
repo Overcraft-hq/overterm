@@ -50,6 +50,22 @@ extension E2ERunner {
         }
         check("a PromQL query graphs its series", graphed, "\(String(describing: promConsole.current?.error))")
         check("the tab is named after the query", promConsole.current.map { SQLConsoleView.title($0, index: 0, kind: .prometheus) } == "sum")
+        // DB-G12: a dragged span is a Custom window, the graph asked again
+        // over it; a Custom window isn't refreshed.
+        if let run = promConsole.current {
+            let now = Date()
+            promConsole.refreshEvery = .s10
+            promConsole.zoom(run, from: now.addingTimeInterval(-300), to: now.addingTimeInterval(-600))
+            check("a dragged span is a Custom window, earlier first", model.session(prometheus).range == .between(now.addingTimeInterval(-600), now.addingTimeInterval(-300)))
+            let regraphed = await eventually(5) {
+                if !promConsole.isRunning, case .series? = promConsole.current?.result?.payload { return true }
+                return false
+            }
+            check("…the graph asked again over it", regraphed, "\(String(describing: promConsole.current?.error))")
+            check("…and not refreshed: it doesn't move", !promConsole.refreshes)
+            promConsole.refreshEvery = .off
+            model.session(prometheus).range = .m15
+        }
         await pause(0.8)
         dumpObservability("prometheus")
 

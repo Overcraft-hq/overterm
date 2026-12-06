@@ -12,11 +12,19 @@ package struct APIResponseView: View {
     package var body: some View {
         VStack(spacing: 0) {
             Rectangle().fill(theme.border).frame(height: 1)
-            if let result = model.result {
+            if let live = model.liveEvents {
+                // An event stream going on: its events as they come (API-G11).
+                liveStream(live)
+            } else if let result = model.result {
                 summary(result)
                 APITabBar(
-                    tabs: APIRequestModel.ResponseTab.allCases.map { tab in
-                        (tab.id, tab.title, tab == .tests ? result.tests.count : tab == .headers ? result.response?.headers.count ?? 0 : 0)
+                    tabs: APIRequestModel.ResponseTab.allCases.filter { $0 != .events || result.response?.events != nil }.map { tab in
+                        (
+                            tab.id, tab.title,
+                            tab == .tests
+                                ? result.tests.count
+                                : tab == .headers ? result.response?.headers.count ?? 0 : tab == .events ? result.response?.events?.count ?? 0 : 0
+                        )
                     },
                     selection: Binding(
                         get: { model.responseTab.id }, set: { model.responseTab = APIRequestModel.ResponseTab(rawValue: $0) ?? .body }),
@@ -26,6 +34,9 @@ package struct APIResponseView: View {
             } else {
                 placeholder
             }
+        }
+        .sheet(item: $model.comparing) { older in
+            APIHistoryDiffView(older: older, difference: model.difference(from: older), theme: theme) { model.comparing = nil }
         }
     }
 
@@ -60,6 +71,14 @@ package struct APIResponseView: View {
                 Text(verbatim: APIResponse.formatDuration(response.duration)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
                     .fixedSize()
                 Text(verbatim: APIResponse.formatSize(response.size)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).fixedSize()
+                if let events = response.events {
+                    Text(verbatim: Self.streamSummary(events.count, first: response.firstEvent, end: response.streamEnd))
+                        .font(.system(size: ChromeMetrics.text(11.5)))
+                        .foregroundStyle(theme.text2)
+                        .fixedSize()
+                        .onTapGesture { model.responseTab = .events }
+                        .accessibilityIdentifier("apiStreamSummary")
+                }
             } else if let error = result.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: ChromeMetrics.text(12)))
@@ -93,6 +112,26 @@ package struct APIResponseView: View {
             }
             if model.isSending { ProgressView().controlSize(.small).scaleEffect(0.7) }
             Spacer()
+            // The responses before this one, this session (API-G3).
+            let earlier = Array(model.history.dropFirst())
+            if !earlier.isEmpty {
+                Menu {
+                    Section("Compare the Latest With") {
+                        ForEach(earlier) { entry in
+                            Button(entry.title) { model.comparing = entry }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .foregroundStyle(theme.text2)
+                .help("Earlier responses this session — compare one with the latest")
+                .accessibilityLabel(Text("Earlier Responses"))
+                .accessibilityIdentifier("apiHistory")
+            }
             if model.workspace?.askAgent != nil {
                 Button {
                     model.askAgent()
@@ -143,6 +182,80 @@ package struct APIResponseView: View {
         case 400..<500: Color(red: 0.96, green: 0.70, blue: 0.25)
         default: Color(red: 0.96, green: 0.40, blue: 0.40)
         }
+    }
+
+    /// Under the headers: why they aren't in the server's order (API-G7).
+    package nonisolated static let headersNote =
+        "As Foundation reports them, sorted by name: the server's order, the case it wrote a name in and a name sent twice aren't kept."
+
+    // MARK: Event streams (API-G11)
+
+    /// "12 events · first after 140 ms", and how it ended when the server
+    /// didn't end it.
+    package nonisolated static func streamSummary(_ count: Int, first: Double?, end: String?) -> String {
+        var parts = ["\(count) event\(count == 1 ? "" : "s")"]
+        if let first { parts.append("first after " + APIResponse.formatDuration(first)) }
+        if let end { parts.append(end) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The stream going on: its events, newest at the bottom, and Stop.
+    private func liveStream(_ events: [APIStreamEvent]) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small).scaleEffect(0.7)
+                Text(verbatim: "Streaming — " + Self.streamSummary(events.count, first: events.first?.at, end: nil))
+                    .font(.system(size: ChromeMetrics.text(12), weight: .medium))
+                    .foregroundStyle(theme.text)
+                    .accessibilityIdentifier("apiStreamLive")
+                Spacer()
+                Button("Stop") { model.send() }
+                    .controlSize(.small)
+                    .help("End the stream here, keeping the events that came")
+                    .accessibilityIdentifier("apiStreamStop")
+            }
+            .padding(.horizontal, 12)
+            .frame(height: ChromeMetrics.row(32))
+            eventList(events, followsEnd: true)
+        }
+    }
+
+    /// Events, one a row: when it came, its name, its data.
+    private func eventList(_ events: [APIStreamEvent], followsEnd: Bool = false) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if events.isEmpty {
+                        Text("No events came.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+                    }
+                    ForEach(events) { event in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(verbatim: "+" + APIResponse.formatDuration(event.at))
+                                .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                .foregroundStyle(theme.text3)
+                                .frame(width: 80, alignment: .trailing)
+                            if let name = event.name {
+                                Text(verbatim: name)
+                                    .font(.system(size: ChromeMetrics.text(11.5), weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(theme.accentText)
+                            }
+                            Text(verbatim: event.data)
+                                .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                                .foregroundStyle(theme.text)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .id(event.id)
+                    }
+                }
+                .padding(12)
+            }
+            .onChange(of: events.last?.id) { _, last in
+                guard followsEnd, let last else { return }
+                proxy.scrollTo(last, anchor: .bottom)
+            }
+        }
+        .accessibilityIdentifier("apiEvents")
     }
 
     // MARK: Tabs
@@ -200,9 +313,17 @@ package struct APIResponseView: View {
                                 .textSelection(.enabled)
                         }
                     }
+                    // API-G7: Foundation hands headers over as a dictionary.
+                    Text(Self.headersNote)
+                        .font(.system(size: ChromeMetrics.text(11)))
+                        .foregroundStyle(theme.text3)
+                        .padding(.top, 6)
+                        .accessibilityIdentifier("apiHeadersNote")
                 }
                 .padding(12)
             }
+        case .events:
+            eventList(result.response?.events ?? [])
         case .timeline:
             timeline(result)
         case .tests:
@@ -251,6 +372,15 @@ package struct APIResponseView: View {
                                 .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
                                 .foregroundStyle(theme.text2)
                                 .textSelection(.enabled)
+                        }
+                        // Added by the session from the collection's cookies (API-G6).
+                        if let cookie = result.response?.sentCookie {
+                            Text(verbatim: "Cookie: \(cookie)")
+                                .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                                .foregroundStyle(theme.text2)
+                                .textSelection(.enabled)
+                                .help("Sent from the cookies this collection was given — the request's … menu clears them")
+                                .accessibilityIdentifier("apiSentCookie")
                         }
                     }
                     if let body = plan.body, !body.isEmpty {

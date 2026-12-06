@@ -251,9 +251,11 @@ package final class BrowserMediaGrants {
 @MainActor
 enum BrowserDialogSheet {
     /// Puts `dialog` up on `window`; `done` hears the button pressed.
-    /// Returns the sheet's window, to end it from elsewhere.
+    /// Returns the sheet's window, to end it from elsewhere. A file
+    /// chooser opens at `folder`, the page's tab's checkout (BROW-G1).
     static func present(
-        _ dialog: BrowserPageDialog, identities: [SecIdentity], on window: NSWindow, done: @escaping @MainActor (BrowserDialogAnswer) -> Void
+        _ dialog: BrowserPageDialog, identities: [SecIdentity], folder: URL? = nil, on window: NSWindow,
+        done: @escaping @MainActor (BrowserDialogAnswer) -> Void
     ) -> NSWindow? {
         switch dialog.kind {
         case .files(let multiple, let folders):
@@ -263,6 +265,7 @@ enum BrowserDialogSheet {
             panel.canChooseFiles = !folders
             panel.message = dialog.title
             panel.prompt = "Choose"
+            if let folder { panel.directoryURL = folder }
             panel.beginSheetModal(for: window) { response in
                 MainActor.assumeIsolated { done(response == .OK ? .files(panel.urls) : .cancel) }
             }

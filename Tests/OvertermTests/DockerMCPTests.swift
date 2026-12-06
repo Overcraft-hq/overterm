@@ -183,6 +183,68 @@ final class DockerMCPTests: XCTestCase {
         XCTAssertFalse(lines[3].contains("Testcontainers"), lines[3])
     }
 
+    /// MCP-G5: whose a container is, by its compose labels against the
+    /// asking pane's checkout — run in it or below it, or a file of it there.
+    func testWhoseAContainerIs() {
+        XCTAssertEqual(DockerAgentScope.of(workingDir: "/w/shop", configFiles: [], checkout: "/w/shop"), .here)
+        XCTAssertEqual(DockerAgentScope.of(workingDir: "/w/shop/services/api", configFiles: [], checkout: "/w/shop/"), .here, "below it")
+        XCTAssertEqual(DockerAgentScope.of(workingDir: "/elsewhere", configFiles: ["/w/shop/compose.yaml"], checkout: "/w/shop"), .here, "its file")
+        XCTAssertEqual(DockerAgentScope.of(workingDir: "/w/shop-2", configFiles: [], checkout: "/w/shop"), .elsewhere("/w/shop-2"), "a sibling isn't inside")
+        XCTAssertEqual(DockerAgentScope.of(workingDir: "/w/shop", configFiles: [], checkout: "/"), .elsewhere("/w/shop"), "/ is no checkout")
+        let loose = ContainerSummary(Id: "x", Names: ["/x"], Image: "debian", Created: 1, Labels: [:], State: "running", Status: "Up")
+        XCTAssertEqual(DockerAgentScope.of(loose, checkout: "/w/shop"), .unlabelled)
+        XCTAssertNil(DockerAgentScope.here.titleNote, "the checkout's own: nothing added")
+        XCTAssertEqual(DockerAgentScope.elsewhere("/w/billing/").titleNote, " — another checkout's (billing)")
+        XCTAssertEqual(DockerAgentScope.elsewhere("/w/bill\u{202E}ing").titleNote, " — another checkout's (bill\\u{202E}ing)", "a label's text shown whole")
+        XCTAssertEqual(DockerAgentScope.unlabelled.titleNote, " — not from the agent's checkout")
+    }
+
+    /// MCP-G5 through the tools: the list says whose each is, and a write
+    /// on another checkout's says so in its question's title.
+    func testAnAgentIsToldWhoseContainersAre() async throws {
+        let other = fake.add(name: "billing-db-1", image: "postgres:16", project: "billing", workingDir: "/w/billing", service: "db")
+        fake.add(name: "loose", image: "debian:bookworm-slim")
+        let deadline = Date().addingTimeInterval(5)
+        while model.containers.count < 4, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        DockerMCP.paneCheckout = { pane in pane == "shop-pane" ? URL(fileURLWithPath: "/w/shop") : nil }
+        var asked: [String] = []
+        DockerMCP.askOverride = { question in
+            asked.append(question)
+            return false
+        }
+        defer {
+            DockerMCP.paneCheckout = nil
+            DockerMCP.askOverride = nil
+        }
+        func said(_ name: String, _ arguments: [String: Any] = [:], pane: String?) async throws -> String {
+            let result = try await DockerMCP.call(name, arguments, docker: model, scans: DockerScoutScans(), pane: pane)
+            return ((result["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+        }
+        let lines = try await said("docker_containers", pane: "shop-pane").split(separator: "\n").map(String.init)
+        XCTAssertTrue(lines.first { $0.contains("shop-web-1") }?.hasSuffix(" — this checkout's") == true, "\(lines)")
+        XCTAssertTrue(lines.first { $0.contains("billing-db-1") }?.hasSuffix(" — another checkout's (/w/billing)") == true, "\(lines)")
+        XCTAssertTrue(lines.first { $0.contains("loose") }?.hasSuffix(" — not from this checkout (no compose project)") == true, "\(lines)")
+        let projects = try await said("docker_projects", pane: "shop-pane")
+        XCTAssertTrue(projects.contains("shop (1/2 running) in /w/shop — this checkout's"), projects)
+        XCTAssertTrue(projects.contains("billing (1/1 running) in /w/billing — another checkout's (/w/billing)"), projects)
+        let unplaced = try await said("docker_containers", pane: nil)
+        XCTAssertFalse(unplaced.contains("checkout"), "no pane, nothing said: \(unplaced)")
+
+        _ = try? await said("docker_action", ["container": "billing-db-1", "action": "stop"], pane: "shop-pane")
+        XCTAssertTrue(asked.last?.hasPrefix("An agent wants to stop “billing-db-1” — another checkout's (billing)") == true, asked.last ?? "not asked")
+        _ = try? await said("docker_action", ["container": "shop-web-1", "action": "stop"], pane: "shop-pane")
+        XCTAssertTrue(asked.last?.hasPrefix("An agent wants to stop “shop-web-1”\n") == true, "its own: the title as it was — \(asked.last ?? "not asked")")
+        _ = try? await said("docker_exec", ["container": "loose", "command": "ls"], pane: "shop-pane")
+        XCTAssertTrue(asked.last?.hasPrefix("An agent wants to run this in “loose” — not from the agent's checkout") == true, asked.last ?? "not asked")
+        DockerMCP.runInTab = { _, _ in
+            XCTFail("declined: nothing runs"); return false
+        }
+        defer { DockerMCP.runInTab = nil }
+        _ = try? await said("docker_compose", ["project": "billing", "action": "down"], pane: "shop-pane")
+        XCTAssertTrue(asked.last?.hasPrefix("An agent wants to run compose down on “billing” — another checkout's (billing)") == true, asked.last ?? "not asked")
+        XCTAssertEqual(fake.summary(other)?.state, .running, "every one declined")
+    }
+
     func testContainersAndProjects() async throws {
         let list = try await text("docker_containers")
         XCTAssertTrue(list.contains("shop-web-1: nginx:1.27"), list)
@@ -196,7 +258,7 @@ final class DockerMCPTests: XCTestCase {
         let moved = ComposePortOverride(
             folder: "/w/shop", project: "shop", fileName: "shop", baseFiles: ["/w/shop/compose.yaml"],
             moves: [ComposePortMove(service: "web", target: 80, proto: "tcp", from: 8080, to: 18080)], made: Date())
-        let told = DockerMCP.describe(model.projects, overrides: ["shop": moved]) { _ in "docker compose -p shop -f /w/shop/compose.yaml -f /o/shop.yaml up -d" }
+        let told = DockerMCP.describe(model.projects, overrides: ["shop": moved], upCommand: { _ in "docker compose -p shop -f /w/shop/compose.yaml -f /o/shop.yaml up -d" })
         XCTAssertTrue(told.contains("Ports of its own (Overterm moved them for this checkout): web 8080 → 18080. Reach them there."), told)
         XCTAssertTrue(told.contains("Overterm's Up runs: docker compose -p shop -f /w/shop/compose.yaml -f /o/shop.yaml up -d"), told)
         XCTAssertFalse(DockerMCP.describe(model.projects).contains("of its own"), "none moved: nothing said")

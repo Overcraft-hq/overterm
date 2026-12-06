@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The detail's tabs.
 package enum ContainerTab: String, CaseIterable, Identifiable {
-    case overview, logs, files, inspect, stats
+    case overview, logs, files, inspect, stats, events
 
     package var id: String { rawValue }
     package var title: String { rawValue.capitalized }

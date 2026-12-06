@@ -89,6 +89,11 @@ package enum DockerCommands {
         prefix(for: endpoint) + "docker buildx history logs " + quote(build.shortRef)
     }
 
+    /// `docker push <image>`: the registry's sign-in is the CLI's (DOCK-G5).
+    package static func push(_ image: String, endpoint: DockerEndpoint? = nil) -> String {
+        prefix(for: endpoint) + "docker push " + quote(image)
+    }
+
     /// An image's variant for a platform: `docker pull --platform linux/arm64 …`.
     package static func pull(_ image: String, platform: DockerPlatform, endpoint: DockerEndpoint? = nil) -> String {
         prefix(for: endpoint) + "docker pull --platform \(quote(platform.description)) \(quote(image))"

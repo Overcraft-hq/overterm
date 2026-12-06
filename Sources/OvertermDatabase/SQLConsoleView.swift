@@ -19,6 +19,10 @@ package struct SQLConsoleView: View {
     @State private var saving = false
     @State private var savedName = ""
     @State private var showingHistory = false
+    /// The shown result's search, selection and inspector (DB-G6).
+    @State private var search = ""
+    @State private var selection: ResultSelection?
+    @State private var inspecting = false
     @ObservedObject package var model = DatabaseModel.shared
 
     package var body: some View {
@@ -30,6 +34,14 @@ package struct SQLConsoleView: View {
                 Rectangle().fill(theme.border.opacity(0.6)).frame(height: 1)
                 if let run = console.current { body(of: run) }
             }
+        }
+        // Refreshed only while it shows (DB-G12).
+        .onAppear { console.visible = true }
+        .onDisappear { console.visible = false }
+        // Another result: its own search and selection.
+        .onChange(of: console.current?.id) { _, _ in
+            search = ""
+            selection = nil
         }
         .background(theme.panelGround)
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
@@ -60,8 +72,18 @@ package struct SQLConsoleView: View {
             if let connection = console.connection, connection.isProduction {
                 DatabaseProductionLabel(connection).accessibilityIdentifier("consoleProduction")
             }
+            // A transaction the console left open, and its two ends (DB-G8).
+            if console.session?.transactionOpen == true {
+                Text("Transaction open").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.orangeText)
+                    .help("Its statements wait for Commit or Roll Back; a row save waits too, and closing or disconnecting asks first")
+                    .accessibilityIdentifier("consoleTransaction")
+                Button("Commit") { console.run(["COMMIT"]) }.controlSize(.small).disabled(console.isRunning)
+                    .accessibilityIdentifier("consoleCommit")
+                Button("Roll Back") { console.run(["ROLLBACK"]) }.controlSize(.small).disabled(console.isRunning)
+                    .accessibilityIdentifier("consoleRollback")
+            }
             if let session = console.session, session.connection.kind.isObservability {
-                RangeMenu(session: session, theme: theme)
+                RangeMenu(session: session, console: console, theme: theme)
             } else if let session = console.session, !session.schemas.isEmpty {
                 Menu {
                     ForEach(session.schemas, id: \.self) { schema in
@@ -111,6 +133,22 @@ package struct SQLConsoleView: View {
                 ProgressView().controlSize(.mini)
                 Button("Stop", action: console.stop).controlSize(.small)
             }
+            // The plan of the statement at the caret (DB-G5).
+            if let kind = console.connection?.kind, QueryPlan.kinds.contains(kind) {
+                Menu {
+                    Button("Explain") { explain(analyze: false) }
+                    if QueryPlan.noAnalyze(kind) == nil { Button("Explain Analyze…") { explain(analyze: true) } }
+                } label: {
+                    Text("Explain").font(.system(size: ChromeMetrics.text(11.5)))
+                } primaryAction: {
+                    explain(analyze: false)
+                }
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(console.isRunning)
+                .help("The plan of the statement at the caret, or the selection — Explain Analyze runs it, asked first")
+                .accessibilityIdentifier("consoleExplain")
+            }
             Button(action: runStatement) {
                 Label("Run", systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11.5)))
             }
@@ -125,6 +163,11 @@ package struct SQLConsoleView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: ChromeMetrics.row(32))
+    }
+
+    private func explain(analyze: Bool) {
+        guard let sql = statement(), !sql.isEmpty else { return }
+        console.explain(sql, analyze: analyze)
     }
 
     private func savePopover(_ connection: DatabaseConnection) -> some View {
@@ -245,6 +288,8 @@ package struct SQLConsoleView: View {
                 }
                 .padding(12)
             }
+        } else if let plan = run.plan {
+            QueryPlanView(plan: plan, theme: theme)
         } else if let tail = run.tail {
             // Its own identity: another TAIL's tab picked hides this one.
             KafkaTailView(tail: tail, theme: theme).id(tail.id)
@@ -261,11 +306,21 @@ package struct SQLConsoleView: View {
             } else if result.hasRows {
                 let table = SQLText.tables(in: run.sql).first?.name ?? "table_name"
                 if let editor = console.editor(for: run) {
-                    EditableGrid(result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind)
-                    status(result, sql: run.sql, editor: editor)
+                    HStack(spacing: 0) {
+                        EditableGrid(
+                            result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind, search: search,
+                            selectionChanged: { selection = $0 })
+                        inspector
+                    }
+                    status(result, sql: run.sql, editor: editor, run: run)
                 } else {
-                    ResultGrid(result: result, theme: theme, table: table, kind: console.connection?.kind)
-                    status(result, sql: run.sql)
+                    HStack(spacing: 0) {
+                        ResultGrid(
+                            result: result, theme: theme, table: table, kind: console.connection?.kind, search: search,
+                            selectionChanged: { selection = $0 })
+                        inspector
+                    }
+                    status(result, sql: run.sql, run: run)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
@@ -278,6 +333,39 @@ package struct SQLConsoleView: View {
         } else {
             Text("Running…").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// The selected row's values, read only, beside the grid (DB-G6).
+    @ViewBuilder private var inspector: some View {
+        if inspecting {
+            Rectangle().fill(theme.border.opacity(0.6)).frame(width: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let selection, let row = selection.rows.first {
+                        if selection.rows.count > 1 {
+                            Text(verbatim: "The first of \(selection.rows.count) rows").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                        }
+                        ForEach(Array(selection.columns.enumerated()), id: \.offset) { index, column in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: column).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.text2)
+                                if let value = row[safe: index] ?? nil {
+                                    Text(verbatim: ValueInspector.pretty(value)).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                        .foregroundStyle(theme.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                } else {
+                                    Text(verbatim: "NULL").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Select a row to read its values whole.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: 280)
+            .accessibilityIdentifier("consoleInspector")
         }
     }
 
@@ -297,13 +385,47 @@ package struct SQLConsoleView: View {
 
     package static func duration(_ seconds: TimeInterval) -> String { InfoText.duration(seconds) }
 
-    private func status(_ result: QueryResult, sql: String, editor: ResultEditor? = nil) -> some View {
+    private func status(_ result: QueryResult, sql: String, editor: ResultEditor? = nil, run: SQLConsole.Run? = nil) -> some View {
         HStack(spacing: 8) {
             Text(verbatim: Self.summary(result)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(result.truncated ? theme.orangeText : theme.text3)
                 .help(result.truncated ? "More rows than Settings ▸ Database ▸ Rows fetched" : "")
                 .lineLimit(1)
+            // A cut read, run again for more — said so (DB-G6).
+            if let run, result.truncated, (console.connection?.kind ?? .postgres).onlyReads(sql) {
+                let step = Settings.shared.databaseRowLimit
+                Button("Load \(step) More" as String) { console.loadMore(run.id) }
+                    .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
+                    .disabled(console.isRunning || console.unsavedEdits(in: run) > 0)
+                    .help(
+                        "Runs the statement again for up to \(SQLConsole.nextLimit(after: run.limit, step: step)) rows"
+                            + (console.unsavedEdits(in: run) > 0 ? " — save or discard the row edits first" : "")
+                    )
+                    .accessibilityIdentifier("consoleLoadMore")
+            }
             if let editor { EditBar(editor: editor, theme: theme) }
-            Spacer(minLength: 0)
+            if run != nil, result.hasRows {
+                if let summary = selection?.summary {
+                    Text(verbatim: summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+                        .accessibilityIdentifier("consoleSelection")
+                }
+                Spacer(minLength: 0)
+                // Only the rows fetched are searched: said in its prompt.
+                TextField("Search fetched rows", text: $search).textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 160)
+                    .help("Shows only the fetched rows holding every word — the database isn't asked")
+                    .accessibilityIdentifier("consoleSearch")
+                Button {
+                    inspecting.toggle()
+                } label: {
+                    Image(systemName: "sidebar.right").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(inspecting ? theme.accentText : theme.text2)
+                .help("The selected row's values, whole — JSON laid out")
+                .accessibilityLabel(inspecting ? "Hide Inspector" : "Show Inspector")
+                .accessibilityIdentifier("consoleInspect")
+            } else {
+                Spacer(minLength: 0)
+            }
             Menu {
                 ForEach(ResultExport.Format.allCases) { format in
                     Button(Self.saveTitle(format, result: result)) { save(result, sql: sql, format: format) }
@@ -392,24 +514,82 @@ package struct SQLConsoleView: View {
 /// The window a Prometheus, Loki or Tempo console's queries look at.
 private struct RangeMenu: View {
     @ObservedObject var session: DatabaseSession
+    @ObservedObject var console: SQLConsole
     @ObservedObject var theme: ChromeTheme
+    @State private var custom = false
+    @State private var start = Date().addingTimeInterval(-3600)
+    @State private var end = Date()
 
     var body: some View {
-        Menu {
-            ForEach(TimeRange.allCases) { range in
-                Button(range.title) { session.range = range }
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(TimeRange.allCases) { range in
+                    Button(range.title) { session.range = range }
+                }
+                Divider()
+                // From one time to another (DB-G12).
+                Button("Custom…") {
+                    let window = session.range.window()
+                    start = window.start
+                    end = window.end
+                    custom = true
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "clock").font(.system(size: ChromeMetrics.text(10)))
+                    Text(verbatim: session.range.title).font(.system(size: ChromeMetrics.text(11.5)))
+                }
+                .foregroundStyle(theme.text2)
             }
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "clock").font(.system(size: ChromeMetrics.text(10)))
-                Text(verbatim: session.range.title).font(.system(size: ChromeMetrics.text(11.5)))
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("The window every query looks at — up to now, or Custom; a graph's dragged span sets it too")
+            .accessibilityIdentifier("consoleRange")
+            .popover(isPresented: $custom, arrowEdge: .bottom) { customPopover }
+            if session.connection.kind == .prometheus {
+                Menu {
+                    ForEach(ObservabilityRefresh.allCases) { every in
+                        Button(every.title) { console.refreshEvery = every }
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.clockwise").font(.system(size: ChromeMetrics.text(10)))
+                        if console.refreshEvery != .off { Text(verbatim: console.refreshEvery.title).font(.system(size: ChromeMetrics.text(11))) }
+                    }
+                    .foregroundStyle(console.refreshEvery == .off ? theme.text3 : theme.text2)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(
+                    session.range.isCustom
+                        ? "A Custom window doesn't move: its graph isn't refreshed" : "Ask the graph again on its own, only while the console shows"
+                )
+                .accessibilityIdentifier("consoleRefresh")
             }
-            .foregroundStyle(theme.text2)
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("The window every query looks at, up to now")
-        .accessibilityIdentifier("consoleRange")
+    }
+
+    private var customPopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Custom Window").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
+            DatePicker("From", selection: $start, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("To", selection: $end, displayedComponents: [.date, .hourAndMinute])
+            if end <= start {
+                Text("“To” comes after “From”.").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.orangeText)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { custom = false }
+                Button("Apply") {
+                    session.range = .between(start, end)
+                    custom = false
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(end <= start)
+            }
+        }
+        .padding(12)
+        .frame(width: 300)
     }
 }
 
@@ -420,9 +600,13 @@ private struct EditableGrid: View {
     @ObservedObject var theme: ChromeTheme
     let table: String
     let kind: DatabaseKind?
+    var search = ""
+    var selectionChanged: ((ResultSelection) -> Void)? = nil
 
     var body: some View {
-        ResultGrid(result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind)
+        ResultGrid(
+            result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind, search: search,
+            selectionChanged: selectionChanged)
     }
 }
 
@@ -533,5 +717,46 @@ package struct EditBar: View {
     package static func errorDetail(_ error: String, statements: String?) -> String {
         guard let statements, !statements.isEmpty else { return error }
         return error + "\n\nSave ran these in one transaction; none of them were kept:\n\n" + statements
+    }
+}
+
+
+/// Explain's tab: the plan as an indented tree, each level a step in,
+/// copied whole (DB-G5).
+package struct QueryPlanView: View {
+    package let plan: QueryPlan
+    @ObservedObject package var theme: ChromeTheme
+
+    package var body: some View {
+        VStack(spacing: 0) {
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(plan.nodes.enumerated()), id: \.offset) { _, node in
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            if node.depth > 0 { Text(verbatim: "↳").foregroundStyle(theme.text3) }
+                            Text(verbatim: node.text).foregroundStyle(node.depth == 0 ? theme.text : theme.text2).textSelection(.enabled)
+                        }
+                        .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                        .padding(.leading, CGFloat(node.depth) * 16)
+                        .fixedSize()
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                Text(verbatim: plan.analyzed ? "Explain Analyze — the statement ran; its times are real" : "Explain — how it would run; nothing ran")
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                Spacer(minLength: 0)
+                Button("Copy Plan") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(plan.text, forType: .string)
+                }
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: ChromeMetrics.row(24))
+        }
+        .accessibilityIdentifier("consolePlan")
     }
 }

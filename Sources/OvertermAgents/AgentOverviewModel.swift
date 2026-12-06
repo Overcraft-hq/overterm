@@ -61,6 +61,10 @@ package final class AgentOverviewModel: ObservableObject {
         package var footprint: UInt64
         /// What it listens on: pills with Open.
         package var servers: [ListeningPort]
+        /// Its subtree's CPU over the last 15 minutes, from Activity's ring
+        /// (ACT-G3): nil until the ring has a strip for it; a cell nothing
+        /// sampled nil, drawn as a gap.
+        package var strip: [Double?]? = nil
     }
 
     @Published package private(set) var cards: [Card] = []
@@ -233,7 +237,9 @@ package final class AgentOverviewModel: ObservableObject {
             if let rate = facts.rates?.cpuPercent { cpu = (cpu ?? 0) + rate }
             footprint += facts.usage?.footprint ?? 0
         }
-        return AgentUsage(cpu: cpu, footprint: footprint, servers: ListeningPorts.of(members, in: snapshot))
+        return AgentUsage(
+            cpu: cpu, footprint: footprint, servers: ListeningPorts.of(members, in: snapshot),
+            strip: snapshot.history.cpuStrip(.agent(agent), now: snapshot.historyNow))
     }
 
     package nonisolated static func agent(of node: ProcessNode) -> Agent? {

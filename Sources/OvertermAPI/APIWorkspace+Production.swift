@@ -41,6 +41,28 @@ extension APIWorkspace {
         return (question, target.environment)
     }
 
+    /// The question a person's gRPC Send is asked first, if any: every
+    /// call to production — its method says nothing of whether it writes.
+    package func grpcQuestion(_ file: BruFile, at url: URL) -> (WriteConfirmation, environment: String)? {
+        guard file.isGRPC, let target = productionEnvironment(for: url) else { return nil }
+        let question = APIEnvironmentClass.grpcQuestion(
+            method: file.grpcMethod, request: file.name.isEmpty ? url.lastPathComponent : file.name, environment: target.environment,
+            collection: target.collection.name)
+        return (question, target.environment)
+    }
+
+    /// Sends the gRPC call in `file`: on production only once it is
+    /// confirmed, the environment's name typed, then to the environment
+    /// it was asked about.
+    package func sendGRPC(_ file: BruFile, at url: URL) {
+        guard let (question, environment) = grpcQuestion(file, at: url) else { return dispatchGRPC(file, at: url) }
+        guard let confirm = actions?.confirm else { return NSSound.beep() }
+        confirm(question) { [weak self] typed in
+            guard DestructiveKeys.arms(typed, name: environment) else { return NSSound.beep() }
+            self?.dispatchGRPC(file, at: url, environment: .named(environment))
+        }
+    }
+
     /// A person's run of `items` in `collection`, asked first on
     /// production when it is a folder or changes something; `go` once
     /// allowed, with the environment fixed as it was asked.

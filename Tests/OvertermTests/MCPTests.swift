@@ -147,6 +147,34 @@ final class MCPClientTests: XCTestCase {
         await client.close()
     }
 
+    /// API-G14: the checkout answers a server's roots/list, and a list it
+    /// says changed is told on.
+    func testRootsAreAnsweredAndAListChangedIsTold() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-roots-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = E2EMCPServer.writeScript(in: folder)
+        let changed = Traffic()
+        let config = MCPServerConfig(name: "fake", source: .overterm, transport: .stdio(command: "/bin/sh", args: [script.path], env: [:]))
+        let client = MCPClient(
+            config, environment: ProcessInfo.processInfo.environment, roots: [folder], onTraffic: { _, _ in },
+            onListChanged: { changed.add(.note, $0) })
+        try await client.connect()
+        let rooted = try await client.callTool("echo", arguments: ["text": "roots"])
+        guard case .text(let said)? = MCPContent.parts(rooted).first else { return XCTFail("\(rooted)") }
+        XCTAssertTrue(said.hasPrefix("echo: roots file://") && said.contains("mcp-roots-"), said)
+        _ = try await client.callTool("echo", arguments: ["text": "changed"])
+        for _ in 0..<50 where changed.all.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(changed.all.map(\.1), ["tools"])
+        await client.close()
+        // With no checkout, no roots are offered and the question is refused.
+        let bare = MCPClient(config, environment: ProcessInfo.processInfo.environment) { _, _ in }
+        try await bare.connect()
+        let unanswered = try await bare.callTool("echo", arguments: ["text": "roots"])
+        guard case .text(let none)? = MCPContent.parts(unanswered).first else { return XCTFail("\(unanswered)") }
+        XCTAssertEqual(none, "echo: roots ", "refused: no uri")
+        await bare.close()
+    }
+
     func testStreamableHTTP() async throws {
         let server = E2EMCPServer()
         try server.start()
