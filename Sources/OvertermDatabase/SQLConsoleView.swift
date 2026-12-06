@@ -19,6 +19,10 @@ package struct SQLConsoleView: View {
     @State private var saving = false
     @State private var savedName = ""
     @State private var showingHistory = false
+    /// The shown result's search, selection and inspector (DB-G6).
+    @State private var search = ""
+    @State private var selection: ResultSelection?
+    @State private var inspecting = false
     @ObservedObject package var model = DatabaseModel.shared
 
     package var body: some View {
@@ -30,6 +34,11 @@ package struct SQLConsoleView: View {
                 Rectangle().fill(theme.border.opacity(0.6)).frame(height: 1)
                 if let run = console.current { body(of: run) }
             }
+        }
+        // Another result: its own search and selection.
+        .onChange(of: console.current?.id) { _, _ in
+            search = ""
+            selection = nil
         }
         .background(theme.panelGround)
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
@@ -284,11 +293,21 @@ package struct SQLConsoleView: View {
             } else if result.hasRows {
                 let table = SQLText.tables(in: run.sql).first?.name ?? "table_name"
                 if let editor = console.editor(for: run) {
-                    EditableGrid(result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind)
-                    status(result, sql: run.sql, editor: editor)
+                    HStack(spacing: 0) {
+                        EditableGrid(
+                            result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind, search: search,
+                            selectionChanged: { selection = $0 })
+                        inspector
+                    }
+                    status(result, sql: run.sql, editor: editor, run: run)
                 } else {
-                    ResultGrid(result: result, theme: theme, table: table, kind: console.connection?.kind)
-                    status(result, sql: run.sql)
+                    HStack(spacing: 0) {
+                        ResultGrid(
+                            result: result, theme: theme, table: table, kind: console.connection?.kind, search: search,
+                            selectionChanged: { selection = $0 })
+                        inspector
+                    }
+                    status(result, sql: run.sql, run: run)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
@@ -301,6 +320,39 @@ package struct SQLConsoleView: View {
         } else {
             Text("Running…").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// The selected row's values, read only, beside the grid (DB-G6).
+    @ViewBuilder private var inspector: some View {
+        if inspecting {
+            Rectangle().fill(theme.border.opacity(0.6)).frame(width: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let selection, let row = selection.rows.first {
+                        if selection.rows.count > 1 {
+                            Text(verbatim: "The first of \(selection.rows.count) rows").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                        }
+                        ForEach(Array(selection.columns.enumerated()), id: \.offset) { index, column in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: column).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.text2)
+                                if let value = row[safe: index] ?? nil {
+                                    Text(verbatim: ValueInspector.pretty(value)).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                        .foregroundStyle(theme.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                } else {
+                                    Text(verbatim: "NULL").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Select a row to read its values whole.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: 280)
+            .accessibilityIdentifier("consoleInspector")
         }
     }
 
@@ -320,13 +372,47 @@ package struct SQLConsoleView: View {
 
     package static func duration(_ seconds: TimeInterval) -> String { InfoText.duration(seconds) }
 
-    private func status(_ result: QueryResult, sql: String, editor: ResultEditor? = nil) -> some View {
+    private func status(_ result: QueryResult, sql: String, editor: ResultEditor? = nil, run: SQLConsole.Run? = nil) -> some View {
         HStack(spacing: 8) {
             Text(verbatim: Self.summary(result)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(result.truncated ? theme.orangeText : theme.text3)
                 .help(result.truncated ? "More rows than Settings ▸ Database ▸ Rows fetched" : "")
                 .lineLimit(1)
+            // A cut read, run again for more — said so (DB-G6).
+            if let run, result.truncated, (console.connection?.kind ?? .postgres).onlyReads(sql) {
+                let step = Settings.shared.databaseRowLimit
+                Button("Load \(step) More" as String) { console.loadMore(run.id) }
+                    .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
+                    .disabled(console.isRunning || console.unsavedEdits(in: run) > 0)
+                    .help(
+                        "Runs the statement again for up to \(SQLConsole.nextLimit(after: run.limit, step: step)) rows"
+                            + (console.unsavedEdits(in: run) > 0 ? " — save or discard the row edits first" : "")
+                    )
+                    .accessibilityIdentifier("consoleLoadMore")
+            }
             if let editor { EditBar(editor: editor, theme: theme) }
-            Spacer(minLength: 0)
+            if run != nil, result.hasRows {
+                if let summary = selection?.summary {
+                    Text(verbatim: summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+                        .accessibilityIdentifier("consoleSelection")
+                }
+                Spacer(minLength: 0)
+                // Only the rows fetched are searched: said in its prompt.
+                TextField("Search fetched rows", text: $search).textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 160)
+                    .help("Shows only the fetched rows holding every word — the database isn't asked")
+                    .accessibilityIdentifier("consoleSearch")
+                Button {
+                    inspecting.toggle()
+                } label: {
+                    Image(systemName: "sidebar.right").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(inspecting ? theme.accentText : theme.text2)
+                .help("The selected row's values, whole — JSON laid out")
+                .accessibilityLabel(inspecting ? "Hide Inspector" : "Show Inspector")
+                .accessibilityIdentifier("consoleInspect")
+            } else {
+                Spacer(minLength: 0)
+            }
             Menu {
                 ForEach(ResultExport.Format.allCases) { format in
                     Button(Self.saveTitle(format, result: result)) { save(result, sql: sql, format: format) }
@@ -443,9 +529,13 @@ private struct EditableGrid: View {
     @ObservedObject var theme: ChromeTheme
     let table: String
     let kind: DatabaseKind?
+    var search = ""
+    var selectionChanged: ((ResultSelection) -> Void)? = nil
 
     var body: some View {
-        ResultGrid(result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind)
+        ResultGrid(
+            result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind, search: search,
+            selectionChanged: selectionChanged)
     }
 }
 
