@@ -95,6 +95,7 @@ final class DockerMCPTests: XCTestCase {
             XCTFail("no image")
         } catch let error as BrowserMCP.ToolError {
             XCTAssertTrue(error.message.contains("“image”"), error.message)
+            XCTAssertEqual(error.kind, .arguments, "a missing argument stays a protocol error")
         }
         let names = DockerMCP.tools.compactMap { $0["name"] as? String }
         XCTAssertTrue(names.contains("docker_vulnerabilities"))
@@ -388,6 +389,7 @@ final class DockerMCPTests: XCTestCase {
             XCTFail("no such container")
         } catch let error as BrowserMCP.ToolError {
             XCTAssertTrue(error.message.contains("shop-web-1"), "it names the ones there are: \(error.message)")
+            XCTAssertEqual(error.kind, .result, "not found: an error result, not a protocol error (MCP-U6)")
         }
     }
 }

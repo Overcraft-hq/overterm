@@ -38,12 +38,12 @@ package enum DockerMCP {
         func container() throws -> ContainerSummary {
             guard let wanted = string("container") else { throw BrowserMCP.ToolError(message: "\(name) needs “container” — docker_containers lists them.") }
             guard let found = docker.container(wanted) else {
-                throw BrowserMCP.ToolError(message: "No container “\(wanted)”. There are: \(docker.containers.map(\.name).joined(separator: ", ")).")
+                throw BrowserMCP.ToolError.result(message: "No container “\(wanted)”. There are: \(docker.containers.map(\.name).joined(separator: ", ")).")
             }
             return found
         }
         if writes.contains(name), !Settings.shared.dockerAgentWrites {
-            throw BrowserMCP.ToolError(message: "Agents only read Docker here. The user can let agents act in Settings ▸ Docker.")
+            throw BrowserMCP.ToolError.result(message: "Agents only read Docker here. The user can let agents act in Settings ▸ Docker.")
         }
         switch name {
         case "docker_containers":
@@ -106,7 +106,7 @@ package enum DockerMCP {
         case "docker_image_updates":
             let project = string("project")
             if let project, !docker.projects.contains(where: { $0.name == project }) {
-                throw BrowserMCP.ToolError(message: "“project” is one of: \(docker.projects.map(\.name).joined(separator: ", ")).")
+                throw BrowserMCP.ToolError.result(message: "“project” is one of: \(docker.projects.map(\.name).joined(separator: ", ")).")
             }
             return BrowserMCP.textResult(describeUpdates(updates, docker: docker, project: project))
         case "docker_action":
@@ -115,7 +115,7 @@ package enum DockerMCP {
                 throw BrowserMCP.ToolError(message: "“action” is one of start, stop, restart, pause, unpause, remove.")
             }
             guard try await allow("An agent wants to \(action) “\(target.name)”", target.Image + " — " + target.Status, destroys: action == "remove") else {
-                throw BrowserMCP.ToolError(message: "The user declined.")
+                throw BrowserMCP.ToolError.result(message: "The user declined.")
             }
             if action == "remove" {
                 try await docker.remove(target.Id, force: true)
@@ -127,7 +127,9 @@ package enum DockerMCP {
             return try await update(try container(), arguments, docker: docker, engine: engine)
         case "docker_compose":
             guard let wanted = string("project"), let project = docker.projects.first(where: { $0.name == wanted }) else {
-                throw BrowserMCP.ToolError(message: "“project” is one of: \(docker.projects.map(\.name).joined(separator: ", ")).")
+                let said = "“project” is one of: \(docker.projects.map(\.name).joined(separator: ", "))."
+                // Missing, the call is malformed; named but not there, the tool's answer (MCP-U6).
+                throw string("project") == nil ? BrowserMCP.ToolError(message: said) : BrowserMCP.ToolError.result(message: said)
             }
             let action = string("action") ?? ""
             let service = string("service")
@@ -141,13 +143,13 @@ package enum DockerMCP {
                 try await allow(
                     "An agent wants to run compose \(action) on “\(project.name)”" + (service.map { " (\($0))" } ?? ""), command, destroys: action == "down")
             else {
-                throw BrowserMCP.ToolError(message: "The user declined.")
+                throw BrowserMCP.ToolError.result(message: "The user declined.")
             }
             let lasting = project.containers.filter { !$0.isOneOff && (service == nil || $0.composeService == service) }
             switch action {
             case "up", "rebuild", "down":
                 guard let runInTab, runInTab(command, project.workingDir.map { URL(fileURLWithPath: $0) }) else {
-                    throw BrowserMCP.ToolError(message: "No window to run it in.")
+                    throw BrowserMCP.ToolError.result(message: "No window to run it in.")
                 }
                 return BrowserMCP.textResult("Running in a terminal tab the user sees: \(command)")
             default:
@@ -169,7 +171,7 @@ package enum DockerMCP {
             // Quoted as a shell reads it: joined with spaces, where one
             // argument ended and the next began didn't show.
             guard try await allow("An agent wants to run this in “\(target.name)”", command.map(DockerCommands.quote).joined(separator: " ")) else {
-                throw BrowserMCP.ToolError(message: "The user declined.")
+                throw BrowserMCP.ToolError.result(message: "The user declined.")
             }
             // An agent's command may never end, or never stop writing.
             let result = try await engine.exec(target.Id, command, limit: Self.execLimit, timeout: Self.execTimeout)
@@ -195,7 +197,7 @@ package enum DockerMCP {
                 throw BrowserMCP.ToolError(message: "“service” goes with up, rebuild, restart, stop and start; down takes the whole project.")
             }
             guard project.services.contains(where: { $0.name == service }) else {
-                throw BrowserMCP.ToolError(message: "“service” is one of: \(project.services.map(\.name).joined(separator: ", ")).")
+                throw BrowserMCP.ToolError.result(message: "“service” is one of: \(project.services.map(\.name).joined(separator: ", ")).")
             }
         }
         let verb = action == "up" ? "up -d" : action == "rebuild" ? "up -d --build" : action
@@ -210,7 +212,7 @@ package enum DockerMCP {
             if case .off = docker.connection { break }
             try await Task.sleep(for: .milliseconds(100))
         }
-        throw BrowserMCP.ToolError(
+        throw BrowserMCP.ToolError.result(
             message: {
                 switch docker.connection {
                 case .down(let reason): return reason
@@ -238,7 +240,7 @@ package enum DockerMCP {
         if let problem = settings.problem { throw BrowserMCP.ToolError(message: problem) }
         guard let change = settings.update else { return BrowserMCP.textResult("\(target.name) already has those settings.") }
         guard try await allow("An agent wants to change “\(target.name)”", settings.line(prefix: DockerCommands.prefix(for: docker.endpoint))) else {
-            throw BrowserMCP.ToolError(message: "The user declined.")
+            throw BrowserMCP.ToolError.result(message: "The user declined.")
         }
         let warnings = try await engine.update(container: target.Id, change)
         let compose = settings.project.map { " Compose puts back what \($0)'s file says when it makes it again." } ?? ""

@@ -290,6 +290,7 @@ version is tagged `v<version>`.
 - Notes: Move to Trash… on a note says which notes link to it and that those links will break; on a folder, how many notes it holds and which notes outside it link in
 - Notes: the vault's Tasks list says how many more notes with open tasks it holds back past the first 60, with Show All; a tag's notes show the folder each is in
 - Notes: what can't be done is said instead of a beep — a task that moved since the list was read, a branch's note asked off a branch or outside a checkout, a pasted image that couldn't be saved, a linked note that couldn't be made, a link a note may not open — and a drop's names already there are said in one sheet, not one each
+- Agents: a write you decline, a setting that refuses a tool, or something not found comes back to the agent as the tool's answer, not as a broken call
 
 ## 1.6.8 — 2026-11-26
 

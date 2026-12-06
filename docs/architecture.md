@@ -3437,6 +3437,14 @@ driving it are in the same window as the code.
   the controls, each with a ref), click, type, screenshot, console,
   evaluate, back, reload, and the tabs (list, new, select, close). Ask
   Agent (✦) sends a page's address, errors and a screenshot the ⌘L way.
+- **How a call that gets no answer ends** (MCP-U6): one rule for every
+  feature. A call the agent made wrong — a missing or malformed argument,
+  an unknown tool — is a JSON-RPC error (-32602); what the tool decided —
+  the user declined or didn't answer, a setting refused it, nothing by that
+  name, the server didn't answer — is a result marked `isError` with the
+  sentence. `BrowserMCP.ToolError(message:)` is the first,
+  `ToolError.result(message:)` the second (`ToolError.kind`); any other
+  error a tool throws is an error result too.
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.

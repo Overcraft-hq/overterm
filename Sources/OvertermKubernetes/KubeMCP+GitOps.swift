@@ -279,12 +279,12 @@ extension KubeMCP {
         _ call: Call, kubernetes: KubernetesModel, pane: String?, list: KubeContextList, filter: GitOpsFilter, failing: Bool, limit: Int, now: Date
     ) async throws -> String {
         guard let binding = binding(for: pane, in: list), let context = list.context(named: binding.context) else {
-            throw BrowserMCP.ToolError(
+            throw BrowserMCP.ToolError.result(
                 message:
                     "checkout: true answers for the calling pane's checkout, and it isn't bound to a context (bind it in the Kubernetes rail). Without checkout, k8s_gitops reads a context's objects.")
         }
         if let named = call.string("context"), named != binding.context {
-            throw BrowserMCP.ToolError(
+            throw BrowserMCP.ToolError.result(
                 message: "checkout: true answers only on the checkout's own context, \(binding.context) — not “\(named)”. Without checkout, k8s_gitops reads \(named)'s objects.")
         }
         let target = Target(context: context, client: kubernetes.agentClient(for: context), scope: .namespace(binding.namespace))

@@ -127,28 +127,58 @@ package enum BrowserMCP {
             do {
                 return reply(try await provider.call(name, arguments, Provider.Context(pane: pane, kubernetes: kubernetes, api: api())))
             } catch let error as ToolError {
-                return failure(-32602, error.message)
+                return replying(to: error, reply: reply, failure: failure)
             } catch {
                 return reply(errorResult(provider.said(error)))
             }
         }
+        // A name no feature and not the browser has: the call is wrong, not the browser away.
+        guard tools.contains(where: { $0["name"] as? String == name }) else { return failure(-32602, "Unknown tool: \(name)") }
         guard settings.browserAgentControl, let browser = browser() else {
             return reply(errorResult(BrowserError.noBrowser.localizedDescription))
         }
         do {
             return reply(try await call(name, arguments, browser, hosts: settings.browserAgentHosts))
         } catch let error as ToolError {
-            return failure(-32602, error.message)
+            return replying(to: error, reply: reply, failure: failure)
         } catch {
             return reply(errorResult(error.localizedDescription))
         }
     }
 
+    /// A call that ends without the tool's answer. Two kinds, one rule
+    /// (MCP-U6): a call the agent made wrong — a missing or malformed
+    /// argument, an unknown tool — is a protocol error (-32602); what the
+    /// tool itself decided — the user declined or didn't answer, a setting
+    /// refused it, nothing by that name, the server didn't answer — is a
+    /// result marked `isError`, its sentence the agent's to read.
     package struct ToolError: Error {
-        package let message: String
+        package enum Kind: Sendable, Equatable {
+            /// The call was malformed: a protocol error.
+            case arguments
+            /// The tool's own answer: an error result.
+            case result
+        }
 
-        package init(message: String) {
+        package let message: String
+        package let kind: Kind
+
+        package init(message: String, kind: Kind = .arguments) {
             self.message = message
+            self.kind = kind
+        }
+
+        /// The tool's own answer, read by the agent as a result marked
+        /// `isError`: declined, unanswered, refused, not found, failed.
+        package static func result(message: String) -> ToolError { ToolError(message: message, kind: .result) }
+    }
+
+    /// A `ToolError` as JSON-RPC answers it: a malformed call a protocol
+    /// error, the tool's own answer an error result.
+    package static func replying(to error: ToolError, reply: (Any) -> [String: Any], failure: (Int, String) -> [String: Any]) -> [String: Any] {
+        switch error.kind {
+        case .arguments: failure(-32602, error.message)
+        case .result: reply(errorResult(error.message))
         }
     }
 

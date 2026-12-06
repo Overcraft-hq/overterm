@@ -55,6 +55,18 @@ extension E2ERunner {
         DockerMCP.askOverride = { _ in false }
         let declined = await call("docker_action", ["container": "ot-shop-web-1", "action": "stop"])
         check("a write the user declines doesn't happen", declined.isError && declined.text.contains("declined") && fake.summary(web)?.state == .running, declined.text)
+        // MCP-U6: the user's no is the tool's answer, marked isError — not a protocol error, as a malformed call is.
+        let refusal = await BrowserMCP.handle(
+            ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "docker_action", "arguments": ["container": "ot-shop-web-1", "action": "stop"]]],
+            browser: { nil })
+        let malformed = await BrowserMCP.handle(
+            ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "docker_action", "arguments": ["container": "ot-shop-web-1", "action": "explode"]]],
+            browser: { nil })
+        check(
+            "a decline is an error result, a malformed call a protocol error",
+            refusal?["error"] == nil && (refusal?["result"] as? [String: Any])?["isError"] as? Bool == true
+                && ((malformed?["error"] as? [String: Any])?["code"] as? Int) == -32602,
+            "\(refusal ?? [:]) / \(malformed ?? [:])")
         var asked = ""
         DockerMCP.askOverride = { question in
             asked = question

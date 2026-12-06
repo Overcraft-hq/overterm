@@ -38,7 +38,7 @@ package enum NotesMCP {
             guard let path = index.resolver.resolve(name, from: ""), path.lowercased().hasSuffix(".md"), index.notes[path] != nil,
                 isOpen(path, index: index, vault: vault, scope: scope)
             else {
-                throw BrowserMCP.ToolError(message: "No note “\(target)” in the folders open to agents — notes_search finds them.")
+                throw BrowserMCP.ToolError.result(message: "No note “\(target)” in the folders open to agents — notes_search finds them.")
             }
             // Off the main thread: a note iCloud hasn't downloaded is waited for.
             let url = vault.root.appendingPathComponent(path)
@@ -47,11 +47,11 @@ package enum NotesMCP {
             do {
                 text = try loaded.get()
             } catch {
-                throw BrowserMCP.ToolError(message: error.localizedDescription)
+                throw BrowserMCP.ToolError.result(message: error.localizedDescription)
             }
             // Its properties as read now: an iCloud placeholder was indexed without them.
             guard !NotesAgentScope.isWithheld(NoteParser.parse(text)) else {
-                throw BrowserMCP.ToolError(message: "No note “\(target)” in the folders open to agents — notes_search finds them.")
+                throw BrowserMCP.ToolError.result(message: "No note “\(target)” in the folders open to agents — notes_search finds them.")
             }
             // Bounded both ways: a negative prefix traps.
             let limit = min(max(arguments["max_chars"] as? Int ?? 40_000, 100), 1_000_000)
@@ -63,7 +63,7 @@ package enum NotesMCP {
             return BrowserMCP.textResult(try await branch(pane: pane, index: index, vault: vault, scope: scope))
         case "notes_draw":
             guard Settings.shared.notesAgentDrawings else {
-                throw BrowserMCP.ToolError(message: "Drawings aren't open to agents — Settings ▸ Notes ▸ Agents can add drawings.")
+                throw BrowserMCP.ToolError.result(message: "Drawings aren't open to agents — Settings ▸ Notes ▸ Agents can add drawings.")
             }
             guard let elements = arguments["elements"] as? [[String: Any]], !elements.isEmpty else {
                 throw BrowserMCP.ToolError(message: "notes_draw needs “elements”: a list of Excalidraw element skeletons.")
@@ -74,7 +74,7 @@ package enum NotesMCP {
             return BrowserMCP.textResult("Drew \(elements.count) elements into \(vault.relativePath(of: url)).")
         case "notes_add":
             guard Settings.shared.notesAgentWrites else {
-                throw BrowserMCP.ToolError(message: "Notes aren't open to agents to add — Settings ▸ Notes ▸ Agents can ask to change the vault — new notes only.")
+                throw BrowserMCP.ToolError.result(message: "Notes aren't open to agents to add — Settings ▸ Notes ▸ Agents can ask to change the vault — new notes only.")
             }
             guard let title = string("title"), let body = arguments["body"] as? String else {
                 throw BrowserMCP.ToolError(message: "notes_add needs “title” and “body”: the new note's name and its Markdown.")
@@ -97,18 +97,18 @@ package enum NotesMCP {
         let settings = ExcalidrawSettings.read(from: vault.root)
         let place = vault.root.appendingPathComponent(folder ?? settings.folder, isDirectory: true).standardizedFileURL
         guard vault.contains(place.appendingPathComponent("x")) else {
-            throw BrowserMCP.ToolError(message: "“\(folder ?? "")” isn't a folder of the vault.")
+            throw BrowserMCP.ToolError.result(message: "“\(folder ?? "")” isn't a folder of the vault.")
         }
         // A name, not a path: slashes and colons can't make it leave the folder.
         let name = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespaces)
-        let refused = BrowserMCP.ToolError(
+        let refused = BrowserMCP.ToolError.result(
             message: "“\(folder ?? settings.folder)” isn't a folder open to agents — \(NotesAgentScope.settingName) says which are.")
         // The drawing's own path, as written and as the disk resolves it — before converting, and again once named.
         guard scope.allows((folder ?? settings.folder) + "/" + (name.isEmpty ? "Drawing" : name) + ".md", in: vault) else { throw refused }
         let saveAs: DrawingFile.Encoding = settings.compress ? .compressed : .json
         let drawn = try await DrawingConverter.shared.convert(elements, saveAs: saveAs)
         guard let empty = DrawingFile.parse(DrawingFile.new(markdown: true), markdown: true) else {
-            throw BrowserMCP.ToolError(message: "The drawing couldn't be made.")
+            throw BrowserMCP.ToolError.result(message: "The drawing couldn't be made.")
         }
         let text = empty.updated(scene: drawn.scene, encoding: saveAs, texts: drawn.texts).text
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
@@ -130,19 +130,19 @@ package enum NotesMCP {
     ) async throws -> URL {
         let vault = notes.vault
         guard body.count <= NoteAddition.maxBody else {
-            throw BrowserMCP.ToolError(message: "That note is too long to add (\(body.count) characters; at most \(NoteAddition.maxBody)).")
+            throw BrowserMCP.ToolError.result(message: "That note is too long to add (\(body.count) characters; at most \(NoteAddition.maxBody)).")
         }
         guard !scope.isNothing else {
-            throw BrowserMCP.ToolError(message: "No folder of the vault is open to agents — \(NotesAgentScope.settingName).")
+            throw BrowserMCP.ToolError.result(message: "No folder of the vault is open to agents — \(NotesAgentScope.settingName).")
         }
         let place = folder.flatMap(NotesAgentScope.relative) ?? (folder == nil ? (scope.folders.first ?? "") : nil)
-        guard let place else { throw BrowserMCP.ToolError(message: "“\(folder ?? "")” isn't a folder of the vault.") }
+        guard let place else { throw BrowserMCP.ToolError.result(message: "“\(folder ?? "")” isn't a folder of the vault.") }
         let directory = (place.isEmpty ? vault.root : vault.root.appendingPathComponent(place, isDirectory: true)).standardizedFileURL
         guard vault.contains(directory.appendingPathComponent("x")) else {
-            throw BrowserMCP.ToolError(message: "“\(place)” isn't a folder of the vault.")
+            throw BrowserMCP.ToolError.result(message: "“\(place)” isn't a folder of the vault.")
         }
         let addition = NoteAddition(title: title, body: body, author: author)
-        let refused = BrowserMCP.ToolError(
+        let refused = BrowserMCP.ToolError.result(
             message: "“\(place.isEmpty ? "/" : place)” isn't a folder open to agents — \(NotesAgentScope.settingName) says which are.")
         func path(_ name: String) -> String { place.isEmpty ? name : place + "/" + name }
         // The note's own path, as written and as the disk resolves it — before asking, and again once named.
@@ -156,7 +156,7 @@ package enum NotesMCP {
         } else {
             allowed = try await MCPApprovals.shared.ask(confirmation) != nil
         }
-        guard allowed else { throw BrowserMCP.ToolError(message: "The user said no: the note wasn't added.") }
+        guard allowed else { throw BrowserMCP.ToolError.result(message: "The user said no: the note wasn't added.") }
         let url = NotesVault.freeName(addition.name, extension: "md", in: directory)
         guard vault.contains(url), scope.allows(vault.relativePath(of: url), in: vault) else { throw refused }
         let text = addition.text(added: added)
@@ -164,7 +164,7 @@ package enum NotesMCP {
         do {
             try written.get()
         } catch {
-            throw BrowserMCP.ToolError(message: "The note wasn't added: \(error.localizedDescription)")
+            throw BrowserMCP.ToolError.result(message: "The note wasn't added: \(error.localizedDescription)")
         }
         notes.reload()
         return url
@@ -191,12 +191,12 @@ package enum NotesMCP {
     /// `<repo>` the main checkout's folder — read whole, with its open tasks.
     package static func branch(pane: String?, index: NotesIndex, vault: NotesVault, scope: NotesAgentScope = .everything) async throws -> String {
         guard let pane, let scene = await GitMCP.scene?(pane) else {
-            throw BrowserMCP.ToolError(message: "Your pane isn't in a git checkout, so it has no branch note.")
+            throw BrowserMCP.ToolError.result(message: "Your pane isn't in a git checkout, so it has no branch note.")
         }
         let root = scene.checkout
         let branch = (try? await Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let branch, !branch.isEmpty, branch != "HEAD" else {
-            throw BrowserMCP.ToolError(message: "Your checkout isn't on a branch (a detached HEAD), so it has no branch note.")
+            throw BrowserMCP.ToolError.result(message: "Your checkout isn't on a branch (a detached HEAD), so it has no branch note.")
         }
         let common = (try? await Git.run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -215,7 +215,7 @@ package enum NotesMCP {
         do {
             text = try loaded.get()
         } catch {
-            throw BrowserMCP.ToolError(message: error.localizedDescription)
+            throw BrowserMCP.ToolError.result(message: error.localizedDescription)
         }
         // Its properties as read now: an iCloud placeholder was indexed without them.
         guard !NotesAgentScope.isWithheld(NoteParser.parse(text)) else {
