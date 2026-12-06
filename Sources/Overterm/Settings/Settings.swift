@@ -167,6 +167,30 @@ package final class Settings: ObservableObject {
         return true
     }
 
+    /// Every one of `keys` back to its default in one write (SET-G7, a
+    /// section's Reset): each line taken out of the file in place, the
+    /// rest of it — comments, order, other settings — kept. The app's own
+    /// edit, as `set(key, nil)` is for each: a held key takes its default.
+    /// False when it isn't in effect: a file that doesn't parse, or a
+    /// write that failed — nothing applied then.
+    @discardableResult
+    package func reset(_ keys: [String]) -> Bool {
+        reloadIfChanged()
+        let known = keys.filter { SettingsSchema.byKey[$0] != nil }
+        guard !known.isEmpty else { return true }
+        guard problemsParsing == false else { return false }
+        let current = (try? String(contentsOf: url, encoding: .utf8)) ?? "{\n}\n"
+        var text: String? = current
+        for key in known.sorted() { text = text.flatMap { SettingsJSON.setting($0, key: key, json: nil) } }
+        var all = values
+        for key in known { all[key] = nil }
+        let written = text ?? SettingsJSON.text(of: all)
+        guard written != current || known.contains(where: { held[$0] != nil }) else { return true }
+        guard write(written) else { return false }
+        apply(written, trusting: .keys(Set(known)))
+        return true
+    }
+
     /// The JSON view's Save: the text as typed, written even when it has
     /// problems — they are shown, and the good parts apply. A security
     /// setting is the person's own only where the text changes it from

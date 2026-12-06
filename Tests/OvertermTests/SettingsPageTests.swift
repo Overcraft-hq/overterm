@@ -451,4 +451,35 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertNil(edit.held)
         XCTAssertNil(edit.moved(to: 0.8, saved: 0.8))
     }
+
+    // MARK: SET-G7
+
+    /// Reset Section… is offered where a section is rows of settings; its
+    /// question names every setting it takes back, by title and key.
+    func testASectionsResetNamesWhatItTakesBack() {
+        XCTAssertTrue(SettingsPageModel.offersSectionReset(.general))
+        XCTAssertTrue(SettingsPageModel.offersSectionReset(.kubernetes))
+        XCTAssertFalse(SettingsPageModel.offersSectionReset(.shortcuts), "its own Reset All")
+        XCTAssertFalse(SettingsPageModel.offersSectionReset(.themes), "picked through the gallery")
+        XCTAssertFalse(SettingsPageModel.offersSectionReset(.about))
+        let one = SettingsPageModel.sectionResetQuestion(section: "General", settings: [("Close asks", "general.confirmClose")])
+        XCTAssertEqual(one.title, "Reset General to Its Defaults?")
+        XCTAssertTrue(one.detail.hasPrefix("This setting goes back to the default"))
+        XCTAssertTrue(one.detail.contains("• Close asks (general.confirmClose)"))
+        let two = SettingsPageModel.sectionResetQuestion(section: "Editor", settings: [("A", "editor.a"), ("B", "editor.b")])
+        XCTAssertTrue(two.detail.hasPrefix("These 2 settings go back"))
+        XCTAssertTrue(two.detail.contains("• A (editor.a)\n• B (editor.b)"))
+    }
+
+    /// What it would take back: the section's settings the file sets, in
+    /// the section's order — never another section's.
+    func testASectionsResetTakesOnlyItsOwnSetSettings() {
+        let settings = Settings(url: scratch().appendingPathComponent("settings.json"), watch: false)
+        let page = SettingsPageModel()
+        XCTAssertTrue(page.resettable(in: .general, settings: settings).isEmpty)
+        settings.set("general.confirmClose", .string("whenRunning"))
+        settings.set("editor.fontSize", .int(15))
+        XCTAssertEqual(page.resettable(in: .general, settings: settings).map(\.key), ["general.confirmClose"])
+        XCTAssertEqual(page.resettable(in: .editor, settings: settings).map(\.key), ["editor.fontSize"])
+    }
 }

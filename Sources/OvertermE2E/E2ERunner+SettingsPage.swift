@@ -11,6 +11,48 @@ extension E2ERunner {
         valueFieldChecks()
         await ghosttyConfigChecks()
         await jsonEditorChecks()
+        await sectionResetChecks()
+    }
+
+    /// SET-G7: a section's Reset Section… names every setting it takes
+    /// back, asked first; Reset writes them out of the file in one go,
+    /// the other sections' settings left.
+    private func sectionResetChecks() async {
+        let settings = Settings.shared
+        let page = app.settingsPage
+        let before = settings.fileText
+        defer { settings.save(text: before) }
+        settings.set("general.confirmClose", .string("whenRunning"))
+        settings.set("general.restoreScrollback", .bool(false))
+        settings.set("editor.fontSize", .int(15))
+        app.openSettings(.general)
+        page.mode = .ui
+        if let view = app.settingsView {
+            Self.accessibilityTree(true)
+            check(
+                "General's header offers Reset Section…",
+                await eventually(3) { Self.accessibilityPress("settings.resetSection", in: view, press: false) })
+            Self.accessibilityTree(false)
+        }
+        check(
+            "it would take back General's two, not the editor's",
+            page.resettable(in: .general, settings: settings).map(\.key).sorted() == ["general.confirmClose", "general.restoreScrollback"])
+        page.askSectionReset(.general, settings: settings)
+        check("Reset Section… asks first", await eventually(3) { self.window.attachedSheet != nil })
+        let texts = sheetTexts().joined(separator: "\n")
+        check(
+            "naming each setting by its key",
+            texts.contains("Reset General to Its Defaults?") && texts.contains("general.confirmClose") && texts.contains("general.restoreScrollback"), texts)
+        check("Cancel writes nothing", clickSheetButton("Cancel") && settings.isSet("general.confirmClose"))
+        _ = await eventually(2) { self.window.attachedSheet == nil }
+        page.askSectionReset(.general, settings: settings)
+        _ = await eventually(3) { self.window.attachedSheet != nil }
+        let reset = clickSheetButton("Reset")
+        check(
+            "Reset takes them back, the editor's kept",
+            await eventually(3) {
+                reset && !settings.isSet("general.confirmClose") && !settings.isSet("general.restoreScrollback") && settings.isSet("editor.fontSize")
+            }, settings.fileText)
     }
 
     /// SET-U11: the JSON view is the app's embedded editor — JSON's grammar,
