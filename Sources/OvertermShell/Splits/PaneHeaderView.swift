@@ -81,6 +81,7 @@ package struct PaneHeaderView: View {
             KubeRunWarningLabel(blocks: blocks, kubeconfig: pane.environment["KUBECONFIG"], pin: pane.kubePin, lost: pane.kubePinLost != nil)
             TerraformRunWarningLabel(tag: pane.processTag, pinnedRoot: pane.terraformRoot, agentGuard: pane.terraformAgentGuard)
             KillsNotGuardedLabel(guard: pane.killGuard, policy: pane.policyGuard)
+            SandboxLabel(launch: pane.sandbox, agent: tab.resume(of: pane)?.agent ?? tab.agent, theme: theme)
             if isFocused, secure.protects(pane) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
@@ -663,6 +664,36 @@ package struct KubeRunWarningLabel: View {
 /// launch — mass process kills (ACT-N3, `AgentKillGuard`) and the policy
 /// profiles (ERA-N6, `AgentPolicy`): Codex, pi — said for as long as the
 /// pane lives, one chip for both.
+/// The pane's agent in its own sandbox (`AgentSandbox`, Decision Y13):
+/// what it is in, made from the launch — loopback open or closed (Y6),
+/// builds outside in a macOS project (Y12) —, the rest in its help. An
+/// agent asked for one that has none says "no sandbox".
+package struct SandboxLabel: View {
+    package let launch: AgentSandbox.Launch
+    package var agent: Agent?
+    @ObservedObject package var theme: ChromeTheme
+
+    package var body: some View {
+        if let said = AgentSandbox.said(launch, agent: agent) {
+            let colour: Color = if case .sandboxed = launch { theme.text2 } else { TerraformPanelView.remote }
+            HStack(spacing: 3) {
+                Image(systemName: "shield.lefthalf.filled").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).accessibilityHidden(true)
+                Text(verbatim: said.text).font(.system(size: ChromeMetrics.text(10), weight: .medium))
+            }
+            .foregroundStyle(colour)
+            .padding(.horizontal, 5)
+            .frame(height: 16)
+            .background(RoundedRectangle(cornerRadius: 4).stroke(colour.opacity(0.6)))
+            .lineLimit(1)
+            .fixedSize()
+            .help(said.help)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(said.text)
+            .accessibilityIdentifier("pane.sandbox")
+        }
+    }
+}
+
 package struct KillsNotGuardedLabel: View {
     package let `guard`: AgentKillGuard.Launch
     package var policy: AgentPolicy.Launch = .none
