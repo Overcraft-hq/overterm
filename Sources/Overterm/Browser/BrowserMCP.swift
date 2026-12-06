@@ -100,7 +100,8 @@ package enum BrowserMCP {
             for provider in features where provider.enabled(settings) { tools += await provider.listed(settings, kubernetes) }
             // What this pane's agent was given, as of now (MCP-U4): a setting changed after it says so.
             if let pane { MCPToolListings.shared.listed(pane: pane) }
-            return reply(["tools": tools])
+            // Each tool says whether it reads, destroys or reaches outside (MCP-U9): one table for every group.
+            return reply(["tools": tools.map { MCPToolAnnotations.annotated($0) }])
         case "tools/call":
             guard let name = params["name"] as? String else { return failure(-32602, "No tool name.") }
             // Another group's name for the same thing read as this tool's own (MCP-U7).

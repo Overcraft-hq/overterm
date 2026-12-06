@@ -294,6 +294,7 @@ version is tagged `v<version>`.
 - Settings: an agent tool switch changed while agents are running says beside itself that they see it only after a restart
 - Agents: Overterm's tools take each other's argument names — contains, grep or filter; limit or tail; max_chars, max_body_chars or max_bytes; statement for db_query's sql
 - Agents: Overterm's MCP server is titled Overterm and tells the agent which of its tool groups it carries; its name, overterm-browser, stays
+- Agents: each of Overterm's tools says whether it only reads, may destroy something, or reaches outside this Mac, so an agent's client can tell
 
 ## 1.6.8 — 2026-11-26
 

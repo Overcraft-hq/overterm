@@ -1306,7 +1306,19 @@ package final class E2ERunner {
         }
         // MCP-U4: an agent tool setting changed after this pane's agent read
         // its tools says so beside itself — the agent keeps its old list.
-        let (listedNow, _) = await post(["jsonrpc": "2.0", "id": 4, "method": "tools/list"])
+        let (listedNow, listedBody) = await post(["jsonrpc": "2.0", "id": 4, "method": "tools/list"])
+        // MCP-U9: every tool says whether it reads, may destroy, or reaches outside.
+        let listedTools = (listedBody?["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []
+        let unannotated = listedTools.filter { tool in
+            let annotations = tool["annotations"] as? [String: Any]
+            return annotations?["readOnlyHint"] as? Bool == nil || annotations?["destructiveHint"] as? Bool == nil || annotations?["openWorldHint"] as? Bool == nil
+        }
+        let navigateHints = listedTools.first { $0["name"] as? String == "browser_navigate" }?["annotations"] as? [String: Any]
+        let snapshotHints = listedTools.first { $0["name"] as? String == "browser_snapshot" }?["annotations"] as? [String: Any]
+        check(
+            "every listed tool carries its read, destroy and open-world hints",
+            !listedTools.isEmpty && unannotated.isEmpty && navigateHints?["openWorldHint"] as? Bool == true && snapshotHints?["readOnlyHint"] as? Bool == true,
+            "\(unannotated.compactMap { $0["name"] as? String })")
         let apiKey = "api.agentControl"
         let apiWasSet = Settings.shared.isSet(apiKey)
         let apiWas = Settings.shared.value(apiKey)

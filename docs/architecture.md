@@ -3474,6 +3474,14 @@ driving it are in the same window as the code.
   Renaming it is the owner's call at a version boundary, with a CHANGELOG
   line: the config key in `BrowserBridge`, the three agents' launch lines
   and every tool's qualified name change with it.
+- **What a tool does to the world** (MCP-U9, `MCPToolAnnotations`, pure):
+  one table classes every tool — reads, reads outside (a page, a cloud,
+  GitHub), changes, destroys, acts outside — and `tools/list` lays MCP's
+  `readOnlyHint`, `destructiveHint` and `openWorldHint` on each. Hints,
+  not the guard: every write is still asked and refused by its setting.
+  A tool not in the table gets MCP's defaults, and
+  `MCPToolAnnotationsTests` fails until it is classed. The answers keep
+  their shapes (plain text; the database's tables; Activity's JSON).
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.
