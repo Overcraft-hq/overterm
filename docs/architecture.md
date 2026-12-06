@@ -3716,6 +3716,49 @@ driving it are in the same window as the code.
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **A page's basics** (browser plan, Stage 2; `BrowserSession+PageBasics`):
+  everything a page waits on the person for is a `BrowserPageDialog`
+  (pure: its title, words, buttons, and the sentence an agent reads) queued
+  on its session (`dialogs`, `ask`, `answer`) and shown as a sheet on the
+  browser's own window (`BrowserDialogSheet`), never app-modal; a parked
+  page keeps its question until it shows (`BrowserWebView` says when it
+  moves between windows), and a closing page cancels what is still open,
+  since WebKit waits on every answer. JavaScript's `alert`, `confirm` and
+  `prompt`; the file chooser (`runOpenPanelWith`, an `NSOpenPanel` sheet);
+  HTTP Basic and Digest (`BrowserAuthRequest`: realm, "sent readable" over
+  plain HTTP, asked again after a wrong answer up to three times) — the
+  credential goes to WebKit `.forSession`, never into a log or the console,
+  and to the keychain only when Remember is ticked (`BrowserPasswords`,
+  memory in an isolated run); a client certificate picked with Security's
+  identity chooser from the keychain's identities, kept for the run
+  (`BrowserClientIdentities`; none read in an isolated run). A certificate
+  this Mac doesn't trust (`BrowserTrust`, pure): the server-trust challenge
+  goes to the system; when the load fails with a certificate error the page
+  shows what was refused, Show Certificate (`SFCertificatePanel`) and, only
+  for a local address (loopback, `*.localhost`, `*.test`, `*.local`, a
+  private network's) whose name doesn't read as production
+  (`ProductionNames`), Proceed — asked again on a sheet, then that host,
+  port and certificate fingerprint are let through until quit
+  (`BrowserTrustExceptions`, memory only; never a global bypass). The
+  page's buttons post with a nonce, only from that page, and do nothing
+  during an agent's step. Downloads (`BrowserDownloads`, `WKDownload`): a
+  response with `Content-Disposition: attachment` or one WebKit can't show,
+  or `<a download>`, goes to `AppEnvironment.downloadsDirectory` (the
+  person's Downloads; Settings ▸ Browser can ask where each time) under a
+  name made safe and unique the Finder's way (`BrowserDownloadNaming`,
+  pure), marked quarantined as a web download, never opened; progress in
+  the browser's bar (`BrowserDownloadBar`, Show in Finder) and on the file
+  in Finder (a published `Progress`). The camera and microphone
+  (`requestMediaCapturePermissionFor`): asked per origin and device, the
+  answer kept for the run (`BrowserMediaGrants`); the app's Info.plist has
+  `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`, so macOS
+  asks after Overterm does. **Agents** get no new power: a download their
+  step starts is asked of the person first (`agentActing`, from the
+  workspace's guard), and while any dialog is open — or the moment one
+  opens — a `browser_` tool that runs script in the page, or waits on it,
+  ends at once with `BrowserError.dialog`, the dialog's `agentSentence`:
+  what waits, and that only the person answers it. Answering dialogs
+  from a tool is Stage 9's.
 - **The network log** (Stage 6 of docs/design/browser/analysis.md,
   `BrowserNetworkLog`, pure): each page's requests, fed by WebKit's private
   resource-load delegate — `-[WKWebView _setResourceLoadDelegate:]`,
@@ -3761,6 +3804,44 @@ driving it are in the same window as the code.
   file; clicked, it opens in its app, its foot saying how many regions
   were hidden ("Not masked" for an ⌥-click). The simulator's picture is
   masked by OCR (below). Recording and full-page capture are not here.
+- **View ▸ Develop** (`BrowserDevelop.swift`,
+  `TerminalWindowController+BrowserDevelop`; docs/design/browser/analysis.md,
+  Stage 7): Safari's Develop menu for the selected tab's page
+  (`developPage`), always in the menu, its items enabled with a page
+  (`validateDevelopMenuItem`) and in ⌘K. Per page, never saved
+  (`BrowserSession.develop`, `BrowserDevelopSettings`): User Agent —
+  Safari's presets in Safari's order, the Safari rows at the installed
+  Safari's version (`BrowserUserAgents`), and Other… (one header line,
+  `custom`) — through `customUserAgent`, the page loaded again so its
+  server hears it; Disable JavaScript through
+  `WKWebpagePreferences.allowsContentJavaScript`, laid on each navigation
+  by the policy call that takes preferences (which then asks the plain one,
+  so the agents' guard is unchanged; Overterm's own scripts still run);
+  Disable Images, a `WKContentRuleList` blocking `image` loads, compiled once
+  into the support folder (`BrowserImageBlocking`). Empty Caches… asks
+  first, naming whose store, and removes caches only — cookies and storage
+  stay (`BrowserCaches`). Save Page as Web Archive… and as PDF…
+  (`createWebArchiveData`, `createPDF`), Print Page…. Decision 8: no device
+  mode of Overterm's own, User Agent the one emulation kept. No default
+  keys (Safari's ⌥⌘E is Terraform's here); each is a `KeyCommands` entry,
+  bindable. Show Web Inspector and its siblings are the inspector stage's.
+- **Open in Safari** (`BrowserOpenIn`, decision 10): the page's address
+  only — http, https or a file — through `NSWorkspace.open(_:withApplicationAt:)`
+  with the app found by bundle identifier; never a cookie or the session,
+  so the page opens signed out there, in the person's own profile (the
+  item's tooltip says so). Safari Technology Preview's row only when it is
+  installed (hidden by validation). Open in Simulator: `simctl openurl`, the
+  column's device when booted, else `booted`. An isolated run records both
+  (`BrowserOpenIn.recorded`) and opens nothing.
+- **Safari's own Develop menu on Overterm's pages**: every page is
+  `isInspectable`, so Safari lists it under Develop ▸ (this Mac) ▸ Overterm,
+  and Safari's inspector opens on the page as it is here, signed in, with
+  the controls Safari offers a remote page (its Device Settings among
+  them). For a phone- or tablet-sized view use Safari's Responsive Design
+  Mode: Develop ▸ Open in Safari, then Safari's Develop ▸ Enter Responsive
+  Design Mode — on the address, signed out. Whether Responsive Design Mode
+  can be entered for another app's page from Safari is unverified (the
+  browser spikes' by-hand item 8); expect it not to be.
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a
