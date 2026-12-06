@@ -938,6 +938,11 @@ package enum SettingsSchema {
             help: "Notes open as Obsidian's Live Preview: headings, emphasis, links and tasks as they read, their markup shown only on the line you edit. Off: the Markdown as written.",
             kind: .toggle, defaultValue: .bool(true), requires: "notes.enabled"),
         SettingSpec(
+            key: "notes.branchTemplate", section: .notes, group: "Editing", title: "Branch note template",
+            help:
+                "A note of the vault the note for a branch starts from, the first time Note for This Branch makes it: {{branch}}, {{repo}} and {{checkout}} filled in, and {{title}}, {{date}} and {{time}} as Templates fills them. Empty: the branch, its repository and checkout as properties.",
+            kind: .text(placeholder: "Templates/Branch", monospaced: true), defaultValue: .string(""), requires: "notes.enabled"),
+        SettingSpec(
             key: "notes.remoteImages", section: .notes, group: "Reading", title: "Load remote images",
             help:
                 "A note's image on another server shows as a Load button: its server learns your address and when you read the note. On: each is fetched as the note shows — by Overterm, with no cookies. Video and audio elsewhere open in the browser.",

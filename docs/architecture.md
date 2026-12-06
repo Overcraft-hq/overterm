@@ -4211,6 +4211,12 @@ one (below).
   were written; a task ticked anywhere is its `[ ]` in the text (the open
   buffer's, else the file's); templates, daily notes, pasted images,
   terminal text and branch notes go where Obsidian's settings put them.
+  The + menu's New Note from Template lists the templates folder from the
+  index (`NotesModel.templateNotes`, no read) and fills the one picked as
+  Insert Template does; a branch note starts from the note
+  `notes.branchTemplate` names, `{{branch}}`, `{{repo}}` and `{{checkout}}`
+  filled in (`BranchNote.text(…template:)`, read off the main thread),
+  else Overterm's own properties (NOTE-G9).
 - **Quick Note** (`QuickNote`, pure; `TerminalWindowController+QuickNote`,
   NOTE-N4): View ▸ Notes ▸ Quick Note… and ⌘K, no key by default
   (`notes.quickNote`), open a one-line field in a popover over the

@@ -156,7 +156,7 @@ extension TerminalWindowController {
             editor.replaceText(of: buffer, with: SessionNote.linking(line, into: buffer.storage.string))
             return
         }
-        let fresh = BranchNote.text(repo: facts.repo, branch: facts.branch, checkout: facts.checkout, date: facts.saved)
+        let fresh = await branchNoteText(repo: facts.repo, branch: facts.branch, checkout: facts.checkout, date: facts.saved)
         let error: Error? = await Task.detached(priority: .userInitiated) {
             do {
                 let exists = FileManager.default.fileExists(atPath: url.path) || NoteFiles.isEvicted(url)
