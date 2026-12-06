@@ -128,7 +128,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let ask = NSButton()
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
         let inspect = NSButton()
-        button(inspect, "hammer", "Web Inspector — ⌥⌘I", #selector(toggleInspector), id: "browserInspector")
+        button(inspect, "hammer", KeyHints.help("Web Inspector", command: "browser.inspector"), #selector(toggleInspector), id: "browserInspector")
         let siteData = NSButton()
         button(siteData, "eraser", "Site Data", #selector(showSiteDataMenu(_:)), id: "browserSiteData")
         let external = NSButton()
