@@ -361,6 +361,8 @@ package struct EditBar: View {
     @ObservedObject package var theme: ChromeTheme
     @State private var previewing = false
     @State private var preview = ""
+    @State private var showingWhy = false
+    @State private var showingError = false
 
     package var body: some View {
         HStack(spacing: 6) {
@@ -369,10 +371,27 @@ package struct EditBar: View {
                 EmptyView()
             case .refused(let why):
                 if !why.isEmpty {
-                    Label("Read only", systemImage: "lock").labelStyle(.titleAndIcon)
-                        .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
-                        .help(why)
-                        .accessibilityIdentifier("editRefused")
+                    // Why, a press away — not only a tooltip (DB-U13).
+                    Button {
+                        showingWhy = true
+                    } label: {
+                        Label("Read only", systemImage: "lock").labelStyle(.titleAndIcon)
+                            .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    }
+                    .buttonStyle(.plain)
+                    .help(why)
+                    .accessibilityLabel("Read only")
+                    .accessibilityHint(Text(verbatim: why))
+                    .accessibilityIdentifier("editRefused")
+                    .popover(isPresented: $showingWhy, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Why these rows can't be edited").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
+                            Text(verbatim: why).font(.system(size: ChromeMetrics.text(11.5))).textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(12)
+                        .frame(width: 340, alignment: .leading)
+                    }
                 }
             case .editable(let result):
                 if editor.edits.isEmpty {
@@ -416,9 +435,31 @@ package struct EditBar: View {
                 }
             }
             if let error = editor.error {
-                Text(verbatim: error).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(DiffColors.removed).lineLimit(1).truncationMode(.middle)
-                    .help(error)
+                // The whole error, and what Save ran, a press away (DB-U13).
+                Button {
+                    showingError = true
+                } label: {
+                    Text(verbatim: error).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(DiffColors.removed).lineLimit(1).truncationMode(.middle)
+                }
+                .buttonStyle(.plain)
+                .help(error)
+                .accessibilityIdentifier("editError")
+                .popover(isPresented: $showingError, arrowEdge: .bottom) {
+                    ScrollView {
+                        Text(verbatim: Self.errorDetail(error, statements: editor.failedStatements))
+                            .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    }
+                    .frame(width: 520, height: 220)
+                }
             }
         }
+    }
+
+    /// A Save's failure as its popover says it: the server's words, then
+    /// the statements it ran together — none kept. Pure.
+    package static func errorDetail(_ error: String, statements: String?) -> String {
+        guard let statements, !statements.isEmpty else { return error }
+        return error + "\n\nSave ran these in one transaction; none of them were kept:\n\n" + statements
     }
 }

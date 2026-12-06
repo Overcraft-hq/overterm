@@ -21,7 +21,12 @@ package final class ResultEditor: ObservableObject {
     @Published package private(set) var state = State.checking
     @Published package private(set) var edits = PendingEdits()
     @Published package private(set) var saving = false
-    @Published package var error: String?
+    @Published package var error: String? {
+        didSet { if error == nil { failedStatements = nil } }
+    }
+    /// The statements a Save that failed ran, together — shown with its
+    /// error (DB-U13); nil when it failed before any ran.
+    @Published package private(set) var failedStatements: String?
 
     package init(runID: UUID, sql: String, console: SQLConsole, session: DatabaseSession) {
         self.runID = runID
@@ -172,6 +177,7 @@ package final class ResultEditor: ObservableObject {
             await console.reread(runID)
         } catch {
             self.error = error.localizedDescription
+            failedStatements = EditStatement.listing(statements)
         }
     }
 }

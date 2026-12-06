@@ -251,6 +251,16 @@ final class DatabaseUXTests: XCTestCase {
         XCTAssertNil(SQLConsoleView.replaced("  ", among: saved))
     }
 
+    // MARK: DB-U13
+
+    func testASavesFailureShowsWhatItRan() {
+        XCTAssertEqual(EditBar.errorDetail("UNIQUE constraint failed", statements: nil), "UNIQUE constraint failed", "refused before anything ran")
+        let detail = EditBar.errorDetail("UNIQUE constraint failed: orders.id", statements: #"INSERT INTO "orders" ("id") VALUES ('1');"#)
+        XCTAssertTrue(detail.hasPrefix("UNIQUE constraint failed: orders.id"))
+        XCTAssertTrue(detail.contains("none of them were kept"))
+        XCTAssertTrue(detail.hasSuffix(#"INSERT INTO "orders" ("id") VALUES ('1');"#))
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]
