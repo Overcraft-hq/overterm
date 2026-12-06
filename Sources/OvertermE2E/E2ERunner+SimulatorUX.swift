@@ -38,6 +38,10 @@ extension E2ERunner {
             item("simulatorMenuLock")?.isEnabled == simulator.takesInput && item("simulatorMenuAppSwitcher")?.isEnabled == simulator.takesInput)
         check("…and Appearance is there for a booted device", item("simulatorMenuDark")?.isEnabled == true && item("simulatorMenuLight")?.isEnabled == true)
         check("the toolbar's Device button is live", simulator.deviceMenuButton.isEnabled)
+        // BROW-G3: a live device that drops taps from here says so, and what still works.
+        if simulator.mirrorStatus == .live, !simulator.takesInput {
+            check("a device that ignores taps says what still works", simulator.noteText == SimulatorViewController.ignoresTapsNote, simulator.noteText)
+        }
     }
 
     /// BROW-G11: Device ▸ Open URL…, Install App…, Launch App… and
