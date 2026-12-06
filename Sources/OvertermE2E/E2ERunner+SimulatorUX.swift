@@ -20,5 +20,24 @@ extension E2ERunner {
         check("…and still shown after the list is read again", simulator.selected?.udid == last.udid, simulator.selected?.label ?? "none")
         simulator.pick(booted[0].udid)
     }
+
+    /// BROW-U11: the screen tells VoiceOver which device and whether it is
+    /// live; Device ▸ offers Lock and App Switcher exactly when the device
+    /// takes input, Appearance for a booted one. Nothing is pressed: the
+    /// device is the person's.
+    func simulatorDeviceMenuChecks(_ simulator: SimulatorViewController) async {
+        guard let device = simulator.selected, device.isBooted else { return }
+        check(
+            "the screen names its device to VoiceOver", simulator.display.accessibilityLabel()?.contains(device.name) == true,
+            simulator.display.accessibilityLabel() ?? "none")
+        check("…and says whether it is live", simulator.display.accessibilityValue() as? String != nil, "\(simulator.display.accessibilityValue() as Any)")
+        let menu = simulator.deviceMenu()
+        func item(_ id: String) -> NSMenuItem? { menu.items.first { $0.identifier?.rawValue == id } }
+        check(
+            "Device ▸ Lock and App Switcher follow whether the device takes input",
+            item("simulatorMenuLock")?.isEnabled == simulator.takesInput && item("simulatorMenuAppSwitcher")?.isEnabled == simulator.takesInput)
+        check("…and Appearance is there for a booted device", item("simulatorMenuDark")?.isEnabled == true && item("simulatorMenuLight")?.isEnabled == true)
+        check("the toolbar's Device button is live", simulator.deviceMenuButton.isEnabled)
+    }
 }
 #endif

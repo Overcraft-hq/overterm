@@ -16,7 +16,10 @@ package final class SimulatorViewController: NSViewController {
     package let chrome: ChromeTheme
     package let theme: EditorTheme
     private let mirror = SimulatorMirror()
-    private let display = SimulatorDisplayView()
+    /// The screen — the scenario reads what it tells VoiceOver.
+    package let display = SimulatorDisplayView()
+    /// Device: Lock, App Switcher, Appearance (BROW-U11).
+    package private(set) var deviceMenuButton = NSButton()
     private let deviceButton = NSButton()
     private let noteBar = NSView()
     private let noteLabel = NSTextField(labelWithString: "")
@@ -63,6 +66,8 @@ package final class SimulatorViewController: NSViewController {
         }
         button(homeButton, "house", "Home", #selector(pressHome), id: "simulatorHome")
         homeButton.isEnabled = false
+        button(deviceMenuButton, "iphone", "Device — Lock, App Switcher, Appearance", #selector(showDeviceMenu(_:)), id: "simulatorDeviceMenu")
+        deviceMenuButton.isEnabled = false
         button(cameraButton, "camera", "Take a Screenshot — copied, and kept to drag out", #selector(takeScreenshot), id: "simulatorScreenshot")
         cameraButton.isEnabled = false
         let again = NSButton()
@@ -105,7 +110,7 @@ package final class SimulatorViewController: NSViewController {
 
         display.onOpenSimulator = { [weak self] in self?.openSimulator() }
 
-        for view in [deviceButton, homeButton, cameraButton, again, forward, zoomButton, close] as [NSView] {
+        for view in [deviceButton, homeButton, deviceMenuButton, cameraButton, again, forward, zoomButton, close] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
         }
@@ -126,7 +131,8 @@ package final class SimulatorViewController: NSViewController {
             deviceButton.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 10),
             deviceButton.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             deviceButton.trailingAnchor.constraint(lessThanOrEqualTo: homeButton.leadingAnchor, constant: -6),
-            homeButton.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
+            homeButton.trailingAnchor.constraint(equalTo: deviceMenuButton.leadingAnchor, constant: -2),
+            deviceMenuButton.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
             cameraButton.trailingAnchor.constraint(equalTo: again.leadingAnchor, constant: -2),
             again.trailingAnchor.constraint(equalTo: forward.leadingAnchor, constant: -2),
             forward.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
@@ -149,7 +155,7 @@ package final class SimulatorViewController: NSViewController {
             noteAction.trailingAnchor.constraint(equalTo: noteBar.trailingAnchor, constant: -10),
             noteAction.centerYAnchor.constraint(equalTo: noteBar.centerYAnchor),
         ])
-        for view in [homeButton, cameraButton, again, forward, zoomButton, close] {
+        for view in [homeButton, deviceMenuButton, cameraButton, again, forward, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -223,10 +229,28 @@ package final class SimulatorViewController: NSViewController {
         guard let device, device.isBooted else {
             mirror.stop()
             display.clear()
+            deviceMenuButton.isEnabled = false
+            describeScreen()
             return showEmpty(devices.isEmpty ? .noXcode : .nothingBooted)
         }
         showEmpty(nil)
         mirror.start(device)
+        deviceMenuButton.isEnabled = true
+        describeScreen()
+    }
+
+    /// What the screen tells VoiceOver (BROW-U11): the device, and whether
+    /// it is live and takes clicks, or a picture.
+    private func describeScreen() {
+        display.setAccessibilityLabel(selected.map { "\($0.name) screen" } ?? "No simulator")
+        let value: String
+        switch mirror.status {
+        case .live: value = takesInput ? "Live — clicks and keys go to the device" : "Live picture — the device ignores taps from other apps"
+        case .polling: value = "Screenshots, a few a second — no taps"
+        case .waiting: value = "Waiting for the screen"
+        case .stopped: value = selected?.isBooted == true ? "Not showing" : "Not running"
+        }
+        display.setAccessibilityValue(value)
     }
 
     private func setDeviceTitle(_ title: String) {
@@ -322,6 +346,8 @@ package final class SimulatorViewController: NSViewController {
         homeButton.isEnabled = takesInput
         // A picture to take only while there is one.
         cameraButton.isEnabled = status == .live || status == .polling
+        deviceMenuButton.isEnabled = selected?.isBooted == true
+        describeScreen()
         view.window?.invalidateCursorRects(for: display)
     }
 
@@ -357,6 +383,53 @@ package final class SimulatorViewController: NSViewController {
     /// menu, and older ones drew under the screen.
     @objc private func pressHome() {
         mirror.input?.press(.home)
+    }
+
+    /// Device ▸ (BROW-U11): Lock and App Switcher, the device's own buttons
+    /// while it takes input; Appearance through `simctl ui`, any booted
+    /// device. Rotate and Shake aren't here: how to send them isn't settled.
+    package func deviceMenu() -> NSMenu {
+        let menu = NSMenu(title: "Device")
+        menu.autoenablesItems = false
+        @discardableResult
+        func item(_ title: String, _ action: Selector, enabled: Bool, id: String) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = enabled
+            item.identifier = NSUserInterfaceItemIdentifier(id)
+            menu.addItem(item)
+            return item
+        }
+        let booted = selected?.isBooted == true
+        let why = takesInput ? nil : "This simulator ignores taps from other apps"
+        item("Home", #selector(pressHome), enabled: takesInput, id: "simulatorMenuHome").toolTip = why
+        item("Lock", #selector(pressLock), enabled: takesInput, id: "simulatorMenuLock").toolTip = why
+        item("App Switcher", #selector(showAppSwitcher), enabled: takesInput, id: "simulatorMenuAppSwitcher").toolTip = why
+        menu.addItem(.separator())
+        item("Light Appearance", #selector(lightAppearance), enabled: booted, id: "simulatorMenuLight")
+        item("Dark Appearance", #selector(darkAppearance), enabled: booted, id: "simulatorMenuDark")
+        return menu
+    }
+
+    @objc private func showDeviceMenu(_ sender: NSButton) {
+        deviceMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// The side button: the screen locks, or wakes.
+    @objc private func pressLock() { mirror.input?.press(.lock) }
+
+    /// Home twice.
+    @objc private func showAppSwitcher() { mirror.input?.doublePress(.home) }
+
+    @objc private func lightAppearance() { setAppearance(dark: false) }
+    @objc private func darkAppearance() { setAppearance(dark: true) }
+
+    private func setAppearance(dark: Bool) {
+        guard let device = selected, device.isBooted else { return }
+        Task { [weak self] in
+            guard let refusal = await SimulatorControl.setAppearance(device.udid, dark: dark) else { return }
+            self?.note("Couldn't change the appearance: \(refusal)", action: nil)
+        }
     }
 
     /// The camera: the booted device's screen at its own resolution, to
@@ -422,6 +495,12 @@ package final class SimulatorDisplayView: NSView {
         body.isHidden = true
         layer?.addSublayer(body)
         layer?.addSublayer(content)
+        // One element for VoiceOver: the device's screen, its name and
+        // whether it is live said by the pane (`describeScreen`).
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityRoleDescription("simulator screen")
+        setAccessibilityIdentifier("simulatorScreen")
     }
 
     package required init?(coder: NSCoder) {

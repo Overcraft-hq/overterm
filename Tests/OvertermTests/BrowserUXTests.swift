@@ -122,4 +122,21 @@ final class BrowserUXTests: XCTestCase {
             BrowserConsoleFilter(levels: [.errors]).update(shown: [1], entries: [boom, note, slow]), .edit(dropFirst: 0, append: []),
             "a new line the chips hide: nothing added")
     }
+
+    /// BROW-U11: Device ▸ has Lock, App Switcher and Appearance — the
+    /// buttons only while the device takes input, Appearance for any booted
+    /// one, never Rotate or Shake — and the screen is one element for
+    /// VoiceOver.
+    func testTheDeviceMenuAndTheScreensAccessibility() throws {
+        XCTAssertEqual(SimulatorControl.appearanceArguments("CCC", dark: true), ["simctl", "ui", "CCC", "appearance", "dark"])
+        XCTAssertEqual(SimulatorControl.appearanceArguments("CCC", dark: false), ["simctl", "ui", "CCC", "appearance", "light"])
+        let simulator = SimulatorViewController(chrome: ChromeTheme(background: .black, foreground: .white), background: .black)
+        let menu = simulator.deviceMenu()
+        let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+        XCTAssertEqual(titles, ["Home", "Lock", "App Switcher", "Light Appearance", "Dark Appearance"])
+        XCTAssertTrue(menu.items.allSatisfy { !$0.isEnabled || $0.isSeparatorItem }, "no device: nothing to do")
+        XCTAssertFalse(titles.contains { $0.contains("Rotate") || $0.contains("Shake") })
+        XCTAssertTrue(simulator.display.isAccessibilityElement())
+        XCTAssertEqual(simulator.display.accessibilityRoleDescription(), "simulator screen")
+    }
 }

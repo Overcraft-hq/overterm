@@ -38,6 +38,24 @@ package enum SimulatorControl {
         _ = try? await Git.run(xcrun, ["simctl", "boot", udid], in: scratch, success: [0, 149, 164], timeout: 60)
     }
 
+    /// `simctl ui <device> appearance light|dark` — what Simulator.app's
+    /// Features ▸ Toggle Appearance does, in every Xcode that has `ui`.
+    /// Pure.
+    package static func appearanceArguments(_ udid: String, dark: Bool) -> [String] {
+        ["simctl", "ui", udid, "appearance", dark ? "dark" : "light"]
+    }
+
+    /// The device in light or dark appearance (BROW-U11); what `simctl`
+    /// said when it refused, else nil.
+    package static func setAppearance(_ udid: String, dark: Bool) async -> String? {
+        do {
+            _ = try await Git.run(xcrun, appearanceArguments(udid, dark: dark), in: scratch, timeout: 20)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     /// Simulator.app — the window we mirror is its.
     package static func openSimulator(device: SimulatorDevice?, activate: Bool = false) async {
         guard let developer = await developerDirectory() else { return }

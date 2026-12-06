@@ -13323,6 +13323,14 @@ clicks, drags, the wheel and the keyboard go to it.
   The toolbar's 🏠 is the device's own Home button
   (`ButtonEventSourceHomeButton` to the hardware service), which works on a
   device whose body hasn't had one since the iPhone X.
+- **Device ▸** (the toolbar's phone, BROW-U11): Home, Lock (the side
+  button, `SimulatorInput.Button.lock`) and App Switcher (Home pressed
+  twice, `doublePress`), live only while the device takes input; Light and
+  Dark Appearance through `simctl ui <device> appearance`, for any booted
+  device, a refusal said in the note line. Rotate and Shake are left out
+  until how to send them is settled. The screen is one VoiceOver element,
+  "simulator screen": the device's name, and whether it is live and takes
+  clicks or is a picture (`describeScreen`).
 - **From Xcode 27** (CoreSimulator 1155.4) the guest drops this input for
   the whole boot: the bytes arrive, correctly, and nothing happens (idb hit
   it first). `SimulatorHost.suppressesLegacyInput` is that rule, compared
