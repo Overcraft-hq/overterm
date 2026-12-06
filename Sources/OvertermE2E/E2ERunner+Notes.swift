@@ -125,6 +125,7 @@ extension E2ERunner {
         notes.reload()
         _ = await eventually(5) { notes.tree?.allNotes.count == 4 }
 
+        await outgoingLinkChecks(notes: notes, root: root)
         await readingView(notes: notes, root: root)
 
         // Renamed: every link to it written again, the open tab following.
@@ -347,6 +348,32 @@ extension E2ERunner {
 
     /// A note read as Obsidian draws it: links, embeds, callouts, math,
     /// mermaid; a link followed, a task ticked in the text.
+    /// NOTE-G1: the backlinks pane's Links to — the notes a note reaches,
+    /// then what isn't written yet, its Create writing and opening it.
+    private func outgoingLinkChecks(notes: NotesModel, root: URL) async {
+        guard let editor = app.editor else { return }
+        let linker = root.appendingPathComponent("Linker.md")
+        try? "See [[Welcome]], [[Welcome]] again, [[E2E Unwritten]] and ![[missing.png]].\n".write(to: linker, atomically: true, encoding: .utf8)
+        let unwritten = notes.vault.folderForNewNote(beside: linker).appendingPathComponent("E2E Unwritten.md")
+        defer {
+            let made = [linker, unwritten].map(\.standardizedFileURL)
+            editor.closeBuffers(editor.buffers.filter { $0.url.map { made.contains($0.standardizedFileURL) } ?? false }, showing: nil)
+            try? FileManager.default.removeItem(at: linker)
+            try? FileManager.default.removeItem(at: unwritten)
+            notes.reload()
+        }
+        notes.reload()
+        _ = await eventually(5) { notes.index.notes["Linker.md"] != nil }
+        let outgoing = notes.index.outgoing(of: "Linker.md")
+        check(
+            "Links to lists the notes a note reaches and the ones not written yet",
+            outgoing.written == ["Welcome.md"] && outgoing.unwritten == ["E2E Unwritten"], "\(outgoing)")
+        app.notesActions.createLinked("E2E Unwritten", linker)
+        check(
+            "Create writes a note not written yet, and opens it",
+            await eventually(3) { editor.active?.url?.standardizedFileURL == unwritten.standardizedFileURL }, editor.active?.url?.path ?? "none")
+    }
+
     private func readingView(notes: NotesModel, root: URL) async {
         guard let editor = app.editor else { return }
         let rich = root.appendingPathComponent("Rich.md")

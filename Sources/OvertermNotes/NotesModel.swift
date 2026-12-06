@@ -251,6 +251,23 @@ package final class NotesModel: ObservableObject {
 
     /// The links into the current note, each with the line it sits on —
     /// the index's, read when the note was: drawing the pane reads nothing.
+    /// A note a link names that isn't written yet (NOTE-G1), made as a click
+    /// on the link makes it: a name with a folder from the vault's top, else
+    /// where new notes go beside `source`. Never over one that is there —
+    /// that one is answered — and never outside the vault.
+    package func createLinkedNote(_ target: String, from source: URL) throws -> URL {
+        let name = target.lowercased().hasSuffix(".md") ? target : target + ".md"
+        let url =
+            name.contains("/")
+            ? vault.root.appendingPathComponent(name) : vault.folderForNewNote(beside: source).appendingPathComponent(name)
+        guard vault.contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        if !FileManager.default.fileExists(atPath: url.path), !NoteFiles.isEvicted(url) {
+            try NoteFiles.create(url)
+            reload()
+        }
+        return url
+    }
+
     package func backlinkLines(of path: String) -> [(source: String, line: Int, text: String)] {
         index.backlinks(of: path).map { ($0.source, $0.link.line, $0.link.context) }
     }

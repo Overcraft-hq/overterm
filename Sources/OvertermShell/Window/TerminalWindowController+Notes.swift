@@ -275,6 +275,14 @@ extension TerminalWindowController {
             searchContents: { [weak self] in self?.searchNoteContents($0) },
             keyboard: { [weak self] in _ = self?.focusColumn(.sidebar) })
         actions.newNoteFromTemplate = { [weak self] in self?.newNote(in: nil, template: $0) }
+        actions.createLinked = { [weak self] target, source in
+            guard let self else { return }
+            do {
+                self.openNote(try self.notesModel(for: source).createLinkedNote(target, from: source))
+            } catch {
+                self.reportNotesError(error)
+            }
+        }
         return actions
     }
 

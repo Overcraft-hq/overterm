@@ -164,6 +164,26 @@ package struct NotesIndex: Sendable {
 
     package func backlinks(of path: String) -> [Backlink] { incoming[path, default: []].filter { $0.source != path } }
 
+    /// The note's own links (NOTE-G1): the notes they reach, and the names
+    /// they give that no note has yet — each once, in the order written.
+    /// Itself, files that aren't notes (an image embedded) and a missing
+    /// file's name with another extension are left out: none is a note to write.
+    package func outgoing(of path: String) -> (written: [String], unwritten: [String]) {
+        guard let document = document(path) else { return ([], []) }
+        var written: [String] = []
+        var unwritten: [String] = []
+        for link in document.links where !link.target.isEmpty {
+            if let target = resolver.resolve(link.target, from: path) {
+                if target != path, notes[target] != nil, !written.contains(target) { written.append(target) }
+            } else {
+                let ext = (link.target as NSString).pathExtension.lowercased()
+                guard ext.isEmpty || ext == "md" else { continue }
+                if !unwritten.contains(where: { $0.caseInsensitiveCompare(link.target) == .orderedSame }) { unwritten.append(link.target) }
+            }
+        }
+        return (written, unwritten)
+    }
+
     /// Every tag with how many notes carry it — a nested tag's notes count
     /// for its parents too, as Obsidian's tag pane counts them.
     package var tags: [String: Int] {

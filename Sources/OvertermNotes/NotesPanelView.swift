@@ -9,6 +9,9 @@ package struct NotesActions {
     /// A new Excalidraw drawing in a folder (nil: where Obsidian
     /// Excalidraw's settings say), opened.
     package var newDrawing: (URL?) -> Void = { _ in }
+    /// A note a link names that isn't written yet, made and opened — the
+    /// name as written, the note that links to it (NOTE-G1).
+    package var createLinked: (String, URL) -> Void = { _, _ in }
     /// A new note started from this template (NOTE-G9), its name asked.
     package var newNoteFromTemplate: (URL) -> Void = { _ in }
     package var newFolder: (URL?) -> Void
