@@ -40,6 +40,10 @@ package enum APIFeature {
             editor.saveDraft(buffer, then: done)
             return true
         }
+        // An environment saved: the secrets it stopped naming leave the keychain now, not before.
+        EditorViewController.hooksStorage.didSave.append { _, buffer in
+            (buffer.requestPart as? APIEnvironmentModel)?.saved(buffer.storage.string)
+        }
         // A new request not saved yet is no file the session reopens.
         EditorViewController.hooksStorage.ephemeral.append { editor, buffer in editor.isDraft(buffer) }
         // A new request closed unsaved is gone, as Postman's tab is.

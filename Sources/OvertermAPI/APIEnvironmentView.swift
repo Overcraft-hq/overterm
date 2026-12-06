@@ -59,6 +59,10 @@ package struct APIEnvironmentView: View {
             .font(.system(size: ChromeMetrics.text(11)))
             .foregroundStyle(theme.text3)
             .fixedSize(horizontal: false, vertical: true)
+            if let problem = model.nameProblem {
+                APINoticeLine(text: problem, symbol: "exclamationmark.triangle.fill", color: APIResponseView.statusColor(500), theme: theme)
+                    .accessibilityIdentifier("apiEnvironmentNameProblem")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -85,11 +89,9 @@ package struct APIEnvironmentView: View {
             Toggle("", isOn: Binding(get: { enabled }, set: { model.setEnabled(at: index, $0) }))
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-            field(
-                "Name",
-                Binding(
-                    get: { model.rows.indices.contains(index) ? model.rows[index].name : "" },
-                    set: { model.setName(at: index, $0) }), secure: false
+            APIEnvironmentNameField(
+                name: model.rows.indices.contains(index) ? model.rows[index].name : "", theme: theme,
+                commit: { model.setName(at: index, $0) }
             )
             .frame(maxWidth: 200)
             HStack(spacing: 4) {
@@ -143,5 +145,36 @@ package struct APIEnvironmentView: View {
         .padding(.horizontal, 6)
         .frame(height: ChromeMetrics.row(22))
         .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowHover.opacity(0.6)))
+    }
+}
+
+/// A row's name, typed into a draft and given to the table when the field
+/// is done with — Return or the focus leaving: a secret's value moves with
+/// its name, so not on every keystroke. A refused name goes back to the
+/// row's, the header saying why.
+private struct APIEnvironmentNameField: View {
+    let name: String
+    @ObservedObject var theme: ChromeTheme
+    let commit: (String) -> Bool
+    @State private var draft: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Name", text: Binding(get: { draft ?? name }, set: { draft = $0 }))
+            .focused($focused)
+            .onSubmit { done() }
+            .onChange(of: focused) { _, now in if !now { done() } }
+            .textFieldStyle(.plain)
+            .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+            .foregroundStyle(theme.text)
+            .padding(.horizontal, 6)
+            .frame(height: ChromeMetrics.row(22))
+            .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowHover.opacity(0.6)))
+    }
+
+    private func done() {
+        guard let typed = draft else { return }
+        draft = nil
+        _ = commit(typed)
     }
 }

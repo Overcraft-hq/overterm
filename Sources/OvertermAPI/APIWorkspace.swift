@@ -69,6 +69,9 @@ package final class APIWorkspace: ObservableObject {
     /// The last collection or folder run, for the right-hand pane.
     package let runner = APIRunner()
     package let secrets: APISecretStore
+    /// Told after secrets were changed here (the Secrets sheet, a value
+    /// moved to the keychain): an environment's table reads them again.
+    package let secretsChanged = PassthroughSubject<Void, Never>()
     /// The hosts each collection lets through unchecked (API-U7).
     package let tls: APITLSExceptions
     package let scripts: APIScriptRuntime
@@ -466,12 +469,15 @@ package final class APIWorkspace: ObservableObject {
         var file = BruFile(parsing: try String(contentsOf: ref.url, encoding: .utf8))
         let before = file.secretNames
         file.secretNames = names
-        file.variables = file.variables.filter { !names.contains($0.key) }
+        // A plain variable whose item is now a secret's leaves `vars`; a
+        // switched-off `~token:` line is no `token` secret, and stays.
+        file.variables = file.variables.filter { !names.contains(($0.enabled ? "" : "~") + $0.key) }
         try file.text.write(to: ref.url, atomically: true, encoding: .utf8)
         for name in Set(before + names) {
             secrets.set(names.contains(name) ? values[name] : nil, collection: collection.root, environment: environment, name: name)
         }
         objectWillChange.send()
+        secretsChanged.send()
     }
 
     /// Keeps `value` as the environment's secret `name` — the name listed

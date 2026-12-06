@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 
 @testable import Overterm
@@ -120,6 +121,26 @@ final class APIWorkspaceTests: XCTestCase {
         // No longer a secret: its value goes from the store.
         try workspace.saveSecrets([], values: [:], environment: "Local", in: collection)
         XCTAssertNil(store.value(collection: collection.root, environment: "Local", name: "token"))
+    }
+
+    /// A switched-off plain `~token:` line is no `token` secret: saving the
+    /// secrets keeps it. A `~token` secret is kept under that name.
+    func testSavingSecretsKeepsASwitchedOffPlainLine() throws {
+        try "vars {\n  baseUrl: http://x\n  ~token: old\n}\n".write(
+            to: dir.appendingPathComponent("api/environments/Local.bru"), atomically: true, encoding: .utf8)
+        let store = MemorySecretStore()
+        let workspace = APIWorkspace(secrets: store, scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        let collection = try XCTUnwrap(workspace.collection)
+        var told = 0
+        let watching = workspace.secretsChanged.sink { told += 1 }
+        defer { watching.cancel() }
+        try workspace.saveSecrets(["token", "~refresh"], values: ["token": "v", "~refresh": "r"], environment: "Local", in: collection)
+        let text = try String(contentsOf: collection.environments[0].url, encoding: .utf8)
+        XCTAssertTrue(text.contains("~token: old"), text)
+        XCTAssertEqual(store.value(collection: collection.root, environment: "Local", name: "~refresh"), "r")
+        XCTAssertEqual(told, 1, "an open environment's table is told")
     }
 
     /// A request opened from Files, the panel never shown: its collection
