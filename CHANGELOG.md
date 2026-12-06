@@ -343,6 +343,7 @@ version is tagged `v<version>`.
 - API client: an environment named or hosted as production (prod, prd, production, live), or listed in Settings, is production — your sends there other than GET and your runs ask for its name typed; agents' requests other than GET, HEAD and OPTIONS and every agent run are asked, naming the tab, method, host and environment, and production is refused to agents unless Settings allows it, then asked each time
 - API client: an agent's run no longer cancels the one you have going in the Runner — it is refused until yours has finished
 - API client: a request keeps its last 20 responses this session, in memory only; the response bar's clock lists them and compares any with the latest — status, headers and body as a diff
+- API client: a server-sent events response shows its events as they come, with the time to the first, and Stop ends the stream keeping them; the response then has an Events tab
 
 ## 1.6.8 — 2026-11-26
 
