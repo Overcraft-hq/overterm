@@ -101,13 +101,16 @@ extension DockerPageModel {
     }
 
     /// The window's page: back where it was left, then kept as it moves —
-    /// written a moment after the last change, only when it differs.
+    /// written within a moment of a change, only when it differs.
     package func remember(in defaults: UserDefaults, key: String = DockerPageMemory.key) {
         if let memory = DockerPageMemory.read(defaults, key: key) { apply(memory) }
         var written = memory
         remembering =
             objectWillChange
-            .debounce(for: .milliseconds(500), scheduler: DispatchQueue.main)
+            // Throttled, not debounced: the page republishes every few
+            // seconds (its usage), and a debounce restarted by each never
+            // wrote. The latest goes at the interval's end, read then.
+            .throttle(for: .milliseconds(500), scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] _ in
                 guard let self else { return }
                 let now = self.memory

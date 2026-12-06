@@ -148,6 +148,23 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertEqual(again.volumeTab, .overview, "another tab is restored as it was")
     }
 
+    /// The page republishing faster than the memory's moment (its usage,
+    /// every few seconds) still lets it be written.
+    @MainActor
+    func testThePageIsRememberedWhileItKeepsRepublishing() async throws {
+        let defaults = AppEnvironment.defaults
+        let key = "docker.page.test." + UUID().uuidString
+        defer { defaults.removeObject(forKey: key) }
+        let page = DockerPageModel(docker: DockerModel(endpoint: { nil }))
+        page.remember(in: defaults, key: key)
+        page.section = .images
+        for _ in 0..<15 {
+            page.focusList += 1
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(DockerPageMemory.read(defaults, key: key)?.section, "images", "written while it went on republishing")
+    }
+
     @MainActor
     func testAMemoryNamingNothingKnownChangesNothing() throws {
         let page = DockerPageModel(docker: DockerModel(endpoint: { nil }))
