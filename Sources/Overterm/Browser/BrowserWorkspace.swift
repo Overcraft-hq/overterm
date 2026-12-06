@@ -17,6 +17,11 @@ package final class BrowserWorkspace: ObservableObject {
     /// asked at each new page, so it follows the tab's checkout. A popup
     /// keeps its opener's. An agent's pages (BrowserMCP) are these pages.
     package var dataStore: () -> WKWebsiteDataStore = { BrowserDataStores.shared }
+    /// Its terminal tab's environment's secret values, which a masked
+    /// screenshot boxes out wherever the page shows them (`ScreenshotMask`).
+    package var secretValues: () -> [String] = { [] }
+    /// Its terminal tab is pinned to production: an agent's screenshot is asked first.
+    package var productionPinned: () -> Bool = { false }
     /// A page, its title or its address changed: the strip redraws.
     package let changed = PassthroughSubject<Void, Never>()
     private var pageObservers: [ObjectIdentifier: AnyCancellable] = [:]
@@ -121,7 +126,10 @@ extension BrowserWorkspace: AgentBrowser {
     package func click(ref: String) async throws { try await current.click(ref: ref) }
     package func type(ref: String, text: String, submit: Bool) async throws { try await current.type(ref: ref, text: text, submit: submit) }
     package func evaluate(_ script: String) async throws -> String { try await current.evaluate(script) }
-    package func screenshot() async throws -> Data { try await current.screenshot() }
+    package func screenshot(masked: Bool) async throws -> PageScreenshot {
+        try await current.screenshot(masking: masked ? secretValues() : nil)
+    }
+    package var isProductionPinned: Bool { productionPinned() }
     package func consoleText(onlyErrors: Bool, limit: Int) -> String { active?.consoleText(onlyErrors: onlyErrors, limit: limit) ?? "" }
     package func goBack() { active?.goBack() }
     package func reload() { active?.reload() }

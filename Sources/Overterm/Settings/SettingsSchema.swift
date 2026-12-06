@@ -867,6 +867,11 @@ package enum SettingsSchema {
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, take a screenshot, read the console.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
         SettingSpec(
+            key: "browser.agentScreenshotMasking", section: .browser, group: "Agents", title: "Hide secrets in agents' screenshots",
+            help:
+                "An agent's browser_screenshot has password and secret fields, token-shaped text (JWTs, GitHub, AWS, Slack, sk- keys, private keys) and the tab's secret env values boxed out, and its reply says how many regions. Masking may miss some. Off: the page as it shows. A tab pinned to production asks before every agent screenshot either way.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl", heldWhenEditedOutside: true),
+        SettingSpec(
             key: "browser.agentHosts", section: .browser, group: "Agents", title: "Hosts an agent's browser uses without asking",
             help:
                 "An agent's browser opens, reads and acts on these without a question: a name or address, *.name for any name under it, * for every host. Any other host — where it navigates, or where its click, form or script sends the page — is asked once until Overterm quits, naming the tab and the agent; the browser shares your cookies, so there it is signed in as you. Your own use of the browser is never asked.",

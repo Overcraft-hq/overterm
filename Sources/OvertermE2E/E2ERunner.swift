@@ -1315,6 +1315,7 @@ package final class E2ERunner {
         let shot = ((await tool("browser_screenshot"))?["content"] as? [[String: Any]])?.first
         check("browser_screenshot is a PNG", shot?["mimeType"] as? String == "image/png" && ((shot?["data"] as? String)?.count ?? 0) > 1000)
         await browserCameraChecks()
+        await browserMaskChecks(tab: tab) { await tool($0) }
 
         // The browser's own tabs: a target=_blank link opens one, the
         // agent can list, pick and close them, ⌘T makes one.

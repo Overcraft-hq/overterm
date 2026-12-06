@@ -6,7 +6,9 @@ import GhosttyKit
 /// stays as a file the user can drag out, in this run's own folder
 /// (`AppEnvironment.screenshotsDirectory`), removed when the app quits.
 ///
-/// Nothing in the picture is masked: it is what the pane shows.
+/// The browser's is masked by default (`ScreenshotMask`; ⌥-click for the
+/// page as it shows), its thumbnail saying how many regions; the
+/// simulator's is what its screen shows.
 package enum PaneScreenshot {
     /// "Browser 2026-12-06 at 14.03.22.png" — macOS's own screenshots'
     /// shape, with the pane's name in front. Pure.
@@ -51,11 +53,11 @@ package enum PaneScreenshot {
     /// camera buttons do with the picture they took.
     @MainActor
     @discardableResult
-    package static func keep(_ png: Data, source: String, showingIn pane: NSView?) -> URL? {
+    package static func keep(_ png: Data, source: String, showingIn pane: NSView?, caption: String? = nil) -> URL? {
         guard let file = try? save(png, source: source) else { return nil }
         // An isolated run's clipboard is its own (`GhosttyRuntime.pasteboard`).
         copy(png, file: file, to: GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD) ?? .general)
-        if let pane, let image = NSImage(data: png) { ScreenshotThumbnailView.show(image, file: file, in: pane) }
+        if let pane, let image = NSImage(data: png) { ScreenshotThumbnailView.show(image, file: file, in: pane, caption: caption) }
         return file
     }
 
@@ -77,9 +79,9 @@ package final class ScreenshotThumbnailView: NSView, NSDraggingSource {
 
     /// Shows one in `pane`, in place of the one already there.
     @discardableResult
-    package static func show(_ image: NSImage, file: URL, in pane: NSView) -> ScreenshotThumbnailView {
+    package static func show(_ image: NSImage, file: URL, in pane: NSView, caption: String? = nil) -> ScreenshotThumbnailView {
         pane.subviews.compactMap { $0 as? ScreenshotThumbnailView }.forEach { $0.removeFromSuperview() }
-        let thumbnail = ScreenshotThumbnailView(image: image, file: file)
+        let thumbnail = ScreenshotThumbnailView(image: image, file: file, caption: caption)
         thumbnail.translatesAutoresizingMaskIntoConstraints = false
         pane.addSubview(thumbnail, positioned: .above, relativeTo: nil)
         let size = image.size
@@ -95,9 +97,13 @@ package final class ScreenshotThumbnailView: NSView, NSDraggingSource {
         return thumbnail
     }
 
-    private init(image: NSImage, file: URL) {
+    /// What it says over its foot: how many regions were hidden, or "Not masked".
+    package let caption: String?
+
+    private init(image: NSImage, file: URL, caption: String?) {
         self.image = image
         self.file = file
+        self.caption = caption
         super.init(frame: .zero)
         wantsLayer = true
         layer?.contents = image
@@ -110,7 +116,24 @@ package final class ScreenshotThumbnailView: NSView, NSDraggingSource {
         toolTip = "Drag the screenshot out, or click to open it — it is on the clipboard too"
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("Screenshot \(file.lastPathComponent)")
+        setAccessibilityLabel("Screenshot \(file.lastPathComponent)" + (caption.map { ", \($0)" } ?? ""))
+        if let caption {
+            let label = NSTextField(labelWithString: caption)
+            label.font = .systemFont(ofSize: 10, weight: .medium)
+            label.textColor = .white
+            label.alignment = .center
+            label.lineBreakMode = .byTruncatingTail
+            label.drawsBackground = true
+            label.backgroundColor = NSColor.black.withAlphaComponent(0.7)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.setAccessibilityIdentifier("paneScreenshotCaption")
+            addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: leadingAnchor),
+                label.trailingAnchor.constraint(equalTo: trailingAnchor),
+                label.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+        }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
