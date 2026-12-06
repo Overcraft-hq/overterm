@@ -36,6 +36,18 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertNil(page.draftBase)
     }
 
+    /// The window's close and the quit name an edited draft among the
+    /// unsaved changes they ask about.
+    func testAnEditedDraftIsNamedForTheWindowsCloseAndTheQuit() {
+        let page = SettingsPageModel()
+        XCTAssertNil(page.unsavedDraftName)
+        page.show(.shortcuts)
+        page.follow(saved: "[]")
+        XCTAssertNil(page.unsavedDraftName, "untouched")
+        page.draft = "[ ]"
+        XCTAssertEqual(page.unsavedDraftName, "keybindings.json in Settings")
+    }
+
     /// Switching section with edits and no window to ask on: nothing is
     /// dropped and the section stays.
     func testASectionSwitchNeverDropsEditsUnasked() {

@@ -139,6 +139,10 @@ package final class SettingsPageModel: ObservableObject {
         return draft != draftBase
     }
 
+    /// The JSON view's draft as the window's close and the app's quit name
+    /// it among unsaved changes; nil while it has no edits.
+    package var unsavedDraftName: String? { draftEdited ? "\(section.file) in Settings" : nil }
+
     /// The draft forgotten: the tab closed, another section shown.
     package func dropDraft() {
         draft = nil
