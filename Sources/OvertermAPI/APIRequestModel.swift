@@ -259,8 +259,10 @@ package final class APIRequestModel: ObservableObject {
         let names = APIRequestPlan.unresolved(file, context: context)
         if names != undefinedVariables { undefinedVariables = names }
         // Where it goes, variables filled in: whose certificate the
-        // Settings tab and the address bar speak of.
-        let address = (try? APIRequestPlan.make(file, context: context))?.url
+        // Settings tab and the address bar speak of. Only the URL: making
+        // the whole plan would read every file a body attaches, here, on
+        // the main thread, at every pause in typing.
+        let address = APIRequestPlan.url(file, context: context)
         if address != resolvedURL { resolvedURL = address }
     }
 

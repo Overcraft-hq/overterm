@@ -122,6 +122,22 @@ final class APIRequestTests: XCTestCase {
             try plan("post {\n  url: http://x\n  body: multipartForm\n}\n\nbody:multipart-form {\n  f: @file(gone.bin)\n}\n", context: context))
     }
 
+    func testTheURLIsWorkedOutWithoutReadingTheBodysFiles() throws {
+        var context = APIRequestPlan.Context()
+        context.collectionRoot = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-\(UUID().uuidString)")
+        context.variables.environment = ["host": "api.example.com", "key": "k"]
+        // A multipart body naming a file that isn't there: make refuses it,
+        // the address bar's URL is still worked out — nothing was read.
+        let multipart = file(
+            "post {\n  url: https://{{host}}/up\n  body: multipartForm\n  auth: apikey\n}\n\nauth:apikey {\n  key: api_key\n  value: {{key}}\n  placement: queryparams\n}\n\nbody:multipart-form {\n  f: @file(gone.bin)\n}\n"
+        )
+        XCTAssertThrowsError(try APIRequestPlan.make(multipart, context: context))
+        XCTAssertEqual(APIRequestPlan.url(multipart, context: context)?.absoluteString, "https://api.example.com/up?api_key=k")
+        let fileBody = file("post {\n  url: {{host}}/x\n  body: file\n}\n\nbody:file {\n  file: @file(gone.bin)\n}\n")
+        XCTAssertEqual(APIRequestPlan.url(fileBody, context: context)?.absoluteString, "http://api.example.com/x")
+        XCTAssertNil(APIRequestPlan.url(file("get {\n  url: \n}\n"), context: context))
+    }
+
     func testRequestAndFolderVariablesAreLayered() throws {
         var context = APIRequestPlan.Context()
         context.collectionFile = file("vars:pre-request {\n  host: collection\n  path: c\n}\n")
