@@ -139,4 +139,14 @@ final class BrowserUXTests: XCTestCase {
         XCTAssertTrue(simulator.display.isAccessibilityElement())
         XCTAssertEqual(simulator.display.accessibilityRoleDescription(), "simulator screen")
     }
+
+    /// BROW-U8: ↗'s tip says taps go to Simulator.app only when the pane
+    /// can't send them itself.
+    func testTheOpenSimulatorTipFollowsInput() {
+        XCTAssertEqual(SimulatorViewController.openTip(takesInput: false), "Open Simulator.app — taps go there")
+        XCTAssertFalse(SimulatorViewController.openTip(takesInput: true).contains("taps go there"))
+        let simulator = SimulatorViewController(chrome: ChromeTheme(background: .black, foreground: .white), background: .black)
+        _ = simulator.view
+        XCTAssertEqual(simulator.openButton.toolTip, SimulatorViewController.openTip(takesInput: false), "no device: no input")
+    }
 }

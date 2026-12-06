@@ -5,9 +5,11 @@ import Combine
 /// read out of CoreSimulator (`SimulatorMirror`) so it is here whether
 /// Simulator.app is showing it or not.
 ///
-/// Looking, not touching: a frame is a picture, and nothing types into it.
-/// The toolbar's ↗ — or a double-click on the picture — brings Simulator.app
-/// forward, which is where taps go.
+/// The simulator itself, not a picture of it: while the device takes input
+/// (`takesInput`), clicks, drags, the wheel and keys in the pane go to it
+/// (`SimulatorDisplayView`, `SimulatorInput`). When it can't — screenshots
+/// only, or a guest that drops the input — the toolbar's ↗, or a
+/// double-click on the picture, brings Simulator.app forward to tap in.
 @MainActor
 package final class SimulatorViewController: NSViewController {
     package var onClose: (() -> Void)?
@@ -20,6 +22,8 @@ package final class SimulatorViewController: NSViewController {
     package let display = SimulatorDisplayView()
     /// Device: Lock, App Switcher, Appearance (BROW-U11).
     package private(set) var deviceMenuButton = NSButton()
+    /// ↗: Simulator.app, its tip saying whether taps go there or here (BROW-U8).
+    package private(set) var openButton = NSButton()
     private let deviceButton = NSButton()
     private let noteBar = NSView()
     private let noteLabel = NSTextField(labelWithString: "")
@@ -72,8 +76,7 @@ package final class SimulatorViewController: NSViewController {
         cameraButton.isEnabled = false
         let again = NSButton()
         button(again, "arrow.clockwise", "Look Again", #selector(lookAgain), id: "simulatorReconnect")
-        let forward = NSButton()
-        button(forward, "arrow.up.forward.app", "Open Simulator — taps go there", #selector(openSimulator), id: "simulatorOpen")
+        button(openButton, "arrow.up.forward.app", Self.openTip(takesInput: false), #selector(openSimulator), id: "simulatorOpen")
         button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Simulator", #selector(toggleZoom), id: "simulatorZoom")
         let close = NSButton()
         button(close, "xmark", "Close", #selector(closeColumn), id: "simulatorClose")
@@ -110,7 +113,7 @@ package final class SimulatorViewController: NSViewController {
 
         display.onOpenSimulator = { [weak self] in self?.openSimulator() }
 
-        for view in [deviceButton, homeButton, deviceMenuButton, cameraButton, again, forward, zoomButton, close] as [NSView] {
+        for view in [deviceButton, homeButton, deviceMenuButton, cameraButton, again, openButton, zoomButton, close] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
         }
@@ -134,8 +137,8 @@ package final class SimulatorViewController: NSViewController {
             homeButton.trailingAnchor.constraint(equalTo: deviceMenuButton.leadingAnchor, constant: -2),
             deviceMenuButton.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
             cameraButton.trailingAnchor.constraint(equalTo: again.leadingAnchor, constant: -2),
-            again.trailingAnchor.constraint(equalTo: forward.leadingAnchor, constant: -2),
-            forward.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
+            again.trailingAnchor.constraint(equalTo: openButton.leadingAnchor, constant: -2),
+            openButton.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
             zoomButton.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -2),
             close.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
             display.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
@@ -155,7 +158,7 @@ package final class SimulatorViewController: NSViewController {
             noteAction.trailingAnchor.constraint(equalTo: noteBar.trailingAnchor, constant: -10),
             noteAction.centerYAnchor.constraint(equalTo: noteBar.centerYAnchor),
         ])
-        for view in [homeButton, deviceMenuButton, cameraButton, again, forward, zoomButton, close] {
+        for view in [homeButton, deviceMenuButton, cameraButton, again, openButton, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -237,6 +240,12 @@ package final class SimulatorViewController: NSViewController {
         mirror.start(device)
         deviceMenuButton.isEnabled = true
         describeScreen()
+    }
+
+    /// ↗'s tip (BROW-U8): taps go to Simulator.app only when this pane
+    /// can't send them itself. Pure.
+    package static func openTip(takesInput: Bool) -> String {
+        takesInput ? "Open in Simulator.app — clicks and keys here go to the device too" : "Open Simulator.app — taps go there"
     }
 
     /// What the screen tells VoiceOver (BROW-U11): the device, and whether
@@ -347,6 +356,7 @@ package final class SimulatorViewController: NSViewController {
         // A picture to take only while there is one.
         cameraButton.isEnabled = status == .live || status == .polling
         deviceMenuButton.isEnabled = selected?.isBooted == true
+        openButton.toolTip = Self.openTip(takesInput: takesInput)
         describeScreen()
         view.window?.invalidateCursorRects(for: display)
     }

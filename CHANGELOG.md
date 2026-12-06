@@ -316,6 +316,7 @@ version is tagged `v<version>`.
 - Browser: the console has level chips, a text filter, a time on every line and a height you drag; Preserve Log keeps the log across page loads with a line between pages, and new lines are added rather than the whole log redrawn
 - Simulator: the screen tells VoiceOver which device it is and whether it is live or a picture, and the toolbar's Device menu has Lock, App Switcher and Light or Dark Appearance
 - Presentation Mode shuts the right-hand column when it shows the simulator too — even with the browser switched off — and brings back whichever it showed when you stop
+- Simulator: Open Simulator's tooltip no longer says taps only work there while the pane is sending them itself
 
 ## 1.6.8 — 2026-11-26
 

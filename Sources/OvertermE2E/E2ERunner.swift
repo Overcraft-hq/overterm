@@ -2313,6 +2313,10 @@ package final class E2ERunner {
             check("nothing booted: nothing is read", simulator.mirrorStatus == .stopped, "\(simulator.mirrorStatus)")
         }
 
+        check(
+            "↗'s tip says where taps go", simulator.openButton.toolTip == SimulatorViewController.openTip(takesInput: simulator.takesInput),
+            simulator.openButton.toolTip ?? "none")
+
         app.toggleBrowser(nil)
         await pause(0.4)
         check(
