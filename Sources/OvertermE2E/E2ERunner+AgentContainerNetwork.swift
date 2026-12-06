@@ -55,11 +55,17 @@ extension E2ERunner {
         let egress = fake.created(egressID)
         let own = fake.created(record.id)
         check(
-            "the network is internal; the agent's container only on it, behind the proxy; the egress on the bridge, read-only",
-            network?.Internal == true && own?.HostConfig?.NetworkMode == record.name + "-net" && (own?.HostConfig?.PortBindings ?? [:]).isEmpty
-                && own?.Env?.contains("HTTPS_PROXY=http://egress:3128") == true && egress?.HostConfig?.NetworkMode == "bridge"
-                && egress?.HostConfig?.ReadonlyRootfs == true && egress?.HostConfig?.CapDrop == ["ALL"],
-            "\(String(describing: own?.HostConfig?.NetworkMode)) \(own?.Env ?? [])")
+            "the network is internal", network?.Internal == true,
+            "\(String(describing: network?.Internal)) \(String(describing: network?.Name)) \(fake.networkNames)")
+        check(
+            "the agent's container only on it, behind the proxy, publishing nothing",
+            own?.HostConfig?.NetworkMode == record.name + "-net" && (own?.HostConfig?.PortBindings ?? [:]).isEmpty
+                && own?.Env?.contains("HTTPS_PROXY=http://egress:3128") == true,
+            "\(String(describing: own?.HostConfig?.NetworkMode)) \(String(describing: own?.HostConfig?.PortBindings))")
+        check(
+            "the egress on the bridge, read-only, every capability dropped",
+            egress?.HostConfig?.NetworkMode == "bridge" && egress?.HostConfig?.ReadonlyRootfs == true && egress?.HostConfig?.CapDrop == ["ALL"],
+            "\(String(describing: egress?.HostConfig?.NetworkMode)) \(String(describing: egress?.HostConfig?.ReadonlyRootfs)) \(String(describing: egress?.HostConfig?.CapDrop))")
         let config = AgentContainers.egressFolder(record.name).appendingPathComponent("config.json")
         let text = (try? String(contentsOf: config, encoding: .utf8)) ?? ""
         let port = BrowserBridge.shared.isServing ? BrowserBridge.shared.port.map(Int.init) : nil

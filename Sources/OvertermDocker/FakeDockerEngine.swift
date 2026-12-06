@@ -314,7 +314,9 @@ package final class FakeDockerEngine: @unchecked Sendable {
         service: String? = nil, ports: [DockerPort] = [], env: [String] = [], health: String? = nil, imageID: String? = nil,
         volumes: [String] = [], configFiles: [String]? = nil, labels extra: [String: String] = [:], created: Int? = nil
     ) -> String {
-        let id = String((name + UUID().uuidString).utf8.map { String(format: "%02x", $0) }.joined().prefix(64))
+        // 64 hex digits as the engine's, unique: the name's own bytes cut to 64
+        // made two names sharing their first 32 characters one id.
+        let id = SHA256.hash(data: Data((name + UUID().uuidString).utf8)).map { String(format: "%02x", $0) }.joined()
         var labels: [String: String] = [:]
         if let project {
             labels["com.docker.compose.project"] = project

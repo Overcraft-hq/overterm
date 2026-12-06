@@ -189,6 +189,17 @@ final class AgentContainerNetworkTests: XCTestCase {
         XCTAssertTrue(store.load().isEmpty)
     }
 
+    /// An agent's container and its egress share a long name's start: the
+    /// fake engine once gave them one id (the name's bytes cut to 64 hex).
+    func testTheFakeEngineGivesLongNamesTheirOwnIds() {
+        let fake = FakeDockerEngine(socket: "/tmp/ot-unused-\(UUID().uuidString.prefix(6)).sock")
+        let agent = fake.add(name: "overterm-ot-agent-network-feat-fenced")
+        let egress = fake.add(name: "overterm-ot-agent-network-feat-fenced-egress")
+        XCTAssertNotEqual(agent, egress)
+        XCTAssertEqual(agent.count, 64)
+        XCTAssertTrue(agent.allSatisfy(\.isHexDigit))
+    }
+
     func testAFailedCreateLeavesNoEgressBehind() async throws {
         let socket = "/tmp/ot-agent-\(UUID().uuidString.prefix(8)).sock"
         let fake = FakeDockerEngine(socket: socket)
