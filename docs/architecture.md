@@ -4126,7 +4126,11 @@ one (below).
   `toggleTask` — Obsidian's toggle; no key by default, ⌘B being Toggle
   Sidebar; NOTE-G3), in any Markdown file. `/` at a line's start offers what can go
   there — headings, lists, a callout, a fenced or runnable block, a table, a
-  notes table, the date — through the note completion's list. Fold Heading
+  notes table, the date — through the note completion's list. In the
+  properties block (`NoteCompletion.isInFrontmatter`, an unclosed one too)
+  it completes the keys the vault's notes use (`NotesIndex.propertyKeys`)
+  and tags in `tags:`, links still; `#` and `/` are YAML's there (NOTE-G11).
+  Fold Heading
   (⌘K) hides a heading's lines in Live Preview: `.noteFolded`, no glyphs,
   and `EditorLineHeight` gives a line all folded no height; the heading
   underlined dotted, the fold kept by the heading's level, text and

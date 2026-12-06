@@ -201,6 +201,16 @@ package struct NotesIndex: Sendable {
         return counts
     }
 
+    /// Every property key the notes use, with how many notes do (NOTE-G11):
+    /// what the properties block completes.
+    package var propertyKeys: [String: Int] {
+        var counts: [String: Int] = [:]
+        for entry in notes.values {
+            for key in entry.document.properties.keys { counts[key, default: 0] += 1 }
+        }
+        return counts
+    }
+
     /// Notes carrying `tag` or one nested under it.
     package func notes(tagged tag: String) -> [String] {
         let lowered = tag.lowercased()
