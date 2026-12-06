@@ -735,6 +735,9 @@ package final class Keybindings: ObservableObject {
     /// key is the menu's: Ghostty lets go of its old key and of the new one
     /// (else it would take the key first, in the terminal). A terminal
     /// command is Ghostty's: the old key is let go, the new one bound.
+    /// Every unbind comes before every bind: Ghostty applies its lines in
+    /// order, and a key reassigned from a command later in the list
+    /// (⌘↑ from Previous Prompt to Clear the Screen) was bound, then let go.
     package var ghosttyLines: [String] {
         // Keys a terminal command of ours deliberately holds. ⌘F is the
         // editor's find *and* the terminal's search, by design — unbinding
@@ -742,6 +745,7 @@ package final class Keybindings: ObservableObject {
         let terminalKeys = Set(
             KeyCommands.all.filter { !$0.menu && $0.ghostty != nil }.compactMap { key(for: $0)?.ghostty })
         var lines: [String] = []
+        var binds: [String] = []
         for command in KeyCommands.all {
             let new = key(for: command)
             // Ghostty lets go of its own key for an action we have moved.
@@ -763,10 +767,10 @@ package final class Keybindings: ObservableObject {
                     lines.append("keybind = \(new.ghostty)=unbind")
                 }
             } else if let action = command.ghostty, isChanged(command) || ghosttyDefault(action) != new {
-                lines.append("keybind = \(new.ghostty)=\(action)")
+                binds.append("keybind = \(new.ghostty)=\(action)")
             }
         }
-        return lines
+        return lines + binds
     }
 
     /// Puts each command's key on its menu item (found by identifier).
