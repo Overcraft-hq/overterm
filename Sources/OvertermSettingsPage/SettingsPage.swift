@@ -273,7 +273,15 @@ package final class SettingsPageModel: ObservableObject {
         shortcutClash = nil
         guard let command = KeyCommands.byID[clash.command] else { return }
         switch answer {
-        case .reassign: keybindings.reassign(command, to: clash.key, from: clash.holders.compactMap { KeyCommands.byID[$0] })
+        case .reassign:
+            // keybindings.json reloaded while the row asked: Reassign takes
+            // the key only from those it named — others holding it now are
+            // asked about first, none left and it is simply bound.
+            let now = keybindings.holders(of: clash.key, besides: command)
+            guard Set(now.map(\.id)) == Set(clash.holders) else {
+                return record(command, clash.key, keybindings: keybindings)
+            }
+            keybindings.reassign(command, to: clash.key, from: now)
         case .keepBoth: keybindings.set(command, to: clash.key)
         case .cancel: break
         }

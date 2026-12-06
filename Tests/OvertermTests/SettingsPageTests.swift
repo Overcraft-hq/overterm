@@ -205,6 +205,29 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(shared.conflicts(for: split).map(\.id), ["tabs.new"])
     }
 
+    /// keybindings.json changed while the row asked: Reassign doesn't take
+    /// the key from only the commands it named — the row asks again with
+    /// those holding it now, and nothing is written.
+    func testReassignAsksAgainWhenTheKeysHoldersChanged() throws {
+        let split = try XCTUnwrap(KeyCommands.byID["splits.right"])
+        let newTab = try XCTUnwrap(KeyCommands.byID["tabs.new"])
+        let palette = try XCTUnwrap(KeyCommands.byID["palette.show"])
+        let keys = keybindings()
+        let page = SettingsPageModel()
+        let taken = try XCTUnwrap(keys.key(for: newTab))
+        page.record(split, taken, keybindings: keys)
+        XCTAssertEqual(page.shortcutClash?.holders, ["tabs.new"])
+        // Another holder since, as a reload would bring.
+        keys.set(palette, to: taken)
+        page.answerClash(.reassign, keybindings: keys)
+        XCTAssertEqual(Set(page.shortcutClash?.holders ?? []), ["tabs.new", "palette.show"])
+        XCTAssertNotEqual(keys.key(for: split), taken, "nothing written while asked again")
+        page.answerClash(.reassign, keybindings: keys)
+        XCTAssertNil(page.shortcutClash)
+        XCTAssertEqual(keys.key(for: split), taken)
+        XCTAssertTrue(keys.holders(of: taken, besides: split).isEmpty)
+    }
+
     func testTheClashIsSaidWithItsHolders() {
         XCTAssertEqual(SettingsPageModel.clashText(key: "⌘T", holders: ["New Tab"]), "⌘T is already New Tab")
         XCTAssertEqual(SettingsPageModel.clashText(key: "⌘T", holders: ["A", "B"]), "⌘T is already A and B")
