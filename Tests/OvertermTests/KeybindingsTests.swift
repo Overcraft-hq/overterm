@@ -159,6 +159,31 @@ final class KeybindingsTests: XCTestCase {
         XCTAssertEqual(keys.key(for: KeyCommands.byID["search.terminal"]!)?.text, "cmd+f")
     }
 
+    /// A key reassigned from a command later in the list (⌘↑, Previous
+    /// Prompt's, to Clear the Screen) is bound after Ghostty lets go of it:
+    /// Ghostty applies its lines in order, so an unbind after the bind left
+    /// the key doing nothing.
+    func testAReassignedTerminalKeyIsBoundAfterItsUnbind() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("keybindings.json")
+        try "[\n]\n".write(to: file, atomically: true, encoding: .utf8)
+        let keys = Keybindings(
+            url: file,
+            ghosttyDefault: { action in
+                ["jump_to_prompt:-1": KeyCombo("cmd+up"), "clear_screen": KeyCombo("cmd+k")][action] ?? nil
+            }, watch: false)
+        let clear = try XCTUnwrap(KeyCommands.byID["terminal.clear"])
+        let previous = try XCTUnwrap(KeyCommands.byID["terminal.promptPrevious"])
+        let up = try XCTUnwrap(KeyCombo("cmd+up"))
+        keys.reassign(clear, to: up, from: [previous])
+        let lines = keys.ghosttyLines
+        let bind = try XCTUnwrap(lines.lastIndex(of: "keybind = \(up.ghostty)=clear_screen"), "\(lines)")
+        let unbind = try XCTUnwrap(lines.lastIndex(of: "keybind = \(up.ghostty)=unbind"), "\(lines)")
+        XCTAssertLessThan(unbind, bind, "\(lines)")
+    }
+
     /// Every key parses — one that does not would silently never bind.
     func testEveryDefaultKeyParses() {
         for command in KeyCommands.all {

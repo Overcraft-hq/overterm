@@ -71,6 +71,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// buffer at a time — the resource's, shared with the window's editor —
     /// no tabs, no breadcrumb, its bar drawn over it by the page.
     package let embedded: Bool
+    /// Close File's key isn't this editor's: it passes on to the menu's
+    /// Close — the page it is embedded in closes, asking about its edits
+    /// (Settings' JSON view), rather than its one buffer going.
+    package var closeFilePassesOn = false
 
     package private(set) var textView: CodeTextView!
     package private(set) var gutter: EditorGutter!

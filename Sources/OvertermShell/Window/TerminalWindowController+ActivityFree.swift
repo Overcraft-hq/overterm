@@ -229,6 +229,13 @@ extension TerminalWindowController {
     /// away. A scenario's recorder takes it instead.
     package func activityTerminal(_ request: ActivityTerminalRequest) {
         if let activityTerminalRecorder { return activityTerminalRecorder(request) }
+        openTab(request)
+    }
+
+    /// `request`'s tab, whichever page asked (Activity's, Settings'): its
+    /// command run, or typed and left — `request.run`, the one value a
+    /// scenario's recorder sees too.
+    package func openTab(_ request: ActivityTerminalRequest) {
         if store.showingOverlay != nil { hideOverlay(focus: false) }
         let directory = URL(fileURLWithPath: request.directory, isDirectory: true)
         guard let command = request.command else { return newTab(in: directory) }

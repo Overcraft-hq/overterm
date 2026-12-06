@@ -5805,6 +5805,29 @@ package final class E2ERunner {
             await eventually(3) { app.store.tabs.allSatisfy { $0.terminals.allSatisfy { $0.appliedConfigs > 0 } } },
             "\(app.store.tabs.flatMap(\.terminals).map(\.appliedConfigs))")
 
+        // SET-U7: each card is one button VoiceOver names — its name, its
+        // kind, picked or not — with its menu's verbs as its actions.
+        Self.accessibilityTree(true)
+        await pause(0.5)
+        let picked = app.settingsView.flatMap { Self.accessibilityActions("theme.Claude Dark", in: $0) }
+        check("a card says its name, its kind and that it is the one picked", picked?.text.contains("Claude Dark, dark, selected") == true, "\(picked as Any)")
+        check("and offers its menu's verbs to VoiceOver", picked?.actions.contains("Duplicate and Edit…") == true, "\(picked?.actions ?? [])")
+        let other = app.settingsView.flatMap { Self.accessibilityActions("theme.Dracula", in: $0) }
+        check(
+            "another, bundled and not picked, says so, with no Edit or Delete",
+            other?.text.contains("Dracula, dark") == true && other?.text.contains("selected") == false && other?.actions.contains("Delete…") == false,
+            "\(other as Any)")
+        // SET-U6: a pick from the page can be taken back — Back beside the
+        // current card goes to the theme before, and is a pick itself.
+        app.settingsPage.setTheme("Dracula", in: .dark, settings: settings)
+        check("a pick from the page remembers the theme before it", app.settingsPage.themeHistory.previous(in: .dark) == "Claude Dark")
+        let back = await eventually(3) { self.app.settingsView.map { Self.accessibilityPress("themes.back.dark", in: $0, press: false) } ?? false }
+        check("and the current card offers Back to it", back)
+        _ = app.settingsView.map { Self.accessibilityPress("themes.back.dark", in: $0) }
+        check("Back puts it back", await eventually(3) { settings.value("appearance.theme")?.string == "Claude Dark" }, "\(settings.value("appearance.theme") as Any)")
+        check("and a second Back would go forward again", app.settingsPage.themeHistory.previous(in: .dark) == "Dracula")
+        Self.accessibilityTree(false)
+
         // The chrome is drawn from the terminal's theme, and used to wait
         // for the next launch to say so.
         check(
@@ -6095,6 +6118,8 @@ package final class E2ERunner {
                     && !overrides().contains("=new_tab") && !overrides().contains("=new_split")
             }, overrides())
 
+        await settingsPageChecks()
+
         // Clicking the terminal tab uncovers it; ⌘W on the Settings tab closes only that.
         app.openSettings()
         let tabs = app.store.tabs.count
@@ -6105,7 +6130,7 @@ package final class E2ERunner {
         settings.save(text: "{\n}\n")
     }
 
-    private func menuItem(_ id: String) -> NSMenuItem? {
+    func menuItem(_ id: String) -> NSMenuItem? {
         func find(_ menu: NSMenu?) -> NSMenuItem? {
             for item in menu?.items ?? [] {
                 if item.identifier?.rawValue == id { return item }
@@ -6133,6 +6158,8 @@ package final class E2ERunner {
         if args[:1] == ["api"] and args[1].endswith("/releases/latest"):
             if mode == "none":
                 sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
+            if mode == "signedout":
+                sys.stderr.write("To get started with GitHub CLI, please run:  gh auth login\n"); sys.exit(4)
             print(json.dumps({"tag_name": "v99.0.0", "html_url": "https://example.invalid/v99.0.0",
                               "assets": [{"name": "Overterm-99.0.0.dmg"}]}))
         elif args[:2] == ["release", "download"]:
@@ -6174,6 +6201,38 @@ package final class E2ERunner {
         try? "none".write(to: mode, atomically: true, encoding: .utf8)
         await updates.check()
         check("no release yet reads as up to date", updates.state == .upToDate, "\(updates.state)")
+
+        // SET-U12: gh signed out is said once, beside the switch, not in red
+        // below; a Homebrew install is offered its upgrade line, typed, never run.
+        try? "signedout".write(to: mode, atomically: true, encoding: .utf8)
+        await updates.check()
+        check("a signed-out gh is told apart from a failure", updates.ghProblem == .signedOut, "\(updates.state)")
+        updates.caskroomOverride = "/opt/homebrew/Caskroom/overterm"
+        app.settingsPage.show(.about)
+        Self.accessibilityTree(true)
+        if let root = app.settingsView {
+            check(
+                "About says it beside the update switch",
+                await eventually(3) { Self.accessibilityElement("about.updates.gh", in: root)?.text.contains("gh auth login") == true },
+                "\(Self.accessibilityElement("about.updates.gh", in: root) as Any)")
+            // The recorder gets the request the real path opens: its `run`
+            // flag is what types the line rather than running it.
+            var typed: [ActivityTerminalRequest] = []
+            app.settingsTabRecorder = { typed.append($0) }
+            let pressed = await eventually(3) { Self.accessibilityPress("about.updates.brew", in: root, press: false) }
+            _ = Self.accessibilityPress("about.updates.brew", in: root)
+            check(
+                "a cask install's Upgrade in a Tab types brew upgrade, not run",
+                pressed && typed.map(\.command) == [UpdateChecker.brewUpgrade] && typed.allSatisfy { !$0.run }, "\(typed)")
+            app.settingsTabRecorder = nil
+        } else {
+            check("the Settings page", false)
+        }
+        Self.accessibilityTree(false)
+        updates.caskroomOverride = nil
+        try? "none".write(to: mode, atomically: true, encoding: .utf8)
+        await updates.check()
+        check("a check that reaches GitHub forgets it", updates.ghProblem == nil, "\(updates.state)")
 
         let entry = Changelog.bundled.map { Changelog.entry(for: updates.currentVersion, in: $0) } ?? []
         check("the app carries this version's changelog entry", !entry.isEmpty, "\(updates.currentVersion): \(entry)")
