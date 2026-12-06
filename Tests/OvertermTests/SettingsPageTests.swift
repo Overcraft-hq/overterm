@@ -196,4 +196,21 @@ final class SettingsPageTests: XCTestCase {
         guard case .failure(let refused) = SettingsPageModel.fontFamily("Comic Code", installed: installed) else { return XCTFail("installed?") }
         XCTAssertTrue(refused.message.contains("“Comic Code”") && refused.message.contains("isn't saved"))
     }
+
+    // MARK: SET-U13
+
+    func testGhosttysConfigIsOpenedHereAndMadeOnlyWhenAsked() {
+        let page = SettingsPageModel()
+        page.ghosttyConfig = scratch().appendingPathComponent("ghostty/config")
+        var opened: [URL] = []
+        page.openFile = { opened.append($0) }
+        page.openGhosttyConfig()
+        XCTAssertTrue(page.ghosttyConfigMissing)
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: page.ghosttyConfig.path), "never made unasked")
+        page.createGhosttyConfig()
+        XCTAssertFalse(page.ghosttyConfigMissing)
+        XCTAssertEqual(opened, [page.ghosttyConfig])
+        XCTAssertTrue((try? String(contentsOf: page.ghosttyConfig, encoding: .utf8))?.hasPrefix("# Ghostty config") == true)
+    }
 }

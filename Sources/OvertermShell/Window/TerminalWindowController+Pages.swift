@@ -22,6 +22,11 @@ extension TerminalWindowController {
     /// page shown for the question (SET-U2) — then drops the draft.
     package func settingsWorkspacePage() -> WorkspacePage {
         settingsPage.hostWindow = { [weak self] in self?.window }
+        // A file the page opens (Ghostty's config): the editor, uncovered.
+        settingsPage.openFile = { [weak self] url in
+            self?.hideOverlay(focus: false)
+            self?.openInEditor(url)
+        }
         var page = WorkspacePage(.settings)
         page.mayClose = { [weak self] close in
             guard let self else { return }

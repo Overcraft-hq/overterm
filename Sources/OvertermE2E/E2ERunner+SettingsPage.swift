@@ -9,6 +9,34 @@ extension E2ERunner {
         await shortcutClashChecks()
         await searchResultsChecks()
         valueFieldChecks()
+        await ghosttyConfigChecks()
+    }
+
+    /// SET-U13: Ghostty's config opens in Overterm's editor; missing, it is
+    /// said and made only on Create. A scratch path, never the user's.
+    private func ghosttyConfigChecks() async {
+        let page = app.settingsPage
+        let real = page.ghosttyConfig
+        defer { page.ghosttyConfig = real }
+        page.ghosttyConfig = scratch.appendingPathComponent("ghostty-config-86/config")
+        app.openSettings(.appearance)
+        page.openGhosttyConfig()
+        check(
+            "a missing Ghostty config is said, not made",
+            page.ghosttyConfigMissing && !FileManager.default.fileExists(atPath: page.ghosttyConfig.path) && app.store.settingsShowing)
+        if let view = app.settingsView {
+            Self.accessibilityTree(true)
+            check(
+                "with Create offered",
+                await eventually(3) { Self.accessibilityElement("settings.ghosttyConfig.missing", in: view)?.text.contains("doesn't exist yet") == true })
+            Self.accessibilityTree(false)
+        }
+        page.createGhosttyConfig()
+        let path = page.ghosttyConfig.standardizedFileURL.path
+        check(
+            "Create makes it and opens it in Overterm's editor",
+            await eventually(3) { self.app.editor?.active?.url?.standardizedFileURL.path == path } && !app.store.settingsShowing,
+            app.editor?.active?.url?.path ?? "nil")
     }
 
     /// SET-U10: a number typed is checked against its setting's range, and

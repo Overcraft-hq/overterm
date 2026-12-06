@@ -181,6 +181,33 @@ package final class SettingsPageModel: ObservableObject {
         return "\(key) is already \(names)"
     }
 
+    /// Ghostty's config, which "Open Your Ghostty Config" opens.
+    package var ghosttyConfig = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ghostty/config")
+    /// It was asked for and isn't there: Create offered.
+    @Published package var ghosttyConfigMissing = false
+    /// Opens a file in the window's editor (`openInEditor`); set by the window.
+    package var openFile: ((URL) -> Void)?
+
+    /// Ghostty's config in Overterm's own editor (SET-U13); not there, said
+    /// and offered — never made unasked.
+    package func openGhosttyConfig() {
+        guard FileManager.default.fileExists(atPath: ghosttyConfig.path) else {
+            ghosttyConfigMissing = true
+            return
+        }
+        ghosttyConfigMissing = false
+        openFile?(ghosttyConfig)
+    }
+
+    /// Create: the file made with a line saying where its options are, then opened.
+    package func createGhosttyConfig() {
+        try? FileManager.default.createDirectory(at: ghosttyConfig.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: ghosttyConfig.path) {
+            FileManager.default.createFile(atPath: ghosttyConfig.path, contents: Data("# Ghostty config: https://ghostty.org/docs/config\n".utf8))
+        }
+        openGhosttyConfig()
+    }
+
     /// A value the page won't write, and why.
     package struct Refused: Error, Equatable {
         package let message: String
@@ -469,7 +496,7 @@ package struct SettingsPageView: View {
             ThemesSettings(model: model, settings: settings, catalog: .shared, theme: theme)
         default:
             SpecRows(section: model.section, model: model, settings: settings, theme: theme)
-            if model.section == .appearance || model.section == .terminal { GhosttyNote(theme: theme) }
+            if model.section == .appearance || model.section == .terminal { GhosttyNote(model: model, theme: theme) }
             if model.section == .agents {
                 AgentCapabilitiesTable(settings: settings, theme: theme)
                 AgentToolsOverview(settings: settings, theme: theme)
@@ -1158,6 +1185,7 @@ private struct SettingFontField: View {
 
 /// Where Appearance and Terminal's values go, and what Ghostty says about them.
 private struct GhosttyNote: View {
+    @ObservedObject var model: SettingsPageModel
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
@@ -1169,13 +1197,18 @@ private struct GhosttyNote: View {
             ForEach(GhosttyRuntime.shared.configDiagnostics, id: \.self) {
                 Label($0, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
-            Button("Open Your Ghostty Config") {
-                let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ghostty/config")
-                if !FileManager.default.fileExists(atPath: config.path) {
-                    try? FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    FileManager.default.createFile(atPath: config.path, contents: Data("# Ghostty config: https://ghostty.org/docs/config\n".utf8))
+            Button("Open Your Ghostty Config") { model.openGhosttyConfig() }
+                .help("In Overterm's editor")
+            // Not there: said, and made only when asked (SET-U13).
+            if model.ghosttyConfigMissing {
+                HStack(spacing: 8) {
+                    Text(verbatim: "\((model.ghosttyConfig.path as NSString).abbreviatingWithTildeInPath) doesn't exist yet.")
+                        .font(.caption).foregroundStyle(theme.dimText)
+                    Button("Create") { model.createGhosttyConfig() }
+                    Button("Cancel") { model.ghosttyConfigMissing = false }
                 }
-                NSWorkspace.shared.open(config)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("settings.ghosttyConfig.missing")
             }
         }
     }
