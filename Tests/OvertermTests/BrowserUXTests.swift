@@ -23,4 +23,17 @@ final class BrowserUXTests: XCTestCase {
         XCTAssertEqual(item.action, #selector(TerminalWindowController.focusBrowserAddress(_:)))
         XCTAssertEqual(item.keyEquivalent, "")
     }
+
+    /// BROW-U4: the empty column's list follows the tab's ports while it
+    /// shows — a server started with the column open is offered at once.
+    func testTheEmptyColumnsPortsFollowTheTab() {
+        let browser = BrowserViewController(chrome: ChromeTheme(background: .black, foreground: .white), background: .black)
+        browser.show(nil, ports: [])
+        XCTAssertEqual(browser.offeredPorts, [])
+        let server = ListeningPort(pid: 4242, process: "acme-server", port: 3000, address: "127.0.0.1", host: "127.0.0.1")
+        browser.updatePorts([server])
+        XCTAssertEqual(browser.offeredPorts, [3000])
+        browser.updatePorts([])
+        XCTAssertEqual(browser.offeredPorts, [], "a server gone leaves the list")
+    }
 }

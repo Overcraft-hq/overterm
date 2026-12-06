@@ -3389,7 +3389,8 @@ driving it are in the same window as the code.
   them. The session keeps every page's address (not file: pages).
 - **Links**: ⌘-click in the terminal, Tab Info's and a pane's ports open
   here or in your browser by `BrowserLinks.Policy` — localhost and private
-  addresses here by default. The empty column offers the tab's ports.
+  addresses here by default. The empty column offers the tab's ports,
+  followed while it shows (`followPorts(of:)`, BROW-U4).
 - **Console**: an injected script reports console calls, uncaught errors
   and rejections; the strip at the bottom counts errors and opens the log.
 - **Reload on save** (off by default): an editor save, or the checkout's

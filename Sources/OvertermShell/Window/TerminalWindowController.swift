@@ -278,6 +278,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A scenario's record of each follow's end and the tab it marked (K8S-N1).
     package var kubernetesFollowRecorder: ((KubeFollow, KubeFollowEnd, Tab) -> Void)?
     package var browserObservers: Set<AnyCancellable> = []
+    /// The selected tab's ports, followed for the empty browser column's
+    /// list (BROW-U4).
+    package var browserPortsObserver: AnyCancellable?
     /// The title bar's globe.
     package let browserButton = BrowserButtonState()
     /// Which column fills the window, and how the others were.

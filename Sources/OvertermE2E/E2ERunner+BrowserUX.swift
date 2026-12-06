@@ -30,5 +30,27 @@ extension E2ERunner {
             await eventually(5) { self.app.browserWorkspaces[tab.id]?.pages.contains { $0.url?.lastPathComponent == second.lastPathComponent } == true },
             "\(app.browserWorkspaces[tab.id]?.pages.map { $0.url?.absoluteString ?? "-" } ?? [])")
     }
+
+    /// BROW-U4: a server started while the empty column shows is offered
+    /// at once, not after a tab switch — and ⌘K has a row for it (U3).
+    func browserPortsChecks() async {
+        app.newTab(nil)
+        guard let tab = app.store.selected else { return check("a tab for a server", false) }
+        defer { app.closeTabsWithoutAsking([tab]) }
+        if app.browserItem?.isCollapsed != false { app.focusBrowserAddress(nil) }
+        check(
+            "the new tab's column is the empty one", await eventually(3) { self.app.browser?.workspace == nil && self.app.browser?.offeredPorts.isEmpty == true },
+            "\(app.browser?.offeredPorts ?? [])")
+        let port = Self.freePort()
+        await runAndExpect(
+            "nc -l 127.0.0.1 \(port) >/dev/null 2>&1 & echo up > \(out("browser-port").path)", file: out("browser-port"), content: "up",
+            "a server starts with the column open")
+        check(
+            "its port is offered without a tab switch", await eventually(15) { self.app.browser?.offeredPorts.contains(port) == true },
+            "offered \(app.browser?.offeredPorts ?? []), the tab's \(tab.ports.map(\.port))")
+        check(
+            "…and ⌘K has a row to open it", app.browserPaletteItems().contains { $0.title.hasSuffix(":\(port) in Browser") },
+            app.browserPaletteItems().map(\.title).joined(separator: ", "))
+    }
 }
 #endif

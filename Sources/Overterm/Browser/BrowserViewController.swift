@@ -218,6 +218,18 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         showActivePage()
     }
 
+    /// The selected tab's ports changed (BROW-U4): the empty state's list
+    /// follows while it shows; a page showing keeps them for when it goes.
+    package func updatePorts(_ ports: [ListeningPort]) {
+        _ = view
+        guard ports != self.ports else { return }
+        self.ports = ports
+        if !empty.isHidden { fillEmpty(ports: ports) }
+    }
+
+    /// The ports the empty state offers now, as buttons — the scenario's.
+    package private(set) var offeredPorts: [Int] = []
+
     /// The workspace's page that shows, in the page area; the strip redrawn.
     private func showActivePage() {
         strip.update(workspace)
@@ -306,6 +318,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
 
     private func fillEmpty(ports: [ListeningPort]) {
         empty.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        offeredPorts = ports.prefix(6).filter { $0.url != nil }.map(\.port)
         let icon = NSImageView(image: NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 28, weight: .light)
         icon.contentTintColor = theme.text.withAlphaComponent(0.35)

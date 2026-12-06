@@ -113,6 +113,24 @@ extension TerminalWindowController {
         guard let browser, let tab = store.selected else { return }
         let create = browserItem?.isCollapsed == false && pendingBrowserPages[tab.id] != nil
         browser.show(browserWorkspace(for: tab, create: create), ports: tab.ports + tab.containerPorts + tab.forwardPorts)
+        followPorts(of: tab)
+    }
+
+    /// The empty column's list follows the tab's servers while it shows
+    /// (BROW-U4): one started with the column open is offered at once, not
+    /// after a tab switch. `@Published` emits before the value lands, so
+    /// the emitted values are the ones used; the first, today's, is the
+    /// one `show` was just given.
+    private func followPorts(of tab: Tab) {
+        browserPortsObserver = tab.$ports.combineLatest(tab.$containerPorts, tab.$forwardPorts)
+            .map { $0 + $1 + $2 }
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak tab] ports in
+                guard let self, let tab, self.store.selected === tab else { return }
+                self.browser?.updatePorts(ports)
+            }
     }
 
     @objc package func toggleBrowser(_ sender: Any?) {
