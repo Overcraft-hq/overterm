@@ -200,6 +200,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let setupPage = SetupPageModel()
     /// A scenario's: what Put in a New Tab on the Setup page would type, recorded instead.
     package var setupTabRecorder: ((String) -> Void)?
+    /// A scenario's: what the Settings page would type into a new tab, recorded instead.
+    package var settingsTabRecorder: ((String) -> Void)?
     /// The ⌃⌘A switcher's hold and rows, while the palette shows it.
     package let activitySwitcher = ActivitySwitcher()
     /// What an isolated run would have opened in the default browser (an Ingress).
@@ -1083,6 +1085,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .settings,
             NSHostingView(rootView: SettingsPageView(model: settingsPage, settings: .shared, keybindings: .shared, theme: theme)),
             in: content, below: titleBottom)
+        settingsPage.typeInNewTab = { [weak self] line in self?.typeFromSettings(line) }
 
         // A review tab's page, the same way.
         let reviewView = ReviewHostingView(rootView: ReviewPageView(store: store, theme: theme, actions: reviewActions))
@@ -5408,6 +5411,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         store.showOverlay(overlay)
         view.isHidden = false
         window?.makeFirstResponder(view)
+    }
+
+    /// A line from the Settings page (About's Homebrew upgrade, SET-U12):
+    /// typed into a new tab in the home folder and left there — no Return,
+    /// the person's to press —, the page put away. A scenario's recorder
+    /// takes it instead.
+    package func typeFromSettings(_ line: String) {
+        if let settingsTabRecorder { return settingsTabRecorder(line) }
+        hideOverlay(focus: false)
+        newTab(in: FileManager.default.homeDirectoryForCurrentUser, typing: line)
     }
 
     /// Uncovers the selected terminal tab; the pages stay in the strip.

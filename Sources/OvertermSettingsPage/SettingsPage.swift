@@ -280,6 +280,8 @@ package final class SettingsPageModel: ObservableObject {
     @Published package var themeSlot: ThemeSlot = .dark
     /// The theme each slot had before the last pick, this session: Back's (SET-U6).
     @Published package var themeHistory = ThemeHistory()
+    /// The window's: a line typed into a new tab and left there, no Return (SET-U12).
+    package var typeInNewTab: (String) -> Void = { _ in }
 
     package var sections: [SettingsSection] { SettingsSection.allCases.filter { $0.matches(search) } }
 
@@ -529,6 +531,7 @@ package struct SettingsPageView: View {
             ShortcutsSettings(model: model, keybindings: keybindings, theme: theme, filter: $model.search)
         case .about:
             SpecRows(section: .about, model: model, settings: settings, theme: theme)
+            UpdateNotes(updates: .shared, model: model, theme: theme)
             AboutSettings(updates: .shared, theme: theme)
         case .themes:
             ThemesSettings(model: model, settings: settings, catalog: .shared, theme: theme)
@@ -1658,7 +1661,10 @@ private struct AboutSettings: View {
             Text(verbatim: "Opened \(dmg.lastPathComponent) — drag Overterm to Applications, then relaunch.")
                 .foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
         case .failed(let message):
-            Text(verbatim: message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            // gh missing or signed out is said once, beside the switch (`UpdateNotes`).
+            if updates.ghProblem == nil {
+                Text(verbatim: message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

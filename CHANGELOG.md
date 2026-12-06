@@ -245,6 +245,7 @@ version is tagged `v<version>`.
 - Settings ▸ Themes: the gallery works from the keyboard — Tab onto a card, the arrows move between them, Return picks — each card has a "…" menu with Duplicate, Edit and Delete, and VoiceOver says it as "Dracula, dark, selected"
 - Settings ▸ Themes: "Back to <theme>" under the current card goes to the theme you had before your last pick, and a second press comes forward again
 - Terraform: a root's card has Root Settings… — its shown name, a class set by hand and plan only or writable, written to settings.json in place; making a production root less strict asks for its name
+- Settings ▸ About: when updates can't be checked because gh isn't installed or signed in, it says so once beside the switch; an Overterm installed with Homebrew offers Upgrade in a Tab, which types brew upgrade --cask overterm without running it
 
 ## 1.6.8 — 2026-11-26
 

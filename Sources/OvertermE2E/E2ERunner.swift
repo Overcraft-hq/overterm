@@ -6157,6 +6157,8 @@ package final class E2ERunner {
         if args[:1] == ["api"] and args[1].endswith("/releases/latest"):
             if mode == "none":
                 sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
+            if mode == "signedout":
+                sys.stderr.write("To get started with GitHub CLI, please run:  gh auth login\n"); sys.exit(4)
             print(json.dumps({"tag_name": "v99.0.0", "html_url": "https://example.invalid/v99.0.0",
                               "assets": [{"name": "Overterm-99.0.0.dmg"}]}))
         elif args[:2] == ["release", "download"]:
@@ -6198,6 +6200,34 @@ package final class E2ERunner {
         try? "none".write(to: mode, atomically: true, encoding: .utf8)
         await updates.check()
         check("no release yet reads as up to date", updates.state == .upToDate, "\(updates.state)")
+
+        // SET-U12: gh signed out is said once, beside the switch, not in red
+        // below; a Homebrew install is offered its upgrade line, typed, never run.
+        try? "signedout".write(to: mode, atomically: true, encoding: .utf8)
+        await updates.check()
+        check("a signed-out gh is told apart from a failure", updates.ghProblem == .signedOut, "\(updates.state)")
+        updates.caskroomOverride = "/opt/homebrew/Caskroom/overterm"
+        app.settingsPage.show(.about)
+        Self.accessibilityTree(true)
+        if let root = app.settingsView {
+            check(
+                "About says it beside the update switch",
+                await eventually(3) { Self.accessibilityElement("about.updates.gh", in: root)?.text.contains("gh auth login") == true },
+                "\(Self.accessibilityElement("about.updates.gh", in: root) as Any)")
+            var typed: [String] = []
+            app.settingsTabRecorder = { typed.append($0) }
+            let pressed = await eventually(3) { Self.accessibilityPress("about.updates.brew", in: root, press: false) }
+            _ = Self.accessibilityPress("about.updates.brew", in: root)
+            check("a cask install's Upgrade in a Tab types brew upgrade, not run", pressed && typed == [UpdateChecker.brewUpgrade], "\(typed)")
+            app.settingsTabRecorder = nil
+        } else {
+            check("the Settings page", false)
+        }
+        Self.accessibilityTree(false)
+        updates.caskroomOverride = nil
+        try? "none".write(to: mode, atomically: true, encoding: .utf8)
+        await updates.check()
+        check("a check that reaches GitHub forgets it", updates.ghProblem == nil, "\(updates.state)")
 
         let entry = Changelog.bundled.map { Changelog.entry(for: updates.currentVersion, in: $0) } ?? []
         check("the app carries this version's changelog entry", !entry.isEmpty, "\(updates.currentVersion): \(entry)")

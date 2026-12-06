@@ -54,12 +54,72 @@ package final class UpdateChecker: ObservableObject {
         do {
             let data = try await GitHub.run(["api", "repos/\(Self.repository)/releases/latest"], in: FileManager.default.homeDirectoryForCurrentUser)
             let release = try Self.parse(latest: data)
+            ghProblem = nil
             state = Self.isNewer(release.version, than: currentVersion) ? .available(release) : .upToDate
         } catch GitHub.Failure.failed(let message) where message.contains("404") || message.contains("Not Found") {
+            ghProblem = nil
             state = .upToDate  // no release published yet
         } catch {
+            ghProblem = Self.ghProblem(for: error)
             state = .failed(error.localizedDescription)
         }
+    }
+
+    // MARK: Without gh, and with Homebrew (SET-U12)
+
+    /// Why the check can't ask GitHub: gh not installed, or not signed in.
+    package enum GHProblem: Equatable, Sendable {
+        case missing, signedOut
+    }
+
+    /// What the last check's failure said of gh; nil after one that reached GitHub.
+    @Published package private(set) var ghProblem: GHProblem?
+
+    /// gh's problem now: not installed is known without asking (no gh where
+    /// it is installed), signed out only from a check that failed so.
+    package var ghProblemNow: GHProblem? {
+        if GitHub.executable == nil { return .missing }
+        return ghProblem
+    }
+
+    /// A check's failure as gh's problem, or nil for any other. Pure.
+    package nonisolated static func ghProblem(for error: Error) -> GHProblem? {
+        switch error as? GitHub.Failure {
+        case .notInstalled: return .missing
+        case .failed(let message):
+            let text = message.lowercased()
+            return text.contains("gh auth login") || text.contains("not logged") ? .signedOut : nil
+        case nil: return nil
+        }
+    }
+
+    /// What Settings ▸ About says of it, once, beside the switch. Pure.
+    package nonisolated static func ghSaid(_ problem: GHProblem) -> String {
+        switch problem {
+        case .missing:
+            "Updates aren't checked: the GitHub CLI (gh) isn't installed. Install it (brew install gh), then run gh auth login."
+        case .signedOut: "Updates aren't checked: gh isn't signed in to GitHub. Run gh auth login in a terminal."
+        }
+    }
+
+    /// The line that updates a Homebrew install — typed into a tab, never run.
+    package static let brewUpgrade = "brew upgrade --cask overterm"
+
+    /// Where Homebrew's cask keeps an installed Overterm, the first that
+    /// `exists`: Apple silicon's prefix, then Intel's. nil: not installed by
+    /// the cask. Pure.
+    package nonisolated static func caskroom(exists: (String) -> Bool) -> String? {
+        ["/opt/homebrew/Caskroom/overterm", "/usr/local/Caskroom/overterm"].first(where: exists)
+    }
+
+    /// A scenario's Caskroom; an isolated run looks at none of the Mac's.
+    @Published package var caskroomOverride: String?
+
+    /// The Caskroom folder when this Overterm was installed by the cask.
+    package var homebrewCask: String? {
+        if let caskroomOverride { return caskroomOverride }
+        guard !AppEnvironment.isIsolated else { return nil }
+        return Self.caskroom { FileManager.default.fileExists(atPath: $0) }
     }
 
     /// Once a day at launch, when Settings allows it; quiet unless newer.

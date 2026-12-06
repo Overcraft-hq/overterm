@@ -210,4 +210,29 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(UpdateChecker.whatsNewFromKey, "onboarding.whatsNewFrom")
         XCTAssertEqual(FirstRun.formerLastRunVersionKey, "app.lastVersionRun")
     }
+
+    // MARK: Without gh, and with Homebrew (SET-U12)
+
+    func testGhMissingOrSignedOutIsToldApartFromOtherFailures() {
+        XCTAssertEqual(UpdateChecker.ghProblem(for: GitHub.Failure.notInstalled), .missing)
+        XCTAssertEqual(UpdateChecker.ghProblem(for: GitHub.Failure.failed(GitHub.message(for: "please run:  gh auth login"))), .signedOut)
+        XCTAssertNil(UpdateChecker.ghProblem(for: GitHub.Failure.failed("HTTP 500")))
+        XCTAssertNil(UpdateChecker.ghProblem(for: CocoaError(.fileReadCorruptFile)))
+        XCTAssertTrue(UpdateChecker.ghSaid(.missing).contains("brew install gh"))
+        XCTAssertTrue(UpdateChecker.ghSaid(.signedOut).contains("gh auth login"))
+    }
+
+    func testAHomebrewInstallIsFoundByItsCaskroom() {
+        XCTAssertEqual(UpdateChecker.caskroom { $0 == "/usr/local/Caskroom/overterm" }, "/usr/local/Caskroom/overterm")
+        XCTAssertEqual(UpdateChecker.caskroom { _ in true }, "/opt/homebrew/Caskroom/overterm", "Apple silicon's prefix first")
+        XCTAssertNil(UpdateChecker.caskroom { _ in false })
+        XCTAssertEqual(UpdateChecker.brewUpgrade, "brew upgrade --cask overterm")
+    }
+
+    @MainActor func testAScenariosCaskroomStandsInForTheMacs() {
+        let updates = UpdateChecker.shared
+        updates.caskroomOverride = "/opt/homebrew/Caskroom/overterm"
+        XCTAssertEqual(updates.homebrewCask, "/opt/homebrew/Caskroom/overterm")
+        updates.caskroomOverride = nil
+    }
 }
