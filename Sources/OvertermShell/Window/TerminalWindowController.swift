@@ -6187,6 +6187,7 @@ extension TerminalWindowController: NSMenuItemValidation {
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
         if let notes = validateNotesMenuItem(menuItem) { return notes }
+        if let develop = validateDevelopMenuItem(menuItem) { return develop }
         if menuItem.action == #selector(moveSelectedTabToNewWindow(_:)) { return store.selected.map { canMoveToNewWindow([$0]) } == true }
         if menuItem.action == #selector(moveSelectedGroupToNewWindow(_:)) {
             guard let tab = store.selected, let group = store.group(of: tab) else { return false }

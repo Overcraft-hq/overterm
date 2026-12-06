@@ -60,30 +60,3 @@ package enum BrowserElementPick {
         return NSBitmapImageRep(cgImage: cut).representation(using: .png, properties: [:])
     }
 }
-
-/// The page's view: WebKit's own, with Ask an Agent About This Element…
-/// at the end of its right-click menu.
-@MainActor
-package final class BrowserWebView: WKWebView {
-    package var onAskAboutElement: (() -> Void)?
-
-    package static let askItemID = "browserAskAboutElement"
-
-    package override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
-        super.willOpenMenu(menu, with: event)
-        guard onAskAboutElement != nil, !menu.items.contains(where: { $0.identifier?.rawValue == Self.askItemID }) else { return }
-        if !menu.items.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(askItem())
-    }
-
-    /// The menu's item — the scenario's too.
-    package func askItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "Ask an Agent About This Element…", action: #selector(askAboutElement), keyEquivalent: "")
-        item.target = self
-        item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
-        item.identifier = NSUserInterfaceItemIdentifier(Self.askItemID)
-        return item
-    }
-
-    @objc private func askAboutElement() { onAskAboutElement?() }
-}

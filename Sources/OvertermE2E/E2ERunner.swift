@@ -1357,6 +1357,7 @@ package final class E2ERunner {
         check("browser_screenshot is a PNG", shot?["mimeType"] as? String == "image/png" && ((shot?["data"] as? String)?.count ?? 0) > 1000)
         await browserCameraChecks()
         await browserMaskChecks(tab: tab) { await tool($0) }
+        await browserPageBasicsChecks(tab: tab) { await tool($0, $1) }
         await browserNetworkChecks(workspace: workspace) { text(await tool($0, $1)) }
         await browserLinksChecks(tab: tab, workspace: workspace)
 
@@ -1426,6 +1427,7 @@ package final class E2ERunner {
         await browserFocusAddressChecks(tab: tab, second: scratch.appendingPathComponent("second.html"))
         await browserPortsChecks()
         await browserLinkPlacementChecks()
+        await browserDevelopChecks(tab: tab)
 
         // Off in Settings: no column, no pages, links go to your browser.
         Settings.shared.set("browser.enabled", .bool(false))
