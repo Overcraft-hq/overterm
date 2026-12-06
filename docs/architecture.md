@@ -3654,6 +3654,37 @@ driving it are in the same window as the code.
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **The network log** (Stage 6 of docs/design/browser/analysis.md,
+  `BrowserNetworkLog`, pure): each page's requests, fed by WebKit's private
+  resource-load delegate — `-[WKWebView _setResourceLoadDelegate:]`,
+  set only when the web view answers it (decided, 5), its four callbacks
+  (`webView:resourceLoad:didSendRequest:`, `…didPerformHTTPRedirection:newRequest:`,
+  `…didReceiveResponse:`, `…didCompleteWithError:response:`) taken by
+  `BrowserResourceLoadDelegate`, outside the main actor, which reads
+  `_WKResourceLoadInfo`'s properties only where they answer and hands
+  values to `BrowserNetworkRecorder` on the main thread. It records
+  whether or not the inspector is open: method, address, type, status,
+  timing, request and response headers, a request's body (64 KB each, 2 MB
+  a page, older ones let go first); never a response's body. Without the
+  selector the Network tab and `browser_network` say the log is
+  unavailable on this macOS and point to the inspector's Network tab.
+  Memory only: at most 1,000 requests a page — past it the oldest
+  successful ones go first, failed ones outlive them —, a new main-frame
+  document starting a new log unless Preserve Log is on, dropped with the
+  page; never in the session file or a log. The console area's Network
+  tab (`BrowserNetworkPanel`) lists them, failed ones (an error, a 4xx or
+  5xx) in the error colour and counted on the strip's Network button, a
+  filter and a Failed chip over it, the selection's detail whole beside
+  it (the person is the one looking). Copy as cURL
+  (`BrowserNetworkText.curl`) masks `Authorization`, `Proxy-Authorization`,
+  `Cookie`, `Set-Cookie` and any header `Secrets.isSecret` names whole,
+  other values' token shapes and credential pairs, an address's password
+  and secret-named query and fragment values, and the body's credential
+  pairs; Copy as cURL with Credentials asks first. `browser_network` gives
+  an agent the same list, failed first, masked the same way, an unlisted
+  host's addresses without their query, and one request's headers by its
+  id — bodies never, only its tab's pages (the pane's own workspace, the
+  bridge's per-pane token) on a host the gate allows.
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
   simulator's toolbars each have one. The browser's takes the page, masked
   (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,
