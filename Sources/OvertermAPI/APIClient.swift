@@ -213,7 +213,14 @@ package final class APIClient: Sendable {
 
     private let session: URLSession
     private let delegate: APISessionDelegate
-    private let ledger = Locked(TrustLedger())
+    /// What earlier requests trusted, and the flush the last revocation
+    /// started — kept together, behind one lock, so a request that starts
+    /// while another revokes either came before it or waits for its flush.
+    private struct TrustState {
+        var ledger = TrustLedger()
+        var flush: Task<Void, Never>?
+    }
+    private let trust = Locked(TrustState())
 
     package init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -247,7 +254,16 @@ package final class APIClient: Sendable {
         // again: a kept-alive connection was trusted when it was made, so
         // the next request makes a new one, and its certificate is checked.
         // The cookies stay.
-        if ledger.withLock({ $0.revokes(options) }) { await session.flush() }
+        // The flush is made and published with the ledger's change, under
+        // the lock: every request that starts after it — this one, and any
+        // other sent at the same moment to the same collection — waits for
+        // it before it can reuse a connection.
+        let session = self.session
+        let flush = trust.withLock { state -> Task<Void, Never>? in
+            if state.ledger.revokes(options) { state.flush = Task { await session.flush() } }
+            return state.flush
+        }
+        await flush?.value
         let started = Date()
         let task = APITaskDelegate(options: options)
         let (data, response) = try await session.data(for: request, delegate: task)
