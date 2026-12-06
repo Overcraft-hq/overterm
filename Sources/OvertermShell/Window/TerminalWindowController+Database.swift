@@ -42,6 +42,7 @@ extension TerminalWindowController {
         actions.report = { [weak self] in self?.reportDatabaseError($0) }
         actions.insert = { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) }
         actions.deleteSaved = { [weak self] in self?.deleteSavedQuery($0) }
+        actions.copyLinkValid = { [weak self] session, bucket, key, seconds in self?.copyStorageLink(session, bucket, key, expires: seconds) }
         return actions
     }
 
@@ -249,10 +250,10 @@ extension TerminalWindowController {
     }
 
     /// S3: a presigned link for an hour; GCS: the console's page.
-    package func copyStorageLink(_ session: StorageSession, _ bucket: String, _ key: String) {
+    package func copyStorageLink(_ session: StorageSession, _ bucket: String, _ key: String, expires: TimeInterval = 3600) {
         Task {
             do {
-                guard let link = try await session.client.link(bucket: bucket, key: key, expires: 3600) else { return }
+                guard let link = try await session.client.link(bucket: bucket, key: key, expires: expires) else { return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(link.absoluteString, forType: .string)
             } catch {

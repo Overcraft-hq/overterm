@@ -175,6 +175,22 @@ package actor GCSClient: StorageClient {
         }
     }
 
+    /// The objects' rewrite, asked again with its token until done — a
+    /// large object takes several calls (DB-G11).
+    package func copy(bucket: String, key: String, toBucket: String, key newKey: String) async throws {
+        var token: String?
+        for _ in 0..<1000 {
+            var address = "\(Self.api)/b/\(Self.encode(bucket))/o/\(Self.encode(key))/rewriteTo/b/\(Self.encode(toBucket))/o/\(Self.encode(newKey))"
+            if let token { address += "?rewriteToken=\(S3Signer.encode(token))" }
+            let (data, _) = try await send("POST", address, body: Data("{}".utf8), headers: ["Content-Type": "application/json"])
+            let answer = Self.json(data)
+            if answer["done"] as? Bool == true { return }
+            guard let next = answer["rewriteToken"] as? String else { return }
+            token = next
+        }
+        throw DatabaseError.failed("GCS didn't finish copying \(key).")
+    }
+
     /// The Cloud console's page for it (signed URLs need the key's own signature).
     package func link(bucket: String, key: String, expires: TimeInterval) async throws -> URL? {
         URL(

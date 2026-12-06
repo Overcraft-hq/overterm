@@ -4438,6 +4438,13 @@ destroying statement are there too).
   MariaDB's Verify Full takes a CA bundle (`DatabaseTLSFiles`), named,
   never copied. A client certificate for them, and RDS IAM tokens, are
   still to come.
+- **A stored file's verbs** (DB-G11): Rename…, Move… and Copy… copy on
+  the server (`StorageClient.copy` — S3's CopyObject, its 200-with-an-error
+  read; GCS's rewrite, its token followed), Rename and Move deleting the
+  old key only once the copy reads back (`StorageSession.copy`); the keys
+  from `StorageCopy` (pure). S3's Copy Link picks how long it stays good,
+  up to SigV4's week. Multipart upload and a folder's download are still
+  to come.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
