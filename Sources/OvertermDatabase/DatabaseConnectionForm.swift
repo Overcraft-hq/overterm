@@ -86,6 +86,8 @@ package struct DatabaseConnectionForm: View {
                 default: serverFields
                 }
                 Toggle("Read-only — refuse anything that writes", isOn: $connection.readOnly)
+                TextField("Group", text: $connection.group, prompt: Text(verbatim: "none — the panel lists it under this name"))
+                    .accessibilityIdentifier("databaseFormGroup")
                 productionField
                 agentFields
             }

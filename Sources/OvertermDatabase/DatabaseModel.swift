@@ -381,6 +381,8 @@ package final class DatabaseModel: ObservableObject {
     package var storageSessions: [UUID: StorageSession] = [:]
     /// Open folders of the tree: connection ids, `id/schema`, `id/schema/table`.
     @Published package var expanded: Set<String> = []
+    /// The panel's groups folded (DB-G13), by title.
+    @Published package var collapsedGroups: Set<String> = []
     /// The panel's filter (DB-U11): connections and saved queries by name,
     /// and what is already read — tables, columns, listed files — opened
     /// to show a match; nothing read for it.
