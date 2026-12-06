@@ -76,10 +76,16 @@ package final class UpdateChecker: ObservableObject {
     @Published package private(set) var ghProblem: GHProblem?
 
     /// gh's problem now: not installed is known without asking (no gh where
-    /// it is installed), signed out only from a check that failed so.
-    package var ghProblemNow: GHProblem? {
-        if GitHub.executable == nil { return .missing }
-        return ghProblem
+    /// it is installed — looked at each time About is drawn), signed out
+    /// only from a check that failed so.
+    package var ghProblemNow: GHProblem? { Self.ghProblem(last: ghProblem, installed: GitHub.executable != nil) }
+
+    /// gh's problem from the last check's and whether gh is there now: a
+    /// "missing" from before gh was installed is forgotten — signed in or
+    /// not is the next check's to say. Pure.
+    package nonisolated static func ghProblem(last: GHProblem?, installed: Bool) -> GHProblem? {
+        guard installed else { return .missing }
+        return last == .missing ? nil : last
     }
 
     /// A check's failure as gh's problem, or nil for any other. Pure.

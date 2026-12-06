@@ -235,4 +235,12 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(updates.homebrewCask, "/opt/homebrew/Caskroom/overterm")
         updates.caskroomOverride = nil
     }
+
+    /// gh installed since a check said it was missing: About stops saying so.
+    func testGhInstalledSinceTheCheckIsNoLongerSaidMissing() {
+        XCTAssertEqual(UpdateChecker.ghProblem(last: nil, installed: false), .missing)
+        XCTAssertNil(UpdateChecker.ghProblem(last: .missing, installed: true))
+        XCTAssertEqual(UpdateChecker.ghProblem(last: .signedOut, installed: true), .signedOut)
+        XCTAssertNil(UpdateChecker.ghProblem(last: nil, installed: true))
+    }
 }
