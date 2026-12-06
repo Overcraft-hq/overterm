@@ -183,12 +183,28 @@ package struct APIRequestPlan: Equatable, Sendable {
             headers.append(("Content-Type", type))
         }
 
+        return APIRequestPlan(
+            method: file.method, url: url, headers: headers, body: body, multipart: parts, unresolved: unresolved(file, variables: vars))
+    }
+
+    /// The variables the request's URL and headers use that nothing defines
+    /// — what `make` would put in `unresolved`, without making the rest: the
+    /// address bar's warning line, before Send, even for a request `make`
+    /// would refuse.
+    package static func unresolved(_ file: BruFile, context: Context) -> [String] {
+        var vars = context.variables
+        vars.collection = APIVariables.map(context.collectionFile?.preRequestVars ?? [])
+        vars.folders = context.folderFiles.map { APIVariables.map($0.preRequestVars) }
+        vars.request = APIVariables.map(file.preRequestVars)
+        return unresolved(file, variables: vars)
+    }
+
+    private static func unresolved(_ file: BruFile, variables vars: APIVariables) -> [String] {
         var unresolved = vars.unresolved(in: file.url)
         for pair in file.headers where pair.enabled {
             for name in vars.unresolved(in: pair.value) where !unresolved.contains(name) { unresolved.append(name) }
         }
-        return APIRequestPlan(
-            method: file.method, url: url, headers: headers, body: body, multipart: parts, unresolved: unresolved)
+        return unresolved
     }
 
     /// The request's auth, or — `inherit` — the nearest folder's that says

@@ -21,6 +21,12 @@ package final class APIRequestModel: ObservableObject {
     /// Why Prettify left the body as it was: the JSON's error, said beside
     /// the button; nil once one worked or the request changed.
     @Published package var prettifyProblem: String?
+    /// The `{{variables}}` the URL and headers use that nothing defines,
+    /// for the line under the address bar. Resolving reads the environment
+    /// and the keychain, so it is worked out when the text, the
+    /// environment or a run's variables change — after a pause in typing —
+    /// never as the view draws (`refreshUndefined`).
+    @Published package private(set) var undefinedVariables: [String] = []
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?
@@ -45,6 +51,16 @@ package final class APIRequestModel: ObservableObject {
         self.file = file
         // Open on what the request has: a body to edit, else its params.
         requestTab = file.bodyMode != .none ? .body : .params
+        // What is undefined, worked out again a moment after what it depends
+        // on changes: the text (each keystroke), the environment picked, a
+        // run's runtime variables. The first comes at once, from $file.
+        var changes: [AnyPublisher<Void, Never>] = [$file.map { _ in () }.eraseToAnyPublisher()]
+        if let workspace {
+            changes.append(workspace.$environmentName.map { _ in () }.eraseToAnyPublisher())
+            changes.append(workspace.environmentPicked.eraseToAnyPublisher())
+            changes.append(workspace.$results.map { [key = APIWorkspace.key(url)] in $0[key] }.removeDuplicates().map { _ in () }.eraseToAnyPublisher())
+            changes.append(workspace.$collections.map { $0.map(\.environments) }.removeDuplicates().map { _ in () }.eraseToAnyPublisher())
+        }
         // This request's result and whether it is in flight drive the
         // response half — not everything else the workspace publishes (the
         // panel's filter as it is typed, other requests): a large body
@@ -80,6 +96,10 @@ package final class APIRequestModel: ObservableObject {
                 .sink { [weak self] _ in self?.objectWillChange.send() }
                 .store(in: &cancellables)
         }
+        Publishers.MergeMany(changes)
+            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshUndefined() }
+            .store(in: &cancellables)
     }
 
     /// The buffer's text changed — typed in the source, undone, reloaded
@@ -205,7 +225,14 @@ package final class APIRequestModel: ObservableObject {
 
     /// The request as Send would make it — for Copy as cURL and the timeline.
     package func plan() throws -> APIRequestPlan {
-        guard let workspace else { return try APIRequestPlan.make(file, context: .init()) }
+        try APIRequestPlan.make(file, context: planContext())
+    }
+
+    /// What Send would make the request in: its collection, folders,
+    /// environment (secrets filled in), runtime variables and process env —
+    /// read now, the keychain too.
+    private func planContext() -> APIRequestPlan.Context {
+        guard let workspace else { return APIRequestPlan.Context() }
         let setup = workspace.setup(for: url, file: file)
         var context = APIRequestPlan.Context()
         context.collectionRoot = setup.collectionRoot
@@ -214,7 +241,14 @@ package final class APIRequestModel: ObservableObject {
         context.variables.environment = setup.environment
         context.variables.runtime = setup.runtime
         context.variables.processEnv = setup.processEnv
-        return try APIRequestPlan.make(file, context: context)
+        return context
+    }
+
+    /// Works out `undefinedVariables` now: the plan's `unresolved`, made
+    /// even when the plan itself would be refused.
+    package func refreshUndefined() {
+        let names = APIRequestPlan.unresolved(file, context: planContext())
+        if names != undefinedVariables { undefinedVariables = names }
     }
 
     /// The request, what came back and how the tests went, to an agent —

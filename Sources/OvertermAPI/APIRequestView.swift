@@ -125,6 +125,12 @@ package struct APIRequestView: View {
 
     /// What is wrong before anything is sent, a line each.
     @ViewBuilder private var notices: some View {
+        if !model.undefinedVariables.isEmpty {
+            APINoticeLine(
+                text: undefinedText, symbol: "questionmark.circle", color: APIResponseView.statusColor(400), theme: theme
+            )
+            .accessibilityIdentifier("apiUndefinedVariables")
+        }
         if let problem = model.curlProblem {
             APINoticeLine(
                 text: "Copy as cURL: " + problem, symbol: "exclamationmark.triangle.fill", color: APIResponseView.statusColor(500), theme: theme,
@@ -132,6 +138,15 @@ package struct APIRequestView: View {
             )
             .accessibilityIdentifier("apiCurlProblem")
         }
+    }
+
+    /// "Not defined in “Local”: {{token}}" — where to define them is the
+    /// environment picked, or none is.
+    private var undefinedText: String {
+        let names = model.undefinedVariables.map { "{{\($0)}}" }.joined(separator: ", ")
+        if model.collection == nil { return "Not defined: " + names }
+        guard let environment = model.environmentName else { return "Not defined — no environment picked: " + names }
+        return "Not defined in “\(environment)”: " + names
     }
 
     // MARK: The request's tabs

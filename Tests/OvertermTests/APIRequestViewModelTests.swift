@@ -112,4 +112,47 @@ final class APIRequestViewModelTests: XCTestCase {
         XCTAssertNotNil(result.error, "nothing to send to")
         XCTAssertEqual(result.environmentName, "Staging")
     }
+
+    // MARK: API-U4 — undefined variables, before Send
+
+    private func settles(_ seconds: Double = 3, _ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if condition() { return true }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return condition()
+    }
+
+    func testTheUndefinedVariablesAreTheURLsAndHeadersNamesNothingDefines() {
+        let (model, _) = model("get {\n  url: {{baseUrl}}/users/{{id}}?q={{$guid}}\n}\n\nheaders {\n  X-Key: {{key}}\n  ~X-Off: {{off}}\n}\n\nvars:pre-request {\n  id: 7\n}\n")
+        model.refreshUndefined()
+        XCTAssertEqual(model.undefinedVariables, ["baseUrl", "key"], "dynamic, request-defined and switched-off headers' aren't")
+    }
+
+    func testTheyAreSaidEvenWhenThePlanWouldBeRefused() throws {
+        let file = BruFile(parsing: "get {\n  url: {{host}}/x\n  auth: digest\n}\n")
+        XCTAssertThrowsError(try APIRequestPlan.make(file, context: .init()))
+        XCTAssertEqual(APIRequestPlan.unresolved(file, context: .init()), ["host"])
+    }
+
+    func testTheyAreWorkedOutAgainAfterAPauseNotOnEveryDraw() async throws {
+        let root = dir.appendingPathComponent("c", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("environments"), withIntermediateDirectories: true)
+        try "{\"version\":\"1\",\"name\":\"C\"}".write(to: root.appendingPathComponent("bruno.json"), atomically: true, encoding: .utf8)
+        try "vars {\n  baseUrl: http://x\n}\n".write(to: root.appendingPathComponent("environments/Local.bru"), atomically: true, encoding: .utf8)
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        let request = APIRequestModel(url: root.appendingPathComponent("R.bru"), text: "get {\n  url: {{baseUrl}}/x\n}\n", workspace: workspace)
+        let ok = await settles { request.undefinedVariables == ["baseUrl"] }
+        XCTAssertTrue(ok, "no environment: \(request.undefinedVariables)")
+        workspace.environmentName = "Local"
+        let defined = await settles { request.undefinedVariables.isEmpty }
+        XCTAssertTrue(defined, "Local defines it: \(request.undefinedVariables)")
+        request.setURL("{{baseUrl}}/{{id}}")
+        XCTAssertTrue(request.undefinedVariables.isEmpty, "not yet: after a pause in typing")
+        let typed = await settles { request.undefinedVariables == ["id"] }
+        XCTAssertTrue(typed, "\(request.undefinedVariables)")
+    }
 }

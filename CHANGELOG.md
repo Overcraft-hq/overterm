@@ -238,6 +238,7 @@ version is tagged `v<version>`.
 - Search: the Files and Notes scopes say why they show nothing — "Searching…", "No files or lines match" (Notes: "No notes or lines match"), or "Not a git checkout" — instead of an empty space under the chips
 - API client: Copy as cURL and Prettify say why they did nothing — the request's problem under the address bar, the JSON's error beside Prettify — instead of a beep
 - API client: the request's address bar has an environment chip that opens the panel's environment menu, and the response's summary names the environment it was sent with
+- API client: a line under the address bar names the {{variables}} nothing defines — in the environment picked, or with none picked — before the request is sent
 
 ## 1.6.8 — 2026-11-26
 
