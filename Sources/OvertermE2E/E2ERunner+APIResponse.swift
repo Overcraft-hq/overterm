@@ -81,6 +81,12 @@ extension E2ERunner {
             let target = out("blob.bin")
             check("…and saved as they came", (try? model.writeBody(to: target)) != nil && (try? Data(contentsOf: target)) == blob.body)
         }
+        // Nothing left dirty for what follows: the draft closed unsaved, and gone.
+        if let index = editor.buffers.firstIndex(where: { $0.url == draft }) { editor.removeBuffer(at: index) }
+        app.apiWorkspace.discardDraft(draft)
+        check(
+            "the previews' draft is discarded",
+            !editor.buffers.contains { $0.url == draft } && !FileManager.default.fileExists(atPath: draft.path) && !app.apiWorkspace.isDraft(draft))
     }
 }
 #endif
