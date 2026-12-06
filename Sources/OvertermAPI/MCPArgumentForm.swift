@@ -3,7 +3,8 @@ import Foundation
 /// A tool's arguments as a form, when its input schema is flat (API-U13):
 /// an object whose properties are each a string, a number, a whole number,
 /// a boolean or one of a list of strings. Anything deeper — an object in
-/// an object, an array, `anyOf` — keeps the JSON editor. Pure: the form
+/// an object, an array, `anyOf`, a `type` of several — keeps the JSON
+/// editor. Pure: the form
 /// reads and writes the arguments' JSON text, which stays what Call sends,
 /// so the form and the text are one thing seen two ways.
 package struct MCPArgumentForm: Equatable, Sendable {
@@ -44,8 +45,16 @@ package struct MCPArgumentForm: Equatable, Sendable {
             let strings = options.compactMap(\.string)
             return strings.count == options.count && !strings.isEmpty ? .choice(strings) : nil
         }
-        // ["string", "null"]: the one that isn't null.
-        let type = property["type"].string ?? property["type"].array?.compactMap(\.string).first { $0 != "null" }
+        // ["string", "null"]: the one that isn't null. Two or more besides
+        // null — ["string", "integer"] — is no one field: the JSON editor,
+        // and the check leaves it to the server.
+        let type: String?
+        if let types = property["type"].array {
+            let named = types.compactMap(\.string).filter { $0 != "null" }
+            type = named.count == 1 && types.count == named.count + (types.contains(.string("null")) ? 1 : 0) ? named[0] : nil
+        } else {
+            type = property["type"].string
+        }
         switch type {
         case "string": return .string
         case "integer": return .integer

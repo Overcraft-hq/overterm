@@ -36,6 +36,17 @@ final class MCPArgumentFormTests: XCTestCase {
         XCTAssertNil(MCPArgumentForm.make(schema(#"{"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"integer"}]}}}"#)))
         XCTAssertNil(MCPArgumentForm.make(schema(#"{"type":"object","properties":{"n":{"enum":[1,2]}}}"#)))
         XCTAssertNil(MCPArgumentForm.make(.null))
+        XCTAssertNil(
+            MCPArgumentForm.make(schema(#"{"type":"object","properties":{"value":{"type":["string","integer"]}}}"#)), "a type of several")
+    }
+
+    /// A property whose type is several: any of them is let through, the
+    /// server judging which.
+    func testAPropertyOfSeveralTypesTakesAnyOfThem() {
+        let s = schema(#"{"type":"object","properties":{"value":{"type":["string","integer"]},"n":{"type":["integer","null"]}}}"#)
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"value": 7}"#, schema: s), [])
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"value": "seven"}"#, schema: s), [])
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"n": "x"}"#, schema: s), ["“n” must be a whole number."], "one type besides null is still checked")
     }
 
     /// The form edits the JSON text: numbers as numbers, an optional field
