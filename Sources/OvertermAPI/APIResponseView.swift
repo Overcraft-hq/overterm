@@ -338,15 +338,27 @@ package struct APIResponseView: View {
 private struct APIPDFPreview: NSViewRepresentable {
     let data: Data
 
+    /// The bytes the view shows: compared on an update, never the
+    /// document's own `dataRepresentation()`, which writes the whole PDF
+    /// out again (and differs from what came) on every SwiftUI update.
+    final class Coordinator {
+        var shown: Data?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
         view.backgroundColor = .clear
         view.document = PDFDocument(data: data)
+        context.coordinator.shown = data
         return view
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
-        if view.document?.dataRepresentation() != data { view.document = PDFDocument(data: data) }
+        guard context.coordinator.shown != data else { return }
+        context.coordinator.shown = data
+        view.document = PDFDocument(data: data)
     }
 }
