@@ -1322,8 +1322,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func refreshChrome() {
         guard isViewLoaded else { return }
-        header.update(
-            buffers.map { .init(name: $0.name, path: $0.url?.path ?? "", dirty: $0.document.isDirty) }, active: activeIndex)
+        updateHeaderTabs()
         updateBreadcrumb()
         updateStatus()
         updateDiskBar()
@@ -1332,16 +1331,57 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         onActiveChanged?(active?.url)
     }
 
+    /// The header's tabs, each with the checkout it is in when that isn't
+    /// the selected tab's (EDIT-G13).
+    private func updateHeaderTabs() {
+        header.update(
+            buffers.map { .init(name: $0.name, path: $0.url?.path ?? "", dirty: $0.document.isDirty, elsewhere: elsewhere($0)) },
+            active: activeIndex)
+    }
+
+    /// The selected tab's checkout changed (another tab, another island):
+    /// the marks of files outside it follow, nothing else is redone.
+    package func checkoutChanged() {
+        guard isViewLoaded else { return }
+        updateHeaderTabs()
+        updateBreadcrumb()
+    }
+
+    /// The checkout a buffer's file is in, read once for that file.
+    package func checkoutRoot(of buffer: EditorBuffer) -> URL? {
+        guard let url = buffer.url, url.isFileURL, !buffer.document.isVirtual else { return nil }
+        if let cached = buffer.checkoutRoot, cached.url == url { return cached.root }
+        let root = Self.gitRoot(of: url)
+        buffer.checkoutRoot = (url, root)
+        return root
+    }
+
+    /// The checkout `buffer`'s file is in when it isn't the selected tab's
+    /// — its folder's name — or nil. A file inside it costs no read.
+    package func elsewhere(_ buffer: EditorBuffer) -> String? {
+        guard let url = buffer.url, !buffer.document.isVirtual, let root = workspaceRoot?() else { return nil }
+        let path = url.standardizedFileURL.path
+        let rootPath = root.standardizedFileURL.path
+        if path == rootPath || path.hasPrefix(rootPath + "/") { return nil }
+        // Only then through symlinks (/var is /private/var): read once each.
+        return EditorHeaderView.elsewhere(
+            path: url.resolvingSymlinksInPath().path, root: root.resolvingSymlinksInPath().path,
+            fileRoot: checkoutRoot(of: buffer)?.resolvingSymlinksInPath().path)
+    }
+
     package func updateBreadcrumb() {
-        guard let url = active?.url else { return breadcrumb.update(path: [], symbol: nil) }
+        guard let buffer = active, let url = buffer.url else { return breadcrumb.update(path: [], symbol: nil) }
         var parts: [String]
-        if let root = workspaceRoot?() ?? Self.gitRoot(of: url), url.path.hasPrefix(root.path + "/") {
+        let other = elsewhere(buffer)
+        // Another checkout's file: its path in its own checkout.
+        let base = other == nil ? workspaceRoot?() ?? Self.gitRoot(of: url) : checkoutRoot(of: buffer)
+        if let root = base, url.path.hasPrefix(root.path + "/") {
             parts = [root.lastPathComponent] + url.path.dropFirst(root.path.count + 1).split(separator: "/").map(String.init)
         } else {
             parts = url.pathComponents.suffix(3).map { $0 }
         }
         if parts.count > 6 { parts = [parts[0], "…"] + parts.suffix(4) }
-        breadcrumb.update(path: parts, symbol: symbolAtCaret()?.name)
+        breadcrumb.update(path: parts, symbol: symbolAtCaret()?.name, elsewhere: other)
     }
 
     package func updateStatus() {
