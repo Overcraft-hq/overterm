@@ -664,6 +664,18 @@ package final class SidebarKeyView: NSView {
         if !onKey(event) { super.keyDown(with: event) }
     }
 
+    /// ⌘↩ (the API tree's Send) is a key equivalent: taken here while this
+    /// view has the keyboard, before a request view's own ⌘↩ Send button
+    /// elsewhere in the window could take it.
+    package override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self, event.type == .keyDown, event.keyCode == 36 || event.keyCode == 76,
+            event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command, onKey(event)
+        {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     package override func accessibilityIdentifier() -> String { "sidebar.keyboard" }
 }
 

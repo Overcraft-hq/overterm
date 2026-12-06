@@ -157,8 +157,10 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     menu: each row's is one list (`RowMenuEntry`, `SidebarRowMenus`,
     `TerraformRootMenu`; Docker's the page's `ResourceVerb`s) drawn by
     SwiftUI for the click and by AppKit for the key. Docker's rows take the
-    page's letters for their verbs (`DockerPanelKey`, DOCK-U4). The API,
-    Notes, Database and Kubernetes panels have no keyboard rows yet (Esc
-    alone) — A11Y-U2 (#58), P14 (#24). *Tested:* the `keyboard` scenario
-    (`m` in each, content changing), `TerraformPanelKeyTests`, and
-    `DockerPanelTests` with the `docker` scenario.
+    page's letters for their verbs (`DockerPanelKey`, DOCK-U4). The API
+    panel's tree has keyboard rows but no `m` yet — its row menu is still
+    drawn only by SwiftUI; the Notes, Database and Kubernetes panels have no
+    keyboard rows yet (Esc alone) — A11Y-U2 (#58), P14 (#24). *Tested:* the
+    `keyboard` scenario (`m` in each, content changing),
+    `TerraformPanelKeyTests`, and `DockerPanelTests` with the `docker`
+    scenario.

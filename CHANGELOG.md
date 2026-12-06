@@ -29,6 +29,7 @@ version is tagged `v<version>`.
 - Release notes: the first open spelled out — Done, then Privacy & Security's Open Anyway, or `xattr` — and that a permission such as the microphone may be asked again after an update
 - Inbox: the strip's chip, the Inbox, the Agents overview and the menu bar's tooltip count what waits in the same words — "2 waiting · 1 failed · 1 finished"
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
+- Browser and simulator: a camera in each toolbar takes a screenshot of the page or the device's screen — copied to the clipboard, and shown small in the corner to drag out as a file (kept until Overterm quits)
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - ⌘K over the Docker, Kubernetes and Activity pages lists the selected row's actions first, as its right-click menu has them: the ones that can't be done now dimmed with why, a write asked first as from the menu
@@ -248,6 +249,19 @@ version is tagged `v<version>`.
 - Docker: a compose project's row in the panel opens the project on the right, where a container opens — its merged logs and its services — instead of only folding
 - Docker: the panel works by keyboard once clicked or focused — ↑↓ walk its rows, ←→ fold a project, ↩ opens a row on the right, m its menu, and the page's letters (s, r, e, u, D…) do the row's verbs; a row shows it is busy while its verb runs, and the panel's error line has a × to dismiss it
 - Docker: a container outside the checkout that exits with an error or turns unhealthy stays in the panel for a few minutes — red, with its exit code, Ask Why in its menu and a × to dismiss it — even when the panel lists nothing else running elsewhere
+- API client: Copy as cURL and Prettify say why they did nothing — the request's problem under the address bar, the JSON's error beside Prettify — instead of a beep
+- API client: the request's address bar has an environment chip that opens the panel's environment menu, and the response's summary names the environment it was sent with
+- API client: a line under the address bar names the {{variables}} nothing defines — in the environment picked, or with none picked — before the request is sent
+- API client: a request's Token and API key fields are masked with a show/hide button, and a credential typed there as it is can be moved to a secret of the environment — {{name}} in the file, the value in the keychain
+- API client: a request's Settings tab sets its own timeout and redirects (Bruno's `timeout` and `followRedirects` keys) over the app's, and lets one HTTPS host of a collection through with its certificate unchecked — kept on this Mac, shown beside the URL
+- API client: the response's body has a find bar (Edit ▸ Find…) and Save Body As…, which writes its bytes as they came; an image or a PDF is shown as one, and any other binary body says its size and type instead of showing garbage
+- API client: an environment opens as a table of its variables — marking one secret moves its value to the keychain and leaves only its name in the file — and Folder Settings and collection.bru open with the request's Headers, Auth, Vars, Script, Tests and Docs tabs; the eye still shows the text
+- API client: an MCP tool with a flat input schema takes its arguments in a form — a picker for choices, a switch for booleans, fields for text and numbers, required ones marked — with the JSON a click away; Call checks required arguments and types first and says what is wrong under them
+- API client: a request whose tests or assertions pass counts as passed whatever its status — a 404 they expect is passed in the panel, the Runner and an agent's run; the panel shows the status's colour and the tests' tick apart
+- API client: ⌘K lists the collection's requests — method, name and folders — and opens the one you pick, and offers Switch Environment to each other environment; both only from what the panel has already read
+- API client: an import's notes stay in a strip under the panel's pickers until dismissed, instead of an alert that stopped the work
+- API client: the request tree works by keyboard once the sidebar has it (a click on a row gives it) — ↑↓ move, ←→ fold and unfold, ↩ opens, ⌘↩ sends, ⌫ moves to the Trash after asking — and each row tells VoiceOver its method, name and last status
+- API client: requests reorder with Move Up / Move Down in the row's menu or a drag onto another request, and move between folders with Move to Folder or a drag onto a folder — only the affected requests' seq is rewritten, unsaved edits saved first
 - Settings: the JSON button shows a dot while edits aren't saved, and switching section or closing the Settings tab asks Save, Discard or Cancel instead of dropping them
 - Settings: a shortcut's conflict is written in its row, and recording a key another command has asks Reassign, Keep Both or Cancel before anything is saved
 - Settings: a search lists every matching setting under its section in one scrolling list, and the section list shows how many each has

@@ -331,8 +331,32 @@ package struct MCPPageView: View {
                                 .frame(maxHeight: 120)
                         }
                         .font(.system(size: ChromeMetrics.text(10.5)))
+                        if inspector.argumentForm != nil {
+                            Button {
+                                inspector.argumentsAsJSON.toggle()
+                            } label: {
+                                Image(systemName: inspector.argumentsAsJSON ? "list.bullet.rectangle" : "curlybraces").font(.system(size: ChromeMetrics.text(11)))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(theme.text2)
+                            .help(inspector.argumentsAsJSON ? "Show the arguments as a form" : "Show the arguments as JSON")
+                            .accessibilityIdentifier("mcpArgumentsMode")
+                        }
                     }
-                    APICodeView(text: $inspector.toolArguments, language: "json", accessibilityIdentifier: "mcpArguments").frame(minHeight: 70)
+                    if let form = inspector.argumentForm, !inspector.argumentsAsJSON {
+                        MCPArgumentFormView(inspector: inspector, form: form, theme: theme).frame(minHeight: 70)
+                    } else {
+                        APICodeView(text: $inspector.toolArguments, language: "json", accessibilityIdentifier: "mcpArguments").frame(minHeight: 70)
+                    }
+                    if !inspector.argumentProblems.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(inspector.argumentProblems, id: \.self) { problem in
+                                Label(problem, systemImage: "exclamationmark.circle").font(.system(size: ChromeMetrics.text(11)))
+                            }
+                        }
+                        .foregroundStyle(DiffColors.removed)
+                        .accessibilityIdentifier("mcpArgumentProblems")
+                    }
                     HStack {
                         if inspector.running { ProgressView().controlSize(.mini) }
                         Spacer()
@@ -537,5 +561,109 @@ package enum MCPContent {
         if result["structuredContent"] != .null { out.append(.json(result["structuredContent"])) }
         if out.isEmpty { out.append(.json(result)) }
         return out
+    }
+}
+
+
+/// A flat schema's arguments as fields (API-U13): a picker for a list of
+/// choices, a switch for a boolean, a field for text and numbers, the
+/// required ones marked. Every change is a change to the arguments' JSON,
+/// which Call sends and the JSON view shows.
+/// A text or number field over one argument. What is typed is kept while
+/// it says the value stored ("1." is 1 on its way to 1.5): shown from the
+/// JSON on every keystroke, a decimal point vanished as it was typed.
+/// Changed elsewhere — the JSON view, another tool picked — the stored
+/// value shows again.
+private struct MCPArgumentTextField: View {
+    @ObservedObject var inspector: MCPInspector
+    let field: MCPArgumentForm.Field
+    let placeholder: String
+    @ObservedObject var theme: ChromeTheme
+    @State private var draft: String?
+
+    var body: some View {
+        let stored = MCPArgumentForm.object(of: inspector.toolArguments)[field.name]
+        let shown = draft.flatMap { MCPArgumentForm.says($0, stored, as: field) ? $0 : nil } ?? MCPArgumentForm.display(stored)
+        TextField(
+            placeholder,
+            text: Binding(
+                get: { shown },
+                set: {
+                    draft = $0
+                    inspector.setArgument(field, $0)
+                })
+        )
+        .textFieldStyle(.plain)
+        .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+        .foregroundStyle(theme.text)
+        .padding(.horizontal, 6)
+        .frame(height: ChromeMetrics.row(22))
+        .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowHover.opacity(0.6)))
+    }
+}
+
+private struct MCPArgumentFormView: View {
+    @ObservedObject var inspector: MCPInspector
+    let form: MCPArgumentForm
+    @ObservedObject var theme: ChromeTheme
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if form.fields.isEmpty {
+                    Text("This tool takes no arguments.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                }
+                ForEach(form.fields) { field in
+                    row(field)
+                }
+            }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityIdentifier("mcpArgumentForm")
+    }
+
+    private func row(_ field: MCPArgumentForm.Field) -> some View {
+        let text = Binding(get: { inspector.argument(field) }, set: { inspector.setArgument(field, $0) })
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                HStack(spacing: 2) {
+                    Text(verbatim: field.name).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
+                    if field.required {
+                        Text(verbatim: "*").font(.system(size: ChromeMetrics.text(11.5), weight: .bold)).foregroundStyle(DiffColors.removed)
+                            .help("Required")
+                    }
+                }
+                .frame(width: 130, alignment: .leading)
+                switch field.kind {
+                case .boolean:
+                    Toggle("", isOn: Binding(get: { text.wrappedValue == "true" }, set: { text.wrappedValue = $0 ? "true" : "false" }))
+                        .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                    Spacer()
+                case .choice(let options):
+                    Picker("", selection: text) {
+                        if !field.required || !options.contains(text.wrappedValue) { Text("—").tag("") }
+                        ForEach(options, id: \.self) { option in Text(verbatim: option).tag(option) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    Spacer()
+                case .string, .integer, .number:
+                    MCPArgumentTextField(inspector: inspector, field: field, placeholder: placeholder(field), theme: theme)
+                }
+            }
+            if !field.description.isEmpty {
+                Text(verbatim: field.description).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2)
+                    .padding(.leading, 138)
+            }
+        }
+    }
+
+    private func placeholder(_ field: MCPArgumentForm.Field) -> String {
+        switch field.kind {
+        case .integer: field.required ? "whole number" : "whole number (optional)"
+        case .number: field.required ? "number" : "number (optional)"
+        default: field.required ? "text" : "text (optional)"
+        }
     }
 }

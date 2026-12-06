@@ -14,9 +14,28 @@ package final class APIRequestModel: ObservableObject {
     @Published package var responseTab: ResponseTab = .body
     /// Body shown as sent (raw) rather than indented.
     @Published package var rawBody = false
+    /// Why the last Copy as cURL copied nothing — the plan's own message
+    /// (`APIRequestPlan.Problem`), said under the address bar; nil once
+    /// one worked or the request changed.
+    @Published package var curlProblem: String?
+    /// Why Prettify left the body as it was: the JSON's error, said beside
+    /// the button; nil once one worked or the request changed.
+    @Published package var prettifyProblem: String?
+    /// The `{{variables}}` the URL and headers use that nothing defines,
+    /// for the line under the address bar. Resolving reads the environment
+    /// and the keychain, so it is worked out when the text, the
+    /// environment or a run's variables change — after a pause in typing —
+    /// never as the view draws (`refreshUndefined`).
+    @Published package private(set) var undefinedVariables: [String] = []
+    /// What the last "Move to a secret" said: where the value went, or why
+    /// it couldn't.
+    @Published package var secretNote: String?
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?
+    /// A request, or a folder's or the collection's settings (`folder.bru`,
+    /// `collection.bru`): the same tabs, where they apply (API-U10).
+    package let kind: APIFileKind
     private var cancellables: Set<AnyCancellable> = []
 
     package enum RequestTab: String, CaseIterable, Identifiable {
@@ -31,13 +50,25 @@ package final class APIRequestModel: ObservableObject {
         package var title: String { rawValue.capitalized }
     }
 
-    package init(url: URL, text: String, workspace: APIWorkspace?) {
+    package init(url: URL, text: String, workspace: APIWorkspace?, kind: APIFileKind = .request) {
         self.url = url
         self.workspace = workspace
+        self.kind = kind
         let file = BruFile(parsing: text)
         self.file = file
-        // Open on what the request has: a body to edit, else its params.
-        requestTab = file.bodyMode != .none ? .body : .params
+        // Open on what the request has: a body to edit, else its params; a
+        // folder or the collection on its headers.
+        requestTab = kind != .request ? .headers : file.bodyMode != .none ? .body : .params
+        // What is undefined, worked out again a moment after what it depends
+        // on changes: the text (each keystroke), the environment picked, a
+        // run's runtime variables. The first comes at once, from $file.
+        var changes: [AnyPublisher<Void, Never>] = [$file.map { _ in () }.eraseToAnyPublisher()]
+        if let workspace {
+            changes.append(workspace.$environmentName.map { _ in () }.eraseToAnyPublisher())
+            changes.append(workspace.environmentPicked.eraseToAnyPublisher())
+            changes.append(workspace.$results.map { [key = APIWorkspace.key(url)] in $0[key] }.removeDuplicates().map { _ in () }.eraseToAnyPublisher())
+            changes.append(workspace.$collections.map { $0.map(\.environments) }.removeDuplicates().map { _ in () }.eraseToAnyPublisher())
+        }
         // This request's result and whether it is in flight drive the
         // response half — not everything else the workspace publishes (the
         // panel's filter as it is typed, other requests): a large body
@@ -60,7 +91,23 @@ package final class APIRequestModel: ObservableObject {
                 .dropFirst()
                 .sink { [weak self] _ in self?.objectWillChange.send() }
                 .store(in: &cancellables)
+            // The address bar's chip: a pick of this request's collection
+            // that isn't the panel's, and the collections read (the chip
+            // shows once the request's is known).
+            workspace.environmentPicked
+                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .store(in: &cancellables)
+            workspace.$collections
+                .map { $0.map(\.environments) }
+                .removeDuplicates()
+                .dropFirst()
+                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .store(in: &cancellables)
         }
+        Publishers.MergeMany(changes)
+            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshUndefined() }
+            .store(in: &cancellables)
     }
 
     /// The buffer's text changed — typed in the source, undone, reloaded
@@ -69,6 +116,7 @@ package final class APIRequestModel: ObservableObject {
     package func textChanged(_ text: String) {
         guard text != file.text else { return }
         file = BruFile(parsing: text)
+        clearProblems()
     }
 
     /// Applies `change` and hands the new text to the editor.
@@ -77,7 +125,15 @@ package final class APIRequestModel: ObservableObject {
         change(&copy)
         guard copy != file else { return }
         file = copy
+        clearProblems()
         onEdit?(copy.text)
+    }
+
+    /// What a failed Copy as cURL or Prettify said is about the request as
+    /// it was: changed, it may hold no longer.
+    private func clearProblems() {
+        if curlProblem != nil { curlProblem = nil }
+        if prettifyProblem != nil { prettifyProblem = nil }
     }
 
     // MARK: The URL and its params, kept in step as Bruno keeps them
@@ -153,13 +209,21 @@ package final class APIRequestModel: ObservableObject {
         return names
     }
 
+    // MARK: The environment
+
+    /// The collection this request is in, as the workspace has read it.
+    package var collection: BrunoCollection? { workspace?.collection(containing: url) }
+
+    /// The environment Send would use now: its collection's pick.
+    package var environmentName: String? { collection.flatMap { workspace?.pickedEnvironment(for: $0) } }
+
     // MARK: Sending
 
     package var result: APIExecution.Result? { workspace?.result(for: url) }
     package var isSending: Bool { workspace?.isSending(url) == true }
 
     package func send() {
-        guard let workspace else { return }
+        guard let workspace, kind == .request else { return }
         if file.isGRPC {
             if workspace.grpcResult(for: url)?.running == true { workspace.cancelGRPC(url) } else { workspace.sendGRPC(file, at: url) }
             return
@@ -169,7 +233,14 @@ package final class APIRequestModel: ObservableObject {
 
     /// The request as Send would make it — for Copy as cURL and the timeline.
     package func plan() throws -> APIRequestPlan {
-        guard let workspace else { return try APIRequestPlan.make(file, context: .init()) }
+        try APIRequestPlan.make(file, context: planContext())
+    }
+
+    /// What Send would make the request in: its collection, folders,
+    /// environment (secrets filled in), runtime variables and process env —
+    /// read now, the keychain too.
+    private func planContext() -> APIRequestPlan.Context {
+        guard let workspace else { return APIRequestPlan.Context() }
         let setup = workspace.setup(for: url, file: file)
         var context = APIRequestPlan.Context()
         context.collectionRoot = setup.collectionRoot
@@ -178,7 +249,63 @@ package final class APIRequestModel: ObservableObject {
         context.variables.environment = setup.environment
         context.variables.runtime = setup.runtime
         context.variables.processEnv = setup.processEnv
-        return try APIRequestPlan.make(file, context: context)
+        return context
+    }
+
+    /// Works out `undefinedVariables` now: the plan's `unresolved`, made
+    /// even when the plan itself would be refused.
+    package func refreshUndefined() {
+        let context = planContext()
+        let names = APIRequestPlan.unresolved(file, context: context)
+        if names != undefinedVariables { undefinedVariables = names }
+        // Where it goes, variables filled in: whose certificate the
+        // Settings tab and the address bar speak of. Only the URL: making
+        // the whole plan would read every file a body attaches, here, on
+        // the main thread, at every pause in typing.
+        let address = APIRequestPlan.url(file, context: context)
+        if address != resolvedURL { resolvedURL = address }
+    }
+
+    // MARK: TLS
+
+    /// The URL Send would reach, as last worked out with the undefined
+    /// variables (`refreshUndefined`); nil while it can't be made.
+    @Published package private(set) var resolvedURL: URL?
+    /// Why the last change to the host's certificate check wasn't kept.
+    @Published package var tlsProblem: String?
+
+    /// The HTTPS host Send would reach, lowercased.
+    package var secureHost: String? {
+        guard let url = resolvedURL, ["https", "wss"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { return nil }
+        return host.lowercased()
+    }
+
+    /// Whether that host's certificate would be taken unchecked — Settings
+    /// off for every request, or this collection's exception for the host.
+    /// Said beside the URL.
+    package var certificateUnchecked: Bool {
+        guard let host = secureHost, let workspace else { return false }
+        return workspace.requestOptions(for: file, collection: collection?.root).trusts(host)
+    }
+
+    /// Whether the collection lets this host through unchecked — its own
+    /// exception, not Settings'.
+    package var hostExcepted: Bool {
+        guard let host = secureHost, let workspace else { return false }
+        return workspace.tls.isRelaxed(host, in: collection?.root)
+    }
+
+    /// Lets the host through unchecked for this collection, or checks it
+    /// again — kept in Overterm's folder, never the collection's files.
+    package func setHostExcepted(_ excepted: Bool) {
+        guard let host = secureHost, let workspace, let collection else { return }
+        do {
+            try workspace.tls.set(excepted, host: host, in: collection.root)
+            tlsProblem = nil
+        } catch {
+            tlsProblem = error.localizedDescription
+        }
+        objectWillChange.send()
     }
 
     /// The request, what came back and how the tests went, to an agent —
@@ -197,18 +324,192 @@ package final class APIRequestModel: ObservableObject {
         do {
             text = try plan().curl
         } catch {
-            NSSound.beep()
+            // Said, never a beep alone (docs/vocabulary.md, 6).
+            curlProblem = error.localizedDescription
             return
         }
+        curlProblem = nil
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    // MARK: A credential in the file
+
+    /// A plain credential in an auth field — written into the .bru file,
+    /// which goes into the repository — and the environment it could be a
+    /// secret of.
+    package struct SecretOffer: Equatable {
+        /// The auth block and its field: `auth:bearer`'s `token`.
+        package let block: String
+        package let field: String
+        /// The name it would be kept by, before any clash is settled.
+        package let name: String
+        /// Nil: no environment picked, so nowhere to keep it — said so.
+        package let environment: String?
+    }
+
+    /// The offer under the Token (bearer) or the API key's Value field, when
+    /// what is typed there looks like a credential. Cheap — no keychain, no
+    /// file read: it is asked as the view draws.
+    package func secretOffer(_ mode: BruFile.AuthMode) -> SecretOffer? {
+        let block = "auth:\(mode.rawValue)"
+        let field: String
+        let name: String
+        switch mode {
+        case .bearer:
+            field = "token"
+            name = "token"
+        case .apikey:
+            field = "value"
+            name = Self.variableName(file.value("key", in: block) ?? "") ?? "apiKey"
+        default:
+            return nil
+        }
+        // The field says what it holds — a token, an API key — the names
+        // Secrets reads as secret (Sources/OvertermCore/Secrets.swift).
+        let value = file.value(field, in: block) ?? ""
+        guard Self.looksLikeCredential(value, field: mode == .bearer ? "token" : "apiKey") else { return nil }
+        return SecretOffer(block: block, field: field, name: name, environment: environmentName)
+    }
+
+    /// A value typed as it is, no `{{variable}}`, in a field whose name
+    /// `Secrets.isSecret` calls secret, long enough to be one — or shaped
+    /// like one by `Secrets.scrubCredentials` (a JWT, `ghp_…`, a blob).
+    package nonisolated static func looksLikeCredential(_ value: String, field: String) -> Bool {
+        let value = value.trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty, !value.contains("{{"), Secrets.isSecret(field) else { return false }
+        return value.count >= 8 || Secrets.scrubCredentials(value) != value
+    }
+
+    /// A header's name as a variable's: what Bruno allows in one (letters,
+    /// digits, `_`, `-`, `.`); nil when nothing is left.
+    package nonisolated static func variableName(_ text: String) -> String? {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-."))
+        var kept = ""
+        for scalar in text.unicodeScalars where scalar.isASCII && allowed.contains(scalar) { kept.unicodeScalars.append(scalar) }
+        return kept.isEmpty ? nil : kept
+    }
+
+    /// Keeps the field's value as a secret of the environment picked — the
+    /// keychain — and puts `{{name}}` in its place in the file: one edit
+    /// to the buffer, made only once the secret is kept.
+    package func moveToSecret(_ offer: SecretOffer) {
+        guard let workspace, let collection, let environment = offer.environment ?? environmentName else {
+            secretNote = "Pick an environment first: its secrets are where the value would go."
+            return
+        }
+        let value = (file.value(offer.field, in: offer.block) ?? "").trimmingCharacters(in: .whitespaces)
+        // The request's and its folders' own variables win over the
+        // environment's: a name one of them holds isn't the secret's.
+        var shadowing: [String: String] = [:]
+        for folder in workspace.setup(for: url, file: file).folderFiles { shadowing.merge(APIVariables.map(folder.preRequestVars)) { $1 } }
+        shadowing.merge(APIVariables.map(file.preRequestVars)) { $1 }
+        do {
+            let name = try workspace.addSecret(offer.name, value: value, environment: environment, in: collection, shadowing: shadowing)
+            update { $0.setValue("{{\(name)}}", for: offer.field, in: offer.block) }
+            secretNote = "Moved to {{\(name)}}, a secret of “\(environment)” in the keychain — save the file to take the value out of it."
+        } catch {
+            secretNote = error.localizedDescription
+        }
+    }
+
+    /// The JSON body indented, or why it can't be: its JSON error, beside
+    /// the button.
+    package func prettifyBody() {
+        do {
+            let pretty = try Self.prettyJSON(file.body(.json) ?? "")
+            update { $0.setBody(.json, pretty) }
+            prettifyProblem = nil
+        } catch {
+            prettifyProblem = error.localizedDescription
+        }
+    }
+
+    package struct PrettifyProblem: LocalizedError, Equatable {
+        package let message: String
+        package var errorDescription: String? { message }
+    }
+
+    /// `text` indented as Bruno's writer and most people write JSON; what
+    /// JSONSerialization says is wrong with it, thrown.
+    package nonisolated static func prettyJSON(_ text: String) throws -> String {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PrettifyProblem(message: "Not JSON: the body is empty.")
+        }
+        let object: Any
+        do {
+            object = try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
+        } catch {
+            throw PrettifyProblem(message: "Not JSON: " + jsonMessage(error))
+        }
+        let pretty = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .withoutEscapingSlashes, .fragmentsAllowed])
+        // JSONSerialization indents with two spaces and ` : `; Bruno's
+        // writer and most people use `: `.
+        return String(decoding: pretty, as: UTF8.self).replacingOccurrences(of: "\" : ", with: "\": ")
+    }
+
+    /// JSONSerialization's own words for where the text went wrong — its
+    /// debug description ("Unexpected character … around line 1, column
+    /// 9."), else the error's.
+    private nonisolated static func jsonMessage(_ error: Error) -> String {
+        let error = error as NSError
+        if let said = error.userInfo[NSDebugDescriptionErrorKey] as? String, !said.isEmpty { return said }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError,
+            let said = underlying.userInfo[NSDebugDescriptionErrorKey] as? String, !said.isEmpty
+        {
+            return said
+        }
+        return error.localizedDescription
+    }
+
+    // MARK: The response's body
+
+    /// Save Body As…: the save panel, then the bytes as they came — never the
+    /// indented text the pane shows.
+    package func saveBody() {
+        guard let response = result?.response else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = response.suggestedFileName
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let target = panel.url else { return }
+        do {
+            try writeBody(to: target)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    /// The last response's body, byte for byte, to `target`.
+    package func writeBody(to target: URL) throws {
+        guard let response = result?.response else { throw CocoaError(.fileWriteUnknown) }
+        try response.writeBody(to: target)
     }
 
     /// A GraphQL request: its Schema tab, its query completed from it.
     package var isGraphQL: Bool { file.requestType == "graphql" || file.bodyMode == .graphql }
 
-    /// The tabs this request has: Schema only for GraphQL.
-    package var tabs: [RequestTab] { RequestTab.allCases.filter { $0 != .schema || isGraphQL } }
+    /// The tabs this request has: Schema only for GraphQL. A folder's and the
+    /// collection's settings have what Bruno gives them: headers, auth, vars,
+    /// scripts, tests and docs.
+    package var tabs: [RequestTab] {
+        guard kind == .request else { return [.headers, .auth, .vars, .script, .tests, .docs] }
+        return RequestTab.allCases.filter { $0 != .schema || isGraphQL }
+    }
+
+    // MARK: Auth, where the file keeps it
+
+    /// A request's is its method block's `auth:`; a folder's and the
+    /// collection's, `auth { mode: }`.
+    package var authMode: BruFile.AuthMode { kind == .request ? file.authMode : file.defaultAuthMode }
+
+    package func setAuthMode(_ mode: BruFile.AuthMode) {
+        update { file in
+            if kind == .request { file.authMode = mode } else { file.defaultAuthMode = mode }
+        }
+    }
+
+    /// The collection has nothing above it to inherit from.
+    package var authModes: [BruFile.AuthMode] { BruFile.AuthMode.allCases.filter { kind != .collection || $0 != .inherit } }
 
     /// What may finish the word at the caret in the GraphQL query, from the schema.
     package func graphQLCompletions(before text: String) -> [String] {

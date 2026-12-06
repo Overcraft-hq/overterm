@@ -3298,6 +3298,19 @@ driving it are in the same window as the code.
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
+  simulator's toolbars each have one. The browser's takes the page as it
+  shows — `BrowserSession.screenshot()`, the picture `browser_screenshot`
+  gives agents — and the simulator's the booted device's screen at its own
+  resolution (`SimulatorControl.screenshotPNG`, `simctl io … screenshot
+  --type png`). The PNG goes to the clipboard as an image and as the file
+  (an isolated run's own clipboard, `GhosttyRuntime.pasteboard`), and is
+  written to this run's folder, `AppEnvironment.screenshotsDirectory`
+  (`$TMPDIR/<bundle id>.screenshots-<pid>`), removed at quit (`endRun`).
+  `ScreenshotThumbnailView` shows it small in the pane's corner for eight
+  seconds (kept while the pointer is on it): dragged, it hands over the
+  file; clicked, it opens in its app. Nothing in the picture is masked —
+  it is what the pane shows. Recording and full-page capture are not here.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
   while the browser has the keyboard; target=_blank and window.open open a
@@ -3447,7 +3460,17 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   its text, through the text view, so ⌘S, undo, the unsaved mark and an
   agent's rewrite on disk work as for any file. The URL's query and the
   params are kept in step; `:name` segments are the path params.
-  `folder.bru`, `collection.bru` and environments open as text.
+  `folder.bru` and `collection.bru` open as the request's tabs that apply
+  (`APIRequestModel.kind`, `APIFileKind`: headers, auth in `auth { mode: }`,
+  vars, scripts, tests, docs), an environment as a table
+  (`APIEnvironmentModel`, `APIEnvironmentTable`, pure): a variable marked
+  secret has its value moved to the keychain store at once and only its
+  name in `vars:secret`; the eye shows the text of each.
+  The response's body is shown by what it is (`APIResponse.bodyKind`: the
+  media type, else the first bytes) — text with AppKit's find bar
+  (`APICodeView.findable`, Edit ▸ Find…), an image, a PDF (PDFKit), or a
+  note with the size of bytes that aren't text; Save Body As… writes the
+  bytes as they came (`writeBody`), never the indented text.
 - **The panel and the Runner** (`APIWorkspace`, `APIPanelView`,
   `APIRunner`): one workspace per window, following the checkout the
   selected tab shows, reading the disk only while its panel is on screen
@@ -3505,7 +3528,10 @@ event stream is read by `SSELines`, which keeps the empty lines that end
 events — `AsyncBytes.lines` drops them. A request unanswered in 60 s fails.
 `MCPInspector` (the API workspace's) lists tools, resources (and templates)
 and prompts, calls a tool with JSON arguments started from its input schema,
-logs every message and stderr; `MCPPageView` is the right-hand slot's page.
+logs every message and stderr; a flat schema's arguments are a form over that
+JSON (`MCPArgumentForm`, pure: strings, numbers, booleans, enums of strings —
+anything deeper keeps the JSON editor), and Call checks required arguments
+and the top level's types first (`argumentProblems`); `MCPPageView` is the right-hand slot's page.
 
 ### gRPC
 

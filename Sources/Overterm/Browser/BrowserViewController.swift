@@ -32,6 +32,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     private let back = NSButton()
     private let forward = NSButton()
     private let reload = NSButton()
+    package private(set) var cameraButton = NSButton()
     package private(set) var address = NSTextField()
     private let progress = NSView()
     private var progressWidth: NSLayoutConstraint!
@@ -70,6 +71,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         button(back, "chevron.left", "Back", #selector(goBack), id: "browserBack")
         button(forward, "chevron.right", "Forward", #selector(goForward), id: "browserForward")
         button(reload, "arrow.clockwise", "Reload", #selector(reloadOrStop), id: "browserReload")
+        button(cameraButton, "camera", "Take a Screenshot — copied, and kept to drag out", #selector(takeScreenshot), id: "browserScreenshot")
         let ask = NSButton()
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
         let inspect = NSButton()
@@ -102,7 +104,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, ask, inspect, siteData, external, zoomButton, close]
+        let views: [NSView] = [back, forward, reload, field, cameraButton, ask, inspect, siteData, external, zoomButton, close]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -151,7 +153,8 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 2),
             reload.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 2),
             field.leadingAnchor.constraint(equalTo: reload.trailingAnchor, constant: 6),
-            field.trailingAnchor.constraint(equalTo: ask.leadingAnchor, constant: -6),
+            field.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -6),
+            cameraButton.trailingAnchor.constraint(equalTo: ask.leadingAnchor, constant: -2),
             field.heightAnchor.constraint(equalToConstant: 24),
             field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
@@ -191,7 +194,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             clear.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -10),
             clear.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
         ])
-        for view in [back, forward, reload, ask, inspect, siteData, external, zoomButton, close] {
+        for view in [back, forward, reload, cameraButton, ask, inspect, siteData, external, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -340,6 +343,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
         reload.toolTip = loading ? "Stop" : "Reload"
         empty.isHidden = url != nil
+        cameraButton.isEnabled = url != nil
     }
 
     private func updateProgress(_ value: Double) {
@@ -420,6 +424,22 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     @objc private func goForward() { session?.goForward() }
     @objc private func reloadOrStop() { session?.isLoading == true ? session?.stop() : session?.reload() }
     @objc private func askAgent() { session.map { onAskAgent?($0) } }
+
+    /// The camera: the page as it shows (the agents' `browser_screenshot`,
+    /// the same picture), to the clipboard and kept as a file to drag out
+    /// (`PaneScreenshot`). Nothing in it is masked.
+    @objc package func takeScreenshot() {
+        guard let session, session.url != nil else { return }
+        let source = session.url?.host() ?? "Browser"
+        Task { [weak self] in
+            guard let png = try? await session.screenshot() else { return NSSound.beep() }
+            guard let self else { return }
+            self.lastScreenshot = PaneScreenshot.keep(png, source: source, showingIn: self.page)
+        }
+    }
+
+    /// Where the last camera press's picture went.
+    package private(set) var lastScreenshot: URL?
     @objc private func toggleZoom() { onToggleZoom?() }
     @objc private func closeBrowser() { onClose?() }
 
