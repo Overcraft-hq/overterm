@@ -133,8 +133,55 @@ package struct ActivitySurvivors: Hashable, Sendable {
         return lines.joined(separator: "\n")
     }
 
-    /// The lists alone, for a sheet without checkboxes (a window's close,
-    /// quitting): what goes on running is named, nothing is stopped.
+    /// One tab's survivors under its title, for a window's close and
+    /// quitting (ACT-G1).
+    package struct Group: Hashable, Sendable {
+        package let title: String
+        package var survivors: ActivitySurvivors
+
+        package init(title: String, survivors: ActivitySurvivors) {
+            self.title = title
+            self.survivors = survivors
+        }
+    }
+
+    /// Each tab's survivors, in order: a process listed under its first tab
+    /// only, `limit` checkboxes in all, the tabs that leave nothing out.
+    package static func grouped(_ tabs: [Group]) -> [Group] {
+        var seen = Set<ActivityProcessID>()
+        var boxes = 0
+        var groups: [Group] = []
+        for tab in tabs {
+            var survivors = tab.survivors
+            func fresh(_ list: [Survivor], room: Bool) -> [Survivor] {
+                list.filter { seen.insert($0.identity).inserted }.prefix(room ? max(limit - boxes, 0) : list.count).map { $0 }
+            }
+            survivors.keepRunning = fresh(survivors.keepRunning, room: true)
+            boxes += survivors.keepRunning.count
+            survivors.shellDecides = fresh(survivors.shellDecides, room: true)
+            boxes += survivors.shellDecides.count
+            survivors.interruptOnly = fresh(survivors.interruptOnly, room: false)
+            guard !survivors.isEmpty || !survivors.unaffected.isEmpty else { continue }
+            groups.append(Group(title: tab.title, survivors: survivors))
+        }
+        return groups
+    }
+
+    /// A window's or the quit's sheet's words: each tab's lists under its
+    /// title when there are several, the tick sentence once.
+    package static func said(_ groups: [Group]) -> String {
+        guard !groups.isEmpty else { return "" }
+        var lines =
+            groups.count == 1
+            ? [groups[0].survivors.listed] : groups.map { "In “\($0.title)”:\n" + $0.survivors.listed }
+        if groups.contains(where: { !$0.survivors.all.isEmpty }) {
+            lines.append("Tick what to stop too; what you leave unticked is kept, and never offered for a bulk Stop.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The lists alone, for a sheet without checkboxes: what goes on
+    /// running is named, nothing is stopped.
     package var listed: String {
         var lines: [String] = []
         if !keepRunning.isEmpty { lines.append("Will keep running: \(keepRunning.map(\.label).joined(separator: ", ")).") }

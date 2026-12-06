@@ -5281,6 +5281,29 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
     }
 
+    /// A window's close, confirmed (ACT-G1): the unticked kept, the ticked
+    /// stopped first — the controller may be gone once it closes; what
+    /// wasn't stopped is said on the window — then it closes. Here, as
+    /// `closeConfirmed` is set only in this file.
+    package func closeWindow(_ window: NSWindow, settling boxes: [(NSButton, ActivitySurvivors.Survivor)]) {
+        Self.keepUnticked(boxes)
+        let close: @MainActor @Sendable () -> Void = { [weak self] in
+            self?.closeConfirmed = true
+            window.close()
+        }
+        guard boxes.contains(where: { $0.0.state == .on }) else { return close() }
+        Task { @MainActor [weak self] in
+            guard let self else { return close() }
+            let unsent = await self.stopTicked(boxes)
+            if unsent?.isEmpty == true { return close() }
+            let alert = NSAlert()
+            alert.messageText = unsent == nil ? "Not sent" : "Not every ticked process was stopped"
+            alert.informativeText = unsent?.joined(separator: "\n") ?? "The processes couldn't be read again: nothing was sent."
+            alert.addButton(withTitle: "Close Window")
+            alert.beginSheetModal(for: window) { _ in close() }
+        }
+    }
+
     /// The box's words: how many the strip hides, where, and how many of
     /// them still run something.
     package func hiddenBoxTitle(_ hidden: [Tab]) -> String {
@@ -6106,16 +6129,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         let alert = NSAlert()
         alert.messageText = store.tabs.count == 1 ? "Close the window?" : "Close the window and its \(store.tabs.count) tabs?"
-        // What goes on running is named: under "only when something is running" it may be why this asks (D-16).
-        alert.informativeText = [Self.closeWarning(for: store.tabs, quitting: last), Self.survivorsListed(store.tabs.flatMap(\.terminals))]
+        // What goes on running is named: under "only when something is running" it may be why this asks (D-16);
+        // a checkbox each, by tab (ACT-G1).
+        let groups = Self.survivorsByTab(store.tabs)
+        alert.informativeText = [Self.closeWarning(for: store.tabs, quitting: last), Self.survivorsSaid(groups)]
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
         alert.addButton(withTitle: "Close Window")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
+        let boxes = Self.survivorBoxes(groups)
+        alert.accessoryView = boxes?.0
         alert.beginSheetModal(for: sender) { [weak self] response in
-            guard response == .alertFirstButtonReturn else { return }
-            self?.closeConfirmed = true
-            sender.close()
+            guard response == .alertFirstButtonReturn, let self else { return }
+            self.closeWindow(sender, settling: boxes?.1 ?? [])
         }
         return false
     }
