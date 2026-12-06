@@ -344,6 +344,7 @@ version is tagged `v<version>`.
 - API client: a script calling a Bruno function Overterm doesn't have — bru.sendRequest, runRequest, the global environment, the cookie jar — says so in the console and to run the collection with bru, instead of a bare TypeError; bru.sleep says it didn't wait
 - API client: the response's Headers tab says its headers are sorted by name as Foundation reports them, without the server's order, case or repeats
 - API client: a gRPC server's gzip-compressed messages are read instead of failing the call
+- API client: Prettify lays out a GraphQL query — a field a line, arguments on the field's line — and indents its variables
 
 ## 1.6.8 — 2026-11-26
 
