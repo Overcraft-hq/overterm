@@ -17,6 +17,8 @@ package final class SQLConsole: ObservableObject {
         package var tail: KafkaTopicTail?
         /// Explain's tab: the plan as a tree (DB-G5).
         package var plan: QueryPlan?
+        /// The rows it was run for; nil, Settings' row limit (DB-G6).
+        package var limit: Int?
     }
 
     package let file: URL
@@ -294,6 +296,38 @@ package final class SQLConsole: ObservableObject {
     /// The most rows Save All Rows reads.
     package static let allRowsCap = 1_000_000
 
+    /// The rows a cut read is run again for (DB-G6): another row limit's
+    /// worth, up to `allRowsCap`. Pure.
+    package static func nextLimit(after limit: Int?, step: Int) -> Int {
+        min((limit ?? step) + step, allRowsCap)
+    }
+
+    /// A cut read run again for more rows (DB-G6) — a read only: a write is
+    /// never run twice; and never over rows edited and not saved.
+    package func loadMore(_ id: UUID) {
+        guard let session, !isRunning, let at = runs.firstIndex(where: { $0.id == id }), runs[at].result?.truncated == true,
+            session.connection.kind.onlyReads(runs[at].sql), unsavedEdits(in: runs[at]) == 0
+        else { return }
+        let sql = runs[at].sql
+        let limit = Self.nextLimit(after: runs[at].limit, step: Settings.shared.databaseRowLimit)
+        isRunning = true
+        runs[at].running = true
+        editors[id] = nil
+        task = Task { @MainActor in
+            defer { isRunning = false }
+            await session.run([sql], limit: limit) { [weak self] _, outcome in
+                guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
+                self.runs[at].running = false
+                self.runs[at].limit = limit
+                switch outcome {
+                case .success(let result): self.runs[at].result = result
+                case .failure(let error): self.runs[at].error = error.localizedDescription
+                }
+            }
+            if let at = runs.firstIndex(where: { $0.id == id }) { runs[at].running = false }
+        }
+    }
+
     /// A read's rows past the grid's limit, run again for a file (DB-U8):
     /// up to `allRowsCap`, a read only — a write is never run twice.
     package func allRows(of sql: String) async throws -> QueryResult {
@@ -334,7 +368,7 @@ package final class SQLConsole: ObservableObject {
     package func reread(_ id: UUID) async {
         guard let session, let at = runs.firstIndex(where: { $0.id == id }) else { return }
         let sql = runs[at].sql
-        await session.run([sql], limit: Settings.shared.databaseRowLimit) { [weak self] _, outcome in
+        await session.run([sql], limit: runs[at].limit ?? Settings.shared.databaseRowLimit) { [weak self] _, outcome in
             guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
             switch outcome {
             case .success(let result): self.runs[at].result = result

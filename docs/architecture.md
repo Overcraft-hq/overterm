@@ -4384,6 +4384,15 @@ destroying statement are there too).
   it is always asked — destructive for a write, refused for one on a
   read-only connection, the name typed on production. A Slow Queries row's
   Explain in Console puts its normalized text in the console, said so.
+- **Looking into a result** (DB-G6, `ResultInspection.swift`, pure; the
+  grid's `search` and `selectionChanged`): Load N More runs a cut read again
+  for another row limit's worth (`SQLConsole.loadMore`, `nextLimit`; a read
+  only, never over unsaved row edits), said in its tooltip; the status
+  bar's search keeps the fetched rows holding every word
+  (`ResultSearch`), never asking the database; the selection's count, and
+  the last clicked column's sum and mean when its values are numbers
+  (`ResultSelection.summary`); the inspector beside the grid reads the
+  selected row whole, JSON laid out (`ValueInspector`).
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
