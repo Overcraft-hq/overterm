@@ -243,6 +243,54 @@ extension E2ERunner {
         await editorProblemsChecks(editor, main: main)
         await editorUnshownChecks(editor, repo: repo)
         await editorEncodingChecks(editor, repo: repo)
+        await editorSavingChecks(editor, repo: repo)
+    }
+
+    /// EDIT-G8: File ▸ Save All writes every edited file, from the
+    /// terminal's focus too; Save As… writes the file showing under a new
+    /// name and its tab follows it. The panel's answer is the scenario's.
+    private func editorSavingChecks(_ editor: EditorViewController, repo: URL) async {
+        let menu = NSApp.mainMenu?.items.first { $0.submenu?.title == "File" }?.submenu
+        check(
+            "the File menu has Save As… and Save All",
+            menu?.items.contains { $0.identifier?.rawValue == "file.saveAs" } == true
+                && menu?.items.contains { $0.identifier?.rawValue == "file.saveAll" } == true)
+        let first = repo.appendingPathComponent("first.txt")
+        let second = repo.appendingPathComponent("second.txt")
+        try? "one\n".write(to: first, atomically: true, encoding: .utf8)
+        try? "two\n".write(to: second, atomically: true, encoding: .utf8)
+        for url in [first, second] {
+            app.openInEditor(url)
+            _ = await eventually(3) { editor.active?.url == url }
+            editor.textView.setSelectedRange(NSRange(location: 0, length: 0))
+            editor.textView.insertText("edited ", replacementRange: editor.textView.selectedRange())
+        }
+        check("both files have edits", editor.editedFiles.count == 2, "\(editor.editedFiles.map(\.name))")
+        app.store.selected?.terminal.window?.makeFirstResponder(app.store.selected?.terminal)
+        app.saveAllEditorFiles(nil)
+        check(
+            "Save All writes both, from the terminal's focus",
+            await eventually(3) {
+                (try? String(contentsOf: first, encoding: .utf8)) == "edited one\n"
+                    && (try? String(contentsOf: second, encoding: .utf8)) == "edited two\n"
+            } && editor.editedFiles.isEmpty)
+
+        let renamed = repo.appendingPathComponent("renamed.swift")
+        let picker = EditorViewController.saveAsPicker
+        EditorViewController.saveAsPicker = { _ in renamed }
+        app.saveEditorFileAs(nil)
+        EditorViewController.saveAsPicker = picker
+        check(
+            "Save As… writes the file under its new name and the tab follows it, coloured as Swift",
+            editor.active?.url?.standardizedFileURL == renamed.standardizedFileURL
+                && (try? String(contentsOf: renamed, encoding: .utf8)) == "edited two\n" && editor.active?.language?.name == "Swift",
+            "\(editor.active?.url?.lastPathComponent ?? "none") \(editor.active?.language?.name ?? "plain")")
+        for url in [first, second, renamed] {
+            if let index = editor.buffers.firstIndex(where: { $0.url?.standardizedFileURL == url.standardizedFileURL }) {
+                editor.closeBuffer(at: index)
+            }
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     /// EDIT-G9: the status bar says LF or CRLF; UTF-16 with its mark opens

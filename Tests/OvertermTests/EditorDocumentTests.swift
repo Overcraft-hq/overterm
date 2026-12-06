@@ -91,6 +91,38 @@ final class EditorDocumentTests: XCTestCase {
         XCTAssertNil(TextEncoding.decode(Data([0x61, 0x00, 0x62, 0x00])), "UTF-16 without its mark reads as binary, as git does")
     }
 
+    @MainActor
+    func testSaveAsWritesTheNewFileAndFollowsIt() throws {
+        let url = dir.appendingPathComponent("a.txt")
+        try "one\n".write(to: url, atomically: true, encoding: .utf8)
+        let doc = EditorDocument()
+        doc.load(url)
+        doc.markEdited()
+        let copy = dir.appendingPathComponent("b.md")
+        try doc.save("two\n", as: copy)
+        XCTAssertEqual(doc.url, copy)
+        XCTAssertFalse(doc.isDirty)
+        XCTAssertFalse(doc.changedOnDisk)
+        XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), "two\n")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "one\n", "the old file is left as it was")
+
+        // Never text that is no file's, nor one read as Latin-1.
+        let virtual = EditorDocument()
+        virtual.loadVirtual(dir.appendingPathComponent("pod.yaml"), text: "kind: Pod\n")
+        XCTAssertNotNil(virtual.saveAsRefusal)
+        XCTAssertThrowsError(try virtual.save("kind: Pod\n", as: dir.appendingPathComponent("leak.yaml")))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("leak.yaml").path))
+        let output = EditorDocument()
+        output.load(url)
+        output.unsaveable = "A pane's output"
+        XCTAssertEqual(output.saveAsRefusal, "A pane's output")
+        let latin = dir.appendingPathComponent("old.txt")
+        try Data([0xE9]).write(to: latin)
+        output.unsaveable = nil
+        output.load(latin)
+        XCTAssertNotNil(output.saveAsRefusal)
+    }
+
     func testLineEndings() {
         XCTAssertEqual(LineEnding.of("a\nb\n" as NSString), .lf)
         XCTAssertEqual(LineEnding.of("a\r\nb\r\n" as NSString), .crlf)

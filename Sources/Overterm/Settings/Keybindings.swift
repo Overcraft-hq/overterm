@@ -470,6 +470,11 @@ package enum KeyCommands {
         // and the arrows).
         .init("search.files", "Search Terminal & Files", group: "Editing", key: "alt+cmd+f"),
         .init("file.save", "Save (the editor)", group: "Editing", key: "cmd+s"),
+        // EDIT-G8. ⌥⌘S is free here and among Ghostty's macOS defaults (⌥⌘
+        // only W, I and the arrows), VS Code's Save All; Save As… gets no
+        // key (D-21: ⇧⌘S is not checked free), bindable.
+        .init("file.saveAll", "Save All (the editor)", group: "Editing", key: "alt+cmd+s"),
+        .init("file.saveAs", "Save As… (the editor)", group: "Editing"),
         // Terminal
         .init("terminal.clear", "Clear the Screen", group: "Terminal", key: "shift+cmd+k", ghostty: "clear_screen", menu: false),
         .init("terminal.fontBigger", "Bigger Text", group: "Terminal", ghostty: "increase_font_size:1", menu: false),
