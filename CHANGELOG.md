@@ -303,6 +303,7 @@ version is tagged `v<version>`.
 - Database: a result's "Read only" is a button that says why its rows can't be edited, and a failed Save shows its whole error with the statements it ran
 - Database: PostgreSQL, Redshift, MySQL, MariaDB and ClickHouse connections take a pasted URL — postgres://, mysql://, mariadb://, clickhouse:// or a JDBC one — spread over the fields with its SSL mode; its password goes only to the password field, kept in the keychain
 - Database: New Connection's menu groups its kinds — SQL, documents and key-value, search, time series, streams and queues, storage — and the empty panel names a few with More… for the rest
+- Database: VoiceOver names the console's icon buttons (History, Save Query, Save Rows, Close Result) and the panel's Refresh, and says a result cell's change — edited, deleted on Save, a new row — beyond its tint
 
 ## 1.6.8 — 2026-11-26
 

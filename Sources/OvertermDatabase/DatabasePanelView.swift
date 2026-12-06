@@ -139,7 +139,9 @@ package struct DatabasePanelView: View {
                 action: {
                     for session in model.sessions.values where session.isOpen { Task { await session.reloadCatalog() } }
                     for storage in model.storageSessions.values where storage.isOpen { Task { await storage.refresh() } }
-                }, theme: theme)
+                }, theme: theme
+            )
+            .accessibilityLabel("Refresh")
         }
     }
 

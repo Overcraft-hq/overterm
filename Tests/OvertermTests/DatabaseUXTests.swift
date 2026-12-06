@@ -312,6 +312,18 @@ final class DatabaseUXTests: XCTestCase {
         XCTAssertTrue(sentence.hasSuffix("Passwords and keys stay in your keychain."))
     }
 
+    // MARK: DB-U12
+
+    func testACellsChangeIsSaidBeyondItsTint() {
+        XCTAssertNil(GridCell.word(.none))
+        for marking in [GridCell.Marking.edited, .deleted, .added, .addedDefault] { XCTAssertNotNil(GridCell.word(marking)) }
+        let cell = GridCell(identifier: NSUserInterfaceItemIdentifier("cell"))
+        cell.show(.text("x"), marking: .deleted)
+        XCTAssertEqual(cell.textField?.accessibilityLabel(), "Deleted on Save")
+        cell.show(.text("x"), marking: .none)
+        XCTAssertNotEqual(cell.textField?.accessibilityLabel(), "Deleted on Save", "a reused cell drops the last one's word")
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]

@@ -84,6 +84,7 @@ package struct SQLConsoleView: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("What was run on this connection — chosen, it goes into the console")
+                .accessibilityLabel("History")
             }
             if let connection = console.connection {
                 Button {
@@ -95,6 +96,7 @@ package struct SQLConsoleView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.text2)
                 .help("Save the query at the caret — under the connection in the panel")
+                .accessibilityLabel("Save Query")
                 .accessibilityIdentifier("consoleSave")
                 .popover(isPresented: $saving, arrowEdge: .bottom) { savePopover(connection) }
             }
@@ -184,6 +186,7 @@ package struct SQLConsoleView: View {
                         }
                         .buttonStyle(.plain)
                         .opacity(picked ? 1 : 0.5)
+                        .accessibilityLabel("Close Result")
                     }
                     .foregroundStyle(picked ? theme.text : theme.text2)
                     .padding(.horizontal, 8)
@@ -304,6 +307,7 @@ package struct SQLConsoleView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Save the rows")
+            .accessibilityLabel("Save Rows")
         }
         .padding(.horizontal, 10)
         .frame(height: ChromeMetrics.row(24))

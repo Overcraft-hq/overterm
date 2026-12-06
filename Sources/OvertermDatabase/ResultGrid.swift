@@ -441,6 +441,19 @@ package final class GridCell: NSTableCellView {
             field.backgroundColor = Self.addedTint
             field.attributedStringValue = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
         }
+        // Its change said beyond its tint, to VoiceOver (DB-U12).
+        field.setAccessibilityLabel(Self.word(marking))
+    }
+
+    /// A cell's change in words; nil for none. Pure.
+    package static func word(_ marking: Marking) -> String? {
+        switch marking {
+        case .none: nil
+        case .edited: "Edited, not saved"
+        case .deleted: "Deleted on Save"
+        case .added: "New row, not saved"
+        case .addedDefault: "New row, its default"
+        }
     }
 }
 

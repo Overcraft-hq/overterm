@@ -135,6 +135,10 @@ extension E2ERunner {
             grid.keyDown(with: delete)
         }
         check("⌫ marks the selected row deleted", rows.edits.deleted.contains(1), "\(rows.edits)")
+        // DB-U12: said to VoiceOver, not only tinted.
+        check(
+            "a deleted row's cells say so beyond their tint",
+            await eventually(3) { (grid.view(atColumn: 0, row: 1, makeIfNecessary: true) as? GridCell)?.textField?.accessibilityLabel() == "Deleted on Save" })
         var asked = false
         let confirm = console.confirmWrite
         console.confirmWrite = { _ in
