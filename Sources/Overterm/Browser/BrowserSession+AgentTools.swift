@@ -25,143 +25,43 @@ package enum BrowserAgentWorld {
     }
 }
 
-/// A page's JavaScript dialogs and an agent's scripts in flight (Stage 9).
-/// A dialog pauses the page's script, so a script an agent's call is
-/// waiting on — a click whose handler calls `confirm()` — would never
-/// return: it ends at once, and the call reads the dialog instead
-/// (`BrowserAgentTools.Dialog`), which `browser_dialog` answers. The
-/// person answers the same dialog on the sheet when the page shows.
-@MainActor
-package final class BrowserAgentPage {
-    struct OpenDialog {
-        let id: Int
-        let dialog: BrowserAgentTools.Dialog
-        let complete: @MainActor (Bool, String?) -> Void
-        var sheet: (window: NSWindow, alert: NSWindow)?
-    }
-
-    private(set) var dialogs: [OpenDialog] = []
-    private var nextID = 0
-    private var scripts: [UUID: CheckedContinuation<ScriptValue, Error>] = [:]
-
-    /// A script's answer, carried across the continuation.
-    struct ScriptValue: @unchecked Sendable { let value: Any? }
-
-    package var pending: BrowserAgentTools.Dialog? { dialogs.first?.dialog }
-
-    /// A dialog opened: every agent script waiting ends, told so.
-    func open(_ dialog: BrowserAgentTools.Dialog, complete: @escaping @MainActor (Bool, String?) -> Void) -> Int {
-        nextID += 1
-        dialogs.append(OpenDialog(id: nextID, dialog: dialog, complete: complete))
-        for id in Array(scripts.keys) { finish(id, .failure(BrowserError.script(dialog.blocking))) }
-        return nextID
-    }
-
-    func attach(_ id: Int, window: NSWindow, alert: NSWindow) {
-        guard let index = dialogs.firstIndex(where: { $0.id == id }) else { return }
-        dialogs[index].sheet = (window, alert)
-    }
-
-    /// Answers dialog `id` once — by its sheet, an agent or the clock —,
-    /// its sheet taken down if it is up.
-    func answer(_ id: Int, accept: Bool, text: String?) {
-        guard let index = dialogs.firstIndex(where: { $0.id == id }) else { return }
-        let open = dialogs.remove(at: index)
-        if let sheet = open.sheet { sheet.window.endSheet(sheet.alert, returnCode: accept ? .alertFirstButtonReturn : .alertSecondButtonReturn) }
-        open.complete(accept, text)
-    }
-
-    /// The first open dialog answered; throws when none is.
-    func answerFirst(accept: Bool, text: String?) throws {
-        guard let first = dialogs.first else { throw BrowserError.script("No dialog is open on the page.") }
-        answer(first.id, accept: accept, text: text)
-    }
-
-    /// The page closes: each dialog cancelled, each script ended.
-    func closeAll() {
-        while let open = dialogs.first { answer(open.id, accept: false, text: nil) }
-        for id in Array(scripts.keys) { finish(id, .failure(CancellationError())) }
-    }
-
-    /// Script in `webView`, ended at once when a dialog is open or opens meanwhile.
-    func run(_ webView: WKWebView, _ source: String, arguments: [String: Any], world: WKContentWorld) async throws -> Any? {
-        if let open = dialogs.first { throw BrowserError.script(open.dialog.blocking) }
-        let id = UUID()
-        nonisolated(unsafe) let arguments = arguments
-        let answer = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ScriptValue, Error>) in
-            scripts[id] = continuation
-            Task { @MainActor in
-                do {
-                    let value = try await webView.callAsyncJavaScript(source, arguments: arguments, in: nil, contentWorld: world)
-                    self.finish(id, .success(ScriptValue(value: value)))
-                } catch {
-                    self.finish(id, .failure(error))
-                }
-            }
-        }
-        return answer.value
-    }
-
-    private func finish(_ id: UUID, _ result: Result<ScriptValue, Error>) {
-        scripts.removeValue(forKey: id)?.resume(with: result)
-    }
-}
-
 extension BrowserSession {
     // MARK: Dialogs
 
-    /// A JavaScript dialog: on the browser's window as a sheet when the
-    /// page shows; kept for the agent whose call opened it while the page
-    /// is parked (cancelled after `BrowserAgentTools.dialogWait`); else,
-    /// parked with no agent acting, answered at once as before.
-    func presentDialog(_ dialog: BrowserAgentTools.Dialog, complete: @escaping @MainActor (Bool, String?) -> Void) {
-        let id = agentPage.open(dialog, complete: complete)
-        if let window = webView.window, !BrowserParking.shared.holds(webView) {
-            let alert = NSAlert()
-            alert.messageText = dialog.message
-            if !dialog.host.isEmpty { alert.informativeText = "“\(dialog.host)” says" }
-            var field: NSTextField?
-            switch dialog.kind {
-            case .alert:
-                alert.addButton(withTitle: "OK")
-            case .confirm, .prompt:
-                alert.addButton(withTitle: "OK")
-                alert.addButton(withTitle: "Cancel")
-            }
-            if dialog.kind == .prompt {
-                let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-                input.stringValue = dialog.defaultText ?? ""
-                alert.accessoryView = input
-                field = input
-            }
-            agentPage.attach(id, window: window, alert: alert.window)
-            alert.beginSheetModal(for: window) { [weak self] response in
-                self?.agentPage.answer(id, accept: response == .alertFirstButtonReturn, text: field?.stringValue)
-            }
-        } else if agentActing() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + BrowserAgentTools.dialogWait) { [weak self] in
-                MainActor.assumeIsolated { self?.agentPage.answer(id, accept: false, text: nil) }
-            }
-        } else {
-            agentPage.answer(id, accept: true, text: dialog.defaultText ?? "")
-        }
+    /// The first question the page waits on, as an agent reads it: an
+    /// alert, confirm or prompt with its words, or — anything else of
+    /// Stage 2's (a password, a file chooser…) — only that the person
+    /// answers it (`BrowserPageDialog.agentSentence`).
+    package var pendingAgentDialog: BrowserAgentTools.Dialog? {
+        guard let open = dialogs.first else { return nil }
+        return open.dialog.agentDialog
     }
 
-    package var pendingAgentDialog: BrowserAgentTools.Dialog? { agentPage.pending }
-
-    package func answerAgentDialog(accept: Bool, text: String?) throws { try agentPage.answerFirst(accept: accept, text: text) }
+    /// The first open dialog answered by an agent — an alert, confirm or
+    /// prompt only, as its sheet's button would; any other question is the
+    /// person's (Stage 2), and the agent is told so.
+    package func answerAgentDialog(accept: Bool, text: String?) throws {
+        guard let open = dialogs.first else { throw BrowserError.script("No dialog is open on the page.") }
+        switch open.dialog.kind {
+        case .alert: answer(open.id, .ok)
+        case .confirm: answer(open.id, accept ? .ok : .cancel)
+        case .prompt(let defaultText): answer(open.id, accept ? .text(text ?? defaultText) : .cancel)
+        default: throw BrowserError.dialog(open.dialog.agentSentence)
+        }
+    }
 
     // MARK: Agents' scripts
 
     /// An agent's script in the agent world, with the deep helpers
-    /// (`BrowserAgentScripts.prelude`) in front.
-    func agentRun(_ source: String, _ arguments: [String: Any] = [:]) async throws -> Any? {
-        try await agentPage.run(webView, BrowserAgentScripts.prelude + source, arguments: arguments, world: BrowserAgentWorld.world)
+    /// (`BrowserAgentScripts.prelude`) in front — ended at once when a
+    /// dialog is open or opens meanwhile (`pageScript`).
+    func agentRun(_ source: String, _ arguments: [String: Any] = [:]) async throws -> String? {
+        try await pageScript(BrowserAgentScripts.prelude + source, arguments: arguments, in: BrowserAgentWorld.world)
     }
 
     /// An agent's script whose answer is a JSON object.
     func agentObject(_ source: String, _ arguments: [String: Any] = [:]) async throws -> [String: Any] {
-        guard let text = try await agentRun(source, arguments) as? String, let data = text.data(using: .utf8),
+        guard let text = try await agentRun(source, arguments), let data = text.data(using: .utf8),
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { throw BrowserError.script("The page didn't answer.") }
         return object
@@ -175,7 +75,7 @@ extension BrowserSession {
     }
 
     package func hover(ref: String) async throws {
-        guard try await agentRun(BrowserAgentScripts.hover, ["ref": ref]) as? String == "ok" else { throw BrowserError.noElement(ref) }
+        guard try await agentRun(BrowserAgentScripts.hover, ["ref": ref]) == "ok" else { throw BrowserError.noElement(ref) }
     }
 
     package func pressKey(_ key: BrowserAgentTools.Key, ref: String?) async throws -> String {

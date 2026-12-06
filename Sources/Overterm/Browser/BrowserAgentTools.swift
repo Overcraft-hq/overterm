@@ -19,9 +19,6 @@ package enum BrowserAgentTools {
     package static let waitPoll: TimeInterval = 0.2
     /// The network is idle once nothing has been in flight for this long.
     package static let networkQuiet: TimeInterval = 0.5
-    /// A dialog an agent's step opened on a page that isn't showing waits
-    /// this long for `browser_dialog`, then is cancelled.
-    package static let dialogWait: TimeInterval = 60
     /// Storage: the most keys read a kind, and a value's length shown.
     package static let storageKeys = 200
     package static let storageValueShown = 500
@@ -215,7 +212,10 @@ package enum BrowserAgentTools {
 
     /// A JavaScript dialog the page waits on.
     package struct Dialog: Equatable, Sendable {
-        package enum Kind: String, Sendable { case alert, confirm, prompt }
+        /// `personOnly`: one of Stage 2's other questions — a password, a
+        /// file chooser, a certificate… — which only the person answers;
+        /// its `message` is what the agent is told.
+        package enum Kind: String, Sendable { case alert, confirm, prompt, personOnly }
         package var kind: Kind
         package var message: String
         package var defaultText: String?
@@ -239,11 +239,12 @@ package enum BrowserAgentTools {
                 return "\(who) asks with a prompt: “\(message)”"
                     + (defaultText.map { $0.isEmpty ? "" : " (default “\($0)”)" } ?? "")
                     + ". Answer it with browser_dialog accept: true and text, or accept: false."
+            case .personOnly: return message
             }
         }
 
         /// What any other tool says while it is open: the page's script is paused on it.
-        package var blocking: String { "The page is paused on a dialog. " + described }
+        package var blocking: String { kind == .personOnly ? message : "The page is paused on a dialog. " + described }
     }
 
     // MARK: Cookies

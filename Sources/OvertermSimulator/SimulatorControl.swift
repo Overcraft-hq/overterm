@@ -63,6 +63,23 @@ package enum SimulatorControl {
         }
     }
 
+    /// `simctl openurl <device> <url>`: a page's address in the device's
+    /// Safari (View ▸ Develop ▸ Open in Simulator). Pure.
+    package static func openURLArguments(_ udid: String, url: URL) -> [String] {
+        ["simctl", "openurl", udid, url.absoluteString]
+    }
+
+    /// Opens `url` on the device ("booted": the one booted); what `simctl`
+    /// said when it couldn't, else nil.
+    package static func openURL(_ udid: String, url: URL) async -> String? {
+        do {
+            _ = try await Git.run(xcrun, openURLArguments(udid, url: url), in: scratch, timeout: 30)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     /// Simulator.app — the window we mirror is its.
     package static func openSimulator(device: SimulatorDevice?, activate: Bool = false) async {
         guard let developer = await developerDirectory() else { return }
