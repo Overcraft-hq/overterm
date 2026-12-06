@@ -84,12 +84,14 @@ package enum DatabaseMCP {
             let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 1000)
             var answer: Result<QueryResult, Error>?
             await model.session(target).run([statement], limit: limit) { _, result in answer = result }
+            // Kept as an agent's, with who asked (DB-U9).
+            let by = await MCPAsker.current() ?? "An agent"
             switch answer {
             case .success(let result):
-                model.record(statement, on: target.id, rows: result.hasRows ? result.rows.count : result.affected, error: nil)
+                model.record(statement, on: target.id, rows: result.hasRows ? result.rows.count : result.affected, error: nil, by: by)
                 return BrowserMCP.textResult(report(result))
             case .failure(let error):
-                model.record(statement, on: target.id, rows: nil, error: error.localizedDescription)
+                model.record(statement, on: target.id, rows: nil, error: error.localizedDescription, by: by)
                 return BrowserMCP.errorResult(error.localizedDescription)
             case nil:
                 return BrowserMCP.errorResult("Nothing ran.")

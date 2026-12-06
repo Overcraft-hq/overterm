@@ -379,6 +379,8 @@ package final class DatabaseModel: ObservableObject {
         package var date: Date
         package var rows: Int?
         package var error: String?
+        /// Who ran it, when an agent did: MCPAsker's line (DB-U9); nil — you.
+        package var agent: String?
     }
 
     package init(store: DatabaseStore? = nil) {
@@ -458,10 +460,39 @@ package final class DatabaseModel: ObservableObject {
     /// it (the console, a saved edit, an agent): a database secret is never
     /// written to disk, the history included (DB-G1). The file is the
     /// user's alone.
-    package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?) {
-        history.insert(HistoryItem(connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error), at: 0)
-        if history.count > 500 { history.removeLast(history.count - 500) }
+    /// `by`: an agent's call, in MCPAsker's words; nil for the person.
+    package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?, by agent: String? = nil) {
+        history.insert(
+            HistoryItem(connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent), at: 0)
+        history = Self.capped(history)
         Self.write(history, to: Self.historyFile)
+    }
+
+    /// Statements kept a connection (DB-U9): a busy one never pushes out
+    /// another's.
+    package static let historyPerConnection = 500
+
+    /// The history with each connection's oldest past its cap gone,
+    /// newest first kept. Pure.
+    package static func capped(_ items: [HistoryItem]) -> [HistoryItem] {
+        var seen: [UUID: Int] = [:]
+        return items.filter { item in
+            seen[item.connection, default: 0] += 1
+            return seen[item.connection, default: 0] <= historyPerConnection
+        }
+    }
+
+    /// A connection's history, newest first, its statement or its error
+    /// matching `search` — every word, case ignored. Pure over `history`.
+    package func history(for connection: UUID, matching search: String = "") -> [HistoryItem] {
+        let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
+        return history.filter { item in
+            item.connection == connection
+                && words.allSatisfy { word in
+                    item.sql.localizedCaseInsensitiveContains(word) || item.error?.localizedCaseInsensitiveContains(word) == true
+                        || item.agent?.localizedCaseInsensitiveContains(word) == true
+                }
+        }
     }
 
     /// The history as a file: 0600, written whole.

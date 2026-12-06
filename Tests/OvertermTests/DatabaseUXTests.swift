@@ -434,6 +434,45 @@ final class DatabaseUXTests: XCTestCase {
         box.done()
     }
 
+    // MARK: DB-U9
+
+    func testTheHistoryIsKeptAConnectionAtATimeAndSearched() {
+        let busy = UUID()
+        let quiet = UUID()
+        var items = [DatabaseModel.HistoryItem(connection: quiet, sql: "SELECT 'quiet'", date: Date(), rows: 1, error: nil)]
+        items =
+            (0..<(DatabaseModel.historyPerConnection + 20)).map {
+                DatabaseModel.HistoryItem(connection: busy, sql: "SELECT \($0)", date: Date(), rows: 1, error: nil)
+            } + items
+        let kept = DatabaseModel.capped(items)
+        XCTAssertEqual(kept.filter { $0.connection == busy }.count, DatabaseModel.historyPerConnection)
+        XCTAssertEqual(kept.filter { $0.connection == quiet }.count, 1, "a busy connection never pushes out another's")
+        XCTAssertEqual(kept.first?.sql, "SELECT 0", "the newest kept")
+
+        let item = DatabaseModel.HistoryItem(connection: busy, sql: "DELETE FROM t", date: Date(), rows: nil, error: "permission denied", agent: "Claude Code in “api”")
+        XCTAssertEqual(DatabaseHistoryText.outcome(item), "Failed: permission denied")
+        XCTAssertEqual(DatabaseHistoryText.who(item), "Claude Code in “api”")
+        XCTAssertEqual(DatabaseHistoryText.who(items[0]), "You")
+        XCTAssertEqual(DatabaseHistoryText.outcome(items[0]), "1 row")
+        let now = Date()
+        XCTAssertEqual(DatabaseHistoryText.when(now.addingTimeInterval(-20), now: now), "just now")
+        XCTAssertEqual(DatabaseHistoryText.when(now.addingTimeInterval(-600), now: now), "10 min ago")
+        XCTAssertEqual(DatabaseHistoryText.when(now.addingTimeInterval(-7300), now: now), "2 h ago")
+    }
+
+    func testAHistorySearchMatchesEveryWord() throws {
+        let store = DatabaseStore(file: file, secrets: MemoryDatabaseSecrets())
+        let connection = DatabaseConnection(name: "H", kind: .sqlite)
+        try store.save(connection)
+        let model = DatabaseModel(store: store)
+        model.record("SELECT * FROM orders WHERE id = 1", on: connection.id, rows: 1, error: nil)
+        model.record("DELETE FROM orders", on: connection.id, rows: nil, error: "readonly database", by: "Codex in “shop”")
+        XCTAssertEqual(model.history(for: connection.id, matching: "orders readonly").map(\.sql), ["DELETE FROM orders"], "every word, its error too")
+        XCTAssertEqual(model.history(for: connection.id, matching: "codex").first?.agent, "Codex in “shop”", "who ran it is searched")
+        XCTAssertEqual(model.history(for: connection.id).count, 2)
+        XCTAssertTrue(model.history(for: UUID()).isEmpty)
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]

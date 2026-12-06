@@ -138,6 +138,17 @@ extension E2ERunner {
         check("cleared: every connection again", model.keyRows().filter { $0.parent == nil }.count == model.store.connections.count)
     }
 
+    /// DB-U9: an agent's statement is kept as an agent's, and the history
+    /// is searched a connection at a time.
+    func databaseHistoryChecks(_ connection: DatabaseConnection) async {
+        let model = DatabaseModel.shared
+        _ = try? await DatabaseMCP.call("db_query", ["connection": connection.name, "sql": "SELECT total FROM orders WHERE id = 2"], model: model)
+        let agents = model.history(for: connection.id, matching: "total id = 2")
+        check("an agent's statement is kept as an agent's", agents.first?.agent != nil, "\(agents.map { $0.agent ?? "you" })")
+        check("…and the person's as theirs", model.history(for: connection.id).contains { $0.agent == nil })
+        check("a search narrows to every word", model.history(for: connection.id, matching: "orders zzz-none").isEmpty)
+    }
+
     /// DB-U1: the grid's keys and the console's bindable commands, on an
     /// editable result.
     func databaseGridKeyChecks(editor: EditorViewController, console: SQLConsole, rows: ResultEditor) async {

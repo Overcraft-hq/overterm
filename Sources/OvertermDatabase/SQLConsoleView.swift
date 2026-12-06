@@ -18,6 +18,7 @@ package struct SQLConsoleView: View {
     package var statement: () -> String? = { nil }
     @State private var saving = false
     @State private var savedName = ""
+    @State private var showingHistory = false
     @ObservedObject package var model = DatabaseModel.shared
 
     package var body: some View {
@@ -71,20 +72,22 @@ package struct SQLConsoleView: View {
             }
             Spacer(minLength: 4)
             if let connection = console.connection {
-                let recent = model.history.filter { $0.connection == connection.id }.prefix(25)
-                Menu {
-                    if recent.isEmpty { Text("Nothing run yet") }
-                    ForEach(Array(recent)) { item in
-                        Button((item.error == nil ? "" : "⚠︎ ") + item.sql.replacingOccurrences(of: "\n", with: " ").prefix(80)) { insert(item.sql) }
-                    }
+                Button {
+                    showingHistory = true
                 } label: {
                     Image(systemName: "clock.arrow.circlepath").font(.system(size: ChromeMetrics.text(11)))
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("What was run on this connection — chosen, it goes into the console")
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text2)
+                .help("What was run on this connection — searched, with when, rows and who; chosen, it goes into the console")
                 .accessibilityLabel("History")
+                .accessibilityIdentifier("consoleHistory")
+                .popover(isPresented: $showingHistory, arrowEdge: .bottom) {
+                    HistoryPopover(model: model, connection: connection, theme: theme) { sql in
+                        showingHistory = false
+                        insert(sql)
+                    }
+                }
             }
             if let connection = console.connection {
                 Button {

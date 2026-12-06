@@ -307,6 +307,7 @@ version is tagged `v<version>`.
 - Database: saving a result says when the file couldn't be written; a result cut at the row limit offers "Save the First N Rows" and Save All Rows, which runs the read again for every row; INSERT statements quote names and values as the connection's database does and write numbers by the column's type
 - Database: the panel's filter matches connection and saved query names too, and opens the tree to tables, columns and listed files already read that match — never reading anything for it, and saying so
 - Storage: a download from S3 or GCS shows its progress in the panel's transfers beside the uploads, every transfer has Cancel while it runs, and a finished download has Show in Finder
+- Database: the console's History is searchable and shows when each statement ran, its rows or error and who ran it — you or which agent — with Insert into Console and Save as Query…; each connection keeps its own last 500
 
 ## 1.6.8 — 2026-11-26
 
