@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniformTypeIdentifiers
 
 /// The simulator in the browser's column: the booted device's own screen,
 /// read out of CoreSimulator (`SimulatorMirror`) so it is here whether
@@ -461,7 +462,97 @@ package final class SimulatorViewController: NSViewController {
         menu.addItem(.separator())
         item("Light Appearance", #selector(lightAppearance), enabled: booted, id: "simulatorMenuLight")
         item("Dark Appearance", #selector(darkAppearance), enabled: booted, id: "simulatorMenuDark")
+        // Apps, by simctl (BROW-G11): they work whether or not the device takes taps here.
+        menu.addItem(.separator())
+        item("Open URL…", #selector(askOpenURL), enabled: booted, id: "simulatorMenuOpenURL")
+        item("Install App…", #selector(askInstall), enabled: booted, id: "simulatorMenuInstall")
+        item("Launch App…", #selector(askLaunch), enabled: booted, id: "simulatorMenuLaunch")
+        let terminate = item(
+            lastBundle.map { "Terminate \($0)" } ?? "Terminate App", #selector(terminateApp), enabled: booted && lastBundle != nil,
+            id: "simulatorMenuTerminate")
+        if lastBundle == nil { terminate.toolTip = "Launch or install an app here first" }
         return menu
+    }
+
+    /// The app Launch offered last — installed or launched here — which
+    /// Terminate names. Memory only.
+    package private(set) var lastBundle: String?
+
+    /// What the note line says now — the scenario's.
+    package var noteText: String { noteLabel.stringValue }
+
+    /// Runs `verb` on the device showing; a refusal said in the note line.
+    /// The scenario calls it with `SimulatorControl.verbStandIn` set.
+    package func perform(_ verb: SimulatorControl.Verb, udid: String? = nil) {
+        guard let udid = udid ?? (selected?.isBooted == true ? selected?.udid : nil) else { return }
+        if case .launch(let bundle) = verb { lastBundle = bundle }
+        Task { [weak self] in
+            guard let refusal = await SimulatorControl.perform(verb, on: udid) else {
+                if case .install(let app) = verb, let bundle = SimulatorControl.bundleIdentifier(of: app) { self?.lastBundle = bundle }
+                return
+            }
+            self?.note("\(verb.failure): \(refusal)", action: nil)
+        }
+    }
+
+    /// A line typed into a small sheet; nil when cancelled or the pane has no window.
+    private func ask(_ title: String, detail: String, placeholder: String, initial: String, button: String, done: @escaping (String) -> Void) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        let field = NSTextField(string: initial)
+        field.placeholderString = placeholder
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+        field.setAccessibilityLabel(title)
+        alert.accessoryView = field
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            MainActor.assumeIsolated { done(field.stringValue) }
+        }
+    }
+
+    @objc private func askOpenURL() {
+        ask(
+            "Open a URL on \(selected?.name ?? "the device")", detail: "In Safari, or in the app that takes its scheme.", placeholder: "localhost:3000 or myapp://path",
+            initial: "", button: "Open"
+        ) { [weak self] typed in
+            guard let url = SimulatorControl.openableURL(typed) else { return }
+            self?.perform(.openURL(url))
+        }
+    }
+
+    @objc private func askInstall() {
+        guard let window = view.window else { return }
+        let panel = NSOpenPanel()
+        panel.message = "An app built for the simulator (a .app)"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let app = panel.url else { return }
+            MainActor.assumeIsolated { self?.perform(.install(app)) }
+        }
+    }
+
+    @objc private func askLaunch() {
+        ask(
+            "Launch an app on \(selected?.name ?? "the device")", detail: "By its bundle identifier.", placeholder: "com.example.app",
+            initial: lastBundle ?? "", button: "Launch"
+        ) { [weak self] typed in
+            let bundle = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !bundle.isEmpty, !bundle.contains(" ") else { return }
+            self?.perform(.launch(bundle))
+        }
+    }
+
+    @objc private func terminateApp() {
+        guard let bundle = lastBundle else { return }
+        perform(.terminate(bundle))
     }
 
     @objc private func showDeviceMenu(_ sender: NSButton) {
