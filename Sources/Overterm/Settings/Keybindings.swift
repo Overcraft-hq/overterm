@@ -535,6 +535,12 @@ package enum KeyCommands {
         .init("editor.toggleSoftWrap", "Toggle Soft Wrap", group: "Editor", key: "alt+z", editor: true),
         .init("editor.toggleZoom", "Zoom Editor", group: "Editor", key: "shift+escape", editor: true),
         .init("editor.markdownPreview", "Toggle Markdown Preview", group: "Editor", key: "shift+cmd+v", editor: true),
+        // NOTE-G3: Markdown's writing aids, the editor's alone. No key by
+        // default (D-21): ⌘B is Toggle Sidebar; bound, an editor key takes
+        // it only while the editor has the keyboard.
+        .init("editor.markdownBold", "Bold (Markdown)", group: "Editor", editor: true),
+        .init("editor.markdownItalic", "Italic (Markdown)", group: "Editor", editor: true),
+        .init("editor.markdownToggleTask", "Toggle Task (Markdown)", group: "Editor", editor: true),
         // No default keys: bindable in Settings ▸ Keyboard Shortcuts.
         .init("editor.inlineDiff", "Toggle Inline Diff", group: "Editor", editor: true),
         .init("editor.nextChange", "Next Change", group: "Editor", editor: true),
