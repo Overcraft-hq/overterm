@@ -243,4 +243,15 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(UpdateChecker.ghProblem(last: .signedOut, installed: true), .signedOut)
         XCTAssertNil(UpdateChecker.ghProblem(last: nil, installed: true))
     }
+
+    /// A failed check is said once: beside the switch while gh's problem is
+    /// there now, in red once it isn't — gh installed since the check that
+    /// failed for want of it shows that failure again, not nothing.
+    func testAFailureIsSaidInRedOnlyWhenGhsProblemIsntSaidBesideTheSwitch() {
+        let message = "gh isn't installed"
+        let installedSince = UpdateChecker.ghProblem(last: .missing, installed: true)
+        XCTAssertEqual(UpdateChecker.failureSaid(message, problemNow: installedSince), message)
+        XCTAssertNil(UpdateChecker.failureSaid(message, problemNow: UpdateChecker.ghProblem(last: .missing, installed: false)))
+        XCTAssertNil(UpdateChecker.failureSaid(message, problemNow: .signedOut))
+    }
 }

@@ -99,6 +99,14 @@ package final class UpdateChecker: ObservableObject {
         }
     }
 
+    /// A failed check's own message, said in red under the switches — or
+    /// nil when gh's problem now is said beside them instead (`ghSaid`):
+    /// both read gh's problem now, so a failure is said once, and a
+    /// "missing" forgotten once gh is installed shows the failure again. Pure.
+    package nonisolated static func failureSaid(_ message: String, problemNow: GHProblem?) -> String? {
+        problemNow == nil ? message : nil
+    }
+
     /// What Settings ▸ About says of it, once, beside the switch. Pure.
     package nonisolated static func ghSaid(_ problem: GHProblem) -> String {
         switch problem {

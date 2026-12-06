@@ -1773,8 +1773,8 @@ private struct AboutSettings: View {
                 .foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
         case .failed(let message):
             // gh missing or signed out is said once, beside the switch (`UpdateNotes`).
-            if updates.ghProblem == nil {
-                Text(verbatim: message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            if let said = UpdateChecker.failureSaid(message, problemNow: updates.ghProblemNow) {
+                Text(verbatim: said).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
