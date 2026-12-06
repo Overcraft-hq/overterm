@@ -149,6 +149,13 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         popup.onChoose = { [weak self] index in self?.acceptCompletion(at: index) }
         return popup
     }()
+    /// The parameter hints over the caret (EDIT-G4).
+    package lazy var signaturePopup = SignatureHelpPopup(theme: theme)
+    /// Counts signature help requests, for telling a stale answer apart.
+    package var signatureRequests = 0
+    /// Where the caret was when the hints were first asked for: before it
+    /// (the call's start left), or on another line, they go.
+    package var signatureAnchor: Int?
     package var picker: EditorPicker?
     package var hover: NSPopover?
     package var vim: VimEngine?
@@ -1398,6 +1405,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         Self.notes?.selectionChanged(in: self)
         updateStatus()
         updateCompletionForSelection()
+        updateSignatureHelpForSelection()
         updateConflictBar()
         if active?.inlineDiff != nil { updateInlineDiffBar() }
         gutter.needsDisplay = true
@@ -1575,6 +1583,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func hideTransientUI() {
         dismissCompletion()
+        dismissSignatureHelp()
         closeHover()
         picker?.dismiss()
     }
