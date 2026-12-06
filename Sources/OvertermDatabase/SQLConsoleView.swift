@@ -56,6 +56,10 @@ package struct SQLConsoleView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .accessibilityIdentifier("consoleConnection")
+            // Which console runs on production, said where Run is (DB-G2).
+            if let connection = console.connection, connection.isProduction {
+                DatabaseProductionLabel(connection).accessibilityIdentifier("consoleProduction")
+            }
             if let session = console.session, session.connection.kind.isObservability {
                 RangeMenu(session: session, theme: theme)
             } else if let session = console.session, !session.schemas.isEmpty {
@@ -181,6 +185,7 @@ package struct SQLConsoleView: View {
                         } else if run.error != nil {
                             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(DiffColors.removed)
                         }
+                        if let connection = console.connection, connection.isProduction { DatabaseProductionLabel(connection, compact: true) }
                         Text(verbatim: Self.title(run, index: index, kind: console.connection?.kind ?? .postgres)).font(.system(size: ChromeMetrics.text(11))).lineLimit(1)
                         Button {
                             console.requestClose(run)

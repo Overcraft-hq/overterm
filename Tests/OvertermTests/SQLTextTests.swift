@@ -98,12 +98,12 @@ final class DatabaseMCPTests: XCTestCase {
     }
 
     func testConnectionsAreDescribedWithoutTheirSecrets() {
-        var connection = DatabaseConnection(name: "Prod", kind: .postgres)
+        var connection = DatabaseConnection(name: "Shop", kind: .postgres)
         connection.host = "db.example.com"
         connection.user = "app"
         connection.database = "shop"
         connection.readOnly = true
         let text = DatabaseMCP.describe([connection], storage: false)
-        XCTAssertEqual(text, "- Prod: PostgreSQL, shop (read-only)")
+        XCTAssertEqual(text, "- Shop: PostgreSQL, shop (read-only)")
     }
 }
