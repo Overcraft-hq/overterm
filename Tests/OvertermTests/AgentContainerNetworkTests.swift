@@ -358,7 +358,19 @@ final class AgentContainerNetworkTests: XCTestCase {
         XCTAssertTrue(refused.contains("403"), refused)
         let local = try await ask(proxyPort, "GET http://localhost:\(bridgePort)/ HTTP/1.1\r\nHost: localhost\r\n\r\n")
         XCTAssertTrue(local.contains("403"), local)
-        let forwarded = try await ask(listen, "GET / HTTP/1.1\r\nHost: egress\r\nConnection: close\r\n\r\n")
+        // The stand-in bridge up first (a slow machine starts Python late), then through the forward.
+        let get = "GET / HTTP/1.1\r\nHost: egress\r\nConnection: close\r\n\r\n"
+        var direct = ""
+        for _ in 0..<100 where !direct.contains("200") {
+            direct = (try? await ask(bridgePort, get)) ?? ""
+            if !direct.contains("200") { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        XCTAssertTrue(direct.contains("200"), "the stand-in bridge answers: \(direct)")
+        var forwarded = ""
+        for _ in 0..<20 where !forwarded.contains("200") {
+            forwarded = (try? await ask(listen, get)) ?? ""
+            if !forwarded.contains("200") { try await Task.sleep(for: .milliseconds(100)) }
+        }
         XCTAssertTrue(forwarded.contains("200"), "the bridge's forward reaches it: \(forwarded)")
     }
 
