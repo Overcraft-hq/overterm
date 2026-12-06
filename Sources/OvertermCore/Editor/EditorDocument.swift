@@ -28,7 +28,7 @@ package final class EditorDocument: ObservableObject {
     /// How the file's bytes were read (EDIT-G9): UTF-8, UTF-16 with its
     /// byte-order mark — saved back the same way —, or Latin-1 when it is
     /// neither, then read only.
-    @Published package private(set) var encoding: TextEncoding = .utf8
+    @Published package private(set) var encoding: FileTextEncoding = .utf8
     /// Why this file is never saved as it was read: Latin-1 is a guess, and
     /// writing the text back in another encoding would change every byte
     /// past ASCII without asking.
@@ -90,7 +90,7 @@ package final class EditorDocument: ObservableObject {
                 return
             }
             let data = try Data(contentsOf: url)
-            guard let decoded = TextEncoding.decode(data) else {
+            guard let decoded = FileTextEncoding.decode(data) else {
                 unavailable = "Binary file."
                 return
             }
@@ -210,7 +210,7 @@ package final class EditorDocument: ObservableObject {
 }
 
 /// How a file's bytes are read and written again (EDIT-G9). Pure.
-package enum TextEncoding: Sendable, Equatable {
+package enum FileTextEncoding: Sendable, Equatable {
     case utf8
     /// With the byte-order mark the file began with, written back with it.
     case utf16LittleEndian, utf16BigEndian
@@ -231,7 +231,7 @@ package enum TextEncoding: Sendable, Equatable {
     /// The text and how it was read; nil for a binary file. UTF-16 only
     /// with its byte-order mark: without one its NULs say binary, as they
     /// do to git — a NUL in the first 8 KB.
-    package static func decode(_ data: Data) -> (String, TextEncoding)? {
+    package static func decode(_ data: Data) -> (String, FileTextEncoding)? {
         let mark = [UInt8](data.prefix(2))
         if mark == [0xFF, 0xFE], let text = String(data: Data(data.dropFirst(2)), encoding: .utf16LittleEndian) {
             return (text, .utf16LittleEndian)

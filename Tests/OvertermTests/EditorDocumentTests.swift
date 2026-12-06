@@ -88,7 +88,7 @@ final class EditorDocumentTests: XCTestCase {
         doc.load(big)
         XCTAssertEqual(doc.text, "ok")
         XCTAssertEqual(doc.encoding.name, "UTF-16 BE")
-        XCTAssertNil(TextEncoding.decode(Data([0x61, 0x00, 0x62, 0x00])), "UTF-16 without its mark reads as binary, as git does")
+        XCTAssertNil(FileTextEncoding.decode(Data([0x61, 0x00, 0x62, 0x00])), "UTF-16 without its mark reads as binary, as git does")
     }
 
     @MainActor
