@@ -260,7 +260,8 @@ final class SettingsPageTests: XCTestCase {
             SettingsSection.editor.matchCount("theme"), SettingsSchema.specs(in: .editor).filter { $0.matches("theme") }.count)
         XCTAssertEqual(
             SettingsSection.shortcuts.matchCount("split"),
-            KeyCommands.all.filter { $0.matches("split") }.count + Shortcuts.mouse.filter { $0.matches("split") }.count)
+            KeyCommands.all.filter { $0.matches("split") }.count + Shortcuts.mouse.filter { $0.matches("split") }.count
+                + SettingsSection.pageKeyRows("split").reduce(0) { $0 + $1.rows.count })
         XCTAssertEqual(SettingsSection.about.matchCount("changelog"), 1, "About's page, when only its words match")
         XCTAssertTrue(SettingsSection.about.aboutPageOnly("changelog"), "and the list shows that one line")
         XCTAssertFalse(SettingsSection.about.aboutPageOnly("updates"), "a setting of its own matches: its rows, no extra line")
@@ -278,7 +279,9 @@ final class SettingsPageTests: XCTestCase {
         let rows = SettingsSection.shortcutRows("  split ")
         XCTAssertEqual(rows.commands.map(\.id), SettingsSection.shortcutRows("split").commands.map(\.id))
         XCTAssertFalse(rows.commands.isEmpty)
-        XCTAssertEqual(SettingsSection.shortcuts.matchCount("  split "), rows.commands.count + rows.mouse.count)
+        XCTAssertEqual(
+            SettingsSection.shortcuts.matchCount("  split "),
+            rows.commands.count + rows.mouse.count + SettingsSection.pageKeyRows("  split ").reduce(0) { $0 + $1.rows.count })
         let titled = SettingsSection.shortcutRows(" keyboard ")
         XCTAssertEqual(titled.commands.count, KeyCommands.all.count, "its title matches: every command")
         XCTAssertEqual(titled.mouse.count, Shortcuts.mouse.count, "and every gesture")

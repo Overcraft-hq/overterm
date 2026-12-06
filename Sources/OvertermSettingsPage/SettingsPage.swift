@@ -1679,6 +1679,31 @@ private struct ShortcutsSettings: View {
                 }
             }
         }
+        // The pages' own keys (SET-G4): listed, not changed here — each
+        // page answers them while its list has the keyboard.
+        let pages = SettingsSection.pageKeyRows(filter)
+        if !pages.isEmpty {
+            Text(verbatim: "The pages' own keys, answered while a page's list has the keyboard. They can't be changed here; ? on a page lists them too.")
+                .font(.caption).foregroundStyle(theme.dimText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("settings.pageKeys.note")
+        }
+        ForEach(pages) { group in
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: group.heading).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
+                ForEach(group.rows) { shortcut in
+                    HStack {
+                        Text(verbatim: shortcut.title).foregroundStyle(theme.text)
+                        Spacer()
+                        Text(verbatim: shortcut.keys).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.dimText)
+                    }
+                    .padding(.vertical, 8)
+                    Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("settings.pageKeys.\(group.heading)")
+        }
     }
 }
 
