@@ -4547,6 +4547,7 @@ package final class E2ERunner {
         if let i = app.spotlight.rows.firstIndex(of: .file("notes.md")) { app.spotlight.selectedIndex = i }
         pressReturn()
         check("Return on a file opens it", await eventually(3) { self.app.editor?.document.url?.lastPathComponent == "notes.md" })
+        await spotlightFileKeysChecks(from: tab)
         await searchFromTheEditorChecks()
         await cutShortChecks(from: tab)
         await whyNothingShowsChecks(from: tab, repo: repo)
@@ -4591,6 +4592,56 @@ package final class E2ERunner {
         key(53, "\u{1b}")
         check("Escape closes the overlay", await eventually(2) { self.app.spotlightView?.isHidden == true })
         await searchAllTabsChecks(from: tab)
+    }
+
+    /// EDIT-G12: on a line's row ⌥↩ types its path and line into the
+    /// terminal, Return left to you; on a file's row ⌘↩ opens it in the app
+    /// picked — an isolated run's stand-in, which only records.
+    private func spotlightFileKeysChecks(from tab: Tab) async {
+        app.showSpotlight(for: tab.terminal, needle: "needleword")
+        let isLine: (SpotlightModel.Row) -> Bool = {
+            if case .content(let m) = $0 { return m.path == "src/main.swift" }; return false
+        }
+        guard await eventually(5, { self.app.spotlight.rows.contains(where: isLine) }), let line = app.spotlight.rows.firstIndex(where: isLine) else {
+            return check("⌘F finds the line", false, app.spotlight.rows.map(\.id).joined(separator: " | "))
+        }
+        app.spotlight.selectedIndex = line
+        await eventually(2) { self.spotlightHasKeyboard }
+        key(36, "\r", modifiers: .option)
+        check("⌥↩ closes the overlay", await eventually(2) { self.app.spotlightView?.isHidden == true })
+        check(
+            "and types the line's path and line into the terminal",
+            await eventually(5) { (tab.terminal.visibleText ?? "").contains("src/main.swift:3") }, String((tab.terminal.visibleText ?? "").suffix(80)).debugDescription)
+        tab.terminal.pressControlC()
+
+        guard let apps = app.opener.apps as? IsolatedApps else { return check("an isolated run has stand-in apps", false) }
+        let installed = apps.installed
+        let remembered = AppEnvironment.defaults.string(forKey: OpenWith.rememberedKey)
+        let viewer = ExternalApp(bundleID: "e2e.overterm.spotlight", name: "Viewer", url: scratch.appendingPathComponent("SpotlightViewer.app"))
+        apps.installed = installed + [viewer]
+        AppEnvironment.defaults.set(viewer.bundleID, forKey: OpenWith.rememberedKey)
+        defer {
+            apps.installed = installed
+            AppEnvironment.defaults.set(remembered, forKey: OpenWith.rememberedKey)
+        }
+        app.showSpotlight(for: tab.terminal, needle: "notes")
+        guard await eventually(5, { self.app.spotlight.rows.contains(.file("notes.md")) }), let file = app.spotlight.rows.firstIndex(of: .file("notes.md")) else {
+            return check("⌘F finds the file", false, app.spotlight.rows.map(\.id).joined(separator: " | "))
+        }
+        app.spotlight.selectedIndex = file
+        await eventually(2) { self.spotlightHasKeyboard }
+        let before = apps.opened.count
+        // ⌘↩ is a key equivalent: through the app's own event path, as a key press arrives.
+        NSApp.sendEvent(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
+                keyCode: 36)!)
+        check(
+            "⌘↩ opens the file in the app picked",
+            await eventually(3) { apps.opened.count == before + 1 }
+                && apps.opened.last?.bundleID == viewer.bundleID && apps.opened.last?.file.lastPathComponent == "notes.md", "\(apps.opened)")
+        check("and closes the overlay", app.spotlightView?.isHidden == true)
     }
 
     /// EDIT-U4: Search Terminal & Files has a key of its own in the menu,

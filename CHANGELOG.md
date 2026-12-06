@@ -335,6 +335,7 @@ version is tagged `v<version>`.
 - Editor: the status bar says LF, CRLF or Mixed; a UTF-16 file with its byte-order mark opens and is saved back as UTF-16, and a file that isn't UTF-8 opens as Latin-1, read only, said in the bar, instead of not opening
 - Editor: File ▸ Save All (⌥⌘S) writes every edited file, from the terminal too, and Save As… writes the file showing under a new name, its tab following it; a cluster object's YAML or a pane's output is never written by either
 - Files: drop a row on a folder to move it there (⌥ copies), open editor tabs following it as after Rename, and Duplicate is in a row's menu; a name already in the folder is asked about with Keep Both, nothing replaced
+- Search (⌘F): on a file or a line, ⌥↩ types its path (with :line) into the terminal and ⌘↩ opens it in the app picked for files
 
 ## 1.6.8 — 2026-11-26
 

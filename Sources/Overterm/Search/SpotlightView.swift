@@ -4,10 +4,12 @@ import SwiftUI
 package struct SpotlightView: View {
     @ObservedObject package var model: SpotlightModel
     @ObservedObject package var theme: ChromeTheme
-    package let onChoose: (SpotlightModel.Row) -> Void
+    package let onChoose: (SpotlightModel.Row, SpotlightModel.Choice) -> Void
     package let onDismiss: () -> Void
 
-    package init(model: SpotlightModel, theme: ChromeTheme, onChoose: @escaping (SpotlightModel.Row) -> Void, onDismiss: @escaping () -> Void) {
+    package init(
+        model: SpotlightModel, theme: ChromeTheme, onChoose: @escaping (SpotlightModel.Row, SpotlightModel.Choice) -> Void, onDismiss: @escaping () -> Void
+    ) {
         self._model = ObservedObject(wrappedValue: model)
         self._theme = ObservedObject(wrappedValue: theme)
         self.onChoose = onChoose
@@ -23,11 +25,14 @@ package struct SpotlightView: View {
                     PaletteField(
                         text: $model.query,
                         onMove: { model.move($0) },
-                        onSubmit: { _ in model.selected.map(choose) },
+                        // ⌥↩ (`run` false) and ⌘↩ on a file or a line: its
+                        // path into the terminal, or the file in its app (EDIT-G12).
+                        onSubmit: { run in model.selected.map { choose($0, run ? .open : .insertPath) } },
                         onCancel: onDismiss,
                         onTab: { model.cycleScope($0) },
                         placeholder: placeholder,
-                        textColor: NSColor(theme.text))
+                        textColor: NSColor(theme.text),
+                        onCommandSubmit: { model.selected.map { choose($0, .openExternally) } })
                 }
                 .frame(height: ChromeMetrics.row(44))
                 .padding(.horizontal, 14)
@@ -82,6 +87,12 @@ package struct SpotlightView: View {
                 .accessibilityIdentifier("spotlight.scope.\(scope.rawValue)")
             }
             Spacer()
+            if let selected = model.selected, SpotlightModel.fileTarget(of: selected) != nil {
+                Text(verbatim: SpotlightModel.fileKeysHint)
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text3)
+                    .accessibilityIdentifier("spotlight.fileKeys")
+            }
             Text(verbatim: "⇥").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).help("Tab: the next one")
         }
         .padding(.horizontal, 12)
@@ -89,11 +100,12 @@ package struct SpotlightView: View {
     }
 
     /// A "more" row opens its tab; the rest are the window's to open.
-    private func choose(_ row: SpotlightModel.Row) {
+    private func choose(_ row: SpotlightModel.Row, _ choice: SpotlightModel.Choice = .open) {
         if case .more(let scope, _, _) = row { return model.scope = scope }
         // The refine row asks for a narrower query; it opens nothing.
         if case .refine = row { return }
-        onChoose(row)
+        // ⌥↩ and ⌘↩ mean something only on a file or a line.
+        onChoose(row, SpotlightModel.fileTarget(of: row) == nil ? .open : choice)
     }
 
     private var placeholder: String {
