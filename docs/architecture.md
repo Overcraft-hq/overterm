@@ -4366,6 +4366,14 @@ destroying statement are there too).
   0600. A statement that destroys is asked with the connection's name and
   where it is, every character shown (`SQLConsole.destructiveQuestion`), as
   an agent's write is.
+- **What agents may do, a connection at a time** (DB-G3,
+  `DatabaseAgentAccess`): off (never listed nor named), schema only (the
+  catalog and a bucket's listing), read, or ask every time (each query,
+  file read and server read asked — `DatabaseMCP.allowRead`, nothing to
+  type); unset, production asks and any other reads. Settings ▸ Database's
+  switches stay over it. `db_query`'s rows mask columns named like secrets
+  (`Secrets.isSecretColumn`) unless the connection's `agentSeesSecrets`,
+  and the answer says it is a guess by name.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
