@@ -3668,6 +3668,44 @@ driving it are in the same window as the code.
   file; clicked, it opens in its app, its foot saying how many regions
   were hidden ("Not masked" for an ⌥-click). The simulator's picture is
   masked by OCR (below). Recording and full-page capture are not here.
+- **View ▸ Develop** (`BrowserDevelop.swift`,
+  `TerminalWindowController+BrowserDevelop`; docs/design/browser/analysis.md,
+  Stage 7): Safari's Develop menu for the selected tab's page
+  (`developPage`), always in the menu, its items enabled with a page
+  (`validateDevelopMenuItem`) and in ⌘K. Per page, never saved
+  (`BrowserSession.develop`, `BrowserDevelopSettings`): User Agent —
+  Safari's presets in Safari's order, the Safari rows at the installed
+  Safari's version (`BrowserUserAgents`), and Other… (one header line,
+  `custom`) — through `customUserAgent`, the page loaded again so its
+  server hears it; Disable JavaScript through
+  `WKWebpagePreferences.allowsContentJavaScript`, laid on each navigation
+  by the policy call that takes preferences (which then asks the plain one,
+  so the agents' guard is unchanged; Overterm's own scripts still run);
+  Disable Images, a `WKContentRuleList` blocking `image` loads, compiled once
+  into the support folder (`BrowserImageBlocking`). Empty Caches… asks
+  first, naming whose store, and removes caches only — cookies and storage
+  stay (`BrowserCaches`). Save Page as Web Archive… and as PDF…
+  (`createWebArchiveData`, `createPDF`), Print Page…. Decision 8: no device
+  mode of Overterm's own, User Agent the one emulation kept. No default
+  keys (Safari's ⌥⌘E is Terraform's here); each is a `KeyCommands` entry,
+  bindable. Show Web Inspector and its siblings are the inspector stage's.
+- **Open in Safari** (`BrowserOpenIn`, decision 10): the page's address
+  only — http, https or a file — through `NSWorkspace.open(_:withApplicationAt:)`
+  with the app found by bundle identifier; never a cookie or the session,
+  so the page opens signed out there, in the person's own profile (the
+  item's tooltip says so). Safari Technology Preview's row only when it is
+  installed (hidden by validation). Open in Simulator: `simctl openurl`, the
+  column's device when booted, else `booted`. An isolated run records both
+  (`BrowserOpenIn.recorded`) and opens nothing.
+- **Safari's own Develop menu on Overterm's pages**: every page is
+  `isInspectable`, so Safari lists it under Develop ▸ (this Mac) ▸ Overterm,
+  and Safari's inspector opens on the page as it is here, signed in, with
+  the controls Safari offers a remote page (its Device Settings among
+  them). For a phone- or tablet-sized view use Safari's Responsive Design
+  Mode: Develop ▸ Open in Safari, then Safari's Develop ▸ Enter Responsive
+  Design Mode — on the address, signed out. Whether Responsive Design Mode
+  can be entered for another app's page from Safari is unverified (the
+  browser spikes' by-hand item 8); expect it not to be.
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a

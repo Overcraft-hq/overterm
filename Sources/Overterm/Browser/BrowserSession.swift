@@ -35,6 +35,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// `onAgentBlocked` hears of it.
     package var agentGuard: ((URL) -> Bool)?
     package var onAgentBlocked: ((BlockedNavigation) -> Void)?
+    /// View ▸ Develop's switches for this page alone (`BrowserDevelop.swift`).
+    package var develop = BrowserDevelopSettings()
 
     private var watcher: KeyValueWatcher?
     private var loads: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
