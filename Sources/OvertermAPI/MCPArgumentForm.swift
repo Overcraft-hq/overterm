@@ -47,7 +47,7 @@ package struct MCPArgumentForm: Equatable, Sendable {
         }
         // ["string", "null"]: the one that isn't null. Two or more besides
         // null — ["string", "integer"] — is no one field: the JSON editor;
-        // the check takes a value any of them takes (`unionKinds`).
+        // the check takes a value any of them takes (`unionTypes`).
         let type: String?
         if let types = property["type"].array {
             let named = types.compactMap(\.string).filter { $0 != "null" }
@@ -148,42 +148,48 @@ package struct MCPArgumentForm: Equatable, Sendable {
             if given == .null, allowsNull(property) { continue }
             if let kind = kind(of: property) {
                 if let problem = problem(given, name: name, kind: kind) { problems.append(problem) }
-            } else if let kinds = unionKinds(of: property), kinds.allSatisfy({ problem(given, name: name, kind: $0) != nil }) {
+            } else if let types = unionTypes(of: property), !types.contains(where: { accepts(given, type: $0) }) {
                 // A value any listed type takes is fine; one none takes is said.
-                problems.append("“\(name)” must be \(kinds.map(said).joined(separator: " or ")).")
+                problems.append("“\(name)” must be \(types.map(said).joined(separator: " or ")).")
             }
         }
         return problems
     }
 
-    /// `type: ["string", "integer"]` (null aside): each, when every one is a
-    /// plain kind; nil otherwise — an object or an array among them is the
-    /// server's to judge.
-    private static func unionKinds(of property: JSONValue) -> [Field.Kind]? {
+    /// `type: ["string", "integer"]` — null aside, which `allowsNull`
+    /// takes: each, when two or more are listed and every one is a JSON
+    /// type; nil otherwise.
+    private static func unionTypes(of property: JSONValue) -> [String]? {
         guard let types = property["type"].array, property["enum"] == .null else { return nil }
-        var kinds: [Field.Kind] = []
-        for type in types {
-            switch type.string {
-            case "null": continue
-            case "string": kinds.append(.string)
-            case "integer": kinds.append(.integer)
-            case "number": kinds.append(.number)
-            case "boolean": kinds.append(.boolean)
-            default: return nil
-            }
-        }
-        return kinds.count >= 2 ? kinds : nil
+        let named = types.compactMap(\.string)
+        guard named.count == types.count else { return nil }
+        let listed = named.filter { $0 != "null" }
+        let known: Set<String> = ["string", "integer", "number", "boolean", "object", "array"]
+        return listed.count >= 2 && listed.allSatisfy(known.contains) ? listed : nil
     }
 
-    private static func said(_ kind: Field.Kind) -> String {
-        switch kind {
-        case .string: "text"
-        case .integer: "a whole number"
-        case .number: "a number"
-        case .boolean: "true or false"
-        case .choice(let options): "one of \(options.joined(separator: ", "))"
+    /// Whether `value` is of JSON Schema's `type`, as written.
+    private static func accepts(_ value: JSONValue, type: String) -> Bool {
+        switch (type, value) {
+        case ("string", .string), ("boolean", .bool), ("integer", .int), ("number", .int), ("number", .double), ("object", .object),
+            ("array", .array):
+            return true
+        case ("integer", .double(let number)): return number == number.rounded()
+        default: return false
         }
     }
+
+    private static func said(_ type: String) -> String {
+        switch type {
+        case "string": "text"
+        case "integer": "a whole number"
+        case "number": "a number"
+        case "boolean": "true or false"
+        case "object": "an object"
+        default: "a list"
+        }
+    }
+
 
     /// `type: [..., "null"]`, or null among an `enum`'s values.
     private static func allowsNull(_ property: JSONValue) -> Bool {

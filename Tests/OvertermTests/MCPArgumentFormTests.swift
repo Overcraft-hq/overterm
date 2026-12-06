@@ -51,7 +51,8 @@ final class MCPArgumentFormTests: XCTestCase {
             MCPArgumentForm.problems(in: #"{"value": true}"#, schema: s), ["“value” must be text or a whole number."], "a value none of them takes")
         XCTAssertEqual(MCPArgumentForm.problems(in: #"{"value": null}"#, schema: s), ["“value” must be text or a whole number."], "null isn't listed")
         let open = schema(#"{"type":"object","properties":{"value":{"type":["string","object"]}}}"#)
-        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"value": true}"#, schema: open), [], "an object among them: the server's to judge")
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"value": {"a": 1}}"#, schema: open), [], "an object, listed")
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"value": true}"#, schema: open), ["“value” must be text or an object."], "an object among them is checked too")
     }
 
     /// The form edits the JSON text: numbers as numbers, an optional field
