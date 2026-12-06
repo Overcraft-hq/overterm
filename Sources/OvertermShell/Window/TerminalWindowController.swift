@@ -103,6 +103,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// What each pane's agent's hooks last said, by `processTag` (ERA-G2,
     /// `TerminalWindowController+AgentHooks`).
     package var agentHookPanes: [String: AgentHookPane] = [:]
+    /// The prompt queues' next scheduled time (`+PromptQueue`): looked at
+    /// again then, and at every wake.
+    package var promptQueueTimer: Timer?
     /// Told each time a pane's hooks move it on (the prompt queue's turn end).
     package var agentHookChanged: ((Tab, TerminalView, AgentHookPane) -> Void)?
     /// A quiet agent's log, as last stat'd (AGT-N8, `+AgentQuiet`), by tab.
@@ -1040,6 +1043,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         watchActivityContext()
         startAgentScreenCheck()
         listenToAgentHooks()
+        watchPromptQueueWake()
 
         let content = NSView()
         let body = split.view
@@ -2113,7 +2117,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         ? tab.terminals.map(Self.savedKubePin) : nil,
                     paneAgents: Self.savedPaneAgents(tab),
                     fontSize: Self.savedFontSize(tab),
-                    zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil)
+                    zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
+                    paneQueues: savedPaneQueues(tab))
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2376,6 +2381,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
                 if let resume = saved.resume(ofPane: index) { tab.paneResumes[ObjectIdentifier(pane)] = resume }
             }
+        }
+        // Scheduled prompts come back, paused unless their agent is resumed.
+        for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
+            restorePromptQueue(saved.queue(ofPane: index), in: pane, resumesAgent: resumesAgents && saved.resume(ofPane: index) != nil)
         }
         tab.customTitle = saved.customTitle
         tab.color = saved.color.flatMap(TabColor.init(rawValue:))

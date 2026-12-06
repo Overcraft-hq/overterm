@@ -118,6 +118,7 @@ version is tagged `v<version>`.
 - New Task presets: a repository's From, agent and arguments, copied files, setup command, stack, context, task text and layout saved under a name — kept by Overterm, never in the repository; ⌘K offers New Task: <name>
 - A Kubernetes CronJob's detail has a Runs tab: its Jobs with start, duration and outcome, its next run, ↩ a run's merged logs, and a health finding (K503) when its latest runs failed
 - Terraform's plan list groups its rows by module or resource type (`G`), filters by `type:` `module:` `provider:`, and has drift, moved and imported chips
+- Agents: a queued prompt can be scheduled — not before a time, or every day at it; it is still sent only when the agent's turn is over and nothing is asked (never to a production-pinned pane, a paused queue stays paused), the pane header says "2 queued, next 09:00", the session keeps it, and one due while the Mac slept goes after it wakes, said in the queue
 - Overgit's overview offers Undo after a reset, pull, merge, rebase, cherry-pick, revert or history edit, a deleted branch or a dropped stash; a Reflog section lists where HEAD has been, with Reset Here… and Branch Here…
 - Overgit edits an earlier commit of the branch: Reword…, Squash into Parent…, Fix Up into and Drop… on its row — always asked, saying how many commits a remote already has
 - The editor's status bar shows who last changed the caret's line, when and in which commit — a press opens the commit; File History (Files and the editor's menu) searches Overgit for the file's commits

@@ -1285,6 +1285,25 @@ own), the pane marked working at once. Looked at after every hook and on the
 screen check's round; `promptQueueHold` says why it waits. The agent's run
 ending pauses what is left, so nothing goes to whatever starts there next.
 
+**Scheduled sends** (#61): a queued prompt may carry a time
+(`PromptQueue.Schedule`: not before it, optionally every day) — the clock
+button on its row in the queue's sheet. The time only makes it eligible:
+it goes by exactly the rules above, at the first moment nothing holds it,
+and prompts without a time go past one still waiting for its own. Every
+prompt left waiting for a time holds the queue as `.scheduled(next)`,
+which the header says ("2 queued, next 09:00"). The window looks at the
+queues again at the next time still to come (`promptQueueTimer`) and at
+every wake; a timer doesn't fire while the Mac sleeps, so what came due
+then goes after the wake, and the sheet says it went late and whether the
+Mac was asleep at its time (`PromptQueue.Late`, `MacSleepLog`, memory
+only). A daily one stays, a day on at the same wall-clock time
+(`PromptQueue.nextDay`). The session keeps a pane's scheduled prompts
+(`SessionState.TabState.paneQueues`, through `AppEnvironment`'s support
+folder like the rest of the file), never a production-pinned pane's; they
+come back paused unless that pane resumes its agent. Nothing starts an
+agent, a tab or New Task on a schedule — only a prompt already queued for
+a running agent is ever sent.
+
 **How long it has waited** (AGT-U7): a waiting tab's wait is counted
 from when its mark went up (`TabActivity.waitingSince`), not from when a
 list was read, and said one way — `TabActivity.waited`, "waiting 12 min" —
