@@ -1,69 +1,81 @@
-# The browser as a feature of its own, with developer tools: the analysis
+# The browser as a feature of its own, with Safari's developer tools: the analysis
 
 ## Summary
 
 - **The question.** Treat the browser as a complete feature: an entry on
-  the left of the window, and developer tools nearly at Chrome's level.
-  What does that take, on which engine, and where does it sit?
+  the left of the window, with developer tools of a real browser's
+  level. What does that take, and where does it sit?
+- **The scope, decided by the owner on 2026-12-06: Safari and WebKit
+  only.** The engine is the system's WebKit, the tools are Safari's Web
+  Inspector, and the yardstick is "what Safari gives a web developer".
+  A page in Overterm is seen as Safari would render it, and debugged
+  with Safari's tools; that is the chosen scope, not a limitation found
+  later.
 - **Where it stands.** The browser is a WKWebView column in the window's
   right slot (⇧⌘B), one set of pages per terminal tab, with a console
   strip, find, zoom, a masked camera, per-checkout cookie stores and 13
-  agent tools. WebKit's Web Inspector is already reachable (the toolbar's
-  hammer) but as a guest: no key, no place of its own, nothing remembered.
-- **What "Chrome-level" can mean.** Of 55 Chrome DevTools panels and
-  tools compared (Section 2), Web Inspector in a WKWebView covers 19
-  fully, 19 partly and 17 not at all, and it inspects WebKit, not Blink:
-  a layout or performance problem that exists only in Chrome can't be
-  seen in it. Literal Chrome DevTools needs Chromium, and there are only
-  two ways to it: bundle it (CEF, about 106–141 MB compressed per
-  architecture on top of today's 173 MB app, five helper apps, a C++
-  layer, a new Chromium every two weeks) or drive a Chrome the person
-  already has.
-- **Recommendation: a hybrid (Option E).**
-  1. WebKit stays the built-in engine, and Web Inspector becomes
-     first-class: docked in Overterm's own layout, opened by a key,
-     remembered. Tried on this Mac: it docks inside the app's view, its
-     dock side and tabs can be driven, and Overterm can add a tab of its
-     own to it.
-  2. Overterm builds the few panels that only it can link to the rest of
-     the app: a network log (WebKit's private resource-load delegate
-     delivered every request and response of a test page here, a `fetch`
-     and a 404 included), device mode, and the links to the editor, the
-     API client and Ask Why.
-  3. A **Chrome lane** for what WebKit can't give: "Open in Chrome with
-     DevTools" starts the person's installed Chrome with a profile folder
-     of Overterm's, driven over a pipe (never a port), in Chrome's own
-     window; later the agents' tools can run against that page over the
-     DevTools protocol (traces, heap snapshots, throttling, coverage).
-  4. Chromium is not embedded now. The Chrome lane shows whether Blink
-     in the window is worth its size and its release cadence.
+  agent tools. Web Inspector is already reachable (the toolbar's hammer)
+  but as a guest: no key, no place of its own, nothing remembered.
+- **How close to Safari it can get.** Of 49 Safari developer features
+  listed in Section 2, 33 live in Web Inspector itself and come with it
+  into a WKWebView; 16 live in Safari.app (Responsive Design Mode, the
+  Develop menu, Developer settings, WebDriver, the Safari MCP server)
+  and are not in WebKit. With the plan 25 are Safari's own in the
+  window, 16 are built by Overterm, 3 wait on later decisions, 2 are
+  not available (network throttling, a service worker's inspector) and
+  3 are left to Safari, a click away.
+- **Recommendation.**
+  1. **Web Inspector, first-class**: docked in Overterm's own layout,
+     opened by a key, remembered per page. Tried on this Mac: it docks
+     into a view the app names, its tabs and dock side can be driven,
+     and all eleven tabs load for a WKWebView.
+  2. **What Safari.app adds, built by Overterm**: a Responsive Design
+     Mode (viewport, pixel ratio, user agent, colour scheme: all four
+     work on WKWebView here), and a small Develop menu (user agent,
+     disable JavaScript and images, empty caches, page source).
+  3. **What only Overterm can link**: a network log of its own (WebKit's
+     private resource-load delegate reported every request of a test
+     page, a POST's body included) that opens a request in the API
+     client, a stack frame that opens the file in the editor, an error
+     that goes to Ask Why.
+  4. **Agents**: bring the tools to the level of Safari 27's own MCP
+     server (17 tools: network, emulation, waits, dialogs, key presses),
+     on script and delegates, with credentials masked or asked.
+  5. **Open in Safari** for what stays Safari's: Responsive Design
+     Mode's "Open with Simulator", feature flags, WebDriver. Only the
+     address goes; cookies don't.
 - **Placement.** A Browser entry in the left rail whose panel lists the
   checkout's pages, servers, pinned addresses and recently closed pages;
   the page itself shows in today's right-slot column (beside the terminal
   and the agent) or wide (the column zoomed, which exists), where a
   docked inspector has room. One workspace, one web view per page, shown
-  in one place at a time. A browser as a tab in the tab strip is the
-  alternative; it is not recommended first (Section 4).
+  in one place at a time.
 - **Other people's work.** The browser's UX list (#78, eleven items) was
   merged in PR #308 on 2026-12-06; the gaps list (#94) is open with eight
   items outstanding, three of which (page basics G1, network G6, device
   viewport G5) are prerequisites of this plan. Section 9 flags each
   stage that meets them; Decision 11 asks how to share the work.
 - **Spikes run (Section 10):** the inspector's private API answers,
-  docks into a view the app names, switches tabs and dock side, and
-  accepts an inspector extension tab; service workers register in a
-  WKWebView on macOS 27.2; the resource-load delegate works;
+  docks, switches tabs and dock side, and accepts a tab of the app's
+  own; the resource-load delegate works; service workers register in a
+  WKWebView on macOS 27.2; WebKit's automation session answers protocol
+  commands sent from inside the app (contexts, script, screenshot,
+  cookies), through selectors named "for testing";
   `WKWebExtensionController` loads a folder extension, but its content
-  script and its devtools page did not appear in a minimal host
-  (unsettled). Nothing was downloaded or installed.
+  script and devtools page did not appear in a minimal host (unsettled).
+  Nothing was downloaded or installed.
 - **Decisions for the owner:** eleven, Section 11.
 
 ## 0. Scope and how this was checked
 
 The owner's request (2026-12-06): treat the browser as a feature of its
-own, add it as a new tab on the left, give it developer-tools capability
-nearly at Chrome's level, and analyse that in detail. This document is
-the analysis: no app code, no build.
+own, add it as a new tab on the left, give it the developer tools of a
+real browser, and analyse that in detail. This document is the analysis:
+no app code, no build.
+
+**Out of scope, decided by the owner on 2026-12-06:** Chromium is not
+part of this feature, in any form. The analysis is of Safari and WebKit
+only.
 
 "A new tab on the left" is read here as an entry in the window's left
 rail, as Docker's and Kubernetes' are. Section 4 covers the other
@@ -83,9 +95,9 @@ Each fact carries where it comes from:
   named.
 
 Web pages were read through a fetcher that summarises; a quoted phrase
-is as that tool returned it. Nothing was downloaded or installed: no CEF,
-no Chromium, no Chrome. What needs a download is a spike that waits for
-the owner's yes (Section 10).
+is as that tool returned it. WebKit's source was read on its `main`
+branch, which is ahead of the WebKit in macOS 27.2; where the two may
+differ it is said. Nothing was downloaded or installed.
 
 ## 1. Today, from the code
 
@@ -124,7 +136,7 @@ the owner's yes (Section 10).
 | `alert`, `confirm`, `prompt` | `alert` and `confirm` as sheets (answered at once for a parked page); `prompt` not handled | **[read]** `BrowserSession.swift:264-292` |
 | HTTP auth, client certificates, untrusted certificates | No authentication-challenge handler: WebKit's default, which refuses | **[read]** same grep |
 | Camera, microphone, location | No permission handler | **[read]** same |
-| Passkeys | `PublicKeyCredential` exists in the page **[run]**; whether a ceremony completes in an ad hoc signed app is **[unverified]** (Spike P4) | |
+| Passkeys | `PublicKeyCredential` exists in the page **[run]**; whether a ceremony completes in an ad hoc signed app is **[unverified]** (Spike P3) | |
 | Data stores | One shared persistent store, or one per checkout (`browser.isolation`, `WKWebsiteDataStore(forIdentifier:)`); the eraser clears a site or everything | **[read]** `BrowserDataStores.swift` |
 | Links that open here | ⌘-click in the terminal, Tab Info's and a pane's ports, the pull request pane's links, by `browser.openLinks` (local addresses here by default); placement by `BrowserLinks.placement` | **[read]** `Sources/OvertermCore/Browser/BrowserLinks.swift` |
 | Console | An injected script reports `console.*`, uncaught errors, rejections; a strip counts errors; the open panel has level chips, a text filter, times, Preserve Log, 500 lines. No prompt to type JavaScript | **[read]** `BrowserSession.consoleScript`, `BrowserConsoleFilter.swift` |
@@ -223,124 +235,143 @@ browser's group has 13 tools. **[read]** `Sources/Overterm/Browser/BrowserMCP.sw
   text masking (#314), the camera (#300), the agents' sandbox (#305,
   #312).
 
-## 2. The capability matrix against Chrome DevTools
+## 2. Safari's developer tools as the target
 
-Chrome's side is from developer.chrome.com/docs/devtools; Web
-Inspector's from webkit.org/web-inspector and Safari's release notes
-through 27.2, all read on 2026-12-06. The WebKit reference has no page
-for the Storage or Graphics tabs; Apple's Web Inspector overview is the
-only primary description of those.
+What Safari gives a web developer, feature by feature; where each
+lives; what a WKWebView in Overterm has of it today; what the plan would
+give, and how. Web Inspector's side is from webkit.org/web-inspector and
+WebKit's source; Safari's from Apple's Safari developer documentation
+and release notes through 27.2; all read on 2026-12-06.
 
-How to read it:
+**Lives in** says who owns the feature:
 
-- **Web Inspector (A)** is what a person gets once the inspector is
-  first-class. It is reachable today through the hammer, so the column
-  is also "today, as a guest".
-- **Overterm's own today** is what the browser's own chrome gives without
-  opening the inspector.
-- **Own panel (D)** is what Overterm could build on WKWebView itself.
-- Options **B** (Chromium embedded) and **C** (the person's Chrome) give
-  every row in full, since they are Chrome DevTools; in C they show in
-  Chrome's window, not Overterm's. They have no column.
+- **Inspector**: in Web Inspector itself, WebKit's frontend. It comes
+  with the inspector into any WKWebView.
+- **Inspector, remote**: drawn by Web Inspector only when it inspects a
+  target in another process. The inspector an app opens on its own web
+  view is local: the frontend's `InspectorFrontendHost.isRemote` read
+  false in the spike. **[run]**
+- **Safari.app**: a Develop-menu command, a Safari setting or Safari's
+  own UI, acting on Safari's tabs. Not in WebKit; an app has to build
+  its own.
 
-Levels: full, part, none.
+**Today**: "behind the hammer" means it is there once the inspector is
+opened from the toolbar, with no key and no place of its own.
 
-| Chrome DevTools | Web Inspector (A) | Overterm's own today | Own panel (D) could add |
-|---|---|---|---|
-| Elements: DOM tree, Styles, Computed | full (Elements tab) | none | not worth building |
-| Layout pane, grid and flex overlays | full | none | — |
-| Event Listeners | full (Node panel, per-listener breakpoints) | none | — |
-| DOM breakpoints | full | none | — |
-| Properties | full (Node panel) | none | — |
-| Accessibility pane and full tree | part (a node's accessibility data; no tree view documented) | none | a tree for agents, from script |
-| Fonts | full (Font panel, variable axes) | none | — |
-| Console | part (no live expressions documented) | part (log, levels, filter, Preserve Log; no prompt) | a prompt |
-| Sources: debugger, stepping, scopes, async stacks | full | none | cannot be built |
-| Breakpoint kinds | full (JS, DOM, event, URL, symbolic; no Trusted Type kind) | none | cannot |
-| Local overrides | full, broader (response and request, Map to File) | none | part (`WKURLSchemeHandler` only for custom schemes) |
-| Snippets | full (Console Snippets) | none | — |
-| Workspaces, automatic workspace folders | none | none | **the editor is the workspace** (Section 5) |
-| Source maps | full | none | part: a stack frame mapped to a file |
-| Ignore list | full (script blackboxing) | none | — |
-| Pretty print | full | none | — |
-| Network: list, headers, bodies, timing, initiator | full (Network tab) | none | part: list, headers, status, timing; bodies **[unverified]** |
-| Throttling, offline | none | none | none in WebKit; a local proxy **[unverified]** |
-| Request blocking | part (a blocking override) | none | part (`WKContentRuleList`) |
-| HAR export, import | full | none | export without bodies |
-| WebSocket frames | part (frame view not documented) | none | part (a script wrapper) |
-| Edit and resend | none | none | **to the API client** (Section 5) |
-| Copy as cURL | part (not in the reference) | none | full, from the log |
-| Performance: flame chart, live metrics, CPU throttling | part (Timelines; no CPU throttling, no field data) | none | cannot |
-| Performance monitor | part (while recording) | none | — |
-| Memory: heap snapshots, allocation timeline, sampling | part (snapshots, comparison, dominators; no sampling) | none | cannot |
-| Application: storage | part (cookies, local and session storage, IndexedDB; no Cache Storage pane documented) | eraser only | cookies (`WKHTTPCookieStore`), storage by script |
-| Service workers | part (a separate inspectable target) | none | none |
-| Manifest, background services | none | none | manifest by fetch |
-| Security: origins, certificates | part (per request) | none | the page's certificate |
-| Privacy: third-party cookies | part (ITP debug mode) | none | — |
-| Lighthouse | part (Audit tab: accessibility and custom audits; no performance or SEO score) | none | none |
-| Recorder | none | none | an agent's action trail (BROW-N5) |
-| Rendering: paint flashing, layer borders | full (Elements toolbar) | none | — |
-| Emulate colour scheme, reduced motion, contrast | full for the three (Elements toolbar) | none | colour scheme **[run]**; the others **[unverified]** |
-| Emulate vision deficiencies | none | none | a CSS filter, approximate |
-| Sensors: location, orientation | none | none | location by script override, approximate |
-| Device mode: viewport | none in a WKWebView's inspector (Responsive Design Mode is Safari's own) **[unverified]** | none | full by the view's size **[run]** |
-| Device mode: pixel ratio | none | none | full by private API **[run]** |
-| Device mode: user agent | part (Device Settings menu, present for a WKWebView target **[run]**) | none | full, `customUserAgent` **[run]** |
-| Device mode: touch | none | none | none (`ontouchstart` stays absent **[run]**) |
-| Coverage | part (JS only, "fade unexecuted code") | none | none |
-| Issues | none | none | — |
-| Animations | part (Graphics tab, Media & Animations timeline) | none | — |
-| Layers | full | none | — |
-| CSS overview | none | none | by script, approximate |
-| WebAuthn virtual authenticators | none | none | none |
-| Media | part | none | — |
-| Autofill | none | none | — |
-| AI assistance | none | the ✦ (page to an agent) | **an agent with the page, the code and the terminal** |
-| Changes | part (CSS only) | none | — |
-| Search across sources | full | none | the checkout's search exists |
-| Network conditions | part (user agent only) | none | — |
-| Developer resources | none | none | — |
-| Protocol monitor | none | none | — |
+**How**: *inspector* (WebKit's own, opened through the private
+`_WKInspector`), *public API*, *private API*, *own code*, *not possible*.
 
-Counted over the 55 rows: Web Inspector is full on 19, part on 19 and
-none on 17. Of the seventeen, four matter little here (autofill, AI
-assistance, developer resources, the protocol monitor); the thirteen
-that matter are workspaces, throttling, edit-and-resend, manifest and
-background services, the recorder, vision deficiencies, sensors, the
-three device-mode rows (viewport, pixel ratio, touch), issues, CSS
-overview and WebAuthn. Overterm's own panels can close viewport, pixel
-ratio, and in its own way the workspace, resend, recorder and AI rows;
-throttling, sensors, WebAuthn and touch stay missing on WebKit.
+### 2.1 Web Inspector
 
-What Web Inspector has that Chrome lacks: user-written audits, canvas
-recordings (`console.record()`), breakpoint actions (probe, sound,
-ignore count), an inspector bootstrap script that runs before any page
-script, request overrides and redirects, a type profiler. **[read]**
-webkit.org/web-inspector
+On macOS 27.2 the frontend showed, for a local WKWebView, the tabs
+Elements, Console, Sources, Network, Timelines, Storage, Graphics,
+Layers, Audit, Search and Settings. **[run]**
 
-Three things the matrix cannot say:
+| Safari feature | Lives in | Overterm today | With the plan | How |
+|---|---|---|---|---|
+| Elements: DOM tree, Styles, Computed | Inspector | behind the hammer | Safari's own, docked | inspector |
+| Elements: Layout sidebar, grid and flex overlays | Inspector | behind the hammer | Safari's own | inspector |
+| Elements: Font, Changes, Node (attributes, event listeners, accessibility) sidebars | Inspector | behind the hammer | Safari's own | inspector |
+| Elements toolbar: colour scheme, reduced motion, increased contrast overrides | Inspector (while it is open) | behind the hammer | Safari's own; colour scheme also in Overterm's device mode | inspector; `appearance` for colour scheme **[run]** |
+| Elements toolbar: print media, rulers, paint flashing, compositing borders | Inspector | behind the hammer | Safari's own | inspector |
+| Element selection (crosshair) | Inspector | behind the hammer | Safari's own, with a key (⇧⌘C) | inspector; `-toggleElementSelection` **[run]** |
+| Console: prompt, command-line API, `console.screenshot`, `record`, `takeHeapSnapshot` | Inspector | behind the hammer; Overterm's own strip logs without a prompt | Safari's own, with a key (⌥⌘C); the strip stays | inspector; `-showConsole` **[run]** |
+| Console Snippets | Inspector | behind the hammer | Safari's own | inspector |
+| Sources: debugger, stepping, scope chain, call stack | Inspector | behind the hammer | Safari's own | inspector |
+| Breakpoints: JavaScript, symbolic, event, DOM, URL; exceptions, assertions, microtasks | Inspector | behind the hammer | Safari's own | inspector |
+| Breakpoint options: condition, ignore count, log, evaluate, sound, probe | Inspector | behind the hammer | Safari's own | inspector |
+| Local Overrides: request, response, Map to File, blocking | Inspector (while it is open) | behind the hammer | Safari's own | inspector |
+| Inspector Bootstrap Script | Inspector | behind the hammer | Safari's own | inspector |
+| Script blackboxing, pretty print, type information, code coverage | Inspector | behind the hammer | Safari's own | inspector |
+| Source maps | Inspector | behind the hammer | Safari's own; and a stack frame opens the file in Overterm's editor | inspector; own code |
+| Network: table, Preview, Headers, Cookies, Sizes, Timing, Security | Inspector (records while it is open) | behind the hammer | Safari's own; and Overterm's log, which records without the inspector | inspector; private API (`_WKResourceLoadDelegate`) |
+| Network: HAR export and import, Preserve Log, Ignore Cache | Inspector | behind the hammer | Safari's own | inspector |
+| Network throttling | Inspector, experimental: off in the frontend's settings and its backend command absent on 27.2 **[run]** | none | none | not possible on 27.2 |
+| Timelines: Screenshots, Network, Layout & Rendering, Media & Animations, JavaScript & Events, CPU, Memory, JavaScript Allocations | Inspector | behind the hammer | Safari's own | inspector |
+| Heap snapshots and comparison | Inspector | behind the hammer | Safari's own | inspector |
+| Storage: cookies, local and session storage, IndexedDB | Inspector | behind the hammer; Overterm's eraser clears | Safari's own; a masked table for agents | inspector; public API (`WKHTTPCookieStore`) and script |
+| Graphics: canvases, recordings, animations | Inspector | behind the hammer | Safari's own | inspector |
+| Layers | Inspector | behind the hammer | Safari's own | inspector |
+| Audit: accessibility and custom audits | Inspector | behind the hammer | Safari's own | inspector |
+| Search across resources | Inspector | behind the hammer | Safari's own | inspector |
+| Settings: General, Elements, Sources, Console, Blackbox, Experimental | Inspector | behind the hammer | Safari's own | inspector |
+| Docking: left, bottom, right, detached | Inspector | WebKit's choice | Overterm's: bottom in the column, right when wide, remembered | private API (`_setInspectorAttachmentView:`, `-attach`, `-detach`) **[run]** |
+| Device Settings: user agent | Inspector; documented for remote targets, a control is present for a local one on 27.2 **[run]** | behind the hammer, if shown (Spike P2) | Overterm's own | public API (`customUserAgent`) **[run]** |
+| Device Settings: disable images, styles, JavaScript | Inspector; as above | as above | JavaScript and images Overterm's own; styles the inspector's | public API (`allowsContentJavaScript`); private (`_setLoadsImagesAutomatically:`) **[unverified]** |
+| Device Settings: disable site-specific hacks, cross-origin restrictions; ITP and click-measurement debug; WebRTC options | Inspector, remote | none | cross-origin restrictions for local pages only, if wanted (Decision 5); the rest none | private API (`_setWebSecurityEnabled:`) **[unverified]** |
+| Reload, Download Web Archive buttons | Inspector, remote | Overterm's own reload | Overterm's reload; Save as Web Archive | public API (`createWebArchiveData`) |
+| A service worker's own inspector | Inspector (a target of its own); in Safari reached from Develop ▸ Service Workers | none | none at first | **[unverified]**: no API found that opens it from the app (Spike P2) |
+| An extension tab in the inspector | Inspector | none | an "Overterm" tab, later | private API (`_WKInspectorExtension`) **[run]** |
 
-1. **It is another engine.** Web Inspector shows what WebKit does. A
-   developer whose users are on Chrome sees WebKit's layout, WebKit's
-   JavaScript engine and timings, WebKit's set of web APIs (no Web
-   Bluetooth, WebUSB or WebHID; `PushManager` absent in the spike
-   **[run]**), and WebKit's bugs. The Elements, Console, Sources and
-   Network work is mostly portable; performance, memory and rendering
-   work is not.
-2. **Which inspector features appear for a WKWebView target is not
-   documented.** The frontend loaded all its tabs for the spike's page
-   and the frontend's document held its Device Settings control **[run]**;
-   no primary page
-   gives a per-feature list **[unverified]** (Spike P2 walks the tabs by
-   hand).
-3. **Tooling beside the panels.** React, Vue and Redux DevTools are
-   browser extensions for Chrome and Firefox; in WebKit they hang on
-   Section 3.6.
+### 2.2 What lives in Safari.app
 
-## 3. Engine and tools options
+| Safari feature | Lives in | Overterm today | With the plan | How |
+|---|---|---|---|---|
+| Responsive Design Mode: size presets, custom size by dragging, rotate | Safari.app | none | built | own code: the view's size **[run]** |
+| Responsive Design Mode: pixel ratio | Safari.app | none | built | private API (`_setOverrideDeviceScaleFactor:`) **[run]** |
+| Responsive Design Mode: Open with Simulator | Safari.app | the simulator is in the same column, apart from the page | built: open this address in the booted device | own code (`simctl openurl`) |
+| Develop ▸ User Agent | Safari.app | none | built | public API **[run]** |
+| Develop ▸ Show Web Inspector, JavaScript Console, Page Source, Page Resources | Safari.app | the hammer | built: menu items and keys | private API (`-show`, `-showConsole`, `-showResources`, `-showMainResourceForFrame:`) **[run]** for the first three |
+| Develop ▸ Start Timeline Recording | Safari.app | none | built | private API (`-togglePageProfiling`), present **[run]**, not tried |
+| Develop ▸ Start Element Selection | Safari.app | none | built | private API **[run]** |
+| Develop ▸ Empty Caches | Safari.app | the eraser clears a site's data | built | public API (`removeData(ofTypes:)`) |
+| Develop ▸ Open Page With (another browser, a simulator) | Safari.app | Open in Your Browser | built: Open in Safari, in Safari Technology Preview when installed, in the simulator | public API (`NSWorkspace`) |
+| Develop ▸ Inspect Apps and Devices (devices, simulators, other apps) | Safari.app | none | not built: Safari does it, and lists Overterm's pages too | not possible in an app's inspector |
+| Develop ▸ Service Workers, Web Extension Background Content | Safari.app | none | partly: with web extensions, if they come (Decision 7) | **[unverified]** |
+| Settings ▸ Developer: disable local file and cross-origin restrictions, quirks; ITP debug | Safari.app | none | partly: see Device Settings above | private API |
+| Settings ▸ Developer: allow unsigned extensions | Safari.app | none | with web extensions, if they come | public API (`WKWebExtensionController`, macOS 15.4) |
+| Feature Flags | Safari.app | none | not built | not possible: WebKit's feature switches are not an app's to list **[unverified]** |
+| WebDriver ("Allow remote automation", `safaridriver`) | Safari.app | none | not built: Overterm's agent tools are the app's automation | Section 3.5 |
+| Safari's MCP server for agents (`safaridriver --mcp`, Safari 27) | Safari.app | 13 tools of Overterm's own | built to the same level | Section 6 |
 
-### 3.1 Option A — WKWebView, with Web Inspector made first-class
+### 2.3 The count, and what it does not say
+
+Counted over the 49 rows: 33 live in Web Inspector and 16 in
+Safari.app.
+
+- Of the inspector's 33: 25 are Safari's own, in the window; 6 are
+  Overterm's (docking, user agent, disabling JavaScript and images, the
+  cross-origin switch if wanted, reload and web archive, the extension
+  tab), because the inspector draws them only for a remote target or
+  leaves them to the host; 1 is not available on this macOS
+  (throttling); 1 is unsettled (a service worker's inspector).
+- Of Safari.app's 16: 10 are built by Overterm; 3 wait on later
+  decisions (extension background content, extension settings, the
+  Developer settings that weaken a page); 3 are left to Safari
+  (inspecting other devices and apps, feature flags, WebDriver).
+
+What the table cannot say:
+
+1. **Which inspector features work for a WKWebView is nowhere
+   documented.** Apple names an in-app browser as the reason to make a
+   web view inspectable, and lists no limits. **[read]** The tabs load
+   and the backend answers for the commands probed (below) **[run]**; a
+   walk through every tab by hand is Spike P2.
+2. **What the local inspector's backend offers on 27.2** **[run]**
+   (asked of the frontend's `InspectorBackend.hasCommand`): present are
+   `Page.overrideUserAgent`, `Page.overrideSetting`,
+   `Page.overrideUserPreference`, `Page.setEmulatedMedia`,
+   `Network.getResponseBody`, `Network.addInterception`,
+   `Network.setResourceCachingDisabled`, `Page.archive`,
+   `Page.setBootstrapScript`, `Timeline.start`, `Heap.snapshot`,
+   `Audit.run`, `Canvas.startRecording`, `LayerTree.layersForNode`,
+   `Animation.startTracking`, the CPU, memory and script profilers, the
+   breakpoint commands, `DOMStorage`, `IndexedDB`, `Page.getCookies`.
+   Absent: `Network.setEmulatedConditions` (throttling),
+   `Page.setScreenSizeOverride`.
+3. **The inspector's overrides last while it is open.** Colour scheme,
+   reduced motion, local overrides and the bootstrap script stop when
+   the inspector closes. **[read]** What should outlive it (a device
+   preset, a user agent) is Overterm's own to hold.
+4. **Reduced motion, contrast and touch have no switch an app can
+   reach.** WebKit's private headers declare none; a dark-appearance
+   setter exists only among the "for testing" ones. **[read]** So those
+   two overrides are the inspector's alone, and touch events are not
+   emulated anywhere in Safari's desktop tools either.
+
+## 3. Options, all on WebKit
+
+### 3.1 Web Inspector made first-class
 
 What the private API allows, from WebKit's headers **[read]**
 (github.com/WebKit/WebKit, `Source/WebKit/UIProcess/API/Cocoa`) and from
@@ -357,21 +388,20 @@ the spike **[run]**:
 | Reach the frontend | `-inspectorWebView` (a "for testing" header, present on 27.2) | **[run]** a WKWebView at `inspector-resource:///Main.html`; script evaluated in it reads the frontend's model (after a reload with the inspector open: three resources with status, method and header counts) |
 | A tab of Overterm's own | `_WKInspectorExtensionHost` `-registerExtensionWithID:…`, `_WKInspectorExtension` `-createTabWithName:tabIconURL:sourceURL:…`, `-showExtensionTabWithIdentifier:…` | **[run]** registered; a tab named "Overterm" appeared in the tab bar, loading a page from the local server, and was shown; no error |
 | Hear the inspector | `_WKInspectorDelegate` `-inspector:openURLExternally:`, `-inspectorFrontendLoaded:` | **[read]** not tried |
-| A frontend the app hosts with its own transport | `_WKRemoteWebInspectorViewController` | **[read]**; the class is present **[run]**. Meant for remote targets, not for the app's own web view |
 
-What A gives: the 19 full and 19 part rows of Section 2, in the window,
-at no bundle cost, updated with macOS.
+What it gives: Section 2.1, in the window, at no bundle cost, updated
+with macOS.
 
 What it costs and risks:
 
 - **All of it is private API.** The app is signed ad hoc and not on the
   Mac App Store, so nothing forbids it; but a selector can go in any
   macOS release (two selectors the headers declare are absent on this
-  one). Every call
-  must be guarded by `responds(to:)`, as `showInspector` is, and must
-  fall back to WebKit's own window. `inspectorWebView` and the dock-side
-  call reach into the frontend's script: the most fragile part, to be
-  used only where a fallback exists.
+  one). Every call must be guarded by `responds(to:)`, as
+  `showInspector` is, and must fall back to WebKit's own window.
+  `inspectorWebView` and the dock-side call reach into the frontend's
+  script: the most fragile part, to be used only where a fallback
+  exists.
 - **WebKit lays the docked inspector out by frames.** The attachment
   view must be a frame-based container the browser's own Auto Layout
   doesn't fight; the docked inspector took all but 200 pt of the height
@@ -381,171 +411,64 @@ What it costs and risks:
   With the inspector docked, setting the web view to 390 pt wide left
   the page at 1100×100: WebKit owns the frame while docked **[run]**.
   Device mode must size a container the inspector is not attached to,
-  or detach. (cmux says the same of its WKWebView browser. **[read]**)
-- **What a web developer targeting Chrome loses**: Section 2's three
-  points. No Chrome-only bug is visible; performance numbers are
-  WebKit's; no Lighthouse; no network throttling.
+  or detach. (cmux says the same of its own browser. **[read]**)
 
-Size: stage 1 of Section 9, about a week.
+Size: Stage 1 of Section 9, about a week.
 
-### 3.2 Option B — Chromium embedded (CEF)
-
-- **What it is.** The Chromium Embedded Framework: Blink in an `NSView`
-  the app owns, real Chrome DevTools, and the DevTools protocol in
-  process without a port (`CefBrowserHost::SendDevToolsMessage`,
-  `ExecuteDevToolsMethod`, `AddDevToolsMessageObserver`). **[read]** CEF,
-  `include/cef_browser.h`
-- **Size.** The arm64 minimal distribution is 105.6 MB (156.0.34,
-  `.tar.xz`) to 140.9 MB (158.0.7, `.tar.bz2`) compressed; x64 117–149
-  MB. **[read]** cef-builds index. The unpacked framework is roughly
-  250–300 MB per architecture **[unverified]** (Spike D1, a download).
-  Overterm.app is 173 MB today **[run]**; a universal build would more
-  than triple.
-- **App structure.** The framework under `Contents/Frameworks` and five
-  helper apps (Helper, Alerts, GPU, Plugin, Renderer) beside it; the
-  app's `NSApplication` subclass must implement `CefAppProtocol`; the
-  library is loaded at run time, not linked. **[read]** CEF's
-  `README.redistrib.txt`, `cef_application_mac.h`. Overterm's bundle is
-  made by a script from a SwiftPM build; CEF's docs name CMake and Bazel
-  only. Overterm's application class and its run loop would change for
-  every window, not only the browser's.
-- **Signing.** CEF's guide covers Developer ID with notarization: sign
-  inside out, hardened runtime, `allow-jit` on the renderer and GPU
-  helpers. How an ad hoc signed CEF app behaves is not documented
-  **[unverified]** (Spike D1); `make install` re-signs with
-  `$SIGN_IDENTITY`, which would have to sign the framework, its
-  libraries and five helpers in order.
-- **Language.** C++ over a C API. The only Swift binding found
-  (lvsti/CEF.swift) stopped at Chrome 95 in 2021. **[read]** An
-  Objective-C++ layer of Overterm's own is the realistic way.
-- **DevTools in the window.** `ShowDevTools` opens DevTools as another
-  browser whose placement is a `CefWindowInfo`, which on macOS takes a
-  parent view **[read]**; whether it draws correctly parented in a view
-  beside the page is **[unverified]** (Spike D1).
-- **Cadence.** Chrome has shipped a stable release every two weeks since
-  153 (2026-09-08), with security fixes between. **[read]**
-  developer.chrome.com/blog/chrome-two-week-release. CEF marks every
-  other milestone stable and updates by hand, "so there will likely be a
-  delay". **[read]** CEF, branches page. This repository pins Ghostty,
-  tree-sitter and the notes' scripts by hash and bumps them when a
-  weekly check opens an issue; a browser engine two to four weeks behind
-  is an unpatched browser. Embedding Chromium means a release of
-  Overterm at Chromium's pace for as long as the feature exists.
-- **Memory and start-up.** Chromium brings its own browser services, a
-  GPU process and a renderer per site, where WKWebView uses processes
-  the system already has. No number was measured **[unverified]**
-  (Spike D1).
-- **Licence.** CEF is BSD 3-clause **[read]**; Chromium's third-party
-  notices (hundreds) would join `Resources/licenses` and
-  `AcknowledgementsTests`; the official builds leave out proprietary
-  codecs (H.264, AAC) **[unverified]**.
-- **Two engines.** WKWebView would stay for the notes' reading view, the
-  Excalidraw canvas and anything else that is the app's own UI; cookies
-  and stores would not be shared between the engines.
-- **Alternatives.** Electron is an application runtime, not a view for
-  an AppKit app **[unverified]**; Ultralight is a WebKit fork for game
-  UI **[read]**; Ladybird is in alpha without an embedding API **[read]**;
-  Servo is not Chrome. None is Chrome DevTools.
-
-What B gives: every row of Section 2, in the window, with agents on the
-full protocol. It is the only option that meets "Chrome-level, inside
-Overterm" literally. Size: six to ten weeks to a first version, then a
-standing cost every two weeks.
-
-### 3.3 Option C — a Chrome the person already has, over the DevTools protocol
-
-- **How.** Start the installed Chrome (this Mac has Google Chrome and
-  Brave **[run]**, seen by name only) with `--user-data-dir=<a folder of
-  Overterm's>` and `--remote-debugging-pipe`: the protocol on file
-  descriptors 3 and 4, JSON messages split by a NUL byte. **[read]**
-  Chromium, `content_switches.cc`, `devtools_pipe_handler.cc`. No port
-  is opened, so no other process on the Mac can attach.
-- **Chrome's own rule helps.** Since Chrome 136 the debugging switches
-  are ignored for the default profile folder; a separate
-  `--user-data-dir` is required anyway. **[read]**
-  developer.chrome.com/blog/remote-debugging-port. Chrome 144 added a
-  way into the real profile after the person approves a dialog in
-  Chrome; Overterm should never use it.
-- **Shown as Chrome's own window (C1).** The page and its DevTools are
-  Chrome's: every row of Section 2, no size, no cadence to follow
-  (Chrome updates itself). The protocol's `Target.openDevTools` (marked
-  experimental) opens DevTools for a target **[read]**. What breaks:
-  it is another window of another app, outside the right slot, the tab
-  it belongs to and Presentation Mode; Chrome's first-run and sign-in
-  prompts must be switched off by flags; where Chrome isn't installed
-  the feature isn't there.
-- **Mirrored in Overterm (C2).** A headless Chrome draws no window; the
-  protocol's `Page.startScreencast` sends frames as base64 images that
-  must each be acknowledged, and `Input.dispatchMouseEvent`,
-  `dispatchKeyEvent` and `insertText` send input back. **[read]**
-  devtools-protocol. What breaks **[unverified]**: frame rate and
-  latency (images over JSON), no audio, and the host must rebuild IME,
-  drag and drop, file pickers, context menus, permission prompts and the
-  cursor. A remote desktop for a local page: not worth building as the
-  main view; acceptable as a thumbnail of what an agent's Chrome is
-  doing.
-- **Chrome's DevTools frontend inside Overterm.** The frontend is a web
-  app (the npm package `chrome-devtools-frontend`, about 69 MB unpacked,
-  published daily). Its documented hosted mode needs Chrome started with
-  a debugging port and is opened "in a regular Chrome tab". **[read]**
-  devtools-frontend, `docs/get_the_code.md`. Running it in a WKWebView
-  is not something any primary source claims **[unverified]** (Spike D2);
-  it would need a local WebSocket-to-pipe bridge and tracks Chromium's
-  tip. Not recommended.
-- **Chrome for Testing** is Google's build for automation: versioned, no
-  auto-update, 200.4 MB zipped for arm64, and it keeps honouring the
-  debugging switches. **[read]** googlechromelabs.github.io/chrome-for-testing.
-  It would make the lane independent of what is installed, at the price
-  of a download Overterm manages and a browser that does not patch
-  itself.
-
-What C gives: Chrome DevTools itself, and the full protocol for agents,
-for the price of a small protocol client (a pipe and JSON) and a
-launcher. It gives up "inside the window". Size: one to two weeks for
-C1; the agents' tools on top, two to three more.
-
-### 3.4 Option D — Overterm's own panels on WKWebView
-
-What can be built:
+### 3.2 Overterm's own panels and links on top
 
 - **A network log.** The private `_WKResourceLoadDelegate`
   (`WKWebView._setResourceLoadDelegate:`) delivered, for the spike's
   page, a send, a response and a completion for the document, the
-  stylesheet, the service worker's script, a `fetch` and a `fetch` that
-  got a 404, each with its request and response headers. **[run]** It
-  needs no script in the page, so a page can't hide from it or break it.
-  Response bodies were not seen through it, and request bodies only as
-  the request's `HTTPBody` **[unverified]** (Spike P6). Fallbacks
-  without private API: `PerformanceObserver` resource timing (addresses
-  and timings; no headers, no status across origins) and wrapping
-  `fetch` and `XMLHttpRequest` in the page (bodies, but visible to the
-  page and blind to images, CSS and navigations).
-- **Storage.** Cookies through `WKHTTPCookieStore` (HttpOnly included);
-  local and session storage and IndexedDB names by script; clearing
-  exists.
-- **Device mode.** Viewport by the view's size **[run]**; pixel ratio by
-  the private `_setOverrideDeviceScaleFactor:` (the page read 3 **[run]**);
-  user agent by `customUserAgent` **[run]**; colour scheme by the view's
-  `appearance` (light read false, dark true **[run]**); print media by
-  `mediaType` **[run]**. Touch events and reduced motion have no known
-  switch **[unverified]** (Spike P3).
-- **Blocking** by `WKContentRuleList`; **a console prompt** by
-  `evaluateJavaScript`.
+  stylesheet, the service worker's script, a `fetch`, a `fetch` that got
+  a 404, each with its request and response headers; a POST arrived
+  with its 24-byte JSON body in the request's `HTTPBody`. **[run]** It
+  needs no script in the page, and it records whether or not the
+  inspector is open, which the inspector's Network tab does not.
+  - Its limits: no callback carries a response's body, and its header
+    has a note that it "should be removed or replaced". **[read]** A
+    response's body, where wanted, comes from a `fetch`/`XMLHttpRequest`
+    wrapper in the page (visible to the page; blind to images, CSS and
+    navigations) or, while the inspector is open, from the inspector
+    itself. If the delegate goes, the fallback is the wrapper plus
+    `PerformanceObserver` resource timing (addresses and timings, no
+    headers).
+  - What it is for: the strip's count of failed requests, Ask Why, a
+    request opened in the API client, Copy as cURL, and the agents'
+    network tools. Not a second Network tab: the inspector's is better
+    for reading.
+- **Device mode**, Overterm's Responsive Design Mode: viewport by the
+  view's size **[run]**; pixel ratio by `_setOverrideDeviceScaleFactor:`
+  (the page read 3 **[run]**); user agent by `customUserAgent` **[run]**;
+  colour scheme by the view's `appearance` (light read false, dark true
+  **[run]**); print media by `mediaType` **[run]**. Held per page and
+  kept when the inspector closes.
+- **A small Develop menu**: user agent, disable JavaScript
+  (`WKWebpagePreferences.allowsContentJavaScript`, public), disable
+  images, empty caches, page source, Save as Web Archive, Open in
+  Safari.
+- **Storage for agents**: cookies through `WKHTTPCookieStore`, storage
+  keys by script, values masked (Section 6.3).
+- **The links** of Section 5.2.
 
-What cannot be built on WKWebView's view API, public or private: a
-debugger, a profiler, a heap snapshot, styles with their cascade, a
-layers view. Those live in the inspector protocol, which an app can't
-speak to its own web view (Section 6.2). D is a complement to A, never
-a replacement: a rebuilt Elements panel would be years behind the one
-WebKit ships.
+What cannot be built by an app on WKWebView: a debugger, a profiler, a
+heap snapshot, styles with their cascade, a layers view. Those are the
+inspector's, and stay there. Overterm's panels complement it; none
+replaces a tab of it.
 
-### 3.5 Option E — the hybrid, recommended
+### 3.3 A tab of Overterm's own inside the inspector
 
-A for the tools; D only where Overterm links the result to the rest of
-the app (network, device mode, storage for agents); C1 as the Chrome
-lane; B deferred with its spike named. Section 8.
+The inspector accepts an extension and a tab from the host app
+(`_WKInspectorExtension`, macOS 12 **[read]**); the spike's tab appeared
+and loaded. **[run]** It could carry what Overterm adds (the request's
+links, Ask Why) beside WebKit's own tabs, for people who live in the
+docked inspector. Its page should be served by a scheme handler of the
+app's (`_WKInspectorConfiguration` takes one **[read]**; not tried:
+Spike P8), never from a local HTTP server. Later, and only if wanted:
+the bottom panel Overterm already has does the same job without a
+second private API.
 
-### 3.6 Web extensions in WKWebView
+### 3.4 Web extensions through `WKWebExtensionController`
 
 - `WKWebExtensionController`, `WKWebExtension` and `WKWebExtensionContext`
   are public from macOS 15.4 **[read]** (Apple's WebKit documentation);
@@ -560,16 +483,78 @@ lane; B deferred with its spike named. Section 8.
   reported **[run]**; but its content script did not run in the page and
   its devtools panel did not appear in the inspector **[run]**. The host
   gave the controller no tabs, windows or delegate, so this settles
-  nothing: Spike P5 builds the minimal host properly.
+  nothing: Spike P4 builds the minimal host properly.
 - Safari itself supports `devtools_page` and `devtools.panels.create`
   from Safari 16, but not `devtools.network.getHAR`,
   `network.onRequestFinished`, `elements.createSidebarPane` or
-  `elements.onSelectionChanged`. **[read]** MDN browser-compat-data.
-  Whether React DevTools or Vue DevTools has a Safari build was not
-  checked **[unverified]**; even if a WKWebView hosts devtools pages,
-  panels that lean on the missing calls would need a port.
-- So: extensions are a spike, not a promise. For React and Vue the
-  Chrome lane is the honest answer today.
+  `elements.onSelectionChanged`. **[read]** MDN browser-compat-data. A
+  framework's devtools extension has to be one that runs in Safari;
+  which do was not checked **[unverified]**.
+- So: extensions are a spike, not a promise (Decision 7).
+
+### 3.5 What WebKit itself offers agents
+
+| Surface | What it is | State |
+|---|---|---|
+| Script in the page | `callAsyncJavaScript` in the page's world or a `WKContentWorld` of the app's own (public, macOS 11–12) | **[read]** in use: the snapshot, click, type, evaluate, the screenshot mask |
+| Delegates | Navigation, dialogs, the resource-load delegate, `WKHTTPCookieStore`, `takeSnapshot`, `createPDF`, `createWebArchiveData` | **[read]**; partly in use |
+| New in Safari 27's WebKit | `WKJSHandle` (a JavaScript object held across worlds), `WKContentWorldConfiguration` (a world that may read closed shadow roots, per-world inspectability), `WKSerializedNode` | **[read]** release notes; macOS 27 only, so behind availability checks |
+| WebDriver, `safaridriver` | Apple's WebDriver server | **[read]** it automates Safari: each `safaridriver` "is capable of launching only the Safari version it's associated with", in isolated automation windows, one session at a time. No source says it can drive another app's web view **[unverified]** |
+| Safari's MCP server | `safaridriver --mcp` (present in this Mac's `safaridriver --help` **[run]**), 17 tools, needs Safari's "Allow remote automation and external agents" | **[read]** Safari's own windows only. It is the yardstick for Section 6, not a component |
+| WebKit's automation session | The private `_WKAutomationSession`: the engine side of WebDriver, which any app can host for its own web views. Its protocol (`Automation.json`) has commands for browsing contexts, navigation, script, mouse and keyboard interaction, screenshots, element layout, computed role and label, dialogs, file upload, cookies, permissions, virtual authenticators and web extensions | **[read]** headers and protocol; **[run]** below |
+| The inspector's protocol | What Web Inspector speaks to the page: debugger, network with bodies, timelines, heap | No API hands an app a channel to its own web view's backend **[read]**. Two side doors: the frontend's script while the inspector is open **[run]**, and the automation protocol's `sendInspectorMessage` when a session permits inspector testing **[read]**, not tried (Spike P7) |
+
+**The automation session, tried.** With the configuration marked
+controlled by automation, a session made in the app and set on the
+process pool, and the three selectors WebKit names "for testing"
+(`_registerWebViewForTesting:`, `_dispatchMessageFromRemoteForTesting:`,
+`_setMessageToFrontendHandlerForTesting:`), protocol messages sent from
+inside the app were answered: `getBrowsingContexts` (the page's handle
+and address), `evaluateJavaScriptFunction` (the title; and
+`navigator.webdriver` read true), `takeScreenshot` (a PNG),
+`getAllCookies`. `performMouseInteraction` returned success, but its
+click did not reach the button it aimed at, in a window that was not
+key; whether it produces a trusted event where it lands is not settled.
+**[run]**
+
+What that means:
+
+- WebKit has, inside it, most of what a browser-automation tool needs,
+  including the two things script can't do: input the page sees as the
+  person's (if the click lands: Spike P7) and virtual authenticators for
+  passkey tests.
+- The only way in from the app itself is through selectors named for
+  testing. Without them a session's commands arrive from an outside
+  driver over the system's remote-inspector service **[read]**, which
+  would open Overterm's pages to whatever drives it; not wanted.
+- A page under a session is marked: `navigator.webdriver` is true, and
+  WebKit may relax or tighten other things for it. A person's own page
+  should not be put under one silently.
+- So it is a candidate for the agents' second step, after a spike and a
+  decision (Decision 9), not what the first tools are built on.
+
+### 3.6 Open in Safari, the way out for what stays Safari's
+
+- **What it is for**: Responsive Design Mode's own presets and Open with
+  Simulator, feature flags, Safari's extensions, WebDriver, and Safari
+  Technology Preview's newer WebKit.
+- **How**: `NSWorkspace.open(_:withApplicationAt:…)` with the
+  application found by bundle identifier (`com.apple.Safari`,
+  `com.apple.SafariTechnologyPreview`, both named in WebKit's source
+  **[read]**). Safari resolves on this Mac; Technology Preview is not
+  installed here, so its row would be absent **[run]**.
+- **What goes over**: the address, and nothing else. No public API
+  writes Safari's cookies or session **[unverified]**: the page opens
+  signed out, in the person's own Safari profile. The menu item should
+  say so ("Open in Safari — signed out there").
+- **The other direction needs nothing built**: since the pages are
+  `isInspectable`, Safari's Develop menu lists them under this Mac
+  **[read]**, and Safari's inspector on an Overterm page is a remote
+  one, with the controls Section 2 marks "remote" (the whole Device
+  Settings menu, Download Web Archive), on the page as it is in
+  Overterm, signed in. Worth one line in the documentation.
+- Today's toolbar has Open in Your Browser (the default browser). The
+  plan adds Safari by name, since the tools being matched are Safari's.
 
 ### 3.7 Service workers in WKWebView on macOS
 
@@ -580,20 +565,19 @@ macOS 27.2 in an ad hoc built program with a non-persistent store,
 `navigator.serviceWorker.register` on `http://127.0.0.1` succeeded, the
 worker's script was fetched, and Cache Storage took a write. **[run]**
 Not checked: macOS 15 (the minimum), a persistent per-checkout store, and
-the inspector's view of the worker. `PushManager` was absent. **[run]**
+how the worker is inspected (Spikes P2, P5). `PushManager` was absent.
+**[run]**
 
 ### 3.8 The options side by side
 
-| | A: Web Inspector first-class | B: Chromium embedded | C1: the person's Chrome | D: own panels | E: A + D + C1 |
-|---|---|---|---|---|---|
-| Engine shown | WebKit | Blink | Blink, in Chrome's window | WebKit | WebKit in the window, Blink a click away |
-| DevTools rows (55) | 19 full, 19 part | 55 | 55, outside the window | a handful | 38 inside, 55 outside |
-| Bundle | 0 | +106–141 MB compressed per architecture | 0 | 0 | 0 |
-| New processes | none | five helper apps | Chrome | none | Chrome, when asked |
-| Upkeep | guard private selectors at each macOS | a Chromium bump every two weeks | follow the protocol | own code | A's and C's |
-| Agents | today's tools, more by script | the full protocol, in process | the full protocol, over a pipe | network, storage | both lanes |
-| First version | about a week | 6–10 weeks | 1–2 weeks | 1–2 weeks a panel | staged, Section 9 |
-| Main risk | private API removed; another engine | size, signing, cadence, two engines | not in the window; Chrome must be installed | never reaches a debugger | two lanes to explain |
+| | Inspector first-class (3.1) | Own panels and links (3.2) | Inspector tab (3.3) | Web extensions (3.4) | Automation session (3.5) | Open in Safari (3.6) |
+|---|---|---|---|---|---|---|
+| Gives | Section 2.1, in the window | Safari.app's part of Section 2.2, and the links | Overterm's links inside the inspector | Safari's extensions in Overterm's pages | Input, authenticators, maybe the inspector's protocol, for agents | What stays Safari's |
+| API | private, guarded | public, two private calls | private | public (macOS 15.4) | private, "for testing" | public |
+| State | works in the spike | works in the spike | works in the spike | loads; unsettled | answers; input unsettled | — |
+| First version | about a week | 1–2 weeks a piece | a week | unknown until the spike | unknown until the spike | a day |
+| Main risk | a selector removed by a macOS update | the resource-load delegate removed | little value over the bottom panel | devtools extensions need Safari builds | test-only selectors; pages marked automated | signed out; the person leaves the window |
+| In the plan | Stage 1 | Stages 2, 4, 5, 6 | later | after Spike P4 | after Spike P7 | Stage 5 |
 
 ## 4. Placement and model
 
@@ -662,10 +646,6 @@ owner's call (Decision 6). A removed worktree's store is never deleted
 today (docs/architecture.md says so); the panel is the place to list
 and remove them (`WKWebsiteDataStore.remove(forIdentifier:)`).
 
-The Chrome lane has a profile folder per checkout under the support
-folder (an isolated run's under the run's own). It shares nothing with
-the WebKit stores and nothing with the person's Chrome.
-
 ### 4.5 Keys
 
 - ⇧⌘B stays: the column, beside the terminal.
@@ -675,8 +655,8 @@ the WebKit stores and nothing with the person's Chrome.
   `KeyCommands`.
 - The inspector: ⌥⌘I while the browser has the keyboard, taken by the
   browser's own key handling as ⌘F is (Ghostty eats ⌥⌘I only in a
-  terminal); ⌥⌘C for the console, ⇧⌘C to pick an element, as Safari and
-  Chrome have them. Each a `KeyCommands` entry.
+  terminal); ⌥⌘C for the console, ⇧⌘C to pick an element, ⌃⌘R for
+  Responsive Design Mode, as Safari has them. Each a `KeyCommands` entry.
 - Wide mode: a `KeyCommands` entry for Zoom Browser, which has none.
 
 ### 4.6 The simulator
@@ -697,20 +677,19 @@ It stays the column's second mode and gains a row in the Browser panel
 | File picker, `prompt()`, HTTP auth, a local untrusted certificate, camera and microphone | Missing | Public delegate methods: `runOpenPanelWith`, `runJavaScriptTextInputPanel`, `didReceive challenge` (password, server trust, client certificate), `requestMediaCapturePermissionFor` | #94 G1 |
 | Client certificates | Missing | The same challenge, with an identity picked from the keychain | Not listed anywhere; belongs with G1 |
 | Downloads | Missing | `WKDownload` (macOS 11.3): ask where, show progress, never open by itself. Whether WebKit marks the file quarantined for an unsandboxed app is **[unverified]**; set `quarantineProperties` explicitly | #94 G1 |
-| Passkeys and WebAuthn | Unknown | The API is in the page **[run]**; a ceremony in a third-party web view may need an entitlement an ad hoc signed app can't have **[unverified]** (Spike P4). A virtual authenticator for tests exists only in Chrome's protocol | Chrome lane |
-| Device mode: viewport, pixel ratio, user agent | Missing | Section 3.4: all three work **[run]**. Presets (phone, tablet, desktop, custom), rotate, and the camera at the preset's size | #94 G5 |
-| Touch events | Missing | No switch found **[unverified]**; say "touch is not emulated" rather than pretend | Chrome lane |
-| Dark mode | Missing | The view's `appearance` **[run]** | With device mode |
-| Reduced motion, contrast | Missing | Web Inspector's Elements toolbar has them **[read]**; from the app **[unverified]** (Spike P3) | Inspector |
-| Network throttling, offline | Missing | Not in WebKit's inspector **[read]**; a proxy through `WKWebsiteDataStore.proxyConfigurations` (macOS 14) is possible in principle **[unverified]** and heavy | Chrome lane |
-| Extensions | Missing | Section 3.6: a spike | Decision 7 |
-| Print, PDF | Missing | `printOperation(with:)`, `createPDF` (macOS 11), both public | Small; any stage |
+| Passkeys and WebAuthn | Unknown | The API is in the page **[run]**; a ceremony in a third-party web view may need an entitlement an ad hoc signed app can't have **[unverified]** (Spike P3). Virtual authenticators for tests are in WebKit's automation protocol **[read]** (Section 3.5) | Later |
+| Device mode: viewport, pixel ratio, user agent, colour scheme | Missing | Section 3.2: all four work **[run]**. Presets (phone, tablet, desktop, custom), rotate, and the camera at the preset's size | #94 G5 |
+| Touch events | Missing | No switch in WebKit **[read]**; Safari's Responsive Design Mode doesn't emulate them either. Said in the device bar: "touch is not emulated; open in the simulator" | The simulator |
+| Reduced motion, contrast | Missing | The inspector's Elements toolbar, while it is open **[read]**; no switch for an app **[read]** | Inspector |
+| Network throttling, offline | Missing | Not in the inspector on 27.2 **[run]**. macOS's Network Link Conditioner is the system-wide tool; a proxy through `WKWebsiteDataStore.proxyConfigurations` (macOS 14) is possible in principle **[unverified]** and heavy | Not planned |
+| Extensions | Missing | Section 3.4: a spike | Decision 7 |
+| Print, PDF, web archive | Missing | `printOperation(with:)`, `createPDF`, `createWebArchiveData` (macOS 11), all public | Small; with the Develop menu |
 | Picture, full-page picture, recording | Picture done, masked | Full page by `WKSnapshotConfiguration` over the document's height in strips, masked the same way; recording has no WebKit API (screen capture of the pane only) | Later |
-| Service workers | Work on 27.2 **[run]** | Check macOS 15 and a persistent store (Spike P7) | — |
+| Service workers | Work on 27.2 **[run]** | Check macOS 15 and a persistent store (Spike P5) | — |
 
 ### 5.2 The links only Overterm can make
 
-These are what a browser in this window has over Chrome beside it. Each
+These are what a browser in this window has over Safari beside it. Each
 is small once the panel it starts from exists.
 
 - **A server → open here.** The tab's ports are offered today (the empty
@@ -730,24 +709,27 @@ is small once the panel it starts from exists.
   `SourceMap` header), map to the original source, resolve that against
   the tab's checkout, and open it in Overterm's editor. Where there is
   no map, or the source isn't under the checkout, the link opens the
-  inspector's Sources tab instead. This is Overterm's answer to Chrome's
-  Workspaces: the editor already has the file, with its language server
-  and its history.
+  inspector's Sources tab instead (`-showMainResourceForFrame:` or
+  `-showResources`). Safari's inspector shows the source; only Overterm
+  has the file itself beside it, with its language server and history.
 - **An element → the agent, and the file.** Pick an element (the
   inspector's selection, or Overterm's own overlay) and hand its
   selector, its text, its box and a masked picture to the agent
-  (BROW-N2); where React's or Vue's development build exposes a source
+  (BROW-N2); where a framework's development build exposes a source
   location, open the component's file **[unverified]** per framework.
 - **A request → the API client.** A row of the network log becomes a
   request in the API client: its method, address, headers and body
   through the same path `CurlParser` feeds, as an unsaved `.bru` in the
   editor. A header value `Secrets` finds is not written into a file that
   is committed with the code: it becomes a keychain-backed variable, or
-  is left out and said. This is Chrome's "edit and resend", kept.
+  is left out and said.
 - **Cookies and storage, the Database client's way.** A table of the
   page's cookies and storage keys, values masked until Show (as
   `KubeSecretSession` does), in the bottom panel; clearing by site
   exists.
+- **The page → the simulator.** "Open in Simulator" sends the address to
+  the booted device in the same column (`simctl openurl`): Safari's Open
+  with Simulator, one click nearer.
 - **Review and tasks.** A review tab's "Open the App" row for the
   checkout that has the head, and New Task remembering the checkout's
   pinned page so a new worktree's browser opens on its own stack's port
@@ -755,70 +737,53 @@ is small once the panel it starts from exists.
 
 ## 6. Agents
 
-### 6.1 Today against the other tool sets
+### 6.1 Today against Safari's own tools for agents
 
-Read from the repositories on 2026-12-06: chrome-devtools-mcp 1.15.0
-(`docs/tool-reference.md`) and Playwright MCP 0.0.86 (README).
+Safari 27 ships an MCP server (`safaridriver --mcp`) with 17 tools;
+Apple's page lists them. **[read]** It drives Safari's own automation
+windows, not an app's web view, so it is the measure here, not a part.
 
-| Capability | Overterm today | chrome-devtools-mcp | Playwright MCP | Overterm on WebKit (A + D) | Needs the Chrome lane |
-|---|---|---|---|---|---|
-| Navigate, tabs | yes (6 tools) | `navigate_page`, `new_page`, `list_pages`, `select_page`, `close_page` | `browser_navigate`, `browser_tabs` | has | — |
-| Page as text with refs | `browser_snapshot` (top document, no states) | `take_snapshot` (accessibility tree) | `browser_snapshot` | better by script: shadow roots, same-origin frames, states (#94 G7) | a true accessibility tree |
-| Click, type | yes (`el.click()`, value setter) | `click`, `fill`, `fill_form`, `type_text`, `drag`, `hover`, `press_key`, `upload_file` | the same set, plus `browser_select_option`, `browser_drop` | hover, keys, select by script events (not trusted events) | trusted input events |
-| Wait | no | `wait_for` | `browser_wait_for` | by script | — |
-| Dialogs | no (answered at once) | `handle_dialog` | `browser_handle_dialog` | the delegate | — |
-| Console | `browser_console` | `list_console_messages`, `get_console_message` | `browser_console_messages` | has | — |
-| Evaluate | `browser_evaluate` | `evaluate_script` | `browser_evaluate`, `browser_run_code_unsafe` | has | — |
-| Screenshot | yes, masked | `take_screenshot` | `browser_take_screenshot` | has; full page later | — |
-| Network: list, one request | no | `list_network_requests`, `get_network_request` (headers and bodies) | `browser_network_requests`, `browser_network_request` | list, status, headers, timing (Stage 2); bodies **[unverified]** | bodies for certain |
-| Network: mock, block, offline | no | `mock_network` (opt-in) | `browser_route`, `browser_network_state_set` (opt-in) | block by rule list | mock, offline, throttle |
-| Emulate | no | `emulate` (colour scheme, motion, contrast, network and CPU throttling, viewport, user agent, location), `resize_page` | `browser_resize`, `browser_emulate_media` | viewport, pixel ratio, user agent, colour scheme | throttling, touch, location, CPU |
-| Storage | no (only through evaluate) | — | cookie, localStorage, sessionStorage tools, storage state (opt-in) | cookies and storage, asked (Section 6.3) | — |
-| Styles | no | `get_css_styles` | — | computed style by script | matched rules with their cascade |
-| Performance trace | no | `performance_start_trace`, `performance_stop_trace`, `performance_analyze_insight` | tracing (opt-in) | no | yes |
-| Heap snapshot | no | `take_heapsnapshot` and 13 analysis tools (opt-in) | — | no | yes |
-| Lighthouse | no | `lighthouse_audit` | — | no | yes, if Lighthouse is run; a download |
-| Recording, video | no | `screencast_start`, `screencast_stop` | recording and video tools (opt-in) | no | yes |
-| PDF | no | — | `browser_pdf_save` (opt-in) | `createPDF` | — |
-| Logpoints | no | `set_logpoints` | — | no | yes |
-| Extensions, WebAuthn, PWA | no | opt-in groups | — | no | yes |
+| Safari's tool | What it does | Overterm today | With the plan | How |
+|---|---|---|---|---|
+| `list_tabs`, `create_tab`, `switch_tab`, `close_tab` | Tabs | `browser_tabs`, `browser_tab_new`, `browser_tab_select`, `browser_tab_close` | has | — |
+| `navigate_to_url` | Navigate | `browser_navigate`, `browser_back`, `browser_reload` | has | — |
+| `wait_for_navigation` | Wait for a load | navigate waits; no tool to wait for anything else | `browser_wait` (a load, a selector, text) | script, delegate |
+| `page_info` | Title, address, state | in the snapshot | has | — |
+| `get_page_content` | The page as Markdown, HTML or JSON | `browser_snapshot`: text and controls of the top document | the snapshot through open shadow roots and same-origin frames, with states (checked, disabled, expanded); closed shadow roots on macOS 27 | script; `WKContentWorldConfiguration` **[read]** |
+| `page_interactions` | Click, type, scroll, hover, key press | click and type, by script | scroll, hover, keys, select, by script events; input the page sees as the person's only through the automation session (Spike P7) | script |
+| `browser_dialogs` | Alerts, confirms, prompts | answered at once for a parked page | read and answered by the agent | delegate |
+| `evaluate_javascript` | Run script | `browser_evaluate` | has | — |
+| `screenshot` | A PNG | `browser_screenshot`, masked | has; full page later | — |
+| `browser_console_messages` | The console | `browser_console` | has | — |
+| `list_network_requests` | Requests | none | `browser_network`: address, method, status, type, timing | private API (resource-load delegate) |
+| `get_network_request` | One request: headers, body, timing | none | headers masked; request body; response body where the page's wrapper saw it; asked (Section 6.3) | the delegate; script |
+| `set_viewport_size` | Viewport | none | `browser_emulate`: viewport, pixel ratio, user agent | own code; private API for the ratio |
+| `set_emulated_media` | Colour scheme, reduced motion, print | none | colour scheme and print; reduced motion not possible from an app | public API |
 
-How each connects, because it bears on Section 6.3: chrome-devtools-mcp
-launches Chrome with a profile of its own under `~/.cache`, or attaches
-to a running Chrome through a port or, since Chrome 144, to the person's
-own profile after Chrome's dialog; it needs Node, sends usage statistics
-unless told not to, and its README says it "exposes content of the
-browser instance to the MCP clients". Playwright MCP keeps a persistent
-profile under `~/Library/Caches/ms-playwright` or an isolated one, and
-its README says it "is **not** a security boundary". **[read]**
+What Overterm's tools have that Safari's don't: they act on the page the
+person is looking at, signed in as the person is; a host gate
+(`browser.agentHosts`); masked screenshots; and the page's checkout,
+terminal and editor in the same server.
 
-### 6.2 What a Chrome-level surface for agents means on each option
+### 6.2 Beyond that list
 
-- **A (WebKit).** There is no supported way for an app to speak the
-  inspector's protocol to its own web view: the only public API is
-  `isInspectable`; the private headers declare a frontend the app can
-  open, not a channel to the backend. **[read]** The frontend's model is
-  readable through `inspectorWebView` while the inspector is open
-  **[run]**, but tools for agents must not depend on a window the person
-  may close and on the internals of WebKit's frontend script. So on
-  WebKit the agents' surface is what Section 6.1's fifth column lists:
-  script, delegates, the resource-load delegate. No debugger, no trace,
-  no heap. Safari 27 has an MCP server of its own (`safaridriver --mcp`),
-  for Safari only. **[read]**
-- **B (embedded Chromium).** The whole protocol in process, no port.
-- **C (the Chrome lane).** The whole protocol over the pipe Overterm
-  holds. The tools are Overterm's own, served by its bridge like every
-  other group (a path and token per pane, `MCPAsker`, `MCPApprovals`,
-  `MCPCallLog`, `Secrets`), not chrome-devtools-mcp started beside it:
-  that would bring Node, a second server outside the approvals, a port
-  or a second Chrome, and telemetry. Its tool names and shapes are worth
-  copying where they fit; agents already know them.
+- **The automation session** (Section 3.5) would add input events the
+  page can't tell from a person's, file upload without a picker, virtual
+  authenticators, and perhaps the inspector's protocol. It answers from
+  inside the app only through test-named selectors, and it marks the
+  page as automated. Spike P7, then Decision 9.
+- **The inspector's protocol for agents** (a debugger, a timeline, a
+  heap snapshot as tools): no supported channel. Not planned. An agent
+  that needs a profile asks the person to record one in the Timelines
+  tab; Overterm can hand the exported recording's summary over, later.
+- **The simulator** has no agent tools (BROW-N1 in the review draft);
+  outside this document.
 
 ### 6.3 What must never reach an agent unasked
 
 Today's rules stay: hosts by `browser.agentHosts`, screenshots masked,
 a production-pinned tab's screenshot asked, every write naming its tab
-and agent. A Chrome-level surface adds reads that carry credentials:
+and agent. Network and storage tools add reads that carry credentials:
 
 | Data | Rule proposed |
 |---|---|
@@ -826,14 +791,13 @@ and agent. A Chrome-level surface adds reads that carry credentials:
 | Request and response bodies | Asked once a run per host through `MCPApprovals`, then passed through `Secrets`' token shapes; on a production-pinned tab asked every time |
 | Cookies | Names, domains, flags and expiry freely on an allowed host; values never (an agent that needs to act signed in already is, in the page) |
 | `localStorage`, `sessionStorage`, IndexedDB | Keys freely on an allowed host; values asked, then masked by `Secrets` |
-| A HAR, a trace, a heap snapshot | Each holds everything the page held. Written to the run's folder only, asked every time, and the summary is what the agent reads, never the file's bytes by default |
+| A HAR, a web archive, a timeline recording | Each holds everything the page held. Written to the run's folder only, asked every time; the agent reads a summary, not the file |
 | `browser_evaluate` | Unchanged on an allowed host, and said plainly in Settings: script in the page can read what the page can. On a production-pinned tab, asked |
-| The Chrome lane's pages | The same host gate, held with the protocol's `Fetch` domain, which pauses sub-resource requests too: stricter than WebKit's main-frame hold |
-| Screenshots in the Chrome lane | The same mask, its DOM read run through the protocol in an isolated world; until that exists, asked |
+| A page under an automation session | Only a page the agent opened, never the person's own without their yes: the page can see it is automated |
 
-And never, on any option: a debugging port (a pipe only; nothing
-another process can connect to), the person's own Chrome profile, or a
-tool that turns masking or the host gate off.
+And never: a listening port for any of it beyond the bridge's own
+token-guarded one, remote automation switched on for outside drivers,
+or a tool that turns masking or the host gate off.
 
 ## 7. Security and privacy, footprint, testing, and the others
 
@@ -845,43 +809,47 @@ tool that turns masking or the host gate off.
   lists Overterm's pages in Safari's Develop menu for the same user.
   No change proposed; said in Settings ▸ Browser.
 - **An inspector tab of Overterm's own** would load a page inside the
-  inspector. It must come from a scheme handler of the app's
-  (`_WKInspectorConfiguration` takes one **[read]**), never from a
-  local HTTP server, and must show only what the person may already see.
+  inspector. It must come from a scheme handler of the app's, never
+  from a local HTTP server, and must show only what the person may
+  already see.
 - **The network log holds credentials.** Memory only, capped per page,
   dropped with the page; never in the session file, never in a log.
   Shown to the person in full; to an agent by Section 6.3.
+- **Disable cross-origin restrictions** is the one Develop setting that
+  weakens a page's protection. If offered at all: per page, for local
+  hosts only, shown in the address bar while on, never on by an agent.
 - **Downloads** ask where, are marked quarantined, never open
   themselves, and an agent's click that starts one is asked.
 - **HTTP auth and client certificates**: a password typed into the sheet
   is kept for the page's life only; nothing on disk (as #94 G1 says).
-- **The Chrome lane.** A pipe, not a port. A profile folder of
-  Overterm's, 0700, per checkout, under `AppEnvironment`. First-run,
-  default-browser and sign-in prompts off by flags. Chrome is started
-  only by the person's action or, for agents, behind a setting that is
-  off by default and held when edited outside. The process is a
-  `ManagedProcess`, closed with its tab and at quit.
+- **Web extensions**, if they come, run with what the person grants
+  them, per checkout store; an extension is code from outside, so
+  loading one is the person's act, never an agent's.
+- **Open in Safari** hands an address to another app. A local address
+  is harmless; for any other the query is the person's to send, as with
+  Open in Your Browser today.
 - **Per-checkout stores** keep two worktrees apart; they do not keep an
   agent from the person's session inside one checkout. The host gate
   does that.
 
 ### 7.2 Footprint
 
-| | Bundle | Memory | Start-up |
-|---|---|---|---|
-| Today | 0 (system WebKit); the app is 173 MB **[run]** | A web content process per page; not measured **[unverified]** (Spike P8) | None until the column opens |
-| A | 0 | Plus the inspector's own web process while open **[unverified]** (P8) | None |
-| D | 0 | The network log, capped (say 1,000 requests a page) | None |
-| C1 | 0 | Chrome's, while its window is open | Chrome's launch |
-| Chrome for Testing | A 200 MB download, kept outside the bundle **[read]** | The same | The same |
-| B | +106–141 MB compressed per architecture **[read]**, 250–300 MB unpacked **[unverified]** | Chromium's processes beside WebKit's **[unverified]** | A framework loaded at launch or at first use **[unverified]** |
+Nothing is bundled: the engine, the inspector and its frontend are the
+system's. The app stays 173 MB **[run]**.
+
+| | Memory | Start-up |
+|---|---|---|
+| Today | A web content process per page; not measured **[unverified]** (Spike P6) | None until the column opens |
+| Inspector open | Its own web process, per inspected page **[unverified]** (P6) | Opens in about a second in the spike **[run]** |
+| Network log | Capped (say 1,000 requests a page, bodies not kept by default) | None |
+| Web extensions | A background page per extension **[unverified]** | — |
 
 ### 7.3 Testing
 
 - The `browser` and `browserHosts` scenarios load local pages only and
   go through `AppEnvironment` (stores in memory, the run's own
   clipboard). New state (pinned addresses, history, the inspector's
-  remembered side, Chrome profile folders) must go through it too.
+  remembered side, device presets) must go through it too.
 - **What the private API lets a test check** **[run]**:
   `_isBeingInspected`, the inspector's `isVisible`, the frames of the
   attachment container and of the inspector's view, and, through
@@ -895,41 +863,39 @@ tool that turns masking or the host gate off.
   The log's model is pure and unit-tested apart from WebKit.
 - **Device mode**: the page reports `innerWidth`, `devicePixelRatio`,
   the user agent and the colour scheme to the test, as the spike's did.
-- **The Chrome lane**: unit tests and scenarios against a fake peer on a
-  pipe that answers recorded protocol messages; no test starts a real
-  Chrome unless `OVERTERM_CHROME_TESTS=1`, and then with a scratch
-  profile folder, never the user's. An isolated run never looks for an
-  installed Chrome unless a variable names one.
-- Never a real site, never synthetic input, never the user's Chrome,
-  Brave or Safari profile.
+- **Open in Safari** is recorded, not done, in an isolated run: no test
+  opens the user's Safari.
+- Never a real site, never synthetic input, never the user's Safari
+  profile, history or cookies.
 - Whether WebKit's inspector opens on CI's virtual Macs is
   **[unverified]**; E2E stays local, so it only matters if a unit test
   wants it.
 
-### 7.4 How others place their browser and what tools they give
+### 7.4 How others place their browser and what tools they show
 
 Read on 2026-12-06 from each product's own documentation or repository.
 
-| Product | Where the browser is | Engine | Developer tools | For agents |
-|---|---|---|---|---|
-| cmux | A split pane beside the terminal, with its own tabs | WKWebView | Safari's Web Inspector (⌥⌘I, ⌥⌘C); the inspector's split can't be combined with viewport emulation | A CLI of about 60 verbs (navigate, wait, click, fill, snapshot, cookies, storage, console, errors); tracing, network interception and raw input return `not_supported` "because they need Chrome/CDP-only APIs" |
-| Wave Terminal | A "web" block in the block layout | Electron `<webview>` (Chromium) | Full Chrome DevTools from the block's menu | Not confirmed from a primary page |
-| Warp | None found: links open in the default browser | — | — | — |
-| Zed | None: Markdown and SVG preview only | — | — | — |
-| VS Code | An editor tab (or the side group, or a window); the old Simple Browser was an iframe | Not named (Chromium by inference) | "Fully-featured DevTools" from the browser's toolbar | Ten tools (open, navigate, read, screenshot, click, hover, drag, type, dialog, run Playwright code); Add Element to Chat, Add Console Logs to Chat; the agent sees the person's pages only after Share with Agent; its own pages are ephemeral |
-| Cursor (docs now under another name) | A separate window or an inline pane | Not named | Not documented | Navigate, click, type, scroll, screenshot, console output, network traffic; origin allow-list described as best effort |
-| Windsurf (docs now under another name) | A preview as an editor tab, or the system browser | Not named | Not documented | Send Element to the agent; console errors as pending context |
-| Polypane | Its own app: several synced viewports per tab | Chromium | Its own cross-pane panels (Elements, Console, Network, Storage, Outline, Meta, Accessibility) and full Chrome DevTools one pane at a time, with devtools extensions | A built-in MCP server over stdio, 30 tools, off by default; running script asks |
-| Responsively | Its own app: mirrored devices | Electron | An elements inspector across devices | An MCP server; tool list not confirmed |
-| Claude Code's desktop app | A Browser pane (⌘⇧B) beside the session | Not named | Not documented | Screenshots, DOM reads, clicks, forms; a clean profile apart from the person's browser |
+| Product | Where the browser is | Tools shown to the person | For agents |
+|---|---|---|---|
+| cmux | A split pane beside the terminal, with its own tabs | Safari's Web Inspector (⌥⌘I, ⌥⌘C); its inspector's split can't be combined with viewport emulation | A CLI: navigate, wait, click, fill, snapshot, cookies, storage, console, errors |
+| Wave Terminal | A "web" block in the block layout | Developer tools from the block's menu; a mobile user-agent choice | Not confirmed |
+| Warp | None found: links open in the default browser | — | — |
+| Zed | None: Markdown and SVG preview only | — | — |
+| VS Code | An editor tab (or the side group, or a window) | Developer tools from the browser's toolbar; Add Element to Chat, Add Console Logs to Chat | Ten tools; the agent sees the person's pages only after Share with Agent; its own pages are ephemeral |
+| Cursor | A separate window or an inline pane | Element selection that forwards DOM information | Navigate, click, type, scroll, screenshot, console, network |
+| Windsurf | A preview as an editor tab | Send Element; console errors as pending context | — |
+| Polypane | Its own app: several synced viewports per tab | Its own cross-pane panels (Elements, Console, Network, Storage, Outline, Meta, Accessibility) beside the engine's tools | An MCP server over stdio, 30 tools, off by default; running script asks |
+| Responsively | Its own app: mirrored devices | An elements inspector across devices | An MCP server |
+| Claude Code's desktop app | A Browser pane beside the session | Element selection | Screenshots, DOM reads, clicks, forms; a clean profile apart from the person's browser |
 
 What this says:
 
-- Every product with real Chrome DevTools is built on Chromium already
-  (Electron). Overterm is not, by choice; that is the whole cost of B.
-- The one peer with the same engine as Overterm, cmux, made the choice
-  this document recommends for the built-in view (Web Inspector) and
-  says plainly which agent features it can't have without Chrome.
+- Among terminals, a browser is a pane beside the terminal (cmux) or a
+  block; nobody has it as a rail entry with a panel of the checkout's
+  servers.
+- cmux, the nearest peer, shows Safari's Web Inspector as this plan
+  does, and has the same collision between the docked inspector and a
+  set viewport.
 - The pattern others have and Overterm lacks is the hand-off from the
   page to the agent: an element, the console's errors. Overterm has the
   ✦ for a whole page; the element and the failed request are Section
@@ -940,31 +906,32 @@ What this says:
 
 ## 8. Recommendation
 
-**Option E.** In order of what a person would notice:
+In order of what a person would notice:
 
 1. **Web Inspector, first-class.** A key, a docked place (bottom in the
    column, right in wide mode), remembered per page; the hammer stays.
-   This alone moves the browser from 0 to 38 of 55 DevTools rows inside
-   the window.
+   This alone puts 25 of Section 2's 49 features in the window as
+   Safari's own.
 2. **The Browser entry in the left rail** (R1) with wide mode, so the
    tools have room and the feature has a home.
-3. **A network log of Overterm's own**, with its links: Ask Why, the API
-   client, Copy as cURL, and the agents' `browser_network`.
-4. **Device mode** of Overterm's own.
+3. **A network log of Overterm's own**, for its links: Ask Why, the API
+   client, Copy as cURL, the agents' network tools.
+4. **Responsive Design Mode and a Develop menu of Overterm's own**: what
+   Safari.app adds to the inspector, rebuilt on WKWebView.
 5. **The links** of Section 5.2: stack frame to editor first.
-6. **The Chrome lane**: Open in Chrome with DevTools; then the agents'
-   Chrome tools.
-7. **Not now**: Chromium embedded, Chrome's frontend in a WKWebView, a
-   mirrored headless Chrome, a browser as a tab kind. Each has a named
-   condition for coming back (Section 9, later).
+6. **Agents at the level of Safari's own MCP tools**, on script and
+   delegates.
+7. **Open in Safari** (and Safari Technology Preview when installed)
+   for what stays Safari's.
+8. **Later, each on its own decision**: web extensions, the automation
+   session for agents, an Overterm tab inside the inspector, a browser
+   as a tab of its own.
 
-Said plainly, so nobody is surprised later: with E, the developer tools
-inside Overterm's window are Safari's, on Safari's engine. "Nearly
-Chrome's level" is true of the tools' breadth (38 of 55 rows, with
-Elements, Sources and Network in full) and false of the engine. Chrome's own tools
-are one click away in Chrome's window, on a profile kept apart. If that
-click turns out to be where people spend their time, that is the
-evidence for B.
+Said plainly: the tools inside Overterm's window are Safari's, on
+Safari's engine, and that is the scope chosen. A page is seen as Safari
+and every WebKit browser would show it. What Safari.app has beyond the
+inspector, Overterm rebuilds in its own way or hands to Safari; network
+throttling is the one common tool neither gives on this macOS.
 
 ## 9. Stages
 
@@ -973,83 +940,74 @@ that overlaps an unticked item of bahattincinic's list; Decision 11.
 
 | Stage | What | Size | Meets |
 |---|---|---|---|
-| 0 | Spikes P1, P2, P6 (Section 10): the inspector inside Overterm's own layout, its tabs walked by hand, bodies in the network log | 2–3 days | — |
+| 0 | Spikes P1 and P2 (Section 10): the inspector inside Overterm's own layout; its tabs walked by hand | 1–2 days | — |
 | 1 | **Inspector first-class**: a frame-based attachment container; ⌥⌘I, ⌥⌘C, ⇧⌘C and View menu items (`KeyCommands`); open, side and size remembered per page; closed when parked, opened again when shown; WebKit's own window as the fallback when a selector is missing; `browser` scenario checks | ~1 week | — |
-| 2 | **Network log**: a pure `BrowserNetworkLog` fed by the resource-load delegate (script fallback); a Network tab beside the console; failed requests in the strip's count; Copy as cURL; `browser_network` with headers masked | 1–2 weeks | **#94 G6** |
+| 2 | **Network log**: a pure `BrowserNetworkLog` fed by the resource-load delegate (script fallback); failed requests in the strip's count and a list in the bottom panel; Copy as cURL; `browser_network` with headers masked | 1–2 weeks | **#94 G6** |
 | 3 | **Rail entry and panel**: `SidebarPanel.browser`; pages by tab for the checkout; servers from the models that hold them; pinned and recent addresses per checkout; data stores listed, a removed worktree's removable; a key for wide mode; the simulator's row | 1–2 weeks | #94 G9 in part |
-| 4 | **Device mode**: presets, rotate, pixel ratio, user agent, colour scheme, in a container the inspector isn't attached to; the camera at the preset's size; `browser_emulate` | ~1 week | **#94 G5** |
-| 5 | **Links**: (a) stack frame → editor through source maps; (b) request → API client; (c) error or failed request → tab attention and Ask Why; (d) element → agent. Four small PRs | 2–3 weeks in all | review draft's BROW-N2, N3 |
-| 6 | **Agents' surface on WebKit**: wait, keys, hover, select, dialogs, upload; the snapshot through shadow roots and frames with states; storage and cookie tools by Section 6.3 | 1–2 weeks | **#94 G7** |
-| 7 | **Chrome lane 1**: find an installed Chromium-family browser; start it with Overterm's profile folder and a pipe; "Open in Chrome with DevTools" on the toolbar and the panel; closed with its tab; a setting | 1–2 weeks | — |
-| 8 | **Chrome lane 2**: the protocol client; agents' tools for trace, heap, throttling, coverage, network bodies, the accessibility tree, behind a setting off by default | 2–3 weeks | — |
+| 4 | **Responsive Design Mode**: presets, custom size, rotate, pixel ratio, user agent, colour scheme, in a container the inspector isn't attached to; the camera at the preset's size; `browser_emulate` | ~1 week | **#94 G5** |
+| 5 | **Develop menu**: Show Web Inspector, Console, Page Source; Start Element Selection, Start Timeline Recording; user agent; disable JavaScript and images; Empty Caches; Save as Web Archive, PDF, Print; Open in Safari, in Safari Technology Preview, in the simulator | ~1 week | — |
+| 6 | **Links**: (a) stack frame → editor through source maps; (b) request → API client; (c) error or failed request → tab attention and Ask Why; (d) element → agent. Four small PRs | 2–3 weeks in all | review draft's BROW-N2, N3 |
+| 7 | **Agents at Safari's level**: wait, scroll, hover, keys, select, dialogs; the snapshot through shadow roots and frames with states; one request's detail, storage and cookies by Section 6.3 | 1–2 weeks | **#94 G7** |
 | — | **Page basics** (file picker, downloads, `prompt()`, HTTP auth, certificates): needed before the browser can be called complete | — | **#94 G1**, theirs |
 
 Later, each on a decision of its own:
 
-- An "Overterm" tab inside Web Inspector (the network log's links, Ask
-  Why): works in the spike; worth it only if people live in the docked
-  inspector rather than in Overterm's bottom panel.
-- Web extensions: after Spike P5.
+- Web extensions: after Spike P4 (Decision 7).
+- The automation session for agents: after Spike P7 (Decision 9).
+- An "Overterm" tab inside Web Inspector: after Spike P8, if people live
+  in the docked inspector.
 - A browser as a tab of its own (R2): when the tab model can hold a
   non-terminal.
-- Chromium embedded (B): if the Chrome lane is used enough to justify
-  it; Spike D1 first.
 
-Stages 1 to 6 are nine to fourteen weeks of one person; 7 and 8 three to
-five more. Stages 1, 2 and 3 can be released one by one.
+Stages 1 to 7 are nine to thirteen weeks of one person. Stages 1, 2 and
+3 can be released one by one.
 
 ## 10. Spikes
 
 ### 10.1 Run for this document (2026-12-06, macOS 27.2.1)
 
-A throwaway AppKit program (Objective-C, about 200 lines), its own
-window shown without being made key, a page served from 127.0.0.1 by a
-local file server, a non-persistent data store. Two runs of about twenty
-seconds.
+Throwaway AppKit programs (Objective-C), each with its own window shown
+without being made key, a page served from 127.0.0.1 by a local file
+server, a non-persistent data store. Five runs of ten to twenty seconds.
 
 | # | Question | Result |
 |---|---|---|
-| R1 | Does `_inspector` answer, and to what? | `show`, `close`, `hide`, `attach`, `detach`, `connect`, `showConsole`, `showResources`, `toggleElementSelection`, `togglePageProfiling`, `inspectorWebView`, the extension-host methods: yes. `_attachRightForTesting`, `_attachLeftForTesting`, `isAttached`: no |
+| R1 | Does `_inspector` answer, and to what? | `show`, `close`, `hide`, `attach`, `detach`, `connect`, `showConsole`, `showResources`, `toggleElementSelection`, `togglePageProfiling`, `showMainResourceForFrame:`, `inspectorWebView`, the extension-host methods: present. `_attachRightForTesting`, `_attachLeftForTesting`, `isAttached`: absent |
 | R2 | Does the inspector dock in an app's own view? | Yes: by default a sibling of the web view, at the bottom, taking all but 160–200 pt; with `_setInspectorAttachmentView:` a sibling of the named container, which WebKit resizes. `detach` and `attach` move it between a window and the dock. Dock side set through the frontend's `requestSetDockSide` |
-| R3 | Can Overterm add its own tab to the inspector? | Yes: `registerExtensionWithID`, `createTabWithName`, `showExtensionTabWithIdentifier` all succeeded; the tab appeared and loaded a local page |
-| R4 | Does `_WKResourceLoadDelegate` give the page's requests? | Yes: document, stylesheet, worker script, a `fetch`, a 404; request and response headers. Bodies not seen |
-| R5 | Service workers in a WKWebView on macOS? | Registered on `http://127.0.0.1`; Cache Storage wrote. `PushManager` absent |
-| R6 | Emulation from the app? | Viewport by frame: yes (390 wide read 390), but not while the inspector is docked to the same view (read 1100×100). Pixel ratio 3 by `_setOverrideDeviceScaleFactor:`: yes. User agent: yes. Colour scheme by `appearance`: yes both ways. Print media by `mediaType`: yes. Touch: no |
-| R7 | `WKWebExtensionController`? | The classes exist; a folder extension and its context loaded without error. Its content script did not run and its devtools panel did not appear, in a host that supplied no tabs, windows or delegate: unsettled (P5) |
+| R3 | Which tabs and backend commands does a local WKWebView's inspector have? | All eleven tabs; `isRemote` false; the commands of Section 2.3; no throttling command |
+| R4 | Can Overterm add its own tab to the inspector? | Yes: `registerExtensionWithID`, `createTabWithName`, `showExtensionTabWithIdentifier` all succeeded; the tab appeared and loaded a local page |
+| R5 | Does `_WKResourceLoadDelegate` give the page's requests? | Yes: document, stylesheet, worker script, a `fetch`, a 404; request and response headers; a POST's body (24 bytes) in `HTTPBody`. No response bodies |
+| R6 | Service workers in a WKWebView on macOS? | Registered on `http://127.0.0.1`; Cache Storage wrote. `PushManager` absent |
+| R7 | Emulation from the app? | Viewport by frame: yes (390 wide read 390), but not while the inspector is docked to the same view (read 1100×100). Pixel ratio 3 by `_setOverrideDeviceScaleFactor:`: yes. User agent: yes. Colour scheme by `appearance`: yes both ways. Print media by `mediaType`: yes. Touch: no |
+| R8 | `WKWebExtensionController`? | The classes exist; a folder extension and its context loaded without error. Its content script did not run and its devtools panel did not appear, in a host that supplied no tabs, windows or delegate: unsettled (P4) |
+| R9 | Does WebKit's automation session answer from inside the app? | Yes, through the three "for testing" selectors: `getBrowsingContexts`, `evaluateJavaScriptFunction` (`navigator.webdriver` true), `takeScreenshot`, `getAllCookies` answered. `performMouseInteraction` returned success but its click did not reach the button, in a window that was not key: unsettled (P7) |
+| R10 | Safari and Safari Technology Preview here? | `com.apple.Safari` resolves; Technology Preview is not installed; `safaridriver --help` lists `--mcp` |
 
-### 10.2 To run, nothing downloaded
+### 10.2 To run
+
+Nothing here needs a download or an install.
 
 | # | Settles | How | Size |
 |---|---|---|---|
 | P1 | What the inspector does inside Overterm's real layout, and that a frame-based container tames it | In the E2E app (`OVERTERM_E2E`), a scratch branch | half a day |
-| P2 | Which inspector tabs and features work for a WKWebView target: Timelines recording, heap snapshots, local overrides, the Audit tab, the Device Settings menu, a service worker's target | By hand in the spike's window, a checklist | half a day |
-| P3 | Reduced motion, contrast and touch from the app: private preferences or page overrides | Read WebKit's `WKPreferencesPrivate.h` and `WKWebViewPrivate.h`, try what they name | half a day |
-| P4 | Whether a passkey ceremony completes in an ad hoc signed app's web view | A local page calling `navigator.credentials.create` | 2 hours |
-| P5 | Whether a web extension's content script and devtools page work with a proper host (tabs, windows, delegate, permissions) | Extend the spike | 1 day |
-| P6 | Bodies: through the resource-load delegate, or the frontend's model while the inspector is open, or only the script wrapper | Extend the spike | half a day |
-| P7 | Service workers on macOS 15 and with a per-checkout persistent store | The spike on a macOS 15 machine or VM | 2 hours, needs the machine |
-| P8 | Memory per page and for the inspector | The spike with a few pages, `footprint` on the exact pids | 2 hours |
-
-### 10.3 To run only with the owner's yes
-
-| # | Settles | Why it needs a yes |
-|---|---|---|
-| D1 | CEF for real: unpacked size, ad hoc signing of the helpers, DevTools parented in a view, memory, a SwiftPM-built host | Downloads the CEF minimal distribution (106–141 MB) |
-| D2 | Whether Chrome's DevTools frontend runs in a WKWebView at all | Downloads the `chrome-devtools-frontend` package (about 69 MB) |
-| D3 | The Chrome lane end to end: the installed Chrome started with a scratch profile folder and `--remote-debugging-pipe`, a page and its DevTools opened, closed again | Downloads nothing, but starts the user's installed Chrome (never its profile) |
-| D4 | Chrome for Testing as the lane's own browser | A 200 MB download |
+| P2 | Which inspector features work for a WKWebView: Timelines recording, heap snapshots, local overrides, the Audit tab, what the Device Settings control shows for a local target, how a service worker is inspected | By hand in the spike's window, a checklist | half a day |
+| P3 | Whether a passkey ceremony completes in an ad hoc signed app's web view | A local page calling `navigator.credentials.create` | 2 hours |
+| P4 | Whether a web extension's content script and devtools page work with a proper host (tabs, windows, delegate, permissions) | Extend the spike | 1 day |
+| P5 | Service workers on macOS 15 and with a per-checkout persistent store | The spike on a macOS 15 machine or VM | 2 hours, needs the machine |
+| P6 | Memory per page and for the inspector | The spike with a few pages, `footprint` on the exact pids | 2 hours |
+| P7 | The automation session: does its mouse and keyboard input land, and as trusted events; what else changes for a page under it; does `sendInspectorMessage` reach the inspector's backend; do virtual authenticators work | Extend the spike, in a key window the person clicks into themselves | 1 day |
+| P8 | The inspector extension tab served from a scheme handler through `_WKInspectorConfiguration`, and talking back to the app | Extend the spike | half a day |
 
 ## 11. Decisions for the owner
 
-1. **Engine and tools.**
-   - (a) A only: Web Inspector first-class, nothing of Chrome.
-   - (b) E: A, the panels Overterm can link (D), and the Chrome lane
-     (C1).
-   - (c) B: embed Chromium.
-   - **Recommended: (b).** It is the most that can be had without
-     tripling the app and taking on Chromium's two-week cadence, and it
-     is honest about the engine. (c) is the only literal "Chrome
-     DevTools inside Overterm"; choose it only knowing Section 3.2.
+1. **How far, within WebKit.**
+   - (a) The inspector first-class, and nothing else.
+   - (b) That, plus what Safari.app adds rebuilt by Overterm (Responsive
+     Design Mode, a Develop menu) and the network log with its links.
+   - (c) (b), plus web extensions and the automation session now.
+   - **Recommended: (b).** (a) leaves out everything that is Safari's
+     and not WebKit's; (c) rests on two things the spikes have not
+     settled.
 
 2. **Placement.**
    - (a) R1: a rail entry and panel; the page in the right slot or wide.
@@ -1079,12 +1037,14 @@ seconds.
    - (a) Use it, guarded, each with a fallback: `_inspector` and its
      methods, `_setInspectorAttachmentView:`, `_WKResourceLoadDelegate`,
      `_setOverrideDeviceScaleFactor:`; the frontend's script only for
-     the dock side.
-   - (b) Public API only: the hammer as today, a script-based network
+     the dock side; nothing named "for testing" in the app.
+   - (b) (a), and also the Develop switches that weaken a page
+     (`_setWebSecurityEnabled:` for local hosts).
+   - (c) Public API only: the hammer as today, a script-based network
      log, no pixel ratio.
    - **Recommended: (a).** Two private calls are in use already; the app
      is not on the App Store; every use degrades to today's behaviour.
-     The frontend's script is the line not to cross further.
+     The frontend's script and the test-named selectors are the line.
 
 6. **Profiles.**
    - (a) Keep the default shared; per checkout by the setting.
@@ -1095,44 +1055,45 @@ seconds.
      the case this window exists for; local sign-ins are cheap to redo.
      It moves where people are signed in once, so it is yours to call.
 
-7. **Extensions.**
-   - (a) Promise nothing; run Spike P5; decide then.
+7. **Web extensions.**
+   - (a) Promise nothing; run Spike P4; decide then.
    - (b) Build `WKWebExtensionController` support now (macOS 15.4+).
-   - (c) Never; the Chrome lane is the answer.
+   - (c) Never; Safari has them, and Open in Safari is the answer.
    - **Recommended: (a).** The spike's minimal host settled nothing, and
-     the devtools extensions people want are written for Chrome.
+     an extension must be one that runs in Safari.
 
 8. **Device mode.**
-   - (a) Overterm's own: viewport presets, rotate, pixel ratio, user
-     agent, colour scheme; touch said to be missing.
-   - (b) Leave it to the Chrome lane.
-   - **Recommended: (a).** It all works on WebKit except touch, and it
-     is #94's G5, wanted anyway.
+   - (a) Overterm's own Responsive Design Mode: presets, custom size,
+     rotate, pixel ratio, user agent, colour scheme; touch and reduced
+     motion said to be missing; Open in Simulator beside it.
+   - (b) None; Open in Safari and its Responsive Design Mode.
+   - **Recommended: (a).** Responsive Design Mode lives in Safari.app,
+     not in WebKit, so nothing comes for free; all of (a) works on
+     WKWebView, and it is #94's G5, wanted anyway.
 
 9. **The agents' surface and its asks.**
-   - (a) Section 6.3 as written: reads that carry credentials masked or
-     asked; the Chrome tools a separate group behind a setting that is
-     off by default and held when edited outside.
-   - (b) The same, with the Chrome tools on by default once the lane
-     exists.
+   - (a) Safari's own tool list as the level (Section 6.1), on script
+     and delegates, with Section 6.3's masks and asks.
+   - (b) (a), and the automation session for an agent's own pages once
+     Spike P7 has settled it, behind a setting that is off by default
+     and held when edited outside.
    - (c) No new agent tools until the people's side is done.
-   - **Recommended: (a).** A trace or a heap snapshot holds everything a
-     page holds; off by default costs one switch.
+   - **Recommended: (a) now; (b) is a second decision after the spike.**
+     The session's way in is test-named, and it marks pages as
+     automated.
 
-10. **Chromium that isn't the system's.**
-    - (a) The person's installed Chrome (or Brave, Edge, Chromium), only
-      on their action, only with Overterm's profile folder and a pipe;
-      no download of any kind.
-    - (b) Also offer to download Chrome for Testing where none is
-      installed.
-    - (c) Embed (Decision 1c).
-    - (d) Never start a Chromium at all.
-    - **Recommended: (a).** No size, no cadence, no new dependency to
-      acknowledge; (b) only if people without Chrome ask.
+10. **Safari as the way out.**
+    - (a) "Open in Safari" by name (and in Safari Technology Preview
+      when installed), the address only, saying it opens signed out; a
+      line in the documentation on inspecting Overterm's pages from
+      Safari's Develop menu.
+    - (b) Only today's Open in Your Browser.
+    - **Recommended: (a).** A day's work, and it is the honest answer
+      for the four features left to Safari.
 
 11. **Coordination with #94** (#78 is done).
     - (a) #94 stays as it is with bahattincinic; this plan's stages 2, 4
-      and 6 wait for G6, G5 and G7.
+      and 7 wait for G6, G5 and G7.
     - (b) Those three move into this plan; G1, G3, G9, G10 and G11 stay.
     - (c) The shapes are agreed first (the network log's model and its
       source, device mode's container), then whoever is free builds
@@ -1164,85 +1125,79 @@ Overterm, `origin/main` at `355b154b`:
 - Overcraft-hq/issue-tracker #94, #78, #61, #62; Overcraft-hq/overterm
   PR #308; the owner's untracked `docs/design/product-review/analysis.md`
 
-WebKit and Apple:
+Web Inspector:
 
 - https://webkit.org/web-inspector/ and its pages: `elements-tab`,
-  `console-object-api`, `sources-tab`, `javascript-breakpoints`,
-  `url-breakpoints`, `event-breakpoints`, `local-overrides`,
+  `console-object-api`, `console-command-line-api`, `console-snippets`,
+  `sources-tab`, `javascript-breakpoints`, `url-breakpoints`,
+  `event-breakpoints`, `local-overrides`, `inspector-bootstrap-script`,
   `script-blackboxing`, `network-tab`, `timelines-tab`, `layers-tab`,
   `audit-tab`, `device-settings`, `web-inspector-interface`,
   `web-inspector-settings`
-- https://webkit.org/blog/13936/enabling-the-inspection-of-web-content-in-apps/
-- https://developer.apple.com/documentation/safari-developer-tools/web-inspector,
-  `…/responsive-design-mode`, `…/inspect-apps-and-devices`,
-  `…/enabling-inspecting-content-in-your-apps`,
-  `…/connecting-an-ai-agent-to-safari`
+- https://github.com/WebKit/WebKit/tree/main/Source/WebInspectorUI/UserInterface:
+  `Base/Main.js`, `Base/Setting.js`, `Views/NetworkTableContentView.js`,
+  `Views/StorageTabContentView.js`, `Views/OverrideDeviceSettingsPopover.js`
+
+Safari:
+
+- https://developer.apple.com/documentation/safari-developer-tools/ and
+  its pages: `web-inspector`, `develop-menu`, `responsive-design-mode`,
+  `developer-settings`, `feature-flag-settings`,
+  `inspect-apps-and-devices`, `enabling-inspecting-content-in-your-apps`,
+  `webdriver`, `connecting-an-ai-agent-to-safari`
 - https://developer.apple.com/documentation/safari-release-notes (26.0,
   26.2, 26.4, 27.0, 27.2)
+- https://webkit.org/blog/13936/enabling-the-inspection-of-web-content-in-apps/
+- https://developer.apple.com/documentation/webkit/testing-with-webdriver-in-safari,
+  https://developer.apple.com/documentation/webkit/about-webdriver-for-safari
+- https://developer.apple.com/safari/technology-preview/
+
+WebKit's API:
+
 - https://developer.apple.com/documentation/webkit/wkwebextensioncontroller,
   `…/wkwebextension`, `…/wkwebextensioncontext`, and the pages for
-  `customUserAgent`, `pageZoom`, `mediaType`, `isInspectable`,
-  `WKDownload`, `WKHTTPCookieStore`, `WKWebsiteDataStore/init(forIdentifier:)`,
-  `proxyConfigurations`, `WKContentRuleList`, `WKURLSchemeHandler`
+  `callAsyncJavaScript`, `WKContentWorld`, `takeSnapshot`, `createPDF`,
+  `createWebArchiveData`, `customUserAgent`, `pageZoom`, `mediaType`,
+  `isInspectable`, `WKDownload`, `WKHTTPCookieStore`,
+  `WKWebsiteDataStore/init(forIdentifier:)`, `proxyConfigurations`,
+  `WKContentRuleList`, `WKURLSchemeHandler`
+- https://developer.apple.com/documentation/appkit/nsworkspace/open(_:withapplicationat:configuration:completionhandler:)
 - https://github.com/WebKit/WebKit/tree/main/Source/WebKit/UIProcess/API/Cocoa:
   `_WKInspector.h`, `_WKInspectorIBActions.h`, `_WKInspectorPrivate.h`,
   `_WKInspectorPrivateForTesting.h`, `_WKInspectorDelegate.h`,
   `_WKInspectorConfiguration.h`, `_WKInspectorExtension.h`,
   `_WKInspectorExtensionHost.h`, `_WKInspectorExtensionDelegate.h`,
-  `_WKRemoteWebInspectorViewController.h`, `WKWebViewPrivate.h`,
+  `_WKRemoteWebInspectorViewController.h`, `_WKResourceLoadDelegate.h`,
+  `_WKResourceLoadInfo.h`, `_WKAutomationSession.h`,
+  `_WKAutomationSessionConfiguration.h`, `_WKAutomationSessionDelegate.h`,
+  `_WKAutomationDelegate.h`, `WKProcessPoolPrivate.h`,
+  `WKWebViewPrivate.h`, `WKWebViewConfigurationPrivate.h`,
   `WKPreferencesPrivate.h`
+- https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/Automation/Automation.json,
+  `WebAutomationSession.h`;
+  `Source/JavaScriptCore/inspector/remote/RemoteAutomationTarget.h`,
+  `remote/cocoa/RemoteInspectorCocoa.mm`;
+  `Source/WTF/wtf/cocoa/RuntimeApplicationChecksCocoa.mm`
 - https://bugs.webkit.org/show_bug.cgi?id=206741 (service workers in
   WKWebView), https://developer.apple.com/forums/thread/773539
 - https://github.com/mdn/browser-compat-data,
   `webextensions/api/devtools.json`
 
-Chrome, Chromium, CEF:
-
-- https://developer.chrome.com/docs/devtools/ and its panel pages
-- https://developer.chrome.com/blog/chrome-two-week-release,
-  https://developer.chrome.com/blog/remote-debugging-port,
-  https://developer.chrome.com/blog/chrome-headless-shell
-- https://github.com/chromium/chromium/blob/main/content/public/common/content_switches.cc,
-  `content/browser/devtools/devtools_pipe_handler.cc`
-- https://github.com/ChromeDevTools/devtools-protocol (`json/browser_protocol.json`)
-- https://github.com/ChromeDevTools/devtools-frontend,
-  https://chromium.googlesource.com/devtools/devtools-frontend/+/main/docs/get_the_code.md
-- https://googlechromelabs.github.io/chrome-for-testing/
-- https://cef-builds.spotifycdn.com/index.json,
-  https://chromiumembedded.github.io/cef/branches_and_building,
-  https://chromiumembedded.github.io/cef/general_usage
-- https://github.com/chromiumembedded/cef: `include/cef_browser.h`,
-  `include/cef_application_mac.h`, `include/cef_sandbox_mac.h`,
-  `include/internal/cef_types_mac.h`, `docs/code_signing.md`,
-  `tools/distrib/mac/README.redistrib.txt`, `LICENSE.txt`
-- https://github.com/lvsti/CEF.swift, https://ultralig.ht/,
-  https://ladybird.org/
-
-Agents' tool sets:
-
-- https://github.com/ChromeDevTools/chrome-devtools-mcp: `README.md`,
-  `docs/tool-reference.md`, `docs/configuration.md`,
-  `docs/advanced-usage.md` (1.15.0)
-- https://github.com/microsoft/playwright-mcp (README, 0.0.86)
-
 Other products:
 
 - https://github.com/manaflow-ai/cmux, https://cmux.com/docs/browser-automation,
   its `skills/cmux-browser/SKILL.md`
-- https://github.com/wavetermdev/waveterm (`frontend/app/view/webview/webview.tsx`),
-  https://docs.waveterm.dev/customwidgets
+- https://github.com/wavetermdev/waveterm, https://docs.waveterm.dev/customwidgets
 - https://docs.warp.dev/ (terminal documentation, first two thirds)
 - https://zed.dev/docs/
-- https://code.visualstudio.com/updates/v1_109,
-  https://code.visualstudio.com/docs/debugtest/integrated-browser,
+- https://code.visualstudio.com/docs/debugtest/integrated-browser,
   https://code.visualstudio.com/docs/agents/run/browser-tools
 - https://cursor.com/changelog/2-0 and the browser tool's page its docs
   redirect to
 - https://docs.windsurf.com/windsurf/previews (redirects)
-- https://polypane.app/docs/, `…/developer-tools/`, `…/session-management/`,
-  `…/automation/`
+- https://polypane.app/docs/, `…/developer-tools/`, `…/automation/`
 - https://github.com/responsively-org/responsively-app
 - https://code.claude.com/docs/en/desktop
 
 This Mac: macOS 27.2.1 (26B131), Xcode 27.2, WebKit 22625.2.8.11.9,
-Safari 27.2; the spike of Section 10.1.
+Safari 27.2; the spikes of Section 10.1.
