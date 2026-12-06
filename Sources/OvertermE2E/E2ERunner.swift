@@ -987,8 +987,10 @@ package final class E2ERunner {
         app.openInEditor(missing)
         check("the second request opens", await eventually(3) { editor.active?.url == missing && editor.active?.request != nil })
         if let second = editor.active?.request {
+            // The tree's ⌘↩ above sent it already: wait for this send's result, not that one.
+            let earlier = second.result
             second.send()
-            check("it is answered 404", await eventually(5) { second.result?.response?.status == 404 })
+            check("it is answered 404", await eventually(5) { second.result != earlier && second.result?.response?.status == 404 })
             check("and its assertion fails", second.result?.failed == 1 && second.result?.succeeded == false)
         }
         check("the panel marks both as sent", api.result(for: echo) != nil && api.result(for: missing) != nil)
