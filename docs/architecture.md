@@ -1152,6 +1152,22 @@ the shell beside it in a split. Until the light tick has read a tab, the
 agent it was opened for stands. A new tab opens with New Task's agent
 (`agents.newTaskAgent`), and ⌘L with nothing selected says so.
 
+**A terminal's text leaving the pane is masked by shape** (masking stage
+3): `Secrets.maskTokens` (pure, beside `Secrets.scrub`) masks every token
+of `Secrets.tokenShapes` whole — JWTs, GitHub's, OpenAI's and Anthropic's
+`sk-` keys, Stripe's, AWS access keys, Slack's, GitLab's, private keys
+(their armour kept, one cut short by the scrollback to the end) — with
+`Secrets.mask`'s `••••••`, styled text's escapes parting words as spaces.
+Every path calls it: the agent gate (`AgentText.scrub`, so ⌘L, a command's
+Ask an Agent, every brief and every MCP reply — the sheet's "N values
+masked" counts them, Send unmasked at the person's word), the saved
+scrollback (`savedText`: the session, the autosave, a closed tab), Save
+Output and Open Output in Editor and an agent's notification
+(`paneTextLeaving`), and text put in today's note. The pane itself, Copy
+and VoiceOver keep what was printed. The shapes are strict: a bare `sk-`
+needs an upper- and a lowercase letter and a digit, so a git SHA, a UUID,
+a digest, base64 output or a kebab-case name passes.
+
 **Ask Another Agent to Review…** (AGT-N6, an agent tab's menu) hands one
 agent's work to another without a copy and paste
 (`TerminalWindowController+AgentReview`, `AgentReviewBrief`, pure). The

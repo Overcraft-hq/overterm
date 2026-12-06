@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 /// A pane's whole output in the editor, read only, or saved to a file
 /// (TERM-N5): Edit ▸ Open Output in Editor and Save Output As…, and the
 /// pane's menu. A pod's or a pinned tab's output scrubbed as ⌘L's
-/// selection is (`askSelection`); a pane that printed Terraform's secrets
+/// selection is (`askSelection`), every pane's token shapes masked
+/// (`paneTextLeaving`); a pane that printed Terraform's secrets
 /// refused, said in its header.
 extension TerminalWindowController {
     @objc package func openPaneOutput(_ sender: Any?) {
@@ -21,7 +22,7 @@ extension TerminalWindowController {
     package func paneOutput(of pane: TerminalView) -> PaneOutputExport.Decision {
         guard let tab = tab(containing: pane) else { return .refused("No pane") }
         return PaneOutputExport.decide(text: pane.scrollbackText, terraformSensitive: terraformSensitive(pane)) { text in
-            askSelection(text, of: pane, in: tab).text
+            paneTextLeaving(text, of: pane, in: tab)
         }
     }
 

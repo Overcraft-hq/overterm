@@ -337,7 +337,8 @@ extension TerminalWindowController {
         } catch {
             return reportNotesError(error)
         }
-        let entry = NoteAppend.entry(text, command: command, folder: folder, date: Date(), settings: notes.vault.settings)
+        // A pane's text, into a file iCloud or Obsidian may sync: its token shapes masked.
+        let entry = NoteAppend.entry(Secrets.maskTokens(in: text).text, command: command, folder: folder, date: Date(), settings: notes.vault.settings)
         appendToNote(url) { NoteAppend.append(entry, to: $0) }
     }
 
