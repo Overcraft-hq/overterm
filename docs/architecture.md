@@ -4082,7 +4082,10 @@ one (below).
   image, 20 MB at most; an isolated run only from this Mac) and hands it
   back as `data:` —, every one of them as the note draws with
   `notes.remoteImages`; a remote video or audio is a link to the browser.
-  View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
+  The vault's own audio and video embedded (`![[clip.m4a]]`) is a player
+  (NOTE-G4), served by `NoteResources` by byte ranges
+  (`NoteResources.byteRange`, 206) as a player asks; a PDF embed and
+  `.canvas` files are still links. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
   `notes.exportPDF`, no key; NOTE-G13) print this page —
   `EditorViewController.printNote`: the reading view switched to first and
   waited for, WebKit's `printOperation`, a PDF in pages by the print
