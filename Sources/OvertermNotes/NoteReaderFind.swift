@@ -148,11 +148,12 @@ extension NoteReaderView {
         let generation = findGeneration
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let result = await self.webView.find(text, configuration: configuration)
+            // WebKit's find throws when the page can't be searched: said as not found.
+            let found = (try? await self.webView.find(text, configuration: configuration))?.matchFound ?? false
             // A later search's answer is the one said.
             guard generation == self.findGeneration else { return }
-            self.lastFindFound = result.matchFound
-            self.findBar?.say(found: result.matchFound)
+            self.lastFindFound = found
+            self.findBar?.say(found: found)
         }
     }
 
