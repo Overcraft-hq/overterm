@@ -58,7 +58,7 @@ final class SettingsHeldTests: XCTestCase {
                 "browser.agentControl", "api.agentControl", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
                 // P11 (MCP-G1): where an agent's browser goes without asking.
-                "browser.agentHosts",
+                "browser.agentHosts", "browser.agentScreenshotMasking",
                 // ERA-N8: status lines and questions, other worktrees' file names.
                 "agents.coordination", "agents.worktreeFileNames",
                 // MCP-G13: a file or a review opened for the person.
@@ -72,7 +72,7 @@ final class SettingsHeldTests: XCTestCase {
                 // NOTE-G5: the vault's folders agents reach.
                 "notes.agentFolders",
                 // ACT-N3: mass process kills denied at an agent's launch.
-                "agents.killGuard",
+                "agents.killGuard", "agents.sandboxLoopback",
                 // ERA-N6: the policy profiles and the permission modes.
                 "agents.denyProductionClusterWrites", "agents.denyForcePush", "agents.denyPullRequestMerge", "agents.denyDockerPrune",
                 "agents.claudePermissionMode", "agents.codexPermissionMode", "agents.geminiPermissionMode",

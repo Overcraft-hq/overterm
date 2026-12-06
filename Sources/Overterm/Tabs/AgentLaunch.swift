@@ -67,11 +67,17 @@ package struct AgentLaunch: Equatable, Sendable {
         /// Claude Code's hooks file (`AgentHooks.claudeSettings`), when the
         /// bridge takes hooks (`agents.hooks`).
         package var claudeHooks: String? = nil
+        /// Claude Code's sandboxed launch (`AgentSandbox`): Overterm's
+        /// settings file — the hooks' with the `sandbox` block — or, where
+        /// it couldn't be written, the same JSON inline. Named by
+        /// `--settings` in the hooks file's place. Codex's switch joins
+        /// here once its half is built.
+        package var claudeSandboxSettings: String? = nil
 
         package static func == (a: Facts, b: Facts) -> Bool {
             a.arguments == b.arguments && a.serving == b.serving && a.geminiDefaults?.mcp == b.geminiDefaults?.mcp
                 && a.geminiDefaults?.plain == b.geminiDefaults?.plain && a.geminiSystemDefaultsInUse == b.geminiSystemDefaultsInUse
-                && a.piNotify == b.piNotify && a.claudeHooks == b.claudeHooks
+                && a.piNotify == b.piNotify && a.claudeHooks == b.claudeHooks && a.claudeSandboxSettings == b.claudeSandboxSettings
         }
     }
 
@@ -81,7 +87,11 @@ package struct AgentLaunch: Equatable, Sendable {
         switch agent {
         case .claude:
             if facts.serving { add("--mcp-config \"$\(BrowserBridge.configVariable)\"") }
-            if let hooks = facts.claudeHooks { add("--settings " + quoted(hooks)) }
+            if let settings = facts.claudeSandboxSettings {
+                add("--settings " + quoted(settings))
+            } else if let hooks = facts.claudeHooks {
+                add("--settings " + quoted(hooks))
+            }
         case .codex:
             if facts.serving { add(codexBridge) }
         case .opencode:
@@ -166,11 +176,22 @@ package enum AgentLaunchFiles {
     package static let geminiSystemPolicies = "/Library/Application Support/GeminiCli/policies"
 
     /// The facts a launch is made from, its files written.
-    @MainActor package static func facts(for agent: Agent, arguments: String, serving: Bool, hooks: Bool = false) -> AgentLaunch.Facts {
+    /// `sandbox`: the checkout's profile when the launch is sandboxed
+    /// (`AgentSandbox`); only the agents that take one read it.
+    @MainActor package static func facts(
+        for agent: Agent, arguments: String, serving: Bool, hooks: Bool = false, sandbox: AgentSandbox.Profile? = nil
+    ) -> AgentLaunch.Facts {
         var facts = AgentLaunch.Facts(arguments: arguments, serving: serving)
         switch agent {
         case .claude:
             if hooks { facts.claudeHooks = write("claude-hooks.json", AgentHooks.claudeSettings()) }
+            if let sandbox {
+                // One file, hooks and sandbox together; never unsandboxed for want of a file.
+                let text = AgentSandbox.claudeSettings(hooks: hooks ? AgentHooks.claudeSettings() : nil, profile: sandbox)
+                facts.claudeSandboxSettings =
+                    write(AgentSandbox.claudeSettingsName(text), text)
+                    ?? text.replacingOccurrences(of: "\n *", with: "", options: .regularExpression)
+            }
         case .gemini:
             facts.geminiSystemDefaultsInUse =
                 ProcessInfo.processInfo.environment["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"] != nil
@@ -183,6 +204,11 @@ package enum AgentLaunchFiles {
         case .pi:
             facts.piNotify = write("pi-notify.ts", AgentLaunch.piNotifyExtension)
         case .codex, .opencode:
+            // Codex's sandbox (stage 1's second half) goes here:
+            // `--sandbox workspace-write` and a permission profile in `-c`
+            // overrides — the main `.git` and the worktree's gitdir
+            // writable, `config`, `hooks`, `info` read
+            // (docs/design/sandbox/macos-analysis.md, H2's D shape).
             break
         }
         return facts

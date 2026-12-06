@@ -41,6 +41,8 @@ extension TerminalWindowController {
     @objc package func showFiles(_ sender: Any?) { showSidebarPanel(.files) }
     @objc package func showSessions(_ sender: Any?) { showSidebarPanel(.sessions) }
     @objc package func showSnippets(_ sender: Any?) { showSidebarPanel(.snippets) }
+    /// View ▸ Tab List: the vertical tab list (`TabList`), while Settings has it on.
+    @objc package func showTabList(_ sender: Any?) { showSidebarPanel(.tabs) }
 
     package func showSidebarPanel(_ panel: SidebarPanel) {
         guard panel.isEnabled else { return NSSound.beep() }

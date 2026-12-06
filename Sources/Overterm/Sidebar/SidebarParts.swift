@@ -149,7 +149,7 @@ package struct SessionActions {
 /// What the sidebar can show, one at a time — the rail down its left
 /// edge picks between them (`SidebarRail`).
 package enum SidebarPanel: String, CaseIterable, Identifiable, Sendable {
-    case files, git, sessions, snippets, api, notes, database, docker, kubernetes, terraform
+    case files, git, sessions, snippets, api, notes, database, docker, kubernetes, terraform, tabs
 
     package var id: String { rawValue }
 
@@ -200,6 +200,7 @@ package enum SidebarPanel: String, CaseIterable, Identifiable, Sendable {
         case .docker: "docker.enabled"
         case .kubernetes: "kubernetes.enabled"
         case .terraform: "terraform.enabled"
+        case .tabs: "general.verticalTabs"
         case .sessions: "general.sessions"
         case .snippets: "general.snippets"
         case .files, .git: nil
@@ -239,6 +240,7 @@ package enum SidebarPanel: String, CaseIterable, Identifiable, Sendable {
         case .docker: "shippingbox"
         case .kubernetes: "helm"
         case .terraform: "square.stack.3d.up"
+        case .tabs: "list.bullet.rectangle"
         }
     }
 
@@ -265,6 +267,7 @@ package enum SidebarPanel: String, CaseIterable, Identifiable, Sendable {
         case .notes: "notes.show"
         case .database: "database.show"
         case .terraform: "terraform.show"
+        case .tabs: "tabs.list"
         case .docker: "docker.panel"
         case .kubernetes: "kubernetes.panel"
         }

@@ -167,7 +167,8 @@ private final class GateBrowser: AgentBrowser {
     func click(ref: String) async throws {}
     func type(ref: String, text: String, submit: Bool) async throws {}
     func evaluate(_ script: String) async throws -> String { page }
-    func screenshot() async throws -> Data { Data() }
+    func screenshot(masked: Bool) async throws -> PageScreenshot { PageScreenshot(png: Data()) }
+    var isProductionPinned: Bool { false }
     func consoleText(onlyErrors: Bool, limit: Int) -> String { page }
     func goBack() {}
     func reload() {}

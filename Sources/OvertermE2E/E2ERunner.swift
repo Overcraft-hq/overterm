@@ -1348,6 +1348,7 @@ package final class E2ERunner {
         let shot = ((await tool("browser_screenshot"))?["content"] as? [[String: Any]])?.first
         check("browser_screenshot is a PNG", shot?["mimeType"] as? String == "image/png" && ((shot?["data"] as? String)?.count ?? 0) > 1000)
         await browserCameraChecks()
+        await browserMaskChecks(tab: tab) { await tool($0) }
 
         // The browser's own tabs: a target=_blank link opens one, the
         // agent can list, pick and close them, ⌘T makes one.
@@ -2834,6 +2835,7 @@ package final class E2ERunner {
         check(
             "a group's tabs are one run", app.store.strip.map(\.tabs.count) == [2, 1],
             "\(app.store.strip.map { $0.tabs.map(\.title) })")
+        await tabListChecks(group: group, island: [first, second], loose: loose)
 
         // Dragging: the island takes the tab dropped inside it, and lets it
         // go when it is dropped past the end.

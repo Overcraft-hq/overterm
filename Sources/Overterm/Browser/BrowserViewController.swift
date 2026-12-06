@@ -100,7 +100,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         button(back, "chevron.left", "Back", #selector(goBack), id: "browserBack")
         button(forward, "chevron.right", "Forward", #selector(goForward), id: "browserForward")
         button(reload, "arrow.clockwise", "Reload", #selector(reloadOrStop), id: "browserReload")
-        button(cameraButton, "camera", "Take a Screenshot — copied, and kept to drag out", #selector(takeScreenshot), id: "browserScreenshot")
+        button(
+            cameraButton, "camera", "Take a Screenshot — secrets boxed out; ⌥-click for the page unmasked. Copied, and kept to drag out", #selector(takeScreenshot as () -> Void),
+            id: "browserScreenshot")
         let ask = NSButton()
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
         let inspect = NSButton()
@@ -816,18 +818,44 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     @objc private func reloadOrStop() { session?.isLoading == true ? session?.stop() : session?.reload() }
     @objc private func askAgent() { session.map { onAskAgent?($0) } }
 
-    /// The camera: the page as it shows (the agents' `browser_screenshot`,
-    /// the same picture), to the clipboard and kept as a file to drag out
-    /// (`PaneScreenshot`). Nothing in it is masked.
+    /// The camera: the page, masked (`ScreenshotMask`, the agents'
+    /// `browser_screenshot` the same picture) — ⌥-click for it unmasked —,
+    /// to the clipboard and kept as a file to drag out (`PaneScreenshot`),
+    /// its thumbnail saying how many regions were hidden. When masking
+    /// fails, nothing is kept: the reason is said.
     @objc package func takeScreenshot() {
+        takeScreenshot(masked: !(NSApp.currentEvent?.modifierFlags.contains(.option) ?? false))
+    }
+
+    package func takeScreenshot(masked: Bool) {
         guard let session, session.url != nil else { return }
         let source = session.url?.host() ?? "Browser"
+        let values = masked ? (workspace?.secretValues() ?? []) : nil
         Task { [weak self] in
-            guard let png = try? await session.screenshot() else { return NSSound.beep() }
-            guard let self else { return }
-            self.lastScreenshot = PaneScreenshot.keep(png, source: source, showingIn: self.page)
+            do {
+                let shot = try await session.screenshot(masking: values)
+                guard let self else { return }
+                self.lastScreenshotError = nil
+                self.lastShot = shot
+                self.lastScreenshot = PaneScreenshot.keep(shot.png, source: source, showingIn: self.page, caption: shot.caption)
+            } catch {
+                NSSound.beep()
+                guard let self else { return }
+                self.lastScreenshotError = error.localizedDescription
+                if let window = self.view.window, !AppEnvironment.isIsolated {
+                    let alert = NSAlert()
+                    alert.messageText = "No screenshot was taken"
+                    alert.informativeText = error.localizedDescription
+                    alert.beginSheetModal(for: window, completionHandler: nil)
+                }
+            }
         }
     }
+
+    /// The last camera press's picture and what it hid.
+    package private(set) var lastShot: PageScreenshot?
+    /// Why the last camera press kept nothing.
+    package private(set) var lastScreenshotError: String?
 
     /// Where the last camera press's picture went.
     package private(set) var lastScreenshot: URL?

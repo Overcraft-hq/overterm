@@ -336,6 +336,29 @@ panes are framed (`SplitHostView`'s mirror frames) and their headers say
 "Mirroring Keys"; the bar's Stop, the header's label, the menu and the
 same key turn it off. Memory only.
 
+### The vertical tab list (the Tabs panel)
+
+An option under the task board: Settings ▸ General ▸ Vertical tab list
+(`general.verticalTabs`, off by default) puts a Tabs panel in the
+sidebar's rail (`SidebarPanel.tabs`, View ▸ Tab List). It is a sidebar
+panel rather than a column of its own: it needs the sidebar's width and
+nothing beside it, and a new column would change the window's column set
+(`OvertermColumns`) for an option most people leave off. The panel lists
+`TabStore.strip` top to bottom — each island under its name, loose tabs
+between — and each row (`TabList`, pure) says the tab's title, its
+agent's state (`StatusWords`), its checkout's branch, that branch's pull
+request, its ports and what it last asked (the mark's note, else its
+agent's `set_status` line). Everything comes from what the window
+already holds: the branch and the pull request from `WorktreeModel`
+(a pull request only for a branch one of its worktrees has — another
+repository's branch of the same name is another pull request), the ports
+from the light tick (`Tab.ports`, `containerPorts`, `forwardPorts`), the
+state from `TabActivity`. The one read of its own is a checkout's
+`.git/HEAD` for a tab outside the window's repository, off the main
+thread when its directories change, and only while the panel is drawn —
+a hidden panel draws no rows. A press on a row is `reveal(tabID:)`, as a
+notification's; the strip is unchanged.
+
 ## Splits
 
 A tab is a `SplitTree<TerminalView>` (`Sources/Overterm/Splits/`): a
@@ -2731,6 +2754,39 @@ value not offered is the default (`AgentPermissionMode.skipping`, the
 tests). Its flags go before Settings' arguments (`Settings.launchArguments`);
 opencode and pi have none to pick, said beside the field.
 
+**The agent's own sandbox** (stage 1 of docs/design/sandbox/macos-analysis.md,
+Claude Code's half; `Sources/Overterm/Tabs/AgentSandbox.swift`, pure but
+for the checkout's few file reads). A task has one Isolation choice
+(`AgentIsolation`, Decision Y15: none or the agent's own sandbox; the Linux
+container joins it later), off unless New Task picks it (Y2). For Claude
+Code, `sandboxedLaunch` reads the checkout's `AgentSandbox.Profile` — the
+main repository's `.git/info` (a linked worktree's `.git` file, its
+gitdir's `commondir`; no git run), whether it is a macOS project
+(`Package.swift`, an `.xcodeproj` or `.xcworkspace`), and
+`agents.sandboxLoopback` (held when edited outside) — and
+`AgentLaunchFiles.facts` writes one `--settings` file in the hooks file's
+place: the hooks' settings with a `sandbox` block beside them —
+`enabled`, `filesystem.denyWrite` of `.git/info` (Claude already refuses
+`config` and `hooks`, Spike H1; Y4) and `network.allowLocalBinding` (Y6).
+It is named by its content's hash (`claude-sandbox-<hash>.json`, 0600, in
+`AppEnvironment.supportDirectory`'s `agents/`), so two checkouts' never
+replace each other; a file that can't be written goes inline, never
+unsandboxed. `allowUnsandboxedCommands` is left out: the retry outside is
+asked through Claude's permissions (Y11), and a stricter setting of the
+user's stays theirs. `agentCommand` returns the `AgentSandbox.Launch` the
+pane keeps (`TerminalView.sandbox`): its header's `SandboxLabel` ("sandbox
+· loopback open · builds outside", the rest in its help — Y12's builds
+and tests run outside, asked, for a macOS project), and the census's
+`AgentResume.isolation`, so a restored pane resumes sandboxed. Whether an
+agent takes a sandbox is read from `AgentLaunch.make` itself
+(`AgentSandbox.added`): New Task offers the picker only then, saying why
+not otherwise, and Settings ▸ Agents' Isolation row is made the same way
+(Y13). Codex's half comes next (Section 11's D shape, through a permission
+profile in `-c` overrides; its seam is `AgentLaunch.Facts` and
+`AgentLaunchFiles.facts`' `.codex` case); Gemini
+CLI is stage 3; opencode and pi have none (Y3). Try with several agents
+starts them unsandboxed. Scenario: `agents`' `sandboxChecks`.
+
 ## Usage
 
 What is left of each agent's quota, and what the work would have cost, in
@@ -3368,9 +3424,9 @@ driving it are in the same window as the code.
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
-  simulator's toolbars each have one. The browser's takes the page as it
-  shows — `BrowserSession.screenshot()`, the picture `browser_screenshot`
-  gives agents — and the simulator's the booted device's screen at its own
+  simulator's toolbars each have one. The browser's takes the page, masked
+  (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,
+  the picture `browser_screenshot` gives agents — and the simulator's the booted device's screen at its own
   resolution (`SimulatorControl.screenshotPNG`, `simctl io … screenshot
   --type png`). The PNG goes to the clipboard as an image and as the file
   (an isolated run's own clipboard, `GhosttyRuntime.pasteboard`), and is
@@ -3378,8 +3434,39 @@ driving it are in the same window as the code.
   (`$TMPDIR/<bundle id>.screenshots-<pid>`), removed at quit (`endRun`).
   `ScreenshotThumbnailView` shows it small in the pane's corner for eight
   seconds (kept while the pointer is on it): dragged, it hands over the
-  file; clicked, it opens in its app. Nothing in the picture is masked —
-  it is what the pane shows. Recording and full-page capture are not here.
+  file; clicked, it opens in its app, its foot saying how many regions
+  were hidden ("Not masked" for an ⌥-click). The simulator's picture is
+  not masked. Recording and full-page capture are not here.
+- **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
+  blur, drawn in Swift over the captured picture — the page is never
+  changed. In order: the sensitive places are read by a script in a
+  `WKContentWorld` of its own (`ScreenshotMask.world`: the page's scripts
+  neither see it nor change its answer), the snapshot is taken, the boxes
+  are drawn; the viewport read again after the snapshot, and a page that
+  scrolled or changed between the reads is read again (three tries). If
+  the places can't be read, no picture leaves — the camera says why, the
+  tool answers an error — never an unmasked one in its stead. Boxed: a
+  password input; an `autocomplete` of `current-password`, `new-password`,
+  `one-time-code` or `cc-*`; a field whose name or id `Secrets.isSecret` or
+  `namesPassword` finds, or whose label says password, token, PIN, API
+  key… (`labelWords`); a field whose value holds a token or a secret
+  value; and in the text on screen, by a DOM Range's own rectangles (the
+  match, not its element), the token shapes of `Secrets.tokenShapes`
+  (`Sources/OvertermCore/SecretShapes.swift`: JWTs, GitHub's, `sk-`, AWS
+  keys, Slack's, GitLab's, private keys — one pure list for ⌘L and the
+  terminal later) and the tab's environment's secret values
+  (`ScreenshotMask.secretValues(of:)`: the app's environment, each pane's
+  own and a pod tab's, through `Secrets.values(in:)`; what a shell
+  exported later isn't known). The text is matched in Swift — the values
+  never enter the page's process —, frames of the page's origin and open
+  shadow roots included; a cross-origin frame is counted as unread and
+  said, a closed shadow root, a canvas or an image is not read. Every
+  picture says "N regions hidden" and that masking may miss some, never
+  that it is complete. Agents' screenshots are always masked unless
+  `browser.agentScreenshotMasking` (held when edited outside) is off, and
+  on a tab pinned to production (its red context badge) each one is asked
+  first through `MCPApprovals` (`BrowserMCP.screenshotAsk`), naming the tab
+  and agent; the ✦ that hands the page to an agent masks as the tool does.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
   while the browser has the keyboard — and ⌘F ⌘G ⇧⌘G, a find bar over

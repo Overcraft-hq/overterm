@@ -438,12 +438,14 @@ package final class Settings: ObservableObject {
     /// resumes: the arguments above, then the bridge for a pane made now —
     /// each agent the way it takes one (`AgentLaunch`) — and its attention
     /// signal where it has a switch for one launch.
-    package func launch(for agent: Agent, mode: String? = nil) -> AgentLaunch {
+    /// `sandbox`: the checkout's profile when the task asked for the
+    /// agent's own sandbox (`AgentSandbox`).
+    package func launch(for agent: Agent, mode: String? = nil, sandbox: AgentSandbox.Profile? = nil) -> AgentLaunch {
         AgentLaunch.make(
             agent,
             AgentLaunchFiles.facts(
                 for: agent, arguments: launchArguments(for: agent, mode: mode), serving: BrowserBridge.shared.isServing,
-                hooks: BrowserBridge.shared.takesHooks))
+                hooks: BrowserBridge.shared.takesHooks, sandbox: sandbox))
     }
 
     /// The permission mode `agent` starts with (ERA-N6): `mode` when New
@@ -544,6 +546,8 @@ package final class Settings: ObservableObject {
     package var browserIsolation: BrowserIsolation { BrowserIsolation(rawValue: string("browser.isolation")) ?? .shared }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
     package var browserAgentControl: Bool { browserEnabled && bool("browser.agentControl") }
+    /// Agents' screenshots masked (`ScreenshotMask`): on unless turned off.
+    package var browserAgentScreenshotMasking: Bool { bool("browser.agentScreenshotMasking") }
     /// Where an agent's browser goes without asking (P11): names, `*.name`,
     /// `*` everything. Empty, every host is asked.
     package var browserAgentHosts: [String] {
@@ -624,6 +628,8 @@ package final class Settings: ObservableObject {
     package var agentHooks: Bool { bool("agents.hooks") }
     /// Agents launched with mass process kills denied (`AgentKillGuard`, ACT-N3).
     package var agentKillGuard: Bool { bool("agents.killGuard") }
+    /// A sandboxed agent's commands may listen on and reach local ports (Decision Y6).
+    package var agentSandboxLoopback: Bool { bool("agents.sandboxLoopback") }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).
     package var kubernetesAgentAccess: Bool { kubernetesEnabled && bool("kubernetes.agentAccess") }
