@@ -278,6 +278,8 @@ package final class SettingsPageModel: ObservableObject {
     @Published package var themeSearch = ""
     @Published package var themeShowing: ThemeCatalog.Showing = .popular
     @Published package var themeSlot: ThemeSlot = .dark
+    /// The theme each slot had before the last pick, this session: Back's (SET-U6).
+    @Published package var themeHistory = ThemeHistory()
 
     package var sections: [SettingsSection] { SettingsSection.allCases.filter { $0.matches(search) } }
 

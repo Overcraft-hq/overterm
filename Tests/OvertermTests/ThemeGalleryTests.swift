@@ -32,6 +32,41 @@ final class ThemeGalleryTests: XCTestCase {
         XCTAssertNil(ThemeGallery.target(from: nil, .down, columns: 4, count: 0))
     }
 
+    // MARK: Back to the theme before (SET-U6)
+
+    func testHistoryRemembersTheThemeBeforeEachSlotsLastPick() {
+        var history = ThemeHistory()
+        XCTAssertNil(history.previous(in: .dark), "nothing picked this session: no Back")
+        history.picked("Dracula", over: "", in: .dark)
+        XCTAssertEqual(history.previous(in: .dark), "", "your Ghostty config's theme")
+        history.picked("Nord", over: "Dracula", in: .dark)
+        XCTAssertEqual(history.previous(in: .dark), "Dracula")
+        history.picked("Nord", over: "Nord", in: .dark)
+        XCTAssertEqual(history.previous(in: .dark), "Dracula", "the same theme again changes nothing")
+        XCTAssertNil(history.previous(in: .light), "a slot each")
+        XCTAssertEqual(ThemeHistory.backTitle("Dracula"), "Back to Dracula")
+        XCTAssertEqual(ThemeHistory.backTitle(""), "Back to your Ghostty config's theme")
+    }
+
+    @MainActor func testBackIsAPickSoASecondBackGoesForward() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("theme-back-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let settings = Settings(url: dir.appendingPathComponent("settings.json"), watch: false)
+        let model = SettingsPageModel()
+        model.setTheme("Dracula", in: .dark, settings: settings)
+        model.setTheme("Nord", in: .dark, settings: settings)
+        XCTAssertEqual(settings.value("appearance.theme")?.string, "Nord")
+        model.themeBack(in: .dark, settings: settings)
+        XCTAssertEqual(settings.value("appearance.theme")?.string, "Dracula")
+        model.themeBack(in: .dark, settings: settings)
+        XCTAssertEqual(settings.value("appearance.theme")?.string, "Nord", "and forward again")
+        model.setTheme(nil, in: .dark, settings: settings)
+        XCTAssertNil(settings.value("appearance.theme")?.string, "the reset is your Ghostty config's")
+        model.themeBack(in: .dark, settings: settings)
+        XCTAssertEqual(settings.value("appearance.theme")?.string, "Nord", "and Back undoes it")
+    }
+
     func testACardIsSaidByNameKindAndWhetherItIsPicked() {
         XCTAssertEqual(ThemeGallery.spokenLabel(name: "Dracula", isDark: true, isSelected: true, isYours: false), "Dracula, dark, selected")
         XCTAssertEqual(ThemeGallery.spokenLabel(name: "Claude Light", isDark: false, isSelected: false, isYours: false), "Claude Light, light")

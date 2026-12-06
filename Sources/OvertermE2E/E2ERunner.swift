@@ -5816,6 +5816,15 @@ package final class E2ERunner {
             "another, bundled and not picked, says so, with no Edit or Delete",
             other?.text.contains("Dracula, dark") == true && other?.text.contains("selected") == false && other?.actions.contains("Delete…") == false,
             "\(other as Any)")
+        // SET-U6: a pick from the page can be taken back — Back beside the
+        // current card goes to the theme before, and is a pick itself.
+        app.settingsPage.setTheme("Dracula", in: .dark, settings: settings)
+        check("a pick from the page remembers the theme before it", app.settingsPage.themeHistory.previous(in: .dark) == "Claude Dark")
+        let back = await eventually(3) { self.app.settingsView.map { Self.accessibilityPress("themes.back.dark", in: $0, press: false) } ?? false }
+        check("and the current card offers Back to it", back)
+        _ = app.settingsView.map { Self.accessibilityPress("themes.back.dark", in: $0) }
+        check("Back puts it back", await eventually(3) { settings.value("appearance.theme")?.string == "Claude Dark" }, "\(settings.value("appearance.theme") as Any)")
+        check("and a second Back would go forward again", app.settingsPage.themeHistory.previous(in: .dark) == "Dracula")
         Self.accessibilityTree(false)
 
         // The chrome is drawn from the terminal's theme, and used to wait

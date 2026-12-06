@@ -25,6 +25,47 @@ package enum ThemeSlot: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// The theme each slot had before its last pick, this session only: what
+/// the current card's Back goes to (SET-U6). Going back is a pick too, so
+/// a second Back goes forward again — the one before is never lost by
+/// looking. "" is your Ghostty config's theme. Pure.
+package struct ThemeHistory: Equatable, Sendable {
+    private var before: [ThemeSlot: String] = [:]
+
+    package init() {}
+
+    /// `new` picked over `old` in `slot`; the same theme again changes nothing.
+    package mutating func picked(_ new: String, over old: String, in slot: ThemeSlot) {
+        guard new != old else { return }
+        before[slot] = old
+    }
+
+    /// What Back in `slot` goes to; nil before any pick there this session.
+    package func previous(in slot: ThemeSlot) -> String? { before[slot] }
+
+    /// The button's words for going back to `previous`.
+    package static func backTitle(_ previous: String) -> String {
+        previous.isEmpty ? "Back to your Ghostty config's theme" : "Back to \(previous)"
+    }
+}
+
+extension SettingsPageModel {
+    /// A theme set from the page — a card, an import, the editor, Back,
+    /// the reset — remembered for Back (SET-U6), then written. nil: your
+    /// Ghostty config's theme.
+    package func setTheme(_ name: String?, in slot: ThemeSlot, settings: Settings) {
+        let old = settings.value(slot.key)?.string ?? ""
+        themeHistory.picked(name ?? "", over: old, in: slot)
+        settings.set(slot.key, name.flatMap { $0.isEmpty ? nil : .string($0) })
+    }
+
+    /// Back in `slot`: the theme before the last pick, itself a pick.
+    package func themeBack(in slot: ThemeSlot, settings: Settings) {
+        guard let previous = themeHistory.previous(in: slot) else { return }
+        setTheme(previous, in: slot, settings: settings)
+    }
+}
+
 /// Settings ▸ Themes: what the terminal looks like, as a gallery you pick
 /// from rather than a list of 473 names in a menu.
 ///
@@ -81,7 +122,7 @@ package struct ThemesSettings: View {
                 editing = nil
                 guard let saved else { return }
                 catalog.reload()
-                settings.set(slot.key, .string(saved))
+                model.setTheme(saved, in: slot, settings: settings)
             }
         }
     }
@@ -102,7 +143,7 @@ package struct ThemesSettings: View {
         let (saved, failure) = catalog.importFiles(urls)
         problem = failure
         guard let last = saved.last else { return }
-        settings.set(slot.key, .string(last))
+        model.setTheme(last, in: slot, settings: settings)
         model.themeShowing = .all
         model.themeSearch = ""
     }
@@ -205,7 +246,7 @@ package struct ThemesSettings: View {
                     .lineLimit(1)
                 if !name.isEmpty {
                     Button {
-                        settings.set(slot.key, nil)
+                        model.setTheme(nil, in: slot, settings: settings)
                     } label: {
                         Image(systemName: "arrow.uturn.backward").font(.system(size: ChromeMetrics.text(9), weight: .bold))
                     }
@@ -215,6 +256,22 @@ package struct ThemesSettings: View {
                 }
             }
             .frame(width: 200, alignment: .leading)
+            // The theme before the last pick, one click away (SET-U6).
+            if let previous = model.themeHistory.previous(in: slot), previous != name {
+                Button {
+                    model.themeBack(in: slot, settings: settings)
+                } label: {
+                    Label(ThemeHistory.backTitle(previous), systemImage: "chevron.backward")
+                        .font(.system(size: ChromeMetrics.text(11)))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.accentText)
+                .frame(width: 200, alignment: .leading)
+                .help("The theme this had before your last pick")
+                .accessibilityIdentifier("themes.back.\(slot.rawValue)")
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture { model.themeSlot = slot }
@@ -268,7 +325,7 @@ package struct ThemesSettings: View {
 
     /// A card picked, by a click or Return: the theme set, the keyboard left on it.
     private func pick(_ entry: ThemeCatalog.Entry) {
-        settings.set(slot.key, .string(entry.theme.name))
+        model.setTheme(entry.theme.name, in: slot, settings: settings)
         focusedTheme = entry.id
     }
 
