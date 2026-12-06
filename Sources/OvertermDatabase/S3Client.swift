@@ -249,6 +249,20 @@ package actor S3Client: StorageClient {
         }
     }
 
+    /// CopyObject: a PUT naming its source, which may answer 200 with an
+    /// error in its body — read, and thrown (DB-G11).
+    package func copy(bucket: String, key: String, toBucket: String, key newKey: String) async throws {
+        let (data, _) = try await request("PUT", url(bucket: toBucket, key: newKey), headers: ["x-amz-copy-source": Self.copySource(bucket: bucket, key: key)])
+        if let error = XMLTree.parse(data)?.child("Error") {
+            throw DatabaseError.failed("\(error.value("Code") ?? "Not copied"): \(error.value("Message") ?? "")")
+        }
+    }
+
+    /// `/bucket/a%20b/c.txt`: each segment escaped, its slashes kept. Pure.
+    package static func copySource(bucket: String, key: String) -> String {
+        "/" + bucket + "/" + key.split(separator: "/", omittingEmptySubsequences: false).map { S3Signer.encode(String($0)) }.joined(separator: "/")
+    }
+
     private static func noBatchDelete(_ error: DatabaseError) -> Bool {
         guard case .failed(let message) = error else { return false }
         return message.contains("NotImplemented") || message.contains("not implemented") || message.contains("MalformedXML")

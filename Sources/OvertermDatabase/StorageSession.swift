@@ -257,6 +257,29 @@ package final class StorageSession: ObservableObject {
         }
         await refresh(bucket, prefix)
     }
+
+    /// A file copied — or, `move`, copied then its old key deleted, only
+    /// once the copy is there (DB-G11). True when it was done.
+    @discardableResult
+    package func copy(_ key: String, in bucket: String, to newKey: String, move: Bool, refreshing prefix: String) async -> Bool {
+        guard !refuseIfReadOnly(), key != newKey, !newKey.isEmpty else { return false }
+        do {
+            try await client.copy(bucket: bucket, key: key, toBucket: bucket, key: newKey)
+            if move {
+                // The copy read back before the old one goes.
+                _ = try await client.head(bucket: bucket, key: newKey)
+                try await client.delete(bucket: bucket, keys: [key])
+            }
+        } catch {
+            report(error)
+            await refresh(bucket, prefix)
+            return false
+        }
+        await refresh(bucket, prefix)
+        let landed = StorageCopy.folder(of: newKey)
+        if landed != prefix { await refresh(bucket, landed) }
+        return true
+    }
 }
 
 extension DatabaseModel {

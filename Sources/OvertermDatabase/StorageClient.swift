@@ -46,6 +46,9 @@ package protocol StorageClient: Actor {
     func upload(bucket: String, key: String, file: URL, contentType: String?, progress: @escaping @Sendable (Double) -> Void) async throws
     func put(bucket: String, key: String, data: Data, contentType: String?) async throws
     func delete(bucket: String, keys: [String]) async throws
+    /// One file copied on the server, into a bucket and key of the same
+    /// store (DB-G11): S3's CopyObject, GCS's rewrite. Nothing is downloaded.
+    func copy(bucket: String, key: String, toBucket: String, key newKey: String) async throws
     /// A link that opens the file in a browser: presigned (S3), or the
     /// console's (GCS) — nil when there is none.
     func link(bucket: String, key: String, expires: TimeInterval) async throws -> URL?
