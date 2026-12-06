@@ -11,6 +11,10 @@ package struct S3Signer: Sendable {
     package var sessionToken: String?
     package var region: String
     package var service = "s3"
+    /// The path's segments encoded twice, as AWS signs for every service
+    /// but S3 — the API client's (API-G4); the storage and database
+    /// clients sign as they always have.
+    package var pathEncodedTwice = false
 
     package init(accessKey: String, secretKey: String, sessionToken: String? = nil, region: String, service: String = "s3") {
         self.accessKey = accessKey
@@ -35,7 +39,7 @@ package struct S3Signer: Sendable {
         let lowered = Dictionary(headers.map { ($0.key.lowercased(), $0.value.trimmingCharacters(in: .whitespaces)) }, uniquingKeysWith: { $1 })
         let names = lowered.keys.sorted()
         let canonical = [
-            method, Self.canonicalPath(url), Self.canonicalQuery(url),
+            method, Self.canonicalPath(url, encodedTwice: pathEncodedTwice), Self.canonicalQuery(url),
             names.map { "\($0):\(lowered[$0]!)\n" }.joined(), names.joined(separator: ";"), payloadHash,
         ].joined(separator: "\n")
         let scope = "\(day)/\(region)/\(service)/aws4_request"
@@ -100,12 +104,16 @@ package struct S3Signer: Sendable {
         return "\(host):\(port)"
     }
 
-    /// The path as sent, each segment encoded once (S3 doesn't double-encode).
-    package static func canonicalPath(_ url: URL) -> String {
+    /// The path as sent, each segment encoded once (S3 doesn't double-encode)
+    /// — or, for every other service, that encoded once more.
+    package static func canonicalPath(_ url: URL, encodedTwice: Bool = false) -> String {
         let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? "/"
         guard !path.isEmpty else { return "/" }
         return path.split(separator: "/", omittingEmptySubsequences: false)
-            .map { encode($0.removingPercentEncoding ?? String($0)) }
+            .map { segment in
+                let once = encode(segment.removingPercentEncoding ?? String(segment))
+                return encodedTwice ? encode(once) : once
+            }
             .joined(separator: "/")
     }
 

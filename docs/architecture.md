@@ -3915,8 +3915,11 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   collection's, each folder's, then the request's headers (the nearest
   wins, case aside), auth from the request or inherited from the nearest
   folder that sets one, every body Bruno has — so tests and Copy as cURL
-  see exactly what Send would. AWS, digest, NTLM and OAuth 2 are kept in
-  the file and say "run with bru". One `URLSession` per collection keeps
+  see exactly what Send would. AWS Sig v4 is signed in the plan, last,
+  over its headers and body (`APIRequestPlan.signAWS` through `S3Signer`,
+  the path encoded twice but for S3; `Context.signedAt` fixes the moment
+  for tests; a profile isn't read from `~/.aws` — API-G4). Digest, NTLM
+  and OAuth 2 are kept in the file and say "run with bru". One `URLSession` per collection keeps
   its cookies together; its delegates are plain classes, called on the
   session's queue (CLAUDE.md). A body is read as it comes
   (`bytes(for:)`): a `text/event-stream` response's events
