@@ -3464,6 +3464,16 @@ driving it are in the same window as the code.
   argument renamed. Not folded: "only errors" (`errors_only`,
   `warnings_only`, `failing_only`, Docker's `level`), whose meanings
   differ; one name for those would be a breaking change.
+- **The server's name** (MCP-U8): `overterm-browser` (`AgentLaunch.serverName`),
+  from when it carried only the browser. Kept: Claude Code names each tool
+  `mcp__overterm-browser__<tool>`, and people's permission rules and
+  agents' habits use those names; an alias would list every tool twice.
+  `initialize` gives `serverInfo.title` "Overterm", and the instructions
+  open with what it carries for the pane (`serverIntroduction`, the groups
+  `AgentToolsSummary` says are on; Activity's `port_`/`proc_` named).
+  Renaming it is the owner's call at a version boundary, with a CHANGELOG
+  line: the config key in `BrowserBridge`, the three agents' launch lines
+  and every tool's qualified name change with it.
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.

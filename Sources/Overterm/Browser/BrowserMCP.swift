@@ -48,6 +48,8 @@ package protocol AgentBrowser: AnyObject {
 @MainActor
 package enum BrowserMCP {
     package static let protocolVersion = "2025-06-18"
+    /// The server's title, as a client shows it (MCP-U8).
+    package static let serverTitle = "Overterm"
 
     /// The answer to one JSON-RPC message; nil for a notification. A
     /// pane's call runs with `MCPAsker.pane` set: every confirmation it
@@ -79,7 +81,12 @@ package enum BrowserMCP {
             return reply([
                 "protocolVersion": asked ?? protocolVersion,
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": "overterm-browser", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"],
+                // `title`, the name to show (MCP 2025-06-18): what the server is now. `name` stays
+                // overterm-browser — its tools are known by it (MCP-U8).
+                "serverInfo": [
+                    "name": AgentLaunch.serverName, "title": serverTitle,
+                    "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
+                ],
                 "instructions": instructions(in: settings),
             ])
         case "ping":
@@ -339,8 +346,21 @@ package enum BrowserMCP {
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
-        if !parts.isEmpty { parts.append(MCPArgumentAliases.instructions) }
+        if !parts.isEmpty {
+            parts.insert(serverIntroduction(in: settings), at: 0)
+            parts.append(MCPArgumentAliases.instructions)
+        }
         return parts.joined(separator: " ")
+    }
+
+    /// What the server is, first (MCP-U8): its name, `overterm-browser`,
+    /// says only the browser — kept, since agents and people's permission
+    /// rules know its tools by it (`mcp__overterm-browser__…`) —, so the
+    /// instructions name what it carries now, the groups the settings give.
+    package static func serverIntroduction(in settings: Settings) -> String {
+        let groups = AgentToolsSummary.rows { settings.value($0) }.filter { $0.state != "off" }.map(\.feature)
+        return "This server is Overterm, the terminal you run in — named overterm-browser for history, it carries every tool Overterm gives agents, for this pane: "
+            + groups.joined(separator: ", ") + "." + (groups.contains("Activity") ? " Activity's tools are the port_ and proc_ ones." : "")
     }
 
     /// A feature's agent tools (the databases', Docker's, Kubernetes',

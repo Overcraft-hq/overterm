@@ -1259,6 +1259,13 @@ package final class E2ERunner {
 
         let (status, initialized) = await post(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": ["protocolVersion": "2025-06-18"]])
         check("MCP initialize answers", status == 200 && ((initialized?["result"] as? [String: Any])?["serverInfo"] as? [String: Any])?["name"] as? String == "overterm-browser", "\(status)")
+        // MCP-U8: the name stays (agents know its tools by it); the title and the instructions say what it is now.
+        let serverInfo = (initialized?["result"] as? [String: Any])?["serverInfo"] as? [String: Any]
+        let serverSays = (initialized?["result"] as? [String: Any])?["instructions"] as? String ?? ""
+        check(
+            "the server is titled Overterm and says what it carries",
+            serverInfo?["title"] as? String == "Overterm" && serverSays.hasPrefix("This server is Overterm") && serverSays.contains("Browser"),
+            serverSays)
         let (rejected, _) = await post(["jsonrpc": "2.0", "id": 2, "method": "tools/list"], token: "wrong")
         check("a wrong token is turned away", rejected == 401, "\(rejected)")
         // What an agent in another worktree finds listing the folder: no
