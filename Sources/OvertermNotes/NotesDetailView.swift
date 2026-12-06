@@ -388,10 +388,10 @@ package struct NoteTaskDates: Equatable {
     package var text: String
 
     private static let cache = RegexCache()
-    private static let emoji: [(String, WritableKeyPath<NoteTaskDates, Date?>)] = [
+    nonisolated(unsafe) private static let emoji: [(String, WritableKeyPath<NoteTaskDates, Date?>)] = [
         ("📅", \.due), ("⏳", \.scheduled), ("🛫", \.start), ("✅", \.done),
     ]
-    private static let fields: [(String, WritableKeyPath<NoteTaskDates, Date?>)] = [
+    nonisolated(unsafe) private static let fields: [(String, WritableKeyPath<NoteTaskDates, Date?>)] = [
         ("due", \.due), ("scheduled", \.scheduled), ("start", \.start), ("completion", \.done),
     ]
 
