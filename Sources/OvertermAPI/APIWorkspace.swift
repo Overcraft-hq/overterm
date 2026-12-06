@@ -25,6 +25,9 @@ package final class APIWorkspace: ObservableObject {
     @Published package private(set) var isLoading = false
     /// The last result of each request file, for the view that shows it.
     @Published package private(set) var results: [URL: APIExecution.Result] = [:]
+    /// Each request's responses this session, newest first (API-G3):
+    /// memory only, `APIHistory.perRequest` a request, bodies cut.
+    package private(set) var responseHistory: [URL: [APIHistoryEntry]] = [:]
     /// Requests in flight, by file.
     @Published package private(set) var sending: Set<URL> = []
     /// GraphQL schemas, by the endpoint they were read from: kept for the
@@ -742,6 +745,8 @@ package final class APIWorkspace: ObservableObject {
     /// same variables, and the one ending last wrote all of its copy back,
     /// over a token the other had just set.
     private func record(_ result: APIExecution.Result, for url: URL, setup: APIRunSnapshot) {
+        // Before the result: its publish redraws the menu that lists them.
+        responseHistory[Self.key(url)] = APIHistory.adding(APIHistoryEntry(result), to: responseHistory[Self.key(url)] ?? [])
         results[Self.key(url)] = result
         guard let root = setup.collectionRoot else { return }
         for name in Set(setup.runtime.keys).union(result.runtime.keys) where setup.runtime[name] != result.runtime[name] {
@@ -950,9 +955,15 @@ package final class APIWorkspace: ObservableObject {
             let path = FileManager.default.fileExists(atPath: url.path) ? resolved : url.deletingLastPathComponent().resolvingSymlinksInPath().path + "/" + url.lastPathComponent
             guard path == oldResolved || path.hasPrefix(oldResolved + "/") else { continue }
             results[url] = nil
-            results[Self.key(URL(fileURLWithPath: new.path + path.dropFirst(oldResolved.count)))] = result
+            let moved = Self.key(URL(fileURLWithPath: new.path + path.dropFirst(oldResolved.count)))
+            results[moved] = result
+            // Its responses this session follow it too.
+            if let kept = responseHistory.removeValue(forKey: url) { responseHistory[moved] = kept }
         }
     }
+
+    /// A request's responses this session, newest first.
+    package func history(for url: URL) -> [APIHistoryEntry] { responseHistory[Self.key(url)] ?? [] }
 
     /// A copy beside it, named "<name> copy".
     package func duplicate(_ item: APIItem) throws -> URL {
