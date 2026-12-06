@@ -184,11 +184,15 @@ package struct APIResponseView: View {
         }
     }
 
+    /// Under the headers: why they aren't in the server's order (API-G7).
+    package nonisolated static let headersNote =
+        "As Foundation reports them, sorted by name: the server's order, the case it wrote a name in and a name sent twice aren't kept."
+
     // MARK: Event streams (API-G11)
 
     /// "12 events · first after 140 ms", and how it ended when the server
     /// didn't end it.
-    package static func streamSummary(_ count: Int, first: Double?, end: String?) -> String {
+    package nonisolated static func streamSummary(_ count: Int, first: Double?, end: String?) -> String {
         var parts = ["\(count) event\(count == 1 ? "" : "s")"]
         if let first { parts.append("first after " + APIResponse.formatDuration(first)) }
         if let end { parts.append(end) }
@@ -309,6 +313,12 @@ package struct APIResponseView: View {
                                 .textSelection(.enabled)
                         }
                     }
+                    // API-G7: Foundation hands headers over as a dictionary.
+                    Text(Self.headersNote)
+                        .font(.system(size: ChromeMetrics.text(11)))
+                        .foregroundStyle(theme.text3)
+                        .padding(.top, 6)
+                        .accessibilityIdentifier("apiHeadersNote")
                 }
                 .padding(12)
             }
