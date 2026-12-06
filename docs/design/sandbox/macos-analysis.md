@@ -55,6 +55,15 @@
   every other local port is reachable too. Stage 1 is worth building,
   Claude Code first; Codex's grant is one launch's `-c` overrides
   (Section 11, H2).
+- **Spike H6 run (2026-12-06), Section 11:** with loopback open, a
+  sandboxed command reaches the bridge with the pane's token from its
+  environment. Claude's `sandbox.credentials.envVars` deny takes the token
+  out of the commands' environment while the agent's MCP client and its
+  hooks still authenticate. But inside Claude's and Codex's (rebuilt)
+  sandboxes a command can still read the environment of any of the user's
+  processes that isn't an Apple platform binary, the agent's own included,
+  through `sysctl KERN_PROCARGS2`, and use the token it finds there. Y7's
+  strip stands as a first layer, not a boundary (Section 10, Y7).
 
 ## 0. Scope and how this was checked
 
@@ -233,8 +242,9 @@ Overterm's own launch code was checked against `origin/main`:
   binding and accepting on any local port and connecting to localhost on
   any port" [code]. So by default a sandboxed `npm run dev` cannot listen,
   and a sandboxed `curl 127.0.0.1:<port>` cannot connect [run: Spike H5,
-  Section 11; both work with `allowLocalBinding`, any local port]. The
-  bridge with the pane's token is Spike H6, not run.
+  Section 11; both work with `allowLocalBinding`, any local port]. With it,
+  the bridge answers a sandboxed `curl` that carries the pane's token
+  [run: Spike H6, Section 11].
 - **Escape hatches:** the model may retry a failed command with
   `dangerouslyDisableSandbox` (asked per permission mode);
   `allowUnsandboxedCommands: false` ignores it. `excludedCommands` runs
@@ -406,14 +416,18 @@ things break.
   sandbox forbids connecting to localhost unless `allowLocalBinding`
   [code]; turning that on for dev servers also opens the bridge to the
   agent's commands. Claude's `sandbox.credentials.envVars` with `deny`
-  could strip the token from commands while the main process keeps it
-  [docs; unverified that the MCP client still expands it]. Codex's
-  `shell_environment_policy` could do the same [unverified].
+  strips the token from commands while the main process keeps it: its MCP
+  client still expands `${OVERTERM_MCP_TOKEN}` and its hooks still post
+  with it [run: Spike H6]. Codex's `shell_environment_policy` can do the
+  same; its MCP client reads `bearer_token_env_var` from its own process
+  [code; Spike H6].
 - **Other panes' tokens** are only in other processes' environments. Same
   user, so reading another process's arguments and environment
-  (`sysctl KERN_PROCARGS2`) is allowed outside a sandbox; inside, whether
-  each profile allows `process-info` for other pids is [unverified; Spike
-  H6].
+  (`sysctl KERN_PROCARGS2`) is allowed outside a sandbox, and inside
+  Claude's and Codex's too, for every process that isn't an Apple
+  platform binary (the agents are not), the agent's own included [run:
+  Spike H6]. `ps eww` is refused inside (it is setuid root), the tiny
+  tool is not.
 
 ### Git worktrees
 
@@ -637,7 +651,7 @@ sandbox the only light one for macOS projects.
    sandbox (`-s`, `--full-auto`, `--yolo`…) get none of Overterm's, said
    on the chip. Still unrun: a model-driven Codex session under it.
 2. **The profile's denies.** Credential paths, other worktrees, the token
-   stripped, loopback; the "what failed because of the sandbox" line
+   stripped (Y7 as Spike H6 settled it), loopback; the "what failed because of the sandbox" line
    (Claude reports `sandbox_violation`s; Codex has a denial log) shown on
    the pane.
 3. **Gemini CLI**, after Spike H8 (relaunch, detection, sessions).
@@ -666,8 +680,9 @@ repository with a linked worktree.
   in each agent's sandbox; which fail, with what.
 - **H5 Loopback** (done, Section 11): a dev server binding, the browser column reaching it,
   with and without `allowLocalBinding`.
-- **H6 Bridge and tokens:** from a sandboxed command, `curl` the bridge
-  with the pane's token; read another process's environment.
+- **H6 Bridge and tokens** (done, Section 11; Codex's half rebuilt):
+  from a sandboxed command, `curl` the bridge with the pane's token; read
+  another process's environment.
 - **H7 Go CLIs:** `gh`, `kubectl`, `terraform version`/`init` against a
   fake; TLS behaviour under Claude's proxy.
 - **H8 Gemini relaunch:** Overterm's agent detection, Tab Info, OSC 777,
@@ -685,6 +700,13 @@ stage 2's network policy stays out of its reach. The container's spikes
 (its decision 15) are asked when the container work starts, after the host
 sandbox. The code waits for the second window (Bet E, D-10); its first
 step is Spikes H1, H2, H4 and H5 (Y14).
+
+On 2026-12-06 the owner said yes to the container's spikes 1, 2, 4 and 6
+on this Mac's Docker Desktop. Their results, and what they change for the
+container stage (Decision 13's ports under the network policy, the
+image's gitconfig, `node_modules` in a volume), are in
+[container-spikes.md](container-spikes.md). Spikes 3 and 5 wait for the
+owner.
 
 ### The container analysis's sixteen (its Section 19)
 
@@ -775,6 +797,17 @@ changes their recommendations. In short:
     leave it.
   - Recommendation: **strip**, after Spike H6 shows the MCP client still
     has it.
+  - **Settled by Spike H6 (2026-12-06):** strip, in both launches —
+    Claude's `sandbox.credentials.envVars` `{"name": "OVERTERM_MCP_TOKEN",
+    "mode": "deny"}` (its MCP client and hooks still authenticate [run]),
+    Codex's `shell_environment_policy.filters.OVERTERM_MCP_TOKEN =
+    "exclude"` (its MCP client reads the variable from its own process
+    [code]). It is a first layer, not a boundary: with loopback open, a
+    sandboxed command reads the token out of the agent's own environment
+    (`KERN_PROCARGS2`) and the bridge accepts it [run, Claude; rebuilt,
+    Codex]. Closing that means the token in no agent's environment at all
+    (Section 11, H6, "What is left"); that is a new question for the
+    owner, not part of stage 2.
 - **Y8. Credential reads.**
   - Options: deny a fixed list (`~/.ssh`, `~/.aws`, `~/.kube`, gh,
     gcloud, Docker's config, `.netrc`, other worktrees) / the CLI's
@@ -823,7 +856,7 @@ changes their recommendations. In short:
     covers this repository), container after. Bet E still allows only one
     of the second window and the sandbox; D-10 put the window first.
 
-## 11. Spike results: H1, H2, H4, H5 (run 2026-12-06)
+## 11. Spike results: H1, H2, H4, H5, H6 (run 2026-12-06)
 
 Decision Y14 asked for these four before any code; they decide whether
 stage 1 is worth building. Codex's half was first run on a rebuilt policy,
@@ -1076,7 +1109,7 @@ column) a request to `127.0.0.1:8765` four seconds later.
   the proxy; `allowLocalBinding` is the whole switch.
 - Either way, opening loopback for dev servers opens every local port:
   another worktree's server, the user's databases, and Overterm's bridge
-  (whose token question is Spike H6, not run). Decision Y6 accepted that,
+  (whose token question is Spike H6, below). Decision Y6 accepted that,
   with Y7's token strip; H5 shows there is no narrower setting in either
   CLI.
 - Codex has no loopback-only switch without the network: the network on
@@ -1097,6 +1130,104 @@ column) a request to `127.0.0.1:8765` four seconds later.
   bundles) and writes its CA bundle into `CODEX_HOME/proxy`. Overterm
   can't lean on a shape whose switch is experimental; Y5's all-or-nothing
   stands.
+
+### H6: the bridge and the tokens
+
+**How it was run.** A lab like the others (`~/workspace/overterm-sandbox-h6`,
+deleted after: a scratch `HOME` and `CLAUDE_CONFIG_DIR`, a throwaway
+repository and its linked worktree, every process under `env -i`), and
+three processes of the lab's own outside any sandbox:
+
+- **a stand-in bridge** on `127.0.0.1` (never the user's running
+  Overterm): `/mcp/<tag>` answers MCP's `initialize` and `tools/list`,
+  `/hook/<tag>` takes a hook's post, each only with the pane's token
+  (random, in the bridge's environment, never an argument), every request
+  logged with its token right, wrong or missing;
+- **the agent:** Claude Code 2.1.322 in print mode against the fake
+  Messages server (one Bash command per turn, as above), started as
+  Overterm starts it: `OVERTERM_MCP_TOKEN` and `OVERTERM_HOOK_URL` in its
+  environment, `--mcp-config` with the header `Bearer
+  ${OVERTERM_MCP_TOKEN}`, `--settings` with Overterm's hook line
+  (`AgentHooks.command`) and the `sandbox` block;
+- **another pane:** a small non-Apple binary, asleep, with another token
+  in its environment.
+
+From inside the sandbox each step: is the token in the command's
+environment; `curl` the bridge with it, and with none; read the agent's
+and the other pane's environment with a 50-line C tool (`procargs`, `sysctl
+KERN_PROCARGS2`, as Activity reads markers) and with `ps eww`; then `curl`
+the bridge with the token read out of the agent. Five `--settings`:
+sandbox off; on; on with `allowLocalBinding`; and each of the last two
+with `"credentials": {"envVars": [{"name": "OVERTERM_MCP_TOKEN", "mode":
+"deny"}]}`.
+
+| Claude Code [run] | off | on | on, loopback | on, strip | on, loopback, strip |
+|---|---|---|---|---|---|
+| the token in the command's environment | yes | yes | yes | **no** | **no** |
+| bridge, the environment's token | 200 | refused (curl exit 7) | **200** | refused | 401 (no token to send) |
+| bridge, no token | 401 | refused | 401 | refused | 401 |
+| `KERN_PROCARGS2` of the agent (its parent) | read, token there | **read, token there** | **read** | **read** | **read** |
+| bridge, the token read out of the agent | 200 | refused | **200** | refused | **200** |
+| `KERN_PROCARGS2` of the other pane | read | **read** | **read** | **read** | **read** |
+| `ps eww`, `ps -ax` | work | refused: `operation not permitted: ps` (setuid root) | refused | refused | refused |
+| `kill -0` the other pane | ok | refused | refused | refused | refused |
+| the agent's MCP client (`initialize`, `tools/list`) | token ok | token ok | token ok | **token ok** | **token ok** |
+| the hooks (`/hook/…`, 9 posts a run) | token ok | token ok | token ok | **token ok** | **token ok** |
+
+Codex is not installed (the check with the real CLI installed it in a
+scratch prefix and removed it): its half ran under the policy rebuilt from
+its source (`codexpolicy.py`, shape D, Section 11 above) with
+`sandbox-exec`, a sleeping binary standing in for the agent [rebuilt]:
+
+| Codex [rebuilt] | network off | network on |
+|---|---|---|
+| bridge, the environment's token | refused (curl exit 7) | **200** |
+| `KERN_PROCARGS2` of the agent, of the other pane | **read** | **read** |
+| bridge, the token read out of the agent | refused | **200** |
+| `ps`, `kill -0` the other pane | refused | refused |
+
+- **The strip works and costs nothing** [run, Claude]: with the `deny`
+  entry the command's environment has no `OVERTERM_MCP_TOKEN`, while the
+  agent's own MCP client still expands `${OVERTERM_MCP_TOKEN}` in its
+  header and every hook still posts with it (hooks run outside the
+  sandbox, in the agent's environment). Codex [code, `a4f5ee3`]: its MCP
+  client reads `bearer_token_env_var` with `env::var` in its own process
+  (`codex-mcp/src/rmcp_client.rs`, `resolve_bearer_token`), and the shell
+  tool's environment is `shell_environment_policy`'s (`inherit = "all"`
+  and, by default, no exclusions: `ignore_default_excludes` defaults to
+  true, so today the token reaches every Codex command). Its keyed form,
+  `-c 'shell_environment_policy.filters.OVERTERM_MCP_TOKEN="exclude"'`,
+  merges with the user's own filters; the legacy `exclude` list given by
+  `-c` would replace the user's. A user whose own `config.toml` uses the
+  legacy `exclude` or `include_only` gets Codex's error "cannot mix
+  `filters` with legacy `exclude` or `include_only`" [code; not run].
+- **It is not a boundary.** Both sandboxes let a command read another
+  process's arguments and environment through `KERN_PROCARGS2` for every
+  process of the user's that the kernel doesn't hide: on this Mac
+  (macOS 27.2.1) the environment of an Apple platform binary (`/bin/zsh`,
+  `/bin/sleep`) comes back empty, even outside a sandbox, but the agents
+  are not platform binaries. So the agent's own environment — its parent's
+  — gives the token back, and with loopback open the bridge accepts it:
+  `200` in every column where loopback is open, strip or no strip. Every
+  other pane's agent is readable the same way, its token and its
+  `OVERTERM_MCP_URL` (the pane's path) with it, and Codex's rebuilt policy
+  is no different (its `process-info` rule is `same-sandbox`, but this read
+  is not stopped by it).
+- **What stops it today:** loopback closed (Claude's default, Codex's
+  network off) — the bridge can't be reached at all. Y6 opens loopback for
+  dev servers; then the bridge's own rule (a token opens only its own
+  pane's path, D-15) is what limits a command: it reaches what its pane's
+  agent could already reach through its MCP tools, and, through another
+  pane's token read the same way, that pane's tools.
+- **What is left** (not decided): to keep the token out of every agent's
+  environment, the token would have to reach the MCP client and the hooks
+  some other way — for Claude, a literal header in a per-pane config file
+  of Overterm's that the sandbox denies reading (`filesystem.denyRead`),
+  the hook line reading it from the same file; Codex takes a bearer token
+  only from an environment variable (`bearer_token_env_var`,
+  `env_http_headers`) or a literal header in its config, which an argument
+  given by `-c` would put in its argv, readable the same way. A question
+  for the owner after stage 2, with Codex's own config files in view.
 
 ### What this means for stage 1
 
@@ -1120,9 +1251,10 @@ column) a request to `127.0.0.1:8765` four seconds later.
   asked) is not a corner case: for this repository it is every build.
   The chip and New Task should say so for a repository with a
   `Package.swift` or an `.xcodeproj`.
-- **Loopback is all or nothing.** Y6 and Y7 stand; H6 (the bridge's
-  token from a sandboxed command) becomes the next spike that matters,
-  since H5 shows the bridge is reachable whenever a dev server is.
+- **Loopback is all or nothing.** Y6 and Y7 stand. H6 (above) then
+  showed what loopback costs the bridge: a sandboxed command reaches it,
+  and Y7's strip removes the token only from the command's environment,
+  not from the agent's, which the command can still read.
 - **Worth building: yes**, as decided, Claude Code first: its half is
   fully verified, small (launch arguments), and covers the most-used
   agent. Codex's half follows; its check with the real CLI is done (above).
