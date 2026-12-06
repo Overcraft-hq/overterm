@@ -83,25 +83,25 @@ final class DockerPageUXTests: XCTestCase {
             VolumeSummary(Name: "shop_data", Driver: "local", Mountpoint: "/v/1", Labels: ["com.docker.compose.project": "shop"]),
             VolumeSummary(Name: String(repeating: "f", count: 64), Driver: "local", Mountpoint: "/v/2", Labels: ["com.docker.volume.anonymous": ""]),
         ]
-        func volumes(_ filter: String) -> [String] {
+        func volumeNames(_ filter: String) -> [String] {
             DockerResourceLists.volumes(volumes, users: { $0.Name == "shop_data" ? [db] : [] }, filter: DockerFilter(filter), sort: nil).map(\.volume.Name)
         }
-        XCTAssertEqual(volumes("is:unused"), [String(repeating: "f", count: 64)])
-        XCTAssertEqual(volumes("is:anonymous"), [String(repeating: "f", count: 64)])
-        XCTAssertEqual(volumes("project:shop"), ["shop_data"])
-        XCTAssertEqual(volumes("status:running"), ["shop_data"], "its users' status")
+        XCTAssertEqual(volumeNames("is:unused"), [String(repeating: "f", count: 64)])
+        XCTAssertEqual(volumeNames("is:anonymous"), [String(repeating: "f", count: 64)])
+        XCTAssertEqual(volumeNames("project:shop"), ["shop_data"])
+        XCTAssertEqual(volumeNames("status:running"), ["shop_data"], "its users' status")
 
         let networks = [
             NetworkSummary(Name: "shop_default", Id: "n1", Driver: "bridge", Labels: ["com.docker.compose.project": "shop"]),
             NetworkSummary(Name: "bridge", Id: "n2", Driver: "bridge"),
         ]
-        func networks(_ filter: String, _ sort: ResourceSort? = nil) -> [String] {
+        func networkNames(_ filter: String, _ sort: ResourceSort? = nil) -> [String] {
             DockerResourceLists.networks(networks, members: { $0.Id == "n1" ? [db] : [] }, filter: DockerFilter(filter), sort: sort).map(\.network.Name)
         }
-        XCTAssertEqual(networks("is:unused"), ["bridge"])
-        XCTAssertEqual(networks("is:builtin"), ["bridge"])
-        XCTAssertEqual(networks("p:shop"), ["shop_default"])
-        XCTAssertEqual(networks("", ResourceSort(column: "name")), ["bridge", "shop_default"])
+        XCTAssertEqual(networkNames("is:unused"), ["bridge"])
+        XCTAssertEqual(networkNames("is:builtin"), ["bridge"])
+        XCTAssertEqual(networkNames("p:shop"), ["shop_default"])
+        XCTAssertEqual(networkNames("", ResourceSort(column: "name")), ["bridge", "shop_default"])
         XCTAssertEqual(DockerResourceLists.users(["a", "b", "c", "d"]), "a, b +2")
         XCTAssertEqual(DockerResourceLists.users([]), "unused")
     }
