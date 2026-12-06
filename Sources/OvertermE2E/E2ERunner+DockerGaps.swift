@@ -93,8 +93,13 @@ extension E2ERunner {
             check("with how many failed in a row", texts.contains { $0.contains("2 checks in a row failed") }, "\(texts.filter { $0.contains("check") })")
             check("and the restarts", texts.contains("Restarted 4 times"), "\(texts.filter { $0.contains("Restart") })")
             check("a check's output masked", !texts.contains { $0.contains("hunter2-secret") }, "\(texts.filter { $0.contains("hunter2") })")
+            check("the mount listed", Self.accessibilityElement("docker.mount", in: view) != nil)
             Self.accessibilityTree(false)
         }
+        app.dockerActions.showVolume("ot-gaps-data")
+        check(
+            "Show Volume opens its section with it selected", page.section == .volumes && page.volumeSelection == ["ot-gaps-data"],
+            "\(page.section) \(page.volumeSelection)")
         page.section = .containers
         try? await docker.remove(id, force: true)
     }

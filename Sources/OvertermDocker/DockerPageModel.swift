@@ -53,6 +53,12 @@ package struct DockerActions {
     package var showInActivity: (Int, String, pid_t?, UUID?) -> Void = { _, _, _, _ in }
     /// A file on the Mac, in the editor.
     package var edit: (URL) -> Void = { _ in }
+    /// A bind mount's folder on this Mac, in Finder (DOCK-G8).
+    package var revealInFinder: (URL) -> Void = { _ in }
+    /// The same in the sidebar's Files.
+    package var showInFiles: (URL) -> Void = { _ in }
+    /// A named volume, on the page's Volumes section.
+    package var showVolume: (String) -> Void = { _ in }
     /// A copy made to be read, in the editor; removed when its tab closes.
     package var showCopy: (URL) -> Void = { _ in }
     /// Where to save something: a suggested name, then the place.

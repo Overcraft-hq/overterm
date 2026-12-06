@@ -84,6 +84,13 @@ extension TerminalWindowController {
             self?.confirmDockerTyped(title, detail, button, name: name, destroys: destroys, then)
         }
         actions.showProject = { [weak self] in self?.showDockerProject($0) }
+        actions.revealInFinder = { url in NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        actions.showInFiles = { [weak self] url in
+            guard let self else { return }
+            if self.store.showingOverlay != nil { self.hideOverlay(focus: false) }
+            self.revealInFiles(url)
+        }
+        actions.showVolume = { [weak self] name in self?.showDockerVolume(name) }
         return actions
     }
 
@@ -877,6 +884,17 @@ extension TerminalWindowController {
             }
         }
         return items
+    }
+
+    /// A named volume on the page: Volumes, it selected, its detail shown
+    /// (a container's mount, DOCK-G8).
+    package func showDockerVolume(_ name: String) {
+        dockerPage.section = .volumes
+        dockerPage.filters[.volumes] = nil
+        dockerPage.volumeSelection = [name]
+        dockerPage.showDetail = true
+        if store.showingOverlay != .docker { showOverlay(.docker) }
+        focusDockerList()
     }
 
     /// The page, with this container (or `project:<name>`, or a test run's

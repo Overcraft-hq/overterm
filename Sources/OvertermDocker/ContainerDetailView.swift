@@ -246,7 +246,7 @@ package struct ContainerDetailView: View {
             if let mounts = detail.Mounts, !mounts.isEmpty {
                 block("Mounts") {
                     ForEach(Array(mounts.enumerated()), id: \.offset) { _, mount in
-                        row(mount.Destination, [mount.Name ?? mount.Source ?? "", mount.RW == false ? "read-only" : nil].compactMap { $0 }.joined(separator: " — "))
+                        mountRow(mount)
                     }
                 }
             }
@@ -268,6 +268,22 @@ package struct ContainerDetailView: View {
         }
     }
 
+    /// A mount: its path or volume copied, a bind mount's host folder in
+    /// Finder or Files on an engine on this Mac, a volume on its section
+    /// (DOCK-G8).
+    private func mountRow(_ mount: DockerMountPoint) -> some View {
+        let offer = DockerMountPlace.offer(mount, remote: docker.endpoint?.remoteHost != nil)
+        let value = [mount.Name ?? mount.Source ?? "", mount.RW == false ? "read-only" : nil].compactMap { $0 }.joined(separator: " — ")
+        return row(mount.Destination, value, copy: offer.copy) {
+            if let local = offer.local {
+                Button("Reveal in Finder") { actions.revealInFinder(local) }
+                Button("Show in Files") { actions.showInFiles(local) }
+            }
+            if let volume = offer.volume { Button("Show Volume") { actions.showVolume(volume) } }
+        }
+        .accessibilityIdentifier("docker.mount")
+    }
+
     private func block<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
@@ -276,6 +292,11 @@ package struct ContainerDetailView: View {
     }
 
     private func row(_ key: String, _ value: String, copy: String? = nil) -> some View {
+        row(key, value, copy: copy) { EmptyView() }
+    }
+
+    /// `more`: the row menu's items after Copy.
+    private func row<More: View>(_ key: String, _ value: String, copy: String? = nil, @ViewBuilder more: () -> More) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: key).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).frame(width: 120, alignment: .leading).lineLimit(1)
                 .truncationMode(.middle)
@@ -284,6 +305,7 @@ package struct ContainerDetailView: View {
         }
         .contextMenu {
             if let copy { Button("Copy") { actions.copy(copy) } }
+            more()
         }
     }
 

@@ -68,4 +68,18 @@ final class DockerGapsTests: XCTestCase {
         let long = DockerHealthHistory.rows(.init(Status: nil, FailingStreak: nil, Log: [.init(Start: nil, End: nil, ExitCode: 2, Output: String(repeating: "x", count: 500))]), env: [])
         XCTAssertEqual(long[0].output.count, DockerHealthHistory.outputLimit + 1, "cut, an ellipsis after")
     }
+
+    // MARK: DOCK-G8
+
+    func testAMountOffersItsHostFolderOnlyOnThisMac() {
+        let bind = DockerMountPoint(Type: "bind", Name: nil, Source: "/Users/me/shop/src", Destination: "/app", Mode: nil, RW: true)
+        let volume = DockerMountPoint(Type: "volume", Name: "shop_pgdata", Source: "/var/lib/docker/volumes/shop_pgdata/_data", Destination: "/data", Mode: nil, RW: true)
+        XCTAssertEqual(DockerMountPlace.offer(bind, remote: false), .init(copy: "/Users/me/shop/src", local: URL(fileURLWithPath: "/Users/me/shop/src"), volume: nil))
+        XCTAssertNil(DockerMountPlace.offer(bind, remote: true).local, "a remote engine's path is another machine's")
+        XCTAssertEqual(DockerMountPlace.offer(bind, remote: true).copy, "/Users/me/shop/src", "still copied")
+        XCTAssertEqual(DockerMountPlace.offer(volume, remote: false).volume, "shop_pgdata")
+        XCTAssertNil(DockerMountPlace.offer(volume, remote: false).local, "a volume's folder is the engine's")
+        let tmpfs = DockerMountPoint(Type: "tmpfs", Name: nil, Source: nil, Destination: "/tmp", Mode: nil, RW: true)
+        XCTAssertEqual(DockerMountPlace.offer(tmpfs, remote: false), .init(copy: "/tmp", local: nil, volume: nil))
+    }
 }
