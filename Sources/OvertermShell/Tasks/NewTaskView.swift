@@ -14,6 +14,8 @@ package struct NewTaskRequest {
     /// The task's Isolation (`AgentSandbox`, Decision Y15): the agent's own
     /// sandbox, offered only for an agent that takes one.
     package var isolation: AgentIsolation = .none
+    /// Its container's network, when Isolation is Container.
+    package var containerNetwork: AgentContainerNetwork = .open
     package var startStack: Bool = false
     /// The context to pin the tab to.
     package var kubeContext: String?
@@ -114,6 +116,7 @@ package struct NewTaskView: View {
     /// nil: Settings ▸ Agents' mode for the agent.
     @State private var permissionMode: String?
     @State private var isolation: AgentIsolation = .none
+    @State private var containerNetwork: AgentContainerNetwork = .open
     /// Docker's answer; nil while it is asked.
     @State private var docker: AgentContainerOffer.Docker?
     @State private var buildStarted = false
@@ -265,10 +268,19 @@ package struct NewTaskView: View {
                             if macOSProject { fieldNote((AgentSandbox.buildsNote + ".", false)).accessibilityIdentifier("newTask.isolationBuilds") }
                         }
                         if isolation == .container, case .offered(let built) = boxed {
+                            Picker("Network", selection: $containerNetwork) {
+                                ForEach(AgentContainerNetwork.allCases) { Text(verbatim: $0.label).tag($0) }
+                            }
+                            .help(
+                                "Where the container may reach. Overterm's bridge is reached in all three; Settings ▸ Agents says which a new one starts with and which hosts are allowed."
+                                    as String
+                            )
+                            .accessibilityIdentifier("newTask.containerNetwork")
                             ForEach(
                                 AgentContainerOffer.notes(
                                     imageBuilt: built || buildStarted, image: containerImage,
-                                    hasTask: !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, hasPin: pin != nil), id: \.self
+                                    hasTask: !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, hasPin: pin != nil, network: containerNetwork,
+                                    agent: agent), id: \.self
                             ) { fieldNote(($0 + ".", false)) }
                             if !built {
                                 Button(buildStarted ? "Building in a Tab…" : "Build Image…") {
@@ -395,6 +407,7 @@ package struct NewTaskView: View {
         .frame(width: 440)
         .onAppear {
             base = defaultBase
+            containerNetwork = Settings.shared.agentContainerNetwork
             agent = Self.startingAgent(defaultAgent, agents)
             copyField = setup.copy.joined(separator: ", ")
             setupCommand = setup.command
@@ -655,7 +668,7 @@ package struct NewTaskView: View {
                 NewTaskRequest(
                     branch: branch, base: from, agent: taskAgent, arguments: trying || agent == nil ? "" : TaskPreset.argumentsLine(arguments),
                     permissionMode: trying || agent == nil ? nil : permissionMode,
-                    isolation: requestedIsolation,
+                    isolation: requestedIsolation, containerNetwork: containerNetwork,
                     startStack: !trying && startStack, kubeContext: pin, task: text, setup: setup, layout: trying ? nil : picked, preset: preset,
                     agents: trying ? tried : []))
             working = false

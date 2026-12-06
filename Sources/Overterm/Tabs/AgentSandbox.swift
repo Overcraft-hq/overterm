@@ -411,7 +411,7 @@ package enum AgentSandbox {
         case .conflicting(let flag):
             return ("no sandbox · \(flag)", conflictNote(agent ?? .codex, flag: flag) + ".")
         case .contained(let pane):
-            return (AgentContainerPane.chip, pane.help)
+            return (pane.chip, pane.help)
         case .containerGone(let why):
             return (AgentContainerPane.goneChip, AgentContainerPane.goneHelp(why))
         case .sandboxed(let profile):
