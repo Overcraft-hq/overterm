@@ -54,6 +54,17 @@ extension E2ERunner {
         check("and puts it there, the slash gone", editor.textView.string.hasPrefix("|  |  |\n| --- |"), editor.textView.string.debugDescription)
         editor.dismissCompletion()
 
+        // NOTE-G11: the properties block completes the keys the vault's notes use.
+        set("---\nsta")
+        _ = editor.updateNoteCompletion()
+        let keys = editor.completion.map { state in state.shown.map { state.candidates[$0].label } } ?? []
+        check("a key typed in the properties block is completed from the vault's", keys.contains("status"), "\(keys)")
+        if let index = editor.completion?.candidates.firstIndex(where: { $0.label == "status" }), let shown = editor.completion?.shown.firstIndex(of: index) {
+            editor.acceptCompletion(at: shown)
+        }
+        check("and written with its colon", editor.textView.string == "---\nstatus: ", editor.textView.string.debugDescription)
+        editor.dismissCompletion()
+
         if !buffer.livePreview { editor.toggleLivePreview() }
         set("# Plan\nhidden line\n# Next\nshown", caret: 2)
         editor.toggleHeadingFold()
