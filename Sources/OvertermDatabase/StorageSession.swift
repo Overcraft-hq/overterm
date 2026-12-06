@@ -10,12 +10,24 @@ package final class StorageSession: ObservableObject {
     }
 
     package struct Transfer: Identifiable, Equatable {
+        package enum Direction: Equatable { case up, down }
+
         package let id = UUID()
         package var name: String
+        package var direction = Direction.up
+        /// A download's file on this Mac: Show in Finder's.
+        package var file: URL?
         package var progress: Double = 0
         package var error: String?
         package var done = false
+        package var cancelled = false
+
+        /// Under way: neither finished, failed nor cancelled.
+        package var running: Bool { !done && error == nil && !cancelled }
     }
+
+    /// Each transfer's own Task: its Cancel cancels it alone (DB-U14).
+    private var running: [UUID: Task<Void, Error>] = [:]
 
     package let connection: DatabaseConnection
     package let client: any StorageClient
@@ -139,22 +151,62 @@ package final class StorageSession: ObservableObject {
             let transfer = Transfer(name: key)
             transfers.append(transfer)
             let id = transfer.id
-            do {
-                try await client.upload(bucket: bucket, key: key, file: file, contentType: FilePreview.contentType(of: key)) { progress in
-                    Task { @MainActor [weak self] in self?.update(id) { $0.progress = progress } }
-                }
-                update(id) {
-                    $0.progress = 1
-                    $0.done = true
-                }
-            } catch {
-                update(id) { $0.error = error.localizedDescription }
+            let client = self.client
+            let report = reporter(id)
+            await runTransfer(id) {
+                try await client.upload(bucket: bucket, key: key, file: file, contentType: FilePreview.contentType(of: key), progress: report)
             }
         }
         await refresh(bucket, prefix)
-        // Finished ones go a moment later; failed ones stay to be read.
+        // Finished uploads go a moment later; failed and cancelled ones stay to be read.
         try? await Task.sleep(nanoseconds: 3_000_000_000)
-        transfers.removeAll { $0.done }
+        transfers.removeAll { $0.done && $0.direction == .up }
+    }
+
+    /// A file to this Mac, through the transfers' list (DB-U14): its
+    /// progress, Cancel while it runs, Show in Finder once done. True when
+    /// the whole file is there.
+    @discardableResult
+    package func download(_ object: StorageObject, in bucket: String, to destination: URL) async -> Bool {
+        let transfer = Transfer(name: object.name, direction: .down, file: destination)
+        transfers.append(transfer)
+        let id = transfer.id
+        let client = self.client
+        let report = reporter(id)
+        await runTransfer(id) {
+            try await client.download(bucket: bucket, key: object.key, to: destination, progress: report)
+        }
+        return transfers.first { $0.id == id }?.done == true
+    }
+
+    /// Cancel: the transfer's Task, and with it its URLSession task.
+    package func cancel(_ id: UUID) {
+        running[id]?.cancel()
+    }
+
+    /// One transfer run as a Task of its own, its end written in the list.
+    private func runTransfer(_ id: UUID, _ work: @escaping @Sendable () async throws -> Void) async {
+        let task = Task { try await work() }
+        running[id] = task
+        defer { running[id] = nil }
+        do {
+            try await task.value
+            update(id) {
+                $0.progress = 1
+                $0.done = true
+            }
+        } catch {
+            if task.isCancelled {
+                update(id) { $0.cancelled = true }
+            } else {
+                update(id) { $0.error = error.localizedDescription }
+            }
+        }
+    }
+
+    /// A transfer's progress, from URLSession's queue to the list.
+    private func reporter(_ id: UUID) -> @Sendable (Double) -> Void {
+        { progress in Task { @MainActor [weak self] in self?.update(id) { $0.progress = progress } } }
     }
 
     private func update(_ id: UUID, _ change: (inout Transfer) -> Void) {
@@ -162,7 +214,10 @@ package final class StorageSession: ObservableObject {
         change(&transfers[index])
     }
 
-    package func dismissTransfers() { transfers.removeAll { $0.done || $0.error != nil } }
+    package func dismissTransfers() { transfers.removeAll { !$0.running } }
+
+    /// One finished, failed or cancelled transfer out of the list.
+    package func dismiss(_ id: UUID) { transfers.removeAll { $0.id == id && !$0.running } }
 
     /// An empty folder: S3 has none, so a `name/` marker stands for it.
     package func newFolder(_ name: String, in bucket: String, prefix: String) async {

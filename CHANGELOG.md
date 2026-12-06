@@ -306,6 +306,7 @@ version is tagged `v<version>`.
 - Database: VoiceOver names the console's icon buttons (History, Save Query, Save Rows, Close Result) and the panel's Refresh, and says a result cell's change — edited, deleted on Save, a new row — beyond its tint
 - Database: saving a result says when the file couldn't be written; a result cut at the row limit offers "Save the First N Rows" and Save All Rows, which runs the read again for every row; INSERT statements quote names and values as the connection's database does and write numbers by the column's type
 - Database: the panel's filter matches connection and saved query names too, and opens the tree to tables, columns and listed files already read that match — never reading anything for it, and saying so
+- Storage: a download from S3 or GCS shows its progress in the panel's transfers beside the uploads, every transfer has Cancel while it runs, and a finished download has Show in Finder
 
 ## 1.6.8 — 2026-11-26
 

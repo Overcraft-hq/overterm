@@ -410,6 +410,30 @@ final class DatabaseUXTests: XCTestCase {
         XCTAssertEqual(DatabaseModel.folderName("a/b/"), "b")
     }
 
+    // MARK: DB-U14
+
+    func testATransferRunsUntilItIsDoneFailedOrCancelled() {
+        var transfer = StorageSession.Transfer(name: "a.csv", direction: .down, file: URL(fileURLWithPath: "/tmp/a.csv"))
+        XCTAssertTrue(transfer.running)
+        transfer.cancelled = true
+        XCTAssertFalse(transfer.running, "cancelled")
+        transfer.cancelled = false
+        transfer.error = "403"
+        XCTAssertFalse(transfer.running, "failed")
+        transfer.error = nil
+        transfer.done = true
+        XCTAssertFalse(transfer.running, "done")
+    }
+
+    func testACancelledTransfersTaskCancelsItsURLSessionTask() async throws {
+        let box = StorageTaskBox()
+        box.cancel()
+        let task = URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:9/never")!)
+        box.hold(task, observing: nil)
+        XCTAssertTrue([.canceling, .completed].contains(task.state), "cancelled before it was held: cancelled as it is")
+        box.done()
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]

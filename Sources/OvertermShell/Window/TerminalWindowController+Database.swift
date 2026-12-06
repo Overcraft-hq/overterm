@@ -210,7 +210,9 @@ extension TerminalWindowController {
         }
     }
 
-    /// The whole file to where it is saved — through a file, never in memory.
+    /// The whole file to where it is saved — through a file, never in
+    /// memory — in the panel's transfers: its progress, Cancel, then Show
+    /// in Finder; a failure said there (DB-U14).
     package func downloadStorageObject(_ session: StorageSession, _ bucket: String, _ object: StorageObject) {
         guard let window else { return }
         let panel = NSSavePanel()
@@ -219,12 +221,10 @@ extension TerminalWindowController {
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated {
                 Task {
-                    do {
-                        try await session.client.download(bucket: bucket, key: object.key, to: url)
-                        NSWorkspace.shared.activateFileViewerSelecting([url])
-                    } catch {
-                        self?.reportDatabaseError(error)
-                    }
+                    let done = await session.download(object, in: bucket, to: url)
+                    // The transfers' list isn't on screen (a file's own page): Finder shows it, as before.
+                    guard done, let self, self.sidebarPanel.panel != .database || self.sidebarItem?.isCollapsed == true else { return }
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
             }
         }

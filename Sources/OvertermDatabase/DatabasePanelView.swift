@@ -564,21 +564,17 @@ private struct StorageNote: View {
     }
 }
 
-/// Uploads under way, at the panel's foot.
+/// Uploads and downloads, at the panel's foot — each session's drawn by
+/// its own view, which follows its transfers as they come.
 private struct TransfersFooter: View {
     @ObservedObject var model: DatabaseModel
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        let sessions = model.storageSessions.values.filter { !$0.transfers.isEmpty }
-        if !sessions.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Rectangle().fill(theme.border).frame(height: 1)
-                ForEach(Array(sessions), id: \.connection.id) { session in
-                    SessionTransfers(session: session, theme: theme)
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(model.storageSessions.values), id: \.connection.id) { session in
+                SessionTransfers(session: session, theme: theme)
             }
-            .padding(.bottom, 6)
         }
     }
 }
@@ -588,26 +584,59 @@ private struct SessionTransfers: View {
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        ForEach(session.transfers) { transfer in
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Image(systemName: transfer.error != nil ? "exclamationmark.triangle.fill" : (transfer.done ? "checkmark.circle.fill" : "arrow.up.circle"))
-                        .font(.system(size: ChromeMetrics.text(10)))
-                        .foregroundStyle(transfer.error != nil ? DiffColors.removed : (transfer.done ? TabStatusStyle.done : theme.text3))
-                    Text(verbatim: transfer.name).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    if transfer.error != nil {
-                        Button("OK") { session.dismissTransfers() }.buttonStyle(.plain).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.accentText)
+        if !session.transfers.isEmpty {
+            Rectangle().fill(theme.border).frame(height: 1)
+            ForEach(session.transfers) { transfer in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Image(systemName: Self.symbol(transfer)).font(.system(size: ChromeMetrics.text(10)))
+                            .foregroundStyle(transfer.error != nil ? DiffColors.removed : (transfer.done ? TabStatusStyle.done : theme.text3))
+                            .accessibilityLabel(Self.state(transfer))
+                        Text(verbatim: transfer.name).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        // Each transfer its own verbs (DB-U14).
+                        if transfer.running {
+                            link("Cancel") { session.cancel(transfer.id) }.accessibilityIdentifier("transferCancel-\(transfer.name)")
+                        } else {
+                            if transfer.done, transfer.direction == .down, let file = transfer.file {
+                                link("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                            }
+                            link(transfer.done ? "Done" : "OK") { session.dismiss(transfer.id) }
+                        }
+                    }
+                    if let error = transfer.error {
+                        Text(verbatim: error).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(DiffColors.removed).lineLimit(2)
+                    } else if transfer.cancelled {
+                        Text("Cancelled").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    } else if transfer.running {
+                        ProgressView(value: transfer.progress).controlSize(.mini)
                     }
                 }
-                if let error = transfer.error {
-                    Text(verbatim: error).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(DiffColors.removed).lineLimit(2)
-                } else if !transfer.done {
-                    ProgressView(value: transfer.progress).controlSize(.mini)
-                }
+                .padding(.horizontal, 12)
             }
-            .padding(.horizontal, 12)
+            Spacer().frame(height: 2)
         }
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(.plain).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.accentText)
+    }
+
+    /// The row's glyph: its way, or how it ended. Pure.
+    static func symbol(_ transfer: StorageSession.Transfer) -> String {
+        if transfer.error != nil { return "exclamationmark.triangle.fill" }
+        if transfer.done { return "checkmark.circle.fill" }
+        if transfer.cancelled { return "xmark.circle" }
+        return transfer.direction == .down ? "arrow.down.circle" : "arrow.up.circle"
+    }
+
+    /// The glyph's words, for VoiceOver.
+    static func state(_ transfer: StorageSession.Transfer) -> String {
+        if transfer.error != nil { return "Failed" }
+        if transfer.done { return "Done" }
+        if transfer.cancelled { return "Cancelled" }
+        return transfer.direction == .down ? "Downloading" : "Uploading"
     }
 }
 

@@ -40,8 +40,9 @@ package protocol StorageClient: Actor {
     func keys(bucket: String, prefix: String) async throws -> [String]
     func read(bucket: String, key: String, range: ClosedRange<Int64>?) async throws -> Data
     func head(bucket: String, key: String) async throws -> StorageMetadata
-    /// The whole file to `destination`, through a file on disk — never in memory.
-    func download(bucket: String, key: String, to destination: URL) async throws
+    /// The whole file to `destination`, through a file on disk — never in
+    /// memory; its progress reported, stopped when its Task is cancelled.
+    func download(bucket: String, key: String, to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws
     func upload(bucket: String, key: String, file: URL, contentType: String?, progress: @escaping @Sendable (Double) -> Void) async throws
     func put(bucket: String, key: String, data: Data, contentType: String?) async throws
     func delete(bucket: String, keys: [String]) async throws
@@ -50,6 +51,93 @@ package protocol StorageClient: Actor {
     func link(bucket: String, key: String, expires: TimeInterval) async throws -> URL?
     /// `s3://bucket/key`, `gs://bucket/key`.
     nonisolated func path(bucket: String, key: String) -> String
+}
+
+extension StorageClient {
+    /// The whole file, no progress wanted (a copy for the editor).
+    package func download(bucket: String, key: String, to destination: URL) async throws {
+        try await download(bucket: bucket, key: key, to: destination, progress: { _ in })
+    }
+}
+
+/// A transfer's URLSession task, held so a cancelled Task cancels it —
+/// whichever comes first (DB-U14).
+package final class StorageTaskBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: URLSessionTask?
+    private var observation: NSKeyValueObservation?
+    private var cancelled = false
+
+    package init() {}
+
+    package func hold(_ task: URLSessionTask, observing observation: NSKeyValueObservation?) {
+        let cancelNow = lock.withLock {
+            self.task = task
+            self.observation = observation
+            return cancelled
+        }
+        if cancelNow { task.cancel() }
+    }
+
+    package func cancel() {
+        let task = lock.withLock {
+            cancelled = true
+            return self.task
+        }
+        task?.cancel()
+    }
+
+    package func done() {
+        lock.withLock {
+            observation?.invalidate()
+            observation = nil
+            task = nil
+        }
+    }
+}
+
+/// A download through a file on disk, its progress from the task's own
+/// `Progress`, cancelled with its Task (DB-U14). Built outside any actor:
+/// URLSession answers on its own queue. A non-2xx answer comes back with
+/// its body for the client's own error words; a 2xx one is moved to
+/// `destination`.
+package enum StorageDownload {
+    package static func run(
+        _ request: URLRequest, session: URLSession, to destination: URL, progress report: @escaping @Sendable (Double) -> Void
+    ) async throws -> (HTTPURLResponse, Data?) {
+        let box = StorageTaskBox()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(HTTPURLResponse, Data?), Error>) in
+                let task = session.downloadTask(with: request) { file, response, error in
+                    box.done()
+                    if let error {
+                        continuation.resume(throwing: (error as? URLError)?.code == .cancelled ? CancellationError() : error)
+                        return
+                    }
+                    guard let file, let http = response as? HTTPURLResponse else {
+                        continuation.resume(throwing: DatabaseError.failed("No answer."))
+                        return
+                    }
+                    guard (200..<300).contains(http.statusCode) else {
+                        continuation.resume(returning: (http, try? Data(contentsOf: file)))
+                        return
+                    }
+                    do {
+                        try? FileManager.default.removeItem(at: destination)
+                        try FileManager.default.moveItem(at: file, to: destination)
+                        continuation.resume(returning: (http, nil))
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+                let observation = task.progress.observe(\.fractionCompleted) { progress, _ in report(progress.fractionCompleted) }
+                box.hold(task, observing: observation)
+                task.resume()
+            }
+        } onCancel: {
+            box.cancel()
+        }
+    }
 }
 
 package enum StorageClients {
