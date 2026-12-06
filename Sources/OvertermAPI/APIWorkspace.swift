@@ -751,19 +751,29 @@ package final class APIWorkspace: ObservableObject {
         variables.request = APIVariables.map(file.preRequestVars)
         variables.runtime = setup.runtime
         variables.processEnv = setup.processEnv
-        let address = variables.interpolate(file.url)
+        let address = variables.interpolate(file.isGRPC ? file.grpcURL : file.url)
         let parsed = URL(string: address)
         return (file.method.uppercased(), parsed.map { APIMCP.maskedURL($0) } ?? address, parsed?.host ?? address)
     }
 
     /// The question a person's own send is asked on production: anything
-    /// but GET, HEAD and OPTIONS, the environment's name typed. Nil when
-    /// none is needed.
+    /// but GET, HEAD and OPTIONS — and every gRPC call, whose method says
+    /// nothing of whether it writes —, the environment's name typed. Nil
+    /// when none is needed.
     package func productionQuestion(for file: BruFile, at url: URL) -> WriteConfirmation? {
         guard let collection = collection(containing: url), case .named(let environment) = fixed(.panel, for: collection),
             isProduction(environment, in: collection)
         else { return nil }
         let aim = target(of: file, at: url, environment: .named(environment))
+        if file.isGRPC {
+            let method = file.grpcMethod.isEmpty ? "a gRPC method" : file.grpcMethod
+            return WriteConfirmation(
+                title: "Call \(method) on \(aim.host) on production?",
+                scope: APIAgentGate.scope(environment: environment, collection: collection.name, production: true), production: true,
+                detail: "\(file.name.isEmpty ? url.lastPathComponent : file.name)\ngRPC \(method) \(aim.url)\n\n"
+                    + "A gRPC call may change anything: it is asked as a write. Type “\(environment)” to send it.",
+                button: "Send", typedName: environment, critical: true)
+        }
         guard !APIEnvironmentClass.isSafe(aim.method) else { return nil }
         return WriteConfirmation(
             title: "Send \(aim.method) to \(aim.host) on production?",
@@ -830,6 +840,23 @@ package final class APIWorkspace: ObservableObject {
             self.confirming.remove(url)
             guard Self.accepted(typed, question) else { return }
             self.dispatch(file, at: url)
+        }
+    }
+
+    /// Sends the gRPC call in `file` — on production only once it is
+    /// confirmed, every call asked as a write.
+    package func sendGRPC(_ file: BruFile, at url: URL) {
+        let key = Self.key(url)
+        guard let question = productionQuestion(for: file, at: key) else { return dispatchGRPC(file, at: key) }
+        guard !confirming.contains(key) else { return }
+        confirming.insert(key)
+        let confirm = confirm
+        Task { [weak self] in
+            let typed = await confirm?(question)
+            guard let self else { return }
+            self.confirming.remove(key)
+            guard Self.accepted(typed, question) else { return }
+            self.dispatchGRPC(file, at: key)
         }
     }
 

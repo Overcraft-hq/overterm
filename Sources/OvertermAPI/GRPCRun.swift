@@ -174,9 +174,10 @@ extension APIWorkspace {
 
     package func grpcResult(for url: URL) -> GRPCResult? { grpcResults[Self.key(url)] }
 
-    /// Sends it: its schema read (or reused), its messages encoded by the
-    /// method's input type, the replies shown as they arrive.
-    package func sendGRPC(_ file: BruFile, at url: URL) {
+    /// Sends it, unasked — `sendGRPC` asks first on production: its schema
+    /// read (or reused), its messages encoded by the method's input type,
+    /// the replies shown as they arrive.
+    func dispatchGRPC(_ file: BruFile, at url: URL) {
         let key = Self.key(url)
         grpcTasks[key]?.cancel()
         var result = GRPCResult(method: file.grpcMethod, running: true)

@@ -505,6 +505,32 @@ final class APIMCPTests: XCTestCase {
         workspace.environmentName = "Local"
         XCTAssertNil(workspace.productionRunQuestion([collection.tree], title: "Agents", in: collection))
     }
+
+    /// A gRPC call says nothing of whether it writes: on production every
+    /// one is asked, the name typed, and a wrong name sends nothing.
+    func testAPersonsGRPCCallOnProductionIsAskedAsAWrite() async throws {
+        try writeProduction()
+        let call = dir.appendingPathComponent("api/Call.bru")
+        var file = BruFile.newGRPCRequest(name: "Call", url: "{{base}}", seq: 6)
+        file.grpcMethod = "/orders.Orders/Cancel"
+        try writeRequest("api/Call.bru", file)
+        workspace.environmentName = "Local"
+        XCTAssertNil(workspace.productionQuestion(for: file, at: call), "off production nothing is asked")
+        workspace.environmentName = "prod"
+        let question = try XCTUnwrap(workspace.productionQuestion(for: file, at: call))
+        XCTAssertEqual(question.typedName, "prod")
+        XCTAssertTrue(question.production)
+        XCTAssertTrue(question.title.contains("/orders.Orders/Cancel"), question.title)
+        var asks = 0
+        workspace.confirm = { _ in
+            asks += 1
+            return "nope"
+        }
+        workspace.sendGRPC(file, at: call)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(asks, 1, "Send asked")
+        XCTAssertNil(workspace.grpcResult(for: call), "the wrong name sends nothing")
+    }
 }
 
 /// D-3 (b)'s rule for API environments, pure.
