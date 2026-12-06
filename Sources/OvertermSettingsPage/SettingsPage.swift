@@ -1355,6 +1355,15 @@ private struct SettingsJSONView: View {
     private var saved: String { isKeybindings ? keybindings.fileText : settings.fileText }
     private var url: URL { isKeybindings ? keybindings.url : settings.url }
 
+    /// What the view says of completion, with Show Completions' key as it
+    /// is bound now (DISC-U4) — none said while it has no key.
+    private var completionNote: String {
+        let lists = KeyHints.key("editor.complete", keys: keybindings).map { " (\($0) lists them)" } ?? ""
+        return isKeybindings
+            ? "Command ids complete as you type in \"command\"\(lists); they are in the UI view too, under each name. Comments (//) are fine."
+            : "Only what differs from the defaults is here. Keys and their choices complete as you type\(lists). Comments (//) are fine."
+    }
+
     /// A parse error in the text as typed, before it is saved.
     private var typingError: String? {
         guard let draft = model.draft else { return nil }
@@ -1412,12 +1421,8 @@ private struct SettingsJSONView: View {
                         Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 }
-                Text(
-                    isKeybindings
-                        ? "Command ids complete as you type in \"command\" (⌃Space lists them); they are in the UI view too, under each name. Comments (//) are fine."
-                        : "Only what differs from the defaults is here. Keys and their choices complete as you type (⌃Space lists them). Comments (//) are fine."
-                )
-                .foregroundStyle(theme.dimText)
+                Text(verbatim: completionNote)
+                    .foregroundStyle(theme.dimText)
             }
             .font(.caption)
         }
