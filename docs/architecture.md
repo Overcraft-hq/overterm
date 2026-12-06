@@ -3987,6 +3987,9 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   production is refused — the agent reads why, nothing is sent — unless
   `api.agentProduction` (off, held when edited outside) lets it ask, and
   then every call is asked, the name typed.
+  The window has one Runner: an `api_run` while a run is going on is
+  refused (`APIMCP.runBusy`), before it is asked and again after — it
+  never cancels the user's (API-G9).
 
 ### GraphQL
 
