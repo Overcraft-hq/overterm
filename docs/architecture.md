@@ -3445,6 +3445,16 @@ driving it are in the same window as the code.
   sentence. `BrowserMCP.ToolError(message:)` is the first,
   `ToolError.result(message:)` the second (`ToolError.kind`); any other
   error a tool throws is an error result too.
+- **A setting changed under a running agent** (MCP-U4): an agent reads
+  `tools/list` once, when it connects, and the server says
+  `listChanged: false` — a switch turned off is refused at the call but
+  stays in its list; one turned on isn't seen until it connects again.
+  `MCPToolListings` (memory only) keeps when each open pane last read the
+  list and when each of `AgentToolsSummary.keys` last changed; a key
+  changed after the oldest pane's read shows a note beside its setting
+  (`MCPToolListings.note`) until every such pane has read the list again
+  or closed. Announcing the change itself — a GET stream and
+  `notifications/tools/list_changed` — is left for later.
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.

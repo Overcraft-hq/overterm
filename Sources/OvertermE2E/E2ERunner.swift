@@ -1297,6 +1297,18 @@ package final class E2ERunner {
         } else {
             check("a second tab to cross tokens with", false)
         }
+        // MCP-U4: an agent tool setting changed after this pane's agent read
+        // its tools says so beside itself — the agent keeps its old list.
+        let (listedNow, _) = await post(["jsonrpc": "2.0", "id": 4, "method": "tools/list"])
+        let apiKey = "api.agentControl"
+        let apiWasSet = Settings.shared.isSet(apiKey)
+        let apiWas = Settings.shared.value(apiKey)
+        Settings.shared.set(apiKey, .bool(!Settings.shared.bool(apiKey)))
+        check(
+            "a tool setting changed after an agent read its tools is said to be behind",
+            listedNow == 200 && MCPToolListings.shared.isBehind(apiKey) && !MCPToolListings.shared.isBehind("appearance.theme"),
+            "\(listedNow) \(MCPToolListings.shared.behind)")
+        Settings.shared.set(apiKey, apiWasSet ? apiWas : nil)
         let snapshot = text(await tool("browser_snapshot"))
         check("browser_snapshot reads the page and its controls", snapshot.contains("Hello") && snapshot.contains("“Click me”"), snapshot)
         let ref =

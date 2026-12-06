@@ -91,6 +91,8 @@ package enum BrowserMCP {
             // list was read (it isn't announced again): each call is refused
             // where the context isn't writable for agents.
             for provider in features where provider.enabled(settings) { tools += await provider.listed(settings, kubernetes) }
+            // What this pane's agent was given, as of now (MCP-U4): a setting changed after it says so.
+            if let pane { MCPToolListings.shared.listed(pane: pane) }
             return reply(["tools": tools])
         case "tools/call":
             guard let name = params["name"] as? String else { return failure(-32602, "No tool name.") }
