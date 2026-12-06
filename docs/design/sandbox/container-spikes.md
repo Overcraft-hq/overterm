@@ -541,6 +541,16 @@ on both sides, the three read-only mounts are present, and nothing from
 `~` other than the worktree and the repository is mounted. Nothing in
 that first step needs spike 3 or 5.
 
+**Built since (2026-12-06):** all of the above, and the container as a
+task — New Task's Isolation = container for Claude Code in a Linux
+project on Docker Desktop, Build Image…, the tab's `docker exec`, the
+chip, a split in the same container, restore, removal with the worktree,
+and the MCP config with the browser's and API client's tools only
+(docs/architecture.md, "The agent's Linux container"). Still open from
+stage 1: Claude Code's identity inside the container (spike 3), attention
+signals, forwarded ports, Tab Info's processes, Suspend as pause. Stage 2
+(the network policy) is not started.
+
 ## What spikes 3 and 5 need from the owner
 
 - **Spike 3 (Claude's identity):**

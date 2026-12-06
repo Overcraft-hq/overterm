@@ -680,6 +680,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     actions.run = { [weak self] in self?.runTaskRunCommand(in: $0.path) }
                     actions.openBranchNote = { [weak self] in self?.openBranchNote(of: $0) }
                     actions.stack = { [weak self] in self?.worktreeStack($0) }
+                    actions.openInContainer = { [weak self] in self?.openInContainer($0) }
+                    actions.offersContainer = { [weak self] in self?.offersContainer($0) ?? false }
                 },
                 overgitActions: overgitActions,
                 snippetActions: snippetActions,
@@ -1466,9 +1468,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let from = source.flatMap { tab.splits.contains($0) ? $0 : nil } ?? tab.terminal
         let inherited = from.inheritedSettings()
         // A pane of a Terminal in this context is pinned as its sibling is.
-        let pane = TerminalView(
-            workingDirectory: from.workingDirectory ?? inherited.workingDirectory, fontSize: inherited.fontSize, environment: from.environment,
-            kubePin: from.kubePin, kubePinLost: from.kubePinLost)
+        // A container pane's split is another shell in its container.
+        let pane =
+            containerSplit(of: from, fontSize: inherited.fontSize)
+            ?? TerminalView(
+                workingDirectory: from.workingDirectory ?? inherited.workingDirectory, fontSize: inherited.fontSize, environment: from.environment,
+                kubePin: from.kubePin, kubePinLost: from.kubePinLost)
         wire(pane, in: tab)
         tab.zoomed = nil
         tab.setSplits(tab.splits.inserting(pane, at: from, direction))
@@ -2338,6 +2343,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             let agent = resume.agent
             let folder = URL(fileURLWithPath: path ?? FileManager.default.homeDirectoryForCurrentUser.path, isDirectory: true)
             let isolation = resume.isolation ?? .none
+            // A container's pane attaches again once Docker answered (`reattachContainerPane`): nothing typed here.
+            if isolation == .container { return (nil, .none, .none, .none, containerRestore(resume, in: path)) }
             let launch = sandboxedLaunch(for: agent, in: folder, isolation: isolation).0
             let made = agentCommand(
                 agent, base: resume.command(launch), in: folder, kubePin: kube?.pin, kubeLost: kube?.lost != nil, isolation: isolation)
@@ -2373,6 +2380,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             pane.killGuard = start.kills
             pane.policyGuard = start.policy
             pane.sandbox = start.sandbox
+            reattachContainerPane(pane)
             if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(pane)] = input }
             made.append(pane)
             return pane
@@ -2391,6 +2399,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             terminal.killGuard = start.kills
             terminal.policyGuard = start.policy
             terminal.sandbox = start.sandbox
+            reattachContainerPane(terminal)
             if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(terminal)] = input }
         }
         let agent = resumesAgents ? saved.agent ?? saved.paneAgents?.lazy.compactMap({ $0?.agent }).first : nil
@@ -2944,6 +2953,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // The removed worktrees' checkpoints go with them.
         Checkpoints.shared.pruneGone()
         TaskPortReservations.shared.pruneGone()
+        await pruneAgentContainers()
         await worktrees.refresh()
         if !failures.isEmpty { showAlert("Some worktrees weren’t removed", failures.joined(separator: "\n")) }
     }
@@ -2980,6 +2990,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 initialPreset: preset,
                 branchNoteBrief: Settings.shared.notesEnabled ? { [weak self] branch in await self?.branchNoteBrief(repo: repo, branch: branch) } : nil,
                 macOSProject: AgentSandbox.isMacOSProject(repo),
+                container: { await Self.agentContainerOffer() },
+                containerImage: AgentContainers.image,
+                onBuildImage: { [weak self] in self?.buildAgentContainerImage() },
                 onSavePreset: { preset in
                     do { return .success(try TaskPresetStore.save(preset, for: repo)) } catch let problem as TaskPresetStore.Problem {
                         return .failure(problem)
@@ -3011,6 +3024,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                             kubeContext: request.kubeContext, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments,
                             permissionMode: request.permissionMode, isolation: request.isolation)
                         close()
+                        return nil
+                    } catch let problem as AgentContainerNotOpened {
+                        // The worktree is made: the sheet is done, and what stopped its container is said.
+                        close()
+                        self.tellAgentContainerNotOpened(problem)
                         return nil
                     } catch {
                         return error.localizedDescription
@@ -4928,7 +4946,20 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     "The worktree is at \(path.path), but its tab couldn't be pinned to \(checked.pin.context): \(error.localizedDescription)")
             }
         }
-        if let pinned {
+        // Isolation = container: its image, its container, then its tab (`openInContainer`).
+        // What stops it is thrown once the task's record and the list are in place.
+        var containerProblem: Error?
+        let contained = isolation == .container && agent != nil
+        var made: Tab?
+        if contained {
+            do {
+                made = try await openInContainer(
+                    worktree: path, task: branch, agent: agent, startAgent: startAgent, setup: setup.command, arguments: arguments,
+                    mode: permissionMode)
+            } catch {
+                containerProblem = error
+            }
+        } else if let pinned {
             newTab(
                 in: path, agent: agent, environment: pinned.environment, kubePin: pinned.pin, setup: setup.command, arguments: arguments,
                 mode: permissionMode, isolation: isolation)
@@ -4936,7 +4967,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             newTab(
                 in: path, agent: agent, startAgent: startAgent, setup: setup.command, arguments: arguments, mode: permissionMode, isolation: isolation)
         }
-        let made = store.selected
+        if !contained { made = store.selected }
         made?.customTitle = branch
         // Its record, which outlives the tab (ERA-N1).
         TaskRecords.shared.started(
@@ -4944,11 +4975,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 worktree: TaskRecord.key(path), repo: TaskRecord.key(repo), branch: branch, base: base,
                 task: task.trimmingCharacters(in: .whitespacesAndNewlines), agent: agent, comparison: comparison))
         // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).
-        if let layout, let tab = made { openLayout(layout, in: path, island: branch, joining: tab, isolation: isolation) }
+        if let layout, let tab = made { openLayout(layout, in: path, island: branch, joining: tab, isolation: contained ? .none : isolation) }
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: branch) }
         // Its text waits for the agent on its own: the sheet closes now. A
         // setup command (npm ci) may take a while before the agent starts.
-        if agent != nil, startAgent, let text = TaskPromptWait.text(task), let tab = made {
+        // Not into a container: its agent's start can't be seen from here yet.
+        if agent != nil, startAgent, !contained, let text = TaskPromptWait.text(task), let tab = made {
             let timeout = setup.command.isEmpty ? TaskPromptWait.timeout : TaskPromptWait.timeoutAfterSetup
             Task { @MainActor [weak self] in await self?.sendTaskText(text, to: tab, branch: branch, timeout: timeout) }
         }
@@ -4958,6 +4990,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Its own stack, in a tab beside it — the page's Up, which looks at
         // its ports and its name first, and which a scenario records.
         if startStack, ComposeProjects.composeFile(in: path) != nil { await dockerPage.up(.checkout(path)) }
+        if let containerProblem { throw containerProblem }
         return made
     }
 

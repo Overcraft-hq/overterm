@@ -89,6 +89,80 @@ package enum AgentContainers {
     /// The image's build context in the app: its Dockerfile and gitconfig.
     package static var buildContext: URL? { Bundle.main.resourceURL?.appendingPathComponent("agent-container", isDirectory: true) }
 
+    /// Build Image…: `docker build` of the bundled context, typed into a
+    /// tab where the person sees it work (it downloads Debian, mise and
+    /// Claude Code) — never run by Overterm itself. Pure.
+    package static func buildCommand(context: URL, endpoint: DockerEndpoint? = nil) -> String {
+        DockerCommands.prefix(for: endpoint) + "docker build -t \(DockerCommands.quote(image)) \(AgentContainerSpec.quote(context.path))"
+    }
+
+    /// Whether `image` is among the engine's images, by its tag. Pure.
+    package static func isBuilt(_ image: String = image, among images: [ImageSummary]) -> Bool {
+        images.contains { $0.tags.contains(image) }
+    }
+
+    /// What New Task is told of Docker (`AgentContainerOffer.Docker`):
+    /// asked of `engine` now.
+    package static func offer(on engine: DockerEngine?) async -> AgentContainerOffer.Docker {
+        guard let engine, let info = try? await engine.info() else { return .notAnswering }
+        if let refusal = engineRefusal(info) { return .refused(refusal) }
+        guard let images = try? await engine.images() else { return .notAnswering }
+        return .ready(imageBuilt: isBuilt(among: images))
+    }
+
+    /// The record of `worktree`'s container, if one is kept.
+    package static func record(for worktree: URL, store: AgentContainerStore = AgentContainerStore()) -> AgentContainerRecord? {
+        let path = FileTreeModel.realPath(worktree)
+        return store.load().first { $0.worktree == path || $0.worktree == worktree.standardizedFileURL.path }
+    }
+
+    /// Whether the engine still has `record`'s container.
+    package static func exists(_ record: AgentContainerRecord, on engine: DockerEngine) async throws -> Bool {
+        try await engine.containers(all: true).contains { $0.id == record.id || $0.name == record.name }
+    }
+
+    /// The record dropped without the engine (its container is gone, or
+    /// its worktree is and Docker isn't answering): the file, the
+    /// worktree's git options, the container's own folder.
+    package static func forget(_ record: AgentContainerRecord, store: AgentContainerStore = AgentContainerStore(), registry: ContainerWorktrees = .shared) {
+        let left = store.load().filter { $0.name != record.name }
+        try? store.save(left)
+        if !left.contains(where: { $0.worktree == record.worktree }) { registry.unregister(record.worktree) }
+        removeFolder(of: record.name, in: store.file.deletingLastPathComponent())
+    }
+
+    /// `<agent-containers>/<name>`, only ever a folder of that name there.
+    private static func removeFolder(of name: String, in folder: URL) {
+        guard AgentContainerSpec.isName(name) else { return }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(name, isDirectory: true))
+    }
+
+    /// The containers whose worktree is gone (Finish Task, Archive Task,
+    /// Clean Up, a removal): each stopped and removed, its record and
+    /// folder with it. With no engine, or one that refuses, the record
+    /// still goes — the worktree is gone — and the container's name is
+    /// returned to be said. Returns (removed, left on the engine).
+    @discardableResult
+    package static func pruneGone(
+        on engine: DockerEngine?, store: AgentContainerStore = AgentContainerStore(), registry: ContainerWorktrees = .shared
+    ) async -> (removed: [String], left: [String]) {
+        var removed: [String] = []
+        var left: [String] = []
+        for record in store.load() where !FileManager.default.fileExists(atPath: record.worktree) {
+            do {
+                guard let engine else { throw AgentContainerError("Docker isn't answering.") }
+                try? await engine.stop(agentContainer: record.id)
+                try await remove(record, on: engine, store: store, registry: registry)
+                removeFolder(of: record.name, in: store.file.deletingLastPathComponent())
+                removed.append(record.name)
+            } catch {
+                forget(record, store: store, registry: registry)
+                left.append(record.name)
+            }
+        }
+        return (removed, left)
+    }
+
     /// The container's MCP folder on the host.
     package static func mcpFolder(_ name: String, in folder: URL = folder) -> URL {
         folder.appendingPathComponent(name, isDirectory: true).appendingPathComponent("mcp", isDirectory: true)

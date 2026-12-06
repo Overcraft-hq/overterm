@@ -3,12 +3,15 @@ import Foundation
 
 /// A task's one "Isolation" choice (Decision Y15 of
 /// docs/design/sandbox/macos-analysis.md): nothing, or the agent's own
-/// sandbox on this Mac. A Linux container joins it later as a third case;
-/// it is not a second switch.
+/// sandbox on this Mac, or a Linux container of its own
+/// (`AgentContainerOffer`: Linux projects, Docker Desktop, Claude Code).
+/// One choice, never a second switch.
 package enum AgentIsolation: String, Codable, CaseIterable, Identifiable, Sendable {
     case none
     /// The agent CLI's own OS sandbox, turned on for one launch.
     case sandbox
+    /// A Linux container for the task's worktree; the agent runs inside.
+    case container
 
     package var id: String { rawValue }
 
@@ -16,6 +19,7 @@ package enum AgentIsolation: String, Codable, CaseIterable, Identifiable, Sendab
         switch self {
         case .none: "None"
         case .sandbox: "Sandbox — the agent's own, on this Mac"
+        case .container: "Container — Linux, in Docker Desktop"
         }
     }
 }
@@ -120,6 +124,12 @@ package enum AgentSandbox {
         /// Asked, but the launch's own arguments pick the agent's sandbox
         /// (the flag named): Overterm's isn't added, and the pane says so.
         case conflicting(String)
+        /// In a Linux container (`AgentContainerPane`): the pane's shell
+        /// is a `docker exec` into it.
+        case contained(AgentContainerPane)
+        /// Was in a container that a restore couldn't reach: why. The
+        /// pane is this Mac's shell, nothing started in it.
+        case containerGone(String)
 
         /// What the session keeps, so a restored pane comes back sandboxed
         /// — a conflicting one asks again, and is sandboxed once the
@@ -127,7 +137,8 @@ package enum AgentSandbox {
         package var isolation: AgentIsolation? {
             switch self {
             case .sandboxed, .conflicting: .sandbox
-            case .none, .notPossible: nil
+            case .contained: .container
+            case .none, .notPossible, .containerGone: nil
             }
         }
     }
@@ -399,6 +410,10 @@ package enum AgentSandbox {
             return ("no sandbox", why + ".")
         case .conflicting(let flag):
             return ("no sandbox · \(flag)", conflictNote(agent ?? .codex, flag: flag) + ".")
+        case .contained(let pane):
+            return (AgentContainerPane.chip, pane.help)
+        case .containerGone(let why):
+            return (AgentContainerPane.goneChip, AgentContainerPane.goneHelp(why))
         case .sandboxed(let profile):
             let name = agent?.productName ?? "The agent"
             let codex = agent == .codex

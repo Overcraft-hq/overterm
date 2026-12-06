@@ -7,9 +7,10 @@
 # image or through mise, so the agent never becomes root and stage 2's
 # network policy (outside the container) stays out of its reach.
 #
-# The base is pinned by tag here; the build step that lands with New Task's
-# Isolation choice pins it by digest.
-ARG BASE=debian:trixie-slim
+# The base is pinned by digest: trixie-slim's multi-platform index as Docker
+# Hub listed it on 2026-12-06 (pushed 2026-11-24; arm64 and amd64 both in it).
+# A newer base is a new digest here and a new image tag (AgentContainers.image).
+ARG BASE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 FROM ${BASE}
 
 # Claude Code at the host's version (the native installer); its updater off.

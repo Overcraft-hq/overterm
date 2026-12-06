@@ -80,6 +80,10 @@ package struct WorktreeActions {
     package var run: (Worktree) -> Void = { _ in }
     /// Its compose stack, said ("stack 3/4 up"), nil without one — the window's, from Docker's model.
     package var stack: (Worktree) -> String? = { _ in nil }
+    /// Open in Container: a tab in the worktree's Linux container, Claude Code started there.
+    package var openInContainer: (Worktree) -> Void = { _ in }
+    /// Whether that is offered for it: Docker on, not a macOS project.
+    package var offersContainer: (Worktree) -> Bool = { _ in false }
     /// Its branch's note in the vault, opened — made the first time (NOTE-N1).
     package var openBranchNote: (Worktree) -> Void = { _ in }
 
@@ -517,6 +521,9 @@ package struct WorktreeRowView: View {
             }
             ForEach(Agent.allCases) { agent in
                 Button("New \(agent.name) Tab Here" as String) { actions.newAgentTab(worktree, agent) }
+            }
+            if actions.offersContainer(worktree) {
+                Button("Open in Container") { actions.openInContainer(worktree) }
             }
             if let pullRequest {
                 Divider()

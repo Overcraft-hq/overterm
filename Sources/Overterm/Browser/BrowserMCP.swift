@@ -104,11 +104,16 @@ package enum BrowserMCP {
             // where the context isn't writable for agents.
             for provider in features where provider.enabled(settings) { tools += await provider.listed(settings, kubernetes) }
             // What this pane's agent was given, as of now (MCP-U4): a setting changed after it says so.
+            // A containerised agent gets the browser's and the API client's alone (`AgentContainerTools`).
+            if let pane, AgentContainerPanes.shared.contains(pane) { tools = AgentContainerTools.filtered(tools) }
             if let pane { MCPToolListings.shared.listed(pane: pane) }
             // Each tool says whether it reads, destroys or reaches outside (MCP-U9): one table for every group.
             return reply(["tools": tools.map { MCPToolAnnotations.annotated($0) }])
         case "tools/call":
             guard let name = params["name"] as? String else { return failure(-32602, "No tool name.") }
+            if let pane, AgentContainerPanes.shared.contains(pane), !AgentContainerTools.allows(name) {
+                return reply(errorResult(AgentContainerTools.refusal(name)))
+            }
             // Another group's name for the same thing read as this tool's own (MCP-U7).
             let arguments = MCPArgumentAliases.normalized(params["arguments"] as? [String: Any] ?? [:], properties: properties(of: name, in: settings))
             // Every tool's answer leaves through `AgentText` (SEC-N1): one

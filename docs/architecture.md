@@ -2859,8 +2859,8 @@ checkout it opens in; a layout New Task opens takes the task's too.
 **The agent's Linux container** (the container stage's first code; the
 design is the container analysis, Sections 5–6 and 12, and
 docs/design/sandbox/container-spikes.md; Linux projects only, Y15's
-other half). Not offered in New Task yet: `AgentIsolation` gets its case
-when the build step, the tab's `docker exec` and the chip land.
+other half). New Task offers it (`AgentIsolation.container`); "As a task"
+below says how.
 `AgentContainerSpec` (`Sources/OvertermDocker/`, pure) makes, from a
 worktree's `Checkout` (`--show-toplevel`, `--git-dir`, `--git-common-dir`
 and what is there, read by `AgentContainers.checkout(of:)`), the container's
@@ -2902,6 +2902,67 @@ and `repack.updateServerInfo=false`, `branch.autoSetupMerge=false`), copied
 into the bundle, built on the user's Mac, never by a test. Tests:
 `AgentContainerTests`; the `docker` scenario's `agentContainerChecks`
 against `FakeDockerEngine`.
+
+**As a task.** `AgentContainerOffer` (pure) says whether New Task's
+Isolation lists the container: Claude Code only (the image holds no other
+agent), not in a macOS project (`AgentSandbox.isMacOSProject` — the host
+sandbox is offered there), and only where Docker Desktop answers
+(`AgentContainers.offer`: `/info`, then the image looked for in the Engine
+API's image list). Off by default, never offered to try-with. Build Image…
+hands `AgentContainers.buildCommand` (`docker build -t overterm/agent:1` of
+the bundled context, its base image pinned by digest) to Docker's command
+path — a visible tab, recorded in a scenario, never run by a test.
+`createTask` makes the worktree first, then asks for the image
+(`AgentContainerNotOpened(imageMissing:)` — the worktree stays, the sheet
+closes, an alert offers the build; Open in Container on the worktree's row
+does the rest later), then `AgentContainers.make` and start, then the tab
+(`TerminalWindowController+AgentContainer`).
+
+The pane is this Mac's shell with one line typed into it:
+`AgentContainerSpec.execLine` — `docker exec -it -w <worktree> -e … <name>
+bash -lc '<the agent's launch>; bash -l; true' && exit`, quoted for zsh,
+`DOCKER_HOST` in front for an engine that isn't the default. The pane's
+tag is the host shell's own `$OVERTERM_TAB_ID` and the bridge's token is
+passed by name (`-e OVERTERM_MCP_TOKEN`), so neither value is in the line.
+The exec ends 0 whenever the container was reached, so the pane closes
+with the container's shell; if Docker refuses, the host shell stays with
+Docker's words. An isolated run never types the line: it is kept in
+`TerminalView.containerCommand`. Inside, the agent's launch is
+`AgentLaunch.make` with its arguments and the bridge's config alone — no
+hooks file, no host sandbox settings — and a restore's is `claude
+--continue`.
+
+The pane's fact is `AgentSandbox.Launch.contained(AgentContainerPane)`:
+its header's chip says "container · network: open, this Mac's local
+services too" (the network policy isn't built), its help what is mounted,
+which tools the agent gets and what isn't built. A split of a contained
+pane execs a shell into the same container (`containerSplit`). The session
+keeps `AgentResume.isolation == .container`; a restore
+(`reattachContainerPane`) asks the engine: the container there is started
+and attached again, one that is gone leaves the host shell with a "no
+container" chip and no agent started on this Mac. `AgentContainerPanes`
+holds the contained panes by tag: the last one of a container closing
+stops it after a grace (`installAgentContainerStop`), and a worktree's
+removal — Finish Task, Archive Task, Clean Up — removes the containers
+whose worktree is gone (`AgentContainers.pruneGone`, beside the
+checkpoints' prune) with their records, git options and MCP folders.
+
+MCP: each pane's config is a file in the container's own folder on the
+host (`AgentContainerPanes.writeConfig`, 0600, mounted read-only at
+`/home/agent/.overterm/mcp`), the bridge at `host.docker.internal`, the
+token `${OVERTERM_MCP_TOKEN}`. The bridge gives a contained pane's agent
+the browser's and the API client's tools only (`AgentContainerTools`:
+`tools/list` filtered, any other `tools/call` refused) — Database, Docker,
+Notes, Kubernetes, Terraform, Activity and git's reach what the container
+keeps from it.
+
+Not built, each a seam: Claude Code's identity inside the container
+(`/login` there), its attention signals (no hooks file inside, so the
+task's text isn't sent on its own), forwarded ports, the internal network
+and proxy (`Network`'s next case), Tab Info's processes (`docker top`),
+Suspend as pause, a sweep of containers left by a crash. Tests:
+`AgentContainerTaskTests`; the `docker` scenario's
+`agentContainerTaskChecks`.
 
 ## Usage
 

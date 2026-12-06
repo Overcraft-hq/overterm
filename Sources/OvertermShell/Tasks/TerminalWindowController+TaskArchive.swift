@@ -134,6 +134,7 @@ extension TerminalWindowController {
         }
         TaskPortReservations.shared.release(worktree: worktree.path)
         Checkpoints.shared.pruneGone()
+        await pruneAgentContainers()
         await worktrees.refresh()
         finishTaskModel.refresh()
         overview.board = taskBoardRows()

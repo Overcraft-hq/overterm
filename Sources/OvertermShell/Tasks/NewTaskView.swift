@@ -64,6 +64,13 @@ package struct NewTaskView: View {
     /// The repository is a macOS project (`AgentSandbox.isMacOSProject`):
     /// a sandboxed agent's builds and tests run outside, asked (Y12).
     package var macOSProject = false
+    /// What Docker says of a container for the task (`AgentContainerOffer`),
+    /// asked as the sheet opens; nil: never offered.
+    package var container: (() async -> AgentContainerOffer.Docker)?
+    /// The container's image, named in its notes.
+    package var containerImage = ""
+    /// Build Image…: `docker build` in a tab behind the sheet.
+    package var onBuildImage: () -> Void = {}
     /// Saves a preset; the repository's presets, or why it wasn't saved.
     package var onSavePreset: (TaskPreset) -> Result<[TaskPreset], TaskPresetStore.Problem> = { _ in .success([]) }
     /// Forgets a preset; the repository's presets.
@@ -107,6 +114,9 @@ package struct NewTaskView: View {
     /// nil: Settings ▸ Agents' mode for the agent.
     @State private var permissionMode: String?
     @State private var isolation: AgentIsolation = .none
+    /// Docker's answer; nil while it is asked.
+    @State private var docker: AgentContainerOffer.Docker?
+    @State private var buildStarted = false
     @State private var savingPreset = false
     @State private var presetName = ""
     @State private var presetError: String?
@@ -205,7 +215,7 @@ package struct NewTaskView: View {
                     let boxed = tried.filter(AgentSandbox.offered)
                     if !boxed.isEmpty {
                         Picker("Isolation", selection: $isolation) {
-                            ForEach(AgentIsolation.allCases) { Text(verbatim: $0.label).tag($0) }
+                            ForEach([AgentIsolation.none, .sandbox]) { Text(verbatim: $0.label).tag($0) }
                         }
                         .help("Each agent's own sandbox, for these tasks only; an agent without one says so on its pane." as String)
                         .accessibilityIdentifier("newTask.tryIsolation")
@@ -235,9 +245,12 @@ package struct NewTaskView: View {
                         fieldNote((note, false))
                     }
                     // Y13/Y15: one Isolation choice, offered where the launch takes it.
-                    if AgentSandbox.offered(agent) {
+                    let boxed = containerOffer(agent)
+                    if AgentSandbox.offered(agent) || boxed.isOffered {
                         Picker("Isolation", selection: $isolation) {
-                            ForEach(AgentIsolation.allCases) { Text(verbatim: $0.label).tag($0) }
+                            ForEach(AgentContainerOffer.choices(sandbox: AgentSandbox.offered(agent), container: boxed)) {
+                                Text(verbatim: $0.label).tag($0)
+                            }
                         }
                         .help(
                             "\(agent.productName)'s own sandbox, for this task only: its shell commands write only in the worktree, temp and the repository's shared .git (never its config, hooks or info); ~/.ssh, ~/.aws, ~/.kube and the other worktrees can't be read; Docker's socket and SSH's agent out of reach. Its pane says so."
@@ -251,8 +264,28 @@ package struct NewTaskView: View {
                             }
                             if macOSProject { fieldNote((AgentSandbox.buildsNote + ".", false)).accessibilityIdentifier("newTask.isolationBuilds") }
                         }
+                        if isolation == .container, case .offered(let built) = boxed {
+                            ForEach(
+                                AgentContainerOffer.notes(
+                                    imageBuilt: built || buildStarted, image: containerImage,
+                                    hasTask: !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, hasPin: pin != nil), id: \.self
+                            ) { fieldNote(($0 + ".", false)) }
+                            if !built {
+                                Button(buildStarted ? "Building in a Tab…" : "Build Image…") {
+                                    buildStarted = true
+                                    onBuildImage()
+                                }
+                                .controlSize(.small)
+                                .disabled(buildStarted)
+                                .help("Runs docker build of Overterm's Dockerfile in a tab behind this sheet; Create once it has finished" as String)
+                                .accessibilityIdentifier("newTask.buildImage")
+                            }
+                        }
                     } else {
                         fieldNote(("Isolation: " + AgentSandbox.whyNot(agent) + ".", false))
+                    }
+                    if container != nil, case .unavailable(let why) = boxed {
+                        fieldNote(("Container: " + why + ".", false)).accessibilityIdentifier("newTask.containerWhyNot")
                     }
                 }
                 if let agent = taskAgent {
@@ -402,6 +435,10 @@ package struct NewTaskView: View {
             behind = read
         }
         .task {
+            guard let container else { return }
+            docker = await container()
+        }
+        .task {
             guard let kubernetes else { return }
             let read = await kubernetes()
             offer = read
@@ -468,6 +505,12 @@ package struct NewTaskView: View {
     private func sandboxArguments(_ agent: Agent) -> String {
         [Settings.shared.launchArguments(for: agent, mode: permissionMode), TaskPreset.argumentsLine(arguments)].filter { !$0.isEmpty }
             .joined(separator: " ")
+    }
+
+    /// Whether the container is offered for `agent`'s task here, and why not.
+    private func containerOffer(_ agent: Agent) -> AgentContainerOffer {
+        guard container != nil else { return .unavailable("Docker is off in Settings ▸ Docker") }
+        return AgentContainerOffer.offer(agent: agent, macOSProject: macOSProject, docker: docker)
     }
 
     private func fieldNote(_ note: (text: String, isProblem: Bool)) -> some View {
@@ -590,6 +633,13 @@ package struct NewTaskView: View {
         return applied
     }
 
+    /// The Isolation Create asks for: only one the picker offers now.
+    private var requestedIsolation: AgentIsolation {
+        if trying { return tried.contains(where: AgentSandbox.offered) && isolation == .sandbox ? .sandbox : .none }
+        guard let agent else { return .none }
+        return AgentContainerOffer.choices(sandbox: AgentSandbox.offered(agent), container: containerOffer(agent)).contains(isolation) ? isolation : .none
+    }
+
     private func create() {
         working = true
         error = nil
@@ -605,7 +655,7 @@ package struct NewTaskView: View {
                 NewTaskRequest(
                     branch: branch, base: from, agent: taskAgent, arguments: trying || agent == nil ? "" : TaskPreset.argumentsLine(arguments),
                     permissionMode: trying || agent == nil ? nil : permissionMode,
-                    isolation: trying ? (tried.contains(where: AgentSandbox.offered) ? isolation : .none) : agent.map(AgentSandbox.offered) != true ? .none : isolation,
+                    isolation: requestedIsolation,
                     startStack: !trying && startStack, kubeContext: pin, task: text, setup: setup, layout: trying ? nil : picked, preset: preset,
                     agents: trying ? tried : []))
             working = false
