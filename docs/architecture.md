@@ -14002,7 +14002,16 @@ clicks, drags, the wheel and the keyboard go to it.
   twice, `doublePress`), live only while the device takes input; Light and
   Dark Appearance through `simctl ui <device> appearance`, for any booted
   device, a refusal said in the note line. Rotate and Shake are left out
-  until how to send them is settled. The screen is one VoiceOver element,
+  until how to send them is settled. Below them, the apps (BROW-G11), each
+  one `simctl` line on the booted device (`SimulatorControl.Verb`, pure):
+  Open URL… (`openurl`; a bare `localhost:3000` as http, `openableURL`),
+  Install App… (an open panel for a `.app`, `install`), Launch App… (a
+  bundle identifier, `launch`) and Terminate (`terminate`) the app last
+  launched or installed (`lastBundle`, read from its Info.plist; memory
+  only) — they work whether or not the device takes taps here, a refusal
+  said in the note line in simctl's words. The `simulator` scenario
+  records the lines (`SimulatorControl.verbStandIn`), never runs them.
+  Which app is in front isn't read. The screen is one VoiceOver element,
   "simulator screen": the device's name, and whether it is live and takes
   clicks or is a picture (`describeScreen`).
 - **From Xcode 27** (CoreSimulator 1155.4) the guest drops this input for
