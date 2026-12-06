@@ -910,6 +910,17 @@ package enum SettingsSchema {
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools for its checkout's collection: list the requests, send one with its tests, send a one-off, run the collection.",
             kind: .toggle, defaultValue: .bool(true), requires: "api.enabled", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "api.agentProduction", section: .api, group: "Agents", title: "Agents can send to production environments",
+            help:
+                "Off: an agent's request on a production environment is refused, GET too. On: each one is asked, the environment's name typed. Elsewhere an agent's GET, HEAD and OPTIONS go out as they are, and anything else — and every run of a folder — is asked, naming the tab, the agent, the method, the host and the environment.",
+            kind: .toggle, defaultValue: .bool(false), requires: "api.agentControl", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "api.productionEnvironments", section: .api, group: "Environments", title: "Production environments",
+            help:
+                "Environments taken as production besides those whose name or host says so (prod, prd, production, live): an environment's name, or Collection/Environment for one collection's. Production's sends other than GET, HEAD and OPTIONS, and its runs, are asked with the environment's name typed. Kept here, never in the collection.",
+            kind: .list(placeholder: "an environment's name, or Collection/Environment"), defaultValue: .list([]), requires: "api.enabled",
+            heldWhenEditedOutside: true),
     ]
 
     private static let notes: [SettingSpec] = [

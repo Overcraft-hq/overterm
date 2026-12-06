@@ -178,6 +178,7 @@ final class VocabularyTests: XCTestCase {
         "browser.agentControl", "api.agentControl",  // stored keys are never renamed (CON-U10)
         "browser.agentHosts", "notes.agentDrawings", "notes.agentFolders", "terraform.agentWriteGuard",  // narrower switches beside an access
         "browser.agentScreenshotMasking", "database.agentWritesOnProduction",
+        "api.agentProduction",  // a narrower switch beside api.agentControl (API-G1)
     ]
 
     func testAgentSettingsAreNamedAndHeld() {

@@ -559,6 +559,12 @@ package final class Settings: ObservableObject {
     package var apiVerifyTLS: Bool { bool("api.verifyTLS") }
     package var apiDiscoverServers: Bool { bool("api.discoverServers") }
     package var apiAgentControl: Bool { apiEnabled && bool("api.agentControl") }
+    /// Agents' requests on a production environment, each asked (API-G1); off, refused.
+    package var apiAgentProduction: Bool { apiAgentControl && bool("api.agentProduction") }
+    /// Environments raised to production by hand (D-3 (b)): names, or `Collection/Environment`.
+    package var apiProductionEnvironments: [String] {
+        (value("api.productionEnvironments")?.list ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
     package var notesEnabled: Bool { bool("notes.enabled") }
     package var notesVaultPath: String { string("notes.vaultPath") }
     package var notesAgentAccess: Bool { notesEnabled && bool("notes.agentAccess") }

@@ -110,8 +110,9 @@ package final class APIRunner: ObservableObject {
         guard let collection = workspace.collections.first(where: { $0.root == collectionRoot }) else { return }
         // Fresh items: names and order may have changed since.
         let items = lastItems.compactMap { collection.item(at: $0.url) }
-        // The panel's pick, not an agent's environment of the run before.
-        run(items.isEmpty ? lastItems : items, title: title, in: collection, workspace: workspace)
+        // The panel's pick, not an agent's environment of the run before —
+        // asked first on production, as the panel's Run is (API-G1).
+        workspace.startRun(items.isEmpty ? lastItems : items, title: title, in: collection)
     }
 
     package func cancel() {

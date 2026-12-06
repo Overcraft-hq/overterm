@@ -12,13 +12,20 @@ package protocol AgentAPI: AnyObject {
     func collection(containing url: URL) -> BrunoCollection?
     /// Each takes the environment fixed: an agent's choice is never "the
     /// panel's, whatever that is by the time it runs".
-    func runFile(_ url: URL, environment: APIWorkspace.EnvironmentChoice) async -> APIExecution.Result?
+    /// `file` as read when it was asked about: an agent's edit after the
+    /// question never rides on its answer.
+    func runFile(_ file: BruFile, at url: URL, environment: APIWorkspace.EnvironmentChoice) async -> APIExecution.Result
     func runAdHoc(_ file: BruFile, in collection: BrunoCollection?, environment: APIWorkspace.EnvironmentChoice) async -> APIExecution.Result
     func runAll(_ items: [APIItem], title: String, in collection: BrunoCollection, environment: String?) async -> [APIRunner.Entry]
     /// Every secret value a run could fill in, to keep out of what agents are told.
     func allSecretValues() -> [String]
     /// Its collections, read if they haven't been.
     func loadIfNeeded() async
+    /// Whether an environment is production (D-3 (b), API-G1).
+    func isProduction(_ environment: String?, in collection: BrunoCollection) -> Bool
+    /// The method, the URL as said to a person and its host, a request
+    /// would go out with — for the question, secrets left out.
+    func target(of file: BruFile, at url: URL?, environment: APIWorkspace.EnvironmentChoice) -> (method: String, url: String, host: String)
 }
 
 /// The API client's MCP tools, beside the browser's on the same server
@@ -59,10 +66,18 @@ package enum APIMCP {
             guard let url = find(target, in: api) else {
                 throw BrowserMCP.ToolError.result(message: "No request “\(target)” — api_collections lists them.")
             }
-            guard let result = await api.runFile(url, environment: try choice(for: api.collection(containing: url))) else {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else {
                 throw BrowserMCP.ToolError.result(message: "\(url.lastPathComponent) can't be read.")
             }
-            return redacted(report(result, limit: limit(arguments)))
+            let file = BruFile(parsing: text)
+            let collection = api.collection(containing: url)
+            let picked = try choice(for: collection)
+            let aim = api.target(of: file, at: url, environment: picked)
+            try await clear(
+                methods: [aim.method], run: false, environment: picked.name, collection: collection,
+                title: "An agent wants to send \(aim.method) to \(aim.host)",
+                detail: "\(file.name.isEmpty ? url.lastPathComponent : file.name)\n\(aim.method) \(aim.url)", api: api)
+            return redacted(report(await api.runFile(file, at: url, environment: picked), limit: limit(arguments)))
         case "api_request":
             guard let address = string("url") else { throw BrowserMCP.ToolError(message: "api_request needs “url”.") }
             var file = BruFile.newRequest(name: "Agent request", method: (string("method") ?? "GET").lowercased(), url: address, seq: 1)
@@ -81,7 +96,12 @@ package enum APIMCP {
             let target =
                 api.checkoutCollections.first { collection in environment.map { name in collection.environments.contains { $0.name == name } } ?? true }
                 ?? api.checkoutCollections.first
-            return redacted(report(await api.runAdHoc(file, in: target, environment: try choice(for: target)), limit: limit(arguments)))
+            let picked = try choice(for: target)
+            let aim = api.target(of: file, at: target?.root.appendingPathComponent(".agent-request.bru"), environment: picked)
+            try await clear(
+                methods: [aim.method], run: false, environment: picked.name, collection: target,
+                title: "An agent wants to send \(aim.method) to \(aim.host)", detail: "A one-off request\n\(aim.method) \(aim.url)", api: api)
+            return redacted(report(await api.runAdHoc(file, in: target, environment: picked), limit: limit(arguments)))
         case "api_run":
             guard let collection = api.checkoutCollections.first else { throw BrowserMCP.ToolError.result(message: "This checkout has no Bruno collection.") }
             var items = [collection.tree]
@@ -93,7 +113,18 @@ package enum APIMCP {
                 items = [found]
                 title = found.name
             }
-            let pinned: String? = if case .named(let name) = try choice(for: collection) { name } else { nil }
+            let pinned = try choice(for: collection).name
+            // Every run is asked, with how many requests it sends and which write.
+            let requests = items.flatMap(\.allRequests)
+            let methods = requests.map { ($0.method ?? "GET").uppercased() }
+            let writes = requests.filter { !APIEnvironmentClass.isSafe($0.method ?? "GET") }
+            let listed = writes.prefix(8).map { "\(($0.method ?? "GET").uppercased()) \($0.name)" }
+            try await clear(
+                methods: methods, run: true, environment: pinned, collection: collection,
+                title: "An agent wants to run “\(title)”",
+                detail: "\(requests.count) request\(requests.count == 1 ? "" : "s"), \(writes.count) of them not GET."
+                    + (listed.isEmpty ? "" : "\n" + listed.joined(separator: "\n")) + (writes.count > listed.count ? "\n…" : ""),
+                api: api)
             let entries = await api.runAll(items, title: title, in: collection, environment: pinned)
             if entries.isEmpty, !items.flatMap(\.allRequests).isEmpty {
                 return BrowserMCP.textResult("The run was replaced by another one (the user's, or a second api_run) before it finished.")
@@ -101,6 +132,47 @@ package enum APIMCP {
             return redacted(summary(entries, title: title))
         default:
             throw BrowserMCP.ToolError(message: "Unknown tool: \(name)")
+        }
+    }
+
+    // MARK: Asking (API-G1)
+
+    /// Set by tests and scenarios: answers in the person's place — what
+    /// was typed, nil for no.
+    package static var askOverride: ((WriteConfirmation) -> String?)?
+    /// `api.agentProduction`; a test's own.
+    package static var productionAllowed: () -> Bool = { Settings.shared.apiAgentProduction }
+
+    /// Lets an agent's call through, or throws what the agent reads: a
+    /// read outside production goes as it is; anything else, and every
+    /// run, is asked — the tab and agent (`MCPAsker`), the method, the host
+    /// and the environment —; production is refused unless
+    /// `api.agentProduction`, then asked every time, its name typed.
+    private static func clear(
+        methods: [String], run: Bool, environment: String?, collection: BrunoCollection?, title: String, detail: String, api: AgentAPI
+    ) async throws {
+        let production = collection.map { api.isProduction(environment, in: $0) } ?? false
+        switch APIAgentGate.decide(methods: methods, production: production, run: run, productionAllowed: productionAllowed()) {
+        case .free:
+            return
+        case .refuse:
+            throw BrowserMCP.ToolError.result(message: APIAgentGate.refusal(environment: environment ?? ""))
+        case .ask:
+            let typedName = production ? environment : nil
+            let confirmation = WriteConfirmation(
+                title: title, scope: APIAgentGate.scope(environment: environment, collection: collection?.name, production: production),
+                production: production, detail: detail + (typedName.map { "\n\nType “\($0)” to \(run ? "run" : "send") it." } ?? ""),
+                button: run ? "Run It" : "Send It", cancel: run ? "Don't Run" : "Don't Send", typedName: typedName, critical: production,
+                asker: await MCPAsker.current(), destroys: methods.contains("DELETE"))
+            let typed: String?
+            if let askOverride {
+                typed = askOverride(confirmation)
+            } else {
+                typed = try await MCPApprovals.shared.ask(confirmation)
+            }
+            guard let typed, MCPApprovals.accepts(typed, name: typedName) else {
+                throw BrowserMCP.ToolError.result(message: APIAgentGate.declined)
+            }
         }
     }
 
@@ -313,9 +385,8 @@ extension APIItem {
 /// An agent's environment is for its own call: passed down to that run,
 /// never set as the panel's pick, which a request sent meanwhile would use.
 extension APIWorkspace: AgentAPI {
-    package func runFile(_ url: URL, environment: EnvironmentChoice) async -> APIExecution.Result? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return await run(BruFile(parsing: text), at: url, environment: environment)
+    package func runFile(_ file: BruFile, at url: URL, environment: EnvironmentChoice) async -> APIExecution.Result {
+        await run(file, at: url, environment: environment)
     }
 
     package func runAdHoc(_ file: BruFile, in collection: BrunoCollection?, environment: EnvironmentChoice) async -> APIExecution.Result {

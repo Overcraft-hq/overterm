@@ -82,9 +82,13 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 8. **Production**: a write there is asked and the target's name typed;
    nothing is locked. The class is suggested from names and only raised
    by hand; a setting edited outside the page is held until confirmed
-   (`SettingsHeldBanner`). *Today:* Kubernetes contexts and Terraform
-   roots; database connections, remote Docker engines and API
-   environments have no class — P10 (#20), decision D-3 (#45).
+   (`SettingsHeldBanner`). One rule says which names look like
+   production (`ProductionNames`); Kubernetes keeps its own. *Today:*
+   Kubernetes contexts, Terraform roots, database connections
+   (`DatabaseProduction` — its mark kept in `connections.json`, not
+   settings.json, so not held), Docker engines (`DockerEngineClass`,
+   `docker.engines`) and API environments (`APIEnvironmentClass`,
+   `api.productionEnvironments`) — P10 (#20), decision D-3 (#45).
 
 ## Words
 
