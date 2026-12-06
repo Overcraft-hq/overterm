@@ -71,4 +71,29 @@ final class MotionTests: XCTestCase {
         motion.setCollapsed(item, false)
         XCTAssertFalse(item.isCollapsed)
     }
+
+    /// ⇧⌘B twice, quickly: a column opened again while its close still
+    /// animates stays open once every animation has ended — the last ask
+    /// wins, whichever animation ends last.
+    func testAColumnReopenedMidCloseStaysOpen() {
+        let motion = Motion(system: { false }, center: NotificationCenter())
+        let split = NSSplitViewController()
+        let body = NSSplitViewItem(viewController: NSViewController())
+        body.viewController.view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let column = NSSplitViewItem(viewController: NSViewController())
+        column.viewController.view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+        column.canCollapse = true
+        split.addSplitViewItem(body)
+        split.addSplitViewItem(column)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = split
+        defer { window.close() }
+        for (close, open) in [(true, false), (false, true)] {
+            motion.setCollapsed(column, close)
+            motion.setCollapsed(column, open)
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            XCTAssertEqual(column.isCollapsed, open, "the later ask, \(open ? "collapsed" : "open"), holds")
+        }
+    }
 }
