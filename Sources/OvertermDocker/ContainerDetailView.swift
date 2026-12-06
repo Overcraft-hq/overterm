@@ -224,17 +224,24 @@ package struct ContainerDetailView: View {
                 if let memory = detail.HostConfig?.Memory, memory > 0 { row("Memory limit", DockerBytes.string(memory, memory: true)) }
                 if let cpus = DockerContainerSettings.Current(detail.HostConfig).cpus { row("CPUs", DockerContainerSettings.number(cpus)) }
                 if let policy = detail.HostConfig?.RestartPolicy?.Name, !policy.isEmpty, policy != "no" { row("Restart", policy) }
+                if let restarts = DockerHealthHistory.restarts(detail.RestartCount) { row("Restarts", restarts) }
                 if let started = detail.State.StartedAt, container.state.isUp { row("Started", Self.date(started)) }
                 if let finished = detail.State.FinishedAt, !container.state.isUp, !finished.hasPrefix("0001") {
                     row("Finished", Self.date(finished) + (detail.State.ExitCode.map { " — exit \($0)" } ?? ""))
                 }
                 if detail.State.OOMKilled == true { row("Memory", "killed: out of memory") }
             }
-            if let probes = detail.State.Health?.Log, let last = probes.last {
+            if let health = detail.State.Health, health.Log?.isEmpty == false {
+                // The checks the engine keeps, newest first, masked (DOCK-G9).
                 block("Health") {
-                    row("Status", detail.State.Health?.Status ?? "")
-                    if let output = last.Output?.trimmingCharacters(in: .whitespacesAndNewlines), !output.isEmpty { row("Last check", output) }
+                    row("Status", health.Status ?? "")
+                    if let streak = DockerHealthHistory.streak(health) { row("Failing", streak) }
+                    ForEach(Array(DockerHealthHistory.rows(health, env: detail.env).enumerated()), id: \.offset) { _, probe in
+                        row(probe.start.isEmpty ? "Check" : Self.date(probe.start), probe.result)
+                            .accessibilityIdentifier(probe.passed ? "docker.health.passed" : "docker.health.failed")
+                    }
                 }
+                .accessibilityIdentifier("docker.health")
             }
             if let mounts = detail.Mounts, !mounts.isEmpty {
                 block("Mounts") {

@@ -377,6 +377,7 @@ version is tagged `v<version>`.
 - Notes: in a note's properties block, keys the vault uses and tags are completed as you type
 - Docker: an agent's container list says which containers are its checkout's and which another's, and the question for an agent's stop, change, exec or compose on another checkout's says so in its title
 - Docker: Kill ends a container that won't stop at once (agents can ask to as well); a project's Down names its volumes and their sizes, and Down and Remove Volumes… takes them too, asked first
+- Docker: a container's Overview lists the health checks the engine keeps — time, exit code and output, secrets masked — how many failed in a row, and how many times it was restarted
 
 ## 1.6.8 — 2026-11-26
 
