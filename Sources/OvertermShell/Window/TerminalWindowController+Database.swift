@@ -43,6 +43,10 @@ extension TerminalWindowController {
         actions.insert = { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) }
         actions.deleteSaved = { [weak self] in self?.deleteSavedQuery($0) }
         actions.copyLinkValid = { [weak self] session, bucket, key, seconds in self?.copyStorageLink(session, bucket, key, expires: seconds) }
+        actions.importCSV = { [weak self] connection, table in
+            guard let window = self?.window else { return }
+            CSVImportFlow.run(table, connection: connection, model: DatabaseModel.shared, window: window)
+        }
         actions.confirm = { [weak self] confirmation, then in
             guard let window = self?.window else { return }
             confirmation.present(on: window) { typed in if DatabaseProduction.accepts(typed, for: confirmation) { then() } }

@@ -4448,6 +4448,16 @@ destroying statement are there too).
   waits (`SQLConsole.transactionRefusal`); closing the console asks
   (`EditorConsole.closeQuestion`, the editor's `confirmDiscard`), and so
   does Disconnect, which rolls it back.
+- **Import CSV…** (DB-G9, `CSVImport`, pure; `CSVImportFlow`): a table's
+  menu on PostgreSQL, MySQL, MariaDB and SQLite — the file (≤ 50 MB,
+  100,000 rows) read by `FilePreview.delimited`, its header matched to the
+  table's columns by name, case ignored (a file's column the table hasn't
+  said and skipped), multi-row INSERTs of 200 in the table's `SQLDialect`,
+  an empty field NULL; asked with the mapping and the first statement
+  (production's name typed), then one transaction through the driver's
+  `apply`, each INSERT checked to add its rows, kept in the history.
+  Refused while the console holds a transaction. Mapping by hand is still
+  to come; dump and restore are the servers' own tools'.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
