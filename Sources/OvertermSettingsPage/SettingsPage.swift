@@ -39,15 +39,32 @@ package final class SettingsPageModel: ObservableObject {
 
     /// A setting's entries' "Edit in settings.json" (SET-U9): the JSON view,
     /// at the key — or at the top when the file doesn't set it yet.
-    package func editInJSON(_ key: String) {
+    package func editInJSON(_ key: String, settings: Settings = .shared, keybindings: Keybindings = .shared) {
         mode = .json
-        // Once the JSON view has laid out its editor and its text.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.mode == .json, let editor = self.jsonEditor else { return }
-            let text = editor.textView.string
-            guard let range = Self.keyRange(key, in: text) else { return }
-            editor.reveal(range)
+        // The draft from the file now, as the JSON view's onAppear would
+        // set it — the editor has its text before the key is looked for.
+        if draft == nil { follow(saved: section == .shortcuts ? keybindings.fileText : settings.fileText) }
+        pendingJSONKey = key
+        revealPendingJSONKey()
+    }
+
+    /// The key "Edit in settings.json" asked for, until the editor shows it.
+    package private(set) var pendingJSONKey: String?
+
+    /// The pending key revealed once the JSON view's editor shows the
+    /// page's buffer with the draft in it — tried again shortly while it
+    /// is still being laid out, never for long.
+    package func revealPendingJSONKey(attempts: Int = 40) {
+        guard let key = pendingJSONKey, mode == .json, let draft else { return pendingJSONKey = nil }
+        if let editor = madeJSONEditor ?? jsonEditor, editor.isViewLoaded, editor.active === jsonBuffer,
+            jsonBuffer.storage.string == draft, editor.textView.string == draft
+        {
+            pendingJSONKey = nil
+            if let range = Self.keyRange(key, in: draft) { editor.reveal(range) }
+            return
         }
+        guard attempts > 0 else { return pendingJSONKey = nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.revealPendingJSONKey(attempts: attempts - 1) }
     }
 
     /// The file a section's JSON is, by which the buffer is named and coloured.
@@ -990,7 +1007,7 @@ private struct SettingEntriesSummary: View {
                     Text(verbatim: summary(set[name] ?? [:])).font(.caption).foregroundStyle(theme.dimText)
                 }
             }
-            Button("Edit in settings.json") { model.editInJSON(spec.key) }
+            Button("Edit in settings.json") { model.editInJSON(spec.key, settings: settings) }
         }
         .frame(width: 420, alignment: .leading)
     }

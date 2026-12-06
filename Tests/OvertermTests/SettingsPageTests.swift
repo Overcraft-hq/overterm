@@ -268,4 +268,32 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertNil(SettingsPageModel.keyRange("kubernetes.contexts", in: text), "not set: the view opens at the top")
         XCTAssertNil(SettingsPageModel.keyRange("terraform.roots", in: "{ \"x\": \"terraform.roots\" }"), "a value, not a key")
     }
+
+    /// Opened fresh, the JSON view has no draft yet: "Edit in settings.json"
+    /// sets it from the file and reveals the key once the editor shows it.
+    func testEditInSettingsJSONRevealsTheKeyWhenTheViewOpensFresh() async throws {
+        let dir = scratch()
+        let url = dir.appendingPathComponent("settings.json")
+        let text = "{\n  \"general.confirmClose\": \"whenRunning\",\n  \"terraform.roots\": {}\n}\n"
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        let settings = Settings(url: url, watch: false)
+        let keys = Keybindings(url: dir.appendingPathComponent("keybindings.json"), ghosttyDefault: { _ in nil }, watch: false)
+        let page = SettingsPageModel()
+        page.jsonFileURL = { _ in url }
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener(), embedded: true)
+        page.makeJSONEditor = { editor }
+        page.show(.terraform)
+        XCTAssertNil(page.draft)
+        page.editInJSON("terraform.roots", settings: settings, keybindings: keys)
+        XCTAssertEqual(page.mode, .json)
+        XCTAssertEqual(page.draft, text, "the draft from the file, before the view's onAppear")
+        XCTAssertEqual(page.pendingJSONKey, "terraform.roots", "waiting for the editor to show the buffer")
+        // The JSON view puts the page's buffer in its editor.
+        editor.showOnly(page.jsonBuffer)
+        let expected = try XCTUnwrap(SettingsPageModel.keyRange("terraform.roots", in: text))
+        for _ in 0..<40 where page.pendingJSONKey != nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertNil(page.pendingJSONKey)
+        XCTAssertEqual(editor.textView.selectedRange(), expected)
+    }
 }
