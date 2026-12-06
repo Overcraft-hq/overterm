@@ -518,21 +518,29 @@ package final class APIWorkspace: ObservableObject {
             number += 1
         }
         guard free(chosen) else { throw SecretError.noName(name) }
+        // The keychain first, read back: a store that refused (SecItemAdd
+        // says nothing to `set`) leaves the file unchanged and the literal
+        // where it was, rather than a secret that resolves to nothing.
+        secrets.set(value, collection: collection.root, environment: environment, name: chosen)
+        guard stored(chosen) == value else { throw SecretError.notStored(chosen) }
         var values: [String: String] = [:]
         for existing in file.secretNames { values[existing] = stored(existing) }
         values[chosen] = value
         let names = file.secretNames.contains(chosen) ? file.secretNames : file.secretNames + [chosen]
         try saveSecrets(names, values: values, environment: environment, in: collection)
+        guard stored(chosen) == value else { throw SecretError.notStored(chosen) }
         return chosen
     }
 
     package enum SecretError: LocalizedError {
         case noEnvironment(String)
         case noName(String)
+        case notStored(String)
         package var errorDescription: String? {
             switch self {
             case .noEnvironment(let name): "The environment “\(name)” isn't there any more."
             case .noName(let name): "Every name from {{\(name)}} to {{\(name)99}} is taken in this environment."
+            case .notStored(let name): "The keychain didn't keep {{\(name)}}'s value, so the value stays where it was."
             }
         }
     }

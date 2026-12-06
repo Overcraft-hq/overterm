@@ -244,6 +244,28 @@ final class APIRequestViewModelTests: XCTestCase {
             "the same value above is no clash")
     }
 
+    func testAKeychainThatRefusesLeavesTheLiteralAndTheEnvironmentAsTheyWere() throws {
+        let root = dir.appendingPathComponent("c", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("environments"), withIntermediateDirectories: true)
+        try "{\"version\":\"1\",\"name\":\"C\"}".write(to: root.appendingPathComponent("bruno.json"), atomically: true, encoding: .utf8)
+        let environmentText = "vars {\n  baseUrl: http://x\n}\n"
+        let environmentURL = root.appendingPathComponent("environments/Local.bru")
+        try environmentText.write(to: environmentURL, atomically: true, encoding: .utf8)
+        let workspace = APIWorkspace(secrets: RefusingSecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        workspace.environmentName = "Local"
+        let text = "get {\n  url: http://x/\n  auth: bearer\n}\n\nauth:bearer {\n  token: sk_live_abcdefgh1234\n}\n"
+        let request = APIRequestModel(url: root.appendingPathComponent("R.bru"), text: text, workspace: workspace)
+        var edits: [String] = []
+        request.onEdit = { edits.append($0) }
+        request.moveToSecret(try XCTUnwrap(request.secretOffer(.bearer)))
+        XCTAssertEqual(edits, [], "the literal stays")
+        XCTAssertEqual(request.file.value("token", in: "auth:bearer"), "sk_live_abcdefgh1234")
+        XCTAssertEqual(try String(contentsOf: environmentURL, encoding: .utf8), environmentText, "no secret declared")
+        XCTAssertEqual(request.secretNote, APIWorkspace.SecretError.notStored("token").localizedDescription, "and why is said")
+    }
+
     // MARK: API-U7 — a request's own timeout and redirects, a host's certificate
 
     /// Bruno's own settings block, as its writer lays it out
@@ -349,4 +371,11 @@ final class APIRequestViewModelTests: XCTestCase {
     func testTheExceptionIsNeverInTheCollectionsFiles() {
         XCTAssertTrue(APITLSExceptions.defaultFile.path.hasPrefix(AppEnvironment.supportDirectory.path))
     }
+}
+
+/// A keychain that keeps nothing: SecItemAdd refusing.
+@MainActor
+private final class RefusingSecretStore: APISecretStore {
+    func value(collection: URL, environment: String, name: String) -> String? { nil }
+    func set(_ value: String?, collection: URL, environment: String, name: String) {}
 }
