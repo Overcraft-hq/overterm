@@ -138,8 +138,8 @@ package enum DockerMCP {
             return BrowserMCP.textResult(describeUpdates(updates, docker: docker, project: project))
         case "docker_action":
             let target = try container()
-            guard let action = string("action"), ["start", "stop", "restart", "pause", "unpause", "remove"].contains(action) else {
-                throw BrowserMCP.ToolError(message: "“action” is one of start, stop, restart, pause, unpause, remove.")
+            guard let action = string("action"), ["start", "stop", "restart", "pause", "unpause", "kill", "remove"].contains(action) else {
+                throw BrowserMCP.ToolError(message: "“action” is one of start, stop, restart, pause, unpause, kill, remove.")
             }
             let whose = await note(target, pane: pane)
             guard try await allow("An agent wants to \(action) “\(target.name)”" + whose, target.Image + " — " + target.Status, destroys: action == "remove")
@@ -576,10 +576,10 @@ package enum DockerMCP {
         if Settings.shared.dockerAgentWrites {
             tools += [
                 tool(
-                    "docker_action", "Start, stop, restart, pause, unpause or remove a container. The user is asked first.",
+                    "docker_action", "Start, stop, restart, pause, unpause, kill (SIGKILL at once, for one that won't stop) or remove a container. The user is asked first.",
                     [
                         "container": ["type": "string", "description": "Its name, from docker_containers."],
-                        "action": ["type": "string", "enum": ["start", "stop", "restart", "pause", "unpause", "remove"]],
+                        "action": ["type": "string", "enum": ["start", "stop", "restart", "pause", "unpause", "kill", "remove"]],
                     ], required: ["container", "action"]),
                 tool(
                     "docker_update",

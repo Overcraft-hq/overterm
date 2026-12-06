@@ -1190,11 +1190,15 @@ package final class DockerPageModel: ObservableObject {
         case "start": act(.start, on: lasting)
         case "stop": act(.stop, on: lasting.filter { $0.state.isUp })
         case "restart": act(.restart, on: lasting)
-        case "down":
+        case "down", "down -v":
+            // Its volumes named, with their sizes, staying or going (DOCK-G4).
+            let removing = verb == "down -v"
+            let volumes = ComposeDown.volumes(of: project.name, in: docker.volumes)
+            if docker.volumes.isEmpty { docker.load(.volumes) }
             actions?.confirmDestroying(
-                "Take “\(project.name)” down?",
-                "docker compose down stops and removes its containers and networks, in a terminal tab. Its volumes stay.", "Down"
-            ) { [weak self] in self?.actions?.run(DockerCommands.compose(project, "down", endpoint: endpoint), folder) }
+                removing ? "Take “\(project.name)” down and remove its volumes?" : "Take “\(project.name)” down?",
+                ComposeDown.detail(removingVolumes: removing, volumes: volumes, listed: !docker.volumes.isEmpty), removing ? "Down and Remove" : "Down"
+            ) { [weak self] in self?.actions?.run(DockerCommands.compose(project, verb, endpoint: endpoint), folder) }
         default: break
         }
     }
