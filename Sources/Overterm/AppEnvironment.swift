@@ -308,6 +308,12 @@ package enum AppEnvironment {
     /// only, never a value. In the support directory, an isolated run's own.
     package static var terraformRootsFile: URL { supportDirectory.appendingPathComponent("terraform-roots.json") }
 
+    /// `APIEnvironmentMarks`' file: the API environments marked production
+    /// by hand, by collection and environment name (API-G1) — never in the
+    /// collection, whose files are Bruno's. In the support directory, an
+    /// isolated run's own.
+    package static var apiEnvironmentsFile: URL { supportDirectory.appendingPathComponent("api-environments.json") }
+
     /// `TaskSetupStore`'s file: each repository's New Task setup — the
     /// untracked files copied into a new worktree, by path only, and the
     /// command typed in its tab (D-7 (a): never in the repository). In the

@@ -55,7 +55,7 @@ final class SettingsHeldTests: XCTestCase {
                 "terraform.enabled", "terraform.agentWriteGuard", "terraform.agentAccess", "activity.enabled",
                 "activity.agentAccess",
                 // P01 (MCP-G6): every feature's agent switches.
-                "browser.agentControl", "api.agentControl", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
+                "browser.agentControl", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
                 // DOCK-G1: each engine's class, writable and agents' writes.
                 "docker.engines",
