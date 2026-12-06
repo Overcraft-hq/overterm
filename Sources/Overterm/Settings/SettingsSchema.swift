@@ -880,6 +880,10 @@ package enum SettingsSchema {
                 .init(value: "checkout", label: "One store per checkout"),
             ]), defaultValue: .string("shared"), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.downloadsAsk", section: .browser, group: "Browser", title: "Ask where each download goes",
+            help: "Off: downloads go to your Downloads folder. Either way a download is marked as from the internet and never opened by itself.",
+            kind: .toggle, defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.agentControl", section: .browser, group: "Agents", title: "Agents can use the browser",
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, take a screenshot, read the console.",

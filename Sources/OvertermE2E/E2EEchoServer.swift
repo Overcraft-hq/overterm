@@ -1,6 +1,7 @@
 #if E2E
 import Foundation
 import Network
+import Security
 
 /// An HTTP server on 127.0.0.1 that answers with what it was sent, for the
 /// API client's tests and its E2E scenario — nothing leaves the machine.
@@ -10,6 +11,11 @@ import Network
 /// - `/cookie/set?name=value`: sets the cookie; `/cookie/get`: the Cookie header back.
 /// - `/events?n=&gap=&open`: an event stream, written as it goes.
 /// - `/openapi.json`: a small OpenAPI document describing this server.
+/// - `/basic-auth`, `/basic-auth-saved`: 401 with a Basic challenge (realms
+///   "Overterm test" and "Overterm saved") unless `ada:lovelace` (`ada:babbage`) is sent.
+/// - `/download`: a CSV as an attachment, `report.csv`.
+/// - over TLS when made with an identity (a self-signed one: the browser's
+///   certificate page).
 /// - a path a scenario `serve`d: its bytes, as its media type.
 /// - anything else: 200 and `{method, path, query, headers, body}` as JSON.
 package final class E2EEchoServer: @unchecked Sendable {
@@ -21,6 +27,12 @@ package final class E2EEchoServer: @unchecked Sendable {
     /// How many connections it has taken: a test's "nothing was asked".
     package var connections: Int { lock.withLock { connected } }
     private var served: [String: (type: String, body: Data)] = [:]
+    private let identity: SecIdentity?
+
+    /// `identity`: TLS with it — `https://` — else plain HTTP.
+    package init(identity: SecIdentity? = nil) {
+        self.identity = identity
+    }
 
     /// `body` answered at `path` as `type` from now on: an image, a PDF, bytes.
     package func serve(_ path: String, type: String, body: Data) {
@@ -29,7 +41,14 @@ package final class E2EEchoServer: @unchecked Sendable {
 
     /// Starts listening and waits until it does.
     package func start() throws {
-        let parameters = NWParameters.tcp
+        let parameters: NWParameters
+        if let identity, let secIdentity = sec_identity_create(identity) {
+            let tls = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(tls.securityProtocolOptions, secIdentity)
+            parameters = NWParameters(tls: tls)
+        } else {
+            parameters = .tcp
+        }
         parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
         let listener = try NWListener(using: parameters)
         let ready = DispatchSemaphore(value: 0)
@@ -50,7 +69,7 @@ package final class E2EEchoServer: @unchecked Sendable {
         listener = nil
     }
 
-    package var baseURL: String { "http://127.0.0.1:\(port)" }
+    package var baseURL: String { "\(identity == nil ? "http" : "https")://127.0.0.1:\(port)" }
 
     private func accept(_ connection: NWConnection) {
         lock.withLock { connected += 1 }
@@ -98,6 +117,24 @@ package final class E2EEchoServer: @unchecked Sendable {
         case "/events":
             // An event stream: `n` events `gap` ms apart, then closed — or left open with `open`.
             return stream(connection, count: Int(query["n"] ?? "") ?? 3, gap: Int(query["gap"] ?? "") ?? 50, keepOpen: query["open"] != nil)
+        case "/basic-auth", "/basic-auth-saved":
+            // Each realm its own password: a client that sends the first
+            // one again unasked (same host, same folder) is refused here.
+            let expected = "Basic " + Data("ada:\(path == "/basic-auth" ? "lovelace" : "babbage")".utf8).base64EncodedString()
+            guard request.headers["authorization"] == expected else {
+                let realm = path == "/basic-auth" ? "Overterm test" : "Overterm saved"
+                return respond(
+                    connection, status: 401, headers: ["WWW-Authenticate": "Basic realm=\"\(realm)\"", "Content-Type": "text/html"],
+                    body: Data("<html><head><title>Unauthorized</title></head><body>No.</body></html>".utf8))
+            }
+            return respond(
+                connection, status: 200, headers: ["Content-Type": "text/html"],
+                body: Data("<html><head><title>Signed in</title></head><body>Signed in as ada</body></html>".utf8))
+        case "/download":
+            return respond(
+                connection, status: 200,
+                headers: ["Content-Type": "text/csv", "Content-Disposition": "attachment; filename=\"report.csv\""],
+                body: Data("a,b\n1,2\n".utf8))
         case "/openapi.json":
             return respond(connection, status: 200, headers: ["Content-Type": "application/json"], body: Data(Self.openAPI.utf8))
         case "/graphql":

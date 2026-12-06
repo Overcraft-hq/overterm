@@ -29,6 +29,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private var workspaceObserver: AnyCancellable?
     private var ports: [ListeningPort] = []
     package private(set) lazy var strip = BrowserTabStrip(theme: theme, chrome: chrome)
+    /// The newest download, under the page (`BrowserDownloads`).
+    package private(set) lazy var downloadBar = BrowserDownloadBar(theme: theme, chrome: chrome)
 
     private let back = NSButton()
     private let forward = NSButton()
@@ -257,6 +259,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
+        downloadBar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(downloadBar)
+        NSLayoutConstraint.activate([
+            downloadBar.leadingAnchor.constraint(equalTo: page.leadingAnchor),
+            downloadBar.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+            downloadBar.bottomAnchor.constraint(equalTo: page.bottomAnchor),
+        ])
         progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
         consoleHeight = consolePanel.heightAnchor.constraint(equalToConstant: 0)
         findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
