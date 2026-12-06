@@ -344,6 +344,7 @@ version is tagged `v<version>`.
 - API client: an agent's run no longer cancels the one you have going in the Runner — it is refused until yours has finished
 - API client: a request keeps its last 20 responses this session, in memory only; the response bar's clock lists them and compares any with the latest — status, headers and body as a diff
 - API client: a server-sent events response shows its events as they come, with the time to the first, and Stop ends the stream keeping them; the response then has an Events tab
+- API client: a request's … menu lists the cookies its collection was given, by name and domain, to delete one or Clear Cookies; the Timeline shows the Cookie header they added
 
 ## 1.6.8 — 2026-11-26
 
