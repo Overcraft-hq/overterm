@@ -130,6 +130,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// A Bruno request, shown in place of its file's text.
     package private(set) var requestHost: NSHostingView<AnyView>!
     private var pendingPreview: DispatchWorkItem?
+    /// Consoles whose open transaction was already asked about in the close going on (DB-G8).
+    private var closingPastTransaction: Set<ObjectIdentifier> = []
     private var messageLabel: NSTextField!
     /// What a file the editor can't show says, and the buttons under it (EDIT-U13).
     package private(set) var unshownView: NSStackView!
@@ -1580,6 +1582,29 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// Unsaved edits: Save, Don't Save, or Cancel. `proceed` is false only
     /// for Cancel (or a failed save).
     private func confirmDiscard(_ buffer: EditorBuffer, _ proceed: @escaping (Bool) -> Void) {
+        // A console's transaction left open (DB-G8): said first, once.
+        if let console = buffer.consolePart, let question = console.closeQuestion(), !closingPastTransaction.contains(ObjectIdentifier(console)),
+            let window = view.window
+        {
+            let alert = NSAlert()
+            alert.messageText = "Close with the transaction open?"
+            alert.informativeText = question
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Close Anyway")
+            alert.beginSheetModal(for: window) { [weak self] response in
+                MainActor.assumeIsolated {
+                    guard response == .alertSecondButtonReturn, let self else { return proceed(false) }
+                    // Not asked again while the rest of this close is.
+                    let id = ObjectIdentifier(console)
+                    self.closingPastTransaction.insert(id)
+                    self.confirmDiscard(buffer) { [weak self] ok in
+                        self?.closingPastTransaction.remove(id)
+                        proceed(ok)
+                    }
+                }
+            }
+            return
+        }
         // A console's rows edited and not saved: asked about first, then the file.
         if let console = buffer.consolePart, console.unsavedEdits() > 0, let window = view.window {
             Task { @MainActor [weak self] in

@@ -312,6 +312,24 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertEqual(StorageCopy.linkLifetimes.last?.seconds, 604_800, "SigV4's longest")
     }
 
+    // MARK: DB-G8
+
+    func testATransactionIsReadFromTheStatements() {
+        XCTAssertTrue(SQLTransactions.after(["BEGIN"], open: false, kind: .mysql))
+        XCTAssertTrue(SQLTransactions.after(["start transaction read only"], open: false, kind: .mariadb))
+        XCTAssertFalse(SQLTransactions.after(["BEGIN", "UPDATE t SET a = 1", "COMMIT"], open: false, kind: .mysql))
+        XCTAssertTrue(SQLTransactions.after(["ROLLBACK TO SAVEPOINT s"], open: true, kind: .postgres), "a savepoint's rollback keeps it")
+        XCTAssertFalse(SQLTransactions.after(["ROLLBACK;"], open: true, kind: .postgres))
+        XCTAssertFalse(SQLTransactions.after(["CREATE TABLE x (a int)"], open: true, kind: .mysql), "MySQL's DDL commits")
+        XCTAssertTrue(SQLTransactions.after(["CREATE TABLE x (a int)"], open: true, kind: .postgres), "PostgreSQL's doesn't")
+        XCTAssertTrue(SQLTransactions.after(["UPDATE t SET a = 1"], open: false, kind: .oracle), "Oracle opens one with a change")
+        XCTAssertFalse(SQLTransactions.after(["BEGIN NULL; END;"], open: false, kind: .oracle), "a PL/SQL block isn't one")
+        XCTAssertFalse(SQLTransactions.after(["SELECT 'BEGIN'"], open: false, kind: .mysql), "a word in a string")
+        XCTAssertEqual(SQLTransactions.postgresAnswer(QueryResult(columns: ["?column?"], rows: [["true"]])), true)
+        XCTAssertEqual(SQLTransactions.postgresAnswer(QueryResult(columns: ["?column?"], rows: [["false"]])), false)
+        XCTAssertNil(SQLTransactions.postgresAnswer(QueryResult()))
+    }
+
     // MARK: DB-G6
 
     func testFetchedRowsAreSearchedByEveryWord() {
