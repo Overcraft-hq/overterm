@@ -112,7 +112,15 @@ final class ScreenshotOCRTests: XCTestCase {
     func testARenderedPictureHasItsTokenAndValueBoxedAndNothingElse() async throws {
         let secret = "shot-secret-value-1234"
         let (png, parts) = Self.render([["Token", token], ["Env", secret], ["Nothing", "secret", "here"]])
-        let shot = try await ScreenshotOCR.masked(png, values: [secret])
+        let shot: PictureScreenshot
+        do {
+            shot = try await ScreenshotOCR.masked(png, values: [secret])
+        } catch ScreenshotOCR.Failure.recognition(let why) {
+            // CI's virtual Macs have no text recognition (Vision answers a
+            // bare error); refusing the picture there is the masking's own
+            // rule. It runs on a real Mac.
+            throw XCTSkip("Vision can't recognize text on this machine: \(why)")
+        }
         XCTAssertTrue(shot.masked)
         XCTAssertEqual(shot.hidden, 2, shot.caption)
         let image = try XCTUnwrap(NSBitmapImageRep(data: shot.png)?.cgImage)

@@ -3483,7 +3483,9 @@ driving it are in the same window as the code.
   No agent tool takes the simulator's picture yet; one would go through
   `ScreenshotOCR.masked` under `browser.agentScreenshotMasking`. The
   `simulator` scenario feeds a rendered picture to the camera's own
-  `keepScreenshot`, since no device need be booted.
+  `keepScreenshot`, since no device need be booted; CI's virtual Macs
+  can't recognize text, so `ScreenshotOCRTests`' rendered picture skips
+  there (the picture refused, as the rule says) and runs on a real Mac.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
   while the browser has the keyboard; target=_blank and window.open open a
