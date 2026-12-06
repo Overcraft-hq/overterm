@@ -96,6 +96,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var lightTickAgents: [UUID: (folder: String, shell: String?, following: String?)] = [:]
     /// The screen check's loop (`TerminalWindowController+AgentScreen`).
     package var agentScreenLoop: Task<Void, Never>?
+    /// The agent containers' listeners' reads, while a pane is in one
+    /// that publishes ports (`TerminalWindowController+AgentContainerRuntime`).
+    package var agentContainerPortsLoop: Task<Void, Never>?
+    /// What each container's listeners were at the last read, by name.
+    package var agentContainerListening: [String: AgentContainerPortRead] = [:]
     /// Its per-pane state, by `processTag`.
     package var agentScreenPanes: [String: AgentScreenPane] = [:]
     /// A round still reading: the next one skips.
@@ -3620,6 +3625,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         guard let strip = tabBarView, let theme, let frame = store.tabFrames[tab.id] else { return }
         // A split tab's groups are labelled by what each pane runs.
         let model = TabInfoModel(tab: tab, claudeReader: claudeReader) { [weak self] pane in self?.blocks(of: pane).ledger.running?.command }
+        // What runs in its panes' containers: `docker top`, out of this Mac's tree.
+        if tab.terminals.contains(where: { $0.sandbox.isolation == .container }) {
+            model.containerTop = { [weak self, weak tab] in
+                guard let self, let tab else { return [] }
+                return await self.agentContainerTops(of: tab)
+            }
+        }
         let popover = NSPopover()
         popover.behavior = .transient
         // Its contents are painted in the terminal's colours; its controls

@@ -44,6 +44,8 @@ extension TerminalWindowController {
                     tab.objectWillChange.send()
                     self.store.objectWillChange.send()
                     for (pane, targets) in zip(panes, sets) { pane.suspend(targets) }
+                    // An agent's container: paused once all its panes are.
+                    self.suspendAgentContainers(of: panes.filter(\.isSuspended), suspended: true)
                 }
             }
         }
@@ -52,7 +54,9 @@ extension TerminalWindowController {
     package func resumeTab(_ tab: Tab) {
         tab.objectWillChange.send()
         store.objectWillChange.send()
+        let suspended = tab.terminals.filter(\.isSuspended)
         tab.terminals.forEach { $0.resume() }
+        suspendAgentContainers(of: suspended, suspended: false)
         if store.selected === tab { tab.terminal.window?.makeFirstResponder(tab.terminal) }
     }
 

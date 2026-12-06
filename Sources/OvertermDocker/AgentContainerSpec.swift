@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// An agent's container for one worktree, as Overterm makes it
@@ -26,8 +27,14 @@ import Foundation
 /// - Docker's default network (stage 1: open, this Mac's local services
 ///   too, which the chip will say); `network` is the seam for stage 2's
 ///   internal network and proxy. Ports published at creation on
-///   127.0.0.1 (`ports`), Docker picking the host's; stage 2 forwards
-///   instead, since publishing does nothing on an internal network.
+///   127.0.0.1 (`ports`), each at the same number on the Mac — the task's
+///   port block, so `$PORT` inside is `localhost:$PORT` outside; stage 2
+///   forwards instead, since publishing does nothing on an internal
+///   network.
+/// - Claude Code's own folder on a named volume (`claudeVolume`, one per
+///   repository): its sign-in, settings and transcripts outlive the
+///   container, so `/login` is done once a repository — never a copy of
+///   this Mac's `~/.claude` or its keychain item.
 package struct AgentContainerSpec: Equatable, Sendable {
     /// What git says of the worktree, and what is there — read, never
     /// guessed (`AgentContainers.checkout(of:)`). Real paths.
@@ -132,8 +139,17 @@ package struct AgentContainerSpec: Equatable, Sendable {
     /// panes' config files (the token stays in each exec's environment).
     package var mcpFolder: String?
     package var limits: Limits
-    /// Container ports published on 127.0.0.1, the host's port Docker's.
+    /// Container ports published on 127.0.0.1 at the same number on the
+    /// Mac (the task's port block): a server on `$PORT` inside is
+    /// `localhost:$PORT` here.
     package var ports: [Int]
+    /// The named volume Claude Code's folder is on (`claudeVolumeName`),
+    /// mounted at `claudeHome` with `CLAUDE_CONFIG_DIR` naming it; nil
+    /// for none (the agent's sign-in goes with the container).
+    package var claudeVolume: String?
+    /// Who made it: this app's support folder, hashed (`AgentContainers.owner`).
+    /// The launch sweep removes only containers carrying its own.
+    package var owner: String?
     package var network: Network
     /// The user's home, for the checks: nothing of it is mounted but the
     /// worktree and the repository.
@@ -142,7 +158,7 @@ package struct AgentContainerSpec: Equatable, Sendable {
     package init(
         name: String, image: String, checkout: Checkout, task: String, identity: Identity? = nil, mcpFolder: String? = nil,
         limits: Limits = .defaults(engineCPUs: nil, engineMemory: nil), ports: [Int] = [], network: Network = .dockerDefault,
-        home: String = NSHomeDirectory()
+        claudeVolume: String? = nil, owner: String? = nil, home: String = NSHomeDirectory()
     ) {
         self.name = name
         self.image = image
@@ -153,6 +169,8 @@ package struct AgentContainerSpec: Equatable, Sendable {
         self.limits = limits
         self.ports = ports
         self.network = network
+        self.claudeVolume = claudeVolume
+        self.owner = owner
         self.home = home
     }
 
@@ -172,11 +190,31 @@ package struct AgentContainerSpec: Equatable, Sendable {
     package static let repositoryLabel = "overterm.repository"
     package static let imageLabel = "overterm.image"
     package static let taskLabel = "overterm.task"
+    /// Whose it is: `AgentContainers.owner`, this app's support folder.
+    package static let ownerLabel = "overterm.owner"
+    /// A Claude identity volume's label (`claudeVolume`).
+    package static let identityLabel = "overterm.agent-identity"
+
+    /// Where Claude Code's folder is inside: the volume's mount, and
+    /// `CLAUDE_CONFIG_DIR` — so its `.claude.json` (onboarding, settings)
+    /// is in the volume too, not beside it in the home folder.
+    package static let claudeHome = "/home/agent/.claude"
+    package static let claudeConfigVariable = "CLAUDE_CONFIG_DIR"
+
+    /// A repository's Claude identity volume: `overterm-claude-<name>-<hash>`,
+    /// the hash of its path, so two repositories of one name are two
+    /// volumes. Per repository, not per app: an agent in one project
+    /// never reads another's transcripts; one `/login` a repository.
+    package static func claudeVolumeName(repository: String) -> String {
+        let digest = SHA256.hash(data: Data(repository.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+        let base = String(("overterm-claude-" + slug(URL(fileURLWithPath: repository).lastPathComponent)).prefix(50))
+        return (base.hasSuffix("-") ? String(base.dropLast()) : base) + "-" + digest
+    }
 
     /// Every variable the container is made with; nothing else is ever
     /// set at create — not a token, a key or an agent's socket.
     package static let environmentNames: Set<String> = [
-        "HOME", "TERM", "TERM_PROGRAM", "COLORTERM", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL",
+        "HOME", "TERM", "TERM_PROGRAM", "COLORTERM", "CLAUDE_CONFIG_DIR", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL",
     ]
 
     /// Folders of the home that are never mounted, whole or in part.
@@ -208,6 +246,7 @@ package struct AgentContainerSpec: Equatable, Sendable {
     /// `KEY=value`, the closed set of `environmentNames`.
     package var environment: [String] {
         var env = ["HOME=\(Self.agentHome)", "TERM=xterm-256color", "TERM_PROGRAM=ghostty", "COLORTERM=truecolor"]
+        if claudeVolume != nil { env.append("\(Self.claudeConfigVariable)=\(Self.claudeHome)") }
         if let identity, !identity.name.isEmpty, !identity.email.isEmpty {
             env += [
                 "GIT_AUTHOR_NAME=\(identity.name)", "GIT_AUTHOR_EMAIL=\(identity.email)", "GIT_COMMITTER_NAME=\(identity.name)",
@@ -218,16 +257,25 @@ package struct AgentContainerSpec: Equatable, Sendable {
     }
 
     package var labels: [String: String] {
-        [
+        var labels = [
             Self.label: "1", Self.worktreeLabel: checkout.worktree, Self.repositoryLabel: checkout.repository, Self.imageLabel: image,
             Self.taskLabel: task,
         ]
+        if let owner { labels[Self.ownerLabel] = owner }
+        return labels
+    }
+
+    /// The identity volume's labels, set by the engine as it makes it.
+    package var volumeLabels: [String: String] {
+        [Self.identityLabel: "1", Self.repositoryLabel: checkout.repository]
     }
 
     /// Why this container mustn't be made, or nil.
     package var refusal: String? {
         if !Self.isName(name) { return "“\(name)” isn't a container name Docker takes." }
         if image.trimmingCharacters(in: .whitespaces).isEmpty || image.hasPrefix("-") { return "No image to make it from." }
+        if let claudeVolume, !Self.isName(claudeVolume) { return "“\(claudeVolume)” isn't a volume name Docker takes." }
+        if let bad = ports.first(where: { !(1...65535).contains($0) }) { return "\(bad) isn't a port." }
         let paths = [checkout.worktree, checkout.gitDir, checkout.commonDir] + (mcpFolder.map { [$0] } ?? [])
         for path in paths where !Self.isPlain(path) { return "“\(path)” isn't a plain absolute path." }
         if !Self.inside(checkout.gitDir, checkout.commonDir) { return "The worktree's git folder isn't in its repository's." }
@@ -256,11 +304,17 @@ package struct AgentContainerSpec: Equatable, Sendable {
         var bindings: [String: [[String: String]]] = [:]
         for port in ports {
             exposed["\(port)/tcp"] = [:]
-            bindings["\(port)/tcp"] = [["HostIp": "127.0.0.1", "HostPort": ""]]
+            bindings["\(port)/tcp"] = [["HostIp": "127.0.0.1", "HostPort": String(port)]]
+        }
+        var mounted: [[String: Any]] = mounts.map { ["Type": "bind", "Source": $0.source, "Target": $0.target, "ReadOnly": $0.readOnly] }
+        if let claudeVolume {
+            mounted.append([
+                "Type": "volume", "Source": claudeVolume, "Target": Self.claudeHome, "ReadOnly": false, "VolumeOptions": ["Labels": volumeLabels],
+            ])
         }
         let host: [String: Any] = [
             "Init": true,
-            "Mounts": mounts.map { ["Type": "bind", "Source": $0.source, "Target": $0.target, "ReadOnly": $0.readOnly] as [String: Any] },
+            "Mounts": mounted,
             "Memory": limits.memory, "MemorySwap": limits.memory, "NanoCpus": Int(limits.cpus * 1_000_000_000), "PidsLimit": limits.pids,
             "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges"], "PortBindings": bindings, "NetworkMode": networkMode,
             "RestartPolicy": ["Name": "no"],
@@ -291,7 +345,12 @@ package struct AgentContainerSpec: Equatable, Sendable {
             if mount.readOnly { fields.append("readonly") }
             words += ["--mount", fields.map(Self.csvField).joined(separator: ",")]
         }
-        for port in ports { words += ["-p", "127.0.0.1::\(port)"] }
+        if let claudeVolume {
+            var fields = ["type=volume", "source=\(claudeVolume)", "target=\(Self.claudeHome)"]
+            fields += volumeLabels.keys.sorted().map { "volume-label=\($0)=\(volumeLabels[$0] ?? "")" }
+            words += ["--mount", fields.map(Self.csvField).joined(separator: ",")]
+        }
+        for port in ports { words += ["-p", "127.0.0.1:\(port):\(port)"] }
         words.append(image)
         words += Self.command
         return words.map(Self.quote).joined(separator: " ")
