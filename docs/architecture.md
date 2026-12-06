@@ -3455,6 +3455,15 @@ driving it are in the same window as the code.
   (`MCPToolListings.note`) until every such pane has read the list again
   or closed. Announcing the change itself — a GET stream and
   `notifications/tools/list_changed` — is left for later.
+- **One name a concept** (MCP-U7, `MCPArgumentAliases`, pure): a text
+  filter, a count, a size and a statement had a name per group (`contains`,
+  `grep`, `filter`; `limit`, `tail`; `max_chars`, `max_body_chars`,
+  `max_bytes`; `sql`, `statement`). Before a call, another name of a group
+  is read as the one the tool's schema takes — its own wins when both are
+  given — and the server's instructions say so. Additive: no tool or
+  argument renamed. Not folded: "only errors" (`errors_only`,
+  `warnings_only`, `failing_only`, Docker's `level`), whose meanings
+  differ; one name for those would be a breaking change.
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.

@@ -292,6 +292,7 @@ version is tagged `v<version>`.
 - Notes: what can't be done is said instead of a beep — a task that moved since the list was read, a branch's note asked off a branch or outside a checkout, a pasted image that couldn't be saved, a linked note that couldn't be made, a link a note may not open — and a drop's names already there are said in one sheet, not one each
 - Agents: a write you decline, a setting that refuses a tool, or something not found comes back to the agent as the tool's answer, not as a broken call
 - Settings: an agent tool switch changed while agents are running says beside itself that they see it only after a restart
+- Agents: Overterm's tools take each other's argument names — contains, grep or filter; limit or tail; max_chars, max_body_chars or max_bytes; statement for db_query's sql
 
 ## 1.6.8 — 2026-11-26
 

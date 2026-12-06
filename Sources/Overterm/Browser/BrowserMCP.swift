@@ -96,7 +96,8 @@ package enum BrowserMCP {
             return reply(["tools": tools])
         case "tools/call":
             guard let name = params["name"] as? String else { return failure(-32602, "No tool name.") }
-            let arguments = params["arguments"] as? [String: Any] ?? [:]
+            // Another group's name for the same thing read as this tool's own (MCP-U7).
+            let arguments = MCPArgumentAliases.normalized(params["arguments"] as? [String: Any] ?? [:], properties: properties(of: name, in: settings))
             // Every tool's answer leaves through `AgentText` (SEC-N1): one
             // gate, so a tool that forgot `Secrets` hands on nothing more.
             // The pane's call, in its log (MCP-U3): memory only.
@@ -115,6 +116,15 @@ package enum BrowserMCP {
         default:
             return failure(-32601, "Method not found: \(method)")
         }
+    }
+
+    /// The argument names `name`'s schema lists, of the tools offered now;
+    /// none for a tool not offered.
+    private static func properties(of name: String, in settings: Settings) -> Set<String> {
+        guard let tool = offered(in: settings).first(where: { $0["name"] as? String == name }),
+            let properties = (tool["inputSchema"] as? [String: Any])?["properties"] as? [String: Any]
+        else { return [] }
+        return Set(properties.keys)
     }
 
     /// One tool's call: a feature's, else the browser's.
@@ -329,6 +339,7 @@ package enum BrowserMCP {
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
+        if !parts.isEmpty { parts.append(MCPArgumentAliases.instructions) }
         return parts.joined(separator: " ")
     }
 

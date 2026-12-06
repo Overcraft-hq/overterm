@@ -41,6 +41,9 @@ extension E2ERunner {
         let read = await call("db_query", ["connection": "agent db", "sql": "SELECT name FROM users ORDER BY id"])
         check("db_query reads rows", read.text.contains("| Ada") && read.text.contains("2 rows"), read.text)
         check("what it ran is in the history", model.history.first?.sql == "SELECT name FROM users ORDER BY id")
+        // MCP-U7: the name other tools use for a statement works here too; `sql` still does.
+        let aliased = await call("db_query", ["connection": "agent db", "statement": "SELECT name FROM users ORDER BY id DESC"])
+        check("db_query takes “statement” for “sql”", aliased.text.contains("| Ada") && !aliased.isError, aliased.text)
 
         let write = await call("db_query", ["sql": "DELETE FROM users WHERE id = 2"])
         check("a write is refused while agents only read", write.isError && write.text.contains("Settings ▸ Database"), write.text)
