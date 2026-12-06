@@ -496,6 +496,8 @@ extension DockerPageModel {
     }
 
     package func createVolume(_ name: String) {
+        // A read-only engine (`writable: false`) gets nothing new.
+        if let why = engineGuard?.readOnlyReason { return refuse("New Volume", why) }
         if let refusal = DockerNewResource.refusal(name, kind: "volume", taken: docker.volumes.map(\.Name)) {
             error = refusal
             return
@@ -517,6 +519,7 @@ extension DockerPageModel {
     }
 
     package func createNetwork(_ name: String) {
+        if let why = engineGuard?.readOnlyReason { return refuse("New Network", why) }
         if let refusal = DockerNewResource.refusal(name, kind: "network", taken: docker.networks.map(\.Name)) {
             error = refusal
             return

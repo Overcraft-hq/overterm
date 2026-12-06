@@ -483,6 +483,7 @@ extension DockerPageModel {
     }
 
     package func importVolume(_ name: String, from file: URL) {
+        if let why = engineGuard?.readOnlyReason { return refuse("Import Into a New Volume", why) }
         transfer("Importing into \(name)") { [weak self, docker] in
             guard let engine = docker.engine, let image = await self?.helperImage() else { throw DockerError.noHelperImage }
             try await engine.import(volume: name, from: file, using: image)
@@ -493,6 +494,7 @@ extension DockerPageModel {
 
     /// A copy under another name: exported, then imported.
     package func cloneVolume(_ volume: VolumeSummary, as name: String) {
+        if let why = engineGuard?.readOnlyReason { return refuse("Clone \(volume.shortName)", why) }
         transfer("Cloning \(volume.shortName)") { [weak self, docker] in
             guard let engine = docker.engine, let image = await self?.helperImage() else { throw DockerError.noHelperImage }
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-clone-\(UUID().uuidString).tar")
