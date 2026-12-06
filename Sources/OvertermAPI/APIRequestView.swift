@@ -794,6 +794,15 @@ package struct APIAuthEditor: View {
                     Text("Query Params").tag("queryparams")
                 }
                 .fixedSize()
+            case .awsv4:
+                // Signed over the request as it goes (API-G4).
+                field("Access Key ID", "accessKeyId", mode: .awsv4)
+                field("Secret Access Key", "secretAccessKey", mode: .awsv4, secure: true, revealable: true)
+                field("Session Token", "sessionToken", mode: .awsv4, secure: true, revealable: true)
+                field("Service", "service", mode: .awsv4)
+                field("Region", "region", mode: .awsv4)
+                field("Profile Name", "profileName", mode: .awsv4)
+                note("A profile isn't read from ~/.aws: use {{variables}} from the environment's secrets for the keys. Service unset: execute-api; region unset: us-east-1.")
             default:
                 note("\(model.authMode.title) is kept in the file as it is; Overterm doesn't send it yet — run this request with bru.")
             }
