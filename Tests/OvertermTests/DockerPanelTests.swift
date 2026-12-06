@@ -121,6 +121,81 @@ final class DockerPanelTests: XCTestCase {
         XCTAssertNil(panel.error)
     }
 
+    // MARK: Failures elsewhere (DOCK-U6)
+
+    private func summary(_ id: String, _ state: String, _ status: String, labels: [String: String]? = nil) -> ContainerSummary {
+        ContainerSummary(Id: id, Names: ["/" + id], Image: "x", Created: 1, Labels: labels, State: state, Status: status)
+    }
+
+    /// One seen up that exits non-zero stays for a while; one that crashed
+    /// before anybody looked, one done (exit 0), a test run's, never.
+    func testAContainerThatFailsWhileWatchedStaysAWhile() {
+        var failures = DockerElsewhereFailures()
+        let start = Date()
+        let keep = DockerElsewhereFailures.keep
+        let tests = ["org.testcontainers": "true"]
+        failures.note(
+            [
+                summary("api", "running", "Up 2 minutes"), summary("job", "running", "Up 1 minute"), summary("pg", "running", "Up", labels: tests),
+                summary("old", "exited", "Exited (1) 3 hours ago"),
+            ], now: start)
+        XCTAssertTrue(failures.since.isEmpty, "nothing wrong yet; a crash from before isn't one seen")
+        let down = [
+            summary("api", "exited", "Exited (137) 1 second ago"), summary("job", "exited", "Exited (0) 1 second ago"),
+            summary("pg", "exited", "Exited (137) 1 second ago", labels: tests), summary("old", "exited", "Exited (1) 3 hours ago"),
+        ]
+        failures.note(down, now: start.addingTimeInterval(10))
+        XCTAssertEqual(Set(failures.since.keys), ["api"], "exit 0 is done, a test run's 137 is its end")
+        failures.note(down, now: start.addingTimeInterval(10 + keep - 1))
+        XCTAssertTrue(failures.shows("api"), "still within its while")
+        failures.note(down, now: start.addingTimeInterval(10 + keep + 1))
+        XCTAssertFalse(failures.shows("api"), "gone after it")
+    }
+
+    /// One unhealthy stays while it is; dismissed, it is gone until it is
+    /// up and well again.
+    func testAnUnhealthyOneStaysUntilDismissed() {
+        var failures = DockerElsewhereFailures()
+        let start = Date()
+        let unhealthy = [summary("web", "running", "Up 5 minutes (unhealthy)")]
+        failures.note(unhealthy, now: start)
+        XCTAssertTrue(failures.shows("web"))
+        failures.note(unhealthy, now: start.addingTimeInterval(DockerElsewhereFailures.keep * 2))
+        XCTAssertTrue(failures.shows("web"), "kept while it is unhealthy")
+        failures.dismiss("web")
+        failures.note(unhealthy, now: start.addingTimeInterval(DockerElsewhereFailures.keep * 3))
+        XCTAssertFalse(failures.shows("web"), "dismissed: not listed again")
+        failures.note([summary("web", "running", "Up 6 minutes (healthy)")], now: start)
+        failures.note(unhealthy, now: start)
+        XCTAssertTrue(failures.shows("web"), "well again, then not: listed again")
+        XCTAssertEqual(DockerPanelView.elsewhereTitle(showAll: true, failing: false), "Running elsewhere")
+        XCTAssertEqual(DockerPanelView.elsewhereTitle(showAll: true, failing: true), "Elsewhere")
+        XCTAssertEqual(DockerPanelView.elsewhereTitle(showAll: false, failing: true), "Failed elsewhere")
+    }
+
+    /// Against the engine: a stray container that crashes stays in the
+    /// panel's elsewhere, listed even with Settings ▸ Docker showing
+    /// nothing else; one in the checkout is the checkout's, not here.
+    func testAStrayCrashStaysInThePanel() async throws {
+        let mine = fake.add(name: "shop-web-1", project: "shop", workingDir: "/Users/me/shop", service: "web")
+        let stray = fake.add(name: "stray", image: "redis:7")
+        model.start()
+        try await eventually("the containers") { model.containers.count == 2 }
+        let panel = DockerPanelModel(docker: model)
+        defer { panel.close() }
+        panel.checkout = URL(fileURLWithPath: "/Users/me/shop")
+        XCTAssertEqual(panel.elsewhere(showAll: true).map(\.Id), [stray])
+        XCTAssertTrue(panel.elsewhere(showAll: false).isEmpty, "running: listed only when asked for")
+        fake.set(stray, state: .exited, exitCode: 1)
+        fake.set(mine, state: .exited, exitCode: 2)
+        try await eventually("its crash kept") { panel.failures.shows(stray) }
+        XCTAssertEqual(panel.elsewhere(showAll: true).map(\.Id), [stray], "the checkout's own isn't elsewhere")
+        XCTAssertEqual(panel.elsewhere(showAll: false).map(\.Id), [stray], "a failure is listed whatever the setting")
+        XCTAssertEqual(panel.keyRows(showAll: false).last, stray, "and the keyboard reaches it")
+        panel.dismissFailure(stray)
+        XCTAssertTrue(panel.elsewhere(showAll: true).isEmpty, "dismissed")
+    }
+
     /// One thing in the slot at a time; a project's merged logs followed
     /// only while its Logs tab shows there.
     func testAProjectInTheSlotIsFollowedOnlyWhileItsLogsShow() async throws {

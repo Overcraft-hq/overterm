@@ -6035,7 +6035,12 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   can't act saying why on the panel's line (`TerminalWindowController+DockerKeys`).
   A verb the panel runs marks its container's row and its project's busy
   until the engine answers (`busy`); the panel's line has a × to dismiss
-  it. Until a project of its name (or one
+  it. Outside the checkout (DOCK-U6), what runs is listed when
+  `docker.showAllContainers` says so, and what went wrong while the panel
+  watched whether or not (`DockerElsewhereFailures`, pure: one seen up
+  that exits non-zero or dies kept 5 minutes, one unhealthy while it is,
+  a test run's never, until its × — `elsewhere(showAll:)`): red, its exit
+  code beside it, Ask Why in its menu. Until a project of its name (or one
   made from its files) runs here, the checkout's compose file is also
   listed as its stack before it runs (above); when Compose can't be asked,
   the file still offers `up`. The panel, like the page,

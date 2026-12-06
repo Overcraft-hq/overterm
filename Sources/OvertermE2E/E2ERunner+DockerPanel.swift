@@ -122,5 +122,26 @@ extension E2ERunner {
         app.toggleDiff(nil)
         check("the slot closed, nothing followed", await eventually(3) { fake.openStreams == base }, fake.streams)
     }
+
+    /// A container outside the checkout that crashes stays in the panel's
+    /// elsewhere a while — red, its exit code, Ask Why in its menu, a × to
+    /// let it go — where it used to drop off without a trace (DOCK-U6).
+    func dockerPanelFailureChecks(_ fake: FakeDockerEngine, elsewhere: String) async {
+        let docker = DockerModel.shared
+        let panel = app.dockerPanel
+        fake.set(elsewhere, state: .exited, exitCode: 3)
+        check(
+            "a stray container that crashes stays in the panel", await eventually(5) { panel.failures.shows(elsewhere) && panel.others.contains { $0.Id == elsewhere } },
+            "\(panel.others.map(\.name))")
+        let said = await eventually(3) {
+            self.app.sidebarItem.flatMap { Self.accessibilityElement("docker.panel.failed.ot-elsewhere", in: $0.viewController.view) }?.text.contains("exited (3)") == true
+        }
+        check("saying how it ended", said)
+        check("its menu has Ask Why", docker.container(elsewhere).map { panel.verbs($0).contains { $0.title == "Ask Why" } } == true)
+        panel.dismissFailure(elsewhere)
+        check("its × lets it go", !panel.others.contains { $0.Id == elsewhere })
+        fake.set(elsewhere, state: .running)
+        check("running again, it is listed as before", await eventually(5) { panel.others.contains { $0.Id == elsewhere } && !panel.failures.shows(elsewhere) })
+    }
 }
 #endif

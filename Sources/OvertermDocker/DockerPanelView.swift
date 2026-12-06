@@ -64,10 +64,16 @@ package final class DockerPanelModel: ObservableObject {
     package let checkoutCompose: ComposeFileModel
 
     private var streams: AnyCancellable?
+    /// Containers outside the checkout that went wrong while watched
+    /// (DOCK-U6): listed elsewhere, red, for a while.
+    @Published package private(set) var failures = DockerElsewhereFailures()
+    private var failureWatch: AnyCancellable?
 
     package init(docker: DockerModel = .shared, checkoutCompose: ComposeFileModel? = nil) {
         self.docker = docker
         self.checkoutCompose = checkoutCompose ?? ComposeFileModel(docker: docker)
+        // The emitted list: @Published fires before it lands.
+        failureWatch = docker.$containers.sink { [weak self] containers in self?.noteFailures(containers) }
         streams = Publishers.CombineLatest4($picked, $tab, $slotVisible, $pickedProject)
             .combineLatest($projectTab)
             .sink { [weak self] _ in
@@ -141,12 +147,41 @@ package final class DockerPanelModel: ObservableObject {
     /// The checkout's compose projects: its stack.
     package var here: [ComposeProject] { checkout.map { docker.projects(in: $0) } ?? [] }
 
-    /// What else runs: containers of other projects, or of none. Not
-    /// Testcontainers': a test run's dozen would bury the rest (`runs`).
-    package var others: [ContainerSummary] {
+    /// What else runs: containers of other projects, or of none — and those
+    /// that went wrong while watched (`failures`). Not Testcontainers': a
+    /// test run's dozen would bury the rest (`runs`).
+    package var others: [ContainerSummary] { elsewhere(showAll: true) }
+
+    /// The containers the panel lists outside the checkout: what runs when
+    /// `showAll` (Settings ▸ Docker) lists it, and what went wrong
+    /// whether or not (DOCK-U6) — else a stray container's crash shows
+    /// nowhere.
+    package func elsewhere(showAll: Bool) -> [ContainerSummary] {
         let mine = Set(here.flatMap(\.containers).map(\.Id))
-        return docker.containers.filter { $0.state.isUp && !mine.contains($0.Id) && !Testcontainers.isMember($0) }
+        return docker.containers.filter { container in
+            guard !mine.contains(container.Id), !Testcontainers.isMember(container) else { return false }
+            return failures.shows(container.Id) || (showAll && container.state.isUp)
+        }
     }
+
+    /// The list read again: what went wrong noted, and looked at again
+    /// once the newest of them is due to go.
+    private func noteFailures(_ containers: [ContainerSummary]) {
+        var next = failures
+        next.note(containers, now: Date())
+        guard next != failures else { return }
+        let added = !Set(next.since.keys).subtracting(failures.since.keys).isEmpty
+        failures = next
+        guard added else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(DockerElsewhereFailures.keep + 1))
+            guard let self else { return }
+            self.noteFailures(self.docker.containers)
+        }
+    }
+
+    /// A failure's ×: off the list, until it is up and well again.
+    package func dismissFailure(_ id: String) { failures.dismiss(id) }
 
     /// The test runs with something running, the newest first: one row.
     package var runs: [TestcontainersSession] { docker.testcontainers.filter { $0.running > 0 } }
@@ -216,10 +251,8 @@ package final class DockerPanelModel: ObservableObject {
             if !collapsed.contains(tag) { rows += project.containers.map(\.Id) }
         }
         if let plan { rows.append(DockerPageModel.projectTag(plan.name)) }
-        if showAll {
-            rows += others.map(\.Id)
-            if !runs.isEmpty { rows.append(DockerPanelRow.testRunsID) }
-        }
+        rows += elsewhere(showAll: showAll).map(\.Id)
+        if showAll, !runs.isEmpty { rows.append(DockerPanelRow.testRunsID) }
         return rows
     }
 
@@ -356,14 +389,13 @@ package struct DockerPanelView: View {
                 }
                 if let plan { planned(plan) }
                 if here.isEmpty, plan == nil { nothingHere }
-                if settings.bool("docker.showAllContainers") {
-                    let others = panel.others
-                    let runs = panel.runs
-                    if !others.isEmpty || !runs.isEmpty {
-                        section("Running elsewhere")
-                        ForEach(others) { container in row(container, inProject: false) }
-                        if let newest = runs.first { testRuns(runs, newest: newest) }
-                    }
+                let showAll = settings.bool("docker.showAllContainers")
+                let others = panel.elsewhere(showAll: showAll)
+                let runs = showAll ? panel.runs : []
+                if !others.isEmpty || !runs.isEmpty {
+                    section(Self.elsewhereTitle(showAll: showAll, failing: others.contains { panel.failures.shows($0.Id) }))
+                    ForEach(others) { container in elsewhereRow(container) }
+                    if let newest = runs.first { testRuns(runs, newest: newest) }
                 }
             }
             .padding(.bottom, 8)
@@ -489,6 +521,40 @@ package struct DockerPanelView: View {
         .modifier(PanelRowMarks(id: container.Id, picked: panel.picked == container.Id, panel: panel, theme: theme) { show(container) })
         .contextMenu { ResourceVerbMenu(verbs: panel.verbs(container)) }
         .id(container.Id)
+    }
+
+    /// What the section of containers outside the checkout is called: what
+    /// runs there, with what went wrong among it, or — Settings ▸ Docker
+    /// listing nothing else — only what went wrong (DOCK-U6). Pure.
+    package nonisolated static func elsewhereTitle(showAll: Bool, failing: Bool) -> String {
+        guard showAll else { return "Failed elsewhere" }
+        return failing ? "Elsewhere" : "Running elsewhere"
+    }
+
+    /// A container outside the checkout: one that went wrong while watched
+    /// says how — red, its exit code — with a × to let it go; Ask Why is in
+    /// its menu, as on any that failed (DOCK-U6).
+    @ViewBuilder private func elsewhereRow(_ container: ContainerSummary) -> some View {
+        if panel.failures.shows(container.Id) {
+            HStack(spacing: 4) {
+                row(container, inProject: false)
+                Text(verbatim: DockerAttention.trouble(of: container)?.detail ?? "failed").font(.system(size: ChromeMetrics.text(10.5)))
+                    .foregroundStyle(TabStatusStyle.failed).lineLimit(1).fixedSize()
+                    .accessibilityIdentifier("docker.panel.failed.\(container.name)")
+                Button {
+                    panel.dismissFailure(container.Id)
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                        .frame(width: 16, height: 16).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss: off the list until it runs again")
+                .accessibilityLabel(Text(verbatim: "Dismiss \(container.name)"))
+            }
+            .padding(.trailing, 8)
+        } else {
+            row(container, inProject: false)
+        }
     }
 
     private func toggle(_ id: String) {
