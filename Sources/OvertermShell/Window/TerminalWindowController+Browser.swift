@@ -33,6 +33,10 @@ extension TerminalWindowController {
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
         if let simulator = browserColumn?.simulator {
             simulator.onClose = { [weak self] in self?.closeBrowser() }
+            simulator.secretValues = { [weak self] () -> [String] in
+                guard let tab = self?.store.selected else { return [] }
+                return ScreenshotMask.secretValues(of: tab)
+            }
             simulator.onToggleZoom = { [weak self] in
                 guard let self else { return }
                 self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)
