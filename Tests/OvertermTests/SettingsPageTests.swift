@@ -296,4 +296,26 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertNil(page.pendingJSONKey)
         XCTAssertEqual(editor.textView.selectedRange(), expected)
     }
+
+    // MARK: SET-U10's sliders
+
+    /// Dragged: written once, on release. Moved with no drag (arrow keys,
+    /// VoiceOver): written at once, since no release comes.
+    func testASliderSavesOnReleaseOrAtOnceWithoutADrag() {
+        var edit = SliderEdit()
+        XCTAssertNil(edit.editingChanged(true, saved: 0.5))
+        XCTAssertNil(edit.moved(to: 0.6, saved: 0.5))
+        XCTAssertNil(edit.moved(to: 0.7, saved: 0.5))
+        XCTAssertEqual(edit.held, 0.7)
+        XCTAssertEqual(edit.editingChanged(false, saved: 0.5), 0.7)
+        XCTAssertNil(edit.held)
+        // Dragged back to where it was: nothing written.
+        XCTAssertNil(edit.editingChanged(true, saved: 0.7))
+        XCTAssertNil(edit.moved(to: 0.7, saved: 0.7))
+        XCTAssertNil(edit.editingChanged(false, saved: 0.7))
+        // An increment with no drag.
+        XCTAssertEqual(edit.moved(to: 0.8, saved: 0.7), 0.8)
+        XCTAssertNil(edit.held)
+        XCTAssertNil(edit.moved(to: 0.8, saved: 0.8))
+    }
 }

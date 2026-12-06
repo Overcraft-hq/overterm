@@ -1190,21 +1190,50 @@ private struct SettingSlider: View {
     let step: Double
     @ObservedObject var theme: ChromeTheme
     let onCommit: (Double) -> Void
-    @State private var dragged: Double?
+    @State private var edit = SliderEdit()
 
     var body: some View {
         HStack {
             Slider(
-                value: Binding(get: { dragged ?? value }, set: { dragged = ($0 / step).rounded() * step }), in: range,
+                value: Binding(
+                    get: { edit.held ?? value },
+                    set: { if let moved = edit.moved(to: ($0 / step).rounded() * step, saved: value) { onCommit(moved) } }), in: range,
                 onEditingChanged: { editing in
-                    guard !editing, let dragged else { return }
-                    self.dragged = nil
-                    if dragged != value { onCommit(dragged) }
+                    if let released = edit.editingChanged(editing, saved: value) { onCommit(released) }
                 }
             )
             .frame(width: 180)
-            Text(verbatim: String(format: "%.2f", dragged ?? value)).monospacedDigit().foregroundStyle(theme.dimText)
+            Text(verbatim: String(format: "%.2f", edit.held ?? value)).monospacedDigit().foregroundStyle(theme.dimText)
         }
+    }
+}
+
+/// A slider's value as it moves (SET-U10): held while it is dragged and
+/// written on release; moved with no drag going — arrow keys, VoiceOver's
+/// increment — written at once, since no release will come. Pure.
+package struct SliderEdit: Equatable {
+    package private(set) var editing = false
+    /// The value dragged to, not written yet.
+    package private(set) var held: Double?
+
+    package init() {}
+
+    /// The slider moved to `value`: what to write now, if anything.
+    package mutating func moved(to value: Double, saved: Double) -> Double? {
+        if editing {
+            held = value
+            return nil
+        }
+        held = nil
+        return value != saved ? value : nil
+    }
+
+    /// A drag began or ended: on release, the value it ended at, if it changed.
+    package mutating func editingChanged(_ editing: Bool, saved: Double) -> Double? {
+        self.editing = editing
+        guard !editing, let held else { return nil }
+        self.held = nil
+        return held != saved ? held : nil
     }
 }
 
