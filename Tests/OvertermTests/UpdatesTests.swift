@@ -229,6 +229,18 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(UpdateChecker.brewUpgrade, "brew upgrade --cask overterm")
     }
 
+    /// The cask installed and another copy running: only the cask's own app
+    /// is offered its upgrade.
+    func testOnlyTheCasksOwnAppIsSaidInstalledWithHomebrew() {
+        let cask = "/opt/homebrew/Caskroom/overterm"
+        XCTAssertTrue(UpdateChecker.isCaskApp("/Applications/Overterm.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertTrue(UpdateChecker.isCaskApp("/Users/me/Applications/Overterm.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertTrue(UpdateChecker.isCaskApp(cask + "/1.6.3/Overterm.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertFalse(UpdateChecker.isCaskApp("/Users/me/Downloads/Overterm.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertFalse(UpdateChecker.isCaskApp("/Applications/Overterm Dev.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertFalse(UpdateChecker.isCaskApp("/opt/homebrew/Caskroom/overterm-dev/1/Overterm.app", caskroom: cask, home: "/Users/me"))
+    }
+
     @MainActor func testAScenariosCaskroomStandsInForTheMacs() {
         let updates = UpdateChecker.shared
         updates.caskroomOverride = "/opt/homebrew/Caskroom/overterm"

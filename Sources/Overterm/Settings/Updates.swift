@@ -126,14 +126,30 @@ package final class UpdateChecker: ObservableObject {
         ["/opt/homebrew/Caskroom/overterm", "/usr/local/Caskroom/overterm"].first(where: exists)
     }
 
+    /// Whether `bundle`, the running app's path, is the one the cask
+    /// manages: Homebrew moves it to /Applications (or ~/Applications, its
+    /// `--appdir`) as Overterm.app, or links it from `caskroom`. A copy run
+    /// from anywhere else — a download, a build — isn't, even with the
+    /// cask installed: its upgrade would update the other one. Pure.
+    package nonisolated static func isCaskApp(_ bundle: String, caskroom: String, home: String) -> Bool {
+        let places = ["/Applications/Overterm.app", (home as NSString).appendingPathComponent("Applications/Overterm.app")]
+        return places.contains(bundle) || bundle.hasPrefix(caskroom + "/")
+    }
+
     /// A scenario's Caskroom; an isolated run looks at none of the Mac's.
     @Published package var caskroomOverride: String?
 
-    /// The Caskroom folder when this Overterm was installed by the cask.
+    /// The Caskroom folder when this Overterm, the one running, was
+    /// installed by the cask.
     package var homebrewCask: String? {
         if let caskroomOverride { return caskroomOverride }
-        guard !AppEnvironment.isIsolated else { return nil }
-        return Self.caskroom { FileManager.default.fileExists(atPath: $0) }
+        guard !AppEnvironment.isIsolated, let caskroom = Self.caskroom(exists: { FileManager.default.fileExists(atPath: $0) }) else {
+            return nil
+        }
+        let bundle = Bundle.main.bundleURL
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let paths = [bundle.standardizedFileURL.path, bundle.resolvingSymlinksInPath().path]
+        return paths.contains { Self.isCaskApp($0, caskroom: caskroom, home: home) } ? caskroom : nil
     }
 
     /// Once a day at launch, when Settings allows it; quiet unless newer.
