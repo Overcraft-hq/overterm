@@ -323,6 +323,17 @@ final class APIRequestTests: XCTestCase {
 
     /// API-G6: the Cookie the session added is said with the response,
     /// and a collection's cookies are listed and deleted one at a time.
+    /// API-G7: the headers come as Foundation's dictionary — listed by
+    /// name, and the Headers tab says what that loses.
+    func testHeadersAreListedByNameAndTheTabSaysWhy() async throws {
+        let response = try await APIClient().send(try plan("get {\n  url: \(server.baseURL)/echo\n}\n"))
+        let names = response.headers.map { $0.name.lowercased() }
+        XCTAssertEqual(names, names.sorted())
+        for words in ["sorted by name", "order", "case", "twice"] {
+            XCTAssertTrue(APIResponseView.headersNote.contains(words), words)
+        }
+    }
+
     @MainActor
     func testTheCookiesSentAreSaidAndCanBeDeleted() async throws {
         let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
