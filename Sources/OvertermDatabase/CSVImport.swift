@@ -92,12 +92,12 @@ package enum CSVImportFlow {
                             try await confirmation.run()
                             await session.reloadCatalog()
                         } catch {
-                            NSAlert(error: error).beginSheetModal(for: window)
+                            NSAlert(error: error).beginSheetModal(for: window, completionHandler: nil)
                         }
                     }
                 }
             } catch {
-                NSAlert(error: error).beginSheetModal(for: window)
+                NSAlert(error: error).beginSheetModal(for: window, completionHandler: nil)
             }
         }
     }
