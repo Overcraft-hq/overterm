@@ -4398,6 +4398,13 @@ destroying statement are there too).
   lists the table's Indexes; `db_schema` with a table says them.
   `TableStructureDriverTests`: SQLite always, the others with
   `OVERTERM_DB_TESTS=1`.
+- **Parameters** (DB-G7; `SQLText.placeholders`, pure, `SQLParameters`):
+  a SQL console's `:name` outside strings, quoted names, comments and
+  `$tag$` bodies — never `::type`, `:=`, a slice's `[1:n]`, `$1` or `?`
+  — asked for before the run (`SQLConsole.askParameters`, a field each),
+  remembered by the console in memory only, written in by the
+  connection's `SQLDialect`: a plain number as it is, NULL, else a string
+  literal.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,

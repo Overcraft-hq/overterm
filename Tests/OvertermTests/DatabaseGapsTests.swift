@@ -176,6 +176,33 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertNil(TableStructure.queries(kind: .redis, schema: "db0", table: "k", isView: false))
     }
 
+    // MARK: DB-G7
+
+    func testPlaceholdersAreFoundOutsideStringsCommentsAndCasts() {
+        func names(_ text: String) -> [String] { SQLText.placeholders(in: text).map(\.name) }
+        XCTAssertEqual(names("SELECT * FROM t WHERE id = :id AND kind = :kind"), ["id", "kind"])
+        XCTAssertEqual(names("SELECT ':nope', \":nope\" -- :nope\n/* :nope */ FROM t"), [], "strings, names and comments")
+        XCTAssertEqual(names("SELECT created::date, a::text FROM t"), [], "a cast")
+        XCTAssertEqual(names("SET @x := 1"), [], "MySQL's assignment")
+        XCTAssertEqual(names("SELECT arr[1:n], arr[lo:hi] FROM t"), [], "an array's slice")
+        XCTAssertEqual(names("CREATE FUNCTION f() RETURNS int AS $$ SELECT $1 + :x $$ LANGUAGE sql"), [], "a $$ body")
+        XCTAssertEqual(names("SELECT * FROM t WHERE id = $1 OR id = ?"), [], "$1 and ? aren't asked for")
+        XCTAssertEqual(names("SELECT :a::int"), ["a"], "a placeholder cast")
+    }
+
+    func testValuesAreWrittenAsTheDialectWritesThem() {
+        XCTAssertEqual(SQLParameters.value("42", dialect: .postgres), "42")
+        XCTAssertEqual(SQLParameters.value("-1.5", dialect: .postgres), "-1.5")
+        XCTAssertEqual(SQLParameters.value("007", dialect: .postgres), "'007'", "a leading zero is text")
+        XCTAssertEqual(SQLParameters.value("null", dialect: .postgres), "NULL")
+        XCTAssertEqual(SQLParameters.value("it's; DROP TABLE t", dialect: .postgres), "'it''s; DROP TABLE t'")
+        XCTAssertEqual(SQLParameters.value(#"a\b"#, dialect: .mysql), #"'a\\b'"#)
+        let filled = SQLParameters.filled(["SELECT :id, ':id', :name"], values: ["id": "1", "name": "Ada"], kind: .sqlite)
+        XCTAssertEqual(filled, ["SELECT 1, ':id', 'Ada'"])
+        XCTAssertNil(SQLParameters.filled(["SELECT :id"], values: [:], kind: .sqlite), "a value missing")
+        XCTAssertEqual(SQLParameters.names(in: ["GET :x"], kind: .redis), [], "only SQL consoles")
+    }
+
     // MARK: DB-G6
 
     func testFetchedRowsAreSearchedByEveryWord() {
