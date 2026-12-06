@@ -314,3 +314,28 @@ final class NoteReaderFindTests: XCTestCase {
         XCTAssertEqual(NoteFindAction.status(query: "word", found: false), "Not found")
     }
 }
+
+/// NOTE-U5: the notes' commands that were only ⌘K's rows are menu items
+/// and bindable commands, with no key by default.
+@MainActor
+final class NotesCommandsTests: XCTestCase {
+    func testTheNotesCommandsAreInTheMenuWithNoDefaultKey() {
+        _ = NSApplication.shared
+        let view = MainMenu.build().items.first { $0.submenu?.title == "View" }?.submenu
+        let notes = view?.items.first { $0.submenu?.title == "Notes" }?.submenu
+        func item(_ id: String) -> NSMenuItem? { notes?.items.first { $0.identifier?.rawValue == id } }
+        let expected: [(String, Selector)] = [
+            ("notes.new", #selector(TerminalWindowController.newNote(_:))),
+            ("notes.branchNote", #selector(TerminalWindowController.showBranchNote(_:))),
+            ("notes.outputToDaily", #selector(TerminalWindowController.lastOutputToNote(_:))),
+            ("notes.askAgent", #selector(TerminalWindowController.askAgentAboutNote(_:))),
+            ("notes.livePreview", #selector(TerminalWindowController.toggleNoteLivePreview(_:))),
+        ]
+        for (id, action) in expected {
+            XCTAssertEqual(item(id)?.action, action, id)
+            XCTAssertEqual(item(id)?.title, KeyCommands.byID[id]?.title, id)
+            XCTAssertNotNil(KeyCommands.byID[id], id)
+            XCTAssertNil(KeyCommands.byID[id]?.defaultKey, "\(id) takes no key by default (D-21)")
+        }
+    }
+}

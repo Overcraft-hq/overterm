@@ -233,7 +233,14 @@ extension E2ERunner {
         // ⌘L for a note: Ask Agent's sheet, with the note in it.
         app.openNote(plan)
         _ = await eventually(3) { editor.active?.url?.lastPathComponent == "Plan.md" }
-        app.askAgentAboutNote()
+        // View ▸ Notes' items (NOTE-U5), sent as the menu sends them.
+        let liveItem = NSMenuItem(title: "Live Preview", action: #selector(TerminalWindowController.toggleNoteLivePreview(_:)), keyEquivalent: "")
+        let wasLive = editor.active?.livePreview == true
+        check("Live Preview is offered for a note, ticked as it is", app.validateMenuItem(liveItem) && (liveItem.state == .on) == wasLive)
+        app.toggleNoteLivePreview(nil)
+        check("View ▸ Notes ▸ Live Preview switches the note's mode", editor.active?.livePreview == !wasLive)
+        app.toggleNoteLivePreview(nil)
+        app.askAgentAboutNote(nil)
         check("Ask an Agent About This Note opens its sheet", await eventually(2) { self.window.attachedSheet != nil })
         if let sheet = window.attachedSheet { window.endSheet(sheet) }
         _ = await eventually(2) { self.window.attachedSheet == nil }

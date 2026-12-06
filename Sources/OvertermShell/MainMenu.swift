@@ -238,6 +238,13 @@ package enum MainMenu {
         command(notes, "Show Notes", #selector(TerminalWindowController.showNotes(_:)), "notes.show")
         command(notes, "Today’s Note", #selector(TerminalWindowController.openDailyNote(_:)), "notes.daily")
         command(notes, "Graph View", #selector(TerminalWindowController.showNotesGraph(_:)), "notes.graph")
+        notes.addItem(.separator())
+        command(notes, "New Note…", #selector(TerminalWindowController.newNote(_:)), "notes.new")
+        command(notes, "Note for This Branch", #selector(TerminalWindowController.showBranchNote(_:)), "notes.branchNote")
+        command(
+            notes, "Last Command’s Output to Today’s Note", #selector(TerminalWindowController.lastOutputToNote(_:)), "notes.outputToDaily")
+        command(notes, "Ask an Agent About This Note…", #selector(TerminalWindowController.askAgentAboutNote(_:)), "notes.askAgent")
+        command(notes, "Live Preview", #selector(TerminalWindowController.toggleNoteLivePreview(_:)), "notes.livePreview")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 

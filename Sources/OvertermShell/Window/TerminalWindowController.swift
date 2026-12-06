@@ -4576,17 +4576,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             PaletteItem(id: "a.dailyNote", group: .action, title: "Today’s Note", subtitle: nil, symbol: "calendar", command: "notes.daily") {
                 [weak self] _, _ in self?.openDailyNote(nil)
             },
-            PaletteItem(id: "a.newNote", group: .action, title: "New Note", subtitle: nil, symbol: "square.and.pencil") {
+            PaletteItem(id: "a.newNote", group: .action, title: "New Note", subtitle: nil, symbol: "square.and.pencil", command: "notes.new") {
                 [weak self] _, _ in self?.newNote(nil)
             },
             PaletteItem(id: "a.graph", group: .action, title: "Graph View", subtitle: "The notes and their links", symbol: "point.3.connected.trianglepath.dotted", command: "notes.graph") {
                 [weak self] _, _ in self?.showNotesGraph(nil)
             },
             PaletteItem(
-                id: "a.branchNote", group: .action, title: "Note for This Branch", subtitle: "Branches/<repo>/<branch> in the vault", symbol: "arrow.triangle.branch"
+                id: "a.branchNote", group: .action, title: "Note for This Branch", subtitle: "Branches/<repo>/<branch> in the vault", symbol: "arrow.triangle.branch",
+                command: "notes.branchNote"
             ) { [weak self] _, _ in self?.openBranchNote() },
             PaletteItem(
-                id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append"
+                id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append",
+                command: "notes.outputToDaily"
             ) { [weak self] _, _ in self?.lastOutputToNote(nil) },
             PaletteItem(
                 id: "a.sessionToNote", group: .action, title: SessionNote.commandTitle,
@@ -4599,14 +4601,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Obsidian's Insert template, while a note is open in the editor.
         if editor?.active?.isNote == true {
             items.append(
-                PaletteItem(id: "a.askNote", group: .action, title: "Ask an Agent About This Note", subtitle: "The selection in it, or all of it", symbol: "sparkles") {
+                PaletteItem(
+                    id: "a.askNote", group: .action, title: "Ask an Agent About This Note", subtitle: "The selection in it, or all of it", symbol: "sparkles",
+                    command: "notes.askAgent"
+                ) {
                     [weak self] _, _ in self?.askAgentAboutNote()
                 })
             let live = editor?.active?.livePreview == true
             items.append(
                 PaletteItem(
                     id: "a.livePreview", group: .action, title: live ? "Show the Note’s Markdown" : "Live Preview",
-                    subtitle: "This note as written, or as it reads while you edit it", symbol: "text.viewfinder"
+                    subtitle: "This note as written, or as it reads while you edit it", symbol: "text.viewfinder", command: "notes.livePreview"
                 ) { [weak self] _, _ in self?.editor?.toggleLivePreview() })
             items.append(
                 PaletteItem(
@@ -6070,6 +6075,7 @@ extension TerminalWindowController: NSMenuItemValidation {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
+        if let notes = validateNotesMenuItem(menuItem) { return notes }
         if menuItem.action == #selector(moveSelectedTabToNewWindow(_:)) { return store.selected.map { canMoveToNewWindow([$0]) } == true }
         if menuItem.action == #selector(moveSelectedGroupToNewWindow(_:)) {
             guard let tab = store.selected, let group = store.group(of: tab) else { return false }

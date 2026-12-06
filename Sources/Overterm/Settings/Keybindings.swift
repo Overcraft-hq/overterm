@@ -427,6 +427,13 @@ package enum KeyCommands {
         .init("terraform.page", "Terraform: Every Checkout's Roots", group: "Panels"),
         .init("notes.daily", "Today’s Note", group: "Panels", key: "alt+cmd+t"),
         .init("notes.graph", "Graph View", group: "Panels", key: "alt+cmd+k"),
+        // NOTE-U5: the notes' commands that were only ⌘K's rows, in the
+        // menu and bindable; no key by default (D-21).
+        .init("notes.new", "New Note…", group: "Panels"),
+        .init("notes.branchNote", "Note for This Branch", group: "Panels"),
+        .init("notes.outputToDaily", "Last Command’s Output to Today’s Note", group: "Panels"),
+        .init("notes.askAgent", "Ask an Agent About This Note…", group: "Panels"),
+        .init("notes.livePreview", "Live Preview", group: "Panels"),
         .init("changes.toggle", "Changes", group: "Panels", key: "alt+cmd+d"),
         .init("review.branch", "Review Branch", group: "Panels", key: "shift+cmd+r"),
         // No key by default: it opens a pull request (asked), bindable.

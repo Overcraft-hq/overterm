@@ -308,6 +308,35 @@ extension TerminalWindowController {
 
     // MARK: Agents and branches
 
+    /// View ▸ Notes ▸ Note for This Branch (NOTE-U5).
+    @objc package func showBranchNote(_ sender: Any?) { openBranchNote() }
+
+    /// View ▸ Notes ▸ Ask an Agent About This Note… (NOTE-U5).
+    @objc package func askAgentAboutNote(_ sender: Any?) { askAgentAboutNote() }
+
+    /// View ▸ Notes ▸ Live Preview: the note in front, as it reads while
+    /// edited or as written (NOTE-U5).
+    @objc package func toggleNoteLivePreview(_ sender: Any?) {
+        guard editor?.active?.isNote == true else { return NSSound.beep() }
+        editor?.toggleLivePreview()
+    }
+
+    /// The notes' menu items that need a note in front, greyed without one;
+    /// Live Preview ticked while the note is in it. Nil for any other item.
+    package func validateNotesMenuItem(_ item: NSMenuItem) -> Bool? {
+        switch item.action {
+        case #selector(askAgentAboutNote(_:)):
+            return Settings.shared.notesEnabled && editor?.active?.isNote == true
+        case #selector(toggleNoteLivePreview(_:)):
+            item.state = editor?.active?.isNote == true && editor?.active?.livePreview == true ? .on : .off
+            return Settings.shared.notesEnabled && editor?.active?.isNote == true
+        case #selector(newNote(_:)), #selector(showBranchNote(_:)):
+            return Settings.shared.notesEnabled
+        default:
+            return nil
+        }
+    }
+
     /// ⌘L for a note: the editor's selection in it, or all of it, to an agent.
     package func askAgentAboutNote() {
         guard let editor, let buffer = editor.active, buffer.isNote, let url = buffer.url else { return }
