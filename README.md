@@ -281,6 +281,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌥⌘A / ⌃⌘A | Activity / a process or port |
 | ⌥⌘T · ⌥⌘K | Today's note · the notes graph |
 | ⇧⌘B · ⌥⌘U | Browser · usage |
+| ⌥⌘L · ⌥⇧⌘N | The Browser Page (the window's own browser, no agent's) · a Private Page, kept nowhere |
 | ⌥⌘I · ⌥⌘C · ⇧⌘C | In the browser: its Web Inspector · the inspector's Console · pick an element |
 | ⇧⌘E | Tab Peek (or three fingers down) |
 | ⌃⇧⌘P | Presentation mode |

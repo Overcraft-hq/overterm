@@ -105,11 +105,21 @@ extension E2ERunner {
     private func browserPagePrivateChecks(base: String) async {
         let marker = "privatepage\(Int.random(in: 100_000...999_999))"
         let setURL = URL(string: base + "/cookie/set?\(marker)=yes")!
+        let showing = app.store.showingOverlay
+        app.showBrowserPage()
         app.newPrivateBrowserPage(nil)
         guard let workspace = app.browserPageHost.workspace, let page = workspace.active, page.isPrivate else {
-            return check("New Private Page opens one on the Browser Page", false)
+            return check(
+                "New Private Page opens one on the Browser Page", false,
+                "showing before \(String(describing: showing)), now \(String(describing: app.store.showingOverlay)); pages \(app.browserPageHost.workspace?.pages.map(\.isPrivate) ?? []) active \(app.browserPageHost.workspace?.activeIndex ?? -1); column \(app.browser?.workspace?.pages.map(\.isPrivate) ?? [])"
+            )
         }
-        check("its tab says it is private", app.browserPageHost.controller?.strip.titles[workspace.activeIndex].hasPrefix(BrowserTabStrip.privateMark) == true)
+        // The strip is redrawn on the main queue's next turn: waited for, read safely.
+        let marked = await eventually(3) {
+            let titles = self.app.browserPageHost.controller?.strip.titles ?? []
+            return titles.indices.contains(workspace.activeIndex) && titles[workspace.activeIndex].hasPrefix(BrowserTabStrip.privateMark)
+        }
+        check("its tab says it is private", marked, "\(self.app.browserPageHost.controller?.strip.titles ?? [])")
         page.load(setURL)
         check("it loads", await eventually(5) { page.url == setURL && !page.isLoading })
         let store = page.webView.configuration.websiteDataStore

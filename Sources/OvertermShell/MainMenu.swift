@@ -46,6 +46,8 @@ package enum MainMenu {
         command(fileMenu, "New Task…", #selector(TerminalWindowController.newTask(_:)), "tasks.new")
         // A tab in a folder picked in Finder's panel: into a repository without `cd`.
         command(fileMenu, "Open Folder…", #selector(TerminalWindowController.openFolder(_:)), "file.openFolder")
+        // A browser page kept nowhere: on the Browser Page while it shows, else the column (browser Stage 3).
+        command(fileMenu, "New Private Page", #selector(TerminalWindowController.newPrivateBrowserPage(_:)), "browser.privatePage")
         // An island kept by name, opened again in any checkout (TERM-N2).
         command(fileMenu, "Save Tabs as Layout…", #selector(TerminalWindowController.saveTabsAsLayout(_:)), "layouts.save")
         command(fileMenu, "Open Layout…", #selector(TerminalWindowController.openLayoutPicker(_:)), "layouts.open")
@@ -142,7 +144,6 @@ package enum MainMenu {
         // The window's own browser, a page over the body (browser Stage 3);
         // its key again goes back to the terminal.
         command(viewMenu, "Browser Page", #selector(TerminalWindowController.toggleBrowserPage(_:)), "browser.page")
-        command(viewMenu, "New Private Page", #selector(TerminalWindowController.newPrivateBrowserPage(_:)), "browser.privatePage")
         // The title bar's phone; off with Settings ▸ Simulator.
         command(viewMenu, "Simulator", #selector(TerminalWindowController.toggleSimulator(_:)), "simulator.toggle")
         command(viewMenu, "Pull Request", #selector(TerminalWindowController.showPullRequest(_:)), "pullRequest.show")
