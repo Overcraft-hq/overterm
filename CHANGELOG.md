@@ -312,6 +312,7 @@ version is tagged `v<version>`.
 - Browser: the empty column's list of the tab's servers updates while it shows — a server started with the column open is offered at once, not after a tab switch
 - Browser: a link clicked in the terminal no longer replaces the page you are on — it loads there only on the same host and port, else in that site's open page, else in a new one
 - Simulator: the device you pick stays picked — with two booted, the picker no longer jumps back to the first every three seconds — and is remembered across launches
+- Browser: ⌘F finds in the page (⌘G and ⇧⌘G go on, Esc hides), and ⌘+, ⌘− and ⌘0 zoom it — remembered per site, shown in the address field while it isn't 100%
 
 ## 1.6.8 — 2026-11-26
 

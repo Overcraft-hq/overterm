@@ -3382,7 +3382,10 @@ driving it are in the same window as the code.
   it is what the pane shows. Recording and full-page capture are not here.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
-  while the browser has the keyboard; target=_blank and window.open open a
+  while the browser has the keyboard — and ⌘F ⌘G ⇧⌘G, a find bar over
+  the page through WebKit's own find, and ⌘+ ⌘− ⌘0, the page's
+  `pageZoom` in Safari's steps, kept per site in `AppEnvironment.defaults`
+  (`BrowserZoom`, BROW-U12); target=_blank and window.open open a
   page, with WebKit's configuration so the opener keeps its handle). The
   column shows the selected tab's; a background tab's pages are parked in
   an off-screen window, so they keep running and an agent can still use

@@ -78,5 +78,32 @@ extension E2ERunner {
         check(
             "…and loads the link", await eventually(5) { first.url?.query == "c=3" && !first.isLoading }, first.url?.absoluteString ?? "-")
     }
+
+    /// BROW-U12: find in the page and its zoom, while the browser has the
+    /// keyboard — through the view controller's own entry points, as its
+    /// keys call them.
+    func browserFindAndZoomChecks(session: BrowserSession) async {
+        guard let browser = app.browser else { return check("a browser", false) }
+        browser.showFind()
+        check("⌘F shows the find bar, with the keyboard in it", browser.isFindShown && (window.firstResponder as? NSTextView)?.delegate === browser.findField)
+        browser.findField.stringValue = "Hello"
+        browser.find(backwards: false)
+        check("it finds what the page says", await eventually(3) { browser.lastFindMatched == true }, "\(browser.lastFindMatched as Any)")
+        browser.findField.stringValue = "nowhere-on-this-page"
+        browser.find(backwards: false)
+        check("…and says when it isn't there", await eventually(3) { browser.lastFindMatched == false }, "\(browser.lastFindMatched as Any)")
+        browser.hideFind()
+        check("Done hides it", !browser.isFindShown)
+
+        let site = BrowserZoom.site(of: session.url) ?? "-"
+        browser.zoomPage(1)
+        check("⌘+ zooms the page a step", abs(session.webView.pageZoom - 1.15) < 0.001, "\(session.webView.pageZoom)")
+        check("…remembered for its site", abs(BrowserZoom.zoom(for: site) - 1.15) < 0.001, "\(BrowserZoom.zoom(for: site))")
+        browser.zoomPage(-1)
+        browser.zoomPage(-1)
+        check("⌘− steps down", abs(session.webView.pageZoom - 0.85) < 0.001, "\(session.webView.pageZoom)")
+        browser.zoomPage(0)
+        check("⌘0 is actual size again, and forgotten", session.webView.pageZoom == 1 && BrowserZoom.zoom(for: site) == 1)
+    }
 }
 #endif

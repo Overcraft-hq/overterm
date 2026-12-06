@@ -7,7 +7,7 @@ import WebKit
 /// underneath. Each terminal tab has its own BrowserWorkspace; this shows
 /// whichever tab is selected.
 @MainActor
-package final class BrowserViewController: NSViewController, NSTextFieldDelegate {
+package final class BrowserViewController: NSViewController, NSSearchFieldDelegate {
     package var onClose: (() -> Void)?
     package var onToggleZoom: (() -> Void)?
     /// "Ask an Agent About This Page".
@@ -44,6 +44,16 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     private var consoleHeight: NSLayoutConstraint!
     package private(set) var isConsoleOpen = false
     package private(set) var zoomButton = NSButton()
+    /// Find in the page (BROW-U12): ⌘F shows it, ⌘G ⇧⌘G go on, Esc hides.
+    private let findBar = BrowserBackground(color: .clear)
+    package private(set) var findField = NSSearchField()
+    private let findStatus = NSTextField(labelWithString: "")
+    private var findHeight: NSLayoutConstraint!
+    package var isFindShown: Bool { (findHeight?.constant ?? 0) > 0 }
+    /// Whether the last search found the text — the scenario's.
+    package private(set) var lastFindMatched: Bool?
+    /// The page's zoom when it isn't 100% (BROW-U12): pressed, back to 100%.
+    private let zoomLevel = NSButton()
 
     package init(chrome: ChromeTheme, background: NSColor) {
         self.chrome = chrome
@@ -83,6 +93,13 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Browser", #selector(toggleZoom), id: "browserZoom")
         let close = NSButton()
         button(close, "xmark", "Close Browser", #selector(closeBrowser), id: "closeBrowser")
+        zoomLevel.isBordered = false
+        zoomLevel.target = self
+        zoomLevel.action = #selector(resetZoom)
+        zoomLevel.identifier = NSUserInterfaceItemIdentifier("browserZoomLevel")
+        zoomLevel.toolTip = "Actual Size — ⌘0"
+        zoomLevel.isHidden = true
+        zoomLevel.setContentHuggingPriority(.required, for: .horizontal)
 
         address.placeholderAttributedString = NSAttributedString(
             string: "Address — localhost:3000, a URL, or a search",
@@ -99,7 +116,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         let field = BrowserBackground(color: EditorPicker.surface(theme), radius: 6)
         progress.wantsLayer = true
         progress.layer?.backgroundColor = theme.info.cgColor
-        for view in [address, progress] {
+        for view in [address, progress, zoomLevel] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             field.addSubview(view)
         }
@@ -138,12 +155,37 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         consolePanel.drawsBackground = true
         consolePanel.backgroundColor = theme.background
 
-        for view in [toolbar, self.strip, page, empty, consolePanel, strip] as [NSView] {
+        findField.placeholderString = "Find in Page"
+        findField.font = .systemFont(ofSize: 12)
+        findField.controlSize = .small
+        findField.delegate = self
+        findField.identifier = NSUserInterfaceItemIdentifier("browserFindField")
+        findField.setAccessibilityLabel("Find in Page")
+        findStatus.font = .systemFont(ofSize: 11)
+        findStatus.textColor = text.withAlphaComponent(0.55)
+        let previous = NSButton()
+        EditorHeaderView.style(previous, "chevron.up", tip: "Previous — ⇧⌘G", color: text, target: self, action: #selector(findPrevious), size: 11)
+        let next = NSButton()
+        EditorHeaderView.style(next, "chevron.down", tip: "Next — ⌘G", color: text, target: self, action: #selector(findNext), size: 11)
+        let done = NSButton(title: "Done", target: self, action: #selector(hideFind))
+        done.controlSize = .small
+        done.bezelStyle = .rounded
+        done.identifier = NSUserInterfaceItemIdentifier("browserFindDone")
+        findBar.wantsLayer = true
+        findBar.layer?.backgroundColor = chrome.stripNS.cgColor
+        for view in [findField, findStatus, previous, next, done] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            findBar.addSubview(view)
+        }
+
+        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, strip] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
         consoleHeight = consolePanel.heightAnchor.constraint(equalToConstant: 0)
+        findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
+        findBar.isHidden = true
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: root.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -158,7 +200,9 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             field.heightAnchor.constraint(equalToConstant: 24),
             field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
-            address.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -8),
+            address.trailingAnchor.constraint(equalTo: zoomLevel.leadingAnchor, constant: -4),
+            zoomLevel.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -6),
+            zoomLevel.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             address.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             progress.leadingAnchor.constraint(equalTo: field.leadingAnchor),
             progress.bottomAnchor.constraint(equalTo: field.bottomAnchor),
@@ -174,7 +218,25 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             self.strip.heightAnchor.constraint(equalToConstant: 30),
-            page.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
+            findBar.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
+            findBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            findBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            findHeight,
+            findField.leadingAnchor.constraint(equalTo: findBar.leadingAnchor, constant: 8),
+            findField.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            findField.widthAnchor.constraint(equalToConstant: 200),
+            findStatus.leadingAnchor.constraint(equalTo: findField.trailingAnchor, constant: 8),
+            findStatus.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            previous.leadingAnchor.constraint(greaterThanOrEqualTo: findStatus.trailingAnchor, constant: 6),
+            previous.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            previous.widthAnchor.constraint(equalToConstant: 22),
+            next.leadingAnchor.constraint(equalTo: previous.trailingAnchor, constant: 2),
+            next.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            next.widthAnchor.constraint(equalToConstant: 22),
+            done.leadingAnchor.constraint(equalTo: next.trailingAnchor, constant: 6),
+            done.trailingAnchor.constraint(equalTo: findBar.trailingAnchor, constant: -8),
+            done.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            page.topAnchor.constraint(equalTo: findBar.bottomAnchor),
             page.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             page.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
@@ -285,10 +347,12 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     }
 
     /// The browser's own keys, while it has the keyboard — Safari's: ⌘T
-    /// ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌃⇧⇥ ⌘1…9. Elsewhere they are the app's.
+    /// ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌃⇧⇥ ⌘1…9, ⌘F ⌘G ⇧⌘G, ⌘+ ⌘− ⌘0. Elsewhere they are
+    /// the app's.
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let window = view.window, let responder = window.firstResponder as? NSView,
             responder === view || responder.isDescendant(of: view) || (responder as? NSTextView)?.delegate === address
+                || (responder as? NSTextView)?.delegate === findField
         else { return false }
         let flags = event.modifierFlags.intersection([.command, .control, .shift, .option])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
@@ -303,6 +367,12 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         case ([.command], "]", _): session?.goForward()
         case ([.control], _, 48): cyclePage(1)
         case ([.control, .shift], _, 48): cyclePage(-1)
+        case ([.command], "f", _): showFind()
+        case ([.command], "g", _): findAgain(backwards: false)
+        case ([.command, .shift], "g", _): findAgain(backwards: true)
+        case ([.command], "=", _), ([.command], "+", _), ([.command, .shift], "=", _), ([.command, .shift], "+", _): zoomPage(1)
+        case ([.command], "-", _): zoomPage(-1)
+        case ([.command], "0", _): zoomPage(0)
         case ([.command], _, _) where Int(key).map({ (1...9).contains($0) }) == true:
             guard let workspace, let n = Int(key) else { return false }
             workspace.select(n == 9 ? workspace.pages.count - 1 : n - 1)
@@ -357,6 +427,87 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         reload.toolTip = loading ? "Stop" : "Reload"
         empty.isHidden = url != nil
         cameraButton.isEnabled = url != nil
+        showZoomLevel()
+    }
+
+    // MARK: Find and zoom (BROW-U12)
+
+    /// ⌘F: the find bar, its text selected to type over.
+    package func showFind() {
+        _ = view
+        findHeight.constant = 30
+        findBar.isHidden = false
+        view.window?.makeFirstResponder(findField)
+        findField.currentEditor()?.selectAll(nil)
+        if !findField.stringValue.isEmpty { find(backwards: false) }
+    }
+
+    /// Esc or Done: the bar goes, the keyboard back to the page.
+    @objc package func hideFind() {
+        findHeight.constant = 0
+        findBar.isHidden = true
+        findStatus.stringValue = ""
+        lastFindMatched = nil
+        view.window?.makeFirstResponder(session?.webView)
+    }
+
+    /// ⌘G ⇧⌘G: the next match, or the one before — the bar opened when it
+    /// is shut.
+    package func findAgain(backwards: Bool) {
+        guard isFindShown, !findField.stringValue.isEmpty else { return showFind() }
+        find(backwards: backwards)
+    }
+
+    @objc private func findNext() { findAgain(backwards: false) }
+    @objc private func findPrevious() { findAgain(backwards: true) }
+
+    /// The field's text in the page: WebKit's own find, wrapping, case aside.
+    package func find(backwards: Bool) {
+        let text = findField.stringValue
+        guard let web = session?.webView, !text.isEmpty else {
+            findStatus.stringValue = ""
+            lastFindMatched = nil
+            return
+        }
+        let configuration = WKFindConfiguration()
+        configuration.backwards = backwards
+        configuration.wraps = true
+        configuration.caseSensitive = false
+        Task { [weak self] in
+            let found = (try? await web.find(text, configuration: configuration))?.matchFound ?? false
+            guard let self, self.findField.stringValue == text else { return }
+            self.lastFindMatched = found
+            self.findStatus.stringValue = found ? "" : "Not found"
+        }
+    }
+
+    package func controlTextDidChange(_ notification: Notification) {
+        guard (notification.object as? NSSearchField) === findField else { return }
+        find(backwards: false)
+    }
+
+    /// ⌘+ ⌘− (a step of Safari's), ⌘0 (100%): the page showing and every
+    /// page of its site here, remembered for the site.
+    package func zoomPage(_ direction: Int) {
+        guard let session, let site = BrowserZoom.site(of: session.url) else { return NSSound.beep() }
+        let zoom = BrowserZoom.step(Double(session.webView.pageZoom), by: direction)
+        BrowserZoom.remember(zoom, for: site)
+        for page in workspace?.pages ?? [session] where BrowserZoom.site(of: page.url) == site {
+            page.webView.pageZoom = CGFloat(zoom)
+        }
+        showZoomLevel()
+    }
+
+    @objc private func resetZoom() { zoomPage(0) }
+
+    /// "125%" in the address field while the page isn't at 100%.
+    private func showZoomLevel() {
+        let zoom = session.flatMap { BrowserZoom.site(of: $0.url) }.map { BrowserZoom.zoom(for: $0) } ?? 1
+        zoomLevel.isHidden = abs(zoom - 1) < 0.001
+        zoomLevel.attributedTitle = NSAttributedString(
+            string: BrowserZoom.percent(zoom),
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: theme.text.withAlphaComponent(0.6)])
+        zoomLevel.setAccessibilityLabel("Zoom \(BrowserZoom.percent(zoom)), press for actual size")
     }
 
     private func updateProgress(_ value: Double) {
@@ -411,6 +562,17 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     }
 
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if control === findField {
+            if selector == #selector(NSResponder.insertNewline(_:)) {
+                find(backwards: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+                return true
+            }
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                hideFind()
+                return true
+            }
+            return false
+        }
         if selector == #selector(NSResponder.insertNewline(_:)) {
             if let url = BrowserLinks.url(fromTyped: address.stringValue) {
                 open(url)

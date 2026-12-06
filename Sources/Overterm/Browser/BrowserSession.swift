@@ -175,6 +175,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         committed = webView.url
         stoppedAt = nil
         syncState()
+        // The site's zoom, as it was left (BROW-U12).
+        if let site = BrowserZoom.site(of: webView.url) {
+            let zoom = CGFloat(BrowserZoom.zoom(for: site))
+            if webView.pageZoom != zoom { webView.pageZoom = zoom }
+        }
     }
 
     package func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finishLoads() }

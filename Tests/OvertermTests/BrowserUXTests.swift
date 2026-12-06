@@ -69,4 +69,29 @@ final class BrowserUXTests: XCTestCase {
         XCTAssertEqual(SimulatorList.shown(in: noneUp, picked: "GONE", booting: nil)?.udid, "A", "a pick no longer listed: the first")
         XCTAssertNil(SimulatorList.shown(in: [], picked: "B", booting: nil))
     }
+
+    /// BROW-U12: ⌘+ ⌘− walk Safari's steps, held at the ends, ⌘0 is 100%;
+    /// a level is kept per site (any port), 100% as no entry.
+    func testZoomStepsAndIsKeptPerSite() throws {
+        XCTAssertEqual(BrowserZoom.step(1, by: 1), 1.15)
+        XCTAssertEqual(BrowserZoom.step(1, by: -1), 0.85)
+        XCTAssertEqual(BrowserZoom.step(3, by: 1), 3, "held at the top")
+        XCTAssertEqual(BrowserZoom.step(0.5, by: -1), 0.5, "held at the bottom")
+        XCTAssertEqual(BrowserZoom.step(1.2, by: 1), 1.25, "between steps: the next one up")
+        XCTAssertEqual(BrowserZoom.step(2.5, by: 0), 1)
+        XCTAssertEqual(BrowserZoom.site(of: URL(string: "http://LocalHost:3000/x")), "localhost")
+        XCTAssertEqual(BrowserZoom.site(of: URL(fileURLWithPath: "/tmp/page.html")), "file:")
+        XCTAssertNil(BrowserZoom.site(of: URL(string: "about:blank")))
+        XCTAssertEqual(BrowserZoom.percent(1.25), "125%")
+
+        let name = "BrowserUXTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertEqual(BrowserZoom.zoom(for: "localhost", in: defaults), 1)
+        BrowserZoom.remember(1.5, for: "localhost", in: defaults)
+        XCTAssertEqual(BrowserZoom.zoom(for: "localhost", in: defaults), 1.5)
+        XCTAssertEqual(BrowserZoom.zoom(for: "example.com", in: defaults), 1, "another site keeps its own")
+        BrowserZoom.remember(1, for: "localhost", in: defaults)
+        XCTAssertNil(defaults.dictionary(forKey: BrowserZoom.key)?["localhost"], "100% is no entry")
+    }
 }
