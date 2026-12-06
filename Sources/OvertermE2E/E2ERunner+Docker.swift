@@ -3529,8 +3529,12 @@ extension E2ERunner {
             "\(docker.runtime) \(docker.publishedHost ?? "nil")")
         check(
             "its ports open on the host", docker.container(web).flatMap { docker.ports(of: $0).first?.url?.absoluteString } == "http://127.0.0.1:58080")
-        // DOCK-U10: the engine card says it is remote.
-        if app.store.showingOverlay == .docker, let view = app.pages.view(.docker) {
+        // DOCK-U10: the engine card says it is remote — on the page, opened
+        // here if an earlier check left it: never skipped.
+        if app.store.showingOverlay != .docker { app.toggleDockerPage(nil) }
+        let shown = await eventually(3) { self.app.store.showingOverlay == .docker && self.app.pages.view(.docker) != nil }
+        check("the page shows for the engine card's checks", shown, "\(String(describing: app.store.showingOverlay))")
+        if shown, let view = app.pages.view(.docker) {
             Self.accessibilityTree(true)
             let marked = await eventually(5) { Self.accessibilityElement("docker.engine.remote", in: view)?.text.contains("127.0.0.1") == true }
             Self.accessibilityTree(false)
@@ -3550,7 +3554,9 @@ extension E2ERunner {
         let forwarded = DockerSSHForward.localSocket(for: target)
         check("switched away, its ssh is closed", await eventually(3) { !FileManager.default.fileExists(atPath: forwarded) })
         check("and the local engine is back", await eventually(5) { docker.connection.isRunning && docker.publishedHost == nil })
-        if app.store.showingOverlay == .docker, let view = app.pages.view(.docker) {
+        let stillShown = app.store.showingOverlay == .docker
+        check("the page still shows for its card's last check", stillShown, "\(String(describing: app.store.showingOverlay))")
+        if stillShown, let view = app.pages.view(.docker) {
             Self.accessibilityTree(true)
             let unmarked = await eventually(5) { Self.accessibilityElement("docker.engine.remote", in: view) == nil }
             Self.accessibilityTree(false)
