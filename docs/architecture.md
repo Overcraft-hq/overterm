@@ -4121,7 +4121,10 @@ one (below).
 - **Writing** (`NoteWriting`, `NoteSlashCommands`, `NoteFolding`, pure): Return
   in a list, task or quote line begins the next item (a number one more, a
   task's box empty), an empty item ends the list; a URL pasted over a
-  selection is `[selection](url)`. `/` at a line's start offers what can go
+  selection is `[selection](url)`; Bold, Italic and Toggle Task (Markdown)
+  are the editor's commands (`editor.markdownBold`…, `NoteWriting.emphasis`,
+  `toggleTask` — Obsidian's toggle; no key by default, ⌘B being Toggle
+  Sidebar; NOTE-G3), in any Markdown file. `/` at a line's start offers what can go
   there — headings, lists, a callout, a fenced or runnable block, a table, a
   notes table, the date — through the note completion's list. Fold Heading
   (⌘K) hides a heading's lines in Live Preview: `.noteFolded`, no glyphs,

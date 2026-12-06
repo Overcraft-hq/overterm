@@ -141,4 +141,68 @@ final class NoteWritingTests: XCTestCase {
         XCTAssertTrue(NoteWriting.isInFence(text, at: 8))
         XCTAssertFalse(NoteWriting.isInFence("text\n/tab" as NSString, at: 5))
     }
+
+    // MARK: Toggle Task, Bold, Italic (NOTE-G3)
+
+    /// `text` with `[` `]` around the selection (or `|` at a caret), after an edit.
+    private func run(_ text: String, _ make: (NSString, [NSRange]) -> TextEdit?) -> String? {
+        let ns = text as NSString
+        let selection: NSRange
+        let plain: String
+        let caret = ns.range(of: "|")
+        if caret.location != NSNotFound {
+            selection = NSRange(location: caret.location, length: 0)
+            plain = ns.replacingCharacters(in: caret, with: "")
+        } else {
+            let open = ns.range(of: "[[").location
+            let close = ns.range(of: "]]").location
+            selection = NSRange(location: open, length: close - open - 2)
+            plain = ns.replacingOccurrences(of: "[[", with: "").replacingOccurrences(of: "]]", with: "")
+        }
+        guard let edit = make(plain as NSString, [selection]) else { return nil }
+        let applied = NSMutableString(string: edit.applied(to: plain))
+        let after = edit.selections[0]
+        if after.length == 0 {
+            applied.insert("|", at: after.location)
+        } else {
+            applied.insert("]]", at: NSMaxRange(after))
+            applied.insert("[[", at: after.location)
+        }
+        return applied as String
+    }
+
+    func testToggleTaskTicksEmptiesAndMakesTasks() {
+        let toggle: (NSString, [NSRange]) -> TextEdit? = { NoteWriting.toggleTask(in: $0, selections: $1) }
+        XCTAssertEqual(run("- [ ] milk|", toggle), "- [x] milk|")
+        XCTAssertEqual(run("- [x] milk|", toggle), "- [ ] milk|")
+        XCTAssertEqual(run("  1. [/] half|", toggle), "  1. [ ] half|", "any other status is emptied")
+        XCTAssertEqual(run("- milk|", toggle), "- [ ] milk|", "a list item gets a box")
+        XCTAssertEqual(run("  milk|", toggle), "  - [ ] milk|", "a plain line becomes a task, its indent kept")
+        XCTAssertEqual(run("|", toggle), "- [ ] |", "a caret on an empty line")
+        XCTAssertEqual(run("[[- [ ] a\n\nb]]", toggle), "[[- [x] a\n\n- [ ] b]]", "every line, blank ones left")
+        XCTAssertEqual(run("[[a\n]]b", toggle), "[[- [ ] a\n]]b", "a selection ending at a line's start leaves that line")
+    }
+
+    func testBoldAndItalicWrapAndUnwrap() {
+        let bold: (NSString, [NSRange]) -> TextEdit? = { NoteWriting.emphasis("**", in: $0, selections: $1) }
+        let italic: (NSString, [NSRange]) -> TextEdit? = { NoteWriting.emphasis("_", in: $0, selections: $1) }
+        XCTAssertEqual(run("a [[word]] b", bold), "a **[[word]]** b")
+        XCTAssertEqual(run("a **[[word]]** b", bold), "a [[word]] b", "between the marks: taken off")
+        XCTAssertEqual(run("a [[**word**]] b", bold), "a [[word]] b", "holding the marks: taken off")
+        XCTAssertEqual(run("a |", bold), "a **|**", "a caret gets an empty pair")
+        XCTAssertEqual(run("a [[word]] b", italic), "a _[[word]]_ b")
+        XCTAssertEqual(run("a _[[word]]_ b", italic), "a [[word]] b")
+        let two = NoteWriting.emphasis("**", in: "ab cd" as NSString, selections: [NSRange(location: 3, length: 2), NSRange(location: 0, length: 2)])
+        XCTAssertEqual(two.map { $0.applied(to: "ab cd") }, "**ab** **cd**")
+        XCTAssertEqual(two?.selections, [NSRange(location: 2, length: 2), NSRange(location: 9, length: 2)], "both selections on their words")
+    }
+
+    /// The commands are the editor's, bindable, with no key taken (D-21).
+    func testTheWritingAidsAreUnboundEditorCommands() {
+        for id in ["editor.markdownBold", "editor.markdownItalic", "editor.markdownToggleTask"] {
+            let command = KeyCommands.byID[id]
+            XCTAssertEqual(command?.editor, true, id)
+            XCTAssertNil(command?.defaultKey, id)
+        }
+    }
 }

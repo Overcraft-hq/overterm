@@ -180,6 +180,13 @@ extension EditorViewController: CodeTextViewHost {
         case "editor.markdownPreview":
             guard buffer.language?.id == "markdown" else { return false }
             toggleMarkdownPreview()
+        case "editor.markdownBold", "editor.markdownItalic", "editor.markdownToggleTask":
+            guard buffer.language?.id == "markdown", !buffer.isReadOnly else { return false }
+            let edit =
+                id == "editor.markdownToggleTask"
+                ? NoteWriting.toggleTask(in: text, selections: selections)
+                : NoteWriting.emphasis(id == "editor.markdownBold" ? "**" : "_", in: text, selections: selections)
+            if let edit { apply(edit) }
         case "editor.inlineDiff":
             guard canShowInlineDiff(buffer) else { return false }
             toggleInlineDiff()
@@ -213,6 +220,7 @@ extension EditorViewController: CodeTextViewHost {
             "editor.format", "editor.toggleComment", "editor.moveLineUp", "editor.moveLineDown", "editor.duplicateLineUp",
             "editor.duplicateLineDown", "editor.deleteLine", "editor.insertLineBelow", "editor.insertLineAbove", "editor.joinLines",
             "editor.indent", "editor.outdent", "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth", "editor.revertHunk",
+            "editor.markdownBold", "editor.markdownItalic", "editor.markdownToggleTask",
         ]
         return KeyCommands.all.filter { command in
             guard command.editor, command.id != "editor.goToFile" else { return false }
@@ -224,7 +232,8 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.markResolved": return activeIsConflicted
             case "editor.conflictPanes": return !conflictHunks.isEmpty
             case "editor.toggleComment": return commentStyle(for: buffer) != nil
-            case "editor.markdownPreview": return buffer.language?.id == "markdown"
+            case "editor.markdownPreview", "editor.markdownBold", "editor.markdownItalic", "editor.markdownToggleTask":
+                return buffer.language?.id == "markdown"
             case "editor.inlineDiff": return canShowInlineDiff(buffer)
             case "editor.nextChange", "editor.previousChange", "editor.revertHunk": return buffer.inlineDiff != nil || !buffer.gitMarks.isEmpty
             case "terraform.validate": return buffer.terraformPart != nil
