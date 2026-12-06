@@ -645,7 +645,9 @@ package final class DockerPageModel: ObservableObject {
 
     package var groups: [DockerListGroup] {
         Self.groups(
-            projects: docker.projects, planned: planned, loose: docker.loose, sessions: docker.testcontainers, filter: DockerFilter(filter),
+            projects: docker.projects, planned: planned, loose: docker.loose, sessions: docker.testcontainers,
+            // The containers' own filter, whichever section shows: `filter` is the shown one's.
+            filter: DockerFilter(filters[.containers] ?? ""),
             runningOnly: runningOnly, sort: sort, usage: usage)
     }
 

@@ -181,6 +181,22 @@ final class DockerModelTests: XCTestCase {
         session.close()
     }
 
+    /// The containers' groups (and so the keyboard's rows) are filtered by
+    /// the Containers section's words, whichever section shows.
+    func testTheContainersGroupsKeepTheirOwnFilterInAnotherSection() async throws {
+        fake.add(name: "web")
+        fake.add(name: "redis")
+        model.start()
+        try await eventually("the containers") { model.containers.count == 2 }
+        let page = DockerPageModel(docker: model)
+        page.filter = "web"
+        XCTAssertEqual(page.groups.flatMap(\.containers).map(\.name), ["web"])
+        page.section = .images
+        page.filter = "redis"
+        XCTAssertEqual(page.groups.flatMap(\.containers).map(\.name), ["web"], "Images' words aren't the containers'")
+        page.close()
+    }
+
     /// A detail off screen — its page closed, its selection kept for the
     /// next opening — reads nothing at the engine's events or the list's
     /// changes; shown again, it is read at once. One made while hidden
