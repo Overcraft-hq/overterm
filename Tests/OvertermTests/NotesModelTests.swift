@@ -94,6 +94,28 @@ final class NotesModelTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Nothing.md").path))
     }
 
+    /// NOTE-G8: which notes are daily notes, by the folder and format —
+    /// strictly — and the one before or after a day.
+    func testDailyNotesAreFoundByTheirDayAndStepped() {
+        var settings = ObsidianSettings()
+        settings.dailyFolder = "Daily/"
+        settings.dailyFormat = "YYYY/MM-DD"
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let paths = ["Daily/2026/03-07.md", "Daily/2026/03-01.md", "Daily/2026/3-9.md", "Daily/notes.md", "Other/2026/03-04.md", "Daily/2026/03-12.md"]
+        let days = DailyNotes.all(in: paths, settings: settings, calendar: calendar)
+        XCTAssertEqual(days.map(\.path), ["Daily/2026/03-01.md", "Daily/2026/03-07.md", "Daily/2026/03-12.md"], "strict, in the folder, oldest first")
+        let seventh = DailyNotes.day(of: "Daily/2026/03-07.md", settings: settings, calendar: calendar)
+        XCTAssertEqual(seventh, date.addingTimeInterval(-(9 * 3600 + 5 * 60)))
+        XCTAssertNil(DailyNotes.day(of: "daily/2026/03-07.txt", settings: settings, calendar: calendar))
+        let day = seventh ?? date
+        XCTAssertEqual(DailyNotes.neighbour(of: day, forward: false, in: days), "Daily/2026/03-01.md")
+        XCTAssertEqual(DailyNotes.neighbour(of: day, forward: true, in: days), "Daily/2026/03-12.md")
+        XCTAssertNil(DailyNotes.neighbour(of: days[0].day, forward: false, in: days), "none earlier")
+        let between = day.addingTimeInterval(2 * 86400)
+        XCTAssertEqual(DailyNotes.neighbour(of: between, forward: false, in: days), "Daily/2026/03-07.md", "from a day with no note: the nearest")
+    }
+
     func testTodaysNoteIsMadeFromTheTemplateOnce() throws {
         try write(".obsidian/daily-notes.json", #"{"folder": "Daily/", "format": "YYYY/MM-DD", "template": "Templates/Day"}"#)
         try write("Templates/Day.md", "# {{title}}\n- [ ] ")

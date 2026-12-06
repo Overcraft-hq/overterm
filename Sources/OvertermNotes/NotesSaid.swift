@@ -4,6 +4,11 @@ import Foundation
 /// (NOTE-U11): one sentence each, where a beep, or nothing, said it
 /// before. Pure.
 package enum NotesSaid {
+    /// Previous or Next Daily Note with none that way (NOTE-G8).
+    package static func noDailyNote(forward: Bool) -> String {
+        forward ? "There is no later daily note in the vault." : "There is no earlier daily note in the vault."
+    }
+
     /// A task ticked from the Tasks pane, gone from where the index saw it.
     package static func taskMoved(_ task: String?, in note: String) -> String {
         let named = task.map { "“\(VisibleText.displayed($0))”" } ?? "The task"

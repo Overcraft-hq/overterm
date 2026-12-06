@@ -26,6 +26,45 @@ package enum NoteTemplate {
     }
 }
 
+/// The vault's daily notes by day (NOTE-G8): which path is the note of
+/// which day, by Obsidian's Daily notes folder and format, read from the
+/// paths the index already holds — nothing read from the disk. Pure.
+package enum DailyNotes {
+    /// The day `path` (vault-relative) is the daily note of; nil for any
+    /// other note. Strict: the name must be the format's own for that day.
+    package static func day(of path: String, settings: ObsidianSettings, calendar: Calendar = .current) -> Date? {
+        guard path.lowercased().hasSuffix(".md") else { return nil }
+        var name = String(path.dropLast(3))
+        let folder = settings.dailyFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        if !folder.isEmpty {
+            guard name.lowercased().hasPrefix(folder.lowercased() + "/") else { return nil }
+            name = String(name.dropFirst(folder.count + 1))
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.isLenient = false
+        formatter.dateFormat = MomentFormat.pattern(settings.dailyFormat)
+        guard let date = formatter.date(from: name) else { return nil }
+        let day = calendar.startOfDay(for: date)
+        // The format's own name for that day, or it isn't one (`2026-3-7` for `YYYY-MM-DD`).
+        guard formatter.string(from: day) == name else { return nil }
+        return day
+    }
+
+    /// Every daily note among `paths`, oldest first.
+    package static func all(in paths: [String], settings: ObsidianSettings, calendar: Calendar = .current) -> [(day: Date, path: String)] {
+        paths.compactMap { path in day(of: path, settings: settings, calendar: calendar).map { (day: $0, path: path) } }
+            .sorted { $0.day < $1.day }
+    }
+
+    /// The daily note nearest before (or after, `forward`) `day`, among `notes`.
+    package static func neighbour(of day: Date, forward: Bool, in notes: [(day: Date, path: String)]) -> String? {
+        forward ? notes.first { $0.day > day }?.path : notes.last { $0.day < day }?.path
+    }
+}
+
 extension NotesVault {
     /// Where the daily note for `date` is: the folder and format of Obsidian's
     /// Daily notes settings (a format may hold folders: `YYYY/MM/DD`).

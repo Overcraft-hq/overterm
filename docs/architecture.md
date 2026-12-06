@@ -4110,7 +4110,11 @@ one (below).
   Insert Template does; a branch note starts from the note
   `notes.branchTemplate` names, `{{branch}}`, `{{repo}}` and `{{checkout}}`
   filled in (`BranchNote.text(…template:)`, read off the main thread),
-  else Overterm's own properties (NOTE-G9).
+  else Overterm's own properties (NOTE-G9). View ▸ Notes ▸ Previous and
+  Next Daily Note (`notes.previousDaily`/`nextDaily`, no key; NOTE-G8) step
+  from the daily note open — else today — to the nearest the vault has:
+  `DailyNotes` (pure) reads which paths are daily notes, by the folder and
+  format strictly, from the index's paths, nothing read.
 - **Quick Note** (`QuickNote`, pure; `TerminalWindowController+QuickNote`,
   NOTE-N4): View ▸ Notes ▸ Quick Note… and ⌘K, no key by default
   (`notes.quickNote`), open a one-line field in a popover over the
