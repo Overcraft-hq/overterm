@@ -10,8 +10,6 @@ import Network
 /// - `/cookie/set?name=value`: sets the cookie; `/cookie/get`: the Cookie header back.
 /// - `/events?n=&gap=&open`: an event stream, written as it goes.
 /// - `/openapi.json`: a small OpenAPI document describing this server.
-/// - `/basic-auth`: 401 until HTTP Basic says ada and lovelace.
-/// - `/attachment/<name>`: a CSV sent as an attachment named so.
 /// - a path a scenario `serve`d: its bytes, as its media type.
 /// - anything else: 200 and `{method, path, query, headers, body}` as JSON.
 package final class E2EEchoServer: @unchecked Sendable {
@@ -87,23 +85,7 @@ package final class E2EEchoServer: @unchecked Sendable {
         if path.hasPrefix("/status/"), let code = Int(path.dropFirst(8)) {
             return respond(connection, status: code, headers: ["Content-Type": "application/json"], body: Data("{\"status\":\(code)}".utf8))
         }
-        if path.hasPrefix("/attachment/") {
-            // A file its server sends to be saved, not shown (BROW-G1).
-            let name = String(path.dropFirst(12))
-            return respond(
-                connection, status: 200, headers: ["Content-Type": "text/csv", "Content-Disposition": "attachment; filename=\"\(name)\""],
-                body: Data("id,name\n1,Ada\n".utf8))
-        }
         switch path {
-        case "/basic-auth":
-            // HTTP Basic, user ada and password lovelace (BROW-G1).
-            let expected = "Basic " + Data("ada:lovelace".utf8).base64EncodedString()
-            guard request.headers["authorization"] == expected else {
-                return respond(
-                    connection, status: 401, headers: ["WWW-Authenticate": "Basic realm=\"Overterm test\"", "Content-Type": "text/plain"],
-                    body: Data("who are you".utf8))
-            }
-            return respond(connection, status: 200, headers: ["Content-Type": "text/html"], body: Data("<html><body>signed in</body></html>".utf8))
         case "/redirect":
             // `?to=`: where it sends the page — another host, for the browser's agent guard.
             return respond(connection, status: 302, headers: ["Location": query["to"] ?? "/echo"], body: Data())
