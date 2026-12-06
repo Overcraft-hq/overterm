@@ -40,6 +40,8 @@ package final class EditorDocument: ObservableObject {
     package struct Unsaveable: LocalizedError {
         package let reason: String
         package var errorDescription: String? { reason }
+
+        package init(reason: String) { self.reason = reason }
     }
 
     /// Bigger than this is a log or a dump, not something to edit here.
