@@ -317,6 +317,33 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertEqual(StorageCopy.linkLifetimes.last?.seconds, 604_800, "SigV4's longest")
     }
 
+    func testARenameMoveOrCopyAsksBeforeReplacingAFile() throws {
+        let media = DatabaseConnection(name: "media", kind: .s3)
+        XCTAssertNil(StorageCopy.question("a/x.txt", to: "a/y.txt", move: true, exists: false, path: "s3://b/a/y.txt", on: media), "a free key asks nothing")
+        let replace = try XCTUnwrap(StorageCopy.question("a/x.txt", to: "a/y.txt", move: true, exists: true, path: "s3://b/a/y.txt", on: media))
+        XCTAssertEqual(replace.button, "Replace")
+        XCTAssertTrue(replace.destroys, "Return is Cancel's")
+        XCTAssertTrue(replace.detail.contains("deleted once the copy is there"), replace.detail)
+        XCTAssertNil(replace.typedName, "no name typed off production")
+        XCTAssertNotNil(
+            StorageCopy.question("a/x.txt", to: "b/x.txt", move: false, exists: nil, path: "s3://b/b/x.txt", on: media), "unreadable is asked as taken")
+        var production = media
+        production.production = true
+        let moved = try XCTUnwrap(
+            StorageCopy.question("a/x.txt", to: "b/x.txt", move: true, exists: false, path: "s3://b/b/x.txt", on: production), "production always asks")
+        XCTAssertEqual(moved.button, "Move")
+        XCTAssertEqual(moved.typedName, "media", "production's name typed")
+        XCTAssertTrue(moved.production)
+    }
+
+    func testAnS3CopyWhose200HoldsAnErrorFails() {
+        let failed = Data("<?xml version=\"1.0\"?><Error><Code>InternalError</Code><Message>Try again.</Message></Error>".utf8)
+        XCTAssertEqual(S3Client.copyError(failed), DatabaseError.failed("InternalError: Try again."))
+        let copied = Data("<CopyObjectResult><ETag>\"e\"</ETag></CopyObjectResult>".utf8)
+        XCTAssertNil(S3Client.copyError(copied))
+        XCTAssertNil(S3Client.copyError(Data()), "an empty body is the copy")
+    }
+
     // MARK: DB-G8
 
     func testATransactionIsReadFromTheStatements() {

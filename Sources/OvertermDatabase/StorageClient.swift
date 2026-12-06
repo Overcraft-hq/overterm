@@ -40,6 +40,9 @@ package protocol StorageClient: Actor {
     func keys(bucket: String, prefix: String) async throws -> [String]
     func read(bucket: String, key: String, range: ClosedRange<Int64>?) async throws -> Data
     func head(bucket: String, key: String) async throws -> StorageMetadata
+    /// Whether a file is at the key: false only on the store's 404 — a
+    /// refusal or a failure throws, never says "not there".
+    func exists(bucket: String, key: String) async throws -> Bool
     /// The whole file to `destination`, through a file on disk — never in
     /// memory; its progress reported, stopped when its Task is cancelled.
     func download(bucket: String, key: String, to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws

@@ -54,7 +54,7 @@ package actor S3Client: StorageClient {
     }
 
     private func request(
-        _ method: String, _ url: URL?, headers: [String: String] = [:], body: Data? = nil
+        _ method: String, _ url: URL?, headers: [String: String] = [:], body: Data? = nil, accepting: Set<Int> = []
     ) async throws -> (Data, HTTPURLResponse) {
         guard let url else { throw DatabaseError.failed("The endpoint isn't a valid address.") }
         var request = URLRequest(url: url)
@@ -70,7 +70,7 @@ package actor S3Client: StorageClient {
             throw DatabaseError.failed(error.localizedDescription)
         }
         guard let http = response as? HTTPURLResponse else { throw DatabaseError.failed("No answer.") }
-        guard (200..<300).contains(http.statusCode) else { throw Self.failure(data, http) }
+        guard (200..<300).contains(http.statusCode) || accepting.contains(http.statusCode) else { throw Self.failure(data, http) }
         return (data, http)
     }
 
@@ -191,6 +191,11 @@ package actor S3Client: StorageClient {
             etag: response.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
     }
 
+    package func exists(bucket: String, key: String) async throws -> Bool {
+        let (_, response) = try await request("HEAD", url(bucket: bucket, key: key), accepting: [404])
+        return response.statusCode != 404
+    }
+
     package func download(bucket: String, key: String, to destination: URL, progress report: @escaping @Sendable (Double) -> Void) async throws {
         guard let url = url(bucket: bucket, key: key) else { throw DatabaseError.failed("The endpoint isn't a valid address.") }
         var request = URLRequest(url: url)
@@ -253,9 +258,15 @@ package actor S3Client: StorageClient {
     /// error in its body — read, and thrown (DB-G11).
     package func copy(bucket: String, key: String, toBucket: String, key newKey: String) async throws {
         let (data, _) = try await request("PUT", url(bucket: toBucket, key: newKey), headers: ["x-amz-copy-source": Self.copySource(bucket: bucket, key: key)])
-        if let error = XMLTree.parse(data)?.child("Error") {
-            throw DatabaseError.failed("\(error.value("Code") ?? "Not copied"): \(error.value("Message") ?? "")")
-        }
+        if let error = Self.copyError(data) { throw error }
+    }
+
+    /// CopyObject's failure inside a 200: its body an `<Error>` — the root
+    /// `XMLTree.parse` returns — instead of a `<CopyObjectResult>`; nil
+    /// when the copy was made. Pure.
+    package static func copyError(_ data: Data) -> DatabaseError? {
+        guard let root = XMLTree.parse(data), root.name == "Error" else { return nil }
+        return DatabaseError.failed("\(root.value("Code") ?? "Not copied"): \(root.value("Message") ?? "")")
     }
 
     /// `/bucket/a%20b/c.txt`: each segment escaped, its slashes kept. Pure.
