@@ -3515,7 +3515,10 @@ event stream is read by `SSELines`, which keeps the empty lines that end
 events — `AsyncBytes.lines` drops them. A request unanswered in 60 s fails.
 `MCPInspector` (the API workspace's) lists tools, resources (and templates)
 and prompts, calls a tool with JSON arguments started from its input schema,
-logs every message and stderr; `MCPPageView` is the right-hand slot's page.
+logs every message and stderr; a flat schema's arguments are a form over that
+JSON (`MCPArgumentForm`, pure: strings, numbers, booleans, enums of strings —
+anything deeper keeps the JSON editor), and Call checks required arguments
+and the top level's types first (`argumentProblems`); `MCPPageView` is the right-hand slot's page.
 
 ### gRPC
 

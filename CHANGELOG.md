@@ -243,6 +243,7 @@ version is tagged `v<version>`.
 - API client: a request's Settings tab sets its own timeout and redirects (Bruno's `timeout` and `followRedirects` keys) over the app's, and lets one HTTPS host of a collection through with its certificate unchecked — kept on this Mac, shown beside the URL
 - API client: the response's body has a find bar (Edit ▸ Find…) and Save Body As…, which writes its bytes as they came; an image or a PDF is shown as one, and any other binary body says its size and type instead of showing garbage
 - API client: an environment opens as a table of its variables — marking one secret moves its value to the keychain and leaves only its name in the file — and Folder Settings and collection.bru open with the request's Headers, Auth, Vars, Script, Tests and Docs tabs; the eye still shows the text
+- API client: an MCP tool with a flat input schema takes its arguments in a form — a picker for choices, a switch for booleans, fields for text and numbers, required ones marked — with the JSON a click away; Call checks required arguments and types first and says what is wrong under them
 
 ## 1.6.8 — 2026-11-26
 
