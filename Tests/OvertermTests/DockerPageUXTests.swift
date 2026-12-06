@@ -136,11 +136,16 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertEqual(again.sort, .memory)
         XCTAssertEqual(again.collapsed, [DockerPageModel.projectTag("shop")], "a test run folds itself")
         XCTAssertEqual(again.detailTab, .stats)
-        XCTAssertEqual(again.volumeTab, .files)
+        XCTAssertEqual(again.volumeTab, .overview, "Files would start the volume's helper unasked: its Overview")
         XCTAssertEqual(again.selection, ["web-1"])
         XCTAssertEqual(again.volumeSelection, ["shop_data"])
         XCTAssertEqual(again.imageSort, ResourceSort(column: "size", ascending: false))
         XCTAssertNil(again.volumeSort)
+        var images = saved
+        images.volumeTab = VolumeTab.overview.rawValue
+        again.volumeTab = .files
+        again.apply(images)
+        XCTAssertEqual(again.volumeTab, .overview, "another tab is restored as it was")
     }
 
     @MainActor

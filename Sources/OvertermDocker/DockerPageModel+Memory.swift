@@ -86,7 +86,9 @@ extension DockerPageModel {
         if let tab = memory.detailTab.flatMap(ContainerTab.init(rawValue:)) { detailTab = tab }
         if let tab = memory.projectTab.flatMap(ProjectDetailView.Tab.init(rawValue:)) { projectTab = tab }
         if let tab = memory.imageTab.flatMap(DockerImageTab.init(rawValue:)) { imageTab = tab }
-        if let tab = memory.volumeTab.flatMap(VolumeTab.init(rawValue:)) { volumeTab = tab }
+        // Files starts the volume's helper container: only when asked, never
+        // by a page opened again — its Overview instead.
+        if let tab = memory.volumeTab.flatMap(VolumeTab.init(rawValue:)) { volumeTab = tab == .files ? .overview : tab }
         if let ids = memory.selection { selection = Set(ids) }
         if let ids = memory.imageSelection { imageSelection = Set(ids) }
         if let ids = memory.volumeSelection { volumeSelection = Set(ids) }
