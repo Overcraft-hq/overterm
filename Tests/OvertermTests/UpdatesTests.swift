@@ -254,4 +254,24 @@ final class UpdatesTests: XCTestCase {
         XCTAssertNil(UpdateChecker.failureSaid(message, problemNow: UpdateChecker.ghProblem(last: .missing, installed: false)))
         XCTAssertNil(UpdateChecker.failureSaid(message, problemNow: .signedOut))
     }
+
+    /// A download that fails because gh is signed out says so as a check
+    /// would — beside the switch, once — not only in red.
+    @MainActor func testADownloadFailingOnGhSaysGhsProblem() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-updates-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer {
+            GitHub.executableOverride = nil
+            try? FileManager.default.removeItem(at: scratch)
+        }
+        let gh = scratch.appendingPathComponent("gh.sh")
+        try "#!/bin/sh\necho 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4\n"
+            .write(to: gh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh.path)
+        GitHub.executableOverride = gh
+        let updates = UpdateChecker.shared
+        await updates.download(UpdateChecker.Release(version: "99.0.0", url: nil, dmgName: nil), into: scratch)
+        guard case .failed = updates.state else { return XCTFail("\(updates.state)") }
+        XCTAssertEqual(updates.ghProblem, .signedOut)
+    }
 }

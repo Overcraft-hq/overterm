@@ -252,6 +252,9 @@ package final class UpdateChecker: ObservableObject {
             state = .downloaded(dmg)
             if !AppEnvironment.isIsolated { NSWorkspace.shared.open(dmg) }
         } catch {
+            // As a check's: gh gone or signed out since is said beside the
+            // switch, once, not in red too.
+            ghProblem = Self.ghProblem(for: error)
             state = .failed(error.localizedDescription)
         }
     }
