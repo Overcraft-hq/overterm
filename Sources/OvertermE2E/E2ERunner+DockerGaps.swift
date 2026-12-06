@@ -47,10 +47,12 @@ extension E2ERunner {
         docker.load(.volumes)
         _ = await eventually(5) { docker.volumes.contains { $0.Name == "ot-shop_pgdata" } }
         guard let project = docker.projects.first(where: { $0.name == "ot-shop" }) else { return check("ot-shop runs for Down", false) }
-        let confirm = page.actions?.confirm
+        // The whole actions restored after: setting `confirm` drops
+        // `destroy` (its didSet), and only the saved value brings it back.
+        let saved = page.actions
         var asked: [(title: String, detail: String)] = []
         page.actions?.confirm = { title, detail, _, _ in asked.append((title, detail)) }
-        defer { if let confirm { page.actions?.confirm = confirm } }
+        defer { page.actions = saved }
         let verbs = page.verbs(for: project)
         verbs.first { $0.title == "Down…" }?.perform()
         check(
