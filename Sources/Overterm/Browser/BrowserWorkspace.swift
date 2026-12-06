@@ -42,6 +42,10 @@ package final class BrowserWorkspace: ObservableObject {
             return allows(url)
         }
         page.onAgentBlocked = { [weak self] in self?.blocked[id] = $0 }
+        page.agentActing = { [weak self] in
+            guard let self else { return false }
+            return self.guardHolds > 0 && self.guardedPages.contains(id)
+        }
         page.onOpenPage = { [weak self] configuration, url in
             // window.open hands the page its URL itself; a plain _blank link
             // has nothing to load until WebKit does.
