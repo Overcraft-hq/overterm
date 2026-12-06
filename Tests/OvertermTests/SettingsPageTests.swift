@@ -116,6 +116,22 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(done, 1)
     }
 
+    /// Edit in settings.json from a search's result in another file's
+    /// section opens the result's file, not the section's.
+    func testEditInJSONOpensTheKeysOwnFile() throws {
+        let dir = scratch()
+        let settings = Settings(url: dir.appendingPathComponent("settings.json"), watch: false)
+        let keys = Keybindings(url: dir.appendingPathComponent("keybindings.json"), ghosttyDefault: { _ in nil }, watch: false)
+        let page = SettingsPageModel()
+        page.show(.shortcuts)
+        let spec = try XCTUnwrap(SettingsSchema.all.first { $0.section != .shortcuts })
+        page.editInJSON(spec.key, settings: settings, keybindings: keys)
+        XCTAssertEqual(page.section, spec.section)
+        XCTAssertEqual(page.section.file, "settings.json")
+        XCTAssertEqual(page.mode, .json)
+        XCTAssertEqual(page.draft, settings.fileText)
+    }
+
     /// A Save whose write fails says so: the draft stays edited, so the
     /// page isn't closed over it and nothing typed is lost.
     func testASaveThatCantWriteKeepsTheDraft() throws {

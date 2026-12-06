@@ -38,8 +38,24 @@ package final class SettingsPageModel: ObservableObject {
     }
 
     /// A setting's entries' "Edit in settings.json" (SET-U9): the JSON view,
-    /// at the key — or at the top when the file doesn't set it yet.
+    /// at the key — or at the top when the file doesn't set it yet. The
+    /// key's own file: a search's result from another section's file
+    /// (Terraform's, found from Keyboard Shortcuts) settles this file's
+    /// edits first, then shows its section; the same file keeps the draft.
     package func editInJSON(_ key: String, settings: Settings = .shared, keybindings: Keybindings = .shared) {
+        let target = SettingsSchema.byKey[key]?.section ?? section
+        guard target.file == section.file else {
+            return settleDraft(settings: settings, keybindings: keybindings) { [weak self] in
+                guard let self else { return }
+                self.dropDraft()
+                self.section = target
+                self.openJSON(at: key, settings: settings, keybindings: keybindings)
+            }
+        }
+        openJSON(at: key, settings: settings, keybindings: keybindings)
+    }
+
+    private func openJSON(at key: String, settings: Settings, keybindings: Keybindings) {
         mode = .json
         // The draft from the file now, as the JSON view's onAppear would
         // set it — the editor has its text before the key is looked for.
