@@ -388,7 +388,8 @@ package final class SimulatorViewController: NSViewController {
         case .live:
             // Live, but a guest that drops the taps would leave you
             // clicking at a picture and wondering.
-            note(takesInput ? nil : "This simulator ignores taps from other apps.", action: takesInput ? nil : "Open Simulator")
+            // What still works is said with it (BROW-G3): the Device menu's simctl verbs.
+            note(takesInput ? nil : Self.ignoresTapsNote, action: takesInput ? nil : "Open Simulator")
         case .polling:
             note("Xcode's simulator frameworks aren't here: a screenshot every half second, and no taps.", action: "Open Simulator")
         case .waiting:
@@ -477,6 +478,11 @@ package final class SimulatorViewController: NSViewController {
     /// The app Launch offered last — installed or launched here — which
     /// Terminate names. Memory only.
     package private(set) var lastBundle: String?
+
+    /// The note while the device is live but drops taps sent from here
+    /// (Xcode 27, `SimulatorHost.suppressesLegacyInput`): what doesn't work,
+    /// and what does.
+    package static let ignoresTapsNote = "This simulator ignores taps from other apps. Device ▸ still opens URLs and launches apps."
 
     /// What the note line says now — the scenario's.
     package var noteText: String { noteLabel.stringValue }
