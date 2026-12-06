@@ -74,29 +74,32 @@ package final class ProjectSession: ObservableObject {
 
     /// Older lines asked of the engine now (`loadOlder`).
     @Published package private(set) var loadingOlder = false
-    /// Every service had fewer older lines than asked: the logs' start shows.
+    /// Every service's engine gave its whole log: the logs' start shows.
     @Published package private(set) var reachedStart = false
     private var olderLoad: Task<Void, Never>?
 
     /// Scrolled to the oldest line: what each service's container has
     /// before it, merged by time and put in front — as many as the feed
-    /// has room for, up to `ContainerSession.olderTail` a container.
+    /// has room for, up to `ContainerSession.olderTail` a container. The
+    /// start only once every container's engine gave its whole log.
     package func loadOlder() {
-        guard !loadingOlder, !reachedStart, let first = feed.lines.first?.timestamp, feed.lines.count < LogFeed.keep else { return }
+        guard !loadingOlder, !reachedStart, !feed.lines.isEmpty, feed.lines.count < LogFeed.keep else { return }
         let sources = followers.values.compactMap { $0.source as? DockerLogSource }
         guard !sources.isEmpty else { return }
         let wanted = min(ContainerSession.olderTail, LogFeed.keep - feed.lines.count)
+        // Each one's lines shown, by the service its lines carry.
+        let asks = sources.map { source in (source, feed.lines.filter { $0.source == source.service }) }
         loadingOlder = true
         olderLoad = Task { [weak self] in
             var merged: [LogLine] = []
             var ended = true
-            for source in sources {
-                guard let fetched = try? await source.lines(before: first, tail: wanted) else {
+            for (source, held) in asks {
+                guard let answer = try? await source.lines(olderThan: held, wanted: wanted) else {
                     ended = false
                     continue
                 }
-                merged = LogFeed.merged(merged, fetched)
-                if fetched.count >= wanted { ended = false }
+                merged = LogFeed.merged(merged, answer.lines)
+                if !answer.atStart { ended = false }
             }
             guard let self, !Task.isCancelled else { return }
             self.loadingOlder = false

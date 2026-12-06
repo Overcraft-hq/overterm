@@ -34,8 +34,8 @@ extension E2ERunner {
             await eventually(5) { page.session?.lines.count == 600 && page.session?.lines.first?.message == "chatty 0" },
             "\(page.session?.lines.count ?? -1) from \(page.session?.lines.first?.message ?? "nothing")")
         check(
-            "asked of the engine up to the first line shown",
-            fake.requests.contains { $0.contains("/containers/\(chatty)/logs") && $0.contains("until=") && $0.contains("follow=0") },
+            "asked of the engine by what is shown and what is wanted",
+            fake.requests.contains { $0.contains("/containers/\(chatty)/logs") && $0.contains("tail=1500") && $0.contains("follow=0") },
             fake.requests.filter { $0.contains("/logs") }.suffix(3).joined(separator: " | "))
         check("and the log's start said, so nothing more is asked", page.session?.reachedStart == true)
 

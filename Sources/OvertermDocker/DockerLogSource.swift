@@ -31,18 +31,25 @@ package final class DockerLogSource: LogSource {
         return Self.lines(of: chunks, service: service)
     }
 
-    /// The `tail` lines written before `stamp` (a line's timestamp, the
-    /// oldest shown), with those of that same time — the engine's `until`
-    /// keeps them; `older(_:than:)` drops the ones shown. Not followed:
-    /// the answer ends.
-    package func lines(before stamp: String, tail: Int) async throws -> [LogLine] {
-        guard let engine = docker.engine, let until = Self.until(stamp) else { return [] }
+    /// One Load Older: the lines of this container older than `held` (its
+    /// lines shown, oldest first — a run up to its log's end, as the
+    /// follower read it), up to `wanted` of them. The daemon takes a
+    /// request's last `tail` lines of the whole log before it cuts at
+    /// `until`, so `until` can't ask for "the N before the oldest shown":
+    /// the tail asked is what is held plus what is wanted, with no
+    /// `until`, and the held ones are dropped (`older(_:than:)`). Fewer
+    /// lines than that tail: the engine gave its whole log — the start.
+    /// Lines written since the follower's last only make the answer longer,
+    /// never a start said early. Not followed: the answer ends.
+    package func lines(olderThan held: [LogLine], wanted: Int) async throws -> (lines: [LogLine], atStart: Bool) {
+        guard let engine = docker.engine else { return ([], false) }
         if tty == nil { tty = try? await engine.container(id).Config.Tty }
-        var lines: [LogLine] = []
-        for try await lot in Self.lines(of: engine.logs(id, tty: tty ?? false, tail: tail, follow: false, until: until), service: service) {
-            lines += lot
+        let tail = held.count + wanted
+        var fetched: [LogLine] = []
+        for try await lot in Self.lines(of: engine.logs(id, tty: tty ?? false, tail: tail, follow: false), service: service) {
+            fetched += lot
         }
-        return lines
+        return (Self.older(fetched, than: held), fetched.count < tail)
     }
 
     /// `2026-10-27T10:00:00.123456789Z` → `1793095200.123456789`, the Unix
@@ -55,8 +62,8 @@ package final class DockerLogSource: LogSource {
         return String(seconds) + "." + digits.padding(toLength: 9, withPad: "0", startingAt: 0)
     }
 
-    /// What of `fetched` (an answer up to the oldest shown line's time) goes
-    /// before `shown`: the lines older than its first, and those of that
+    /// What of `fetched` (an answer that may run past the oldest shown
+    /// line, to the log's end) goes before `shown`: the lines older than its first, and those of that
     /// same time it doesn't show already (the same time and text, once
     /// each). All of them when nothing is shown. Pure.
     package nonisolated static func older(_ fetched: [LogLine], than shown: [LogLine]) -> [LogLine] {

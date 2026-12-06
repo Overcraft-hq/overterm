@@ -669,17 +669,20 @@ package final class FakeDockerEngine: @unchecked Sendable {
         return (fractional.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp))?.timeIntervalSince1970
     }
 
-    /// The lines a logs request asks for: up to `until` (that time's own
-    /// included, as moby keeps them), then its last `tail`. Pure.
+    /// The lines a logs request asks for, in the daemon's order (moby's
+    /// json-file and local drivers): the last `tail` lines of the whole
+    /// log first, and only then those up to `until` (that time's own
+    /// included). So `tail` with `until` is not "the last N before then":
+    /// a log written past `until` answers with fewer. Pure.
     package static func logLines(
         _ lines: [(stream: DockerLogChunk.Stream, text: String, time: String)], tail: Int?, until: String?
     ) -> [(stream: DockerLogChunk.Stream, text: String, time: String)] {
-        var kept = lines
+        var kept = Array(lines.suffix(tail ?? lines.count))
         // A millisecond's slack: the stamps are written to the millisecond.
         if let until = until.flatMap(Double.init) {
             kept = kept.filter { (unixTime($0.time) ?? 0) <= until + 0.0005 }
         }
-        return Array(kept.suffix(tail ?? kept.count))
+        return kept
     }
 
     // MARK: Answers

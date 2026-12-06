@@ -19,7 +19,7 @@ import XCTest
 @testable import OvertermE2E
 
 /// Docker's log tabs as Kubernetes' have theirs (DOCK-U1): older lines
-/// asked of the engine with `until`, a name to save under, ⌘F to the
+/// asked of the engine by a longer tail, a name to save under, ⌘F to the
 /// filter — against the fake engine, never the user's Docker.
 @MainActor
 final class DockerLogsTests: XCTestCase {
@@ -86,11 +86,14 @@ final class DockerLogsTests: XCTestCase {
         XCTAssertEqual(DockerLogSource.fileName(["ot-shop", "web/x"], at: date), "ot-shop-web_x-20261104-153012.log")
     }
 
+    /// The daemon takes the whole log's last `tail` lines first, then cuts
+    /// at `until`: a tail of 3 up to line 2 is lines 2 alone, not 0–2.
     func testTheFakeEngineAnswersUntilAsTheEngineDoes() {
         let lines: [(stream: DockerLogChunk.Stream, text: String, time: String)] = (0..<5).map { (.stdout, "line \($0)", stamp($0)) }
         let until = DockerLogSource.until(stamp(2))
         XCTAssertEqual(FakeDockerEngine.logLines(lines, tail: 10, until: until).map(\.text), ["line 0", "line 1", "line 2"])
-        XCTAssertEqual(FakeDockerEngine.logLines(lines, tail: 2, until: until).map(\.text), ["line 1", "line 2"])
+        XCTAssertEqual(FakeDockerEngine.logLines(lines, tail: 3, until: until).map(\.text), ["line 2"], "the tail first, then until")
+        XCTAssertEqual(FakeDockerEngine.logLines(lines, tail: 2, until: until).map(\.text), [])
         XCTAssertEqual(FakeDockerEngine.logLines(lines, tail: 2, until: nil).map(\.text), ["line 3", "line 4"])
     }
 
@@ -113,12 +116,41 @@ final class DockerLogsTests: XCTestCase {
         try await eventually("the older ones") { session.lines.count == 600 }
         XCTAssertEqual(session.lines.map(\.message), (0..<600).map { "line \($0)" }, "in order, none twice")
         XCTAssertTrue(session.reachedStart, "fewer than asked: the log's start")
-        XCTAssertTrue(fake.requests.contains { $0.contains("/logs") && $0.contains("until=") }, "\(fake.requests.filter { $0.contains("/logs") })")
+        XCTAssertTrue(
+            fake.requests.contains { $0.contains("/logs") && $0.contains("tail=1500") && $0.contains("follow=0") && !$0.contains("until=") },
+            "what is held and what is wanted, no until: \(fake.requests.filter { $0.contains("/logs") })")
         let asked = fake.requests.count
         session.loadOlder()
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(fake.requests.count, asked, "at the start: nothing more is asked")
         XCTAssertTrue(session.logFileName.hasPrefix("chatty-") && session.logFileName.hasSuffix(".log"), session.logFileName)
+    }
+
+    /// A log longer than two loads: each Load Older brings the next older
+    /// lines, none twice, and only the engine's whole log says the start —
+    /// the daemon cuts at `until` after its tail, so a tail of 1,000 up to
+    /// the oldest shown would have come back short and said it at once.
+    func testLoadOlderKeepsGoingUntilTheTrueStart() async throws {
+        let id = fake.add(name: "long")
+        for index in 0..<2400 { fake.log(id, "line \(index)", at: stamp(index)) }
+        model.start()
+        try await eventually("the container") { model.container(id) != nil }
+        let session = ContainerSession(id: id, docker: model)
+        defer { session.close() }
+        session.showLogs()
+        try await eventually("its last lines") { session.lines.count == ContainerSession.tail }
+        session.loadOlder()
+        try await eventually("a first load") { session.lines.count == 1500 && !session.loadingOlder }
+        XCTAssertEqual(session.lines.map(\.message), (900..<2400).map { "line \($0)" })
+        XCTAssertFalse(session.reachedStart, "a whole tail came back: older lines are left")
+        session.loadOlder()
+        try await eventually("a second load") { session.lines.count == 2400 && !session.loadingOlder }
+        XCTAssertEqual(session.lines.map(\.message), (0..<2400).map { "line \($0)" }, "in order, none twice")
+        XCTAssertTrue(session.reachedStart, "fewer than the tail asked: the engine's whole log")
+        let asked = fake.requests.count
+        session.loadOlder()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(fake.requests.count, asked, "at the start: nothing more is asked")
     }
 
     /// A project's merged log: each service's older lines, merged by time
