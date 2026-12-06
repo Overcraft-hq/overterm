@@ -381,6 +381,7 @@ package enum KeyCommands {
         .init("files.show", "Files", group: "Panels"),
         .init("sessions.show", "Sessions", group: "Panels"),
         .init("snippets.show", "Snippets", group: "Panels"),
+        .init("tabs.list", "Tab List", group: "Panels"),
         .init("simulator.toggle", "Simulator", group: "Panels"),
         // CON-G6: the rail's Docker and Kubernetes panels, and the pull
         // request in the right slot. No key by default.

@@ -336,6 +336,29 @@ panes are framed (`SplitHostView`'s mirror frames) and their headers say
 "Mirroring Keys"; the bar's Stop, the header's label, the menu and the
 same key turn it off. Memory only.
 
+### The vertical tab list (the Tabs panel)
+
+An option under the task board: Settings ▸ General ▸ Vertical tab list
+(`general.verticalTabs`, off by default) puts a Tabs panel in the
+sidebar's rail (`SidebarPanel.tabs`, View ▸ Tab List). It is a sidebar
+panel rather than a column of its own: it needs the sidebar's width and
+nothing beside it, and a new column would change the window's column set
+(`OvertermColumns`) for an option most people leave off. The panel lists
+`TabStore.strip` top to bottom — each island under its name, loose tabs
+between — and each row (`TabList`, pure) says the tab's title, its
+agent's state (`StatusWords`), its checkout's branch, that branch's pull
+request, its ports and what it last asked (the mark's note, else its
+agent's `set_status` line). Everything comes from what the window
+already holds: the branch and the pull request from `WorktreeModel`
+(a pull request only for a branch one of its worktrees has — another
+repository's branch of the same name is another pull request), the ports
+from the light tick (`Tab.ports`, `containerPorts`, `forwardPorts`), the
+state from `TabActivity`. The one read of its own is a checkout's
+`.git/HEAD` for a tab outside the window's repository, off the main
+thread when its directories change, and only while the panel is drawn —
+a hidden panel draws no rows. A press on a row is `reveal(tabID:)`, as a
+notification's; the strip is unchanged.
+
 ## Splits
 
 A tab is a `SplitTree<TerminalView>` (`Sources/Overterm/Splits/`): a

@@ -44,6 +44,8 @@ package struct SidebarView: View {
     /// the view that takes it — handed to the window, which alone gives it.
     package var onKey: (NSEvent) -> Bool = { _ in false }
     package var keyView: (NSView) -> Void = { _ in }
+    /// A press on a row of the Tabs panel: go to that tab.
+    package var openTab: (Tab) -> Void = { _ in }
 
     package var body: some View {
         HStack(spacing: 0) {
@@ -94,6 +96,7 @@ package struct SidebarView: View {
                     openPage: openKubernetesPage, openFolder: worktreeActions.openFolder)
             case .terraform:
                 TerraformPanelView(panel: terraformPanel, settings: .shared, theme: theme, group: group, actions: terraformActions)
+            case .tabs: TabListView(store: store, worktrees: worktrees, theme: theme, open: openTab)
             }
         }
     }

@@ -691,7 +691,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 railAction: { [weak self] in self?.performRailAction($0) },
                 startAction: { [weak self] in self?.performStartAction($0) },
                 onKey: { [weak self] in self?.sidebarKey($0) ?? false },
-                keyView: { [weak self] view in self?.sidebarKeyTarget = { [weak view] in view } }
+                keyView: { [weak self] view in self?.sidebarKeyTarget = { [weak view] in view } },
+                openTab: { [weak self] tab in self?.reveal(tabID: tab.id) }
             ))
         sidebar.sizingOptions = []
         // A click on an Overgit row puts the keyboard there (GIT-U1).
@@ -1851,7 +1852,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// What the rail draws: the panels' order, and the toggles that show them.
     package static let sidebarPanelKeys: Set<String> = [
-        "general.sidebarOrder", "general.sidebarRail", "general.sessions", "general.snippets",
+        "general.sidebarOrder", "general.sidebarRail", "general.sessions", "general.snippets", "general.verticalTabs",
     ]
 
     /// The column's limits, from the rail's width — which Compact changes.
@@ -6078,7 +6079,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.databaseEnabled
         }
         let panels: [Selector: SidebarPanel] = [
-            #selector(showFiles(_:)): .files, #selector(showSessions(_:)): .sessions, #selector(showSnippets(_:)): .snippets,
+            #selector(showFiles(_:)): .files, #selector(showSessions(_:)): .sessions, #selector(showSnippets(_:)): .snippets, #selector(showTabList(_:)): .tabs,
             #selector(showDockerPanel(_:)): .docker, #selector(showKubernetesPanel(_:)): .kubernetes,
         ]
         if let action = menuItem.action, let panel = panels[action] {
