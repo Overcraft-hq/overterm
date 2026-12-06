@@ -180,13 +180,22 @@ package struct ActivityPageView: View {
                 .accessibilityIdentifier("activity.connections")
             }
             if page.section == .processes {
-                Button {
-                    page.grouping = page.grouping.next
+                // Each grouping by name, the current one ticked (ACT-U4);
+                // `G` still steps through them.
+                Menu {
+                    Picker("Group by", selection: $page.grouping) {
+                        ForEach(ActivityGrouping.allCases, id: \.self) { grouping in
+                            Text(verbatim: grouping.title).tag(grouping)
+                        }
+                    }
+                    .pickerStyle(.inline)
                 } label: {
                     Text(verbatim: "Group: \(page.grouping.title)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
                 }
-                .buttonStyle(.plain)
-                .help("Group by checkout, tab, agent, app, user or none (G)")
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.visible)
+                .fixedSize()
+                .help("Group by checkout, tab, agent, app, user or none — G steps to the next")
                 .accessibilityIdentifier("activity.grouping")
                 Button {
                     page.tree.toggle()

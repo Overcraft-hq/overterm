@@ -36,6 +36,9 @@ extension E2ERunner {
             }
         }
         check("900 pt wide: no header control over another", overlapping.isEmpty, "\(overlapping)")
+        // ACT-U4: Group is a menu of the six groupings, named as it is now.
+        let grouping = Self.accessibilityElement("activity.grouping", in: root)?.text ?? ""
+        check("Group names the grouping shown", grouping.contains("Group: \(page.grouping.title)"), grouping)
         let status = Self.accessibilityElement("activity.following", in: root)?.frame
         let filter = frames.first { $0.0 == "activity.filter" }?.1
         check(
