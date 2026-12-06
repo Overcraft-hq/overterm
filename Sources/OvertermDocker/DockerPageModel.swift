@@ -16,6 +16,12 @@ package struct DockerActions {
     /// leaves Return on Cancel. Unset, `confirm` asks.
     package var destroy: ((_ title: String, _ detail: String, _ button: String, _ then: @escaping () -> Void) -> Void)? = nil
 
+    /// A write on a production engine that takes its name typed (DOCK-G1):
+    /// what, why, the button's word, the name; then only once the name
+    /// typed matches. `destroys`: Return stays Cancel's until it does.
+    /// Unset, `confirmDestroying` asks.
+    package var confirmTyped: ((_ title: String, _ detail: String, _ button: String, _ name: String, _ destroys: Bool, _ then: @escaping () -> Void) -> Void)? = nil
+
     /// Asks before something that deletes: `destroy`, else `confirm`.
     package func confirmDestroying(_ title: String, _ detail: String, _ button: String, _ then: @escaping () -> Void) {
         if let destroy { destroy(title, detail, button, then) } else { confirm(title, detail, button, then) }
@@ -893,7 +899,13 @@ package final class DockerPageModel: ObservableObject {
         act(containers.allSatisfy { $0.state == .paused } ? .unpause : .pause, on: containers)
     }
 
+    /// A verb on containers: asked first where the engine's class says
+    /// (`guardedAct`), then through the engine.
     package func act(_ action: DockerEngine.ContainerAction, on containers: [ContainerSummary]) {
+        guardedAct(action, on: containers) { [weak self] action in self?.actNow(action, on: containers) }
+    }
+
+    private func actNow(_ action: DockerEngine.ContainerAction, on containers: [ContainerSummary]) {
         for container in containers {
             busy.insert(container.Id)
             Task {
@@ -1143,6 +1155,8 @@ package final class DockerPageModel: ObservableObject {
         let lasting = project.containers.filter { !$0.isOneOff }
         let folder = project.workingDir.map { URL(fileURLWithPath: $0) }
         let endpoint = docker.endpoint
+        // A read-only engine is changed by none of them but the logs.
+        if verb != "logs", let why = engineGuard?.readOnlyReason { return refuse("Compose \(verb)", why) }
         if project.planned { return composePlanned(verb, project, in: folder) }
         switch verb {
         case "up": startUp(.project(project))
@@ -1153,7 +1167,8 @@ package final class DockerPageModel: ObservableObject {
         case "stop": act(.stop, on: lasting.filter { $0.state.isUp })
         case "restart": act(.restart, on: lasting)
         case "down":
-            actions?.confirmDestroying(
+            askDestroying(
+                .down,
                 "Take “\(project.name)” down?",
                 "docker compose down stops and removes its containers and networks, in a terminal tab. Its volumes stay.", "Down"
             ) { [weak self] in self?.actions?.run(DockerCommands.compose(project, "down", endpoint: endpoint), folder) }
@@ -1186,7 +1201,8 @@ package final class DockerPageModel: ObservableObject {
     package func confirmRemove(_ containers: [ContainerSummary]) {
         guard !containers.isEmpty else { return }
         let running = containers.filter { $0.state.isUp }.count
-        actions?.confirmDestroying(
+        askDestroying(
+            .remove,
             containers.count == 1 ? "Remove “\(containers[0].name)”?" : "Remove \(containers.count) containers?",
             (running > 0 ? "Running ones are stopped first. " : "") + "Their volumes stay.", "Remove"
         ) { [weak self] in self?.remove(containers) }

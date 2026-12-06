@@ -163,6 +163,7 @@ package struct DockerPageView: View {
                 DockerStatusDot(engineStatus, idle: theme.text3)
                 Text(verbatim: docker.runtime.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
                 remoteMark
+                DockerEngineClassMark(docker: docker)
                 Spacer(minLength: 0)
                 Menu {
                     ForEach([DockerRuntime.Action.start, .stop, .restart], id: \.self) { action in
@@ -548,7 +549,40 @@ package struct DockerPageView: View {
 }
 
 /// What the engine card says of a remote engine (DOCK-U10). Pure.
+/// The engine's class on its card (DOCK-G1): Production in production's
+/// red, Read-only when its entry says `writable: false`; nothing for a
+/// local or remote engine that isn't. Its own view, so a settings change
+/// redraws the mark alone.
+package struct DockerEngineClassMark: View {
+    @ObservedObject package var docker: DockerModel
+    @ObservedObject private var settings = Settings.shared
+
+    package init(docker: DockerModel) { self.docker = docker }
+
+    package var body: some View {
+        if let engine = docker.engineGuard, let label = engine.label {
+            let red = Color(nsColor: WriteConfirmation.productionRed)
+            let colour = engine.isProduction ? red : Color.secondary
+            Text(verbatim: label).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(colour)
+                .padding(.horizontal, 5).frame(height: 16)
+                .background(Capsule().stroke(colour.opacity(0.7)))
+                .help(DockerEngineMark.classHelp(engine))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: label + " — " + DockerEngineMark.classHelp(engine)))
+                .accessibilityIdentifier("docker.engine.class")
+        }
+    }
+}
+
 package enum DockerEngineMark {
+    /// What the class mark's tooltip says. Pure.
+    package static func classHelp(_ engine: DockerEngineGuard) -> String {
+        var said = engine.isProduction ? "\(engine.name) is production: removes, down, Clean Up and shells ask for its name typed; stop and restart ask first" : ""
+        if !engine.writable { said += (said.isEmpty ? "" : ". ") + "\(engine.name) is read-only for Overterm (docker.engines)" }
+        return said
+    }
+
+
     package static func remoteHelp(host: String) -> String {
         "A remote engine on \(host): every verb on this page reaches it there, not this Mac"
     }

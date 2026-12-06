@@ -5,6 +5,7 @@ package enum DockerFeature {
     package static func install() {
         // Which worktrees have an agent's container: their git takes its options.
         AgentContainers.loadRecords()
+        SettingsSchema.entryFieldsStorage["docker.engines"] = DockerEngineSettings.fields
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(
                 handles: { $0.hasPrefix("docker_") }, enabled: { $0.dockerAgentAccess },

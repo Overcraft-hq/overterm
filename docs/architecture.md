@@ -5506,6 +5506,34 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   here, and a database in it is reached through the Database client's
   own SSH tunnel to the host. The engine menu adds a shell on the host and
   its `daemon.json` and log there, in a terminal tab.
+- **Production engines** (DOCK-G1, decision D-3 (b): Kubernetes' model;
+  `DockerEngineClass`). An engine's class is suggested by
+  `DockerEngineClassifier`: production when a word of its context's name
+  or its host matches Terraform's default production pattern (`prod`,
+  `prd`, `production`, `live`, a digit run allowed), local when it is on
+  this Mac (its own socket, a loopback address), else remote. Its entry in
+  `docker.engines` — by the context's name, else the host, else the
+  `DOCKER_HOST` spelling; a security setting, held when edited outside —
+  sets `class` (it only raises the suggestion), `writable` and
+  `agentWrites`. `DockerEngineGuard` is the engine as writes see it, and
+  `gate` the one rule: nothing more on an engine that isn't production;
+  on production, remove (every resource's), compose down, Clean Up's
+  prunes and a shell, debug shell or client inside a container ask with
+  the engine's name typed (`DockerActions.confirmTyped`, the window's
+  `WriteConfirmation` in production's red; a wrong name does nothing), stop
+  and restart a plain question naming it; `writable: false` refuses every
+  write the page makes (container verbs, removes, compose, Clean Up,
+  shells), production too — nothing is locked otherwise.
+  `DockerPageModel+Engine` (`guarded`, `askDestroying`, `guardedAct`,
+  `guardedExec`) is where the page and the panel's verbs ask. The card
+  says Production or Read-only (`DockerEngineClassMark`). Agents: a local
+  engine keeps `docker.agentWrites`; a remote or production one refuses
+  agents' writes unless its entry sets `agentWrites: true`
+  (`agentRefusal`, before anything is asked); every agent's question
+  names the engine, production's with its name typed for remove, down and
+  exec, and one whose engine or settings changed while asked does
+  nothing. Not yet guarded by `writable: false`: rename, settings, run,
+  tag, pull, volume and network changes, file copies — these still go.
 - **Talking to it** (`DockerEngine`, `DockerAPI`): the Engine API over the
   unix socket with SwiftNIO's HTTP/1.1 (one connection a call, ~30 ms),
   the API version settled with `/_ping`. Streams — events, followed logs,

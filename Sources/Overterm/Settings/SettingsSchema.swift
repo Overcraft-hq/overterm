@@ -1014,8 +1014,14 @@ package enum SettingsSchema {
         SettingSpec(
             key: "docker.agentWrites", section: .docker, group: "Agents", title: "Agents can ask to change Docker",
             help:
-                "Start, stop, restart or remove a container, change its memory, CPUs or restart policy, run compose, exec in a container — each asked first — on the agent's window when it is in front, else in the Inbox — and run only if you say so.",
+                "Start, stop, restart or remove a container, change its memory, CPUs or restart policy, run compose, exec in a container — each asked first, naming the engine — on the agent's window when it is in front, else in the Inbox — and run only if you say so. On a remote or production engine only where its Engines entry sets agentWrites true.",
             kind: .toggle, defaultValue: .bool(true), requires: "docker.agentAccess", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "docker.engines", section: .docker, group: "Engines", title: "Each engine's own settings",
+            help:
+                "By the context's name, else the engine's host: its class (production, remote or local; unset, a production-looking name or host makes it production, an engine on this Mac local, the rest remote — set by hand it only raises), writable (false: Overterm changes nothing there, production included) and agentWrites (a remote or production engine's: agents may ask to change it only when true). On production, remove, down, Clean Up and a shell in a container ask with the engine's name typed; stop and restart ask first.",
+            kind: .entries(SettingEntries(noun: "engine", fields: entryFields("docker.engines"))), defaultValue: .entries([:]),
+            requires: "docker.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "docker.showAllContainers", section: .docker, group: "Panel", title: "The panel lists what runs elsewhere too",
             help:
