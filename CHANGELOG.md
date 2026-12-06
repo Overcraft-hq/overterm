@@ -12,6 +12,7 @@ version is tagged `v<version>`.
 - Accessibility: the Inbox, the Agents overview, Usage and Ask an Agent name their icon buttons and say a state mark or a usage gauge in words; each Agents card is read as one summary, its buttons as actions
 - Kubernetes: the context list shows pinned contexts first, then the rest grouped as production, remote and local; a context can be hidden from its menu, and Show Hidden brings them back
 - Agents: Settings ▸ Agents has a row per agent made from its launch — the line Overterm types with your arguments, whether it gets Overterm's tools, how it says it's waiting, whether the Inbox can answer it, and Terraform's guard
+- Terminal: ssh in a pane no longer fails when your Ghostty config turns on its ssh features; Settings ▸ Terminal ▸ SSH turns them on — TERM falling back to xterm-256color, and Ghostty's terminfo installed on hosts you connect to (written there with tic, once a host)
 - Terminal: ⌥⌘I no longer does nothing silently — the pane's header says Ghostty's inspector isn't part of Overterm; ⌘⏎ toggles full screen and ⇧⌘, reloads the terminal's configuration
 - Terminal: Copy Last Output, Rerun and Last Output to Note say why they have nothing to act on — shell integration isn't loaded, or a command such as ssh is still running and what runs inside it isn't recorded — once a pane in full
 - Terminal: ⌘A and other selections made without the mouse show the selection bar; a key sequence's first key and a renderer that failed to draw are said in the pane's header

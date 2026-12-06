@@ -3147,6 +3147,56 @@ with a trailing space; the pane gets the keyboard.
   (`FileTreeDrag`, SwiftUI `onDrag`); click, double-click and the row's menu
   are unchanged.
 
+## SSH: terminfo on the host, and why sessions don't survive sleep
+
+Ghostty's shell integration has two ssh features, `ssh-env` and
+`ssh-terminfo` (both off by Ghostty's default). With either on, every shell
+it loads into (zsh, bash, fish, elvish, nushell) wraps `ssh` in a function
+that runs `"$GHOSTTY_BIN_DIR/ghostty" +ssh -- …`: `ssh-env` sets `TERM` to
+`xterm-256color` on the host and sends `COLORTERM`/`TERM_PROGRAM*` if its
+sshd accepts them; `ssh-terminfo` writes the `xterm-ghostty` entry into
+`~/.terminfo` on the host with its `tic` at the first connection (over a
+one-off ControlMaster), remembers the host in
+`$XDG_STATE_HOME/ghostty/ssh_cache` (Ghostty's own, `~/.local/state`) and
+keeps `TERM=xterm-ghostty`. libghostty sets `GHOSTTY_BIN_DIR` to the folder
+of the executable it runs in, `Overterm.app/Contents/MacOS`, where there was
+no `ghostty` — so a user whose Ghostty config turned either feature on got
+`no such file or directory` for every `ssh` in an Overterm pane. The bundle
+now has `Contents/MacOS/ghostty`, a link to Overterm's executable
+(`Scripts/make-app.sh`); `AppMain` asks `GhosttyCLI.decide` before anything
+else and, for `+ssh` or `+ssh-cache` alone, runs libghostty's own action
+(`ghostty_cli_try_action`, in the embedded library) and exits — no window,
+nothing of Overterm's state touched. Started as `ghostty` with anything
+else (a bare `ghostty` typed in a pane: the `path` feature puts the folder
+on `PATH`), it refuses with exit 64 rather than open a second app. Settings
+▸ Terminal ▸ SSH sets both (`terminal.sshEnv`, `terminal.sshTerminfo`;
+unset, the Ghostty config decides). A `shell-integration-features` line
+resets every feature it doesn't name, so Settings writes one line naming
+all six, the others as the user's config has them
+(`ShellIntegrationFeatures`, read from `GhosttyRuntime`'s config without the
+overrides). They stay off by default as Ghostty's do: the wrapper sends every
+`ssh` through libghostty's argument parser, which reads `--version` or a
+second `+word` anywhere in the command line as its own (`ssh host cmd
+--version` prints Ghostty's version), and a terminfo entry is written on
+someone else's machine — both worth choosing, not finding. The `terminal`
+scenario runs the whole path against a stand-in `ssh` in its scratch folder
+(`E2ERunner+SSH`), never a host.
+
+Sessions that survive the Mac sleeping (Wave's durable sessions) are not
+built. A pane's ssh is a process of the pane's shell on this Mac: when the
+Mac sleeps, the TCP connection goes and ssh exits with it, and libghostty
+has no notion of a session apart from its pty. Wave keeps the shell alive
+on the remote host (its own server, `wsh`, installed there) and reattaches
+the terminal to it after wake, replaying what was missed. Doing that here
+would mean installing and running a program of Overterm's on every host
+(or depending on tmux/mosh/zellij being there), a protocol between it and
+the app for output kept while away, reconnecting on wake
+(`NSWorkspace.didWakeNotification`) and feeding the replay into the surface
+without the shell's own scrollback doubling it — a feature of its own, and
+one that puts Overterm's code on others' servers, which is the owner's
+decision, not this item's. Until then, `mosh` or `tmux`/`zellij` on the host
+is the way, and they work in a pane as they are.
+
 ## Editor
 
 The pane beside the terminal is meant to save the trip to Zed: Zed's colours,
