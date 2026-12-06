@@ -260,7 +260,7 @@ package final class NotesModel: ObservableObject {
         let url =
             name.contains("/")
             ? vault.root.appendingPathComponent(name) : vault.folderForNewNote(beside: source).appendingPathComponent(name)
-        guard vault.contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        try vault.checkWritable(url)
         if !FileManager.default.fileExists(atPath: url.path), !NoteFiles.isEvicted(url) {
             try NoteFiles.create(url)
             reload()
@@ -333,7 +333,7 @@ package final class NotesModel: ObservableObject {
     /// (here or in iCloud), never outside the vault.
     package func newNote(named name: String, in folder: URL, template: URL? = nil, date: Date = Date()) throws -> URL {
         let url = folder.appendingPathComponent(NoteNaming.fileName(name))
-        guard vault.contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        try vault.checkWritable(url)
         // Read before anything is made: a template that can't be read makes no note.
         let body = try template.map { try NoteFiles.read($0) }
         try NoteFiles.create(url)
@@ -353,7 +353,7 @@ package final class NotesModel: ObservableObject {
     package func newNote(base: String, text: String, beside current: URL? = nil) throws -> URL {
         let folder = newNoteFolder(in: nil, beside: current)
         let url = NotesVault.freeName(base, extension: "md", in: folder)
-        guard vault.contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        try vault.checkWritable(url)
         try NoteFiles.create(url)
         try NoteFiles.write(text, to: url)
         expandFolders(of: url)
@@ -367,6 +367,7 @@ package final class NotesModel: ObservableObject {
     package func newDrawing(in folder: URL?, at date: Date = Date()) throws -> URL {
         let settings = ExcalidrawSettings.read(from: vault.root)
         let folder = folder ?? vault.root.appendingPathComponent(settings.folder, isDirectory: true)
+        try vault.checkWritable(folder.appendingPathComponent("x"))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = settings.fileName(at: date)
         let url = NotesVault.freeName(name.base, extension: name.extension, in: folder)
@@ -380,6 +381,7 @@ package final class NotesModel: ObservableObject {
 
     package func newFolder(in folder: URL?) throws -> URL {
         let url = NotesVault.freeName("Untitled", extension: "", in: folder ?? vault.root)
+        try vault.checkWritable(url)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         expandFolders(of: url.appendingPathComponent("x"))
         reload()
@@ -390,6 +392,7 @@ package final class NotesModel: ObservableObject {
     /// isn't there yet.
     package func dailyNote(for date: Date = Date()) throws -> URL {
         let url = vault.dailyNote(for: date)
+        try vault.checkWritable(url)
         if !FileManager.default.fileExists(atPath: url.path) && !NoteFiles.isEvicted(url) {
             var text = ""
             if let template = vault.template(vault.settings.dailyTemplate), let body = try? NoteFiles.read(template) {
