@@ -312,6 +312,30 @@ final class APIWorkspaceTests: XCTestCase {
             "the collection's top, not where it is")
     }
 
+    /// A second reorder before the tree is read again deals from the
+    /// files, not the tree's stale copy.
+    func testASecondReorderBeforeTheTreeIsReadAgainUsesTheFiles() throws {
+        let api = dir.appendingPathComponent("api", isDirectory: true)
+        func write(_ name: String, seq: Int) throws -> URL {
+            let url = api.appendingPathComponent("\(name).bru")
+            try BruFile.newRequest(name: name, url: "http://x/\(name)", seq: seq).text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+        let a = try write("A", seq: 1)
+        let b = try write("B", seq: 2)
+        let c = try write("C", seq: 3)
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        let itemA = try XCTUnwrap(workspace.treeItem(atPath: a.standardizedFileURL.path))
+        let itemC = try XCTUnwrap(workspace.treeItem(atPath: c.standardizedFileURL.path))
+        try workspace.reorder(itemA, to: 1)
+        // The tree still says A1 B2 C3: C up, from the files' B1 A2 C3.
+        try workspace.reorder(itemC, to: 1)
+        let seqs = try [a, b, c].map { BruFile(parsing: try String(contentsOf: $0, encoding: .utf8)).seq }
+        XCTAssertEqual(seqs, [3, 1, 2], "B1 C2 A3")
+    }
+
     /// A drag carries its row's path, and only such text is read back as one.
     func testADragCarriesItsOwnPath() {
         let item = APIItem(url: URL(fileURLWithPath: "/tmp/api/A.bru"), name: "A", method: "GET")

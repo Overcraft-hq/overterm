@@ -180,7 +180,21 @@ extension APIWorkspace {
     /// files written; none when it is already there.
     @discardableResult
     package func reorder(_ item: APIItem, to index: Int) throws -> [URL] {
-        var siblings = siblingRequests(of: item)
+        // Each sibling's seq as its file holds it now, not the tree's copy:
+        // the tree is read again in the background after a write, and a
+        // second move before that dealt numbers from the first one's stale
+        // copy (A1 B2 C3, A down then C up, left A2 B3 C2).
+        var files: [URL: BruFile] = [:]
+        var fresh: [APIItem] = []
+        for var sibling in siblingRequests(of: item) {
+            // Gone since the tree was read: no longer beside it.
+            guard let text = try? String(contentsOf: sibling.url, encoding: .utf8) else { continue }
+            let file = BruFile(parsing: text)
+            sibling.seq = file.seq
+            files[sibling.url] = file
+            fresh.append(sibling)
+        }
+        var siblings = BrunoCollection.sorted(fresh)
         guard let from = siblings.firstIndex(where: { $0.id == item.id }) else { return [] }
         let to = min(max(index, 0), siblings.count - 1)
         guard from != to else { return [] }
@@ -189,13 +203,15 @@ extension APIWorkspace {
         siblings.insert(siblings.remove(at: from), at: to)
         let dealt = increasing ? numbers : Array(1...siblings.count)
         var written: [URL] = []
+        // Read again even when a write failed part way: the tree shows
+        // what the files say, and the next move deals from them.
+        defer { if !written.isEmpty { reload() } }
         for (sibling, seq) in zip(siblings, dealt) where sibling.seq != seq {
-            var file = BruFile(parsing: try String(contentsOf: sibling.url, encoding: .utf8))
+            guard var file = files[sibling.url] else { continue }
             file.seq = seq
             try file.text.write(to: sibling.url, atomically: true, encoding: .utf8)
             written.append(sibling.url)
         }
-        reload()
         return written
     }
 
