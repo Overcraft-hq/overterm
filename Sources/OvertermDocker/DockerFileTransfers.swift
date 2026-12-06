@@ -493,6 +493,10 @@ package final class DockerFileTransfers: ObservableObject {
     ) {
         let urls = urls.filter(\.isFileURL)
         guard !urls.isEmpty else { return }
+        // A read-only engine takes no file: said at the foot, nothing read.
+        if let why = engine()?.writeRefusal {
+            return failed(into: folder, of: source, name: DockerTar.Plan.summary(urls.map(\.lastPathComponent)), DockerError(status: 0, message: why))
+        }
         Task {
             let plan: DockerTar.Plan
             do {

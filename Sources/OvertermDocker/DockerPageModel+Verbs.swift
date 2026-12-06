@@ -127,7 +127,7 @@ extension DockerPageModel {
                 title: targets.count > 1 ? "Remove \(targets.count) Containers…" : "Remove…", label: "Remove", symbol: "trash", place: .remove, key: "⌫"
             ) { [weak self] in self?.confirmRemove(targets) },
         ]
-        return verbs
+        return readOnly(verbs)
     }
 
     // MARK: Emulation
@@ -157,6 +157,7 @@ extension DockerPageModel {
     /// Its verb: in a tab in its project's folder, once its files have
     /// said what they build and the project's override is as they are now.
     package func runNatively(_ container: ContainerSummary, detail: ContainerDetail? = nil) {
+        if refusedReadOnly("Run natively") { return }
         let run: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self, let native = self.nativeCommand(for: container, detail: detail) else { return }
             self.actions?.run(native.command, native.folder)
@@ -220,7 +221,7 @@ extension DockerPageModel {
             },
             ResourceVerb(title: "Down…", label: "Down", symbol: "eject", place: .remove, key: "D") { [weak self] in self?.compose("down", project) },
         ]
-        return verbs
+        return readOnly(verbs)
     }
 
     /// Pull Updates, when its registries name newer images for some of
@@ -304,7 +305,7 @@ extension DockerPageModel {
                 if let folder = project.workingDir { self?.actions?.copy(folder) }
             },
         ]
-        return verbs
+        return readOnly(verbs)
     }
 
     /// A service of a project Compose has made: rebuilt and started, run
@@ -318,7 +319,7 @@ extension DockerPageModel {
     ) -> [ResourceVerb] {
         let lasting = service.containers.filter { !$0.isOneOff }
         let never = service.containers.isEmpty ? "Nothing of it has run yet." : nil
-        return [
+        return readOnly([
             ResourceVerb(title: "Rebuild and Start in a Tab", label: "Rebuild", symbol: "hammer", place: .button, key: "b") { [weak self] in
                 self?.rebuild([ComposeRebuild(project: project, services: [service.name])])
             },
@@ -336,7 +337,7 @@ extension DockerPageModel {
             ResourceVerb(title: "Pull in a Tab", symbol: "arrow.down.circle") { [weak self] in self?.composeService("pull", service, project) },
             ResourceVerb(title: "Run a One-Off in a Tab", symbol: "play.rectangle") { [weak self] in self?.composeService("run --rm", service, project) },
             ResourceVerb(title: "Copy Name", symbol: "doc.on.doc", group: 1) { [weak self] in self?.actions?.copy(service.name) },
-        ]
+        ])
     }
 
     // MARK: Testcontainers runs
@@ -345,7 +346,7 @@ extension DockerPageModel {
     /// run ends; Remove All is what Ryuk does then (`remove(session:)`).
     package func verbs(for session: TestcontainersSession) -> [ResourceVerb] {
         let up = session.members.filter { $0.state.isUp }
-        return [
+        return readOnly([
             ResourceVerb(title: "Stop All", symbol: "stop.fill", place: .button, unavailable: up.isEmpty ? "Nothing in it runs." : nil) { [weak self] in
                 self?.act(.stop, on: up)
             },
@@ -356,7 +357,7 @@ extension DockerPageModel {
             ResourceVerb(title: "Remove All…", label: "Remove All", symbol: "trash", place: .remove, key: "⌫") { [weak self] in
                 self?.confirmRemove(session: session)
             },
-        ]
+        ])
     }
 
     // MARK: Images
@@ -391,7 +392,9 @@ extension DockerPageModel {
         if let name {
             verbs.append(
                 ResourceVerb(title: "Run in a Tab", symbol: "terminal") { [weak self] in
-                    self?.actions?.run(DockerCommands.prefix(for: endpoint) + "docker run --rm -it \(DockerCommands.quote(name))", nil)
+                    self?.guardedChange("Run \(name)") {
+                        self?.actions?.run(DockerCommands.prefix(for: endpoint) + "docker run --rm -it \(DockerCommands.quote(name))", nil)
+                    }
                 })
             // Over the network, so only when asked: a tag built or tagged
             // here has no registry to ask.
@@ -438,7 +441,7 @@ extension DockerPageModel {
                 unavailable: busy.isEmpty ? nil : "\(busy.map(\.name).joined(separator: ", ")) runs it."
             ) { [weak self] in self?.confirmRemove(images: targets ?? [image]) },
         ]
-        return verbs
+        return readOnly(verbs)
     }
 
     // MARK: Volumes
@@ -446,7 +449,7 @@ extension DockerPageModel {
     package func verbs(for volume: VolumeSummary) -> [ResourceVerb] {
         let users = docker.containers(mounting: volume)
         let endpoint = docker.endpoint
-        return [
+        return readOnly([
             // Its files on the page, its detail's Files tab; a shell on it
             // in a tab is behind More.
             ResourceVerb(title: "Browse Files", label: "Files", symbol: "folder", place: .button, key: "f") { [weak self] in
@@ -471,11 +474,12 @@ extension DockerPageModel {
                 title: "Remove…", label: "Remove", symbol: "trash", place: .remove, key: "⌫",
                 unavailable: users.isEmpty ? nil : "\(users.map(\.name).joined(separator: ", ")) mounts it."
             ) { [weak self] in self?.confirmRemove(volumes: [volume]) },
-        ]
+        ])
     }
 
     /// A tar an export wrote, into a volume made for it.
     package func importVolumeAsking() {
+        if refusedReadOnly("Import Into a New Volume") { return }
         actions?.pickOpen { [weak self] file in
             self?.actions?.askName("Import “\(file.lastPathComponent)”", "Into a new volume called:", file.deletingPathExtension().lastPathComponent) {
                 self?.importVolume($0, from: file)
@@ -510,7 +514,7 @@ extension DockerPageModel {
                     ? "Docker's own." : members.isEmpty ? nil : "\(members.map(\.name).joined(separator: ", ")) \(members.count == 1 ? "is" : "are") on it."
             ) { [weak self] in self?.confirmRemove(networks: [network]) },
         ]
-        return verbs
+        return readOnly(verbs)
     }
 
     package func connect(_ container: ContainerSummary, to network: NetworkSummary) {
@@ -532,6 +536,7 @@ extension DockerPageModel {
     /// The engine sends no list-worthy event for a connect (Docker sends one
     /// at every start too): both lists are read again here.
     private func changeNetwork(_ change: @escaping @Sendable (DockerEngine) async throws -> Void, failed: @escaping (String) -> String) {
+        if let why = engineGuard?.readOnlyReason { return error = failed(why) }
         guard let engine = docker.engine else { return }
         Task {
             do {
@@ -584,7 +589,7 @@ extension DockerPageModel {
                 title: "Remove Record…", label: "Remove", symbol: "trash", place: .remove, key: DockerKey.remove.key,
                 unavailable: build.running ? "It's still running." : nil
             ) { [weak self] in self?.confirmRemove(builds: [build]) })
-        return verbs
+        return readOnly(verbs)
     }
 
     // MARK: Models
@@ -610,7 +615,7 @@ extension DockerPageModel {
             ResourceVerb(title: "Remove…", label: "Remove", symbol: "trash", place: .remove, key: "⌫") { [weak self] in
                 self?.confirmRemove(models: [model])
             })
-        return verbs
+        return readOnly(verbs)
     }
 }
 

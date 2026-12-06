@@ -10,6 +10,7 @@ extension DockerPageModel {
     /// running one, what it uses now, one sample. The sheet copies what it
     /// is given, so it opens after both.
     package func editSettings(_ container: ContainerSummary) {
+        if refusedReadOnly("Settings of \(container.name)") { return }
         guard let engine = docker.engine else { return }
         Task {
             do {
@@ -32,6 +33,7 @@ extension DockerPageModel {
     /// stays open; nil once it is done, the sheet closed and the change
     /// said on the page.
     package func applySettings(_ settings: DockerContainerSettings) async -> String? {
+        if let why = engineGuard?.readOnlyReason { return why }
         if let problem = settings.problem { return problem }
         guard let change = settings.update else {
             containerSettings = nil
@@ -75,6 +77,7 @@ extension DockerPageModel {
     }
 
     package func rename(_ container: ContainerSummary, to name: String) {
+        if refusedReadOnly("Rename \(container.name)") { return }
         busy.insert(container.Id)
         Task {
             defer { self.busy.remove(container.Id) }
@@ -128,6 +131,7 @@ extension DockerPageModel {
     /// container's own config in the image too (`commitAnew`); the new
     /// image in Images after.
     package func saveAsImage(_ container: ContainerSummary, as reference: String, _ plan: DockerCommit.Plan) {
+        if refusedReadOnly("Save \(container.name) as an image") { return }
         let (repository, tag) = DockerEngine.split(reference)
         transfer("Saving \(container.name) as \(repository):\(tag)") { [docker] in
             guard let engine = docker.engine else { throw DockerError.unreachable("Docker isn't running.") }

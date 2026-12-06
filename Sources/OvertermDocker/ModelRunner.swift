@@ -134,6 +134,7 @@ package enum ModelRunner {
     package static func remove(_ model: RunnerModel, place: Place, engine: DockerEngine) async throws {
         guard let (transport, prefix) = client(place, engine: engine) else { return }
         let name = model.reference.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? model.reference
+        try engine.checkWrite(.DELETE)
         let response = try await transport.send(.DELETE, prefix + "/models/" + name, body: nil, headers: [])
         guard (200..<300).contains(response.status) else { throw DockerError(status: response.status, message: response.errorMessage) }
     }
