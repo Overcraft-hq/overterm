@@ -4341,6 +4341,7 @@ extension E2ERunner {
         await agentContainerChecks(fake)
         await agentContainerTaskChecks(fake)
         await agentContainerRuntimeChecks(fake)
+        await agentContainerNetworkChecks(fake)
         await agentChecks(fake, web: web)
         await remoteChecks(socket: socket, web: web, folder: folder)
         await dockerProductionChecks(fake, socket: socket)

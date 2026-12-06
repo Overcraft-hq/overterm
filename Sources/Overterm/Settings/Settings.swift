@@ -635,6 +635,10 @@ package final class Settings: ObservableObject {
     package var agentKillGuard: Bool { bool("agents.killGuard") }
     /// A sandboxed agent's commands may listen on and reach local ports (Decision Y6).
     package var agentSandboxLoopback: Bool { bool("agents.sandboxLoopback") }
+    /// A new agent container's network (`AgentContainerNetwork`).
+    package var agentContainerNetwork: AgentContainerNetwork { AgentContainerNetwork.from(string("agents.containerNetwork")) }
+    /// Where an allowed-hosts container may go.
+    package var agentContainerAllowedHosts: [String] { value("agents.containerAllowedHosts")?.list ?? AgentContainerEgress.defaultAllowedHosts }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).
     package var kubernetesAgentAccess: Bool { kubernetesEnabled && bool("kubernetes.agentAccess") }

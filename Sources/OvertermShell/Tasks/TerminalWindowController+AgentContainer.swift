@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Overterm
 import OvertermDocker
 
@@ -76,6 +77,12 @@ extension TerminalWindowController {
         var launch = AgentLaunch.make(agent, facts)
         let extra = TaskPreset.argumentsLine(arguments)
         if !extra.isEmpty { launch.arguments = (launch.arguments + " " + extra).trimmingCharacters(in: .whitespaces) }
+        // Codex's own sandbox can't start in the container (bubblewrap
+        // needs namespaces the container doesn't give): the container is
+        // its sandbox, unless the person's arguments chose one.
+        if let added = AgentContainerLaunch.added(agent, arguments: launch.arguments) {
+            launch.arguments = (launch.arguments + " " + added).trimmingCharacters(in: .whitespaces)
+        }
         return resume ? agent.resumeCommand(launch) : agent.command(launch)
     }
 
@@ -84,7 +91,8 @@ extension TerminalWindowController {
         AgentContainerSpec.execLine(
             container: box.name, worktree: box.worktree, script: script,
             passing: (BrowserBridge.shared.isServing ? [BrowserBridge.tokenVariable] : []) + Self.portVariables(of: box.worktree),
-            endpoint: Self.agentContainerEngine?.endpoint ?? DockerModel.shared.endpoint)
+            endpoint: Self.agentContainerEngine?.endpoint ?? DockerModel.shared.endpoint,
+            bridge: BrowserBridge.shared.isServing ? BrowserBridge.shared.port.map { box.network.bridge(port: Int($0)) } : nil)
     }
 
     /// The port block's variables (`PORT`, the range, the named ones), by
@@ -99,7 +107,7 @@ extension TerminalWindowController {
     package static func containerPane(_ record: AgentContainerRecord, agent: Agent?) -> AgentContainerPane {
         AgentContainerPane(
             name: record.name, worktree: record.worktree, image: record.image, agent: agent, identityVolume: record.identityVolume,
-            ports: record.ports ?? [])
+            ports: record.ports ?? [], network: record.networkMode, codexVolume: record.codexVolume)
     }
 
     /// `terminal` is a pane of `box`: its chip, its line, its MCP config
@@ -109,7 +117,12 @@ extension TerminalWindowController {
         terminal.containerCommand = line
         var config: URL?
         if BrowserBridge.shared.isServing, let port = BrowserBridge.shared.port {
-            config = AgentContainerPanes.writeConfig(port: port, tag: terminal.processTag, into: AgentContainers.mcpFolder(box.name))
+            config = AgentContainerPanes.writeConfig(port: port, tag: terminal.processTag, into: AgentContainers.mcpFolder(box.name), network: box.network)
+        }
+        // The egress's forward follows the bridge's port of this launch.
+        Self.installAgentContainerEgressSettings()
+        if box.network.isPolicy, let record = AgentContainers.record(for: URL(fileURLWithPath: box.worktree, isDirectory: true)) {
+            AgentContainers.refreshEgress(record)
         }
         AgentContainerPanes.shared.register(box, tag: terminal.processTag, config: config)
         Self.installAgentContainerStop()
@@ -135,7 +148,7 @@ extension TerminalWindowController {
     @discardableResult
     package func openInContainer(
         worktree: URL, task: String? = nil, agent: Agent? = .claude, startAgent: Bool = true, setup: String = "", arguments: String = "",
-        mode: String? = nil
+        mode: String? = nil, network: AgentContainerNetwork? = nil
     ) async throws -> Tab? {
         func stopped(_ reason: String, imageMissing: Bool = false) -> AgentContainerNotOpened {
             AgentContainerNotOpened(worktree: worktree, reason: reason, imageMissing: imageMissing)
@@ -144,6 +157,7 @@ extension TerminalWindowController {
         if let agent, !AgentContainerOffer.agents.contains(agent) { throw stopped("\(agent.productName) isn’t in the container’s image yet.") }
         guard let engine = Self.agentContainerEngine else { throw stopped("Docker is off in Settings ▸ Docker, or no engine was found.") }
         let record: AgentContainerRecord
+        Self.installAgentContainerEgressSettings()
         do {
             let info = try await engine.info()
             if let refusal = AgentContainers.engineRefusal(info) { throw stopped(refusal) }
@@ -166,11 +180,12 @@ extension TerminalWindowController {
                 let spec = AgentContainerSpec(
                     name: name, image: AgentContainers.image, checkout: checkout, task: branch, identity: await AgentContainers.identity(of: worktree),
                     mcpFolder: AgentContainers.mcpFolder(name).path, limits: .defaults(engineCPUs: info.NCPU, engineMemory: info.MemTotal),
-                    ports: block.map { Array($0.range) } ?? [], claudeVolume: AgentContainerSpec.claudeVolumeName(repository: checkout.repository),
-                    owner: AgentContainers.owner)
+                    ports: block.map { Array($0.range) } ?? [], network: network ?? Settings.shared.agentContainerNetwork,
+                    claudeVolume: AgentContainerSpec.claudeVolumeName(repository: checkout.repository),
+                    codexVolume: AgentContainerSpec.codexVolumeName(repository: checkout.repository), owner: AgentContainers.owner)
                 record = try await AgentContainers.make(spec, on: engine)
             }
-            try await AgentContainers.wake(record.id, on: engine)
+            try await AgentContainers.wake(record, on: engine)
         } catch let problem as AgentContainerNotOpened {
             throw problem
         } catch {
@@ -243,7 +258,8 @@ extension TerminalWindowController {
             if let engine = Self.agentContainerEngine, let record = AgentContainers.record(for: URL(fileURLWithPath: box.worktree, isDirectory: true)) {
                 do {
                     if try await AgentContainers.exists(record, on: engine) {
-                        try await AgentContainers.wake(record.id, on: engine)
+                        Self.installAgentContainerEgressSettings()
+                        try await AgentContainers.wake(record, on: engine)
                     } else {
                         gone = "This pane’s agent ran in the container \(box.name), which no longer exists."
                         AgentContainers.forget(record)
@@ -274,6 +290,26 @@ extension TerminalWindowController {
         }
     }
 
+    // MARK: The egress
+
+    /// What an egress is told comes from here: the allowed hosts from
+    /// Settings ▸ Agents, the bridge's port of this launch — read again
+    /// each time (`AgentContainerEgressFacts`), and every recorded
+    /// egress's config written again when the hosts change. Once.
+    package static func installAgentContainerEgressSettings() {
+        AgentContainerEgressFacts.shared.update()
+        guard AgentContainerEgressFacts.shared.sink == nil else { return }
+        AgentContainers.allowedHosts = { AgentContainerEgressFacts.shared.now.hosts }
+        AgentContainers.bridgePort = { AgentContainerEgressFacts.shared.now.port }
+        AgentContainerEgressFacts.shared.sink = Settings.shared.changes.sink { keys in
+            guard keys.contains("agents.containerAllowedHosts") else { return }
+            MainActor.assumeIsolated {
+                AgentContainerEgressFacts.shared.update()
+                for record in AgentContainerStore().load() where record.egress != nil { AgentContainers.refreshEgress(record) }
+            }
+        }
+    }
+
     // MARK: The end
 
     /// A container whose last pane closed is stopped (its next exec starts
@@ -288,7 +324,7 @@ extension TerminalWindowController {
                 else { return }
                 // A suspended tab's, paused: woken first, then stopped.
                 if (try? await engine.container(record.id))?.State.Paused == true { try? await engine.perform(.unpause, on: record.id) }
-                try? await engine.stop(agentContainer: record.id)
+                await AgentContainers.stop(record, on: engine)
             }
         }
     }
@@ -304,6 +340,29 @@ extension TerminalWindowController {
                 result.left.count == 1 ? "A container wasn’t removed" : "\(result.left.count) containers weren’t removed",
                 "The worktree is gone, but Docker didn’t answer for \(result.left.joined(separator: ", ")). Remove \(result.left.count == 1 ? "it" : "them") on Docker’s page when it is running."
             )
+        }
+    }
+}
+
+/// The allowed hosts and the bridge's port, as the egress's config is
+/// written with them — kept here, behind a lock, since a config may be
+/// written off the main thread.
+package final class AgentContainerEgressFacts: @unchecked Sendable {
+    package static let shared = AgentContainerEgressFacts()
+    private let lock = NSLock()
+    private var hosts = AgentContainerEgress.defaultAllowedHosts
+    private var port: Int?
+    var sink: AnyCancellable?
+
+    package var now: (hosts: [String], port: Int?) { lock.withLock { (hosts, port) } }
+
+    /// Read again from Settings and the bridge.
+    @MainActor package func update() {
+        let hosts = Settings.shared.agentContainerAllowedHosts
+        let port = BrowserBridge.shared.isServing ? BrowserBridge.shared.port.map(Int.init) : nil
+        lock.withLock {
+            self.hosts = hosts
+            self.port = port
         }
     }
 }

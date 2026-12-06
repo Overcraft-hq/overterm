@@ -199,6 +199,13 @@ extension BrowserWorkspace: AgentBrowser {
 
     package var currentURL: URL? { active?.webView.url ?? active?.url }
 
+    package func networkLog(ofTab index: Int?) -> BrowserNetworkReading? {
+        let page: BrowserSession?
+        if let index { page = pages.indices.contains(index) ? pages[index] : nil } else { page = active }
+        guard let page else { return nil }
+        return BrowserNetworkReading(log: page.network.log, available: page.network.isAvailable, url: page.webView.url ?? page.url)
+    }
+
     package func takeBlockedNavigation() -> BlockedNavigation? {
         // The page the call acts on (a page it opened shows, so is this one too).
         guard let page = active else { return nil }

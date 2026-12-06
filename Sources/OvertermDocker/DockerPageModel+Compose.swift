@@ -127,6 +127,7 @@ extension DockerPageModel {
 
     /// Watch, saying why not on the page.
     package func startWatch(_ project: ComposeProject) {
+        if refusedReadOnly("Watch \(project.name)") { return }
         Task {
             if let why = await watch(project) { error = why }
         }
@@ -151,6 +152,12 @@ extension DockerPageModel {
     /// keys that open tabs): its images built again, what changed made again.
     /// An Up: its ports are looked at first (`startUp`).
     package func rebuild(_ rebuilds: [ComposeRebuild]) {
+        guard !rebuilds.isEmpty else { return }
+        let subject = rebuilds.count == 1 ? rebuilds[0].project.name : "\(rebuilds.count) projects"
+        guardedChange("Rebuild \(subject)") { [weak self] in self?.rebuildNow(rebuilds) }
+    }
+
+    private func rebuildNow(_ rebuilds: [ComposeRebuild]) {
         for rebuild in rebuilds.prefix(4) { startUp(.project(rebuild.project), options: "-d --build", services: rebuild.services) }
     }
 
@@ -159,7 +166,13 @@ extension DockerPageModel {
     /// A compose verb for one service, in a tab in the project's folder:
     /// `pull`, `run --rm`, `logs -f --tail 100`.
     package func composeService(_ verb: String, _ service: ComposeService, _ project: ComposeProject) {
-        runCompose(project, verb, services: [service.name], in: composeFolder(project))
+        let run = { [weak self] in
+            guard let self else { return }
+            self.runCompose(project, verb, services: [service.name], in: self.composeFolder(project))
+        }
+        if verb.hasPrefix("logs") { return run() }
+        // A pull and a one-off: asked on production, as Run and Pull are.
+        guardedChange(verb == "pull" ? "Pull \(service.name)" : "Run \(service.name)", run)
     }
 
     /// The project's Logs tab, narrowed to the service.
@@ -176,6 +189,7 @@ extension DockerPageModel {
     /// Up With Profiles…'s sheet, on the page — brought up first from the
     /// panel. Ticked as last time in this run.
     package func chooseProfiles(_ project: ComposeProject, _ profiles: [String]) {
+        if refusedReadOnly("Up With Profiles") { return }
         if !visible { actions?.openPage() }
         profileChoice = ComposeProfileChoice(project: project, profiles: profiles, chosen: (lastProfiles[project.name] ?? []).intersection(profiles))
     }

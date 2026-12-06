@@ -78,14 +78,10 @@ package struct DockerEngineSettings: Equatable, Sendable {
 /// host it is reached at —, local when it is on this Mac (its own socket, a
 /// VM's forwarded to localhost), else remote. Pure.
 package enum DockerEngineClassifier {
-    /// `prod`, `prd`, `production` or `live` as a word of the name
-    /// (Terraform's default pattern: a digit run allowed, `prod2`).
-    private static let production = try! NSRegularExpression(
-        pattern: SettingsSchema.terraformDefaultProductionPattern, options: [.caseInsensitive])
-
-    package static func isProduction(name: String) -> Bool {
-        production.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
-    }
+    /// `prod`, `prd`, `production` or `live` as a word of the name, a
+    /// digit run allowed (`prod2`): the one rule every target is
+    /// suggested production by (`ProductionNames`).
+    package static func isProduction(name: String) -> Bool { ProductionNames.matches(name) }
 
     /// The names an engine goes by: its context, the host it is reached at.
     package static func names(of endpoint: DockerEndpoint) -> [String] {
@@ -128,6 +124,9 @@ package enum DockerWrite: Equatable, Sendable {
     /// A shell or a command inside a container.
     case exec
     case stop, restart
+    /// What makes something new on the engine from outside it: Run, an
+    /// image pulled, tagged or built. A plain question on production.
+    case change
     /// Anything else that changes the engine: start, pause, compose up…
     case other
 
@@ -191,7 +190,7 @@ package struct DockerEngineGuard: Equatable, Sendable {
 
     /// Why nothing may be written here, nil when it may.
     package var readOnlyReason: String? {
-        writable ? nil : "\(name) is read-only for Overterm (docker.engines sets writable: false): nothing was changed."
+        writable ? nil : "\(name) is read-only in Settings ▸ Docker ▸ Engines (writable: false): nothing was changed."
     }
 
     /// What `write` asks first.
@@ -200,7 +199,7 @@ package struct DockerEngineGuard: Equatable, Sendable {
         guard isProduction else { return .none }
         switch write {
         case .remove, .down, .prune, .exec: return .typed(name)
-        case .stop, .restart: return .plain
+        case .stop, .restart, .change: return .plain
         case .other: return .none
         }
     }
@@ -237,6 +236,6 @@ extension Settings {
 extension DockerModel {
     /// The engine connected now, as its writes see it; nil with none.
     package var engineGuard: DockerEngineGuard? {
-        endpoint.map { DockerEngineGuard(endpoint: $0, runtime: runtime, settings: Settings.shared.dockerEngines) }
+        endpoint.map { DockerEngineGuard(endpoint: $0, runtime: runtime, settings: engineSettings()) }
     }
 }

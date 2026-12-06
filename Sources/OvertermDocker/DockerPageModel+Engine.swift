@@ -63,4 +63,49 @@ extension DockerPageModel {
         let name = engineGuard?.name ?? ""
         guarded(.exec, "\(what) in “\(container.name)” on \(name)?", "It runs inside the container, on the production engine \(name).", "Open", run)
     }
+
+    /// True, and why said, when the engine takes no write: what writes
+    /// asks this first, before any sheet or tab.
+    package func refusedReadOnly(_ title: String) -> Bool {
+        guard let why = engineGuard?.readOnlyReason else { return false }
+        refuse(title, why)
+        return true
+    }
+
+    /// Run, a pull, a tag or a build: on production a plain question
+    /// naming the engine first, refused on a read-only one.
+    package func guardedChange(_ what: String, _ then: @escaping () -> Void) {
+        let name = engineGuard?.name ?? ""
+        guarded(.change, "\(what) on \(name)?", "The engine \(name) is production.", what, then)
+    }
+
+    /// The verbs that only read: what a read-only engine still offers.
+    static let readVerbPrefixes = [
+        "Ask Why", "Follow Logs", "Show ", "Copy ", "Open in Database", "Open Compose File", "Open Dockerfile", "Export", "Save as tar",
+        "Check for Updates", "Stop Checking for Updates", "Browse Files", "Docker Scout", "Scan for Vulnerabilities", "Quickview",
+        "Vulnerabilities in a Tab", "Base Image Updates",
+    ]
+
+    /// Whether a verb only reads: logs, inspect, files out, copies, a
+    /// scan, a link opened.
+    static func onlyReads(_ verb: ResourceVerb) -> Bool {
+        if verb.title.hasPrefix("Open "), verb.title.contains("://") { return true }
+        return readVerbPrefixes.contains { verb.title.hasPrefix($0) }
+    }
+
+    /// `verbs` as a read-only engine offers them: every one that writes
+    /// greyed with why, a submenu's too.
+    package func readOnly(_ verbs: [ResourceVerb]) -> [ResourceVerb] {
+        guard let why = engineGuard?.readOnlyReason else { return verbs }
+        return verbs.map { verb in
+            var verb = verb
+            if !verb.children.isEmpty {
+                verb.children = readOnly(verb.children)
+                if verb.children.allSatisfy({ $0.unavailable != nil }) { verb.unavailable = why }
+            } else if !Self.onlyReads(verb) {
+                verb.unavailable = why
+            }
+            return verb
+        }
+    }
 }

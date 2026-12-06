@@ -1358,6 +1358,7 @@ package final class E2ERunner {
         await browserCameraChecks()
         await browserMaskChecks(tab: tab) { await tool($0) }
         await browserPageBasicsChecks(tab: tab) { await tool($0, $1) }
+        await browserNetworkChecks(workspace: workspace) { text(await tool($0, $1)) }
 
         // The browser's own tabs: a target=_blank link opens one, the
         // agent can list, pick and close them, ⌘T makes one.
