@@ -261,6 +261,42 @@ final class DatabaseUXTests: XCTestCase {
         XCTAssertTrue(detail.hasSuffix(#"INSERT INTO "orders" ("id") VALUES ('1');"#))
     }
 
+    // MARK: DB-U5
+
+    func testAServersURLIsSpreadOverTheFields() throws {
+        let pg = try XCTUnwrap(ServerURL("postgres://ada:p%40ss@db.example.com:6543/shop?sslmode=verify-full"))
+        XCTAssertEqual(pg.kind, .postgres)
+        XCTAssertEqual(pg.host, "db.example.com")
+        XCTAssertEqual(pg.port, 6543)
+        XCTAssertEqual(pg.user, "ada")
+        XCTAssertEqual(pg.password, "p@ss", "decoded once")
+        XCTAssertEqual(pg.database, "shop")
+        XCTAssertEqual(pg.sslMode, .verifyFull)
+        XCTAssertEqual(ServerURL("postgresql://localhost/app")?.sslMode, nil, "no TLS word: the form's stays")
+        XCTAssertEqual(ServerURL("postgresql://localhost/app")?.port, nil)
+
+        let jdbc = try XCTUnwrap(ServerURL("jdbc:postgresql://pg.internal:5432/orders?user=svc&password=s3cret&ssl=true"))
+        XCTAssertEqual(jdbc.user, "svc")
+        XCTAssertEqual(jdbc.password, "s3cret")
+        XCTAssertEqual(jdbc.sslMode, .require)
+
+        let mysql = try XCTUnwrap(ServerURL("jdbc:mysql://mysql.local:3307/shop?useSSL=false"))
+        XCTAssertEqual(mysql.kind, .mysql)
+        XCTAssertEqual(mysql.sslMode, .disable)
+        XCTAssertEqual(ServerURL("mysql://root@h/db?sslMode=VERIFY_IDENTITY")?.sslMode, .verifyFull)
+        XCTAssertEqual(ServerURL("mariadb://root@h/db")?.kind, .mariadb)
+        XCTAssertEqual(ServerURL("jdbc:redshift://cluster.redshift.amazonaws.com:5439/dev")?.kind, .redshift)
+
+        let clickhouse = try XCTUnwrap(ServerURL("clickhouse://default@ch.local:9000/logs?secure=true"))
+        XCTAssertEqual(clickhouse.port, 8123, "the native port is HTTP's")
+        XCTAssertNotNil(clickhouse.note)
+        XCTAssertEqual(clickhouse.sslMode, .verifyFull)
+
+        XCTAssertNil(ServerURL("redis://localhost:6379"), "Redis's form has its own")
+        XCTAssertNil(ServerURL("postgres:///nohost"))
+        XCTAssertNil(ServerURL("not a url"))
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]
