@@ -203,6 +203,42 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertEqual(SQLParameters.names(in: ["GET :x"], kind: .redis), [], "only SQL consoles")
     }
 
+    // MARK: DB-G13
+
+    func testConnectionsAreGroupedProductionFirstOfAll() {
+        var a = DatabaseConnection(name: "a", kind: .postgres)
+        var b = DatabaseConnection(name: "orders-prod", kind: .postgres)
+        var c = DatabaseConnection(name: "c", kind: .mysql)
+        c.group = "Analytics"
+        var d = DatabaseConnection(name: "d", kind: .sqlite)
+        b.group = ""
+        a.group = " "
+        d.group = "Analytics"
+        let sections = DatabaseConnectionGroups.sections([b, c, a, d])
+        XCTAssertEqual(sections.map(\.title), [nil, "Production", "Analytics"], "ungrouped first, then where each group begins")
+        XCTAssertEqual(sections.last?.connections.map(\.name), ["c", "d"])
+        XCTAssertEqual(DatabaseConnectionGroups.shown([b, c, a, d], collapsed: ["Analytics"]).map(\.name), ["a", "orders-prod"])
+        // Moved among its group's only.
+        XCTAssertEqual(DatabaseConnectionGroups.moved(d, by: -1, in: [c, a, d])?.map(\.name), ["d", "a", "c"])
+        XCTAssertNil(DatabaseConnectionGroups.moved(c, by: -1, in: [c, a, d]), "first of its group")
+        XCTAssertNil(DatabaseConnectionGroups.moved(a, by: 1, in: [c, a, d]), "alone in no group")
+    }
+
+    func testPastedURLsBecomeConnectionsTheirPasswordsApart() {
+        let (found, skipped) = DatabaseURLImport.parse(
+            "postgres://app:s3cret@db.example.test:5433/shop?sslmode=require\nmysql://root@localhost/shop, not-a-url jdbc:mariadb://m:3307/x",
+            existing: ["shop on localhost"])
+        XCTAssertEqual(found.map(\.connection.name), ["shop on db.example.test", "shop on localhost 2", "x on m"])
+        XCTAssertEqual(found.first?.connection.port, 5433)
+        XCTAssertEqual(found.first?.connection.sslMode, .require)
+        XCTAssertEqual(found.first?.password, "s3cret", "for the keychain")
+        XCTAssertEqual(found[1].connection.kind, .mysql)
+        XCTAssertEqual(found[2].connection.kind, .mariadb)
+        XCTAssertEqual(skipped.count, 1)
+        let encoded = String(decoding: (try? JSONEncoder().encode(found.map(\.connection))) ?? Data(), as: UTF8.self)
+        XCTAssertFalse(encoded.contains("s3cret"), "a connection never holds its password")
+    }
+
     // MARK: DB-G6
 
     func testFetchedRowsAreSearchedByEveryWord() {

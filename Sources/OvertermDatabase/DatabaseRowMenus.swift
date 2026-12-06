@@ -42,12 +42,30 @@ package enum DatabaseRowMenus {
                     Task { await session.reconnect() }
                 })
         }
-        entries += [
-            .divider,
-            .item("Edit Connection…") { actions.edit(connection, nil) },
-            .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
-            .item("Delete Connection…", destructive: true) { actions.delete(connection) },
-        ]
+        entries +=
+            [
+                .divider,
+                .item("Edit Connection…") { actions.edit(connection, nil) },
+                .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
+            ] + moves(connection, model: model, actions: actions) + [
+                .item("Delete Connection…", destructive: true) { actions.delete(connection) }
+            ]
+        return entries
+    }
+
+    /// Move Up and Move Down among its group's (DB-G13); one that can't, left out.
+    private static func moves(_ connection: DatabaseConnection, model: DatabaseModel, actions: DatabaseActions) -> [RowMenuEntry] {
+        var entries: [RowMenuEntry] = []
+        for (step, title) in [(-1, "Move Up"), (1, "Move Down")] where DatabaseConnectionGroups.moved(connection, by: step, in: model.store.connections) != nil {
+            entries.append(
+                .item(title) {
+                    do {
+                        try model.store.move(connection, by: step)
+                    } catch {
+                        actions.report(error)
+                    }
+                })
+        }
         return entries
     }
 
@@ -252,11 +270,13 @@ package enum DatabaseRowMenus {
         }
         entries.append(.divider)
         if session.isOpen { entries.append(.item("Disconnect") { model.disconnect(connection) }) }
-        entries += [
-            .item("Edit Connection…") { actions.edit(connection, nil) },
-            .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
-            .item("Delete Connection…", destructive: true) { actions.delete(connection) },
-        ]
+        entries +=
+            [
+                .item("Edit Connection…") { actions.edit(connection, nil) },
+                .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
+            ] + moves(connection, model: model, actions: actions) + [
+                .item("Delete Connection…", destructive: true) { actions.delete(connection) }
+            ]
         return entries
     }
 
