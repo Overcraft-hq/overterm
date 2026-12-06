@@ -24,7 +24,10 @@ final class AgentSandboxTests: XCTestCase {
 
         let closed = object(AgentSandbox.claudeSettings(hooks: nil, profile: .init(gitInfo: nil, loopback: false)))["sandbox"] as? [String: Any] ?? [:]
         XCTAssertEqual((closed["network"] as? [String: Any])?["allowLocalBinding"] as? Bool, false)
-        XCTAssertNil(closed["filesystem"], "outside a repository nothing to deny")
+        XCTAssertNil(closed["filesystem"], "outside a repository, no credential found: nothing to deny")
+        // The token is stripped from its commands in every sandboxed launch (Y7, Spike H6).
+        XCTAssertEqual(
+            (closed["credentials"] as? [String: Any])?["envVars"] as? [[String: String]], [["name": "OVERTERM_MCP_TOKEN", "mode": "deny"]])
     }
 
     func testTheHooksAreMergedIntoTheSameFile() {
@@ -33,7 +36,7 @@ final class AgentSandboxTests: XCTestCase {
         XCTAssertNotNil(merged["sandbox"])
         let mergedHooks = merged["hooks"] as? [String: Any]
         let ownHooks = object(hooks)["hooks"] as? [String: Any]
-        XCTAssertEqual(mergedHooks.map { Set($0.keys) }, ownHooks.map { Set($0.keys) })
+        XCTAssertEqual(mergedHooks.map { Set($0.keys) }, ownHooks.map { Set($0.keys).union(["PostToolUse"]) }, "the hooks' own, and the refusal hook")
         XCTAssertFalse(AgentSandbox.claudeSettings(hooks: hooks, profile: .init()).contains("OVERTERM_MCP_TOKEN="), "no token value in the file")
     }
 
@@ -99,7 +102,7 @@ final class AgentSandboxTests: XCTestCase {
         let line = AgentSandbox.codexOverrides(worktreeProfile)
         XCTAssertEqual(
             line,
-            #"-c 'permissions.overterm.extends=":workspace"' -c 'permissions.overterm.filesystem={"/r/repo/.git"="write","/r/repo/.git/worktrees/repo-wt-x"="write","/r/repo/.git/config"="read","/r/repo/.git/hooks"="read","/r/repo/.git/info"="read"}' -c 'permissions.overterm.network.enabled=true' -c 'default_permissions="overterm"'"#
+            #"-c 'permissions.overterm.extends=":workspace"' -c 'permissions.overterm.filesystem={"/r/repo/.git"="write","/r/repo/.git/worktrees/repo-wt-x"="write","/r/repo/.git/config"="read","/r/repo/.git/hooks"="read","/r/repo/.git/info"="read"}' -c 'permissions.overterm.network.enabled=true' -c 'default_permissions="overterm"' -c 'shell_environment_policy.filters.OVERTERM_MCP_TOKEN="exclude"'"#
         )
         XCTAssertFalse(line.contains("--sandbox"), "no -s with the profile (never checked together)")
         XCTAssertFalse(line.contains("--add-dir"), "the main .git by --add-dir opens config and hooks (H2's B)")
@@ -119,7 +122,8 @@ final class AgentSandboxTests: XCTestCase {
         let nowhere = AgentSandbox.codexOverrides(.init(loopback: true))
         XCTAssertFalse(nowhere.contains("filesystem"), nowhere)
         XCTAssertTrue(nowhere.contains("extends=\":workspace\""), nowhere)
-        XCTAssertTrue(nowhere.hasSuffix("-c 'default_permissions=\"overterm\"'"), nowhere)
+        XCTAssertTrue(nowhere.contains("-c 'default_permissions=\"overterm\"'"), nowhere)
+        XCTAssertTrue(nowhere.hasSuffix(AgentSandbox.codexTokenFilter), nowhere)
     }
 
     func testCodexPathsAreEscapedForTOMLAndTheShell() {
@@ -224,19 +228,102 @@ final class AgentSandboxTests: XCTestCase {
         try "// swift-tools-version:5.9\n".write(to: worktree.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
 
         let info = repo.appendingPathComponent(".git/info").standardizedFileURL.path
-        let profile = AgentSandbox.profile(in: worktree.appendingPathComponent("Sources"), loopback: true)
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        let profile = AgentSandbox.profile(in: worktree.appendingPathComponent("Sources"), loopback: true, home: home)
         XCTAssertEqual(profile.gitInfo, info)
         XCTAssertTrue(profile.macOSProject)
         // The main checkout: its own .git.
         XCTAssertEqual(profile.gitCommon, repo.appendingPathComponent(".git").standardizedFileURL.path)
         XCTAssertEqual(profile.gitWorktree, gitdir.standardizedFileURL.path)
         XCTAssertEqual(
-            AgentSandbox.profile(in: repo, loopback: false),
+            AgentSandbox.profile(in: repo, loopback: false, home: home),
             .init(gitInfo: info, gitCommon: repo.appendingPathComponent(".git").standardizedFileURL.path, gitWorktree: nil, loopback: false, macOSProject: false))
         // Nowhere: no repository, nothing denied.
         let plain = root.appendingPathComponent("plain", isDirectory: true)
         try FileManager.default.createDirectory(at: plain.appendingPathComponent("App.xcodeproj"), withIntermediateDirectories: true)
         XCTAssertNil(AgentSandbox.checkoutTop(of: URL(fileURLWithPath: "/")))
         XCTAssertTrue(AgentSandbox.isMacOSProject(plain))
+    }
+    // MARK: Stage 2
+
+    private let deniedProfile = AgentSandbox.Profile(
+        gitInfo: "/r/repo/.git/info", gitCommon: "/r/repo/.git", gitWorktree: "/r/repo/.git/worktrees/x", loopback: true,
+        credentials: ["/Users/a/.ssh", "/Users/a/.aws"], otherWorktrees: ["/r/repo/.worktrees/y"])
+
+    func testClaudeDeniesCredentialsAndOtherWorktrees() {
+        let sandbox = object(AgentSandbox.claudeSettings(hooks: nil, profile: deniedProfile))["sandbox"] as? [String: Any] ?? [:]
+        let filesystem = sandbox["filesystem"] as? [String: Any] ?? [:]
+        XCTAssertEqual(filesystem["denyRead"] as? [String], ["/Users/a/.ssh", "/Users/a/.aws", "/r/repo/.worktrees/y"])
+        XCTAssertEqual(filesystem["denyWrite"] as? [String], ["/r/repo/.git/info", "/r/repo/.worktrees/y"])
+    }
+
+    func testCodexDeniesTheSameAndStripsTheToken() {
+        let entries = AgentSandbox.codexFilesystem(deniedProfile)
+        XCTAssertEqual(Array(entries.suffix(3).map(\.path)), ["/Users/a/.ssh", "/Users/a/.aws", "/r/repo/.worktrees/y"])
+        XCTAssertEqual(Set(entries.suffix(3).map(\.access)), ["deny"])
+        let line = AgentSandbox.codexOverrides(deniedProfile)
+        XCTAssertTrue(line.contains(#""/Users/a/.ssh"="deny""#), line)
+        XCTAssertTrue(line.contains(#"-c 'shell_environment_policy.filters.OVERTERM_MCP_TOKEN="exclude"'"#), line)
+        // Outside a repository the credentials are still denied.
+        let bare = AgentSandbox.codexFilesystem(.init(credentials: ["/Users/a/.kube"]))
+        XCTAssertEqual(bare.map(\.path), ["/Users/a/.kube"])
+    }
+
+    func testTheCredentialListIsYEightsUnderTheHome() {
+        let paths = AgentSandbox.credentialPaths(home: URL(fileURLWithPath: "/Users/a"))
+        for name in [".ssh", ".aws", ".kube", ".config/gh", ".config/gcloud", ".docker/config.json", ".netrc", "Library/Keychains"] {
+            XCTAssertTrue(paths.contains("/Users/a/" + name), name)
+        }
+        XCTAssertFalse(paths.contains("/Users/a"), "never the whole home")
+    }
+
+    func testTheProfileDeniesOnlyCredentialsThatExistAndOtherWorktrees() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sandbox2-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".ssh"), withIntermediateDirectories: true)
+        try "machine x".write(to: home.appendingPathComponent(".netrc"), atomically: true, encoding: .utf8)
+        let repo = root.appendingPathComponent("repo", isDirectory: true)
+        try FileManager.default.createDirectory(at: repo.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        var worktrees: [URL] = []
+        for name in ["a", "b", "gone"] {
+            let gitdir = repo.appendingPathComponent(".git/worktrees/\(name)", isDirectory: true)
+            try FileManager.default.createDirectory(at: gitdir, withIntermediateDirectories: true)
+            try "../..\n".write(to: gitdir.appendingPathComponent("commondir"), atomically: true, encoding: .utf8)
+            let folder = repo.appendingPathComponent(".worktrees/\(name)", isDirectory: true)
+            try "\(folder.appendingPathComponent(".git").path)\n".write(to: gitdir.appendingPathComponent("gitdir"), atomically: true, encoding: .utf8)
+            guard name != "gone" else { continue }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try "gitdir: \(gitdir.path)\n".write(to: folder.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+            worktrees.append(folder)
+        }
+        let inA = AgentSandbox.profile(in: worktrees[0], loopback: true, home: home)
+        XCTAssertEqual(inA.credentials, [home.appendingPathComponent(".ssh").standardizedFileURL.path, home.appendingPathComponent(".netrc").standardizedFileURL.path])
+        XCTAssertEqual(inA.otherWorktrees, [worktrees[1].standardizedFileURL.path], "its own and a pruned one left out")
+        // From the main checkout, every linked worktree inside it is another task's.
+        let inMain = AgentSandbox.profile(in: repo, loopback: true, home: home)
+        XCTAssertEqual(inMain.otherWorktrees, worktrees.map { $0.standardizedFileURL.path })
+        let help = AgentSandbox.said(.sandboxed(inMain))?.help ?? ""
+        XCTAssertTrue(help.contains("other worktrees can't be read or written"), help)
+        XCTAssertTrue(help.contains("bridge token isn't in its commands' environment"), help)
+    }
+
+    func testARefusalIsCountedAndSaid() {
+        var refusal = AgentSandbox.Refusal(command: "cat ~/.ssh/id_ed25519", line: "cat: /Users/a/.ssh/id_ed25519: Operation not permitted")
+        XCTAssertEqual(refusal.text, "refused · cat ~/.ssh/id_ed25519")
+        XCTAssertTrue(refusal.help(agent: .claude).contains("Claude Code may retry it outside the sandbox, asking first"))
+        refusal.count = 3
+        XCTAssertEqual(refusal.text, "refused 3× · cat ~/.ssh/id_ed25519")
+    }
+
+    func testTheSandboxFileAsksForBashResultsWhenThereAreHooks() {
+        let merged = object(AgentSandbox.claudeSettings(hooks: AgentHooks.claudeSettings(), profile: deniedProfile))
+        let hooks = merged["hooks"] as? [String: Any] ?? [:]
+        let post = (hooks["PostToolUse"] as? [[String: Any]])?.first
+        XCTAssertEqual(post?["matcher"] as? String, "Bash")
+        XCTAssertEqual(((post?["hooks"] as? [[String: Any]])?.first)?["command"] as? String, AgentHooks.command)
+        XCTAssertNotNil(hooks["Stop"], "the hooks file's own events stay")
+        XCTAssertNil(object(AgentSandbox.claudeSettings(hooks: nil, profile: deniedProfile))["hooks"], "no hooks, no refusal hook")
+        XCTAssertNil((object(AgentHooks.claudeSettings())["hooks"] as? [String: Any])?["PostToolUse"], "an unsandboxed launch never posts results")
     }
 }

@@ -18,6 +18,13 @@ extension TerminalWindowController {
         guard let tab = store.tabs.first(where: { $0.terminals.contains { $0.processTag == tag } }),
             let pane = tab.terminals.first(where: { $0.processTag == tag })
         else { return false }
+        // What its sandbox refused (stage 2): said on the pane, nothing else moves.
+        if case .refused(let tool, let line) = event {
+            if case .sandboxed = pane.sandbox {
+                blocks(of: pane).noteSandboxRefusal(AgentSandbox.Refusal(command: tool.detail ?? tool.name, line: line, at: now))
+            }
+            return true
+        }
         let state = AgentHookPane.after(agentHookPanes[tag], event, now: now)
         agentHookPanes[tag] = state
         // It speaks for itself: its screen isn't read for a question.
@@ -56,6 +63,7 @@ extension TerminalWindowController {
         for tab in store.tabs {
             for pane in tab.terminals where pane.processTag == tag {
                 let blocks = blocks(of: pane)
+                blocks.clearSandboxRefusal()
                 guard !blocks.promptQueue.isEmpty else { continue }
                 blocks.promptQueue.paused = true
                 blocks.promptQueueHold = .paused

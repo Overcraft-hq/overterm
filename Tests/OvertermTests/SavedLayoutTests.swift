@@ -95,4 +95,16 @@ final class SavedLayoutTests: XCTestCase {
         XCTAssertEqual(SavedLayouts.load(from: file), [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "set aside, not written over")
     }
+
+    /// Stage 2 of the sandbox: an agent pane saved sandboxed opens sandboxed;
+    /// a layout saved before it, or a shell pane, carries none.
+    func testAnAgentPaneKeepsItsIsolation() throws {
+        let leaf = SavedLayout.Leaf(folder: "web", agent: .claude, isolation: .sandbox)
+        let layout = SavedLayout(name: "boxed", tabs: [.init(panes: .pane(leaf))])
+        let again = try JSONDecoder().decode(SavedLayout.self, from: JSONEncoder().encode(layout))
+        XCTAssertEqual(again.tabs.first?.panes.leaves.first?.isolation, .sandbox)
+        XCTAssertNil(SavedLayout.Leaf(folder: "", command: "npm run dev", isolation: .sandbox).isolation, "a shell pane has no agent to sandbox")
+        let old = try JSONDecoder().decode(SavedLayout.Leaf.self, from: Data(#"{"folder":"","agent":"claude"}"#.utf8))
+        XCTAssertNil(old.isolation)
+    }
 }

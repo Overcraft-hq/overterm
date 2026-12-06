@@ -653,7 +653,16 @@ sandbox the only light one for macOS projects.
 2. **The profile's denies.** Credential paths, other worktrees, the token
    stripped (Y7 as Spike H6 settled it), loopback; the "what failed because of the sandbox" line
    (Claude reports `sandbox_violation`s; Codex has a denial log) shown on
-   the pane.
+   the pane. **Built** (2026-12-06; docs/architecture.md, Agents, "Stage
+   2, the denies"): Y8's list denied reading where it exists, the other
+   linked worktrees denied reading and writing, the token stripped in
+   both launches, Try with several agents and saved layouts carrying the
+   sandbox. The refusal line is Claude's only, from a `PostToolUse` hook:
+   in H6's lab its denied reads and writes came back as plain "Operation
+   not permitted" in the command's output, with no `<sandbox_violations>`
+   block, so both are read. Codex's denial log is `codex sandbox
+   --log-denials` only, nothing a running session reports: its pane says
+   nothing of the kind.
 3. **Gemini CLI**, after Spike H8 (relaunch, detection, sessions).
 4. **opencode and pi**: a decision (Y3) on whether to wrap them at all.
 
