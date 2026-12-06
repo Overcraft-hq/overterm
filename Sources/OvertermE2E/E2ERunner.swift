@@ -1576,6 +1576,26 @@ package final class E2ERunner {
         textView.insertText("(", replacementRange: NSRange(location: NSNotFound, length: 0))
         check("( closes itself", textView.string.contains("println(\"hi\")()\n"), textView.string)
         check("…with the caret between", textView.selectedRange().location == lineEnd + 1)
+        // EDIT-G4: the ( asks for the call's signature; the parameter being
+        // typed is emphasized (the fake's answer: the caret's column's).
+        check(
+            "( shows the server's parameter hints over the caret",
+            await eventually(5) { editor.signaturePopup.isVisible && editor.signaturePopup.shown?.signature.hasPrefix("func Printf(") == true },
+            (try? String(contentsOf: serverLog, encoding: .utf8)) ?? "no server log")
+        check(
+            "…the parameter being typed emphasized, the signature's documentation under it",
+            editor.signaturePopup.shown?.emphasis == NSRange(location: 27, length: 8)
+                && editor.signaturePopup.shown?.notes == ["Printf formats."],
+            "\(String(describing: editor.signaturePopup.shown))")
+        if let escape = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+            isARepeat: false, keyCode: 53)
+        {
+            check(
+                "…and Esc puts them away",
+                editor.codeTextView(textView, handleKey: escape, equivalent: false) && !editor.signaturePopup.isVisible && !editor.signatureHelpActive)
+        }
         check("the gutter marks the line changed since the commit", await eventually(3) { editor.gutter.gitMarks.contains { $0.kind == .modified } })
         editor.active?.undo.undo()
         check("undo takes it back", !textView.string.contains("()\n"), textView.string)

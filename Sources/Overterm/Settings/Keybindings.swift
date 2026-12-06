@@ -516,6 +516,8 @@ package enum KeyCommands {
         .init("editor.conflictPanes", "Toggle Three-Pane Conflict View", group: "Editor", editor: true),
         .init("editor.showHover", "Show Hover", group: "Editor", key: "alt+f1", editor: true),
         .init("editor.complete", "Show Completions", group: "Editor", key: "ctrl+space", editor: true),
+        // EDIT-G4: they come up as a call is typed; no default key (D-21), bindable.
+        .init("editor.parameterHints", "Show Parameter Hints", group: "Editor", editor: true),
         .init("editor.format", "Format Document", group: "Editor", key: "shift+alt+f", editor: true),
         .init("editor.toggleComment", "Toggle Line Comment", group: "Editor", key: "cmd+/", editor: true),
         .init("editor.moveLineUp", "Move Line Up", group: "Editor", key: "alt+up", editor: true),

@@ -337,6 +337,7 @@ version is tagged `v<version>`.
 - Files: drop a row on a folder to move it there (⌥ copies), open editor tabs following it as after Rename, and Duplicate is in a row's menu; a name already in the folder is asked about with Keep Both, nothing replaced
 - Search (⌘F): on a file or a line, ⌥↩ types its path (with :line) into the terminal and ⌘↩ opens it in the app picked for files
 - Search (⌘F): Match Case, Whole Word and Regular Expression switches for file contents; a regular expression git can't read says so
+- Editor: typing a call's arguments shows the language server's parameter hints over the caret, the parameter being typed in bold; Esc or leaving the call puts them away (Show Parameter Hints asks by hand, no key until you bind one)
 
 ## 1.6.8 — 2026-11-26
 

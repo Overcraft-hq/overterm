@@ -3565,7 +3565,13 @@ like Zed needs a GPU renderer.
   or among the servers Zed downloaded. Full-text sync, debounced, flushed
   before any request; UTF-16 positions. Diagnostics, completion (with the
   file's own words, `CompletionMatch`), hover, definition, references,
-  symbols, formatting. PHP's is Intelephense (`npm i -g intelephense`),
+  symbols, formatting, and parameter hints (EDIT-G4,
+  `EditorViewController+SignatureHelp`: `signatureHelp` asked at the
+  server's trigger characters and again at every character while they
+  show, its answer placed by `LSP.SignatureHelp` and said by
+  `SignatureHelpText`, both pure, in `SignatureHelpPopup` over the caret —
+  a panel that never takes the keyboard; gone at Esc, an empty answer, or
+  the caret off the call's line or before its start). PHP's is Intelephense (`npm i -g intelephense`),
   else Phpactor, rooted at `composer.json`. Nothing launches in tests or isolated runs unless
   `discoveryOverride` hands in a fake.
   - **Watched files.** The client says it can watch
