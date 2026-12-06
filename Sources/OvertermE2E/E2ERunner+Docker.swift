@@ -3760,6 +3760,7 @@ extension E2ERunner {
         )
         check(
             "with no line twice", page.session?.lines.filter { $0.message == "GET / 200" }.count == 1, "\(page.session?.lines.map(\.message) ?? [])")
+        await dockerLogsChecks(fake, page: page, web: web)
 
         // A project selected: its services' logs merged by time, each named.
         fake.log(db, "database system is ready to accept connections")

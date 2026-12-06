@@ -5695,7 +5695,19 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   where it stopped, nothing twice); a project's lines are merged in time
   order, at the end when they are the newest, else merged and drawn again.
   Each service's name has a colour of its own. The feed, the follower, the
-  pane and the text view are shared (Logs, below).
+  pane and the text view are shared (Logs, below). As a pod's (DOCK-U1),
+  a container's and a project's log keep their options for the window —
+  `DockerPageModel.logOptions` on the page, `DockerPanelModel.logOptions`
+  in the right slot, handed in with Save As and ⌘F's bump as
+  `DockerLogPaneParts` —, save through the page's `saveList` under
+  `DockerLogSource.fileName`'s name, and scrolled to the top ask the
+  engine for older lines: `logs` with `until` (the first line's time to
+  the nanosecond, `DockerLogSource.until`; moby keeps that time's own
+  lines, so `older(_:than:)` drops the ones shown) and a tail of 1,000,
+  every service's merged by time for a project; fewer than asked is the
+  log's start (`reachedStart`), and nothing more is asked. ⌘F is the
+  page's `commandPress` while a log shows in its detail, and the slot's
+  (`handleDockerSlotCommandKey`) while the right column has the keyboard.
 - **Testcontainers** (`Testcontainers`, pure; `DockerPageModel+Testcontainers`):
   a test run's containers say so in their labels — `org.testcontainers=true`
   and the run's session, which Java and Go write as

@@ -24,6 +24,13 @@ package final class DockerPanelModel: ObservableObject {
     package var projectVerbs: (ComposeProject) -> [ResourceVerb] = { _ in [] }
     /// A test run on the page, by its session (the window sets it).
     package var showRun: (String) -> Void = { _ in }
+    /// How a log shows in the slot — kept for the window, as the page
+    /// keeps its own (DOCK-U1).
+    @Published package var logOptions = LogViewOptions()
+    /// Bumped to give the slot's log filter the keyboard (⌘F there).
+    @Published package var focusLogFilter = 0
+    /// Save As for the slot's log: the page's save panel (the window sets it).
+    package var saveLog: ((String, String) -> Void)?
 
     package let docker: DockerModel
     /// The checkout's compose project before it runs; the page shows it too.
@@ -49,6 +56,9 @@ package final class DockerPanelModel: ObservableObject {
         }
         session(for: id).follow(tab, shown: slotVisible)
     }
+
+    /// Whether a log shows in the slot now: ⌘F there is its filter's.
+    package var showsLog: Bool { slotVisible && picked != nil && tab == .logs }
 
     /// The checkout's compose projects: its stack.
     package var here: [ComposeProject] { checkout.map { docker.projects(in: $0) } ?? [] }
@@ -361,11 +371,17 @@ package struct DockerSlotView: View {
         self.actions = actions
     }
 
+    /// The slot's log tab: its options kept for the window, Save As
+    /// through the page's save panel, ⌘F to its filter (DOCK-U1).
+    private var logParts: DockerLogPaneParts {
+        DockerLogPaneParts(options: $panel.logOptions, save: panel.saveLog, focusFilter: panel.focusLogFilter)
+    }
+
     package var body: some View {
         if let id = panel.picked, let container = docker.container(id) {
             ContainerDetailView(
                 container: container, session: panel.session(for: id), tab: $panel.tab, docker: docker, theme: theme, actions: actions,
-                verbs: { panel.verbs(container) }
+                verbs: { panel.verbs(container) }, logs: logParts
             )
             .id(id)
             .environment(\.dockerShown, panel.slotVisible)

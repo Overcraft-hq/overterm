@@ -567,6 +567,12 @@ package final class DockerPageModel: ObservableObject {
     @Published package var detailTab: ContainerTab = .overview
     /// A project's detail's tab.
     @Published package var projectTab: ProjectDetailView.Tab = .logs
+    /// How a container's or a project's log shows — wrap, timestamps,
+    /// newest first, the search as a regular expression or marking —
+    /// kept for the window (DOCK-U1).
+    @Published package var logOptions = LogViewOptions()
+    /// Bumped to give a detail's log filter the keyboard (⌘F there).
+    @Published package var focusLogFilter = 0
     /// Whether the page is on screen (the window says): a hidden page's
     /// detail reads no logs and no stats.
     @Published package var visible = false

@@ -134,12 +134,15 @@ extension DockerEngine {
     }
 
     /// The last `tail` lines, then (`follow`) what comes; demuxed when the
-    /// container has no TTY.
-    package func logs(_ id: String, tty: Bool, tail: Int = 500, follow: Bool, timestamps: Bool = true, since: Int? = nil)
+    /// container has no TTY. `until`, a Unix time (`1730000000.123456789`):
+    /// the last `tail` lines written up to then, that time's own included —
+    /// the lines before the oldest shown (`DockerLogSource.older`).
+    package func logs(_ id: String, tty: Bool, tail: Int = 500, follow: Bool, timestamps: Bool = true, since: Int? = nil, until: String? = nil)
         -> AsyncThrowingStream<[DockerLogChunk], Error>
     {
         var query = ["stdout": "1", "stderr": "1", "tail": "\(tail)", "timestamps": timestamps ? "1" : "0", "follow": follow ? "1" : "0"]
         if let since { query["since"] = "\(since)" }
+        if let until { query["until"] = until }
         let bytes = stream("/containers/\(id)/logs", query)
         return AsyncThrowingStream { continuation in
             let task = Task {

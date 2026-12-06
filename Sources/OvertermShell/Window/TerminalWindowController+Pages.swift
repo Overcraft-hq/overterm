@@ -77,6 +77,7 @@ extension TerminalWindowController {
     /// A key down: the showing page's when its list has the keyboard and the
     /// key means something there, with no ⌘, ⌃ or ⌥ — those are menus'.
     package func handlePageKey(_ event: NSEvent) -> Bool {
+        if handleDockerSlotCommandKey(event) { return true }
         if handlePageCommandKey(event) { return true }
         if let overlay = store.showingOverlay, let press = pages[overlay]?.optionPress,
             event.modifierFlags.intersection([.command, .control, .option, .shift]) == .option, pageListHasKeyboard(overlay, event),

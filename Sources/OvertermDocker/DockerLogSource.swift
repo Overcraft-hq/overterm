@@ -31,6 +31,59 @@ package final class DockerLogSource: LogSource {
         return Self.lines(of: chunks, service: service)
     }
 
+    /// The `tail` lines written before `stamp` (a line's timestamp, the
+    /// oldest shown), with those of that same time — the engine's `until`
+    /// keeps them; `older(_:than:)` drops the ones shown. Not followed:
+    /// the answer ends.
+    package func lines(before stamp: String, tail: Int) async throws -> [LogLine] {
+        guard let engine = docker.engine, let until = Self.until(stamp) else { return [] }
+        if tty == nil { tty = try? await engine.container(id).Config.Tty }
+        var lines: [LogLine] = []
+        for try await lot in Self.lines(of: engine.logs(id, tty: tty ?? false, tail: tail, follow: false, until: until), service: service) {
+            lines += lot
+        }
+        return lines
+    }
+
+    /// `2026-10-27T10:00:00.123456789Z` → `1793095200.123456789`, the Unix
+    /// time the engine's `until` takes, to the nanosecond. Nil when it is
+    /// no time. Pure.
+    package nonisolated static func until(_ stamp: String) -> String? {
+        guard let seconds = LogFeed.seconds(stamp) else { return nil }
+        guard let dot = stamp.range(of: #"\.\d+"#, options: .regularExpression) else { return String(seconds) }
+        let digits = String(stamp[dot].dropFirst())
+        return String(seconds) + "." + digits.padding(toLength: 9, withPad: "0", startingAt: 0)
+    }
+
+    /// What of `fetched` (an answer up to the oldest shown line's time) goes
+    /// before `shown`: the lines older than its first, and those of that
+    /// same time it doesn't show already (the same time and text, once
+    /// each). All of them when nothing is shown. Pure.
+    package nonisolated static func older(_ fetched: [LogLine], than shown: [LogLine]) -> [LogLine] {
+        guard let first = shown.first?.timestamp.map(LogFeed.sortable) else { return fetched }
+        var same = Array(shown.prefix { $0.timestamp.map(LogFeed.sortable) == first })
+        var older: [LogLine] = []
+        for line in fetched {
+            let stamp = LogFeed.sortable(line.timestamp ?? "")
+            if stamp > first { continue }
+            if stamp == first, let at = same.firstIndex(of: line) {
+                same.remove(at: at)
+                continue
+            }
+            older.append(line)
+        }
+        return older
+    }
+
+    /// What Save As suggests: `ot-shop-web-1-20261104-153012.log`, the
+    /// time it was saved, local. Pure.
+    package nonisolated static func fileName(_ parts: [String], at date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return String((parts + [formatter.string(from: date)]).joined(separator: "-").map { "/:\\".contains($0) ? "_" : $0 }) + ".log"
+    }
+
     /// Ended by a restart whose start came first: followed again.
     package func followsAgain() async -> Bool {
         try? await Task.sleep(for: .milliseconds(300))

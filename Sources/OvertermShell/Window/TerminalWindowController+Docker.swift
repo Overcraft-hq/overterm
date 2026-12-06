@@ -107,6 +107,8 @@ extension TerminalWindowController {
                 report: { [weak self] in self?.dockerPanel.error = $0 })
         }
         dockerPanel.showRun = { [weak self] session in self?.revealOnDockerPage(DockerPageModel.sessionTag(session)) }
+        // The slot's log saved as the page's is (DOCK-U1).
+        dockerPanel.saveLog = { [weak self] name, text in self?.dockerPage.saveLogs(name, text) }
         // An agent's compose up or down runs in a tab of this window.
         // The window in front when it is asked — not the window that set
         // this last: once that one closed, an approved command ran nowhere
@@ -530,6 +532,17 @@ extension TerminalWindowController {
         updateRightPaneVisibility()
     }
 
+    /// ⌘F while the right slot has the keyboard and shows the panel's
+    /// container's or project's log: its filter (DOCK-U1), not the
+    /// terminal's search.
+    package func handleDockerSlotCommandKey(_ event: NSEvent) -> Bool {
+        guard event.window ?? window === window, event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+            event.charactersIgnoringModifiers == "f", dockerPanel.showsLog, focusedColumn == .right
+        else { return false }
+        dockerPanel.focusLogFilter += 1
+        return true
+    }
+
     /// The Docker page, as the window wires it (WorkspacePage).
     package func dockerWorkspacePage() -> WorkspacePage {
         var page = WorkspacePage(.docker)
@@ -554,6 +567,8 @@ extension TerminalWindowController {
         // detail reads nothing while the page is hidden (`visible`).
         page.hasList = true
         page.press = { [weak self] characters in self?.dockerPage.press(characters) ?? false }
+        // ⌘F with a log in the detail: its filter (DOCK-U1).
+        page.commandPress = { [weak self] characters in self?.dockerPage.commandPress(characters) ?? false }
         // ⌘L over the page means the selected container that failed (lines
         // picked in a log view answer it themselves: `LogLinesTextView`).
         page.askAboutSelection = { [weak self] in self?.dockerPage.askWhySelected() ?? false }

@@ -249,6 +249,13 @@ package struct DockerPageView: View {
         }
     }
 
+    /// A detail's log tab: its options kept for the window, Save As through
+    /// the page's save panel, ⌘F to its filter (DOCK-U1).
+    private var logParts: DockerLogPaneParts {
+        DockerLogPaneParts(
+            options: $page.logOptions, save: { [weak page] name, text in page?.saveLogs(name, text) }, focusFilter: page.focusLogFilter)
+    }
+
     // MARK: The middle
 
     private var main: some View {
@@ -300,15 +307,18 @@ package struct DockerPageView: View {
                         ResourceDetailPane(theme: theme) {
                             ContainerDetailView(
                                 container: container, session: page.session(for: container.Id), tab: $page.detailTab,
-                                docker: docker, theme: theme, actions: actions, verbs: { page.verbs(for: container) }
+                                docker: docker, theme: theme, actions: actions, verbs: { page.verbs(for: container) }, logs: logParts
                             )
                             .id(container.Id)
                         }
                     } else if page.showDetail, let project = page.detailedProject {
                         ResourceDetailPane(theme: theme) {
                             ProjectDetailView(
-                                project: project, session: page.projectSession(for: project.name), page: page, ports: page.ports,
-                                updates: updates, theme: theme, actions: actions, planError: project.planned ? checkoutCompose.error : nil
+                                project: project, session: page.projectSession(for: project.name), tab: $page.projectTab, docker: docker,
+                                ports: page.ports, updates: updates, theme: theme, actions: actions, verbs: { page.verbs(for: project) },
+                                serviceVerbs: { page.verbs(for: $0, in: project) }, facts: page.composeFacts(for: project),
+                                pick: { page.selection = [$0.Id] }, logs: logParts,
+                                planError: project.planned ? checkoutCompose.error : nil
                             )
                             .id(project.name)
                         }

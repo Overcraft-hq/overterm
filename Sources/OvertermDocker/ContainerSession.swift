@@ -16,6 +16,10 @@ package final class ContainerSession: ObservableObject {
     /// Whether the log is followed now — false once the container stops
     /// (the engine ends the stream), true again when it starts.
     package var following: Bool { feed.following }
+    /// Older lines asked of the engine now (`loadOlder`).
+    @Published package private(set) var loadingOlder = false
+    /// The engine had fewer older lines than asked: the log's start shows.
+    @Published package private(set) var reachedStart = false
     @Published package private(set) var usage: DockerUsage?
     /// The samples of the last 15 minutes the Stats tab showed, and their
     /// charts (DOCK-U12): kept while the container's detail is open.
@@ -48,6 +52,7 @@ package final class ContainerSession: ObservableObject {
     private var loading: Task<Void, Never>?
     private var follower: LogFollower?
     private var logSource: DockerLogSource?
+    private var olderLoad: Task<Void, Never>?
     private var sampling: Task<Void, Never>?
     private var lastState: String?
     private var wantsLogs = false
@@ -201,6 +206,31 @@ package final class ContainerSession: ObservableObject {
         follower?.start(tail: Self.tail)
     }
 
+    /// Scrolled to the oldest line: what the engine has before it, put in
+    /// front (`DockerLogSource.lines(before:tail:)`) — as many as the feed
+    /// has room for, up to `olderTail` at a time. Fewer than asked: none
+    /// older is left, and nothing more is asked.
+    package func loadOlder() {
+        guard !loadingOlder, !reachedStart, let first = feed.lines.first?.timestamp, feed.lines.count < LogFeed.keep else { return }
+        let source = logSource ?? DockerLogSource(id: id, tty: detail?.Config.Tty, docker: docker)
+        let wanted = min(Self.olderTail, LogFeed.keep - feed.lines.count)
+        loadingOlder = true
+        olderLoad = Task { [weak self] in
+            let fetched = try? await source.lines(before: first, tail: wanted)
+            guard let self, !Task.isCancelled else { return }
+            self.loadingOlder = false
+            guard let fetched else { return }
+            self.feed.prepend(DockerLogSource.older(fetched, than: self.feed.lines))
+            self.reachedStart = fetched.count < wanted
+        }
+    }
+
+    /// How many older lines one scroll to the top asks for.
+    package static let olderTail = 1000
+
+    /// What Save As suggests for its log.
+    package var logFileName: String { DockerLogSource.fileName([container?.name ?? String(id.prefix(12))]) }
+
     // MARK: Stats
 
     package func showStats() {
@@ -267,6 +297,7 @@ package final class ContainerSession: ObservableObject {
 
     package func close() {
         loading?.cancel()
+        olderLoad?.cancel()
         hideLogs()
         hideStats()
         watching = nil

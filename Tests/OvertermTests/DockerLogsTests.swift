@@ -1,0 +1,172 @@
+import Foundation
+import XCTest
+
+@testable import Overterm
+@testable import OvertermCore
+@testable import OvertermDatabase
+@testable import OvertermDocker
+@testable import OvertermKubernetes
+@testable import OvertermTerraform
+@testable import OvertermShell
+@testable import OvertermOvergit
+@testable import OvertermAPI
+@testable import OvertermNotes
+@testable import OvertermSimulator
+@testable import OvertermUsage
+@testable import OvertermSettingsPage
+@testable import OvertermAgents
+@testable import OvertermActivity
+@testable import OvertermE2E
+
+/// Docker's log tabs as Kubernetes' have theirs (DOCK-U1): older lines
+/// asked of the engine with `until`, a name to save under, ⌘F to the
+/// filter — against the fake engine, never the user's Docker.
+@MainActor
+final class DockerLogsTests: XCTestCase {
+    private var fake: FakeDockerEngine!
+    private var model: DockerModel!
+    private var socket = ""
+
+    override func setUp() async throws {
+        socket = "/tmp/ot-docker-logs-\(UUID().uuidString.prefix(8)).sock"
+        fake = FakeDockerEngine(socket: socket)
+        try fake.start()
+        let endpoint = DockerEndpoint(address: .unix(socket), context: nil, source: "test")
+        model = DockerModel(endpoint: { endpoint }, retries: [.milliseconds(50)], poll: .milliseconds(200))
+    }
+
+    override func tearDown() async throws {
+        model.stop()
+        fake.stop()
+    }
+
+    private func eventually(_ what: String, timeout: TimeInterval = 5, _ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() > deadline {
+                XCTFail("timed out: \(what)")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// A line's stamp `second` seconds after a fixed time, as the engine writes it.
+    private func stamp(_ second: Int) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: Date(timeIntervalSince1970: 1_790_000_000 + Double(second)))
+    }
+
+    private func line(_ message: String, at stamp: String, source: String? = nil) -> LogLine {
+        LogLine.lines(of: DockerLogChunk(stream: .stdout, text: stamp + " " + message + "\n"), timestamps: true, source: source)[0]
+    }
+
+    // MARK: Pure
+
+    func testUntilIsTheStampsUnixTimeToTheNanosecond() {
+        XCTAssertEqual(DockerLogSource.until("2026-10-27T10:00:00.123456789Z"), "1793095200.123456789")
+        XCTAssertEqual(DockerLogSource.until("2026-10-27T10:00:00.12Z"), "1793095200.120000000", "a trimmed fraction padded")
+        XCTAssertEqual(DockerLogSource.until("2026-10-27T10:00:00Z"), "1793095200", "a whole second")
+        XCTAssertNil(DockerLogSource.until("not a time"))
+    }
+
+    /// The engine's `until` keeps that time's own lines: the ones shown go,
+    /// another said at the same time stays.
+    func testOlderLinesLeaveOutTheOnesShown() {
+        let shown = [line("first shown", at: stamp(10)), line("next", at: stamp(11))]
+        let fetched = [line("a", at: stamp(8)), line("b", at: stamp(10)), line("first shown", at: stamp(10))]
+        XCTAssertEqual(DockerLogSource.older(fetched, than: shown).map(\.message), ["a", "b"])
+        XCTAssertEqual(DockerLogSource.older(fetched, than: []).map(\.message), ["a", "b", "first shown"], "nothing shown: all of it")
+    }
+
+    func testAFileNameSaysWhoseLogAndWhen() throws {
+        let date = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 4, hour: 15, minute: 30, second: 12)))
+        XCTAssertEqual(DockerLogSource.fileName(["ot-shop-web-1"], at: date), "ot-shop-web-1-20261104-153012.log")
+        XCTAssertEqual(DockerLogSource.fileName(["ot-shop", "web/x"], at: date), "ot-shop-web_x-20261104-153012.log")
+    }
+
+    func testTheFakeEngineAnswersUntilAsTheEngineDoes() {
+        let lines: [(stream: DockerLogChunk.Stream, text: String, time: String)] = (0..<5).map { (.stdout, "line \($0)", stamp($0)) }
+        let until = DockerLogSource.until(stamp(2))
+        XCTAssertEqual(FakeDockerEngine.logLines(lines, tail: 10, until: until).map(\.text), ["line 0", "line 1", "line 2"])
+        XCTAssertEqual(FakeDockerEngine.logLines(lines, tail: 2, until: until).map(\.text), ["line 1", "line 2"])
+        XCTAssertEqual(FakeDockerEngine.logLines(lines, tail: 2, until: nil).map(\.text), ["line 3", "line 4"])
+    }
+
+    // MARK: Against the fake engine
+
+    /// A container's log scrolled to its top: what the engine has before
+    /// the first line, put in front — a line of the same time as it, not
+    /// shown, too — then nothing more to ask for.
+    func testAContainersOlderLinesComeFromTheEngine() async throws {
+        let id = fake.add(name: "chatty")
+        for index in 0..<600 { fake.log(id, "line \(index)", at: stamp(index == 99 ? 100 : index)) }
+        model.start()
+        try await eventually("the container") { model.container(id) != nil }
+        let session = ContainerSession(id: id, docker: model)
+        defer { session.close() }
+        session.showLogs()
+        try await eventually("its last lines") { session.lines.count == ContainerSession.tail }
+        XCTAssertEqual(session.lines.first?.message, "line 100")
+        session.loadOlder()
+        try await eventually("the older ones") { session.lines.count == 600 }
+        XCTAssertEqual(session.lines.map(\.message), (0..<600).map { "line \($0)" }, "in order, none twice")
+        XCTAssertTrue(session.reachedStart, "fewer than asked: the log's start")
+        XCTAssertTrue(fake.requests.contains { $0.contains("/logs") && $0.contains("until=") }, "\(fake.requests.filter { $0.contains("/logs") })")
+        let asked = fake.requests.count
+        session.loadOlder()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(fake.requests.count, asked, "at the start: nothing more is asked")
+        XCTAssertTrue(session.logFileName.hasPrefix("chatty-") && session.logFileName.hasSuffix(".log"), session.logFileName)
+    }
+
+    /// A project's merged log: each service's older lines, merged by time
+    /// and put in front.
+    func testAProjectsOlderLinesAreMergedByTime() async throws {
+        let web = fake.add(name: "shop-web-1", project: "shop", workingDir: "/Users/me/shop", service: "web")
+        let db = fake.add(name: "shop-db-1", project: "shop", workingDir: "/Users/me/shop", service: "db")
+        for index in 0..<250 {
+            fake.log(web, "web \(index)", at: stamp(index * 2))
+            fake.log(db, "db \(index)", at: stamp(index * 2 + 1))
+        }
+        model.start()
+        try await eventually("the project") { model.projects.first?.containers.count == 2 }
+        let session = ProjectSession(name: "shop", docker: model)
+        defer { session.close() }
+        session.follow(shown: true)
+        try await eventually("each service's last lines") { session.feed.lines.count == 400 }
+        session.loadOlder()
+        try await eventually("the older ones") { session.feed.lines.count == 500 }
+        let stamps = session.feed.lines.compactMap(\.timestamp).map(LogFeed.sortable)
+        XCTAssertEqual(stamps, stamps.sorted(), "in time order")
+        XCTAssertEqual(Set(session.feed.lines.map(\.message)).count, 500, "none twice")
+        XCTAssertTrue(session.reachedStart)
+        session.service = "web"
+        XCTAssertTrue(session.logFileName.hasPrefix("shop-web-"), session.logFileName)
+    }
+
+    /// ⌘F on the page is a log's filter only while a log shows in the
+    /// detail; Save As goes through the page's save.
+    func testCommandFIsTheLogsFilterWhileALogShows() async throws {
+        let id = fake.add(name: "api")
+        model.start()
+        try await eventually("the container") { model.container(id) != nil }
+        let page = DockerPageModel(docker: model)
+        page.visible = true
+        page.selection = [id]
+        page.detailTab = .overview
+        XCTAssertFalse(page.commandPress("f"), "no log shows: the menus'")
+        page.detailTab = .logs
+        XCTAssertTrue(page.commandPress("f"))
+        XCTAssertEqual(page.focusLogFilter, 1)
+        XCTAssertFalse(page.commandPress("k"), "another key: the menus'")
+        page.visible = false
+        XCTAssertFalse(page.commandPress("f"), "a hidden page's isn't")
+        var saved: [String] = []
+        page.saveList = { name, text in saved.append(name + ":" + text) }
+        page.saveLogs("api.log", "one\n")
+        XCTAssertEqual(saved, ["api.log:one\n"])
+        page.close()
+    }
+}
