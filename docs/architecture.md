@@ -4324,7 +4324,10 @@ one (below).
   note links to — the notes, then the names no note has yet, "not written
   yet" with Create (`NotesIndex.outgoing`, from the index;
   `NotesModel.createLinkedNote`, where a click on the link would write it;
-  NOTE-G1).
+  NOTE-G1). The vault's tasks have a filter field (`NotesTaskGroups.filtered`:
+  a task's words, or its note's title or path), and a task's row shows its
+  date as the Tasks plugin (📅 ⏳ 🛫 ✅) or Dataview (`[due:: …]`) writes it,
+  overdue in orange (`NoteTaskDates`, pure; NOTE-G10).
 - **The branch note** (NOTE-N1): `Branches/<repo>/<branch>.md`
   (`BranchNote.path`, `<repo>` the main checkout's folder) is the task's
   context. `BranchNotes` (`Sources/Overterm/Tasks/`) holds which branches

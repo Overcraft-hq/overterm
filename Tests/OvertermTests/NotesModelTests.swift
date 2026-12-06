@@ -396,6 +396,56 @@ final class NotesTaskGroupsTests: XCTestCase {
         XCTAssertEqual(groups.first?.tasks.map(\.text), ["b"])
     }
 
+    /// NOTE-G10: the vault's tasks narrowed by their words, or by their
+    /// note's title or path — a note left with none goes.
+    func testTheVaultsTasksAreFilteredByWordsOrNote() {
+        var index = NotesIndex()
+        index.set("Work/Plan.md", text: "# Release\n- [ ] ship the Café build\n- [ ] write notes", modified: Date(timeIntervalSince1970: 2))
+        index.set("Home.md", text: "- [ ] buy milk", modified: Date(timeIntervalSince1970: 1))
+        let all = NotesTaskGroups.all(index)
+        XCTAssertEqual(NotesTaskGroups.filtered(all, by: "  "), all)
+        let ship = NotesTaskGroups.filtered(all, by: "cafe SHIP")
+        XCTAssertEqual(ship.map(\.path), ["Work/Plan.md"])
+        XCTAssertEqual(ship.first?.tasks.map(\.text), ["ship the Café build"], "only the tasks that match")
+        XCTAssertEqual(NotesTaskGroups.filtered(all, by: "release").first?.tasks.count, 2, "the note's title: every task in it")
+        XCTAssertEqual(NotesTaskGroups.filtered(all, by: "work/").map(\.path), ["Work/Plan.md"], "its path too")
+        XCTAssertTrue(NotesTaskGroups.filtered(all, by: "nothing").isEmpty)
+    }
+
+    /// NOTE-G10: a task's dates as the Tasks plugin and Dataview write them,
+    /// taken off its text; due before today is overdue.
+    func testATasksDatesAreRead() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let day = { (text: String) -> Date in
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd"
+            return formatter.date(from: text)!
+        }
+        let tasks = NoteTaskDates("ship it 📅 2026-03-07 ⏳ 2026-03-05 ✅ 2026-03-06", calendar: calendar)
+        XCTAssertEqual(tasks.due, day("2026-03-07"))
+        XCTAssertEqual(tasks.scheduled, day("2026-03-05"))
+        XCTAssertEqual(tasks.done, day("2026-03-06"))
+        XCTAssertEqual(tasks.text, "ship it")
+        let dataview = NoteTaskDates("call [due:: 2026-01-02] back (scheduled:: 2026-01-01)", calendar: calendar)
+        XCTAssertEqual(dataview.due, day("2026-01-02"))
+        XCTAssertEqual(dataview.scheduled, day("2026-01-01"))
+        XCTAssertEqual(dataview.text, "call back")
+        let plain = NoteTaskDates("nothing dated 2026-03-07", calendar: calendar)
+        XCTAssertNil(plain.due)
+        XCTAssertEqual(plain.text, "nothing dated 2026-03-07")
+        let today = day("2026-03-07").addingTimeInterval(3600)
+        XCTAssertFalse(tasks.isOverdue(today: today, calendar: calendar), "due today isn't overdue")
+        XCTAssertTrue(tasks.isOverdue(today: today.addingTimeInterval(86400), calendar: calendar))
+        XCTAssertEqual(tasks.label(done: false, today: today, calendar: calendar), "due today")
+        XCTAssertEqual(tasks.label(done: true, today: today, calendar: calendar), "done Mar 6")
+        XCTAssertEqual(dataview.label(done: false, today: today, calendar: calendar), "due Jan 2")
+        XCTAssertNil(plain.label(done: false, today: today, calendar: calendar))
+    }
+
     func testATasksMarkdownReadsAsText() {
         XCTAssertEqual(String(NotesTaskGroups.inline("Click **Run now** in `app` for [[Plan|the plan]]").characters), "Click Run now in app for the plan")
         XCTAssertEqual(String(NotesTaskGroups.inline("see [[Plan]]").characters), "see Plan")
