@@ -4551,6 +4551,7 @@ package final class E2ERunner {
         await searchFromTheEditorChecks()
         await cutShortChecks(from: tab)
         await whyNothingShowsChecks(from: tab, repo: repo)
+        await searchSwitchesChecks(from: tab, repo: repo)
 
         app.showSpotlight(for: tab.terminal, needle: "needleword")
         check("a needle can come in", app.spotlight.query == "needleword")
@@ -4704,6 +4705,40 @@ package final class E2ERunner {
             "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
         app.spotlight.scope = .all
         check("All has no such line: the terminal row is always there", app.spotlight.status == nil, app.spotlight.status ?? "nil")
+        app.spotlight.close(keepTerminalSearch: false)
+    }
+
+    /// EDIT-G5: the content search's switches — Match Case, Whole Word,
+    /// Regular Expression — and a regular expression git can't read said
+    /// under the chips. Asked of the model, as the line above is.
+    private func searchSwitchesChecks(from tab: Tab, repo: URL) async {
+        func lines() -> [ContentMatch] {
+            app.spotlight.rows.compactMap {
+                if case .content(let m) = $0 { return m }; return nil
+            }
+        }
+        app.spotlight.scope = .files
+        app.spotlight.options = .init()
+        app.spotlight.open(root: repo, terminal: tab.terminal, needle: "NEEDLEWORD")
+        check("without Match Case the line is found", await eventually(5) { lines().contains { $0.path == "src/main.swift" } }, "\(app.spotlight.rows.map(\.id))")
+        app.spotlight.options.matchCase = true
+        check(
+            "with Match Case it isn't", await eventually(5) { self.app.spotlight.status == "No files or lines match" },
+            "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.options = .init(regex: true)
+        app.spotlight.query = "let needle.ord ="
+        check("a regular expression finds the line", await eventually(5) { lines().contains { $0.path == "src/main.swift" && $0.line == 3 } }, "\(app.spotlight.rows.map(\.id))")
+        app.spotlight.query = "needle(word"
+        check(
+            "one git can't read says so", await eventually(5) { self.app.spotlight.status?.hasPrefix("Not a regular expression git can read") == true },
+            app.spotlight.status ?? "nil")
+        app.spotlight.options = .init(wholeWord: true)
+        app.spotlight.query = "needle"
+        check(
+            "Whole Word leaves out a word that only starts so", await eventually(5) { self.app.spotlight.status == "No files or lines match" },
+            "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.options = .init()
+        app.spotlight.scope = .all
         app.spotlight.close(keepTerminalSearch: false)
     }
 
