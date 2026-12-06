@@ -834,6 +834,41 @@ package final class E2ERunner {
         check("…and switches to it", api.environmentName == "A very long staging environment name", api.environmentName ?? "none")
         api.environmentName = "Local"
 
+        // The tree by keyboard (API-U1), the keys as the sidebar's key view hands them on.
+        func key(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) -> Bool {
+            guard
+                let event = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: app.window?.windowNumber ?? 0, context: nil,
+                    characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+            else { return false }
+            return app.sidebarKey(event)
+        }
+        app.focusColumn(.sidebar)
+        check("the tree takes the keyboard", app.focusedColumn == .sidebar)
+        api.treeSelection = nil
+        _ = key(125, "\u{F701}")
+        check("↓ picks the first row", api.selectedTreeRow?.item.name == "Users", api.selectedTreeRow?.item.name ?? "none")
+        _ = key(123, "\u{F702}")
+        check("← folds the folder", api.selectedTreeRow?.isExpanded == false && !api.treeRows.contains { $0.item.name == "Missing" })
+        _ = key(124, "\u{F703}")
+        _ = key(124, "\u{F703}")
+        check("→ unfolds it, then steps in", api.selectedTreeRow?.item.name == "Missing", api.selectedTreeRow?.item.name ?? "none")
+        check(
+            "a row says its method and name", api.selectedTreeRow?.accessibilityLabel(result: nil, sending: false) == "GET Missing",
+            api.selectedTreeRow?.accessibilityLabel(result: nil, sending: false) ?? "")
+        let missingURL = root.appendingPathComponent("Users/Missing.bru")
+        check("⌘↩ is the tree's", key(36, "\r", .command))
+        check("…and sends the request", await eventually(5) { api.result(for: missingURL)?.response?.status == 404 })
+        check("⌫ is the tree's", key(51, "\u{7F}"))
+        check("…and asks before the Trash", await eventually(3) { self.window.attachedSheet != nil })
+        if let sheet = window.attachedSheet {
+            window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+            _ = await eventually(2) { self.window.attachedSheet == nil }
+        }
+        check("Cancel leaves it", FileManager.default.fileExists(atPath: missingURL.path))
+        _ = key(53, "\u{1B}")
+        check("Esc gives the keyboard back", app.focusedColumn == .terminal)
+
         // Bruno's docs: marked in the panel, read rendered.
         let items = api.collection?.tree.children ?? []
         check(

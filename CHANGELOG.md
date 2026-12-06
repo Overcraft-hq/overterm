@@ -247,6 +247,7 @@ version is tagged `v<version>`.
 - API client: a request whose tests or assertions pass counts as passed whatever its status — a 404 they expect is passed in the panel, the Runner and an agent's run; the panel shows the status's colour and the tests' tick apart
 - API client: ⌘K lists the collection's requests — method, name and folders — and opens the one you pick, and offers Switch Environment to each other environment; both only from what the panel has already read
 - API client: an import's notes stay in a strip under the panel's pickers until dismissed, instead of an alert that stopped the work
+- API client: the request tree works by keyboard once the sidebar has it (a click on a row gives it) — ↑↓ move, ←→ fold and unfold, ↩ opens, ⌘↩ sends, ⌫ moves to the Trash after asking — and each row tells VoiceOver its method, name and last status
 
 ## 1.6.8 — 2026-11-26
 

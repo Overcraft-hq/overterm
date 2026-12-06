@@ -50,6 +50,15 @@ package final class APIWorkspace: ObservableObject {
     /// no server named…): a strip in the panel until it is dismissed —
     /// an alert stopped the work to say it. Nil for none.
     @Published package var importNotice: ImportNotice?
+    /// The tree's open folders, by path; a collection's first level starts
+    /// open (`seedTree`). Kept here, not in the view, for the keyboard.
+    @Published package var treeExpanded: Set<String> = []
+    /// The collections whose first level was opened once already.
+    package var treeSeeded: Set<String> = []
+    /// The row picked — by a click or the keyboard (API-U1).
+    @Published package var treeSelection: String?
+    /// Gives the sidebar the keyboard — the window's, as Files' and Overgit's.
+    package var takeKeyboard: () -> Void = {}
     /// The ports the selected tab listens on — the window answers.
     package var ports: () -> [Int] = { [] }
 

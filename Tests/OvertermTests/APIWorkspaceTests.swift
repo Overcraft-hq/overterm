@@ -174,6 +174,45 @@ final class APIWorkspaceTests: XCTestCase {
         XCTAssertNil(workspace.importNotice, "another checkout: the notes were of the one left")
     }
 
+    /// The tree by keyboard (API-U1): ↓ from nothing picks the first row, ←
+    /// folds an open folder, → opens it and steps in, ← from a request
+    /// goes to its folder; the keys and each row's label are pure.
+    func testTheTreeWalksByKeyboard() throws {
+        let users = dir.appendingPathComponent("api/Users", isDirectory: true)
+        try FileManager.default.createDirectory(at: users, withIntermediateDirectories: true)
+        try BruFile.newRequest(name: "Ban", url: "http://x", seq: 1).text.write(to: users.appendingPathComponent("Ban.bru"), atomically: true, encoding: .utf8)
+        try BruFile.newRequest(name: "Ping", url: "http://x", seq: 1).text.write(
+            to: dir.appendingPathComponent("api/Ping.bru"), atomically: true, encoding: .utf8)
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        workspace.seedTree()
+        XCTAssertEqual(workspace.treeRows.map(\.item.name), ["Users", "Ban", "Ping"], "the first level starts open")
+        workspace.moveTreeSelection(by: 1)
+        XCTAssertEqual(workspace.selectedTreeRow?.item.name, "Users")
+        workspace.collapseTreeSelection()
+        XCTAssertEqual(workspace.treeRows.map(\.item.name), ["Users", "Ping"])
+        workspace.expandTreeSelection()
+        workspace.expandTreeSelection()
+        XCTAssertEqual(workspace.selectedTreeRow?.item.name, "Ban")
+        workspace.collapseTreeSelection()
+        XCTAssertEqual(workspace.selectedTreeRow?.item.name, "Users", "← from a request: its folder")
+        workspace.moveTreeSelection(by: 5)
+        XCTAssertEqual(workspace.selectedTreeRow?.item.name, "Ping", "stops at the last")
+        XCTAssertEqual(workspace.selectedTreeRow?.accessibilityLabel(result: nil, sending: false), "GET Ping")
+        let answered = APIExecution.Result(
+            response: APIResponse(status: 404, headers: [], body: Data(), duration: 1), tests: [APITestResult(name: "gone", passed: true)])
+        XCTAssertEqual(
+            workspace.selectedTreeRow?.accessibilityLabel(result: answered, sending: false), "GET Ping, last status 404, 1 of 1 tests passed")
+        XCTAssertEqual(workspace.treeRows.first?.accessibilityLabel(result: nil, sending: false), "Folder Users, expanded")
+
+        XCTAssertEqual(APITreeKey(keyCode: 36, modifiers: .command), .send)
+        XCTAssertNil(APITreeKey(keyCode: 36, modifiers: []), "plain ↩ is the sidebar's open")
+        XCTAssertEqual(APITreeKey(keyCode: 51, modifiers: []), .trash)
+        XCTAssertEqual(APITreeKey(keyCode: 51, modifiers: .command), .trash)
+        XCTAssertNil(APITreeKey(keyCode: 51, modifiers: .option))
+    }
+
     /// ⌘K's rows come from what was read, never a read of their own: none
     /// before the collection is loaded, then each request with its folders.
     func testThePaletteListsOnlyWhatWasRead() throws {

@@ -95,10 +95,6 @@ package struct APIPanelView: View {
     package let group: TabGroup?
     @ObservedObject package var theme: ChromeTheme
     package let actions: APIActions
-    /// Open folders, by path; the collection's first level starts open.
-    @State private var expanded: Set<String> = []
-    @State private var seeded: Set<String> = []
-    @State private var selection: String?
     /// A folder's (or the collection's) docs, read in a sheet.
     @State private var docs: FolderDocs?
     /// The import's notes shown whole.
@@ -256,71 +252,54 @@ package struct APIPanelView: View {
 
     // MARK: The tree
 
-    private struct Row: Identifiable {
-        let item: APIItem
-        let depth: Int
-        var id: String { item.id }
-    }
-
-    private func rows(_ root: APIItem) -> [Row] {
-        let filtering = !workspace.search.isEmpty
-        var rows: [Row] = []
-        func walk(_ items: [APIItem], _ depth: Int) {
-            for item in items {
-                rows.append(Row(item: item, depth: depth))
-                if let children = item.children, filtering || expanded.contains(item.id) { walk(children, depth + 1) }
-            }
-        }
-        walk(root.children ?? [], 0)
-        return rows
-    }
-
+    /// The rows come from the workspace (`treeRows`), which the keyboard
+    /// walks too (API-U1): ↑↓, ←→, ↩, ⌘↩ and ⌫ while the sidebar has it.
     private func tree(_ collection: BrunoCollection) -> some View {
-        let root = collection.tree.filtered(workspace.search) ?? APIItem(url: collection.root, name: collection.name, children: [])
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows(root)) { row in
-                    APIRowView(
-                        item: row.item, depth: row.depth, isExpanded: expanded.contains(row.item.id) || !workspace.search.isEmpty,
-                        isSelected: selection == row.item.id, isSending: workspace.isSending(row.item.url),
-                        result: workspace.result(for: row.item.url), theme: theme
-                    ) {
-                        selection = row.item.id
-                        if row.item.isFolder {
-                            if expanded.contains(row.item.id) { expanded.remove(row.item.id) } else { expanded.insert(row.item.id) }
+        let rows = workspace.treeRows
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        APIRowView(
+                            row: row, isSelected: workspace.treeSelection == row.id, isSending: workspace.isSending(row.item.url),
+                            result: workspace.result(for: row.item.url), theme: theme
+                        ) {
+                            workspace.treeClicked(row.item)
+                            if row.item.isFolder {
+                                workspace.toggleFolder(row.id)
+                            } else {
+                                actions.open(row.item.url)
+                            }
+                        }
+                        .contextMenu { menu(row.item) }
+                        .id(row.id)
+                    }
+                    if rows.isEmpty {
+                        if collection.isPersonal && workspace.search.isEmpty {
+                            personalIntro(collection)
                         } else {
-                            actions.open(row.item.url)
+                            Text(workspace.search.isEmpty ? "No requests yet — + makes one." : "Nothing matches.")
+                                .font(.system(size: ChromeMetrics.text(12)))
+                                .foregroundStyle(theme.text3)
+                                .padding(12)
                         }
                     }
-                    .contextMenu { menu(row.item) }
-                }
-                if root.children?.isEmpty != false {
-                    if collection.isPersonal && workspace.search.isEmpty {
-                        personalIntro(collection)
-                    } else {
-                        Text(workspace.search.isEmpty ? "No requests yet — + makes one." : "Nothing matches.")
-                            .font(.system(size: ChromeMetrics.text(12)))
-                            .foregroundStyle(theme.text3)
-                            .padding(12)
+                    // No collection in the checkout: how to start one, under yours.
+                    if workspace.checkoutCollections.isEmpty, !workspace.isLoading, workspace.search.isEmpty {
+                        Divider().padding(.vertical, 8)
+                        checkoutStart
                     }
                 }
-                // No collection in the checkout: how to start one, under yours.
-                if workspace.checkoutCollections.isEmpty, !workspace.isLoading, workspace.search.isEmpty {
-                    Divider().padding(.vertical, 8)
-                    checkoutStart
-                }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
+            // The row the keyboard picks is brought into view.
+            .onChange(of: workspace.treeSelection) { _, picked in
+                guard let picked else { return }
+                proxy.scrollTo(picked)
+            }
         }
-        .onAppear { seed(collection) }
-        .onChange(of: collection.root) { _, _ in seed(collection) }
-    }
-
-    /// The first time a collection shows, its top folders are open.
-    private func seed(_ collection: BrunoCollection) {
-        guard !seeded.contains(collection.root.path) else { return }
-        seeded.insert(collection.root.path)
-        for child in collection.tree.children ?? [] where child.isFolder { expanded.insert(child.id) }
+        .onAppear { workspace.seedTree() }
+        .onChange(of: collection.root) { _, _ in workspace.seedTree() }
     }
 
     @ViewBuilder private func menu(_ item: APIItem) -> some View {
@@ -553,7 +532,7 @@ package struct APIPanelView: View {
         actions.prompt("New Folder", "New Folder") { name in
             run {
                 let folder = try workspace.newFolder(named: name, in: parent)
-                expanded.insert(folder.path)
+                workspace.treeExpanded.insert(folder.path)
             }
         }
     }
@@ -612,15 +591,17 @@ package struct APIPanelView: View {
 /// One row: a folder with its chevron, or a request with its method —
 /// and how it went the last time it was sent.
 private struct APIRowView: View {
-    let item: APIItem
-    let depth: Int
-    let isExpanded: Bool
+    let row: APITreeRow
     let isSelected: Bool
     let isSending: Bool
     let result: APIExecution.Result?
     @ObservedObject var theme: ChromeTheme
     let tap: () -> Void
     @State private var hovering = false
+
+    private var item: APIItem { row.item }
+    private var depth: Int { row.depth }
+    private var isExpanded: Bool { row.isExpanded }
 
     var body: some View {
         HStack(spacing: 5) {
@@ -676,6 +657,11 @@ private struct APIRowView: View {
         .onHover { hovering = $0 }
         .onTapGesture(perform: tap)
         .help(item.url.path)
+        // One element a row, said whole (API-U1); its action a click's.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.accessibilityLabel(result: result, sending: isSending)))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { tap() }
         .accessibilityIdentifier("apiRow-\(item.name)")
     }
 }

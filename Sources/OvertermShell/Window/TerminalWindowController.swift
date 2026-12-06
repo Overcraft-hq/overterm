@@ -688,6 +688,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         terraformPanel.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         // …and on a Files row (EDIT-U1).
         tree.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        apiWorkspace.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         Self.installPaneMenu()
         Self.installPaneAccessibility()
         let sidebarItem = NSSplitViewItem(
