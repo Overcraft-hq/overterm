@@ -106,7 +106,8 @@ package struct BrunoCollection: Equatable, Sendable {
         return APIItem(url: url, name: title, method: nil, seq: meta?.seq, children: ordered, hasDocs: meta?.docs?.isEmpty == false)
     }
 
-    private static func sorted(_ items: [APIItem]) -> [APIItem] {
+    /// The tree's order of one list: by seq, then name.
+    package static func sorted(_ items: [APIItem]) -> [APIItem] {
         items.sorted {
             switch ($0.seq, $1.seq) {
             case let (a?, b?) where a != b: a < b

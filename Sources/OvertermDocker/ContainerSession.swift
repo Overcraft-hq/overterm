@@ -16,9 +16,16 @@ package final class ContainerSession: ObservableObject {
     /// Whether the log is followed now — false once the container stops
     /// (the engine ends the stream), true again when it starts.
     package var following: Bool { feed.following }
+    /// Older lines asked of the engine now (`loadOlder`).
+    @Published package private(set) var loadingOlder = false
+    /// The engine gave its whole log to a Load Older: the log's start shows.
+    @Published package private(set) var reachedStart = false
     @Published package private(set) var usage: DockerUsage?
-    /// The last minute of samples, for the sparklines.
-    @Published package private(set) var history: [DockerUsage] = []
+    /// The samples of the last 15 minutes the Stats tab showed, and their
+    /// charts (DOCK-U12): kept while the container's detail is open.
+    @Published package private(set) var stats = DockerStatsHistory()
+    /// The samples kept, oldest first.
+    package var history: [DockerUsage] { stats.samples.map(\.usage) }
     /// Inspect as the engine wrote it, secrets taken out.
     @Published package private(set) var json: String?
     /// The Files tab: the folder shown, its entries, what went wrong.
@@ -45,15 +52,24 @@ package final class ContainerSession: ObservableObject {
     private var loading: Task<Void, Never>?
     private var follower: LogFollower?
     private var logSource: DockerLogSource?
+    private var olderLoad: Task<Void, Never>?
     private var sampling: Task<Void, Never>?
     private var lastState: String?
     private var wantsLogs = false
     private var wantsStats = false
+    /// Off screen (`follow(_:shown: false)`: its page hidden, its slot
+    /// closed, the selection kept for the next opening): the list's changes
+    /// and the engine's events read nothing — no inspect, no port search —
+    /// until it shows again, when it is read at once.
+    private var hidden = false
 
-    package init(id: String, docker: DockerModel = .shared) {
+    /// `shown`: whether it is on screen as it is made — a page hidden with
+    /// its selection restored makes one that reads nothing yet.
+    package init(id: String, docker: DockerModel = .shared, shown: Bool = true) {
         self.id = id
         self.docker = docker
-        load()
+        hidden = !shown
+        if shown { load() }
         // A list that says something else (started, exited, renamed) is a
         // reason to read the rest again — and to follow the log again.
         watching = docker.$containers
@@ -61,7 +77,7 @@ package final class ContainerSession: ObservableObject {
             .removeDuplicates()
             .dropFirst()
             .sink { [weak self] state in
-                guard let self, state != nil, state != self.lastState else { return }
+                guard let self, !self.hidden, state != nil, state != self.lastState else { return }
                 self.lastState = state
                 self.load()
             }
@@ -72,7 +88,8 @@ package final class ContainerSession: ObservableObject {
         starts = docker.events
             .filter { $0.Actor.ID == id && ["start", "restart", "unpause", "update"].contains($0.verb) }
             .sink { [weak self] event in
-                if event.verb == "update" { self?.load() } else { self?.started() }
+                guard let self, !self.hidden else { return }
+                if event.verb == "update" { self.load() } else { self.started() }
             }
     }
 
@@ -126,8 +143,18 @@ package final class ContainerSession: ObservableObject {
     }
 
     /// Logs read only while Logs shows, stats while Stats does — on
-    /// screen. Its owner calls this as those change.
+    /// screen; off screen, nothing at all (`hidden`), and read again when it
+    /// shows again. Its owner calls this as those change.
     package func follow(_ tab: ContainerTab, shown: Bool) {
+        if shown == hidden {
+            hidden = !shown
+            if shown {
+                load()
+            } else {
+                loading?.cancel()
+                loading = nil
+            }
+        }
         if shown && tab == .logs { showLogs() } else { hideLogs() }
         if shown && tab == .stats { showStats() } else { hideStats() }
         if shown && tab == .files && folder == nil { open(detail?.Config.WorkingDir.flatMap { $0.isEmpty ? nil : $0 } ?? "/") }
@@ -198,6 +225,32 @@ package final class ContainerSession: ObservableObject {
         follower?.start(tail: Self.tail)
     }
 
+    /// Scrolled to the oldest line: what the engine has before it, put in
+    /// front (`DockerLogSource.lines(olderThan:wanted:)`) — as many as the
+    /// feed has room for, up to `olderTail` at a time. The engine gave its
+    /// whole log: none older is left, and nothing more is asked.
+    package func loadOlder() {
+        guard !loadingOlder, !reachedStart, feed.lines.first?.timestamp != nil, feed.lines.count < LogFeed.keep else { return }
+        let source = logSource ?? DockerLogSource(id: id, tty: detail?.Config.Tty, docker: docker)
+        let held = feed.lines
+        let wanted = min(Self.olderTail, LogFeed.keep - held.count)
+        loadingOlder = true
+        olderLoad = Task { [weak self] in
+            let answer = try? await source.lines(olderThan: held, wanted: wanted)
+            guard let self, !Task.isCancelled else { return }
+            self.loadingOlder = false
+            guard let answer else { return }
+            self.feed.prepend(DockerLogSource.older(answer.lines, than: self.feed.lines))
+            self.reachedStart = answer.atStart
+        }
+    }
+
+    /// How many older lines one scroll to the top asks for.
+    package static let olderTail = 1000
+
+    /// What Save As suggests for its log.
+    package var logFileName: String { DockerLogSource.fileName([container?.name ?? String(id.prefix(12))]) }
+
     // MARK: Stats
 
     package func showStats() {
@@ -221,7 +274,8 @@ package final class ContainerSession: ObservableObject {
                     guard let self else { return }
                     let usage = DockerUsage(sample)
                     self.usage = usage
-                    self.history = Array((self.history + [usage]).suffix(60))
+                    // Timed when the engine took it, not when it was got to.
+                    self.stats.add(usage, at: DockerStatsHistory.time(of: sample, else: Date()))
                     // Its processes every other sample: `ps` in the container is no free read.
                     if tick % 2 == 0, let top = try? await engine.top(id) { self.processes = (top.titles, top.processes) }
                     tick += 1
@@ -264,6 +318,7 @@ package final class ContainerSession: ObservableObject {
 
     package func close() {
         loading?.cancel()
+        olderLoad?.cancel()
         hideLogs()
         hideStats()
         watching = nil

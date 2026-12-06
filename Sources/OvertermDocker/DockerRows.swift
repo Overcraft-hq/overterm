@@ -388,6 +388,7 @@ package struct DockerProjectRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(folded ? "Unfold" : "Fold")
             if let project = group.project {
                 DockerStatusDot(DockerStatusStyle.status(project), idle: theme.text3)
                 Text(verbatim: project.name).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
@@ -464,6 +465,7 @@ package struct DockerProjectRow: View {
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(Text(verbatim: help))
     }
 }
 

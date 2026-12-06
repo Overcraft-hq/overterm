@@ -19,6 +19,8 @@ package struct ContainerDetailView: View {
     /// asked as it draws, so its inspect arriving can add one (an image
     /// listed by its ID, named there).
     package let verbs: () -> [ResourceVerb]
+    /// Its log's options, Save As and ⌘F: the page's or the panel's (`DockerLogPaneParts`).
+    package var logs = DockerLogPaneParts()
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -50,7 +52,9 @@ package struct ContainerDetailView: View {
             case .logs:
                 LogsPane(
                     feed: session.feed, theme: theme, identifier: "docker", runInTerminal: { [actions] in actions.run($0, nil) },
-                    ask: { [container, actions] in actions.askAgent(.logLines($0, container)) })
+                    ask: { [container, actions] in actions.askAgent(.logLines($0, container)) }, options: logs.options,
+                    save: logs.save.map { save -> (String) -> Void in { [session] text in save(session.logFileName, text) } },
+                    older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter)
             case .files: DockerFilesPane(container: container, session: session, theme: theme, actions: actions)
             case .inspect: DockerInspectPane(session: session, theme: theme, actions: actions)
             case .stats: DockerStatsPane(container: container, session: session, theme: theme)

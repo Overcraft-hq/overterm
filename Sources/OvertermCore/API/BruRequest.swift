@@ -305,6 +305,40 @@ extension BruFile {
         set { setValue(newValue ? "true" : "false", for: "encodeUrl", in: "settings") }
     }
 
+    /// `settings { timeout: … }`: the request's own timeout in
+    /// milliseconds, as Bruno writes it; nil when it takes the app's —
+    /// no key, `inherit` or `0`. Set to nil, the key goes.
+    package var requestTimeout: Int? {
+        get { value("timeout", in: "settings").flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0 > 0 ? $0 : nil } }
+        set {
+            if let newValue, newValue > 0 { setValue(String(newValue), for: "timeout", in: "settings") } else { removeSetting("timeout") }
+        }
+    }
+
+    /// `settings { followRedirects: … }` (Bruno's; `maxRedirects: 0` is
+    /// "don't" too); nil when it takes the app's. Set to nil, the key goes —
+    /// and a `maxRedirects: 0`, which would still say "don't"; set to follow,
+    /// that one goes too, or Bruno would still follow none.
+    package var followsRedirects: Bool? {
+        get {
+            if let follow = value("followRedirects", in: "settings") { return follow.trimmingCharacters(in: .whitespaces) == "true" }
+            if value("maxRedirects", in: "settings")?.trimmingCharacters(in: .whitespaces) == "0" { return false }
+            return nil
+        }
+        set {
+            if newValue != false, value("maxRedirects", in: "settings")?.trimmingCharacters(in: .whitespaces) == "0" {
+                removeSetting("maxRedirects")
+            }
+            if let newValue { setValue(newValue ? "true" : "false", for: "followRedirects", in: "settings") } else { removeSetting("followRedirects") }
+        }
+    }
+
+    /// A key out of `settings`, the block with it when it was the last.
+    private mutating func removeSetting(_ key: String) {
+        removeValue(key, in: "settings")
+        if has("settings"), pairs("settings").isEmpty { remove("settings") }
+    }
+
     // MARK: Environments
 
     /// An environment file's `vars { }`.

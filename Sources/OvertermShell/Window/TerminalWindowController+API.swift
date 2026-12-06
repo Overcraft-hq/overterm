@@ -10,6 +10,7 @@ extension TerminalWindowController {
         // The window holding the pane, whichever set this last (TERM-G3).
         BrowserBridge.shared.resolveAPI = { tag in Self.locate(pane: tag)?.0.agentAPI(forPane: tag) }
         apiWorkspace.askAgent = { [weak self] text, folder in self?.askAgentAboutAPI(text, folder: folder) }
+        apiWorkspace.actions = makeAPIActions()
         // Where to look for an API being served: the selected tab's ports.
         // A checkout's API often runs in its compose stack: those ports too.
         apiWorkspace.ports = { [weak self] in self?.store.selected.map { ($0.ports + $0.containerPorts).map(\.port) } ?? [] }
@@ -36,6 +37,23 @@ extension TerminalWindowController {
             }
             .store(in: &cancellables)
         updateAPIVisibility()
+    }
+
+    /// What the API panel and a request's environment chip ask the window to do.
+    package func makeAPIActions() -> APIActions {
+        APIActions(
+            open: { [weak self] in self?.openInEditor($0) },
+            prompt: { [weak self] title, initial, done in self?.askForAPIName(title: title, initial: initial, done: done) },
+            report: { [weak self] in self?.reportAPIError($0) },
+            run: { [weak self] items, title in self?.runAPI(items, title: title) },
+            editSecrets: { [weak self] environment, collection in self?.editAPISecrets(environment, in: collection) },
+            rename: { [weak self] item, name in try self?.renameAPIItem(item, to: name) ?? item.url },
+            move: { [weak self] item, folder in try self?.moveAPIItem(item, into: folder) ?? item.url },
+            reorder: { [weak self] item, index in try self?.reorderAPIItem(item, to: index) },
+            trash: { [weak self] item in self?.trashItem(item.url) },
+            openDocs: { [weak self] in self?.openAPIDocs($0) },
+            openMCP: { [weak self] in self?.inspectMCP($0) }
+        )
     }
 
     /// The panel reads the disk only while it is the one on screen and the
@@ -73,6 +91,49 @@ extension TerminalWindowController {
         // The rail lists its icons from the setting: drawn again.
         sidebarPanel.objectWillChange.send()
         updateAPIVisibility()
+    }
+
+    /// ⌘K's rows of the API client: each request of the collection already
+    /// read (method, name, folders), opened in the editor; then a row a
+    /// switch to each other environment. Never a read of the disk — with
+    /// the panel never shown, there are none.
+    package func apiPaletteItems() -> [PaletteItem] {
+        guard Settings.shared.apiEnabled, let collection = apiWorkspace.collection else { return [] }
+        var items = apiWorkspace.paletteRequests.map { request in
+            PaletteItem(
+                id: "api.request.\(request.url.path)", group: .api, title: "\(request.method.uppercased()) \(request.name)",
+                subtitle: ([collection.name] + (request.folder.isEmpty ? [] : [request.folder])).joined(separator: " / "),
+                symbol: "arrow.left.arrow.right"
+            ) { [weak self] _, _ in
+                self?.apiWorkspace.revealInTree(request.url)
+                self?.openInEditor(request.url)
+            }
+        }
+        let current = apiWorkspace.environmentName
+        for name in apiWorkspace.paletteEnvironments where name != current {
+            items.append(
+                PaletteItem(
+                    id: "api.environment.\(name)", group: .action, title: "Switch Environment to \(name)",
+                    subtitle: "API client — \(collection.name)", symbol: "globe"
+                ) { [weak self] _, _ in self?.switchAPIEnvironment(to: name, in: collection.root) })
+        }
+        if current != nil {
+            items.append(
+                PaletteItem(
+                    id: "api.environment.none", group: .action, title: "Switch Environment to None", subtitle: "API client — \(collection.name)",
+                    symbol: "globe"
+                ) { [weak self] _, _ in self?.switchAPIEnvironment(to: nil, in: collection.root) })
+        }
+        return items
+    }
+
+    /// A palette row's switch: only while the collection it was offered
+    /// for is still the one picked — a row chosen after the checkout
+    /// changed would set another collection's environment.
+    package func switchAPIEnvironment(to name: String?, in root: URL) {
+        guard let collection = apiWorkspace.collection, collection.root.standardizedFileURL == root.standardizedFileURL else { return NSSound.beep() }
+        guard name == nil || collection.environments.contains(where: { $0.name == name }) else { return NSSound.beep() }
+        apiWorkspace.environmentName = name
     }
 
     /// Runs requests and folders into the right-hand pane's Runner.
@@ -143,6 +204,38 @@ extension TerminalWindowController {
     /// panel's tree lists /private/var where the editor opened /var, and
     /// a folder linked into the checkout differs the same way.
     package func renameAPIItem(_ item: APIItem, to name: String) throws -> URL {
+        try relocateAPIItem(item) { try apiWorkspace.rename(item, to: name) }
+    }
+
+    /// Moves a request or folder into another folder of its collection
+    /// (API-U11) — rename's path: unsaved edits saved first, the tabs and
+    /// the last results following it.
+    package func moveAPIItem(_ item: APIItem, into folder: URL) throws -> URL {
+        try relocateAPIItem(item) { try apiWorkspace.move(item, into: folder) }
+    }
+
+    /// Puts a request at `index` among those beside it (API-U11): their
+    /// tabs' unsaved edits saved first, since their files' meta seq is
+    /// rewritten, then read back. A tab that isn't saved — its file changed
+    /// on disk (the sheet asks), or the write failed (the alert says) —
+    /// stops the reorder: written under its edits, a Save Anyway would put
+    /// its old seq back over the new one.
+    package func reorderAPIItem(_ item: APIItem, to index: Int) throws {
+        let siblings = Set(apiWorkspace.siblingRequests(of: item).map { $0.url.resolvingSymlinksInPath().path })
+        for buffer in editor?.buffers ?? [] where buffer.document.isDirty {
+            guard let url = buffer.url, siblings.contains(url.resolvingSymlinksInPath().path) else { continue }
+            // Formatted: written now or not at all, never after a formatter.
+            editor?.save(buffer, overwriting: false, formatted: true)
+            // The sheet or the alert save put up says why; nothing more here.
+            guard !buffer.document.isDirty else { return }
+        }
+        try apiWorkspace.reorder(item, to: index)
+        editor?.reloadIfChangedOnDisk()
+    }
+
+    /// What a rename and a move share: the item's file or folder changes
+    /// place by `change`, and everything open on it follows.
+    private func relocateAPIItem(_ item: APIItem, _ change: () throws -> URL) throws -> URL {
         let old = item.url.resolvingSymlinksInPath().path
         // Each tab's own spelling of what is being renamed, for filesMoved.
         var spellings: Set<URL> = []
@@ -154,7 +247,7 @@ extension TerminalWindowController {
             // Unformatted, so it is written now, before the rename reads it.
             if buffer.document.isDirty { editor?.save(buffer, overwriting: false, formatted: true) }
         }
-        let target = try apiWorkspace.rename(item, to: name)
+        let target = try change()
         for spelling in spellings { editor?.filesMoved(from: spelling, to: target) }
         apiWorkspace.moveResults(from: item.url, resolved: old, to: target)
         editor?.reloadIfChangedOnDisk()
@@ -164,41 +257,6 @@ extension TerminalWindowController {
         tree.reload()
         return target
     }
-
-    /// A sheet that says something. A long text scrolls in a box of its
-    /// own, the sheet's height capped: as informative text, an import's 40
-    /// notes made the sheet taller than the window.
-    package func informAPI(title: String, detail: String) {
-        guard let window else { return }
-        let alert = NSAlert()
-        alert.messageText = title
-        let lines = detail.split(separator: "\n", omittingEmptySubsequences: false).count
-        if lines <= Self.informLines {
-            alert.informativeText = detail
-        } else {
-            let width: CGFloat = 440
-            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: 260))
-            scroll.hasVerticalScroller = true
-            scroll.borderType = .bezelBorder
-            scroll.autohidesScrollers = true
-            let text = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: 260))
-            text.isEditable = false
-            text.isSelectable = true
-            text.drawsBackground = false
-            text.textContainerInset = NSSize(width: 4, height: 6)
-            text.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-            text.string = detail
-            text.isVerticallyResizable = true
-            text.autoresizingMask = [.width]
-            text.textContainer?.widthTracksTextView = true
-            scroll.documentView = text
-            alert.accessoryView = scroll
-        }
-        alert.beginSheetModal(for: window)
-    }
-
-    /// Lines an informing sheet shows as its text; more scroll in a box.
-    package static let informLines = 12
 
     package func reportAPIError(_ error: Error) {
         guard let window else { return }

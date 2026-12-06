@@ -432,6 +432,39 @@ extension E2ERunner {
         app.drainPromptQueues()
         check("resumed, the second goes", await eventually(8) { FileManager.default.fileExists(atPath: second.path) })
         check("and the header's label is gone", await eventually(5) { !Self.accessibilityPress("pane.promptQueue", in: content, press: false) })
+        await scheduledPromptChecks(pane: pane, content: content)
+    }
+
+    /// #61: a queued prompt with a time is held until then, said in the
+    /// header and kept by the session, then sent by the queue's own rules;
+    /// a daily one stays for the next day.
+    func scheduledPromptChecks(pane: TerminalView, content: NSView) async {
+        let blocks = app.blocks(of: pane)
+        let tag = pane.processTag
+        let third = out("queued-scheduled")
+        check("a prompt queued to schedule", app.queuePrompt("echo three > \(third.path)", in: pane))
+        guard let id = blocks.promptQueue.items.first?.id else { return check("its item", false) }
+        let at = Date().addingTimeInterval(5)
+        app.schedulePrompt(id, in: pane, at: at, daily: true)
+        app.receiveAgentHook(tag: tag, event: .turnStarted)
+        app.receiveAgentHook(tag: tag, event: .turnEnded(nil))
+        check(
+            "its time not come: held, and said", blocks.promptQueueHold == .scheduled(at), "\(String(describing: blocks.promptQueueHold))")
+        check(
+            "the header says when the next one goes",
+            await eventually(4) { Self.accessibilityElementTexts(content).contains { $0.contains("1 queued, next") } })
+        check(
+            "the session keeps it", app.sessionState.tabs.contains { $0.paneQueues?.contains { $0?.items.first?.id == id } == true })
+        try? await Task.sleep(for: .seconds(2))
+        check("nothing sent before its time", !FileManager.default.fileExists(atPath: third.path))
+        check("sent once its time came", await eventually(12) { FileManager.default.fileExists(atPath: third.path) })
+        check(
+            "daily: kept, a day on",
+            blocks.promptQueue.items.first?.schedule.map { $0.notBefore > at.addingTimeInterval(23 * 3600) } == true,
+            "\(blocks.promptQueue.items)")
+        blocks.promptQueue.clear()
+        app.drainPromptQueues()
+        app.saveSession()
     }
     /// ERA-U7: Ask Agent's Send types and presses Return only when the
     /// target's own hooks say its turn is over; mid-turn it is queued for

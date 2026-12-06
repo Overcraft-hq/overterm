@@ -141,6 +141,7 @@ package struct DockerTransfersStrip: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Stop this copy: what went already stays")
+                    .accessibilityLabel("Stop This Copy")
                 } else if transfer.error != nil || !transfer.skipped.isEmpty {
                     Button("OK") { transfers.dismiss(transfer.id) }.buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
                 }

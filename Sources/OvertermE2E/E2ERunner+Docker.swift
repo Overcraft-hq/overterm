@@ -192,6 +192,24 @@ extension E2ERunner {
         page.command?.text = "containers name:web"
         page.runCommand()
         check(":containers name:web filters the list", page.command == nil && page.section == .containers && page.filter == "name:web", page.filter)
+        // DOCK-U2: a section's filter stays with it.
+        page.section = .networks
+        check("another section has its own filter, empty", page.filter.isEmpty, page.filter)
+        page.filter = "no-such-network"
+        Self.accessibilityTree(true)
+        let saidNothing = await eventually(5) {
+            self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.networks.empty", in: $0) } != nil || docker.networks.isEmpty
+        }
+        // DOCK-U9: the icon buttons say what they are.
+        let keysSaid = self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.keysButton", in: $0) }?.text ?? ""
+        let filterSaid = self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.filter", in: $0) }?.text ?? ""
+        Self.accessibilityTree(false)
+        check("a list its filter empties says Nothing matches", saidNothing)
+        check("the keys button is labelled", keysSaid.contains("Keys"), keysSaid)
+        check("the filter says whose it is", filterSaid.contains("Networks"), filterSaid)
+        page.filter = ""
+        page.section = .containers
+        check("and the containers' is where it was typed", page.filter == "name:web", page.filter)
         page.filter = filterBefore
         // What the window says when it is under another app's, minimized
         // or hidden (an isolated run's window says nothing: it is set).
@@ -236,6 +254,17 @@ extension E2ERunner {
             "what uses one is known", await eventually(3) { docker.images.first { $0.Id == debian }.map { docker.containers(using: $0).map(\.Id) } == [old] },
             "\(docker.containers.map { "\($0.name) \($0.ImageID ?? "")" }) vs \(debian)")
         check("and their sizes on the left", await eventually(5) { docker.diskUsage != nil })
+        // DOCK-U3: a table sorted by a column, filter words of their own.
+        page.filter = "is:dangling"
+        check("is:dangling lists the untagged image", page.imageRows.map(\.image.Id) == [dangling], "\(page.imageRows.map(\.image.tags))")
+        page.filter = "is:unused"
+        check("is:unused leaves out what a container uses", !page.imageRows.contains { $0.image.Id == debian } && page.imageRows.contains { $0.image.Id == redis })
+        page.filter = ""
+        page.imageSort = ResourceSort(column: "size", ascending: false)
+        check("Size sorts the biggest first", page.imageRows.first?.image.Id == debian, "\(page.imageRows.map(\.image.Size))")
+        let table = await eventually(5) { Self.find(NSTableView.self, in: self.app.dockerView) { $0.accessibilityIdentifier() == "docker.images" } != nil }
+        check("Images is a table with a header", table)
+        page.imageSort = nil
         page.pull("busybox:1.36")
         check(
             "a pull shows its progress, then the image",
@@ -265,6 +294,10 @@ extension E2ERunner {
 
         page.press("3")
         check("3 is Volumes, with their sizes", await eventually(5) { docker.volumes.count == 2 && docker.volumes.allSatisfy { $0.UsageData != nil } })
+        // DOCK-U8: where the page is, kept in this run's own defaults.
+        check(
+            "the page remembers its section", await eventually(3) { DockerPageMemory.read(AppEnvironment.defaults)?.section == "volumes" },
+            DockerPageMemory.read(AppEnvironment.defaults)?.section ?? "nothing kept")
         check("an anonymous one goes by its start", docker.volumes.last?.shortName == String(repeating: "f", count: 12))
         check("what mounts one is known", docker.volumes.first.map { docker.containers(mounting: $0).map(\.Id) } == [old])
 
@@ -3496,6 +3529,17 @@ extension E2ERunner {
             "\(docker.runtime) \(docker.publishedHost ?? "nil")")
         check(
             "its ports open on the host", docker.container(web).flatMap { docker.ports(of: $0).first?.url?.absoluteString } == "http://127.0.0.1:58080")
+        // DOCK-U10: the engine card says it is remote — on the page, opened
+        // here if an earlier check left it: never skipped.
+        if app.store.showingOverlay != .docker { app.toggleDockerPage(nil) }
+        let shown = await eventually(3) { self.app.store.showingOverlay == .docker && self.app.pages.view(.docker) != nil }
+        check("the page shows for the engine card's checks", shown, "\(String(describing: app.store.showingOverlay))")
+        if shown, let view = app.pages.view(.docker) {
+            Self.accessibilityTree(true)
+            let marked = await eventually(5) { Self.accessibilityElement("docker.engine.remote", in: view)?.text.contains("127.0.0.1") == true }
+            Self.accessibilityTree(false)
+            check("the engine card marks a remote engine", marked)
+        }
         if let tab = app.store.tabs.first(where: { $0.workingDirectory == folder.path }) {
             app.updateContainerPorts(of: tab)
             check("and aren't the checkout's own servers", tab.containerPorts.isEmpty, "\(tab.containerPorts)")
@@ -3510,6 +3554,14 @@ extension E2ERunner {
         let forwarded = DockerSSHForward.localSocket(for: target)
         check("switched away, its ssh is closed", await eventually(3) { !FileManager.default.fileExists(atPath: forwarded) })
         check("and the local engine is back", await eventually(5) { docker.connection.isRunning && docker.publishedHost == nil })
+        let stillShown = app.store.showingOverlay == .docker
+        check("the page still shows for its card's last check", stillShown, "\(String(describing: app.store.showingOverlay))")
+        if stillShown, let view = app.pages.view(.docker) {
+            Self.accessibilityTree(true)
+            let unmarked = await eventually(5) { Self.accessibilityElement("docker.engine.remote", in: view) == nil }
+            Self.accessibilityTree(false)
+            check("and its card no longer says remote", unmarked)
+        }
     }
 
     /// A container that couldn't start because a server in a tab holds its
@@ -3714,6 +3766,7 @@ extension E2ERunner {
         )
         check(
             "with no line twice", page.session?.lines.filter { $0.message == "GET / 200" }.count == 1, "\(page.session?.lines.map(\.message) ?? [])")
+        await dockerLogsChecks(fake, page: page, web: web)
 
         // A project selected: its services' logs merged by time, each named.
         fake.log(db, "database system is ready to accept connections")
@@ -3735,6 +3788,23 @@ extension E2ERunner {
         // Stats while their tab shows; Inspect with secrets hidden.
         page.detailTab = .stats
         check("stats are read while their tab shows", await eventually(5) { (page.session?.history.count ?? 0) >= 2 })
+        // DOCK-U12: drawn by the app's time charts, network and disk as rates.
+        let statsChart = "docker.chart.container.\(web.prefix(12))."
+        check(
+            "CPU, memory, network and disk are charts",
+            await eventually(5) {
+                let shown = TimeChartRegistry.shared.identifiers()
+                return ["cpu", "memory", "network", "disk"].allSatisfy { shown.contains(statsChart + $0) }
+            }, TimeChartRegistry.shared.identifiers().filter { $0.hasPrefix("docker.") }.joined(separator: " "))
+        check(
+            "network is a rate between samples",
+            await eventually(5) { TimeChartRegistry.shared.chart(statsChart + "network")?.data.series.contains { !$0.points.isEmpty } == true })
+        page.detailTab = .overview
+        let kept = page.session?.history.count ?? 0
+        await pause(1.5)
+        check("hidden, stats are read no more", (page.session?.history.count ?? 0) == kept, "\(kept) → \(page.session?.history.count ?? 0)")
+        page.detailTab = .stats
+        check("shown again, the samples go on from what was kept", await eventually(5) { (page.session?.history.count ?? 0) > kept })
         check(
             "its processes, as top says them", await eventually(5) { page.session?.processes?.rows.contains { $0.last == "nginx: worker process" } == true },
             "\(String(describing: page.session?.processes))")
@@ -3742,6 +3812,21 @@ extension E2ERunner {
         check("CPU as docker stats works it out", abs((page.session?.usage?.cpuPercent ?? 0) - 8) < 0.01, "\(page.session?.usage?.cpuPercent ?? -1)")
         page.press("y")
         check("y opens Inspect, the engine's JSON — every page's raw view", await eventually(5) { page.session?.json?.contains("\"Config\"") == true })
+        // DOCK-U13: a text view with AppKit's find bar, foldable by the JSON's levels.
+        func inspectText() -> NSTextView? { Self.find(NSTextView.self, in: app.dockerView) { $0.accessibilityIdentifier() == "docker.inspect.text" } }
+        check(
+            "Inspect is searchable text", await eventually(5) { inspectText()?.string.contains("\"Config\"") == true && inspectText()?.usesFindBar == true },
+            inspectText().map { String($0.string.prefix(80)) } ?? "no text view")
+        if let json = page.session?.json {
+            let outline = DockerInspectOutline(json)
+            let top = outline.visible(folded: outline.folds(deeperThan: 1))
+            check(
+                "folded to its top-level keys, Config is one line", top.contains { $0.text.contains("\"Config\" : {") && $0.hidden != nil } && top.count < outline.lines.count,
+                "\(top.count) of \(outline.lines.count)")
+            check(
+                "a search opens the fold around its match",
+                outline.visible(folded: outline.folds(deeperThan: 1), query: "NGINX_PORT").contains { $0.text.contains("NGINX_PORT") })
+        }
         page.detailTab = .overview
         check("i, its key before, still does", page.press("i") && page.detailTab == .inspect)
         check("with its secrets hidden", page.session?.json?.contains("s3cr3t-value") == false && page.session?.json?.contains("API_TOKEN") == true)
@@ -3999,8 +4084,8 @@ extension E2ERunner {
         // the inspect its detail read names it still.
         fake.supersedeImage(of: pgID)
         let byID = await eventually(5) { docker.container(pgID).map(DockerClient.listsImageByID) == true }
-        let kept = docker.container(pgID).map { page.verbs(for: $0).contains { $0.label == "psql" } } == true
-        check("an image listed by its ID keeps its client", byID && kept, docker.container(pgID)?.Image ?? "gone")
+        let keepsClient = docker.container(pgID).map { page.verbs(for: $0).contains { $0.label == "psql" } } == true
+        check("an image listed by its ID keeps its client", byID && keepsClient, docker.container(pgID)?.Image ?? "gone")
         clients.removeAll()
         _ = page.press("q")
         check("and q opens it still", await eventually(5) { clients.last == psql }, clients.last ?? "nothing")
@@ -4177,6 +4262,13 @@ extension E2ERunner {
             "visible \(app.dockerPanel.slotVisible), tab \(app.dockerPanel.tab), panelVisible \(app.diff.panelVisible), lines \(app.dockerPanel.session?.lines.count ?? -1), \(fake.streams)")
         app.toggleDiff(nil)
         check("closing the pane closes its log", await eventually(3) { fake.openStreams == 1 }, fake.streams)
+        // The panel's checks find their rows by identifier: SwiftUI builds
+        // its accessibility tree only while it is asked for.
+        Self.accessibilityTree(true)
+        await dockerPanelProjectChecks(fake, web: web, db: db)
+        await dockerPanelKeyChecks(fake, web: web)
+        await dockerPanelFailureChecks(fake, elsewhere: elsewhere)
+        Self.accessibilityTree(false)
         app.sidebarPanel.panel = .files
         check("the panel off the rail lets the poll go", await eventually(2) { !app.dockerPanelShown })
         await capturePanel()
