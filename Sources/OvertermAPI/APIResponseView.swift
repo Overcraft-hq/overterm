@@ -27,6 +27,9 @@ package struct APIResponseView: View {
                 placeholder
             }
         }
+        .sheet(item: $model.comparing) { older in
+            APIHistoryDiffView(older: older, difference: model.difference(from: older), theme: theme) { model.comparing = nil }
+        }
     }
 
     private var placeholder: some View {
@@ -93,6 +96,26 @@ package struct APIResponseView: View {
             }
             if model.isSending { ProgressView().controlSize(.small).scaleEffect(0.7) }
             Spacer()
+            // The responses before this one, this session (API-G3).
+            let earlier = Array(model.history.dropFirst())
+            if !earlier.isEmpty {
+                Menu {
+                    Section("Compare the Latest With") {
+                        ForEach(earlier) { entry in
+                            Button(entry.title) { model.comparing = entry }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .foregroundStyle(theme.text2)
+                .help("Earlier responses this session — compare one with the latest")
+                .accessibilityLabel(Text("Earlier Responses"))
+                .accessibilityIdentifier("apiHistory")
+            }
             if model.workspace?.askAgent != nil {
                 Button {
                     model.askAgent()

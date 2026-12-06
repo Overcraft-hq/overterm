@@ -994,6 +994,11 @@ package final class E2ERunner {
             second.send()
             check("it is answered 404", await eventually(5) { second.result != earlier && second.result?.response?.status == 404 })
             check("and its assertion fails", second.result?.failed == 1 && second.result?.succeeded == false)
+            // Sent twice (the tree's ⌘↩, then here): both kept, the earlier comparable (API-G3).
+            let kept = second.history
+            check(
+                "each response is kept for the session, newest first, the earlier comparable",
+                kept.count >= 2 && kept.first?.status == 404 && second.difference(from: kept[1]) != nil, "\(kept.map(\.title))")
         }
         check("the panel marks both as sent", api.result(for: echo) != nil && api.result(for: missing) != nil)
 

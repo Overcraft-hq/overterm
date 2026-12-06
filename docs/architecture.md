@@ -3833,7 +3833,11 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   media type, else the first bytes) — text with AppKit's find bar
   (`APICodeView.findable`, Edit ▸ Find…), an image, a PDF (PDFKit), or a
   note with the size of bytes that aren't text; Save Body As… writes the
-  bytes as they came (`writeBody`), never the indented text.
+  bytes as they came (`writeBody`), never the indented text. Each
+  response is kept for the session (`APIHistory`, `APIHistoryEntry`,
+  API-G3): the last 20 a request, bodies cut at 200,000 characters, in
+  memory only (`APIWorkspace.responseHistory`, following a rename); the
+  response bar's clock compares one with the latest by `LineDiff.unified`.
 - **The panel and the Runner** (`APIWorkspace`, `APIPanelView`,
   `APIRunner`): one workspace per window, following the checkout the
   selected tab shows, reading the disk only while its panel is on screen
