@@ -65,6 +65,11 @@ extension TerminalWindowController {
         guard create, Settings.shared.browserEnabled else { return nil }
         let workspace = BrowserWorkspace()
         workspace.onOpenExternally = { NSWorkspace.shared.open($0) }
+        workspace.secretValues = { [weak tab] () -> [String] in
+            guard let tab else { return [] }
+            return ScreenshotMask.secretValues(of: tab)
+        }
+        workspace.productionPinned = { [weak tab] in tab?.kubeBadge?.alert == true }
         workspace.dataStore = { [weak tab] in
             BrowserDataStores.store(forCheckout: tab.flatMap(Self.browserCheckout), isolation: Settings.shared.browserIsolation)
         }
@@ -299,7 +304,11 @@ extension TerminalWindowController {
             var lines = ["Page: \(page.title)", "URL: \(page.url?.absoluteString ?? "(none)")"]
             let problems = page.consoleText(onlyErrors: true, limit: 30)
             if !problems.isEmpty { lines.append("Console errors:\n\(problems)") }
-            if let png = try? await page.screenshot() {
+            // For an agent: masked as its own browser_screenshot is.
+            let values = Settings.shared.browserAgentScreenshotMasking ? (self.browser?.workspace?.secretValues() ?? []) : nil
+            if let shot = try? await page.screenshot(masking: values) {
+                let png = shot.png
+                if shot.masked { lines.append("Screenshot masking: \(shot.caption); it may miss some.") }
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-browser", isDirectory: true)
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let file = folder.appendingPathComponent("page-\(Int(Date().timeIntervalSince1970)).png")

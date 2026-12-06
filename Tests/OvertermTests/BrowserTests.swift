@@ -125,7 +125,12 @@ private final class FakeBrowser: AgentBrowser {
     }
     func type(ref: String, text: String, submit: Bool) async throws { log.append("type \(ref) \(text) \(submit)") }
     func evaluate(_ script: String) async throws -> String { "42" }
-    func screenshot() async throws -> Data { Data([0x89, 0x50, 0x4E, 0x47]) }
+    var maskedAsked: [Bool] = []
+    var isProductionPinned = false
+    func screenshot(masked: Bool) async throws -> PageScreenshot {
+        maskedAsked.append(masked)
+        return PageScreenshot(png: Data([0x89, 0x50, 0x4E, 0x47]), hidden: masked ? 3 : 0, masked: masked)
+    }
     func consoleText(onlyErrors: Bool, limit: Int) -> String { onlyErrors ? "[error] boom" : "[log] hi\n[error] boom" }
     func goBack() { log.append("back") }
     func reload() { log.append("reload") }
@@ -203,6 +208,9 @@ final class BrowserMCPTests: XCTestCase {
         XCTAssertEqual(image?["type"] as? String, "image")
         XCTAssertEqual(image?["mimeType"] as? String, "image/png")
         XCTAssertEqual(image?["data"] as? String, Data([0x89, 0x50, 0x4E, 0x47]).base64EncodedString())
+        let said = ((shot?["result"] as? [String: Any])?["content"] as? [[String: Any]])?.last?["text"] as? String ?? ""
+        XCTAssertTrue(said.hasPrefix("3 regions hidden") && said.contains("may miss some"), said)
+        XCTAssertEqual(browser.maskedAsked, [true], "an agent's screenshot is masked by default")
     }
 
     func testTabs() async {

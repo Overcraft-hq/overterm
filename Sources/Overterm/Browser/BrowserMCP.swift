@@ -9,7 +9,12 @@ package protocol AgentBrowser: AnyObject {
     func click(ref: String) async throws
     func type(ref: String, text: String, submit: Bool) async throws
     func evaluate(_ script: String) async throws -> String
-    func screenshot() async throws -> Data
+    /// What shows, as a PNG — masked (`ScreenshotMask`) when `masked`,
+    /// with the tab's environment's secret values.
+    func screenshot(masked: Bool) async throws -> PageScreenshot
+    /// Its terminal tab is pinned to production (the tab's red context
+    /// badge): an agent's screenshot is asked first.
+    var isProductionPinned: Bool { get }
     func consoleText(onlyErrors: Bool, limit: Int) -> String
     func goBack()
     func reload()
@@ -136,7 +141,8 @@ package enum BrowserMCP {
             return reply(errorResult(BrowserError.noBrowser.localizedDescription))
         }
         do {
-            return reply(try await call(name, arguments, browser, hosts: settings.browserAgentHosts))
+            return reply(
+                try await call(name, arguments, browser, hosts: settings.browserAgentHosts, maskScreenshots: settings.browserAgentScreenshotMasking))
         } catch let error as ToolError {
             return failure(-32602, error.message)
         } catch {
@@ -153,7 +159,8 @@ package enum BrowserMCP {
     }
 
     private static func call(
-        _ name: String, _ arguments: [String: Any], _ browser: AgentBrowser, hosts: [String], gate: AgentHostGate = .shared
+        _ name: String, _ arguments: [String: Any], _ browser: AgentBrowser, hosts: [String], maskScreenshots: Bool,
+        gate: AgentHostGate = .shared, ask: @MainActor (WriteConfirmation) async throws -> String? = { try await screenshotAsk($0) }
     ) async throws -> [String: Any] {
         func string(_ key: String) throws -> String {
             guard let value = arguments[key] as? String, !value.isEmpty else { throw ToolError(message: "\(name) needs “\(key)”.") }
@@ -223,8 +230,23 @@ package enum BrowserMCP {
             return try await settledSnapshot { try await browser.type(ref: ref, text: text, submit: submit) }
         case "browser_screenshot":
             try await onAllowedHost("take a screenshot of the page")
-            let png = try await browser.screenshot()
-            return ["content": [["type": "image", "data": png.base64EncodedString(), "mimeType": "image/png"]]]
+            if browser.isProductionPinned {
+                let question = WriteConfirmation(
+                    title: "Let the agent take a screenshot of the page?", scope: browser.currentURL.map(AgentHosts.shown),
+                    production: true,
+                    detail:
+                        "This tab is pinned to production. The picture goes into the agent's transcript"
+                        + (maskScreenshots ? ", with what looks secret boxed out — masking may miss some." : ", unmasked: browser.agentScreenshotMasking is off."),
+                    button: "Take Screenshot")
+                guard try await ask(question) != nil else { throw ToolError(message: "The screenshot was declined in Overterm: this tab is pinned to production.") }
+            }
+            let shot = try await browser.screenshot(masked: maskScreenshots)
+            return [
+                "content": [
+                    ["type": "image", "data": shot.png.base64EncodedString(), "mimeType": "image/png"],
+                    ["type": "text", "text": shot.summary],
+                ]
+            ]
         case "browser_console":
             try await onAllowedHost("read the page's console")
             let onlyErrors = arguments["errors_only"] as? Bool ?? false
@@ -276,6 +298,11 @@ package enum BrowserMCP {
             throw ToolError(message: "Unknown tool: \(name)")
         }
     }
+
+    /// How a production-pinned tab's screenshot is asked: `MCPApprovals`,
+    /// the pane's sheet or the Inbox's card naming its tab and agent; a
+    /// test's stand-in.
+    package static var screenshotAsk: @MainActor (WriteConfirmation) async throws -> String? = { try await MCPApprovals.shared.ask($0) }
 
     /// The tools of what Settings gives agents: the browser's, the API client's, the notes', the databases', Docker's, Kubernetes', Terraform's, Activity's.
     package static var offered: [[String: Any]] { offered(in: .shared) }
@@ -373,7 +400,10 @@ package enum BrowserMCP {
                 "text": ["type": "string", "description": "What to type."],
                 "submit": ["type": "boolean", "description": "Press Enter after typing."],
             ], required: ["ref", "text"]),
-        tool("browser_screenshot", "A screenshot of what the browser shows (PNG).", [:]),
+        tool(
+            "browser_screenshot",
+            "A screenshot of what the browser shows (PNG). Password and secret fields, token-shaped text and the tab's secret env values are boxed out; the reply says how many regions.",
+            [:]),
         tool(
             "browser_console", "What the page logged: console calls, uncaught errors, failed loads.",
             ["errors_only": ["type": "boolean", "description": "Only errors and warnings."]]),

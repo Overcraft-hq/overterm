@@ -395,13 +395,68 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         return value as? String ?? String(describing: value ?? "undefined")
     }
 
-    /// What is on screen, as a PNG.
-    package func screenshot() async throws -> Data {
+    /// What is on screen, as a PNG — masked (`ScreenshotMask`) unless
+    /// `values` is nil: the secret places read first, then the snapshot,
+    /// then the boxes. `values`: the tab's environment's secret values.
+    /// When the places can't be read, or the page keeps moving under the
+    /// read, it throws: no picture leaves unmasked.
+    package func screenshot(masking values: [String]?) async throws -> PageScreenshot {
+        guard let values else { return PageScreenshot(png: try await snapshotPNG(boxes: nil).png) }
+        for _ in 0..<3 {
+            let scan: ScreenshotMask.Scan
+            do {
+                scan = try await maskJSON(ScreenshotMask.scanScript, as: ScreenshotMask.Scan.self)
+            } catch {
+                throw BrowserError.script("The page's secret fields couldn't be read, so no screenshot was taken (\(error.localizedDescription)).")
+            }
+            var regions = scan.fields.filter { ScreenshotMask.isSensitive($0, values: values) }.map { [$0.rect] }
+            var asked: [[Int]] = []
+            for node in scan.texts {
+                for range in ScreenshotMask.textRanges(node.t, values: values) { asked.append([node.k, range.location, NSMaxRange(range)]) }
+            }
+            if !asked.isEmpty {
+                let rects: [[[Double]]]?
+                do {
+                    rects = try await maskJSON(ScreenshotMask.rectsScript, as: [[[Double]]]?.self, arguments: ["ranges": asked])
+                } catch {
+                    throw BrowserError.script("The page's secret text couldn't be placed, so no screenshot was taken (\(error.localizedDescription)).")
+                }
+                // The page changed between the two reads: read it again.
+                guard let rects else { continue }
+                regions += rects.map { $0.compactMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil } }
+            }
+            let distinct = ScreenshotMask.distinct(regions)
+            let viewport = CGSize(width: scan.vw, height: scan.vh)
+            let (png, _) = try await snapshotPNG(boxes: { ScreenshotMask.pixelRects(distinct, viewport: viewport, image: $0) })
+            // Scrolled or resized while it was taken: the boxes may be off.
+            let place = try? await maskJSON(ScreenshotMask.placeScript, as: [Double].self)
+            guard place == [scan.vw, scan.vh, scan.sx, scan.sy] else { continue }
+            return PageScreenshot(png: png, hidden: distinct.count, masked: true, unreadFrames: scan.unread)
+        }
+        throw BrowserError.script("The page kept moving while its secrets were being found, so no screenshot was taken.")
+    }
+
+    /// The snapshot as a PNG, `boxes` (given the picture's pixel size)
+    /// drawn over it.
+    private func snapshotPNG(boxes: ((CGSize) -> [CGRect])?) async throws -> (png: Data, size: CGSize) {
         let image = try await webView.takeSnapshot(configuration: nil)
-        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
-            let png = bitmap.representation(using: .png, properties: [:])
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff), let cgImage = bitmap.cgImage
         else { throw BrowserError.script("No screenshot.") }
-        return png
+        let size = CGSize(width: cgImage.width, height: cgImage.height)
+        guard let boxes else {
+            guard let png = bitmap.representation(using: .png, properties: [:]) else { throw BrowserError.script("No screenshot.") }
+            return (png, size)
+        }
+        guard let drawn = ScreenshotMask.draw(boxes(size), on: cgImage), let png = ScreenshotMask.png(drawn)
+        else { throw BrowserError.script("The screenshot's secrets couldn't be boxed, so it was not taken.") }
+        return (png, size)
+    }
+
+    /// A masking script's JSON answer, run in its own world.
+    private func maskJSON<T: Decodable>(_ script: String, as type: T.Type, arguments: [String: Any] = [:]) async throws -> T {
+        let answer = try await webView.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: ScreenshotMask.world)
+        guard let text = answer as? String, let data = text.data(using: .utf8) else { throw BrowserError.script("The page didn't answer.") }
+        return try JSONDecoder().decode(T.self, from: data)
     }
 
     // MARK: Scripts
