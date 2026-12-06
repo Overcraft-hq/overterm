@@ -2434,8 +2434,11 @@ walks the closing panes' trees itself, on the main thread, at the close
   will keep running and what its shell decides (`ActivitySurvivors`, pure),
   a checkbox each, all unticked: ticked ones stopped by identity after the
   close, unticked ones kept; under "only when something is running" a
-  tagged survivor counts (`hasSurvivors`), and the window's close and the
-  quit question name what goes on running (`survivorsListed`); a terraform
+  tagged survivor counts (`hasSurvivors`). The window's close and the quit
+  question list them by tab from the latest census, a checkbox each
+  (`survivorsByTab`, `ActivitySurvivors.grouped`; ACT-G1): the ticked read
+  again and stopped before the window or the app goes (`stopTicked`; the
+  quit held with `.terminateLater`, 3 s at most); a terraform
   tool is named, never a checkbox. Removing a worktree lists what
   runs in it by folder or open file (`WorktreeProcesses`: one census, then
   each process's folder and its descriptors' paths — the kernel's

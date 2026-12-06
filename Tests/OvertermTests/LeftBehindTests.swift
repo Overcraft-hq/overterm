@@ -504,6 +504,35 @@ final class LeftBehindTests: XCTestCase {
         XCTAssertTrue(ActivitySurvivors.of(["pane-b"], in: snapshot).isEmpty, "a pane the census didn't read says nothing")
     }
 
+    /// ACT-G1: a window's close and the quit list each tab's survivors
+    /// under its title, a process once, a checkbox each up to the limit.
+    func testAWindowsCloseGroupsSurvivorsByTabEachOnce() {
+        func survivor(_ pid: pid_t, _ name: String) -> ActivitySurvivors.Survivor {
+            ActivitySurvivors.Survivor(identity: ActivityProcessID(pid: pid, start: UInt64(pid)), name: name, path: nil)
+        }
+        let server = survivor(1700, "acme-server")
+        let watch = survivor(1710, "acme-watch")
+        let groups = ActivitySurvivors.grouped([
+            .init(title: "web", survivors: ActivitySurvivors(keepRunning: [server])),
+            .init(title: "api", survivors: ActivitySurvivors(keepRunning: [server], shellDecides: [watch])),
+            .init(title: "idle", survivors: ActivitySurvivors()),
+        ])
+        XCTAssertEqual(groups.map(\.title), ["web", "api"], "a tab that leaves nothing isn't listed")
+        XCTAssertEqual(groups[1].survivors.all.map(\.identity), [watch.identity], "a process under its first tab only")
+        let said = ActivitySurvivors.said(groups)
+        XCTAssertTrue(said.contains("In “web”:\nWill keep running: acme-server (pid 1700)."))
+        XCTAssertTrue(said.contains("In “api”:\nIts shell decides: acme-watch (pid 1710)"))
+        XCTAssertEqual(said.components(separatedBy: "Tick what to stop too").count, 2, "the tick sentence once")
+        XCTAssertFalse(ActivitySurvivors.said([groups[0]]).contains("In “"), "one tab: no titles")
+        XCTAssertEqual(ActivitySurvivors.said([]), "")
+        let many = (0..<30).map { survivor(pid_t(2000 + $0), "acme-\($0)") }
+        let capped = ActivitySurvivors.grouped([
+            .init(title: "a", survivors: ActivitySurvivors(keepRunning: Array(many.prefix(15)))),
+            .init(title: "b", survivors: ActivitySurvivors(keepRunning: Array(many.suffix(15)))),
+        ])
+        XCTAssertEqual(capped.reduce(0) { $0 + $1.survivors.all.count }, ActivitySurvivors.limit)
+    }
+
     // MARK: Removing a worktree
 
     func testAWorktreesKeptAndTerraformAreNeverStoppedAndBothPathsAreOneSweep() throws {
