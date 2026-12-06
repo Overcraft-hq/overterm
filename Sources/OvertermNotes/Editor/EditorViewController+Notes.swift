@@ -30,6 +30,9 @@ extension EditorViewController {
         let reader = makeNoteReader()
         reader.isHidden = false
         scrollView.isHidden = true
+        // The keyboard left on the hidden text would type into it and send
+        // Find… to its find bar: it goes to the page (NOTE-U12).
+        if let window = view.window, window.firstResponder === textView { window.makeFirstResponder(reader.webView) }
         renderNote(buffer)
     }
 

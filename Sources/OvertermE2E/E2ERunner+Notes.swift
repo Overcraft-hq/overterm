@@ -340,6 +340,7 @@ extension E2ERunner {
         check("a callout has its title", text.contains("Careful") && !text.contains("[!warning]"), text)
         check("the embed is drawn in place", text.contains("Back to Welcome."), text)
         check("mermaid draws its diagram", await eventually(8) { reader.mermaidDrawn == 1 }, "\(reader.mermaidDrawn)")
+        await readerFindChecks(reader)
         await remoteImageChecks(reader)
         var hasMath = false
         reader.webView.evaluateJavaScript("document.querySelectorAll('.katex').length") { value, _ in

@@ -284,6 +284,7 @@ version is tagged `v<version>`.
 - Activity: the meters show the Mac's network in and out and its disks' reads and writes a second
 - Notes: the panel works from the keyboard — the arrows walk the tree, Return opens, `m` opens a row's menu, Space, F2 and ⌘⌫ as in Files; in the filter ↑↓ move, Return opens the first match and Esc clears; VoiceOver says each row and pane entry as a button
 - Notes: Graph View finds a note by name — what it finds lit and centred, ↑↓ step through it, Return opens it — shows or hides orphans and notes not written yet, colours notes by their top-level folder with a legend, and VoiceOver reads each note in it
+- Notes: Find… works in a note's reading view — a bar over the page with Previous, Next and Done, "Not found" when the note doesn't say it; the keyboard goes to the page when the reading view opens, no longer left in the hidden text
 
 ## 1.6.8 — 2026-11-26
 

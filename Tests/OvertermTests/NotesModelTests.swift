@@ -295,3 +295,22 @@ final class NotesTaskGroupsTests: XCTestCase {
         XCTAssertEqual(String(NotesTaskGroups.inline("see [[Plan]]").characters), "see Plan")
     }
 }
+
+/// NOTE-U12: Find… in the reading view — the menu's action read from its
+/// tag, and what the bar says.
+final class NoteReaderFindTests: XCTestCase {
+    func testTheFindActionIsReadFromTheMenusTag() {
+        XCTAssertEqual(NoteFindAction(tag: NSTextFinder.Action.showFindInterface.rawValue), .show)
+        XCTAssertEqual(NoteFindAction(tag: NSTextFinder.Action.nextMatch.rawValue), .next)
+        XCTAssertEqual(NoteFindAction(tag: NSTextFinder.Action.previousMatch.rawValue), .previous)
+        XCTAssertEqual(NoteFindAction(tag: NSTextFinder.Action.hideFindInterface.rawValue), .hide)
+        XCTAssertEqual(NoteFindAction(tag: 0), .show, "a sender with no tag shows the bar")
+    }
+
+    func testTheBarSaysOnlyWhatItDidntFind() {
+        XCTAssertEqual(NoteFindAction.status(query: "", found: false), "")
+        XCTAssertEqual(NoteFindAction.status(query: "word", found: nil), "")
+        XCTAssertEqual(NoteFindAction.status(query: "word", found: true), "")
+        XCTAssertEqual(NoteFindAction.status(query: "word", found: false), "Not found")
+    }
+}

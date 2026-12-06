@@ -69,6 +69,25 @@ extension E2ERunner {
         app.focusSelectedTerminal()
     }
 
+    /// NOTE-U12: Find… in the reading view — the menu's own action sent
+    /// to the page's web view, as the responder chain does, and a word
+    /// typed into its bar as AppKit hands it on.
+    func readerFindChecks(_ reader: NoteReaderView) async {
+        let item = NSMenuItem(title: "Find…", action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: "")
+        item.tag = NSTextFinder.Action.showFindInterface.rawValue
+        reader.webView.performTextFinderAction(item)
+        guard let bar = reader.findBar else { return check("Find… in the reading view shows its find bar", false) }
+        check("Find… in the reading view shows its find bar", !bar.isHidden)
+        bar.field.stringValue = "footnote"
+        bar.field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: bar.field))
+        check("the page finds a word in it", await eventually(3) { reader.findFound == true }, "\(String(describing: reader.findFound))")
+        bar.field.stringValue = "zzqx-nowhere"
+        bar.field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: bar.field))
+        check("and says when it doesn't", await eventually(3) { reader.findFound == false }, "\(String(describing: reader.findFound))")
+        _ = bar.field.delegate?.control?(bar.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        check("Esc closes the bar", bar.isHidden && reader.findFound == nil)
+    }
+
     /// NOTE-U9: the graph's filter — typed into its field as AppKit hands
     /// it on, Return through the field's own command.
     func notesGraphFilterChecks() async {
