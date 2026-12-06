@@ -68,7 +68,7 @@ package actor SearchDriver: DatabaseDriver {
             http.httpBody = body
             http.setValue(request.isNDJSON ? "application/x-ndjson" : "application/json", forHTTPHeaderField: "Content-Type")
         }
-        try sign(&http, body: body ?? Data())
+        try await sign(&http, body: body ?? Data())
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await session.data(for: http)
@@ -107,8 +107,10 @@ package actor SearchDriver: DatabaseDriver {
     }
 
     /// Basic, ApiKey, Bearer — or AWS's SigV4 with a profile.
-    private func sign(_ request: inout URLRequest, body: Data) throws {
+    private func sign(_ request: inout URLRequest, body: Data) async throws {
         if !config.awsProfile.isEmpty {
+            // A profile without a key in the file, resolved by the AWS CLI (DB-G10).
+            try await AWSProfile.prepare(config.awsProfile)
             guard let credentials = AWSProfile.load(config.awsProfile) else {
                 throw DatabaseError.failed("The AWS profile “\(config.awsProfile)” has no access key in ~/.aws/credentials.")
             }

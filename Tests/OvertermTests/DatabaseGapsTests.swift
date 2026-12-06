@@ -259,6 +259,44 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertEqual(ObservabilityRefresh.m1.seconds, 60)
     }
 
+    // MARK: DB-G10
+
+    func testAnAWSCLIExportIsRead() {
+        let json = #"{"Version": 1, "AccessKeyId": "ASIAEXAMPLE", "SecretAccessKey": "s3cr3t", "SessionToken": "tok", "Expiration": "2027-01-15T08:00:00Z"}"#
+        let parsed = AWSProfile.parseExport(json, region: "eu-west-1")
+        XCTAssertEqual(parsed?.0, AWSProfile.Credentials(accessKey: "ASIAEXAMPLE", secretKey: "s3cr3t", sessionToken: "tok", region: "eu-west-1"))
+        XCTAssertEqual(parsed?.1, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertNil(AWSProfile.parseExport(#"{"Version": 1}"#, region: nil), "no key")
+        XCTAssertNil(AWSProfile.parseExport("not json", region: nil))
+    }
+
+    func testSSOProfilesAreListedFromTheConfig() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("ot-aws-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".aws"), withIntermediateDirectories: true)
+        try "[keys]\naws_access_key_id = A\naws_secret_access_key = B\n".write(to: home.appendingPathComponent(".aws/credentials"), atomically: true, encoding: .utf8)
+        try "[default]\nregion = us-east-1\n[profile sso-dev]\nsso_session = corp\n[sso-session corp]\nsso_region = eu-west-1\n".write(
+            to: home.appendingPathComponent(".aws/config"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(AWSProfile.names(home: home), ["default", "keys", "sso-dev"], "an sso-session isn't a profile")
+        XCTAssertNil(AWSProfile.load("sso-dev", home: home), "no key in the file, nothing exported yet")
+    }
+
+    func testATestRunNeverAsksTheAWSCLI() async {
+        do {
+            try await AWSProfile.prepare("ot-no-such-profile-\(UUID().uuidString)")
+            XCTFail("a missing profile is said")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("test run"), error.localizedDescription)
+        }
+    }
+
+    func testAPrivateCAIsNamedForVerifyFull() throws {
+        XCTAssertNil(DatabaseTLSFiles.path("  "))
+        XCTAssertEqual(DatabaseTLSFiles.path("~/ca.pem"), (("~/ca.pem") as NSString).expandingTildeInPath)
+        XCTAssertThrowsError(try DatabaseTLSFiles.verifying(caFile: "/nonexistent/ot-ca.pem"), "an unreadable bundle is said")
+        XCTAssertNoThrow(try DatabaseTLSFiles.verifying(caFile: ""), "none: the system's roots")
+    }
+
     // MARK: DB-G6
 
     func testFetchedRowsAreSearchedByEveryWord() {
