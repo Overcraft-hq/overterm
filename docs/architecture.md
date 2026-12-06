@@ -4438,6 +4438,16 @@ destroying statement are there too).
   from `StorageCopy` (pure). S3's Copy Link picks how long it stays good,
   up to SigV4's week. Multipart upload and a folder's download are still
   to come.
+- **A transaction open** (DB-G8, `SQLTransactions`, pure;
+  `DatabaseSession.noteTransaction` after each console run): SQLite's
+  `sqlite3_get_autocommit`, PostgreSQL's `now() <> statement_timestamp()`
+  (an aborted one, which refuses the question, stays open), else read from
+  the statements — BEGIN/START TRANSACTION, COMMIT/END/ROLLBACK (not to a
+  savepoint), MySQL's and MariaDB's self-committing DDL, Oracle's first
+  change. The console's bar says it with Commit and Roll Back; a row save
+  waits (`SQLConsole.transactionRefusal`); closing the console asks
+  (`EditorConsole.closeQuestion`, the editor's `confirmDiscard`), and so
+  does Disconnect, which rolls it back.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,

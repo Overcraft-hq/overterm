@@ -196,6 +196,8 @@ package final class SQLConsole: ObservableObject {
             }
             // Statements not reached (one before failed): their tabs go.
             runs.removeAll { $0.running }
+            // Whether they left a transaction open (DB-G8).
+            await session.noteTransaction(after: statements)
             // The oldest go past ten — never one with row edits not saved.
             while runs.count > 10, let old = runs.firstIndex(where: { unsavedEdits(in: $0) == 0 }) {
                 runs[old].tail?.stop()
@@ -204,6 +206,20 @@ package final class SQLConsole: ObservableObject {
             }
             if !runs.contains(where: { $0.id == selected }) { selected = runs.last?.id }
         }
+    }
+
+    // MARK: A transaction open (DB-G8)
+
+    /// Why a row save waits while the console's transaction is open.
+    package nonisolated static let transactionRefusal =
+        "A transaction is open in the console: Commit or Roll Back it first — a save's own transaction would end it."
+
+    /// What closing the console says while its connection holds a
+    /// transaction it opened; nil when none is open.
+    package func openTransactionNote() -> String? {
+        guard let session, session.transactionOpen else { return nil }
+        return
+            "A transaction is open on “\(session.connection.name)”: closing the console leaves it open on the connection, holding its locks, until it is committed, rolled back or the connection closes."
     }
 
     // MARK: Explain
