@@ -164,6 +164,20 @@ final class SpotlightScopeTests: XCTestCase {
         XCTAssertEqual(status(.notes, unavailable: true), "No notes to search")
     }
 
+    /// NOTE-G7: Notes says what it couldn't look in — notes only in iCloud —
+    /// with lines found or none, once the search is done.
+    func testNotesSaysWhatICloudHasntDownloaded() {
+        func notes(rows: [SpotlightModel.Row] = [], searching: Bool = false) -> String? {
+            SpotlightModel.status(scope: .notes, query: "match", rows: rows, searching: searching, unavailable: false, notDownloaded: 3)
+        }
+        let skipped = "3 notes in iCloud aren't downloaded on this Mac, so they weren't searched"
+        XCTAssertEqual(notes(), "No notes or lines match — " + skipped)
+        XCTAssertEqual(notes(rows: [.refine(.notes)]), skipped)
+        XCTAssertEqual(notes(searching: true), "Searching…")
+        XCTAssertNil(
+            SpotlightModel.status(scope: .files, query: "match", rows: [.file("a.swift")], searching: false, unavailable: false, notDownloaded: 3))
+    }
+
     func testTheLineIsOnlyForAnEmptyFilesOrNotesTabWithAQuery() {
         XCTAssertNil(status(.files, rows: [.file("a.swift")]), "rows say it themselves")
         XCTAssertNil(status(.notes, rows: [.refine(.notes)]))

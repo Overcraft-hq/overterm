@@ -247,6 +247,30 @@ final class NotesSearchTests: XCTestCase {
         XCTAssertEqual(NotesSearch.lines("release", in: NotesVault(root: dir), paths: ["A.md"], perNote: 5).map(\.line), [2, 4])
         XCTAssertTrue(NotesSearch.lines("x", in: NotesVault(root: dir), paths: ["A.md"]).isEmpty)
     }
+
+    /// NOTE-G7: a note only in iCloud (its `.Name.md.icloud` placeholder) is
+    /// counted and said, never read or fetched — and every one is counted,
+    /// even once the lines are full.
+    func testNotesOnlyInICloudAreCountedNotSkippedSilently() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("search-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "ship it".write(to: dir.appendingPathComponent("A.md"), atomically: true, encoding: .utf8)
+        try Data().write(to: dir.appendingPathComponent(".Away.md.icloud"))
+        try Data().write(to: dir.appendingPathComponent(".Gone.md.icloud"))
+        let vault = NotesVault(root: dir)
+        XCTAssertTrue(NoteFiles.isNotDownloaded(dir.appendingPathComponent("Away.md")))
+        XCTAssertFalse(NoteFiles.isNotDownloaded(dir.appendingPathComponent("A.md")))
+        XCTAssertNil(NoteFiles.readIfDownloaded(dir.appendingPathComponent("Away.md")))
+        XCTAssertEqual(NoteFiles.readIfDownloaded(dir.appendingPathComponent("A.md")), "ship it")
+        let found = NotesSearch.search("ship", in: vault, paths: ["A.md", "Away.md", "Gone.md"], limit: 1)
+        XCTAssertEqual(found.lines.map(\.path), ["A.md"])
+        XCTAssertEqual(found.notDownloaded, 2)
+        XCTAssertEqual(
+            NotesSearch.notDownloadedNote(found.notDownloaded), "2 notes in iCloud aren't downloaded on this Mac, so they weren't searched")
+        XCTAssertNil(NotesSearch.notDownloadedNote(0))
+        XCTAssertEqual(NotesSearch.notDownloadedNote(1), "1 note in iCloud isn't downloaded on this Mac, so it wasn't searched")
+    }
 }
 
 /// Terminal text in a note: under its time and command, fenced.

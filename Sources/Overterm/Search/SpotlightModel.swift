@@ -192,6 +192,8 @@ package final class SpotlightModel: ObservableObject {
     /// git refused the last search's regular expression, in its words.
     private var contentsRefused: String?
     private var notesCut = false
+    /// The vault's notes the last search couldn't look in: only in iCloud.
+    private var notesNotDownloaded = 0
     private var paneRows: [PaneMatch] = []
     /// The window's other panes, their text read once an open — on the
     /// first query long enough to look for (`panes`).
@@ -301,6 +303,7 @@ package final class SpotlightModel: ObservableObject {
         let noteNamesCut = foundNames.count > nameLimit
         noteRows = noteNames ?? []
         notesCut = noteNamesCut
+        notesNotDownloaded = 0
         // The Files tab reads the checkout further than All does.
         let limits: CheckoutSearch.Limits = scope == .files ? .wide : .all
         if query.count < 2 { paneRows = [] }
@@ -335,8 +338,10 @@ package final class SpotlightModel: ObservableObject {
                 self.rebuild()
             }
             if let vault {
-                let lines = await vault.lines(query, limit: lineLimit + 1)
+                let found = await vault.search(query, limit: lineLimit + 1)
+                let lines = found.lines
                 guard !Task.isCancelled, self.query == query else { return }
+                self.notesNotDownloaded = found.notDownloaded
                 self.noteRows = (noteNames ?? []) + lines.prefix(lineLimit)
                 self.notesCut = noteNamesCut || lines.count > lineLimit
                 self.searching.remove(.notes)
@@ -361,7 +366,8 @@ package final class SpotlightModel: ObservableObject {
         let failure: String? =
             scope != .files ? nil : listing == .failed ? Self.listingFailed : contentsFailed ? Self.searchFailed : nil
         status = Self.status(
-            scope: scope, query: query, rows: rows, searching: looking, unavailable: unavailable, failure: failure, refused: contentsRefused)
+            scope: scope, query: query, rows: rows, searching: looking, unavailable: unavailable, failure: failure, refused: contentsRefused,
+            notDownloaded: notesNotDownloaded)
     }
 
     /// Files' line when git failed in a checkout: its list, or its search.
@@ -373,17 +379,30 @@ package final class SpotlightModel: ObservableObject {
     /// git failed (`failure`, Files' line for it), or nothing matched. A
     /// regular expression git refused (`refused`, EDIT-G5) is said on All
     /// and Files whatever else shows: the names still match, the lines
-    /// can't. Pure.
+    /// can't. Notes' line says too what it couldn't look in
+    /// (`notDownloaded`, notes only in iCloud — NOTE-G7). Pure.
     package nonisolated static func status(
-        scope: Scope, query: String, rows: [Row], searching: Bool, unavailable: Bool, failure: String? = nil, refused: String? = nil
+        scope: Scope, query: String, rows: [Row], searching: Bool, unavailable: Bool, failure: String? = nil, refused: String? = nil,
+        notDownloaded: Int = 0
     ) -> String? {
         if let refused, !query.isEmpty, scope == .all || scope == .files { return refused }
+        if scope == .notes, !query.isEmpty, !searching, !unavailable, let skipped = notDownloadedLine(notDownloaded) {
+            return rows.isEmpty ? "No notes or lines match — " + skipped : skipped
+        }
         guard !query.isEmpty, rows.isEmpty else { return nil }
         switch scope {
         case .files: return unavailable ? "Not a git checkout" : searching ? "Searching…" : failure ?? "No files or lines match"
         case .notes: return unavailable ? "No notes to search" : searching ? "Searching…" : "No notes or lines match"
         case .all, .terminal, .tabs: return nil
         }
+    }
+
+    /// The notes iCloud hasn't put on this Mac, said; nil for none.
+    package nonisolated static func notDownloadedLine(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count == 1
+            ? "1 note in iCloud isn't downloaded on this Mac, so it wasn't searched"
+            : "\(count) notes in iCloud aren't downloaded on this Mac, so they weren't searched"
     }
 
     /// The rows a tab shows. Pure: the tabs are tested without a terminal.
@@ -422,4 +441,13 @@ package protocol SpotlightNotes {
     func names(matching query: String, limit: Int) -> [String]
     /// Off the main thread.
     func lines(_ query: String, limit: Int) async -> [ContentMatch]
+    /// `lines`, and how many notes iCloud hasn't put on this Mac — not
+    /// searched, never fetched for it (NOTE-G7).
+    func search(_ query: String, limit: Int) async -> (lines: [ContentMatch], notDownloaded: Int)
+}
+
+extension SpotlightNotes {
+    package func search(_ query: String, limit: Int) async -> (lines: [ContentMatch], notDownloaded: Int) {
+        (await lines(query, limit: limit), 0)
+    }
 }
