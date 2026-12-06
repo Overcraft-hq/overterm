@@ -128,7 +128,7 @@ extension TerminalWindowController {
     /// "Untitled" offered (numbered past the ones there), the field's text
     /// selected as it takes the keyboard, in
     /// the folder Obsidian's settings say. Cancel makes nothing.
-    package func newNote(in folder: URL?) {
+    package func newNote(in folder: URL?, template: URL? = nil) {
         guard Settings.shared.notesEnabled else { return }
         let notes = notesModel(for: folder)
         let folder = notes.newNoteFolder(in: folder, beside: notes.current)
@@ -140,7 +140,7 @@ extension TerminalWindowController {
             guard let self else { return nil }
             if let problem = NoteNaming.problem(name, in: folder) { return problem }
             do {
-                self.openNote(try notes.newNote(named: name, in: folder))
+                self.openNote(try notes.newNote(named: name, in: folder, template: template))
             } catch {
                 self.reportNotesError(error)
             }
@@ -232,7 +232,7 @@ extension TerminalWindowController {
     }
 
     package var notesActions: NotesActions {
-        NotesActions(
+        var actions = NotesActions(
             open: { [weak self] in self?.openNote($0) },
             newNote: { [weak self] in self?.newNote(in: $0) },
             newDrawing: { [weak self] in self?.newDrawing(in: $0) },
@@ -248,6 +248,8 @@ extension TerminalWindowController {
             move: { [weak self] urls, folder in self?.moveNotes(urls, into: folder) },
             searchContents: { [weak self] in self?.searchNoteContents($0) },
             keyboard: { [weak self] in _ = self?.focusColumn(.sidebar) })
+        actions.newNoteFromTemplate = { [weak self] in self?.newNote(in: nil, template: $0) }
+        return actions
     }
 
     // MARK: The tree by keyboard (NOTE-U3)
@@ -375,6 +377,16 @@ extension TerminalWindowController {
         }
     }
 
+    /// A new branch note's text: from the template `notes.branchTemplate`
+    /// names, read off the main thread, else Overterm's own (NOTE-G9).
+    package func branchNoteText(repo: String, branch: String, checkout: String, date: Date) async -> String {
+        let vault = notes.vault
+        let setting = Settings.shared.notesBranchTemplate
+        var template: String?
+        if !setting.isEmpty { template = await Task.detached(priority: .userInitiated) { vault.branchTemplate(setting) }.value }
+        return BranchNote.text(repo: repo, branch: branch, checkout: checkout, date: date, template: template, settings: vault.settings)
+    }
+
     /// The vault's note for `root`'s branch, written the first time it is
     /// asked for (never over one iCloud hasn't fetched); nil, said, for a
     /// checkout on no branch (NOTE-U11) — or a report when it can't be written.
@@ -392,7 +404,8 @@ extension TerminalWindowController {
         let url = notes.vault.root.appendingPathComponent(BranchNote.path(repo: repo, branch: branch))
         do {
             if !FileManager.default.fileExists(atPath: url.path), !NoteFiles.isEvicted(url) {
-                try NoteFiles.write(BranchNote.text(repo: repo, branch: branch, checkout: top ?? root.path, date: Date()), to: url)
+                let text = await branchNoteText(repo: repo, branch: branch, checkout: top ?? root.path, date: Date())
+                try NoteFiles.write(text, to: url)
                 notes.reload()
             }
             return url

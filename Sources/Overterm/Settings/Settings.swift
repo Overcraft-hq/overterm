@@ -568,6 +568,8 @@ package final class Settings: ObservableObject {
     package var notesEnabled: Bool { bool("notes.enabled") }
     package var notesVaultPath: String { string("notes.vaultPath") }
     package var notesAgentAccess: Bool { notesEnabled && bool("notes.agentAccess") }
+    /// The vault's note a branch note starts from (NOTE-G9); empty: Overterm's own.
+    package var notesBranchTemplate: String { string("notes.branchTemplate").trimmingCharacters(in: .whitespaces) }
     package var notesRemoteImages: Bool { notesEnabled && bool("notes.remoteImages") }
     package var notesAgentDrawings: Bool { notesAgentAccess && bool("notes.agentDrawings") }
     /// `notes_add` (NOTE-N2, D-14 (b)): a new note, asked every time; off by default.

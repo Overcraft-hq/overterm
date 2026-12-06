@@ -51,6 +51,49 @@ final class NotesModelTests: XCTestCase {
         XCTAssertEqual(text, "# Plan\n07.03.2026 09:05 Saturday W10 {{other}}")
     }
 
+    /// NOTE-G9: a branch note from the vault's template — the branch, repo
+    /// and checkout filled in, then Templates' own; Overterm's text without one.
+    func testABranchNoteStartsFromTheTemplateTheSettingNames() throws {
+        var settings = ObsidianSettings()
+        settings.templateDateFormat = "YYYY-MM-DD"
+        let utc = Locale(identifier: "en_US_POSIX")
+        NSTimeZone.default = TimeZone(identifier: "UTC")!
+        defer { NSTimeZone.default = .current }
+        let filled = BranchNote.text(
+            repo: "overterm", branch: "fix/notes", checkout: "/tmp/wt", date: date,
+            template: "# {{branch}} in {{ Repo }}\nat {{checkout}}, {{date}} — {{title}} {{other}}", settings: settings, locale: utc)
+        XCTAssertEqual(filled, "# fix/notes in overterm\nat /tmp/wt, 2026-03-07 — fix/notes {{other}}")
+        XCTAssertEqual(
+            BranchNote.text(repo: "r", branch: "b", checkout: "/tmp/wt", date: date, template: nil, settings: settings),
+            BranchNote.text(repo: "r", branch: "b", checkout: "/tmp/wt", date: date), "no template: Overterm's own")
+        try write("Templates/Branch.md", "# {{branch}}")
+        let vault = NotesVault(root: dir)
+        XCTAssertEqual(vault.branchTemplate("Templates/Branch"), "# {{branch}}")
+        XCTAssertNil(vault.branchTemplate("Templates/Missing"))
+        XCTAssertNil(vault.branchTemplate(""))
+        XCTAssertNil(vault.branchTemplate("../outside"), "never a file outside the vault")
+    }
+
+    /// NOTE-G9: New Note from Template — the name asked, the template filled
+    /// in as Insert Template fills it; the + menu lists the templates folder
+    /// from the index.
+    func testANewNoteCanStartFromATemplate() async throws {
+        try write(".obsidian/templates.json", #"{"folder": "Templates"}"#)
+        try write("Templates/Meeting.md", "# {{title}}\n- [ ] ")
+        try write("Templates/Old/Nested.md", "")
+        try write("Plan.md", "")
+        let model = NotesModel(vault: NotesVault(root: dir))
+        await withCheckedContinuation { continuation in model.whenLoaded { continuation.resume() } }
+        XCTAssertEqual(model.templateNotes.map(\.lastPathComponent), ["Meeting.md"])
+        let template = try XCTUnwrap(model.templateNotes.first)
+        let url = try model.newNote(named: "Standup", in: dir, template: template)
+        XCTAssertEqual(try NoteFiles.read(url), "# Standup\n- [ ] ")
+        XCTAssertThrowsError(
+            try model.newNote(named: "Nothing", in: dir, template: dir.appendingPathComponent("Templates/Gone.md")),
+            "a template that can't be read makes no note")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Nothing.md").path))
+    }
+
     func testTodaysNoteIsMadeFromTheTemplateOnce() throws {
         try write(".obsidian/daily-notes.json", #"{"folder": "Daily/", "format": "YYYY/MM-DD", "template": "Templates/Day"}"#)
         try write("Templates/Day.md", "# {{title}}\n- [ ] ")
