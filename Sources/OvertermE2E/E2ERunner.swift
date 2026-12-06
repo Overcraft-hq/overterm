@@ -4233,6 +4233,11 @@ package final class E2ERunner {
             check(
                 "a tab that isn't selected has its CPU measured at every refresh", held,
                 drops > 0 ? "\(drops) readings at 10% or less after one above" : "never read above 10%")
+            // ACT-G3: the Total row's strip, from Activity's ring.
+            check(
+                "Tab Info's Total has the tab's CPU strip, its newest cell busy",
+                await eventually(5) { (model.cpuStrip?.last ?? nil).map { $0 > 10 } ?? false },
+                model.cpuStrip.map { "\($0.count { $0 != nil }) cells sampled" } ?? "no strip")
         } else {
             check("Tab Info opens on the other tab, with its busy loop", false)
         }
