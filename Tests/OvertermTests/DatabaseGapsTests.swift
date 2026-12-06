@@ -111,6 +111,71 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertTrue(write.detail.contains("it writes"), write.detail)
     }
 
+    // MARK: DB-G4
+
+    func testAConstraintsColumnsAreRead() {
+        XCTAssertEqual(TableStructure.columnList(in: #"PRIMARY KEY (id, "Odd ""name""")"#), ["id", #"Odd "name""#])
+        XCTAssertEqual(TableStructure.columnList(in: "CREATE INDEX i ON public.t USING btree (lower(email))"), ["lower(email)"])
+        XCTAssertEqual(TableStructure.columnList(in: "CHECK"), [])
+    }
+
+    func testPostgresStructureIsReadAndItsDDLBuilt() {
+        let results = [
+            QueryResult(columns: ["attname", "type", "notnull", "default"], rows: [["id", "integer", "true", nil], ["customer_id", "integer", "false", "0"]]),
+            QueryResult(
+                columns: ["conname", "contype", "def"],
+                rows: [
+                    ["orders_customer_fk", "f", "FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE"],
+                    ["orders_pkey", "p", "PRIMARY KEY (id)"],
+                ]),
+            QueryResult(
+                columns: ["indexname", "indexdef"],
+                rows: [
+                    ["orders_by_customer", "CREATE INDEX orders_by_customer ON public.orders USING btree (customer_id)"],
+                    ["orders_pkey", "CREATE UNIQUE INDEX orders_pkey ON public.orders USING btree (id)"],
+                ]),
+        ]
+        let structure = TableStructure.parse(kind: .postgres, schema: "public", table: "orders", isView: false, results: results)
+        XCTAssertEqual(structure.columns["id"]?.primary, true)
+        XCTAssertEqual(structure.columns["customer_id"]?.references, "customers(id)", "ON DELETE left out")
+        XCTAssertEqual(structure.columns["customer_id"]?.defaultValue, "0")
+        XCTAssertEqual(structure.columns["customer_id"]?.marks, "FK → customers(id)")
+        XCTAssertEqual(structure.indexes.map(\.name), ["orders_by_customer", "orders_pkey"])
+        XCTAssertEqual(structure.indexes.last?.primary, true)
+        let ddl = structure.ddl ?? ""
+        XCTAssertTrue(ddl.contains(#"CREATE TABLE "public"."orders" ("#), ddl)
+        XCTAssertTrue(ddl.contains(#""id" integer NOT NULL"#), ddl)
+        XCTAssertTrue(ddl.contains(#"CONSTRAINT "orders_pkey" PRIMARY KEY (id)"#), ddl)
+        XCTAssertTrue(ddl.contains("CREATE INDEX orders_by_customer"), "an index of its own after the table")
+        XCTAssertFalse(ddl.contains("CREATE UNIQUE INDEX orders_pkey"), "a constraint's index is the constraint")
+    }
+
+    func testMySQLStructureIsRead() {
+        let results = [
+            QueryResult(columns: ["c", "k", "d", "e"], rows: [["id", "PRI", nil, "auto_increment"], ["email", "UNI", nil, ""], ["customer_id", "MUL", "0", ""]]),
+            QueryResult(columns: ["c", "t", "r"], rows: [["customer_id", "customers", "id"]]),
+            QueryResult(columns: ["n", "u", "c"], rows: [["PRIMARY", "0", "id"], ["email", "0", "email"]]),
+            QueryResult(columns: ["Table", "Create Table"], rows: [["orders", "CREATE TABLE `orders` (…)"]]),
+        ]
+        let structure = TableStructure.parse(kind: .mysql, schema: "shop", table: "orders", isView: false, results: results)
+        XCTAssertEqual(structure.columns["id"]?.defaultValue, "auto_increment")
+        XCTAssertEqual(structure.columns["email"]?.unique, true)
+        XCTAssertEqual(structure.columns["customer_id"]?.references, "customers(id)")
+        XCTAssertEqual(structure.indexes.first?.primary, true)
+        XCTAssertEqual(structure.ddl, "CREATE TABLE `orders` (…);")
+        let text = structure.agentText(columns: [CatalogColumn(table: "orders", name: "id", type: "int", nullable: false)])
+        XCTAssertTrue(text.contains("- id int NOT NULL [PK] DEFAULT auto_increment"), text)
+        XCTAssertTrue(text.contains("Indexes:\n- PRIMARY (id) primary"), text)
+    }
+
+    func testTheCatalogQueriesQuoteTheirNames() throws {
+        let postgres = try XCTUnwrap(TableStructure.queries(kind: .postgres, schema: "public", table: "it's", isView: false))
+        XCTAssertTrue(postgres[0].contains(#"'"public"."it''s"'::regclass"#), postgres[0])
+        let mysql = try XCTUnwrap(TableStructure.queries(kind: .mysql, schema: "shop", table: #"a\b"#, isView: false))
+        XCTAssertTrue(mysql[0].contains(#"TABLE_NAME = 'a\\b'"#), mysql[0])
+        XCTAssertNil(TableStructure.queries(kind: .redis, schema: "db0", table: "k", isView: false))
+    }
+
     // MARK: DB-G6
 
     func testFetchedRowsAreSearchedByEveryWord() {

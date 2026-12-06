@@ -300,19 +300,53 @@ private struct ConnectionTree: View {
             toggle(key) { await session.loadColumns(table.schema) }
         }
         .id(key)
-        .contextMenu { RowMenuEntries(DatabaseRowMenus.table(table, connection: connection, actions: actions)) }
+        .contextMenu { RowMenuEntries(DatabaseRowMenus.table(table, connection: connection, actions: actions, session: session)) }
         if model.isOpen(key) {
             let columns = session.columns(of: table.name, in: table.schema)
+            // Keys, defaults and indexes, read as the table opens (DB-G4).
+            let structure = session.structures[DatabaseSession.structureKey(table.name, in: table.schema)]
             ForEach(columns, id: \.self) { column in
                 let columnKey = DatabaseModel.columnKey(key, column)
+                let facts = structure?.columns[column.name]
                 TreeRow(
-                    depth: 3, open: nil, symbol: "line.3.horizontal", title: column.name, detail: column.type, dot: nil, theme: theme,
+                    depth: 3, open: nil, symbol: facts?.primary == true ? "key.fill" : facts?.references != nil ? "link" : "line.3.horizontal",
+                    title: column.name, detail: [column.type, facts?.marks].compactMap { $0 }.joined(separator: " · "), dot: nil, theme: theme,
                     keyed: model.keyRow == columnKey, anchor: model.keyAnchor
                 ) { model.press(columnKey) }
                 .id(columnKey)
+                .help(Self.columnHelp(column, facts))
                 .contextMenu { RowMenuEntries(DatabaseRowMenus.column(column)) }
             }
+            if let structure, !structure.indexes.isEmpty {
+                let indexesKey = "\(key)/:indexes"
+                TreeRow(
+                    depth: 3, open: model.isOpen(indexesKey), symbol: "list.bullet.indent", title: "Indexes", detail: "\(structure.indexes.count)",
+                    dot: nil, theme: theme
+                ) { toggle(indexesKey) {} }
+                if model.isOpen(indexesKey) {
+                    ForEach(structure.indexes, id: \.name) { index in
+                        TreeRow(
+                            depth: 4, open: nil, symbol: index.primary ? "key.fill" : "arrow.up.arrow.down", title: index.name,
+                            detail: "(\(index.columns))" + (index.primary ? " primary" : index.unique ? " unique" : ""), dot: nil, theme: theme
+                        ) {}
+                    }
+                }
+            }
+            if let failure = structure?.failure { note("Keys and indexes: \(failure)", depth: 3, error: true) }
+            Color.clear.frame(height: 0)
+                .task(id: key) {
+                    guard TableStructure.kinds.contains(connection.kind) else { return }
+                    await session.loadStructure(table.name, in: table.schema, isView: table.isView)
+                }
         }
+    }
+
+    /// A column's tooltip: its type, whether it may be NULL, its keys and default.
+    static func columnHelp(_ column: CatalogColumn, _ facts: TableStructure.Column?) -> String {
+        var parts = ["\(column.name) — \(column.type)\(column.nullable ? "" : ", NOT NULL")"]
+        if let marks = facts?.marks { parts.append(marks) }
+        if let value = facts?.defaultValue { parts.append("default \(value)") }
+        return parts.joined(separator: "\n")
     }
 
     private func toggle(_ key: String, load: @escaping () async -> Void) {

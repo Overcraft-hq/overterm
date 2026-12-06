@@ -8,6 +8,28 @@ extension E2ERunner {
         await databaseAgentAccessChecks(connection)
         await databaseExplainChecks(console)
         await databaseLoadMoreChecks(console)
+        await databaseStructureChecks(connection)
+    }
+
+    /// DB-G4: a table opened in the panel reads its keys and definition;
+    /// Copy DDL copies it.
+    func databaseStructureChecks(_ connection: DatabaseConnection) async {
+        let model = DatabaseModel.shared
+        let session = model.session(connection)
+        let key = connection.id.uuidString
+        model.expanded.insert(key)
+        model.expanded.insert("\(key)/main")
+        model.expanded.insert("\(key)/main/orders")
+        model.filter = ""
+        app.showDatabase(nil)
+        let structureKey = DatabaseSession.structureKey("orders", in: "main")
+        check(
+            "an open table reads its keys", await eventually(5) { session.structures[structureKey]?.columns["id"]?.primary == true },
+            "\(String(describing: session.structures[structureKey]))")
+        check("…and its definition", session.structures[structureKey]?.ddl?.contains("CREATE TABLE orders") == true, session.structures[structureKey]?.ddl ?? "-")
+        guard let table = session.tables["main"]?.first(where: { $0.name == "orders" }) else { return check("the orders table is listed", false) }
+        let copy = DatabaseRowMenus.table(table, connection: connection, actions: DatabaseActions(edit: { _, _ in }, delete: { _ in }, console: { _ in }, run: { _, _ in }), session: session)
+        check("the table's menu has Copy DDL", copy.contains { $0.title == "Copy DDL" }, "\(copy.compactMap(\.title))")
     }
 
     /// DB-G6: a read cut at the row limit runs again for another limit's
