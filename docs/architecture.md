@@ -3865,6 +3865,9 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   file asked about is the one sent. A person's own send on production
   other than a read, and any run there, waits for the environment's name
   typed (`APIWorkspace.productionQuestion`, `startRun`, `confirm`).
+  The window has one Runner: an `api_run` while a run is going on is
+  refused (`APIMCP.runBusy`), before it is asked and again after — it
+  never cancels the user's (API-G9).
 
 ### GraphQL
 

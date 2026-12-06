@@ -26,6 +26,8 @@ package protocol AgentAPI: AnyObject {
     /// The method, the URL as said to a person and its host, a request
     /// would go out with — for the question, secrets left out.
     func target(of file: BruFile, at url: URL?, environment: APIWorkspace.EnvironmentChoice) -> (method: String, url: String, host: String)
+    /// The title of the run going on in the Runner, nil when none is.
+    var runningTitle: String? { get }
 }
 
 /// The API client's MCP tools, beside the browser's on the same server
@@ -113,6 +115,9 @@ package enum APIMCP {
                 items = [found]
                 title = found.name
             }
+            // The window has one Runner: a run going on — the user's, or
+            // another agent's — is never cancelled for this one (API-G9).
+            if let running = api.runningTitle { throw BrowserMCP.ToolError.result(message: runBusy(running)) }
             let pinned = try choice(for: collection).name
             // Every run is asked, with how many requests it sends and which write.
             let requests = items.flatMap(\.allRequests)
@@ -125,14 +130,21 @@ package enum APIMCP {
                 detail: "\(requests.count) request\(requests.count == 1 ? "" : "s"), \(writes.count) of them not GET."
                     + (listed.isEmpty ? "" : "\n" + listed.joined(separator: "\n")) + (writes.count > listed.count ? "\n…" : ""),
                 api: api)
+            // Read again after the question: a run started while it waited.
+            if let running = api.runningTitle { throw BrowserMCP.ToolError.result(message: runBusy(running)) }
             let entries = await api.runAll(items, title: title, in: collection, environment: pinned)
             if entries.isEmpty, !items.flatMap(\.allRequests).isEmpty {
-                return BrowserMCP.textResult("The run was replaced by another one (the user's, or a second api_run) before it finished.")
+                return BrowserMCP.textResult("The user started another run in the Runner, or stopped this one, before it finished.")
             }
             return redacted(summary(entries, title: title))
         default:
             throw BrowserMCP.ToolError(message: "Unknown tool: \(name)")
         }
+    }
+
+    /// What an agent reads when the Runner is busy.
+    package static func runBusy(_ title: String) -> String {
+        "A run of “\(title)” is going on in Overterm's Runner; api_run waits for nobody and cancels nothing. Call it again once that run has finished, or use api_send for one request."
     }
 
     // MARK: Asking (API-G1)
@@ -385,6 +397,8 @@ extension APIItem {
 /// An agent's environment is for its own call: passed down to that run,
 /// never set as the panel's pick, which a request sent meanwhile would use.
 extension APIWorkspace: AgentAPI {
+    package var runningTitle: String? { runner.isRunning ? runner.title : nil }
+
     package func runFile(_ file: BruFile, at url: URL, environment: EnvironmentChoice) async -> APIExecution.Result {
         await run(file, at: url, environment: environment)
     }

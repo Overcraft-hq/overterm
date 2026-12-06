@@ -443,6 +443,24 @@ final class APIMCPTests: XCTestCase {
         }
     }
 
+    /// API-G9: the user's run going on is never cancelled for an agent's —
+    /// its api_run is refused, unasked, and the user's run carries on.
+    func testAnAgentsRunNeverCancelsTheUsersRun() async throws {
+        let collection = try XCTUnwrap(workspace.collection)
+        let id = workspace.runner.run([collection.tree], title: "Mine", in: collection, workspace: workspace)
+        do {
+            _ = try await APIMCP.call("api_run", [:], api: workspace)
+            XCTFail("the agent's run replaced the user's")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertEqual(error.message, APIMCP.runBusy("Mine"))
+        }
+        XCTAssertTrue(asked.isEmpty, "refused before it was asked")
+        XCTAssertEqual(workspace.runner.runID, id, "the user's run is the one going on")
+        let deadline = Date().addingTimeInterval(5)
+        while workspace.runner.isRunning(id), Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(workspace.runner.entries(of: id).filter { $0.state == .done }.count, 2, "and ran to its end")
+    }
+
     /// An environment raised by hand is production though its name isn't.
     func testAnEnvironmentRaisedByHandIsProduction() async throws {
         workspace.raisedProduction = { ["Agents/Other"] }
