@@ -376,20 +376,36 @@ package final class SettingsPageModel: ObservableObject {
     }
 
     /// The settings Reset would take back: those the file sets, and any
-    /// held — in the section's order.
+    /// held — in the section's order. Never a security setting
+    /// (`heldWhenEditedOutside`): its default may turn an agent's access
+    /// back on (`database.agentAccess`, `api.agentControl`), so it is
+    /// changed only one at a time (`keptOnReset`).
     package func resettable(in section: SettingsSection, settings: Settings) -> [SettingSpec] {
-        SettingsSchema.specs(in: section).filter { settings.isSet($0.key) || settings.held[$0.key] != nil }
+        SettingsSchema.specs(in: section).filter { !$0.heldWhenEditedOutside && (settings.isSet($0.key) || settings.held[$0.key] != nil) }
+    }
+
+    /// The section's security settings the file sets, or held: what Reset
+    /// leaves as they are, named in its question.
+    package func keptOnReset(in section: SettingsSection, settings: Settings) -> [SettingSpec] {
+        SettingsSchema.specs(in: section).filter { $0.heldWhenEditedOutside && (settings.isSet($0.key) || settings.held[$0.key] != nil) }
     }
 
     /// What the question says: the section, then every setting it takes
-    /// back by title and key, so nothing goes unnamed. Pure.
-    package nonisolated static func sectionResetQuestion(section: String, settings: [(title: String, key: String)]) -> (title: String, detail: String) {
+    /// back by title and key, so nothing goes unnamed — and the security
+    /// settings it leaves, with why. Pure.
+    package nonisolated static func sectionResetQuestion(
+        section: String, settings: [(title: String, key: String)], kept: [(title: String, key: String)] = []
+    ) -> (title: String, detail: String) {
         let count = settings.count == 1 ? "This setting goes" : "These \(settings.count) settings go"
         let lines = settings.map { "• \($0.title) (\($0.key))" }
-        return (
-            "Reset \(section) to Its Defaults?",
+        var detail =
             "\(count) back to the default, taken out of settings.json; the file's other lines and comments stay.\n\n" + lines.joined(separator: "\n")
-        )
+        if !kept.isEmpty {
+            detail +=
+                "\n\nLeft as they are — security settings, whose defaults can let agents in again; change each on its own:\n"
+                + kept.map { "• \($0.title) (\($0.key))" }.joined(separator: "\n")
+        }
+        return ("Reset \(section) to Its Defaults?", detail)
     }
 
     /// Reset Section…: asked on the window, every setting named, then
@@ -397,7 +413,8 @@ package final class SettingsPageModel: ObservableObject {
     package func askSectionReset(_ section: SettingsSection, settings: Settings) {
         let specs = resettable(in: section, settings: settings)
         guard !specs.isEmpty, let window = hostWindow?() else { return }
-        let question = Self.sectionResetQuestion(section: section.title, settings: specs.map { ($0.title, $0.key) })
+        let kept = keptOnReset(in: section, settings: settings)
+        let question = Self.sectionResetQuestion(section: section.title, settings: specs.map { ($0.title, $0.key) }, kept: kept.map { ($0.title, $0.key) })
         let keys = specs.map(\.key)
         WriteConfirmation(title: question.title, detail: question.detail, button: "Reset", destroys: true).present(on: window) { _ in
             settings.reset(keys)

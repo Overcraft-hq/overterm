@@ -485,4 +485,21 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(page.resettable(in: .general, settings: settings).map(\.key), ["general.confirmClose"])
         XCTAssertEqual(page.resettable(in: .editor, settings: settings).map(\.key), ["editor.fontSize"])
     }
+
+    /// A security setting is never taken back by a section's Reset — its
+    /// default can turn an agent's access back on —; the question names it
+    /// as left.
+    func testASectionsResetLeavesSecuritySettings() {
+        let settings = Settings(url: scratch().appendingPathComponent("settings.json"), watch: false)
+        let page = SettingsPageModel()
+        settings.set("database.agentAccess", .bool(false))
+        settings.set("database.enabled", .bool(true))
+        XCTAssertFalse(page.resettable(in: .database, settings: settings).map(\.key).contains("database.agentAccess"))
+        XCTAssertEqual(page.keptOnReset(in: .database, settings: settings).map(\.key), ["database.agentAccess"])
+        let question = SettingsPageModel.sectionResetQuestion(
+            section: "Database", settings: [("On", "database.enabled")], kept: [("Agents can read the databases and buckets", "database.agentAccess")])
+        XCTAssertTrue(question.detail.contains("Left as they are"), question.detail)
+        XCTAssertTrue(question.detail.hasSuffix("• Agents can read the databases and buckets (database.agentAccess)"), question.detail)
+        XCTAssertFalse(SettingsPageModel.sectionResetQuestion(section: "General", settings: [("A", "a")]).detail.contains("Left as they are"))
+    }
 }
