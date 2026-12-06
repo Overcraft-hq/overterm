@@ -492,7 +492,7 @@ final class APIMCPTests: XCTestCase {
 /// D-3 (b)'s rule for API environments, pure.
 final class APIEnvironmentClassTests: XCTestCase {
     func testProductionByNameOrHost() {
-        for name in ["prod", "Prod EU", "production", "eu-prd", "live", "shop/prod"] {
+        for name in ["prod", "Prod EU", "production", "eu-prd", "eu-prd2", "live", "shop/prod", "EU prod1"] {
             XCTAssertTrue(APIEnvironmentClass.isProductionName(name), name)
         }
         for name in ["Local", "staging", "product", "delivery", "products-api", "liveness"] {

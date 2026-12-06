@@ -3971,7 +3971,7 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   response's ✦ hands a request and what came back to an agent.
   **Production** (API-G1, D-3 (b)): `APIEnvironmentClass` (pure) takes an
   environment as production by its name or a host its values name
-  (Kubernetes' word rule), or by hand in `api.productionEnvironments` —
+  (`ProductionNames`, word by word), or by hand in `api.productionEnvironments` —
   only ever raised, kept in settings.json, never in the collection. An
   agent's GET, HEAD and OPTIONS go as they are; anything else and every
   `api_run` is asked through `MCPApprovals` (`APIAgentGate`, `APIMCP.clear`:

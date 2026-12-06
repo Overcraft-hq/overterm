@@ -6,16 +6,12 @@ import Foundation
 /// is Overterm's, in settings.json: nothing of it is written into the
 /// collection, whose files stay Bruno's. Pure.
 package enum APIEnvironmentClass {
-    /// `prod`, `prd`, `production` or `live` as a word, split by `-`, `_`,
-    /// `/`, `.`, `:`, `@` or a space — Kubernetes' rule for a context's name
-    /// (`KubeClassifier.productionPattern`), with the space environments'
-    /// names have: `Prod EU` and `api.prod.example.com` match, `product`
-    /// and `delivery` don't.
-    package static let productionPattern = #"(^|[-_/.:@ ])(prod|prd|production|live)([-_/.:@ ]|$)"#
-    private static let production = try! NSRegularExpression(pattern: productionPattern, options: [.caseInsensitive])
-
+    /// The shared rule (`ProductionNames`: `prod`, `prd`, `production` or
+    /// `live` as a word, a digit run allowed after it), read word by word
+    /// for the spaces environments' names have: `Prod EU`, `eu-prd2` and
+    /// `api.prod.example.com` match, `product` and `delivery` don't.
     package static func isProductionName(_ name: String) -> Bool {
-        production.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
+        name.split(separator: " ").contains { ProductionNames.matches(String($0)) }
     }
 
     /// The first host among `values` (the environment's own variables,
