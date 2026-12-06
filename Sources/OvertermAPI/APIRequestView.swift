@@ -651,7 +651,7 @@ package struct APIBodyEditor: View {
                 .fixedSize()
                 .accessibilityIdentifier("apiBodyMode")
                 Spacer()
-                if model.file.bodyMode == .json {
+                if model.file.bodyMode == .json || model.file.bodyMode == .graphql {
                     if let problem = model.prettifyProblem {
                         // Beside the button, in JSONSerialization's words.
                         Label {

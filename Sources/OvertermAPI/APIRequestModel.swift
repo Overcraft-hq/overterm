@@ -440,6 +440,7 @@ package final class APIRequestModel: ObservableObject {
     /// The JSON body indented, or why it can't be: its JSON error, beside
     /// the button.
     package func prettifyBody() {
+        if file.bodyMode == .graphql { return prettifyGraphQL() }
         do {
             let pretty = try Self.prettyJSON(file.body(.json) ?? "")
             update { $0.setBody(.json, pretty) }
@@ -447,6 +448,23 @@ package final class APIRequestModel: ObservableObject {
         } catch {
             prettifyProblem = error.localizedDescription
         }
+    }
+
+    /// A GraphQL body's query laid out (API-G12), and its variables
+    /// indented when they are JSON; an empty query is said, not changed.
+    private func prettifyGraphQL() {
+        let query = file.body(.graphql) ?? ""
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            prettifyProblem = "Nothing to prettify: the query is empty."
+            return
+        }
+        let laid = GraphQLFormat.format(query)
+        let variables = file.graphQLVariables.flatMap { try? Self.prettyJSON($0) }
+        update { file in
+            if laid != query { file.setBody(.graphql, laid) }
+            if let variables, variables != file.graphQLVariables { file.graphQLVariables = variables }
+        }
+        prettifyProblem = nil
     }
 
     package struct PrettifyProblem: LocalizedError, Equatable {
