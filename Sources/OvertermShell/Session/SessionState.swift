@@ -190,11 +190,17 @@ package struct SessionState: Codable, Equatable {
     /// window and ignores this key — so going back loses the other
     /// windows' tabs, never the file. Absent with one window.
     package var otherWindows: [SessionState]? = nil
+    /// The window's Browser Page (browser Stage 3): its pages' addresses —
+    /// never a Private Page's — and whether it was in the strip. Absent in
+    /// older session files and for a window that never opened it; an older
+    /// version ignores it.
+    package var browserPage: BrowserPageSession? = nil
 
     package init(
         tabs: [TabState], selectedIndex: Int? = nil, groups: [GroupState]? = nil, scrollbackSavedAt: Date? = nil, editor: EditorSession? = nil,
-        otherWindows: [SessionState]? = nil
+        otherWindows: [SessionState]? = nil, browserPage: BrowserPageSession? = nil
     ) {
+        self.browserPage = browserPage
         self.tabs = tabs
         self.selectedIndex = selectedIndex
         self.groups = groups

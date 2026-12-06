@@ -46,6 +46,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package var inspectorHeld = false
     /// View ▸ Develop's switches for this page alone (`BrowserDevelop.swift`).
     package var develop = BrowserDevelopSettings()
+    /// A Private Page (browser analysis, decision 6): its own store, in
+    /// memory (`WKWebsiteDataStore.nonPersistent()`), marked in its tab,
+    /// never saved in the session nor offered to reopen — gone when it
+    /// closes. A page it opens is private too (WebKit hands it the store).
+    package let isPrivate: Bool
 
     /// While an agent's call acts on this page (`BrowserWorkspace`'s
     /// guard): a download it starts is asked first, and the certificate
@@ -106,9 +111,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// opener's store comes with it). `dataStore`: cookies and storage for
     /// a page of its own — the shared store, or its checkout's
     /// (`BrowserDataStores`).
-    package init(configuration given: WKWebViewConfiguration? = nil, dataStore: WKWebsiteDataStore? = nil) {
+    package init(configuration given: WKWebViewConfiguration? = nil, dataStore: WKWebsiteDataStore? = nil, isPrivate: Bool = false) {
         let configuration = given ?? WKWebViewConfiguration()
-        if given == nil { configuration.websiteDataStore = dataStore ?? BrowserDataStores.shared }
+        // A private page's store is its own and in memory, whatever was asked.
+        if given == nil { configuration.websiteDataStore = isPrivate ? .nonPersistent() : dataStore ?? BrowserDataStores.shared }
+        self.isPrivate = isPrivate
         configuration.preferences.isElementFullscreenEnabled = true
         // The hammer opens the Web Inspector through WebKit's own
         // `_inspector`, which does nothing at all until developer extras

@@ -478,6 +478,12 @@ package enum KeyCommands {
         .init("browser.openInTechnologyPreview", "Open in Safari Technology Preview", group: "Panels"),
         .init("browser.openInSimulator", "Open in Simulator", group: "Panels"),
         .init("browser.toggle", "Browser", group: "Panels", key: "shift+cmd+b"),
+        // Browser Stage 3 (analysis 4.7): the window's Browser Page, ⌥⌘L, and
+        // a Private Page, ⇧⌥⌘N — neither bound by KeyCommands nor by Ghostty
+        // v1.4.0's macOS defaults (⌥⌘ only W, I and the arrows; ⇧⌥⌘ only W
+        // and J). Safari's ⇧⌘N is New Task's here.
+        .init("browser.page", "Browser Page", group: "Panels", key: "alt+cmd+l"),
+        .init("browser.privatePage", "New Private Page", group: "Panels", key: "shift+alt+cmd+n"),
         // BROW-U3: the address field from anywhere, the column opened if it
         // isn't. No key by default (D-21): bindable.
         .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels"),

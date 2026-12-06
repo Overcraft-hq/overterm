@@ -139,6 +139,10 @@ package enum MainMenu {
         command(viewMenu, "Changes", #selector(TerminalWindowController.toggleDiff(_:)), "changes.toggle")
         // Ticked while the column shows; off with Settings ▸ Browser.
         command(viewMenu, "Browser", #selector(TerminalWindowController.toggleBrowser(_:)), "browser.toggle")
+        // The window's own browser, a page over the body (browser Stage 3);
+        // its key again goes back to the terminal.
+        command(viewMenu, "Browser Page", #selector(TerminalWindowController.toggleBrowserPage(_:)), "browser.page")
+        command(viewMenu, "New Private Page", #selector(TerminalWindowController.newPrivateBrowserPage(_:)), "browser.privatePage")
         // The title bar's phone; off with Settings ▸ Simulator.
         command(viewMenu, "Simulator", #selector(TerminalWindowController.toggleSimulator(_:)), "simulator.toggle")
         command(viewMenu, "Pull Request", #selector(TerminalWindowController.showPullRequest(_:)), "pullRequest.show")

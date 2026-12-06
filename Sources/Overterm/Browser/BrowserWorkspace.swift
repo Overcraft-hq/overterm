@@ -7,7 +7,12 @@ import WebKit
 /// that shows, and can open, pick and close pages (BrowserMCP).
 @MainActor
 package final class BrowserWorkspace: ObservableObject {
-    package init() {}
+    /// Every workspace as it is made — a tab's and the window's Browser
+    /// Page's alike (neither knows which it is): where a host that follows
+    /// them all (web extensions, Stage 10) hears of each.
+    package static var onMake: (@MainActor (BrowserWorkspace) -> Void)?
+
+    package init() { Self.onMake?(self) }
 
     @Published package private(set) var pages: [BrowserSession] = []
     @Published package private(set) var activeIndex = 0
@@ -30,8 +35,8 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// A new page — after the one showing — loading `url` if given.
     @discardableResult
-    package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true) -> BrowserSession {
-        let page = BrowserSession(configuration: configuration, dataStore: configuration == nil ? dataStore() : nil)
+    package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true, isPrivate: Bool = false) -> BrowserSession {
+        let page = BrowserSession(configuration: configuration, dataStore: configuration == nil && !isPrivate ? dataStore() : nil, isPrivate: isPrivate)
         page.onOpenExternally = { [weak self] in self?.onOpenExternally?($0) }
         // An agent's call holds the page it acts on and those that page
         // opens (`holdAgentGuard`) — never the person's other pages.
@@ -48,8 +53,9 @@ package final class BrowserWorkspace: ObservableObject {
         }
         page.onOpenPage = { [weak self] configuration, url in
             // window.open hands the page its URL itself; a plain _blank link
-            // has nothing to load until WebKit does.
-            self?.newPage(nil, configuration: configuration).webView
+            // has nothing to load until WebKit does. A private page's popup
+            // is private: its opener's store, and marked so.
+            self?.newPage(nil, configuration: configuration, isPrivate: isPrivate).webView
         }
         let index = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
         pages.insert(page, at: index)
@@ -77,7 +83,8 @@ package final class BrowserWorkspace: ObservableObject {
     package func close(_ index: Int) {
         guard pages.indices.contains(index) else { return }
         let page = pages.remove(at: index)
-        if let url = page.url, url.scheme != "about", url.scheme != "data" {
+        // A private page leaves nothing behind, not even its address.
+        if !page.isPrivate, let url = page.url, url.scheme != "about", url.scheme != "data" {
             closedPages.append(url)
             if closedPages.count > Self.closedLimit { closedPages.removeFirst(closedPages.count - Self.closedLimit) }
         }
@@ -103,8 +110,10 @@ package final class BrowserWorkspace: ObservableObject {
     @discardableResult
     package func duplicate(_ index: Int) -> BrowserSession? {
         guard pages.indices.contains(index), let url = pages[index].url else { return nil }
+        let isPrivate = pages[index].isPrivate
         select(index)
-        return newPage(url)
+        // A private page's duplicate is private (a store of its own).
+        return newPage(url, isPrivate: isPrivate)
     }
 
     /// The page closed last, open again and showing; nil when none was.
@@ -139,10 +148,25 @@ package final class BrowserWorkspace: ObservableObject {
     }
 
     /// What the session file keeps: each page's address and which shows.
+    /// Never a private page's (`BrowserPageSession.kept`).
     package var savedPages: (urls: [URL], active: Int)? {
-        let urls = pages.compactMap { $0.url.flatMap { $0.isFileURL || $0.scheme == "about" || $0.scheme == "data" ? nil : $0 } }
-        return urls.isEmpty ? nil : (urls, min(activeIndex, urls.count - 1))
+        BrowserPageSession.kept(pages.map { .init(url: $0.url, isPrivate: $0.isPrivate) }, active: activeIndex)
     }
+
+    /// A Private Page, after the one showing: a store of its own, in memory.
+    @discardableResult
+    package func newPrivatePage(_ url: URL? = nil) -> BrowserSession { newPage(url, isPrivate: true) }
+
+    /// A session's pages back, none loaded twice: each address a page, `active` showing.
+    /// Each made the showing one in turn, so the next goes after it: in order.
+    package func restore(_ urls: [URL], active: Int) {
+        let first = pages.count
+        for url in urls { newPage(url) }
+        let restoredActive = first + min(max(active, 0), max(urls.count - 1, 0))
+        if pages.indices.contains(restoredActive) { activeIndex = restoredActive }
+        changed.send()
+    }
+
 
     /// The page an agent's call is about: the one showing, made if none.
     private var current: BrowserSession { active ?? newPage() }

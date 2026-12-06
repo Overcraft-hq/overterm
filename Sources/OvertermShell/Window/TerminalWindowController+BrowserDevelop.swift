@@ -7,10 +7,13 @@ import WebKit
 /// No device mode (decision 8): Responsive Design Mode is Safari's, reached
 /// by Open in Safari or by Safari's own Develop menu on Overterm's pages.
 extension TerminalWindowController {
-    /// The page Develop acts on: the selected tab's showing page, with the
+    /// The page Develop acts on: the Browser Page's showing page while that
+    /// page is over the body; else the selected tab's showing page, with the
     /// browser on — whether or not its column is open.
     package var developPage: BrowserSession? {
-        guard Settings.shared.browserEnabled, let tab = store.selected else { return nil }
+        guard Settings.shared.browserEnabled else { return nil }
+        if store.showingOverlay == .browser { return browserPageHost.workspace?.active }
+        guard let tab = store.selected else { return nil }
         return browserWorkspace(for: tab, create: false)?.active
     }
 
