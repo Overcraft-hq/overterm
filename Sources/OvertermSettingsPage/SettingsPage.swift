@@ -273,6 +273,7 @@ private struct AgentCapabilitiesTable: View {
                         "Mass kill guard",
                         settings.agentKillGuard ? "\(row.kills.word) — \(row.killsNote.isEmpty ? "no per-command deny" : row.killsNote)" : "Off (agents.killGuard)")
                     fact("Policy profiles", "\(row.policy.word) — \(row.policyNote)")
+                    fact("Isolation", row.sandboxHow)
                     if let mode = settings.permissionMode(for: row.agent) {
                         fact("Permission mode", mode.label)
                     } else if let note = row.agent.permissionModeNote {

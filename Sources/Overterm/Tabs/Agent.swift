@@ -14,10 +14,14 @@ import Foundation
 package struct AgentResume: Codable, Equatable, Sendable {
     package var agent: Agent
     package var session: String?
+    /// Started in its own sandbox (`AgentSandbox`): restored the same way.
+    /// Absent in older files, and for an agent started plainly.
+    package var isolation: AgentIsolation?
 
-    package init(agent: Agent, session: String? = nil) {
+    package init(agent: Agent, session: String? = nil, isolation: AgentIsolation? = nil) {
         self.agent = agent
         self.session = session
+        self.isolation = isolation
     }
 
     /// Typed into the restored pane: Claude's own conversation by its id

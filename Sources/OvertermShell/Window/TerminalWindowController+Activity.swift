@@ -261,7 +261,7 @@ extension TerminalWindowController {
             noteBridgeHint(agent.kind, identity: agent.identity, command: agent.command, in: pane, of: tab)
             let last = reads[key]
             let same = last?.identity == agent.identity
-            var resume = AgentResume(agent: agent.kind, session: same ? tab.paneResumes[key]?.session : nil)
+            var resume = AgentResume(agent: agent.kind, session: same ? tab.paneResumes[key]?.session : nil, isolation: pane.sandbox.isolation)
             if resume.session == nil { resume.session = agent.resumes }
             resumes[key] = resume
             guard agent.kind == .claude, !same || now.timeIntervalSince(last?.readAt ?? .distantPast) >= Self.paneSessionReread else {

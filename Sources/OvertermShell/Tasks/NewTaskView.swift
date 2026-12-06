@@ -11,6 +11,9 @@ package struct NewTaskRequest {
     /// A permission mode for this task, over Settings ▸ Agents' (ERA-N6);
     /// nil: Settings'.
     package var permissionMode: String?
+    /// The task's Isolation (`AgentSandbox`, Decision Y15): the agent's own
+    /// sandbox, offered only for an agent that takes one.
+    package var isolation: AgentIsolation = .none
     package var startStack: Bool = false
     /// The context to pin the tab to.
     package var kubeContext: String?
@@ -58,6 +61,9 @@ package struct NewTaskView: View {
     /// The branch's note in the vault, as the agent's first prompt — its
     /// Brief section, else its text (NOTE-N1); nil when it has none.
     package var branchNoteBrief: ((String) async -> String?)?
+    /// The repository is a macOS project (`AgentSandbox.isMacOSProject`):
+    /// a sandboxed agent's builds and tests run outside, asked (Y12).
+    package var macOSProject = false
     /// Saves a preset; the repository's presets, or why it wasn't saved.
     package var onSavePreset: (TaskPreset) -> Result<[TaskPreset], TaskPresetStore.Problem> = { _ in .success([]) }
     /// Forgets a preset; the repository's presets.
@@ -100,6 +106,7 @@ package struct NewTaskView: View {
     @State private var arguments = ""
     /// nil: Settings ▸ Agents' mode for the agent.
     @State private var permissionMode: String?
+    @State private var isolation: AgentIsolation = .none
     @State private var savingPreset = false
     @State private var presetName = ""
     @State private var presetError: String?
@@ -178,7 +185,10 @@ package struct NewTaskView: View {
                         ForEach(Agent.allCases) { Text(verbatim: Self.pickerTitle($0, agents[$0])).tag(Agent?.some($0)) }
                         Text("Shell only").tag(Agent?.none)
                     }
-                    .onChange(of: agent) { permissionMode = nil }
+                    .onChange(of: agent) {
+                        permissionMode = nil
+                        isolation = .none
+                    }
                 }
                 // ERA-N9: the same task to two or three agents, side by side.
                 Toggle("Try with several agents", isOn: $trying)
@@ -206,6 +216,28 @@ package struct NewTaskView: View {
                         .accessibilityIdentifier("newTask.permissionMode")
                     } else if let note = agent.permissionModeNote {
                         fieldNote((note, false))
+                    }
+                    // Y13/Y15: one Isolation choice, offered where the launch takes it.
+                    if AgentSandbox.offered(agent) {
+                        Picker("Isolation", selection: $isolation) {
+                            ForEach(AgentIsolation.allCases) { Text(verbatim: $0.label).tag($0) }
+                        }
+                        .help(
+                            "\(agent.productName)'s own sandbox, for this task only: its shell commands write only in the worktree, temp and the repository's shared .git (never its config, hooks or info); Docker's socket and SSH's agent out of reach. Its pane says so."
+                                as String
+                        )
+                        .accessibilityIdentifier("newTask.isolation")
+                        if isolation == .sandbox {
+                            fieldNote(
+                                (
+                                    Settings.shared.agentSandboxLoopback
+                                        ? "Local ports stay open: a dev server works, and every local service is reachable (Settings ▸ Agents)."
+                                        : "Local ports closed: nothing listens, nothing local is reached (Settings ▸ Agents).", false
+                                ))
+                            if macOSProject { fieldNote((AgentSandbox.buildsNote + ".", false)).accessibilityIdentifier("newTask.isolationBuilds") }
+                        }
+                    } else {
+                        fieldNote(("Isolation: " + AgentSandbox.whyNot(agent) + ".", false))
                     }
                 }
                 if let agent = taskAgent {
@@ -551,6 +583,7 @@ package struct NewTaskView: View {
                 NewTaskRequest(
                     branch: branch, base: from, agent: taskAgent, arguments: trying || agent == nil ? "" : TaskPreset.argumentsLine(arguments),
                     permissionMode: trying || agent == nil ? nil : permissionMode,
+                    isolation: trying || agent.map(AgentSandbox.offered) != true ? .none : isolation,
                     startStack: !trying && startStack, kubeContext: pin, task: text, setup: setup, layout: trying ? nil : picked, preset: preset,
                     agents: trying ? tried : []))
             working = false

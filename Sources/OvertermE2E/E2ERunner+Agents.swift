@@ -42,6 +42,7 @@ extension E2ERunner {
             policyText)
         await killGuardChecks(opencode: opencode, gemini: gemini)
         await policyProfileChecks()
+        await sandboxChecks()
         let mode = (try? FileManager.default.attributesOfItem(atPath: defaults.path))?[.posixPermissions] as? Int
         let defaultsText = (try? String(contentsOf: defaults, encoding: .utf8)) ?? ""
         check("written for the user alone", mode == 0o600, "\(mode ?? -1)")

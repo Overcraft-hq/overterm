@@ -609,6 +609,11 @@ sandbox the only light one for macOS projects.
    sandboxed. The git grants. Scenario: the recorded launch line, the chip.
    After Spikes H1, H2, H4, H5 (Section 11): Claude Code's half first; Codex's
    after a check of its grants with the real CLI.
+   **Claude Code's half: built** (2026-12-06; docs/architecture.md, Agents,
+   "The agent's own sandbox"): New Task's Isolation, the `--settings`
+   file with the hooks and the `sandbox` block (`.git/info` denied,
+   loopback per `agents.sandboxLoopback`), the pane chip, the Settings ▸
+   Agents row, the restore. Codex's half is still to come.
 2. **The profile's denies.** Credential paths, other worktrees, the token
    stripped, loopback; the "what failed because of the sandbox" line
    (Claude reports `sandbox_violation`s; Codex has a denial log) shown on

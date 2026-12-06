@@ -47,6 +47,10 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
     /// The policy profiles (`AgentPolicy`, ERA-N6), those on.
     package let policy: Guard
     package let policyNote: String
+    /// Its own sandbox (`AgentSandbox`): whether a task's Isolation turns
+    /// it on, and how — or why not. Read from the launch it makes.
+    package let sandbox: Bool
+    package let sandboxHow: String
 
     package var id: String { agent.rawValue }
 
@@ -75,8 +79,10 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
     /// `AgentLaunchFiles.facts`, Settings' arguments and whether the
     /// bridge serves now).
     package static func make(
-        _ agent: Agent, facts: AgentLaunch.Facts, terraform: (Guard, String)?, kills: (Guard, String)? = nil, policy: (Guard, String)? = nil
+        _ agent: Agent, facts: AgentLaunch.Facts, terraform: (Guard, String)?, kills: (Guard, String)? = nil, policy: (Guard, String)? = nil,
+        loopback: Bool = true
     ) -> AgentCapabilities {
+        let loopbackWord = loopback ? "open (agents.sandboxLoopback)" : "closed (agents.sandboxLoopback)"
         let kills = kills ?? AgentKillGuard.support(for: agent)
         let policy = policy ?? AgentPolicy.support(for: agent, on: AgentPolicyProfile.allCases)
         let launch = AgentLaunch.make(agent, facts)
@@ -113,12 +119,16 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
         } else {
             waiting = "Nothing sent — Overterm reads its question off the screen"
         }
+        let sandboxAdded = AgentSandbox.added(agent, facts: facts)
+        let sandboxHow =
+            sandboxAdded.map { "Yes — its own sandbox through \($0), when New Task's Isolation asks for it; local ports \(loopbackWord)" }
+            ?? AgentSandbox.whyNot(agent)
         let choices = choicesRead.contains(agent)
         let inbox = choices ? "Yes — its choices as buttons, or a reply typed" : "A reply typed — its choices aren't read"
         return AgentCapabilities(
             agent: agent, launchLine: launch.line(agent.command), bridge: bridge, bridgeHow: bridgeHow, waiting: waiting,
             inboxChoices: choices, inbox: inbox, terraform: terraform?.0, terraformNote: terraform?.1 ?? "Terraform isn't part of this build",
-            kills: kills.0, killsNote: kills.1, policy: policy.0, policyNote: policy.1)
+            kills: kills.0, killsNote: kills.1, policy: policy.0, policyNote: policy.1, sandbox: sandboxAdded != nil, sandboxHow: sandboxHow)
     }
 
     /// What `with` adds over `without`, named: the variables by name, else
@@ -139,7 +149,7 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
             let on = AgentPolicyProfile.allCases.filter { settings.agentPolicyProfiles.contains($0) }
             return make(
                 agent, facts: facts, terraform: terraformGuardStorage?(agent), kills: AgentKillGuard.support(for: agent, geminiAdminPolicies: admin),
-                policy: AgentPolicy.support(for: agent, on: on, geminiAdminPolicies: admin))
+                policy: AgentPolicy.support(for: agent, on: on, geminiAdminPolicies: admin), loopback: settings.agentSandboxLoopback)
         }
     }
 }

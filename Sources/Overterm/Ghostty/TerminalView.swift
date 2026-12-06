@@ -68,6 +68,9 @@ package final class TerminalView: NSView {
     /// The policy profiles its agent was started with (`AgentPolicy`,
     /// ERA-N6): its header says when they couldn't be applied.
     package var policyGuard: AgentPolicy.Launch = .none
+    /// Whether its agent was started in its own sandbox (`AgentSandbox`):
+    /// its header's chip, and what the session keeps for a restore.
+    package var sandbox: AgentSandbox.Launch = .none
     /// A pod's tab (`e`, `A`, `t`): the pod's plain env values, which ⌘L
     /// on its output scrubs as the page's Logs tab does. In memory only.
     package var kubePodEnv: [(key: String, value: String)] = []
