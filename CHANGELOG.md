@@ -341,6 +341,7 @@ version is tagged `v<version>`.
 - Editor: a file of another checkout than the selected tab's names that checkout on its tab and at the head of the path bar, so two worktrees' copies of one file aren't taken for each other
 - Editor: a press on the gutter's change mark shows the lines HEAD had there, with Revert… (asked, undoable, nothing written to git) and Show in Changes; Next/Previous Change and Revert Hunk follow the gutter's marks with the inline diff off too
 - API client: an environment named or hosted as production (prod, prd, production, live), or listed in Settings, is production — your sends there other than GET and your runs ask for its name typed; agents' requests other than GET, HEAD and OPTIONS and every agent run are asked, naming the tab, method, host and environment, and production is refused to agents unless Settings allows it, then asked each time
+- API client: an agent's run no longer cancels the one you have going in the Runner — it is refused until yours has finished
 
 ## 1.6.8 — 2026-11-26
 
