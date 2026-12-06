@@ -77,6 +77,13 @@ package protocol DatabaseCancelling: DatabaseDriver {
     /// Asks the server to stop what this connection runs now; throws what
     /// it said when it couldn't.
     func cancelRunning() async throws
+    /// True where nothing is sent: the server ends the statement when its
+    /// request's connection closes (ksqlDB's `/query` stream).
+    static var stopsWhenClosed: Bool { get }
+}
+
+extension DatabaseCancelling {
+    package static var stopsWhenClosed: Bool { false }
 }
 
 extension DatabaseDriver {

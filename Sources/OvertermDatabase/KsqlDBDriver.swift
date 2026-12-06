@@ -24,6 +24,9 @@ package actor KsqlDBDriver: DatabaseCancelling {
     /// Stop (DB-U3): nothing more to ask — the `/query` stream closes when
     /// the waiting stops, and ksqlDB ends the query with its connection.
     package nonisolated func cancelRunning() async throws {}
+    /// A push query is a stream: ksqlDB ends it when its connection closes,
+    /// which stopping the wait does — nothing more is sent.
+    package static var stopsWhenClosed: Bool { true }
 
     private static let accept = "application/vnd.ksql.v1+json"
 

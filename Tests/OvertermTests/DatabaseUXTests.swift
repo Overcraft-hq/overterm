@@ -150,6 +150,9 @@ final class DatabaseUXTests: XCTestCase {
 
     func testAStoppedRunSaysWhatTheServerDid() {
         XCTAssertEqual(DatabaseSession.stopped(.stopped), "Stopped on the server.")
+        XCTAssertEqual(DatabaseSession.stopped(.endedWithConnection), "Stopped: the server ends the query when its connection closes.")
+        XCTAssertTrue(KsqlDBDriver.stopsWhenClosed)
+        XCTAssertFalse(SQLiteDriver.stopsWhenClosed)
         XCTAssertTrue(DatabaseSession.stopped(.unsupported).contains("may still be running on the server"))
         XCTAssertTrue(DatabaseSession.stopped(.notStopped("permission denied")).hasSuffix("permission denied"))
     }

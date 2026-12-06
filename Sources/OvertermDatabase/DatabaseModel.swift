@@ -200,6 +200,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     package enum StopOutcome: Equatable {
         /// The server was asked and said it stopped the statement.
         case stopped
+        /// Nothing was sent: the server ends it with its connection, closed by the stop.
+        case endedWithConnection
         /// It was asked and refused, or couldn't be reached: its words.
         case notStopped(String)
         /// This kind has no way to stop a statement: it may still run.
@@ -210,6 +212,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// can (`DatabaseCancelling`); the waiting is the caller's to stop.
     package func cancelOnServer() async -> StopOutcome {
         guard let driver = driver as? any DatabaseCancelling else { return .unsupported }
+        if type(of: driver).stopsWhenClosed { return .endedWithConnection }
         do {
             try await driver.cancelRunning()
             return .stopped
@@ -222,6 +225,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     package static func stopped(_ outcome: StopOutcome) -> String {
         switch outcome {
         case .stopped: "Stopped on the server."
+        case .endedWithConnection: "Stopped: the server ends the query when its connection closes."
         case .notStopped(let why): "Stopped waiting, but it may still be running on the server — the server didn't stop it: \(why)"
         case .unsupported: "Stopped waiting, but it may still be running on the server: this kind of connection can't stop a statement."
         }
