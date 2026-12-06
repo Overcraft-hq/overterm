@@ -258,7 +258,7 @@ final class DockerMCPTests: XCTestCase {
         let moved = ComposePortOverride(
             folder: "/w/shop", project: "shop", fileName: "shop", baseFiles: ["/w/shop/compose.yaml"],
             moves: [ComposePortMove(service: "web", target: 80, proto: "tcp", from: 8080, to: 18080)], made: Date())
-        let told = DockerMCP.describe(model.projects, overrides: ["shop": moved]) { _ in "docker compose -p shop -f /w/shop/compose.yaml -f /o/shop.yaml up -d" }
+        let told = DockerMCP.describe(model.projects, overrides: ["shop": moved], upCommand: { _ in "docker compose -p shop -f /w/shop/compose.yaml -f /o/shop.yaml up -d" })
         XCTAssertTrue(told.contains("Ports of its own (Overterm moved them for this checkout): web 8080 → 18080. Reach them there."), told)
         XCTAssertTrue(told.contains("Overterm's Up runs: docker compose -p shop -f /w/shop/compose.yaml -f /o/shop.yaml up -d"), told)
         XCTAssertFalse(DockerMCP.describe(model.projects).contains("of its own"), "none moved: nothing said")

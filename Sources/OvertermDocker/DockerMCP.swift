@@ -71,17 +71,17 @@ package enum DockerMCP {
             await docker.readPlatforms(for: list)
             let folder = await checkout(ofPane: pane)
             return BrowserMCP.textResult(
-                describe(list, remoteHost: docker.publishedHost, scope: { container in folder.map { DockerAgentScope.of(container, checkout: $0) } }) {
-                    docker.emulation(of: $0)
-                })
+                describe(
+                    list, remoteHost: docker.publishedHost, scope: { container in folder.map { DockerAgentScope.of(container, checkout: $0) } },
+                    emulation: { docker.emulation(of: $0) }))
         case "docker_projects":
             let ports = ComposePortStore.shared
             let folder = await checkout(ofPane: pane)
             return BrowserMCP.textResult(
                 describe(
                     docker.projects, overrides: ports.overrides(of: docker.projects),
-                    scope: { project in folder.map { DockerAgentScope.of(project, checkout: $0) } }
-                ) { ports.command($0, "up -d", endpoint: docker.endpoint) })
+                    scope: { project in folder.map { DockerAgentScope.of(project, checkout: $0) } },
+                    upCommand: { ports.command($0, "up -d", endpoint: docker.endpoint) }))
         case "docker_logs":
             let target = try container()
             let detail = try await engine.container(target.Id)
