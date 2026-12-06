@@ -3389,7 +3389,13 @@ driving it are in the same window as the code.
   page, with WebKit's configuration so the opener keeps its handle). The
   column shows the selected tab's; a background tab's pages are parked in
   an off-screen window, so they keep running and an agent can still use
-  them. The session keeps every page's address (not file: pages).
+  them. The session keeps every page's address (not file: pages). A
+  page's tab, right-clicked, has Reload, Duplicate, Copy Address (an
+  isolated run's own clipboard), Open in Your Browser, Close Tab, Close
+  Other Tabs and Reopen Closed Tab; the last ten pages closed are kept,
+  memory only (`BrowserWorkspace.closedPages`), and ⇧⌘T while the browser
+  has the keyboard opens the newest again (BROW-U7). Tabs aren't
+  reordered by dragging yet.
 - **Links**: ⌘-click in the terminal, Tab Info's and a pane's ports open
   here or in your browser by `BrowserLinks.Policy` — localhost and private
   addresses here by default. Here, a link takes the page showing only when it is on

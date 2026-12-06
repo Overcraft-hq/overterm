@@ -161,4 +161,29 @@ final class BrowserUXTests: XCTestCase {
         XCTAssertEqual(SimulatorViewController.bootFailure("iPad", said: "  "), "Couldn't boot iPad: simctl gave no reason")
         XCTAssertLessThanOrEqual(SimulatorViewController.bootFailure("iPad", said: String(repeating: "x", count: 500)).count, "Couldn't boot iPad: ".count + 200)
     }
+
+    /// BROW-U7: Close Other Tabs keeps the one asked for; with nothing
+    /// closed, there is nothing to reopen; a page with no address isn't
+    /// duplicated; a tab's menu has Safari's verbs.
+    func testATabsMenuAndClosedPages() throws {
+        let workspace = BrowserWorkspace()
+        defer { workspace.closeAll() }
+        XCTAssertNil(workspace.reopenClosed(), "nothing closed yet")
+        let kept = workspace.newPage()
+        workspace.newPage()
+        workspace.newPage()
+        XCTAssertNil(workspace.duplicate(0), "a page with no address isn't duplicated")
+        workspace.closeOthers(workspace.pages.firstIndex { $0 === kept } ?? -1)
+        XCTAssertEqual(workspace.pages.count, 1)
+        XCTAssertTrue(workspace.active === kept)
+        XCTAssertTrue(workspace.closedPages.isEmpty, "blank pages leave nothing to reopen")
+
+        let browser = BrowserViewController(chrome: ChromeTheme(background: .black, foreground: .white), background: .black)
+        browser.show(workspace, ports: [])
+        let menu = try XCTUnwrap(browser.tabMenu(for: 0))
+        XCTAssertEqual(
+            menu.items.filter { !$0.isSeparatorItem }.map(\.title),
+            ["Reload", "Duplicate", "Copy Address", "Open in Your Browser", "Close Tab", "Close Other Tabs", "Reopen Closed Tab"])
+        XCTAssertNil(browser.tabMenu(for: 5), "no such tab: no menu")
+    }
 }

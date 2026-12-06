@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import GhosttyKit
 import WebKit
 
 /// The browser column beside the terminal: the selected terminal tab's
@@ -88,6 +89,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         strip.onSelect = { [weak self] in self?.workspace?.select($0) }
         strip.onClose = { [weak self] in self?.closePage($0) }
         strip.onNew = { [weak self] in self?.newPage() }
+        strip.onMenu = { [weak self] in self?.tabMenu(for: $0) }
         let toolbar = BrowserBackground(color: chrome.stripNS)
         let text = theme.text
 
@@ -429,6 +431,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (flags, key, event.keyCode) {
         case ([.command], "t", _): newPage()
+        case ([.command, .shift], "t", _): reopenClosedPage()
         case ([.command], "w", _):
             guard let workspace, !workspace.pages.isEmpty else { return false }
             closePage(workspace.activeIndex)
@@ -450,6 +453,64 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         default: return false
         }
         return true
+    }
+
+    // MARK: A page's tab (BROW-U7)
+
+    /// A page's tab, right-clicked: what Safari's menu has that this
+    /// browser does.
+    package func tabMenu(for index: Int) -> NSMenu? {
+        guard let workspace, workspace.pages.indices.contains(index) else { return nil }
+        let page = workspace.pages[index]
+        let menu = NSMenu(title: "Tab")
+        menu.autoenablesItems = false
+        func item(_ title: String, _ action: Selector, enabled: Bool = true, id: String) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.isEnabled = enabled
+            item.identifier = NSUserInterfaceItemIdentifier(id)
+            menu.addItem(item)
+        }
+        let hasAddress = page.url != nil
+        item("Reload", #selector(reloadTab(_:)), enabled: hasAddress, id: "browserTabReload")
+        item("Duplicate", #selector(duplicateTab(_:)), enabled: hasAddress, id: "browserTabDuplicate")
+        item("Copy Address", #selector(copyTabAddress(_:)), enabled: hasAddress, id: "browserTabCopy")
+        item("Open in Your Browser", #selector(openTabExternally(_:)), enabled: page.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false, id: "browserTabExternal")
+        menu.addItem(.separator())
+        item("Close Tab", #selector(closeTab(_:)), id: "browserTabClose")
+        item("Close Other Tabs", #selector(closeOtherTabs(_:)), enabled: workspace.pages.count > 1, id: "browserTabCloseOthers")
+        menu.addItem(.separator())
+        item("Reopen Closed Tab", #selector(reopenClosedPage), enabled: !workspace.closedPages.isEmpty, id: "browserTabReopen")
+        return menu
+    }
+
+    private func page(_ sender: NSMenuItem) -> BrowserSession? {
+        guard let workspace, workspace.pages.indices.contains(sender.tag) else { return nil }
+        return workspace.pages[sender.tag]
+    }
+
+    @objc private func reloadTab(_ sender: NSMenuItem) { page(sender)?.reload() }
+    @objc private func duplicateTab(_ sender: NSMenuItem) { workspace?.duplicate(sender.tag) }
+    @objc private func closeTab(_ sender: NSMenuItem) { closePage(sender.tag) }
+    @objc private func closeOtherTabs(_ sender: NSMenuItem) { workspace?.closeOthers(sender.tag) }
+
+    /// The address, on the clipboard — an isolated run's own one.
+    @objc private func copyTabAddress(_ sender: NSMenuItem) {
+        guard let url = page(sender)?.url else { return }
+        let board = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD) ?? .general
+        board.clearContents()
+        board.setString(url.absoluteString, forType: .string)
+    }
+
+    @objc private func openTabExternally(_ sender: NSMenuItem) {
+        guard let url = page(sender)?.url else { return }
+        onOpenExternally?(url)
+    }
+
+    /// ⇧⌘T while the browser has the keyboard: the page closed last, back.
+    @objc package func reopenClosedPage() {
+        guard workspace?.reopenClosed() != nil else { return NSSound.beep() }
     }
 
     private func cyclePage(_ step: Int) {
@@ -892,6 +953,8 @@ package final class BrowserTabStrip: NSView {
     package var onSelect: ((Int) -> Void)?
     package var onClose: ((Int) -> Void)?
     package var onNew: (() -> Void)?
+    /// A tab right-clicked: its menu (BROW-U7).
+    package var onMenu: ((Int) -> NSMenu?)?
     private let stack = NSStackView()
     private let plus = NSButton()
     private let theme: EditorTheme
@@ -944,7 +1007,8 @@ package final class BrowserTabStrip: NSView {
         for (index, page) in pages.enumerated() {
             let tab = BrowserTabView(
                 title: titles[index], tip: page.url?.absoluteString ?? "", loading: page.isLoading, isActive: index == active,
-                theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) })
+                theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
+                menu: { [weak self] in self?.onMenu?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
             stack.addArrangedSubview(tab)
             tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
@@ -966,6 +1030,7 @@ package final class BrowserTabStrip: NSView {
 private final class BrowserTabView: NSView {
     private let select: () -> Void
     private let close: () -> Void
+    private let tabMenu: () -> NSMenu?
     private let isActive: Bool
     private let theme: EditorTheme
     private let closeButton = NSButton()
@@ -975,10 +1040,11 @@ private final class BrowserTabView: NSView {
 
     init(
         title: String, tip: String, loading: Bool, isActive: Bool, theme: EditorTheme, select: @escaping () -> Void,
-        close: @escaping () -> Void
+        close: @escaping () -> Void, menu: @escaping () -> NSMenu?
     ) {
         self.select = select
         self.close = close
+        self.tabMenu = menu
         self.isActive = isActive
         self.theme = theme
         super.init(frame: .zero)
@@ -1037,6 +1103,8 @@ private final class BrowserTabView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) { select() }
+    /// Right-click (or ⌃-click): the page's menu.
+    override func menu(for event: NSEvent) -> NSMenu? { tabMenu() }
     override func otherMouseUp(with event: NSEvent) { if event.buttonNumber == 2 { close() } }
     @objc private func closeTab() { close() }
 }

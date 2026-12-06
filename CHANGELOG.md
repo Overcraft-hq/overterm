@@ -318,6 +318,7 @@ version is tagged `v<version>`.
 - Presentation Mode shuts the right-hand column when it shows the simulator too — even with the browser switched off — and brings back whichever it showed when you stop
 - Simulator: Open Simulator's tooltip no longer says taps only work there while the pane is sending them itself
 - Simulator: booting a device shows a spinner in place of the Boot button, and a boot that fails says what simctl said in the pane's note line
+- Browser: a page's tab has a right-click menu — Reload, Duplicate, Copy Address, Open in Your Browser, Close Other Tabs — and ⇧⌘T in the browser reopens the pages you closed
 
 ## 1.6.8 — 2026-11-26
 

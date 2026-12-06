@@ -1372,6 +1372,7 @@ package final class E2ERunner {
         check("⌘T makes a tab", workspace.pages.count == 2 && workspace.activeIndex == 1)
         app.browser?.closePage(1)
         check("⌘W closes it", workspace.pages.count == 1 && workspace.active === session)
+        await browserTabMenuChecks(workspace: workspace, session: session)
 
         // Zoomed, alone with the sidebar; and the editor's zoom gives way.
         app.setZoomed(.browser)

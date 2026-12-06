@@ -149,5 +149,35 @@ extension E2ERunner {
                     && session.console.contains { $0.message.contains("boom on load") }
             }, session.consoleText())
     }
+
+    /// BROW-U7: a page's tab menu — Duplicate, Copy Address, Close Other
+    /// Tabs — and ⇧⌘T's Reopen Closed Tab, through the menu's own actions.
+    func browserTabMenuChecks(workspace: BrowserWorkspace, session: BrowserSession) async {
+        guard let browser = app.browser, let index = workspace.pages.firstIndex(where: { $0 === session }), let url = session.url,
+            let menu = browser.tabMenu(for: index)
+        else { return check("a page's tab has a menu", false) }
+        func choose(_ id: String) {
+            guard let item = menu.items.first(where: { $0.identifier?.rawValue == id }), let action = item.action else {
+                return check("the tab menu has \(id)", false)
+            }
+            NSApp.sendAction(action, to: item.target, from: item)
+        }
+        choose("browserTabCopy")
+        check("Copy Address puts the page's address on the clipboard", ImagePaste.pasteboard.string(forType: .string) == url.absoluteString)
+        choose("browserTabDuplicate")
+        check(
+            "Duplicate opens the page again beside it", await eventually(5) { workspace.pages.count == 2 && workspace.active?.url == url },
+            "\(workspace.pages.map { $0.url?.absoluteString ?? "-" })")
+        guard let keep = workspace.pages.firstIndex(where: { $0 === session }), let again = browser.tabMenu(for: keep) else { return }
+        if let item = again.items.first(where: { $0.identifier?.rawValue == "browserTabCloseOthers" }), let action = item.action {
+            NSApp.sendAction(action, to: item.target, from: item)
+        }
+        check("Close Other Tabs leaves this one", workspace.pages.count == 1 && workspace.active === session, "\(workspace.pages.count)")
+        check("…and remembers the one it closed", workspace.closedPages.last == url, "\(workspace.closedPages)")
+        browser.reopenClosedPage()
+        check("⇧⌘T opens it again", workspace.pages.count == 2 && workspace.active !== session, "\(workspace.pages.count)")
+        if let reopened = workspace.pages.firstIndex(where: { $0 !== session }) { browser.closePage(reopened) }
+        workspace.select(workspace.pages.firstIndex { $0 === session } ?? 0)
+    }
 }
 #endif
