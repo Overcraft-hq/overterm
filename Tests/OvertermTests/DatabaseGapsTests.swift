@@ -360,6 +360,21 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertNoThrow(try DatabaseTLSFiles.verifying(caFile: ""), "none: the system's roots")
     }
 
+    // MARK: DB-G11
+
+    func testAFilesNewKeys() {
+        XCTAssertEqual(StorageCopy.folder(of: "logs/2026/app.log"), "logs/2026/")
+        XCTAssertEqual(StorageCopy.folder(of: "top.txt"), "")
+        XCTAssertEqual(StorageCopy.renamed("logs/app.log", to: " new.log "), "logs/new.log")
+        XCTAssertNil(StorageCopy.renamed("logs/app.log", to: "a/b"), "a rename stays in its folder")
+        XCTAssertEqual(StorageCopy.moved(to: "/archive/app.log"), "archive/app.log")
+        XCTAssertNil(StorageCopy.moved(to: "archive/"), "a folder isn't a file's key")
+        XCTAssertEqual(StorageCopy.copyName("logs/report.csv"), "logs/report copy.csv")
+        XCTAssertEqual(StorageCopy.copyName("README"), "README copy")
+        XCTAssertEqual(S3Client.copySource(bucket: "b", key: "a dir/ü.txt"), "/b/a%20dir/%C3%BC.txt", "each segment escaped, slashes kept")
+        XCTAssertEqual(StorageCopy.linkLifetimes.last?.seconds, 604_800, "SigV4's longest")
+    }
+
     // MARK: DB-G6
 
     func testFetchedRowsAreSearchedByEveryWord() {

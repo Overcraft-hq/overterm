@@ -20,6 +20,8 @@ package struct DatabaseActions {
     package var upload: (StorageSession, String, String) -> Void = { _, _, _ in }
     package var download: (StorageSession, String, StorageObject) -> Void = { _, _, _ in }
     package var copyLink: (StorageSession, String, String) -> Void = { _, _, _ in }
+    /// A presigned link good for so long (DB-G11).
+    package var copyLinkValid: (StorageSession, String, String, TimeInterval) -> Void = { _, _, _, _ in }
     /// A Redis key's page in the right-hand pane.
     package var openRedisKey: (DatabaseSession, Int, String) -> Void = { _, _, _ in }
     /// The new-key page, for a database.

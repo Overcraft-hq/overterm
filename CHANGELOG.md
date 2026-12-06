@@ -358,6 +358,7 @@ version is tagged `v<version>`.
 - Database: connections can be put in groups that fold — production ones under Production unless grouped — and moved up and down; Import Connection URLs… adds connections from pasted postgres://, mysql://, mariadb://, redshift:// and clickhouse:// URLs
 - Database: Prometheus, Loki and Tempo consoles take a Custom window from one time to another, a span dragged across a graph sets it, and a PromQL graph can refresh itself while its console shows
 - Database: an AWS profile that signs in with SSO or a credential process works for S3, DynamoDB and OpenSearch — resolved by your AWS CLI, kept in memory only — and PostgreSQL, Redshift, MySQL and MariaDB take a CA bundle for Verify Full
+- Storage: a file can be renamed, moved and copied on the server, and an S3 link copied valid for an hour, a day or a week
 
 ## 1.6.8 — 2026-11-26
 

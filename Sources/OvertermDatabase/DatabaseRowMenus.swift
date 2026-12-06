@@ -322,10 +322,44 @@ package enum DatabaseRowMenus {
             .item("Download…") { actions.download(session, bucket, object) },
             .divider,
             .item("Copy Path") { copy(session.client.path(bucket: bucket, key: object.key)) },
-            .item("Copy Link") { actions.copyLink(session, bucket, object.key) },
         ]
+        // S3's link is presigned: how long it stays good is picked (DB-G11).
+        if session.connection.kind == .s3 {
+            entries.append(
+                .submenu(
+                    "Copy Link",
+                    StorageCopy.linkLifetimes.map { lifetime in
+                        .item(lifetime.title) { actions.copyLinkValid(session, bucket, object.key, lifetime.seconds) }
+                    }))
+        } else {
+            entries.append(.item("Copy Link") { actions.copyLink(session, bucket, object.key) })
+        }
         if !session.connection.readOnly {
-            entries += [.divider, .item("Delete…", destructive: true) { actions.deleteObjects(session, bucket, [object.key], parent) }]
+            // Copied on the server; Rename and Move delete the old key once the copy is there.
+            let key = object.key
+            entries += [
+                .divider,
+                .item("Rename…") {
+                    actions.rename("Rename \(StorageCopy.name(of: key))", StorageCopy.name(of: key)) { name in
+                        guard let renamed = StorageCopy.renamed(key, to: name) else { return }
+                        Task { await session.copy(key, in: bucket, to: renamed, move: true, refreshing: parent) }
+                    }
+                },
+                .item("Move…") {
+                    actions.rename("Move \(StorageCopy.name(of: key)) — its whole key", key) { typed in
+                        guard let moved = StorageCopy.moved(to: typed) else { return }
+                        Task { await session.copy(key, in: bucket, to: moved, move: true, refreshing: parent) }
+                    }
+                },
+                .item("Copy…") {
+                    actions.rename("Copy \(StorageCopy.name(of: key)) to", StorageCopy.copyName(key)) { typed in
+                        guard let target = StorageCopy.moved(to: typed) else { return }
+                        Task { await session.copy(key, in: bucket, to: target, move: false, refreshing: parent) }
+                    }
+                },
+                .divider,
+                .item("Delete…", destructive: true) { actions.deleteObjects(session, bucket, [object.key], parent) },
+            ]
         }
         return entries
     }
