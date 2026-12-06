@@ -96,6 +96,7 @@ extension E2ERunner {
         // new and ended rows.
         await activityHistoryChecks(tab: tab)
         activityNarrowHeaderChecks()
+        activityPanePillChecks(tab: tab)
 
         // VoiceOver: each row's label names the process, its pid and its tab.
         let labels = await eventually(5) { !self.activityRowLabels().isEmpty }

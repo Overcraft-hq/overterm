@@ -53,6 +53,15 @@ package struct PaneHeaderView: View {
     @ObservedObject var secure = SecureKeyboardEntry.shared
     package let actions: PaneHeaderActions
 
+    package init(tab: Tab, pane: TerminalView, store: TabStore, blocks: PaneBlocks, theme: ChromeTheme, actions: PaneHeaderActions) {
+        self._tab = ObservedObject(wrappedValue: tab)
+        self.pane = pane
+        self._store = ObservedObject(wrappedValue: store)
+        self._blocks = ObservedObject(wrappedValue: blocks)
+        self._theme = ObservedObject(wrappedValue: theme)
+        self.actions = actions
+    }
+
     private var isFocused: Bool { tab.terminal === pane }
     private var isSplit: Bool { tab.terminals.count > 1 }
 
@@ -249,10 +258,16 @@ package struct PaneHeaderView: View {
             // is the tab's, asked from it: its pill stays.
             let pills = tab.ports(of: pane) + tab.forwardPorts
             let freeing = tab.portFreeing(of: pane)
-            ForEach(pills) { port in
+            // At most three; past that two and a "+N" listing the rest
+            // (ACT-U10): a narrow split's header stays one line.
+            let split = PanePills.split(pills, freeing: freeing)
+            ForEach(split.shown) { port in
                 PortPill(
                     port: port, pane: pane, freeing: freeing.first { $0.port == port.port && $0.proto == port.proto }, theme: theme,
                     actions: actions)
+            }
+            if !split.more.isEmpty {
+                MorePortsPill(ports: split.more, pane: pane, theme: theme, actions: actions)
             }
             // A port freed from here whose pill has gone: said, then gone.
             ForEach(freeing.filter { freed in !pills.contains { $0.port == freed.port && $0.proto == freed.proto } }, id: \.self) { freed in
@@ -539,6 +554,77 @@ private struct PortPill: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(filled ? Color.white : theme.text)
+    }
+}
+
+/// The pills past the header's three (ACT-U10): "+N", whose popover lists
+/// each port with Open, its Free… or Stop…, and Show in Activity — the
+/// same actions as its own pill's.
+private struct MorePortsPill: View {
+    let ports: [ListeningPort]
+    let pane: TerminalView
+    @ObservedObject var theme: ChromeTheme
+    let actions: PaneHeaderActions
+    @State private var showing = false
+
+    var body: some View {
+        Button {
+            showing.toggle()
+        } label: {
+            Text(verbatim: PanePills.moreTitle(ports))
+                .font(.system(size: ChromeMetrics.text(11), weight: .semibold, design: .monospaced))
+                .foregroundStyle(theme.text2)
+                .padding(.horizontal, 9)
+                .frame(height: ChromeMetrics.row(24))
+                .background(Capsule().fill(theme.iconBg))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(ports.map { ":\($0.port)" }.joined(separator: " ") + " — more of this pane's servers")
+        .accessibilityLabel(Text(verbatim: "\(ports.count) more servers"))
+        .accessibilityIdentifier("pill.more")
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(ports) { port in
+                    HStack(spacing: 8) {
+                        Text(verbatim: PanePills.choiceTitle(port))
+                            .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                            .foregroundStyle(theme.text)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 8)
+                        if port.url != nil {
+                            Button("Open") {
+                                showing = false
+                                actions.openPort(port)
+                            }
+                            .controlSize(.small)
+                        }
+                        Button(port.forward == nil ? "Free…" : "Stop…") {
+                            showing = false
+                            actions.freePort(port, pane)
+                        }
+                        .controlSize(.small)
+                        if Settings.shared.activityEnabled {
+                            Button {
+                                showing = false
+                                actions.showInActivity(port)
+                            } label: {
+                                Image(systemName: "gauge.with.dots.needle.33percent")
+                            }
+                            .buttonStyle(.plain)
+                            .help("Show in Activity")
+                            .accessibilityLabel("Show in Activity")
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("pill.more.\(port.proto).\(port.port)")
+                }
+            }
+            .padding(12)
+            .frame(width: 360)
+            .environment(\.colorScheme, theme.isDark ? .dark : .light)
+        }
     }
 }
 

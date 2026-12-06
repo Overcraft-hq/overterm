@@ -279,6 +279,7 @@ version is tagged `v<version>`.
 - Activity: the header keeps only its controls; what the page says of itself — Reading…, order held, a stop's or a free's outcome, what is stopped with Resume All, the process limit, why a key did nothing, following — is a line under the list, and the header fits a narrow window
 - Activity: Group in the header is a menu of the six groupings with the current one ticked, instead of stepping to the next on each press (G still steps)
 - Activity: the parents and children in a process's detail are buttons — reachable with Tab, named by VoiceOver, lit under the pointer, their tooltip saying where they go
+- A pane's header shows at most three port pills; past that two and a +N whose list has each server's Open, Free… and Show in Activity, so a busy pane's header stays on one line
 
 ## 1.6.8 — 2026-11-26
 

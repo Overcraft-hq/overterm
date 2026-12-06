@@ -45,5 +45,35 @@ extension E2ERunner {
             "900 pt wide: what the page says is under the list, not in the header",
             status.map { status in filter.map { status.maxY <= $0.minY } ?? false } ?? false, "\(status ?? .zero)")
     }
+
+    /// A narrow split's pane header over five servers (ACT-U10): two pills
+    /// and a "+3", every one inside the header. A shadow tab of the run's
+    /// own pane, in a window of its own, so no census tick rewrites its
+    /// ports; nothing is pressed.
+    package func activityPanePillChecks(tab: Tab) {
+        guard let theme = app.theme else { return check("a theme for the pane header", false) }
+        let pane = tab.terminal
+        let shadow = Tab(terminal: pane)
+        let ports = (0..<5).map { index in
+            ListeningPort(pid: pid_t(4200 + index), process: "acme-server", port: 5170 + index, address: "127.0.0.1", start: 1)
+        }
+        shadow.panePorts = [ObjectIdentifier(pane): ports]
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 38), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(
+            rootView: PaneHeaderView(
+                tab: shadow, pane: pane, store: TabStore(), blocks: PaneBlocks(), theme: theme, actions: app.paneHeaderActions(for: shadow)))
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        guard let root = window.contentView else { return check("the pane header has a view", false) }
+        root.layoutSubtreeIfNeeded()
+        let drawn = ports.filter { Self.accessibilityElement("pill.tcp.\($0.port)", in: root) != nil }.map(\.port)
+        check("five servers: two pills drawn", drawn == [5170, 5171], "\(drawn)")
+        let more = Self.accessibilityElement("pill.more", in: root)
+        check("and a +3 holding the rest", more?.text.contains("3 more servers") == true, more?.text ?? "none")
+        let bounds = window.frame.insetBy(dx: -1, dy: -1)
+        let frames = (drawn.map { "pill.tcp.\($0)" } + ["pill.more"]).compactMap { Self.accessibilityElement($0, in: root)?.frame }
+        check("420 pt wide: every pill inside the header", !frames.isEmpty && frames.allSatisfy { bounds.contains($0) }, "\(frames)")
+    }
 }
 #endif
