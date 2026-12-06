@@ -4386,6 +4386,18 @@ destroying statement are there too).
   the last clicked column's sum and mean when its values are numbers
   (`ResultSelection.summary`); the inspector beside the grid reads the
   selected row whole, JSON laid out (`ValueInspector`).
+- **A table's structure** (DB-G4, `TableStructure`, pure;
+  `DatabaseSession.loadStructure`): PostgreSQL's `pg_attribute`,
+  `pg_constraint` and `pg_indexes` (its DDL built from them — it keeps no
+  CREATE TABLE —, a view's `pg_get_viewdef`), MySQL's and MariaDB's
+  `information_schema` and `SHOW CREATE TABLE`, SQLite's `pragma_*`
+  functions and `sqlite_master` — plain reads on the open driver, kept out
+  of the history, read only when a table opens in the panel, Copy DDL asks
+  or `db_schema` names a table; dropped with the catalog. The panel marks a
+  column PK, UNIQUE or FK → table(column), its default in the tooltip, and
+  lists the table's Indexes; `db_schema` with a table says them.
+  `TableStructureDriverTests`: SQLite always, the others with
+  `OVERTERM_DB_TESTS=1`.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,

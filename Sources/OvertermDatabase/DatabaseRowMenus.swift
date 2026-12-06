@@ -99,7 +99,7 @@ package enum DatabaseRowMenus {
         connection.readOnly ? .unavailable(title) : .item(title, destructive: destructive, action: action)
     }
 
-    package static func table(_ table: CatalogTable, connection: DatabaseConnection, actions: DatabaseActions) -> [RowMenuEntry] {
+    package static func table(_ table: CatalogTable, connection: DatabaseConnection, actions: DatabaseActions, session: DatabaseSession? = nil) -> [RowMenuEntry] {
         let run = { (sql: String) in actions.run(connection, sql) }
         if connection.kind == .kafka, table.schema == KafkaText.topicsSchema {
             return [
@@ -181,6 +181,19 @@ package enum DatabaseRowMenus {
             .item("Copy Name") { copy(table.name) },
             .item("Copy Qualified Name") { copy(qualified(table, on: connection)) },
             .item("Copy SELECT") { copy(select(table, limit: 100, on: connection)) },
+        ] + ddlEntry(table, connection: connection, session: session)
+    }
+
+    /// Copy DDL (DB-G4): the table's definition, read when asked.
+    private static func ddlEntry(_ table: CatalogTable, connection: DatabaseConnection, session: DatabaseSession?) -> [RowMenuEntry] {
+        guard let session, TableStructure.kinds.contains(connection.kind) else { return [] }
+        return [
+            .item("Copy DDL") {
+                Task { @MainActor in
+                    let structure = await session.loadStructure(table.name, in: table.schema, isView: table.isView)
+                    if let ddl = structure?.ddl { copy(ddl) }
+                }
+            }
         ]
     }
 

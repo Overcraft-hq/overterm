@@ -356,6 +356,7 @@ version is tagged `v<version>`.
 - Database: each connection's form says what agents may do there — off, schema only, read, or ask every time (production asks unless set) — and whether they see columns named like secrets, masked otherwise
 - Database: Explain in the console shows the statement's plan as a tree on PostgreSQL, MySQL, MariaDB, SQLite and ClickHouse; Explain Analyze asks first, since it runs the statement, and a Slow Queries row has Explain in Console
 - Database: a result cut at the row limit has Load More, which runs it again for more rows; the status bar searches the fetched rows and counts the selected ones with their sum and mean, and an inspector shows the selected row whole, JSON laid out
+- Database: on PostgreSQL, MySQL, MariaDB and SQLite an opened table shows its primary, unique and foreign keys and defaults on its columns and an Indexes group, its menu has Copy DDL, and agents' db_schema says them too
 
 ## 1.6.8 — 2026-11-26
 

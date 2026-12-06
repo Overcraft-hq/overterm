@@ -46,6 +46,14 @@ package enum DatabaseMCP {
                 await session.loadColumns(schema)
                 let columns = session.columns(of: table, in: schema)
                 guard !columns.isEmpty else { throw BrowserMCP.ToolError.result(message: "No table “\(table)” in \(schema).") }
+                // Its keys, defaults and indexes where the kind says them (DB-G4).
+                let name = columns.first?.table ?? table
+                if TableStructure.kinds.contains(session.connection.kind) {
+                    let isView = session.tables[schema]?.first { $0.name == name }?.isView ?? false
+                    if let structure = await session.loadStructure(name, in: schema, isView: isView), structure.failure == nil {
+                        return BrowserMCP.textResult("\(schema).\(name):\n" + structure.agentText(columns: columns))
+                    }
+                }
                 return BrowserMCP.textResult("\(schema).\(table):\n" + columns.map { "- \($0.name) \($0.type)" }.joined(separator: "\n"))
             }
             await session.loadColumns(schema)
@@ -423,7 +431,7 @@ package enum DatabaseMCP {
             [:]),
         tool(
             "db_schema",
-            "A database's schema: its tables with their columns — or, with “table”, one table's columns. Without “schema”, the connection's default.",
+            "A database's schema: its tables with their columns — or, with “table”, one table's columns (on PostgreSQL, MySQL, MariaDB and SQLite with their keys, foreign keys, defaults and indexes). Without “schema”, the connection's default.",
             [
                 "connection": ["type": "string", "description": "Its name, from db_connections (optional when there is one)."],
                 "schema": [

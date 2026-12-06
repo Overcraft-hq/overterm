@@ -174,6 +174,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         guard let driver else { return }
         tables = [:]
         columns = [:]
+        structures = [:]
         schemas = (try? await driver.schemas()) ?? schemas
     }
 
@@ -192,6 +193,37 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     package func columns(of table: String, in schema: String) -> [CatalogColumn] {
         columns[schema]?.filter { $0.table.caseInsensitiveCompare(table) == .orderedSame } ?? []
+    }
+
+    /// Tables' keys, indexes and definitions (DB-G4), by `schema.table`:
+    /// read only when one opens, Copy DDL asks, or an agent names it.
+    @Published package private(set) var structures: [String: TableStructure] = [:]
+    private var loadingStructures: Set<String> = []
+
+    package static func structureKey(_ table: String, in schema: String) -> String { "\(schema).\(table)" }
+
+    /// A table's structure, once — plain reads on the open driver, kept
+    /// out of the history; a failure kept with what the server said.
+    @discardableResult
+    package func loadStructure(_ table: String, in schema: String, isView: Bool = false) async -> TableStructure? {
+        let key = Self.structureKey(table, in: schema)
+        if let known = structures[key] { return known }
+        guard let queries = TableStructure.queries(kind: connection.kind, schema: schema, table: table, isView: isView) else { return nil }
+        if state != .open { await open() }
+        guard let driver, !loadingStructures.contains(key) else { return structures[key] }
+        loadingStructures.insert(key)
+        defer { loadingStructures.remove(key) }
+        var results: [QueryResult] = []
+        do {
+            for query in queries { results.append(try await driver.execute(query, limit: 10_000)) }
+        } catch {
+            let failed = TableStructure(failure: error.localizedDescription)
+            structures[key] = failed
+            return failed
+        }
+        let structure = TableStructure.parse(kind: connection.kind, schema: schema, table: table, isView: isView, results: results)
+        structures[key] = structure
+        return structure
     }
 
     // MARK: Running
@@ -259,6 +291,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         if statements.contains(where: { !connection.kind.onlyReads($0) }) {
             tables = [:]
             columns = [:]
+            structures = [:]
         }
     }
 
