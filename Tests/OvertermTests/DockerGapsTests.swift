@@ -139,6 +139,15 @@ final class DockerGapsTests: XCTestCase {
         XCTAssertEqual(DockerMountPlace.offer(tmpfs, remote: false), .init(copy: "/tmp", local: nil, volume: nil))
     }
 
+    // MARK: DOCK-G11
+
+    func testASecretIsShownOnlyOnALocalEngineNotProduction() {
+        XCTAssertNil(DockerSecretReveal.refusal(remoteHost: nil, production: false))
+        XCTAssertTrue(DockerSecretReveal.refusal(remoteHost: "builder", production: false)?.contains("remote") == true)
+        XCTAssertTrue(DockerSecretReveal.refusal(remoteHost: nil, production: true)?.contains("production") == true)
+        XCTAssertGreaterThan(DockerSecretReveal.seconds, 0)
+    }
+
     func testCleanUpsSummarySaysWhatGoes() {
         var plan = DockerPrunePlan()
         XCTAssertEqual(plan.summary, "Nothing is listed to remove.")

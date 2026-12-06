@@ -144,6 +144,7 @@ extension E2ERunner {
             check("and the restarts", texts.contains("Restarted 4 times"), "\(texts.filter { $0.contains("Restart") })")
             check("a check's output masked", !texts.contains { $0.contains("hunter2-secret") }, "\(texts.filter { $0.contains("hunter2") })")
             check("the mount listed", Self.accessibilityElement("docker.mount", in: view) != nil)
+            check("a secret's row offers Show", Self.accessibilityElement("docker.env.show", in: view) != nil)
             Self.accessibilityTree(false)
         }
         app.dockerActions.showVolume("ot-gaps-data")
