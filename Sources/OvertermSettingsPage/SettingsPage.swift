@@ -418,10 +418,8 @@ package struct SettingsPageView: View {
                     HStack {
                         Label(section.title, systemImage: section.symbol)
                         Spacer(minLength: 4)
-                        if model.searching {
-                            Text(verbatim: "\(section.matchCount(model.search))").monospacedDigit().font(.caption)
-                                .accessibilityIdentifier("settings.matchCount.\(section.rawValue)")
-                        }
+                        // The count's room; the count itself is laid over the button.
+                        if model.searching { matchCount(section).hidden() }
                     }
                     .foregroundStyle(model.section == section ? theme.text : theme.dimText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -431,11 +429,26 @@ package struct SettingsPageView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // Its own element: inside the button's label SwiftUI folds
+                // it into the button's one, its identifier gone.
+                .overlay(alignment: .trailing) {
+                    if model.searching {
+                        matchCount(section)
+                            .foregroundStyle(model.section == section ? theme.text : theme.dimText)
+                            .padding(.trailing, 10)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("settings.matchCount.\(section.rawValue)")
+                    }
+                }
             }
             Spacer()
         }
         .padding(14)
         .frame(width: 240)
+    }
+
+    private func matchCount(_ section: SettingsSection) -> some View {
+        Text(verbatim: "\(section.matchCount(model.search))").monospacedDigit().font(.caption)
     }
 
     private var content: some View {
