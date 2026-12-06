@@ -286,6 +286,7 @@ version is tagged `v<version>`.
 - Notes: Graph View finds a note by name — what it finds lit and centred, ↑↓ step through it, Return opens it — shows or hides orphans and notes not written yet, colours notes by their top-level folder with a legend, and VoiceOver reads each note in it
 - Notes: Find… works in a note's reading view — a bar over the page with Previous, Next and Done, "Not found" when the note doesn't say it; the keyboard goes to the page when the reading view opens, no longer left in the hidden text
 - Notes: New Note…, Note for This Branch, Last Command’s Output to Today’s Note, Ask an Agent About This Note… and Live Preview are in View ▸ Notes and can be given a key in Settings ▸ Keyboard Shortcuts (none by default)
+- Notes: the editor's header shows a note's mode — Source, Live or Reading — and switches it; the eye's tip says what it shows for a note, a drawing or a request, no longer "Preview Markdown" for all of them
 
 ## 1.6.8 — 2026-11-26
 

@@ -240,6 +240,24 @@ extension E2ERunner {
         app.toggleNoteLivePreview(nil)
         check("View ▸ Notes ▸ Live Preview switches the note's mode", editor.active?.livePreview == !wasLive)
         app.toggleNoteLivePreview(nil)
+        // The header says the note's mode and the eye says a note's words (NOTE-U6).
+        let eye = Self.find(NSButton.self, in: editor.view) { $0.identifier?.rawValue == "markdownPreviewButton" }
+        check("the eye's tip says a note's reading view", eye?.toolTip?.hasPrefix("Reading View") == true, eye?.toolTip ?? "no eye")
+        check(
+            "the header shows the note's mode",
+            editor.header.shownNoteMode == NoteMode.of(showsPreview: false, livePreview: wasLive), "\(String(describing: editor.header.shownNoteMode))")
+        editor.setNoteMode(.source)
+        check("Source shows the Markdown as written", editor.active?.livePreview == false && editor.header.shownNoteMode == .source)
+        editor.setNoteMode(.reading)
+        check("Reading opens the reading view", editor.active?.showsPreview == true && editor.header.shownNoteMode == .reading)
+        check("and the eye then says the way back", eye?.toolTip?.hasPrefix("Back to Editing the Note") == true, eye?.toolTip ?? "no eye")
+        editor.setNoteMode(.live)
+        check("Live goes back to Live Preview", editor.active?.showsPreview == false && editor.active?.livePreview == true)
+        if !wasLive { editor.setNoteMode(.source) }
+        app.openInEditor(scratch.appendingPathComponent("not-a-note.txt"))
+        check("a file that isn't a note shows no mode", await eventually(3) { editor.header.shownNoteMode == nil })
+        app.openNote(plan)
+        _ = await eventually(3) { editor.active?.url?.lastPathComponent == "Plan.md" }
         app.askAgentAboutNote(nil)
         check("Ask an Agent About This Note opens its sheet", await eventually(2) { self.window.attachedSheet != nil })
         if let sheet = window.attachedSheet { window.endSheet(sheet) }

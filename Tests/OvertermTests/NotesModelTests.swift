@@ -315,6 +315,27 @@ final class NoteReaderFindTests: XCTestCase {
     }
 }
 
+/// NOTE-U6: the eye says what it shows for each kind of file, and a note's
+/// mode is read from its two switches.
+final class NoteModeTests: XCTestCase {
+    func testTheEyeSaysEachKindInItsOwnWords() {
+        XCTAssertEqual(PreviewKind.markdown.title(showing: false), "Preview Markdown")
+        XCTAssertEqual(PreviewKind.note.title(showing: false), "Reading View")
+        XCTAssertEqual(PreviewKind.note.title(showing: true), "Back to Editing the Note")
+        XCTAssertEqual(PreviewKind.drawing.title(showing: false), "Show the Drawing")
+        XCTAssertEqual(PreviewKind.request.title(showing: false), "Back to the request")
+        for kind in [PreviewKind.note, .drawing] { XCTAssertFalse(kind.title(showing: false).contains("Markdown")) }
+    }
+
+    func testANotesModeComesFromItsSwitches() {
+        XCTAssertEqual(NoteMode.of(showsPreview: true, livePreview: true), .reading)
+        XCTAssertEqual(NoteMode.of(showsPreview: true, livePreview: false), .reading)
+        XCTAssertEqual(NoteMode.of(showsPreview: false, livePreview: true), .live)
+        XCTAssertEqual(NoteMode.of(showsPreview: false, livePreview: false), .source)
+        XCTAssertEqual(NoteMode.allCases.map(\.label), ["Source", "Live", "Reading"])
+    }
+}
+
 /// NOTE-U5: the notes' commands that were only ⌘K's rows are menu items
 /// and bindable commands, with no key by default.
 @MainActor

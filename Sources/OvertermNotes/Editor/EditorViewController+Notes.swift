@@ -605,6 +605,8 @@ extension EditorViewController {
         buffer.storage.endEditing()
         setLiveLayout(buffer.livePreview)
         paintVisible()
+        // The header says the mode it is in now (NOTE-U6).
+        header?.setNoteMode(NoteMode.of(showsPreview: buffer.showsPreview, livePreview: buffer.livePreview))
     }
 
     /// A click in Live Preview: a box ticks its task, a link opens — on
