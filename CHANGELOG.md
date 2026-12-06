@@ -378,6 +378,7 @@ version is tagged `v<version>`.
 - Docker: an agent's container list says which containers are its checkout's and which another's, and the question for an agent's stop, change, exec or compose on another checkout's says so in its title
 - Docker: Kill ends a container that won't stop at once (agents can ask to as well); a project's Down names its volumes and their sizes, and Down and Remove Volumes… takes them too, asked first
 - Docker: a container's Overview lists the health checks the engine keeps — time, exit code and output, secrets masked — how many failed in a row, and how many times it was restarted
+- Docker: a container's mounts can be copied; a bind mount's folder opens in Finder or Files when the engine is on this Mac, and a named volume's row shows it on Volumes
 
 ## 1.6.8 — 2026-11-26
 
