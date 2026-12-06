@@ -275,6 +275,7 @@ version is tagged `v<version>`.
 - Terraform: a root's card has Root Settings… — its shown name, a class set by hand and plan only or writable, written to settings.json in place; making a production root less strict asks for its name
 - Settings ▸ About: when updates can't be checked because gh isn't installed or signed in, it says so once beside the switch; an Overterm installed with Homebrew offers Upgrade in a Tab, which types brew upgrade --cask overterm without running it
 - Activity: with several rows selected, the menu and k, K and p offer Stop, Force Quit and Suspend over all of them (and Keep for Left Behind rows) — one question lists each, each is read again when you confirm, and any left alone is named with why
+- Activity: the page opens on the section you left it on, as it already kept the grouping, tree and sorts
 
 ## 1.6.8 — 2026-11-26
 

@@ -26,6 +26,8 @@ extension E2ERunner {
         monitor.interval = .seconds(600)
         let page = ActivityPageModel(monitor: monitor)
         page.isolated = false
+        // The section is kept (9.5): Processes, whatever a check left.
+        page.section = .processes
         page.grouping = .none
         page.tree = false
         guard let theme = app.theme else { return check("a theme", false) }
@@ -798,6 +800,8 @@ extension E2ERunner {
         monitor.setContext(context)
         let page = ActivityPageModel(monitor: monitor)
         page.isolated = false
+        // The section is kept (9.5): Processes, whatever a check left.
+        page.section = .processes
         page.grouping = .none
         page.tree = false
         guard let theme = app.theme else { return (CrowdedPublishes(), CrowdedPublishes()) }

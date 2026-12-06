@@ -195,8 +195,11 @@ final class ActivityPageKeysTests: XCTestCase {
         page.tree = false
         page.processSort = ResourceSort(column: "pid")
         page.portSort = ResourceSort(column: "process", ascending: false)
+        page.section = .listening
         // The next launch's page builds them as they were left.
         let again = ActivityPageModel(monitor: monitor)
+        XCTAssertEqual(again.section, .listening, "the section too")
+        XCTAssertEqual(again.filter(.listening), "", "the filter is each opening's own")
         XCTAssertEqual(again.grouping, .agent)
         XCTAssertFalse(again.tree)
         XCTAssertEqual(again.processSort, ResourceSort(column: "pid"))
@@ -205,6 +208,7 @@ final class ActivityPageKeysTests: XCTestCase {
         XCTAssertNil(ActivityPageModel(monitor: monitor).processSort, "no sort is kept as none")
         ActivityPageModel.forgetView()
         let fresh = ActivityPageModel(monitor: monitor)
+        XCTAssertEqual(fresh.section, .processes)
         XCTAssertEqual(fresh.grouping, .checkout)
         XCTAssertTrue(fresh.tree)
         XCTAssertEqual(fresh.processSort, ResourceSort(column: "cpu", ascending: false))

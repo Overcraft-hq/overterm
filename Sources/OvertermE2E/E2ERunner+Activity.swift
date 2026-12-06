@@ -100,6 +100,9 @@ extension E2ERunner {
 
         // Listening (2): the server's port, in its tab, This Mac only.
         check("2 is Listening", page.press("2") && page.section == .listening)
+        // ACT-U5: the section kept, as the grouping and sorts are — a page
+        // built now (the next launch's) opens on it.
+        check("the section is kept for the next launch", ActivityPageModel(monitor: page.monitor).section == .listening)
         let heard = await eventually(10) { page.content.ports.contains { $0.port == port } }
         let row = page.content.ports.first { $0.port == port }
         check(

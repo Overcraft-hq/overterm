@@ -184,6 +184,7 @@ package final class ActivityPageModel: ObservableObject {
     @Published package var section: Section = .processes {
         didSet {
             guard section != oldValue else { return }
+            AppEnvironment.defaults.set(section.rawValue, forKey: Self.sectionKey)
             syncList()
             byHand()
             selection = []
@@ -419,9 +420,11 @@ package final class ActivityPageModel: ObservableObject {
         for section in Section.allCases {
             if let saved = AppEnvironment.defaults.string(forKey: Self.scopeKey(section)), saved == "allTabs" { scopes[section] = .allTabs }
         }
-        // The view as it was left (9.5): grouping, tree or flat, the sorts.
-        // Set in init, so no observer runs and nothing is rebuilt yet.
+        // The view as it was left (9.5): the section, grouping, tree or
+        // flat, the sorts — the filter is each opening's own. Set in init,
+        // so no observer runs and nothing is rebuilt yet.
         let defaults = AppEnvironment.defaults
+        if let raw = defaults.string(forKey: Self.sectionKey), let saved = Section(rawValue: raw) { section = saved }
         if let raw = defaults.string(forKey: Self.groupingKey), let saved = ActivityGrouping(rawValue: raw) { grouping = saved }
         if defaults.object(forKey: Self.treeKey) != nil { tree = defaults.bool(forKey: Self.treeKey) }
         if let saved = Self.savedSort(forKey: Self.processSortKey) { processSort = saved }
@@ -430,6 +433,7 @@ package final class ActivityPageModel: ObservableObject {
     }
 
     private static func scopeKey(_ section: Section) -> String { "activity.page.scope.\(section.rawValue)" }
+    package nonisolated static let sectionKey = "activity.page.section"
     package nonisolated static let groupingKey = "activity.page.grouping"
     package nonisolated static let treeKey = "activity.page.tree"
     package nonisolated static let processSortKey = "activity.page.sort.processes"
@@ -437,7 +441,7 @@ package final class ActivityPageModel: ObservableObject {
 
     /// The view's keys, forgotten: a test's page starts as a new one does.
     package nonisolated static func forgetView() {
-        for key in [groupingKey, treeKey, processSortKey, portSortKey] { AppEnvironment.defaults.removeObject(forKey: key) }
+        for key in [sectionKey, groupingKey, treeKey, processSortKey, portSortKey] { AppEnvironment.defaults.removeObject(forKey: key) }
     }
 
     /// A sort as it is kept: `column:asc` or `column:desc`, "" for none.
