@@ -136,14 +136,14 @@ package struct PaneHeaderView: View {
                     HStack(spacing: 4) {
                         Image(systemName: blocks.promptQueue.paused ? "pause.circle" : "text.line.first.and.arrowtriangle.forward")
                             .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
-                        Text(verbatim: "\(blocks.promptQueue.count) queued").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                        Text(verbatim: Self.queueLabel(blocks)).font(.system(size: ChromeMetrics.text(11), weight: .medium))
                     }
                     .foregroundStyle(theme.text2)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(blocks.promptQueueHold.map { "Prompt queue — \($0.words)" } ?? "Prompt queue")
-                .accessibilityLabel("\(blocks.promptQueue.count) queued" as String)
+                .accessibilityLabel(Self.queueLabel(blocks))
                 .accessibilityValue(blocks.promptQueueHold?.words ?? "")
                 .accessibilityIdentifier("pane.promptQueue")
             }
@@ -617,6 +617,16 @@ private struct KubePinLostLabel: View {
 /// it runs, else ran last, against what Overterm can know of its context —
 /// `⎈ acme-prod` in the page's red, "probably" when only the kubeconfig's
 /// current context says so (`KubePaneWarning`).
+extension PaneHeaderView {
+    /// "2 queued", or "2 queued, next 09:00" when every prompt left waits
+    /// for its time (#61, scheduled sends).
+    package static func queueLabel(_ blocks: PaneBlocks, now: Date = Date()) -> String {
+        let count = "\(blocks.promptQueue.count) queued"
+        guard case .scheduled(let at) = blocks.promptQueueHold else { return count }
+        return "\(count), next \(PromptQueue.when(at, now: now))"
+    }
+}
+
 package struct KubeRunWarningLabel: View {
     @ObservedObject package var blocks: PaneBlocks
     /// The pane's own `KUBECONFIG`: where a `--context` in a pinned pane is looked up.
