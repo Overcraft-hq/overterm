@@ -53,6 +53,42 @@ package final class SpotlightModel: ObservableObject {
         }
     }
 
+    /// How a row is taken (EDIT-G12): ↩ opens it in the editor; on a file
+    /// or a line, ⌥↩ types its path into the terminal and ⌘↩ opens it in
+    /// the app picked for files (Open With). Other rows open as ↩.
+    package enum Choice: Equatable, Sendable { case open, insertPath, openExternally }
+
+    /// A file row's path in the checkout, and the line for a line's row.
+    package struct FileTarget: Equatable, Sendable {
+        package let path: String
+        package let line: Int?
+
+        package init(path: String, line: Int? = nil) {
+            self.path = path
+            self.line = line
+        }
+    }
+
+    /// What ⌥↩ and ⌘↩ act on: a file's or a line's row, nil for the rest
+    /// (the terminal, a note, a pane, more, refine). Pure.
+    package nonisolated static func fileTarget(of row: Row) -> FileTarget? {
+        switch row {
+        case .file(let path): FileTarget(path: path)
+        case .content(let match): FileTarget(path: match.path, line: match.line)
+        case .terminal, .note, .pane, .more, .refine: nil
+        }
+    }
+
+    /// What ⌥↩ types: the path as the shell's folder reaches it, `:line`
+    /// after it for a line, shell-quoted as the file tree's Insert Path
+    /// quotes, and a space so the next word can follow. Pure.
+    package nonisolated static func insertion(relativePath: String, line: Int?) -> String {
+        ShellPaths.shellQuoted(relativePath + (line.map { ":\($0)" } ?? "")) + " "
+    }
+
+    /// The keys a file's or a line's row takes beyond ↩, for the hint row.
+    package nonisolated static let fileKeysHint = "⌥↩ Insert Path · ⌘↩ Open in App"
+
     /// A selection as a query (EDIT-U4): trimmed, one line and not too long
     /// to be one — else nil, and the search opens empty. Pure.
     package nonisolated static func needle(fromSelection text: String) -> String? {
