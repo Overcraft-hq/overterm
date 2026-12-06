@@ -64,5 +64,63 @@ extension E2ERunner {
         app.toggleDiff(nil)
         check("closing the pane closes what it followed", await eventually(3) { fake.openStreams == base }, fake.streams)
     }
+
+    /// The panel by keyboard (DOCK-U4): rows walked, opened and folded, the
+    /// row's menu and the page's letters for its verbs — a verb's row busy
+    /// while it runs, one it can't do said with a × to dismiss it. The keys
+    /// go to the sidebar's own handler, as its key view hands them over.
+    func dockerPanelKeyChecks(_ fake: FakeDockerEngine, web: String) async {
+        let docker = DockerModel.shared
+        let panel = app.dockerPanel
+        let base = fake.openStreams
+        func key(_ characters: String, _ code: UInt16 = 0) -> NSEvent? {
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+        }
+        func press(_ characters: String, _ code: UInt16 = 0) -> Bool { key(characters, code).map { app.sidebarKey($0) } == true }
+        let tag = DockerPageModel.projectTag("ot-shop")
+        panel.keyRow = nil
+        app.focusColumn(.sidebar)
+        check("the panel takes the keyboard as the sidebar's", await eventually(3) { self.app.focusedColumn == .sidebar }, "\(app.focusedColumn)")
+        check("↓ stands on the first row, the checkout's project", press("j") && panel.keyRow == tag, panel.keyRow ?? "nil")
+        let first = panel.here.first?.containers.first?.Id
+        check("↓ again on its first container", press("", 125) && panel.keyRow == first, panel.keyRow ?? "nil")
+        _ = press("k")
+        check("↑ back", panel.keyRow == tag)
+        check("← folds the project", press("", 123) && panel.collapsed.contains(tag))
+        check("and its containers are no rows then", !panel.keyRows(showAll: false).contains(web))
+        check("→ unfolds it", press("", 124) && !panel.collapsed.contains(tag))
+
+        // The web container's row: its menu, and its verbs by the page's letters.
+        panel.keyRow = web
+        var titles: [String] = []
+        app.sidebarMenuRecorder = {
+            titles = $0; return true
+        }
+        _ = press("m")
+        app.sidebarMenuRecorder = nil
+        check("m opens the row's menu, its right click's", titles.contains("Restart") && titles.contains("Shell in a Tab"), "\(titles)")
+        check("s stops it, as on the page", press("s"))
+        check("its row busy while the engine works", panel.busy.contains(web) || docker.container(web)?.state == .exited)
+        check("stopped", await eventually(5) { docker.container(web)?.state == .exited && panel.busy.isEmpty })
+        check("e on a stopped one says why", press("e") && panel.error == "It isn't running.", panel.error ?? "nothing said")
+        let dismiss = await eventually(3) {
+            self.app.sidebarItem.flatMap { Self.accessibilityElement("docker.panel.error.dismiss", in: $0.viewController.view) } != nil
+        }
+        check("with a × to dismiss it", dismiss)
+        panel.error = nil
+        _ = press("s")
+        check("s starts it again", await eventually(5) { docker.container(web)?.state == .running && panel.busy.isEmpty })
+        check("l opens its logs on the right", press("l") && panel.picked == web && panel.tab == .logs && app.rightPane.mode == .container)
+        check("followed there", await eventually(3) { fake.openStreams == base + 1 }, fake.streams)
+        panel.keyRow = tag
+        check("↩ on the project opens it there instead", press("\r", 36) && panel.pickedProject == "ot-shop" && panel.picked == nil)
+        let escaped = press("\u{1b}", 53)
+        let back = await eventually(3) { self.app.focusedColumn == .terminal }
+        check("Esc gives the keyboard back to the terminal", escaped && back, "\(app.focusedColumn)")
+        app.toggleDiff(nil)
+        check("the slot closed, nothing followed", await eventually(3) { fake.openStreams == base }, fake.streams)
+    }
 }
 #endif

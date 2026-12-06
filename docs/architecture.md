@@ -6025,7 +6025,17 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   and Show Its Logs the panel's own —, the page's `composeFacts` through
   `facts`, the window drawing the slot again when they change); its merged
   logs (`DockerPanelModel.projectSession`) are followed only while the
-  slot shows its Logs tab, no column of its own. Until a project of its name (or one
+  slot shows its Logs tab, no column of its own. By keyboard (DOCK-U4),
+  only while the sidebar has it — a click on a row stands there and gives
+  it (`clicked`, `takeKeyboard`): `DockerPanelKey` (pure) walks
+  `keyRows` (the rows drawn, a folded project's containers left out),
+  ←/→ fold, ↩ opens the row on the right, `l` `y` `f` a container's tabs
+  there, `m` the row's verbs as an `NSMenu` at `keyAnchor`, and the
+  page's letters for a row's verbs (`DockerPanelKey.verbKeys`), one that
+  can't act saying why on the panel's line (`TerminalWindowController+DockerKeys`).
+  A verb the panel runs marks its container's row and its project's busy
+  until the engine answers (`busy`); the panel's line has a × to dismiss
+  it. Until a project of its name (or one
   made from its files) runs here, the checkout's compose file is also
   listed as its stack before it runs (above); when Compose can't be asked,
   the file still offers `up`. The panel, like the page,

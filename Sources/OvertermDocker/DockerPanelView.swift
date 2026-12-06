@@ -26,6 +26,18 @@ package final class DockerPanelModel: ObservableObject {
     @Published package var panelVisible = false
     @Published package var error: String?
     @Published package var collapsed: Set<String> = []
+    /// Containers a verb of the panel's is starting, stopping or
+    /// restarting now: their rows (and their project's) say so (DOCK-U4).
+    @Published package private(set) var busy: Set<String> = []
+    /// The row the keyboard stands on (DOCK-U4): a project's tag
+    /// (`DockerPageModel.projectTag`), a container's ID, or the test runs'
+    /// (`DockerPanelRow.testRunsID`). A click puts it there too.
+    @Published package var keyRow: String?
+    /// The view behind the row the keyboard stands on: where `m` opens its menu.
+    package let keyAnchor = RowMenuAnchor.Holder()
+    /// The window's: the keyboard to the sidebar, so a click on a row is
+    /// followed by its keys.
+    package var takeKeyboard: () -> Void = {}
     /// What can be done to a container or a project here: the page's verbs,
     /// with the panel starting and stopping (its errors are its own). The
     /// window sets them.
@@ -170,16 +182,65 @@ package final class DockerPanelModel: ObservableObject {
         return made
     }
 
+    /// A verb on containers, through the engine: each row busy until the
+    /// engine has answered (DOCK-U4), a failure said in the panel's line.
     package func act(_ action: DockerEngine.ContainerAction, on containers: [ContainerSummary]) {
         for container in containers {
+            let id = container.Id
+            busy.insert(id)
             Task {
                 do {
-                    try await docker.perform(action, on: container.Id)
+                    try await docker.perform(action, on: id)
                 } catch {
                     self.error = "\(action.rawValue.capitalized) \(container.name): \(error.localizedDescription)"
                 }
+                self.busy.remove(id)
             }
         }
+    }
+
+    /// Whether a verb runs on any of the project's containers.
+    package func isBusy(_ project: ComposeProject) -> Bool { project.containers.contains { busy.contains($0.Id) } }
+
+    // MARK: The keyboard (DOCK-U4)
+
+    /// The rows the keyboard walks, in the order drawn: this checkout's
+    /// projects, each with its containers unless folded, the plan's row,
+    /// then — when `showAll` lists them — what runs elsewhere and the test
+    /// runs' row.
+    package func keyRows(showAll: Bool) -> [String] {
+        var rows: [String] = []
+        for project in here {
+            let tag = DockerPageModel.projectTag(project.name)
+            rows.append(tag)
+            if !collapsed.contains(tag) { rows += project.containers.map(\.Id) }
+        }
+        if let plan { rows.append(DockerPageModel.projectTag(plan.name)) }
+        if showAll {
+            rows += others.map(\.Id)
+            if !runs.isEmpty { rows.append(DockerPanelRow.testRunsID) }
+        }
+        return rows
+    }
+
+    /// The row the keyboard stands on, while it is drawn.
+    package func keyItem(showAll: Bool) -> DockerPanelRow? {
+        guard let keyRow, keyRows(showAll: showAll).contains(keyRow) else { return nil }
+        if keyRow == DockerPanelRow.testRunsID { return .testRuns }
+        if let name = DockerPageModel.project(of: keyRow), let found = self.project(named: name) { return .project(found) }
+        return docker.container(keyRow).map { .container($0) }
+    }
+
+    /// ↑↓: the keyboard to the row above or below, in the panel's order.
+    package func moveKey(by step: Int, showAll: Bool) {
+        let rows = keyRows(showAll: showAll)
+        keyRow = DockerPanelKey.move(from: rows.contains(keyRow ?? "") ? keyRow : nil, by: step, in: rows)
+    }
+
+    /// A row clicked: the keyboard stands on it, and the sidebar has it.
+    package func clicked(_ row: String) {
+        keyRow = row
+        takeKeyboard()
     }
 }
 
@@ -225,9 +286,26 @@ package struct DockerPanelView: View {
                 PanelHeaderButton(symbol: "macwindow", help: KeyHints.help("The Docker page", command: "docker.page", keys: keys), action: openPage, theme: theme)
             }
             if let error = panel.error {
-                Text(verbatim: error).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
-                    .padding(.horizontal, 12).padding(.bottom, 6)
-                    .onTapGesture { panel.error = nil }
+                // Dismissed by its ×, said as such (DOCK-U4) — not by a
+                // click anywhere on it, which nothing showed.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: error).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        panel.error = nil
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                            .frame(width: 16, height: 16).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dismiss")
+                    .accessibilityLabel("Dismiss")
+                    .accessibilityIdentifier("docker.panel.error.dismiss")
+                }
+                .padding(.horizontal, 12).padding(.bottom, 6)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("docker.panel.error")
             }
             switch docker.connection {
             case .running: content
@@ -244,6 +322,17 @@ package struct DockerPanelView: View {
     }
 
     private var content: some View {
+        ScrollViewReader { proxy in
+            rows
+                // The row the keyboard stands on is brought into view.
+                .onChange(of: panel.keyRow) { _, row in
+                    guard let row else { return }
+                    proxy.scrollTo(row)
+                }
+        }
+    }
+
+    private var rows: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 section("This checkout")
@@ -252,12 +341,15 @@ package struct DockerPanelView: View {
                 ForEach(here) { project in
                     let group = DockerListGroup(project: project, containers: project.containers)
                     DockerProjectRow(
-                        group: group, folded: panel.collapsed.contains(group.id), busy: false, theme: theme,
+                        group: group, folded: panel.collapsed.contains(group.id), busy: panel.isBusy(project), theme: theme,
                         fold: { toggle(group.id) }, act: { _ in }, compact: true, updates: updates.summary(of: project).available.count
                     )
                     .padding(.horizontal, 8)
-                    .modifier(PanelProjectRowPress(name: project.name, panel: panel, theme: theme) { actions.showProject(project) })
+                    .modifier(
+                        PanelRowMarks(id: group.id, picked: panel.pickedProject == project.name, panel: panel, theme: theme) { actions.showProject(project) }
+                    )
                     .contextMenu { ResourceVerbMenu(verbs: panel.projectVerbs(project)) }
+                    .id(group.id)
                     if !panel.collapsed.contains(group.id) {
                         ForEach(project.containers) { container in row(container, inProject: true) }
                     }
@@ -288,8 +380,9 @@ package struct DockerPanelView: View {
             compact: true, updates: updates.summary(of: plan).available.count
         )
         .padding(.horizontal, 8)
-        .modifier(PanelProjectRowPress(name: plan.name, panel: panel, theme: theme) { actions.showProject(plan) })
+        .modifier(PanelRowMarks(id: group.id, picked: panel.pickedProject == plan.name, panel: panel, theme: theme) { actions.showProject(plan) })
         .contextMenu { ResourceVerbMenu(verbs: verbs) }
+        .id(group.id)
         if !panel.collapsed.contains(group.id) {
             ForEach(plan.services) { service in
                 DockerPlannedServiceRow(service: service, theme: theme, compact: true, folder: plan.workingDir)
@@ -325,6 +418,8 @@ package struct DockerPanelView: View {
     private func testRuns(_ runs: [TestcontainersSession], newest: TestcontainersSession) -> some View {
         let running = runs.reduce(0) { $0 + $1.running }
         return Button {
+            // The page takes the keyboard: the row is only stood on.
+            panel.keyRow = DockerPanelRow.testRunsID
             panel.showRun(newest.id)
         } label: {
             HStack(spacing: 8) {
@@ -341,8 +436,11 @@ package struct DockerPanelView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.accentText.opacity(panel.keyRow == DockerPanelRow.testRunsID ? 0.8 : 0), lineWidth: 1.5).padding(.horizontal, 4))
+        .background { if panel.keyRow == DockerPanelRow.testRunsID { RowMenuAnchor(panel.keyAnchor) } }
         .help("On the Docker page")
         .accessibilityIdentifier("docker.panel.testcontainers")
+        .id(DockerPanelRow.testRunsID)
     }
 
     /// No project here, before it runs or since.
@@ -384,16 +482,13 @@ package struct DockerPanelView: View {
     }
 
     private func row(_ container: ContainerSummary, inProject: Bool) -> some View {
-        Button {
-            show(container)
-        } label: {
-            DockerContainerRow(container: container, inProject: inProject, busy: false, docker: docker, theme: theme, open: actions.open, compact: true)
-                .padding(.horizontal, 8)
-                .background(RoundedRectangle(cornerRadius: 6).fill(panel.picked == container.Id && panel.slotVisible ? theme.rowSel : .clear))
-                .padding(.horizontal, 4)
-        }
-        .buttonStyle(.plain)
+        DockerContainerRow(
+            container: container, inProject: inProject, busy: panel.busy.contains(container.Id), docker: docker, theme: theme, open: actions.open, compact: true
+        )
+        .padding(.horizontal, 8)
+        .modifier(PanelRowMarks(id: container.Id, picked: panel.picked == container.Id, panel: panel, theme: theme) { show(container) })
         .contextMenu { ResourceVerbMenu(verbs: panel.verbs(container)) }
+        .id(container.Id)
     }
 
     private func toggle(_ id: String) {
@@ -425,20 +520,32 @@ package struct DockerPanelView: View {
     }
 }
 
-/// A project's row in the panel: a click opens it in the right slot
-/// (DOCK-U5) — its chevron still folds it — and, shown there, it is marked.
-private struct PanelProjectRowPress: ViewModifier {
-    let name: String
+/// A container's or a project's row in the panel: a click opens it in the
+/// right slot (a project's chevron still folds it — DOCK-U5) and stands
+/// the keyboard on it, giving the sidebar the keyboard (DOCK-U4). Shown
+/// on the right, it is filled; the keyboard's row is outlined, and holds
+/// the anchor `m` opens its menu at.
+private struct PanelRowMarks: ViewModifier {
+    let id: String
+    /// Whether the slot was given it: filled while the slot shows.
+    let picked: Bool
     @ObservedObject var panel: DockerPanelModel
     @ObservedObject var theme: ChromeTheme
     let open: () -> Void
 
     func body(content: Content) -> some View {
+        let keyed = panel.keyRow == id
         content
-            .background(RoundedRectangle(cornerRadius: 6).fill(panel.pickedProject == name && panel.slotVisible ? theme.rowSel : .clear).padding(.horizontal, 4))
+            .background(RoundedRectangle(cornerRadius: 6).fill(picked && panel.slotVisible ? theme.rowSel : .clear).padding(.horizontal, 4))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.accentText.opacity(keyed ? 0.8 : 0), lineWidth: 1.5).padding(.horizontal, 4))
+            .background { if keyed { RowMenuAnchor(panel.keyAnchor) } }
             .contentShape(Rectangle())
-            .onTapGesture(perform: open)
-            .help("Its logs and services, on the right")
+            .onTapGesture {
+                open()
+                panel.clicked(id)
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(keyed ? .isSelected : [])
     }
 }
 

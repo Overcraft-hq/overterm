@@ -136,6 +136,10 @@ extension TerminalWindowController {
         }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         guard modifiers.isEmpty else { return false }
+        // Docker's rows read the page's letters, shift kept (⇧E is the debug shell).
+        if sidebarPanel.panel == .docker, let key = DockerPanelKey(keyCode: event.keyCode, characters: event.characters) {
+            return dockerPanelKey(key)
+        }
         // Terraform's roots read their own letters, shift kept (⇧T is Test).
         if sidebarPanel.panel == .terraform, let key = TerraformPanelKey(keyCode: event.keyCode, characters: event.characters) {
             return terraformPanelKey(key)
