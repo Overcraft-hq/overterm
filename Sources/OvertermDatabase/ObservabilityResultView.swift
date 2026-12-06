@@ -18,7 +18,8 @@ package struct ObservabilityResultView: View {
 
     package var body: some View {
         switch payload {
-        case .series(let series): SeriesView(series: series, theme: theme, grid: grid)
+        case .series(let series):
+            SeriesView(series: series, theme: theme, grid: grid) { start, end in console.zoom(run, from: start, to: end) }
         case .logs(let lines): LogsView(lines: lines, run: run, console: console, theme: theme, openTrace: openTrace)
         case .traces(let traces): TracesView(traces: traces, theme: theme, open: openTrace)
         case .trace(let trace): WaterfallView(trace: trace, theme: theme)
@@ -42,9 +43,13 @@ private struct SeriesView: View {
     let series: [MetricSeries]
     @ObservedObject var theme: ChromeTheme
     let grid: () -> AnyView
+    /// A span dragged across the graph: the window asked again over it (DB-G12).
+    let zoom: (Date, Date) -> Void
     @State private var table = false
     @State private var hidden: Set<String> = []
     @State private var hover: Date?
+    @State private var dragFrom: Date?
+    @State private var dragTo: Date?
 
     /// Series drawn at most: more is a smear, and slow.
     static let drawn = 40
@@ -94,6 +99,10 @@ private struct SeriesView: View {
             if let hover {
                 RuleMark(x: .value("Time", hover)).foregroundStyle(theme.text3.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
+            if let dragFrom, let dragTo {
+                RectangleMark(xStart: .value("From", min(dragFrom, dragTo)), xEnd: .value("To", max(dragFrom, dragTo)))
+                    .foregroundStyle(theme.accentText.opacity(0.16))
+            }
         }
         .chartLegend(.hidden)
         .chartXAxis {
@@ -118,6 +127,18 @@ private struct SeriesView: View {
                             hover = nil
                         }
                     }
+                    .gesture(
+                        DragGesture(minimumDistance: 4)
+                            .onChanged { value in
+                                let origin = proxy.plotFrame.map { geometry[$0].origin.x } ?? 0
+                                if dragFrom == nil { dragFrom = proxy.value(atX: value.startLocation.x - origin, as: Date.self) }
+                                dragTo = proxy.value(atX: value.location.x - origin, as: Date.self)
+                            }
+                            .onEnded { _ in
+                                if let dragFrom, let dragTo, abs(dragTo.timeIntervalSince(dragFrom)) >= 1 { zoom(dragFrom, dragTo) }
+                                dragFrom = nil
+                                dragTo = nil
+                            })
             }
         }
         .accessibilityIdentifier("seriesChart")
