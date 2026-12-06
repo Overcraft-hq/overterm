@@ -3733,7 +3733,7 @@ driving it are in the same window as the code.
   page keeps its question until it shows (`BrowserWebView` says when it
   moves between windows), and a closing page cancels what is still open,
   since WebKit waits on every answer. JavaScript's `alert`, `confirm` and
-  `prompt`; the file chooser (`runOpenPanelWith`, an `NSOpenPanel` sheet);
+  `prompt`; the file chooser (`runOpenPanelWith`, an `NSOpenPanel` sheet at the tab's checkout or folder — `BrowserWorkspace.fileFolder`);
   HTTP Basic and Digest (`BrowserAuthRequest`: realm, "sent readable" over
   plain HTTP, asked again after a wrong answer up to three times) — the
   credential goes to WebKit `.forSession`, never into a log or the console,

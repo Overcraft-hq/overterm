@@ -32,6 +32,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// Reload on save for this page alone (BROW-G10): nil follows
     /// Settings ▸ Browser, else the page's tab menu set it.
     package var reloadsOnSave: Bool?
+    /// Where the page's file chooser opens: its tab's checkout (BROW-G1).
+    package var fileFolder: () -> URL? = { nil }
     /// target=_blank, window.open: a new page in the same browser (its tab
     /// strip), made with WebKit's configuration so the opener can talk to it.
     package var onOpenPage: ((WKWebViewConfiguration, URL?) -> WKWebView?)?

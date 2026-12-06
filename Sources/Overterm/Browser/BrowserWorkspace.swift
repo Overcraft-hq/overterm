@@ -22,6 +22,8 @@ package final class BrowserWorkspace: ObservableObject {
     package var secretValues: () -> [String] = { [] }
     /// Its terminal tab is pinned to production: an agent's screenshot is asked first.
     package var productionPinned: () -> Bool = { false }
+    /// Where a page's file chooser opens: its terminal tab's checkout or folder (BROW-G1).
+    package var fileFolder: () -> URL? = { nil }
     /// A page, its title or its address changed: the strip redraws.
     package let changed = PassthroughSubject<Void, Never>()
     private var pageObservers: [ObjectIdentifier: AnyCancellable] = [:]
@@ -33,6 +35,7 @@ package final class BrowserWorkspace: ObservableObject {
     package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true) -> BrowserSession {
         let page = BrowserSession(configuration: configuration, dataStore: configuration == nil ? dataStore() : nil)
         page.onOpenExternally = { [weak self] in self?.onOpenExternally?($0) }
+        page.fileFolder = { [weak self] in self?.fileFolder() }
         // An agent's call holds the page it acts on and those that page
         // opens (`holdAgentGuard`) — never the person's other pages.
         let id = ObjectIdentifier(page)
