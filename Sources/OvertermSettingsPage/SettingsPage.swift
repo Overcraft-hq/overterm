@@ -170,6 +170,9 @@ package final class SettingsPageModel: ObservableObject {
 
     package enum DraftAnswer: Equatable { case save, discard, cancel }
 
+    /// The question about unsaved edits is on the window now.
+    package private(set) var draftQuestionOpen = false
+
     /// What the question about unsaved edits says. Pure.
     package nonisolated static func draftQuestion(file: String, conflict: Bool) -> (message: String, detail: String) {
         (
@@ -186,7 +189,10 @@ package final class SettingsPageModel: ObservableObject {
     /// No window to ask on: nothing done, so nothing is lost unasked.
     package func settleDraft(settings: Settings, keybindings: Keybindings, then: @escaping @MainActor () -> Void) {
         guard draftEdited else { return then() }
-        guard let window = hostWindow?() else { return }
+        // One question at a time: a second ⌘W while it is up is ignored,
+        // never a second sheet that would act on a page already closed.
+        guard !draftQuestionOpen, let window = hostWindow?() else { return }
+        draftQuestionOpen = true
         let question = Self.draftQuestion(file: section.file, conflict: draftConflict)
         let alert = NSAlert()
         alert.messageText = question.message
@@ -197,6 +203,7 @@ package final class SettingsPageModel: ObservableObject {
         Task { @MainActor [weak self] in
             let response = await alert.beginSheetModal(for: window)
             guard let self else { return }
+            self.draftQuestionOpen = false
             switch Self.draftAnswer(response) {
             case .save:
                 // Asked, and Save chosen: the change under it is answered.
