@@ -167,6 +167,10 @@ package struct DockerImagesView: View {
                             ResourceVerbMenu(verbs: page.verbs(for: image, targets: page.imageSelection.contains(image.Id) ? selected : nil))
                         }
                     }
+                    if shown.isEmpty, !docker.images.isEmpty, !page.filter.isEmpty {
+                        Text(verbatim: DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+                            .accessibilityIdentifier("docker.images.empty")
+                    }
                 }
                 .listStyle(.inset)
                 .scrollContentBackground(.hidden)
@@ -448,6 +452,10 @@ package struct DockerVolumesView: View {
                     .listRowSeparator(.hidden)
                     .contextMenu { ResourceVerbMenu(verbs: page.verbs(for: volume)) }
                 }
+                if shown.isEmpty, !docker.volumes.isEmpty, !page.filter.isEmpty {
+                    Text(verbatim: DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+                        .accessibilityIdentifier("docker.volumes.empty")
+                }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
@@ -575,6 +583,10 @@ package struct DockerNetworksView: View {
                     .tag(network.Id)
                     .listRowSeparator(.hidden)
                     .contextMenu { ResourceVerbMenu(verbs: page.verbs(for: network)) }
+                }
+                if shown.isEmpty, !docker.networks.isEmpty, !page.filter.isEmpty {
+                    Text(verbatim: DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+                        .accessibilityIdentifier("docker.networks.empty")
                 }
             }
             .listStyle(.inset)
@@ -928,8 +940,9 @@ package struct DockerModelsView: View {
     }
 
     private func list(_ contents: ModelRunner.Contents) -> some View {
-        List(selection: $page.modelSelection) {
-            ForEach(contents.models) { model in
+        let shown = DockerResourceLists.models(contents.models, filter: page.filter)
+        return List(selection: $page.modelSelection) {
+            ForEach(shown) { model in
                 let loaded = contents.running.first { $0.runs(model) }
                 DockerResourceRow(
                     symbol: loaded == nil ? "cpu" : "bolt.fill", title: model.name,
@@ -944,7 +957,9 @@ package struct DockerModelsView: View {
                 .listRowSeparator(.hidden)
                 .contextMenu { ResourceVerbMenu(verbs: page.verbs(for: model)) }
             }
-            if contents.models.isEmpty { Text("No models pulled yet.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3) }
+            if let empty = DockerResourceLists.emptySentence(total: contents.models.count, shown: shown.count, filter: page.filter, none: "No models pulled yet.") {
+                Text(verbatim: empty).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).accessibilityIdentifier("docker.models.empty")
+            }
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)

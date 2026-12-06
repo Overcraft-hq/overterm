@@ -122,7 +122,7 @@ package struct AppleContainersView: View {
                     .listRowSeparator(.hidden)
                     .contextMenu { ResourceVerbMenu(verbs: page.verbs(for: container)) }
                 }
-                if shown.isEmpty { emptyLine(apple.containers.isEmpty ? "No containers. container run makes one." : "Nothing matches “\(page.filter)”.") }
+                if shown.isEmpty { emptyLine(apple.containers.isEmpty ? "No containers. container run makes one." : DockerResourceLists.nothingMatches(page.filter)) }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
@@ -160,7 +160,7 @@ package struct AppleContainersView: View {
             if !apple.read.contains(.images) {
                 ProgressView().controlSize(.small)
             } else if shown.isEmpty {
-                emptyLine(apple.images.isEmpty ? "No images. Pull… gets one." : "Nothing matches “\(page.filter)”.")
+                emptyLine(apple.images.isEmpty ? "No images. Pull… gets one." : DockerResourceLists.nothingMatches(page.filter))
             }
         }
         .listStyle(.inset)
@@ -186,7 +186,7 @@ package struct AppleContainersView: View {
             if !apple.read.contains(.volumes) {
                 ProgressView().controlSize(.small)
             } else if shown.isEmpty {
-                emptyLine(apple.volumes.isEmpty ? "No volumes." : "Nothing matches “\(page.filter)”.")
+                emptyLine(apple.volumes.isEmpty ? "No volumes." : DockerResourceLists.nothingMatches(page.filter))
             }
         }
         .listStyle(.inset)

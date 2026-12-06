@@ -236,6 +236,7 @@ version is tagged `v<version>`.
 - Search: Edit ▸ Search Terminal & Files… has a key of its own, ⌥⌘F, that works from the editor and any other focus — the editor's selection becomes the query (⌘F in the terminal is unchanged; ⇧⌘F stays Ghostty's)
 - Search: a list cut short says so — the scope's chip shows "50+", All's row "N+ in Files", and Files and Notes end with "More matches — refine the search"; the Files scope reads the checkout wider (100 names, 10 lines a file, 300 lines), as Notes does its vault
 - Search: the Files and Notes scopes say why they show nothing — "Searching…", "No files or lines match" (Notes: "No notes or lines match"), or "Not a git checkout" — instead of an empty space under the chips
+- Docker: each section of the page keeps its own filter — words typed on Containers no longer empty Images — and every list says "Nothing matches …" when its filter leaves nothing; Builds and Models are filtered too
 
 ## 1.6.8 — 2026-11-26
 

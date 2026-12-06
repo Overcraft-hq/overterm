@@ -812,7 +812,8 @@ extension TerminalWindowController {
     /// `testcontainers:<session>`) selected and in view: the filter
     /// cleared, its project or its run unfolded.
     package func revealOnDockerPage(_ tag: String) {
-        dockerPage.filter = ""
+        dockerPage.section = .containers
+        dockerPage.filters[.containers] = nil
         if let container = DockerModel.shared.container(tag) {
             dockerPage.runningOnly = dockerPage.runningOnly && container.state.isUp
             if let project = container.composeProject { dockerPage.collapsed.remove(DockerPageModel.projectTag(project)) }

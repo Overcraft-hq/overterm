@@ -417,8 +417,11 @@ package struct DockerPageView: View {
             DockerListColumns(sort: $page.sort, theme: theme)
                 .padding(.horizontal, 20)
             if groups.isEmpty {
-                Text(verbatim: "Nothing matches “\(page.filter)”.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
-                    .padding(.horizontal, 20).padding(.vertical, 8)
+                Text(verbatim: page.filter.isEmpty ? "No container is running." : DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(
+                    theme.text3
+                )
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .accessibilityIdentifier("docker.list.empty")
                 Spacer(minLength: 0)
             } else {
                 // An AppKit table of the same rows (DockerContainerTable): as a

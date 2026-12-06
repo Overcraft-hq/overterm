@@ -192,6 +192,19 @@ extension E2ERunner {
         page.command?.text = "containers name:web"
         page.runCommand()
         check(":containers name:web filters the list", page.command == nil && page.section == .containers && page.filter == "name:web", page.filter)
+        // DOCK-U2: a section's filter stays with it.
+        page.section = .networks
+        check("another section has its own filter, empty", page.filter.isEmpty, page.filter)
+        page.filter = "no-such-network"
+        Self.accessibilityTree(true)
+        let saidNothing = await eventually(5) {
+            self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.networks.empty", in: $0) } != nil || docker.networks.isEmpty
+        }
+        Self.accessibilityTree(false)
+        check("a list its filter empties says Nothing matches", saidNothing)
+        page.filter = ""
+        page.section = .containers
+        check("and the containers' is where it was typed", page.filter == "name:web", page.filter)
         page.filter = filterBefore
         // What the window says when it is under another app's, minimized
         // or hidden (an isolated run's window says nothing: it is set).

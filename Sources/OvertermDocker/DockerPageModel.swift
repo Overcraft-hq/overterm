@@ -181,7 +181,15 @@ package final class DockerPageModel: ObservableObject {
     }
 
     @Published package var section: Section = .containers
-    @Published package var filter = ""
+    /// What each section's filter says (DOCK-U2): typed in one section, it
+    /// stays there — another section's list is never emptied by words it
+    /// reads otherwise.
+    @Published package var filters: [Section: String] = [:]
+    /// The filter of the section on screen.
+    package var filter: String {
+        get { filters[section] ?? "" }
+        set { filters[section] = newValue.isEmpty ? nil : newValue }
+    }
     /// Stopped containers hidden.
     @Published package var runningOnly = false
     /// Container ids, `project:<name>` for a project's own row,
