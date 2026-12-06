@@ -51,12 +51,13 @@ package struct ThemeHistory: Equatable, Sendable {
 
 extension SettingsPageModel {
     /// A theme set from the page — a card, an import, the editor, Back,
-    /// the reset — remembered for Back (SET-U6), then written. nil: your
-    /// Ghostty config's theme.
+    /// the reset — written, then remembered for Back (SET-U6). A pick the
+    /// settings refuse (a settings.json that doesn't parse, a failed write)
+    /// leaves Back as it was. nil: your Ghostty config's theme.
     package func setTheme(_ name: String?, in slot: ThemeSlot, settings: Settings) {
         let old = settings.value(slot.key)?.string ?? ""
+        guard settings.set(slot.key, name.flatMap { $0.isEmpty ? nil : .string($0) }) else { return }
         themeHistory.picked(name ?? "", over: old, in: slot)
-        settings.set(slot.key, name.flatMap { $0.isEmpty ? nil : .string($0) })
     }
 
     /// A setting's row written: a theme's key through `setTheme`, as the

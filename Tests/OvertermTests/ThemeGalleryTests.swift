@@ -67,6 +67,23 @@ final class ThemeGalleryTests: XCTestCase {
         XCTAssertEqual(settings.value("appearance.theme")?.string, "Nord", "and Back undoes it")
     }
 
+    /// A pick the settings refuse — settings.json doesn't parse — leaves
+    /// Back where it was.
+    @MainActor func testARefusedPickKeepsBack() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("theme-refused-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let settings = Settings(url: dir.appendingPathComponent("settings.json"), watch: false)
+        let model = SettingsPageModel()
+        model.setTheme("Dracula", in: .dark, settings: settings)
+        model.setTheme("Nord", in: .dark, settings: settings)
+        try "{ \"appearance.theme\": \"Nord\",,".write(to: settings.url, atomically: true, encoding: .utf8)
+        settings.reload()
+        model.setTheme("Gruvbox Dark", in: .dark, settings: settings)
+        XCTAssertEqual(settings.value("appearance.theme")?.string, "Nord")
+        XCTAssertEqual(model.themeHistory.previous(in: .dark), "Dracula")
+    }
+
     /// A theme picked in a row — the search's list of Themes — is a pick
     /// as the gallery's is: Back offered after it.
     @MainActor func testAThemeSetInARowIsRememberedForBack() throws {
