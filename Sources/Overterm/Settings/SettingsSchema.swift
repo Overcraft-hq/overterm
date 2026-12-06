@@ -637,6 +637,16 @@ package enum SettingsSchema {
                 "Keeps other apps from reading what you type into a pane, while Overterm is in front. On at a password prompt whatever this says; a lock in the pane's header shows when.",
             kind: .toggle, defaultValue: .bool(false)),
         SettingSpec(
+            key: ShellIntegrationFeatures.sshEnvKey, section: .terminal, group: "SSH", title: "Fall back to xterm-256color over ssh",
+            help:
+                "ssh in a pane runs through Ghostty's +ssh: TERM becomes xterm-256color on the host unless Ghostty's terminfo is there, and COLORTERM, TERM_PROGRAM and TERM_PROGRAM_VERSION are sent if its sshd accepts them. Unset, your Ghostty config decides (Ghostty's default is off). New panes only.",
+            kind: .toggle, defaultValue: nil, ghostty: Settings.shellFeaturesOption),
+        SettingSpec(
+            key: ShellIntegrationFeatures.sshTerminfoKey, section: .terminal, group: "SSH", title: "Install Ghostty's terminfo on hosts you ssh to",
+            help:
+                "At the first connection to a host, writes the xterm-ghostty terminfo entry into ~/.terminfo on that host with its tic, so TERM stays xterm-ghostty there. Each host is remembered in ~/.local/state/ghostty/ssh_cache (ghostty +ssh-cache lists or forgets them). Unset, your Ghostty config decides (Ghostty's default is off). New panes only.",
+            kind: .toggle, defaultValue: nil, ghostty: Settings.shellFeaturesOption),
+        SettingSpec(
             key: "terminal.bell", section: .terminal, group: "Bell", title: "A program ringing the bell",
             help: "Marks its tab as waiting for you when you aren't looking at it, and sounds when you are.",
             kind: .choice([

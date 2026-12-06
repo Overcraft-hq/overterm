@@ -463,6 +463,7 @@ package final class E2ERunner {
             "echo ${GHOSTTY_SHELL_FEATURES:+integrated} > \(out("si").path)", file: out("si"), content: "integrated", "shell integration is on")
         await runAndExpect("echo 'Mixed Case_!' > \(out("chars").path)", file: out("chars"), content: "Mixed Case_!", "shifted characters survive")
         await versionChecks()
+        await sshIntegrationChecks()
     }
 
     /// The version, from the bundle (Scripts/make-app.sh): VERSION of the
