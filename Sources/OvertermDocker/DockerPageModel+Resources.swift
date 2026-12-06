@@ -132,14 +132,18 @@ extension DockerPageModel {
 
     /// A chat with it, in a terminal tab.
     package func runModel(_ model: RunnerModel) {
+        if refusedReadOnly("Chat with \(model.reference)") { return }
         actions?.run(DockerCommands.prefix(for: docker.endpoint) + "docker model run " + DockerCommands.quote(model.reference), nil)
     }
 
     /// A model by name, pulled in a terminal tab where its layers show.
     package func pullModel() {
+        if refusedReadOnly("Pull a Model") { return }
         actions?.askName("Pull a Model", "From Docker Hub (ai/…) or Hugging Face (hf.co/…):", "ai/smollm2") { [weak self] name in
             guard let self, !name.isEmpty else { return }
-            self.actions?.run(DockerCommands.prefix(for: self.docker.endpoint) + "docker model pull " + DockerCommands.quote(name), nil)
+            self.guardedChange("Pull \(name)") {
+                self.actions?.run(DockerCommands.prefix(for: self.docker.endpoint) + "docker model pull " + DockerCommands.quote(name), nil)
+            }
         }
     }
 
@@ -425,6 +429,7 @@ extension DockerPageModel {
     }
 
     package func removeBuild(_ build: DockerBuildRecord) {
+        if refusedReadOnly("Remove the build") { return }
         guard let cli = buildsCLI else { return }
         Task {
             do {
@@ -483,7 +488,7 @@ extension DockerPageModel {
     }
 
     package func importVolume(_ name: String, from file: URL) {
-        if let why = engineGuard?.readOnlyReason { return refuse("Import Into a New Volume", why) }
+        if refusedReadOnly("Import into \(name)") { return }
         transfer("Importing into \(name)") { [weak self, docker] in
             guard let engine = docker.engine, let image = await self?.helperImage() else { throw DockerError.noHelperImage }
             try await engine.import(volume: name, from: file, using: image)
@@ -494,7 +499,7 @@ extension DockerPageModel {
 
     /// A copy under another name: exported, then imported.
     package func cloneVolume(_ volume: VolumeSummary, as name: String) {
-        if let why = engineGuard?.readOnlyReason { return refuse("Clone \(volume.shortName)", why) }
+        if refusedReadOnly("Clone \(volume.shortName)") { return }
         transfer("Cloning \(volume.shortName)") { [weak self, docker] in
             guard let engine = docker.engine, let image = await self?.helperImage() else { throw DockerError.noHelperImage }
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-clone-\(UUID().uuidString).tar")
@@ -591,7 +596,8 @@ extension DockerPageModel {
     package func run(_ spec: DockerRunSpec) {
         runSpec = nil
         guard !spec.image.isEmpty else { return }
-        actions?.run(spec.line(prefix: DockerCommands.prefix(for: docker.endpoint)), nil)
+        let line = spec.line(prefix: DockerCommands.prefix(for: docker.endpoint))
+        guardedChange("Run \(spec.image)") { [weak self] in self?.actions?.run(line, nil) }
     }
 
     /// What would make `container` again, as a `docker run` (its image's
@@ -611,6 +617,7 @@ extension DockerPageModel {
 
     /// The Run window, filled in as `container` was made — a new name.
     package func runAnother(like container: ContainerSummary) {
+        if refusedReadOnly("Run Another Like It") { return }
         Task {
             guard var spec = await runSpec(like: container) else { return }
             spec.name = ""
@@ -626,6 +633,13 @@ extension DockerPageModel {
     /// of it (an emulated image's native one), shown as `image (platform)`;
     /// an image without one says so.
     package func pull(_ name: String, platform: DockerPlatform? = nil) {
+        let image = name.trimmingCharacters(in: .whitespaces)
+        guard !image.isEmpty else { return }
+        guardedChange("Pull \(image)") { [weak self] in self?.pullNow(image, platform: platform) }
+    }
+
+    /// A pull already asked about (one, or Pull Updates' all at once).
+    private func pullNow(_ name: String, platform: DockerPlatform? = nil) {
         let image = name.trimmingCharacters(in: .whitespaces)
         let key = platform.map { "\(image) (\($0.description))" } ?? image
         guard !image.isEmpty, let engine = docker.engine, pulls[key]?.done != false else { return }
@@ -693,12 +707,19 @@ extension DockerPageModel {
     /// CLI signs in as it did for the check.
     package func pullUpdates(images: [ImageSummary]) {
         var seen = Set<String>()
+        var hub: [String] = []
         var elsewhere: [String] = []
         for tag in images.flatMap(\.tags) where updates.state(of: tag) == .available {
             guard let reference = DockerImageReference(tag), let key = reference.key, seen.insert(key).inserted else { continue }
-            if reference.domain == "docker.io" { pull(tag) } else { elsewhere.append(tag) }
+            if reference.domain == "docker.io" { hub.append(tag) } else { elsewhere.append(tag) }
         }
-        if !elsewhere.isEmpty { actions?.run(DockerCommands.pull(elsewhere, endpoint: docker.endpoint), nil) }
+        guard !hub.isEmpty || !elsewhere.isEmpty else { return }
+        let all = hub + elsewhere
+        guardedChange(all.count == 1 ? "Pull \(all[0])" : "Pull \(all.count) images") { [weak self] in
+            guard let self else { return }
+            for tag in hub { self.pullNow(tag) }
+            if !elsewhere.isEmpty { self.actions?.run(DockerCommands.pull(elsewhere, endpoint: self.docker.endpoint), nil) }
+        }
     }
 
     /// A project's: `docker compose pull <services>` in a tab in its
@@ -706,7 +727,9 @@ extension DockerPageModel {
     package func pullUpdates(_ project: ComposeProject) {
         let services = updates.summary(of: project).available.map(\.service)
         guard !services.isEmpty else { return }
-        runCompose(project, "pull", services: services, in: project.workingDir.map { URL(fileURLWithPath: $0) })
+        guardedChange("Pull \(project.name)'s updates") { [weak self] in
+            self?.runCompose(project, "pull", services: services, in: project.workingDir.map { URL(fileURLWithPath: $0) })
+        }
     }
 
     /// Docker Hub's images for a term, through the engine — only when
@@ -732,12 +755,15 @@ extension DockerPageModel {
 
     package func tag(_ image: ImageSummary, as name: String) {
         let (repository, tag) = DockerEngine.split(name.trimmingCharacters(in: .whitespaces))
-        Task {
-            do {
-                try await docker.engine?.tag(image: image.Id, repository: repository, tag: tag)
-                docker.load(.images)
-            } catch {
-                self.error = "Tag \(image.shortID): \(error.localizedDescription)"
+        guardedChange("Tag \(image.tags.first ?? image.shortID) as \(repository):\(tag)") { [weak self] in
+            Task {
+                guard let self else { return }
+                do {
+                    try await self.docker.engine?.tag(image: image.Id, repository: repository, tag: tag)
+                    self.docker.load(.images)
+                } catch {
+                    self.error = "Tag \(image.shortID): \(error.localizedDescription)"
+                }
             }
         }
     }

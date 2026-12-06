@@ -47,6 +47,9 @@ extension E2ERunner {
                     $0.stringValue.hasPrefix(WriteConfirmation.productionMark) && $0.textColor == WriteConfirmation.productionRed
                 } == true,
             typedNameField()?.placeholderString ?? "no field")
+        check(
+            "its button stays greyed until the name is typed",
+            Self.find(NSButton.self, in: window.attachedSheet?.contentView) { $0.title == "Remove" }?.isEnabled == false)
         typedNameField()?.stringValue = "acme"
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
         // The wrong name's alert, dismissed.
@@ -75,7 +78,7 @@ extension E2ERunner {
                 "a read-only engine refuses the remove, asking nothing", window.attachedSheet == nil && page.error?.contains("writable: false") == true,
                 page.error ?? "no banner")
             page.error = nil
-            try? await docker.remove(kept, force: true)
+            await dockerReadOnlyChecks(fake, container: other)
         }
         if let view = app.pages.view(.docker) {
             Self.accessibilityTree(true)
@@ -83,6 +86,52 @@ extension E2ERunner {
             Self.accessibilityTree(false)
             check("and its card says Read-only", readOnly)
         }
+        Settings.shared.set("docker.engines", nil)
+        if await eventually(5, { docker.engineGuard?.writable == true && docker.engine?.writeRefusal == nil }) {
+            try? await docker.remove(kept, force: true)
+        }
+    }
+
+    /// `writable: false` means the engine takes no write from Overterm:
+    /// the verbs that write greyed with why, those that read offered; a
+    /// rename, Run and a pull refused on the page with no tab typed and
+    /// nothing sent; the engine's own write refused unsent, its reads
+    /// answered.
+    private func dockerReadOnlyChecks(_ fake: FakeDockerEngine, container: ContainerSummary) async {
+        let docker = DockerModel.shared
+        let page = app.dockerPage
+        let said = "read-only in Settings ▸ Docker ▸ Engines"
+        let verbs = page.verbs(for: container)
+        func greyed(_ title: String) -> Bool { verbs.first { $0.title == title }?.unavailable?.contains(said) == true }
+        check(
+            "a read-only engine's writing verbs are greyed with why",
+            ["Start", "Rename…", "Settings…", "Run Another Like It…", "Remove…"].allSatisfy(greyed),
+            verbs.map { "\($0.title): \($0.unavailable ?? "-")" }.joined(separator: "; "))
+        check(
+            "its reading verbs stay",
+            ["Copy Name", "Copy as docker run", "Export Filesystem…"].allSatisfy { title in !greyed(title) && verbs.contains { $0.title == title } })
+        let writes = fake.requests.filter { !$0.hasPrefix("GET ") }.count
+        let tabs = app.store.tabs.count
+        page.rename(container, to: "ot-prod-renamed")
+        check("a rename is refused, saying why", page.error?.contains(said) == true, page.error ?? "no banner")
+        page.error = nil
+        page.run(DockerRunSpec(image: "alpine:3"))
+        check("Run is refused, no tab typed", page.error?.contains(said) == true && app.store.tabs.count == tabs, page.error ?? "no banner")
+        page.error = nil
+        page.pull("ot-ro-never:1")
+        check("a pull is refused", page.error?.contains(said) == true && page.pulls["ot-ro-never:1"] == nil, page.error ?? "no banner")
+        page.error = nil
+        var engineSaid = ""
+        do {
+            try await docker.engine?.rename(container: container.Id, to: "ot-prod-renamed")
+        } catch {
+            engineSaid = error.localizedDescription
+        }
+        check("the engine itself refuses a write", engineSaid.contains(said), engineSaid)
+        let inspected = (try? await docker.engine?.container(container.Id)) != nil
+        check("and still answers reads", inspected)
+        await pause(0.3)
+        check("nothing that writes reached the engine", fake.requests.filter { !$0.hasPrefix("GET ") }.count == writes, "\(fake.requests.suffix(4))")
     }
 }
 #endif

@@ -964,12 +964,13 @@ package final class DockerPageModel: ObservableObject {
         case _ where section == .apple:
             return pressApple(key)
         case .cleanUp:
-            cleaning = true
+            if !refusedReadOnly("Clean Up") { cleaning = true }
             return true
         case .run where section == .models:
             for model in selectedModels.prefix(1) { runModel(model) }
             return true
         case .run:
+            if refusedReadOnly("Run") { return true }
             let image = section == .images ? docker.images.first { imageSelection.contains($0.Id) }?.tags.first : detailed?.Image
             runSpec = DockerRunSpec(image: image ?? "")
             return true
@@ -1000,15 +1001,17 @@ package final class DockerPageModel: ObservableObject {
         case .shell:
             guard selected.contains(where: { $0.state == .running }) else { return refuse(key, among: selected) }
             for container in selected.prefix(4) where container.state == .running {
-                actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil)
+                guardedExec(container, "Open a shell") { [weak self] in self?.actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil) }
             }
         case .debugShell:
             guard let container = selected.first(where: { $0.state == .running }) else { return refuse(key, among: selected) }
-            actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
+            guardedExec(container, "Open a debug shell") { [weak self] in
+                self?.actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
+            }
         case .client:
             let client = selected.first { $0.state == .running && (clientKind(of: $0) != nil || DockerClient.listsImageByID($0)) }
             guard let client else { return refuse(key, among: selected) }
-            openClient(client)
+            guardedExec(client, "Open its client") { [weak self] in self?.openClient(client) }
         case .open:
             guard let url = selected.compactMap({ docker.ports(of: $0).first?.url }).first else { return refuse(key, among: selected) }
             actions?.open(url)
@@ -1168,7 +1171,7 @@ package final class DockerPageModel: ObservableObject {
         case "up": startUp(.project(project))
         case "logs": runCompose(project, "logs -f --tail 100", in: folder)
         case "watch": runCompose(project, "watch", in: folder)
-        case "pull": runCompose(project, "pull", in: folder)
+        case "pull": guardedChange("Pull \(project.name)'s images") { [weak self] in self?.runCompose(project, "pull", in: folder) }
         case "start": act(.start, on: lasting)
         case "stop": act(.stop, on: lasting.filter { $0.state.isUp })
         case "restart": act(.restart, on: lasting)
@@ -1203,7 +1206,7 @@ package final class DockerPageModel: ObservableObject {
                 "Watch “\(project.name)” from this checkout?",
                 "A project of that name runs from \(there). Compose makes it again from this checkout's files and replaces its containers.", "Watch",
                 watch)
-        case "pull": runCompose(project, "pull", in: folder)
+        case "pull": guardedChange("Pull \(project.name)'s images") { [weak self] in self?.runCompose(project, "pull", in: folder) }
         default: break
         }
     }

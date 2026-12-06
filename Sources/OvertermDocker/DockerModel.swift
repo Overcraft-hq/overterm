@@ -131,6 +131,24 @@ package final class DockerModel: ObservableObject {
         resolve = endpoint
         self.retries = retries
         self.poll = poll
+        // A read-only engine's reason follows the settings (DOCK-G1): read
+        // again once a change has landed.
+        settingsChange = Settings.shared.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.updateWriteRefusal() }
+        }
+    }
+
+    /// Each engine's `docker.engines` entry; a test's own in place of the
+    /// settings'.
+    package var engineSettings: @MainActor () -> [String: DockerEngineSettings] = { Settings.shared.dockerEngines } {
+        didSet { updateWriteRefusal() }
+    }
+    private var settingsChange: AnyCancellable?
+
+    /// The engine refuses writes while its entry says `writable: false`:
+    /// the API's own check (`DockerEngine.checkWrite`), under the page's.
+    package func updateWriteRefusal() {
+        engine?.writeRefusal = engineGuard?.readOnlyReason
     }
 
     // MARK: Connecting
@@ -222,9 +240,11 @@ package final class DockerModel: ObservableObject {
                 // missed: the stream connects as it is made.
                 let events = engine.events()
                 self.engine = engine
+                updateWriteRefusal()
                 info = await DockerUsageMonitor.within(.seconds(10), { try? await engine.info() })
                 runtime = DockerRuntime.of(endpoint, operatingSystem: info?.OperatingSystem)
                 runtimeStatus = .running
+                updateWriteRefusal()
                 connection = .running(version)
                 attempt = 0
                 await reload()

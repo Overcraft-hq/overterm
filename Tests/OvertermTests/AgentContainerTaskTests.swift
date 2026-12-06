@@ -69,7 +69,7 @@ final class AgentContainerTaskTests: XCTestCase {
         let context = URL(fileURLWithPath: "/Applications/Overterm Dev.app/Contents/Resources/agent-container")
         XCTAssertEqual(
             AgentContainers.buildCommand(context: context),
-            "docker build -t overterm/agent:2 '/Applications/Overterm Dev.app/Contents/Resources/agent-container'")
+            "docker build -t overterm/agent:3 '/Applications/Overterm Dev.app/Contents/Resources/agent-container'")
         let fake = FakeDockerEngine(socket: "/tmp/ot-unused-\(UUID().uuidString.prefix(6)).sock")
         fake.addImage("debian:trixie-slim", size: 1)
         XCTAssertFalse(AgentContainers.isBuilt(among: fake.allImages))
@@ -117,9 +117,8 @@ final class AgentContainerTaskTests: XCTestCase {
             if case .unavailable(let why) = AgentContainerOffer.offer(agent: agent, macOSProject: mac, docker: docker) { return why }
             return "offered"
         }
-        XCTAssertTrue(why(.codex).hasPrefix("Not yet"), why(.codex))
-        XCTAssertTrue(why(.codex).contains("Codex"))
-        for agent in Agent.allCases where agent != .claude { XCTAssertNotEqual(why(agent), "offered", agent.rawValue) }
+        XCTAssertEqual(why(.codex), "offered", "Codex is in the image (stage 4)")
+        for agent in Agent.allCases where !AgentContainerOffer.agents.contains(agent) { XCTAssertNotEqual(why(agent), "offered", agent.rawValue) }
         XCTAssertTrue(why(.claude, mac: true).hasPrefix("Linux projects only"), why(.claude, mac: true))
         XCTAssertTrue(why(.claude, mac: true).contains("sandbox"))
         XCTAssertTrue(why(.claude, .notAnswering).contains("isn't answering"))
@@ -134,7 +133,8 @@ final class AgentContainerTaskTests: XCTestCase {
         XCTAssertEqual(AgentContainerOffer.choices(sandbox: false, container: .unavailable("x")), [.none])
 
         let notes = AgentContainerOffer.notes(imageBuilt: false, image: "overterm/agent:1", hasTask: true, hasPin: true)
-        XCTAssertTrue(notes.contains { $0.contains("host.docker.internal") && $0.contains("isn't built yet") })
+        XCTAssertTrue(notes.contains { $0.hasPrefix("Network: open") && $0.contains("host.docker.internal") })
+        XCTAssertTrue(notes.contains { $0.contains("isn't built on this engine yet") })
         XCTAssertTrue(notes.contains { $0.contains("Build Image…") && $0.contains("overterm/agent:1") })
         XCTAssertTrue(notes.contains { $0.contains("/login") })
         XCTAssertTrue(notes.contains { $0.contains("isn't sent") })

@@ -83,6 +83,8 @@ package final class FakeDockerEngine: @unchecked Sendable {
             package var CapDrop: [String]?
             package var SecurityOpt: [String]?
             package var PortBindings: [String: [PortBinding]]?
+            /// An agent container's egress (`AgentEgressSpec`).
+            package var ReadonlyRootfs: Bool?
         }
         package struct Mount: Decodable, Equatable, Sendable {
             package var `Type`: String
@@ -312,7 +314,9 @@ package final class FakeDockerEngine: @unchecked Sendable {
         service: String? = nil, ports: [DockerPort] = [], env: [String] = [], health: String? = nil, imageID: String? = nil,
         volumes: [String] = [], configFiles: [String]? = nil, labels extra: [String: String] = [:], created: Int? = nil
     ) -> String {
-        let id = String((name + UUID().uuidString).utf8.map { String(format: "%02x", $0) }.joined().prefix(64))
+        // 64 hex digits as the engine's, unique: the name's own bytes cut to 64
+        // made two names sharing their first 32 characters one id.
+        let id = SHA256.hash(data: Data((name + UUID().uuidString).utf8)).map { String(format: "%02x", $0) }.joined()
         var labels: [String: String] = [:]
         if let project {
             labels["com.docker.compose.project"] = project
@@ -604,6 +608,29 @@ package final class FakeDockerEngine: @unchecked Sendable {
 
     /// The networks there are now, by name.
     package var networkNames: [String] { locked { networks.map(\.Name) } }
+    /// A network by its name, as the engine keeps it.
+    package func network(named name: String) -> NetworkSummary? { locked { networks.first { $0.Name == name } } }
+
+    /// `POST /networks/create`: its name, driver, `Internal` and labels kept;
+    /// a name taken is a 409, as the engine's `CheckDuplicate`.
+    private func createNetwork(_ body: Data) -> Answer {
+        struct Request: Decodable {
+            var Name: String
+            var Driver: String?
+            var Internal: Bool?
+            var Labels: [String: String]?
+        }
+        guard let request = try? JSONDecoder().decode(Request.self, from: body) else { return Self.error(400, "bad request") }
+        if locked({ networks.contains { $0.Name == request.Name } }) { return Self.error(409, "network with name \(request.Name) already exists") }
+        addNetwork(request.Name, labels: request.Labels ?? [:])
+        locked {
+            if let at = networks.firstIndex(where: { $0.Name == request.Name }) {
+                networks[at].Internal = request.Internal
+                networks[at].Driver = request.Driver ?? "bridge"
+            }
+        }
+        return .json(201, Data(#"{"Id":"\#(request.Name)-id","Warning":""}"#.utf8))
+    }
     /// The volumes there are now, by name.
     package var volumeNames: [String] { locked { volumes.map(\.Name) } }
     /// The images there are now, by id.
@@ -783,6 +810,7 @@ package final class FakeDockerEngine: @unchecked Sendable {
             let tag = query["tag"] ?? "latest"
             return pull((query["fromImage"] ?? "") + (DockerImageReference.isDigest(tag) ? "@" : ":") + tag, platform: query["platform"])
         case "commit" where method == .POST: return commit(query)
+        case "networks" where !named && verb == "create" && method == .POST: return createNetwork(body)
         case "networks" where named && ["connect", "disconnect"].contains(verb):
             return other(method, kind, id, named, body, query.merging(["_verb": verb]) { $1 })
         case "images", "volumes", "networks": return other(method, kind, id, named, body, query)
