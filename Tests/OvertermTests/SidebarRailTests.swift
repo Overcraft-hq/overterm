@@ -25,13 +25,16 @@ final class SidebarRailTests: XCTestCase {
     /// API client and the notes — the order the rail draws and the order
     /// somebody reaches for them in.
     func testThePanelsInOrder() {
-        XCTAssertEqual(SidebarPanel.allCases, [.files, .git, .sessions, .snippets, .api, .notes, .database, .docker, .kubernetes, .terraform])
+        XCTAssertEqual(SidebarPanel.allCases, [.files, .git, .sessions, .snippets, .api, .notes, .database, .docker, .kubernetes, .terraform, .tabs])
         XCTAssertEqual(SidebarPanel.files.title, "Files")
         XCTAssertEqual(SidebarPanel.git.title, "Overgit")
         XCTAssertEqual(SidebarPanel.api.title, "API")
         XCTAssertEqual(SidebarPanel.notes.title, "Notes")
         XCTAssertEqual(SidebarPanel.terraform.title, "Terraform")
         XCTAssertEqual(SidebarPanel.terraform.toggleKey, "terraform.enabled")
+        XCTAssertEqual(SidebarPanel.tabs.title, "Tabs")
+        XCTAssertEqual(SidebarPanel.tabs.toggleKey, "general.verticalTabs")
+        XCTAssertEqual(SettingsSchema.byKey["general.verticalTabs"]?.defaultValue, .bool(false), "the vertical tab list is off by default")
     }
 
     /// The optional panels' icons are there only while Settings has them
@@ -55,7 +58,7 @@ final class SidebarRailTests: XCTestCase {
         XCTAssertEqual(SidebarPanel.ordered([]), SidebarPanel.allCases)
         XCTAssertEqual(
             SidebarPanel.ordered(["database", "files", "nope", "database", "git"]),
-            [.database, .files, .git, .sessions, .snippets, .api, .notes, .docker, .kubernetes, .terraform])
+            [.database, .files, .git, .sessions, .snippets, .api, .notes, .docker, .kubernetes, .terraform, .tabs])
     }
 
     /// Moving goes past the next icon you can see: a hidden panel between
@@ -65,10 +68,10 @@ final class SidebarRailTests: XCTestCase {
         let visible: [SidebarPanel] = [.files, .git, .api, .database]  // sessions, snippets, notes, docker off
         XCTAssertEqual(
             SidebarPanel.moving(.api, by: -1, in: order, visible: visible),
-            [.files, .api, .git, .sessions, .snippets, .notes, .database, .docker, .kubernetes, .terraform])
+            [.files, .api, .git, .sessions, .snippets, .notes, .database, .docker, .kubernetes, .terraform, .tabs])
         XCTAssertEqual(
             SidebarPanel.moving(.api, by: 1, in: order, visible: visible),
-            [.files, .git, .sessions, .snippets, .notes, .database, .api, .docker, .kubernetes, .terraform])
+            [.files, .git, .sessions, .snippets, .notes, .database, .api, .docker, .kubernetes, .terraform, .tabs])
         XCTAssertEqual(SidebarPanel.moving(.files, by: -1, in: order, visible: visible), order, "nothing before the first")
         XCTAssertEqual(SidebarPanel.moving(.database, by: 1, in: order, visible: visible), order, "nothing after the last")
     }

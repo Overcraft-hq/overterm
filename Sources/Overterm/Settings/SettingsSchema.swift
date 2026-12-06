@@ -444,6 +444,11 @@ package enum SettingsSchema {
             key: "general.snippets", section: .general, group: "Sidebar", title: "Snippets",
             help: "Commands you keep, in the sidebar and the Command Palette. Off: neither shows them; snippets.json is kept as it is.",
             kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "general.verticalTabs", section: .general, group: "Sidebar", title: "Vertical tab list",
+            help:
+                "A Tabs panel in the sidebar: the window's tabs down a column by island, each with its agent's state, branch, pull request, ports and what it last asked. The tab strip stays as it is.",
+            kind: .toggle, defaultValue: .bool(false)),
         // Onboarding D-11: the Start card and the tips, one switch; What's
         // New is updates.whatsNew's. Not held: a tip is no security setting.
         SettingSpec(
@@ -745,6 +750,11 @@ package enum SettingsSchema {
                 key: "agents.killGuard", section: .agents, group: "Denied at launch", title: "Start agents with mass process kills denied",
                 help:
                     "Claude Code started from Overterm (New Task, an agent tab, a resumed or restored one) gets --disallowedTools rules for that launch only: pkill and killall whatever their arguments, kill of a process group or of everything (kill -9 -1, kill -- -4242, kill 0), and kill of what a command or a pipe found (kill -9 $(lsof -ti :3000), lsof -ti :3000 | xargs kill) — one worktree's agent freeing its port that way kills every worktree's server. kill of a pid stays: Activity's port_holder and proc_mine name the pid to stop. Nothing is written to its settings. opencode gets the same as OPENCODE_PERMISSION deny rules, Gemini CLI as an --admin-policy file (not where an administrator's Gemini policies are installed); Codex and pi have no per-command deny, and their pane says \"kills not guarded\". Read against Claude Code's own matcher, not run: whether the rules hold under --dangerously-skip-permissions is its documentation's word. A seat belt, not a wall: a script, bash -c or make get around it.",
+                kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.sandboxLoopback", section: .agents, group: "Isolation", title: "Sandboxed agents can use local ports",
+                help:
+                    "When New Task's Isolation is Sandbox, the agent's shell commands may listen on local ports and reach them — a dev server the browser column opens works. It also lets them reach every other local service: another worktree's server, a database, Overterm's bridge; there is no narrower switch in the agents' sandboxes. Off: nothing listens, nothing local is reached. Said on the pane's sandbox chip. Takes effect for agents started after the change.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
                 key: "agents.checkpoints", section: .agents, group: "Checkpoints", title: "Checkpoint the checkout at each agent turn",

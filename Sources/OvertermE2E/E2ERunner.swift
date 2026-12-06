@@ -2790,6 +2790,7 @@ package final class E2ERunner {
         check(
             "a group's tabs are one run", app.store.strip.map(\.tabs.count) == [2, 1],
             "\(app.store.strip.map { $0.tabs.map(\.title) })")
+        await tabListChecks(group: group, island: [first, second], loose: loose)
 
         // Dragging: the island takes the tab dropped inside it, and lets it
         // go when it is dropped past the end.

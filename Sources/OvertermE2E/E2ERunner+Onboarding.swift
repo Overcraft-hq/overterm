@@ -473,7 +473,7 @@ extension E2ERunner {
         check("the changes pane shows, the fifth step done", await eventually(3) { self.app.diffItem?.isCollapsed == false && start.state.allDone })
         check("the card says That's the loop.", await eventually(3) { present("start.doneTitle") && present("start.done") })
         let toggled = SidebarPanel.allCases.filter { $0.toggleKey != nil }
-        check("eight ticks, one for each panel with a switch", toggled.count == 8 && toggled.allSatisfy { present("start.panel.\($0.rawValue)") })
+        check("nine ticks, one for each panel with a switch", toggled.count == 9 && toggled.allSatisfy { present("start.panel.\($0.rawValue)") })
         check("each ticked as its setting says", toggled.allSatisfy { start.panels[$0] == Settings.shared.bool($0.toggleKey ?? "") })
         await keyboardStays("Show Changes")
         // The theme line (a fresh install's pair, chosen in step 1b), and its Change….

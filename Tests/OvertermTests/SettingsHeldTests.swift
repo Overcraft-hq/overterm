@@ -72,7 +72,7 @@ final class SettingsHeldTests: XCTestCase {
                 // NOTE-G5: the vault's folders agents reach.
                 "notes.agentFolders",
                 // ACT-N3: mass process kills denied at an agent's launch.
-                "agents.killGuard",
+                "agents.killGuard", "agents.sandboxLoopback",
                 // ERA-N6: the policy profiles and the permission modes.
                 "agents.denyProductionClusterWrites", "agents.denyForcePush", "agents.denyPullRequestMerge", "agents.denyDockerPrune",
                 "agents.claudePermissionMode", "agents.codexPermissionMode", "agents.geminiPermissionMode",

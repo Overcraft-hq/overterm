@@ -133,6 +133,8 @@ package enum MainMenu {
         command(viewMenu, "Files", #selector(TerminalWindowController.showFiles(_:)), "files.show")
         command(viewMenu, "Sessions", #selector(TerminalWindowController.showSessions(_:)), "sessions.show")
         command(viewMenu, "Snippets", #selector(TerminalWindowController.showSnippets(_:)), "snippets.show")
+        // Off with Settings ▸ General ▸ Vertical tab list.
+        command(viewMenu, "Tab List", #selector(TerminalWindowController.showTabList(_:)), "tabs.list")
         // Ticked while the pane shows (TerminalWindowController.validateMenuItem).
         command(viewMenu, "Changes", #selector(TerminalWindowController.toggleDiff(_:)), "changes.toggle")
         // Ticked while the column shows; off with Settings ▸ Browser.
