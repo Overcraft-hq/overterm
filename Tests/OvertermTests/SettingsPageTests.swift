@@ -218,6 +218,12 @@ final class SettingsPageTests: XCTestCase {
 
     // MARK: SET-U13
 
+    /// An isolated run's Ghostty config is its own, never the user's.
+    func testAnIsolatedRunsGhosttyConfigIsItsOwn() {
+        let config = SettingsPageModel().ghosttyConfig.standardizedFileURL.path
+        XCTAssertTrue(config.hasPrefix(AppEnvironment.supportDirectory.standardizedFileURL.path), config)
+    }
+
     func testGhosttysConfigIsOpenedHereAndMadeOnlyWhenAsked() {
         let page = SettingsPageModel()
         page.ghosttyConfig = scratch().appendingPathComponent("ghostty/config")

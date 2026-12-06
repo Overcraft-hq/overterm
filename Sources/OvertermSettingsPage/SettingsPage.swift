@@ -255,8 +255,9 @@ package final class SettingsPageModel: ObservableObject {
         return "\(key) is already \(names)"
     }
 
-    /// Ghostty's config, which "Open Your Ghostty Config" opens.
-    package var ghosttyConfig = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ghostty/config")
+    /// Ghostty's config, which "Open Your Ghostty Config" opens: through
+    /// `AppEnvironment`, so an isolated run never opens or makes the user's.
+    package var ghosttyConfig = AppEnvironment.editableGhosttyConfig
     /// It was asked for and isn't there: Create offered.
     @Published package var ghosttyConfigMissing = false
     /// Opens a file in the window's editor (`openInEditor`); set by the window.
