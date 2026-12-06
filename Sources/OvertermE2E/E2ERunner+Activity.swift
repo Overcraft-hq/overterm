@@ -92,6 +92,12 @@ extension E2ERunner {
         let rated = await eventually(10) { ownRows().contains { $0.cpu != nil } && page.content.summary.meters?.cores.isEmpty == false }
         check("CPU once two ticks have read, and the meters a core each", rated, "\(page.content.summary.meters?.cores.count ?? -1) cores")
         check("memory as Activity Monitor counts it", (page.content.summary.meters?.used ?? 0) > 0 && ownRows().contains { ($0.memory ?? 0) > 0 })
+        // ACT-U12: the Mac's network and disks a second, from two full reads.
+        let transfers = await eventually(10) { page.content.summary.meters?.network != nil }
+        let metersSaid = app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.meters", in: $0) }?.text ?? ""
+        check(
+            "the meters say the Mac's network and disks a second", transfers && metersSaid.contains("Network") && metersSaid.contains("Disk"),
+            "\(page.content.summary.meters?.network.map { "\($0.into)" } ?? "no network rate")")
         // Stage 4: the history — strips, the meters' and the detail's charts,
         // new and ended rows.
         await activityHistoryChecks(tab: tab)

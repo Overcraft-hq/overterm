@@ -607,6 +607,12 @@ package struct ActivityMetersView: View {
                 line("Pressure", meters.pressure.rawValue, meters.pressure == .normal || meters.pressure == .unknown ? nil : TabStatusStyle.signal)
                 line("Swap", meters.swapTotal == 0 ? "none" : "\(ActivityRows.bytes(meters.swapUsed)) of \(ActivityRows.bytes(meters.swapTotal))")
                 line("Load", meters.load.map { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined(separator: " "))
+                // The Mac's network and disks a second (ACT-U12): read in the
+                // full tick, "—" until a second read gives a rate.
+                line("Network", Self.transfer(meters.network, into: "↓", out: "↑"))
+                    .help("Every interface but loopback: received ↓ and sent ↑ a second, since the last read")
+                line("Disk", Self.transfer(meters.disk, into: "R", out: "W"))
+                    .help("Every disk: read and written a second, since the last read")
                 line("Up", Self.uptime(meters.uptime))
                 line("Thermal", meters.thermal.rawValue, meters.thermal == .nominal ? nil : TabStatusStyle.signal)
                 if meters.lowPower { line("Low Power Mode", "on") }
@@ -620,6 +626,13 @@ package struct ActivityMetersView: View {
         .padding(.horizontal, 10)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("activity.meters")
+    }
+
+    /// "↓ 1.2 MB/s ↑ 30 KB/s", or "—" with no rate yet. Pure.
+    package nonisolated static func transfer(_ rate: SystemTransferRate?, into: String, out: String) -> String {
+        guard let rate else { return "—" }
+        let each = { (value: Double) in ActivityRows.bytes(UInt64(max(value, 0).rounded())) + "/s" }
+        return "\(into) \(each(rate.into)) \(out) \(each(rate.out))"
     }
 
     @ViewBuilder

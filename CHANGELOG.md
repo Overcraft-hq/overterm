@@ -281,6 +281,7 @@ version is tagged `v<version>`.
 - Activity: the parents and children in a process's detail are buttons — reachable with Tab, named by VoiceOver, lit under the pointer, their tooltip saying where they go
 - A pane's header shows at most three port pills; past that two and a +N whose list has each server's Open, Free… and Show in Activity, so a busy pane's header stays on one line
 - ⌘-click on a pane's port pill opens the server at once; View ▸ Panes ▸ Open This Pane's Server (no key by default, bind one in Settings) opens the focused pane's server, or offers a menu when it has several
+- Activity: the meters show the Mac's network in and out and its disks' reads and writes a second
 
 ## 1.6.8 — 2026-11-26
 
