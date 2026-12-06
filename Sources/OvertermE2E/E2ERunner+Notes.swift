@@ -369,6 +369,8 @@ extension E2ERunner {
 
         ![[dot.png]]
 
+        ![[clip.m4a]]
+
         ![logo](https://images.example.test/logo.png)
         """.write(to: rich, atomically: true, encoding: .utf8)
         let dot = NSImage(size: NSSize(width: 6, height: 6))
@@ -379,6 +381,7 @@ extension E2ERunner {
         if let tiff = dot.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
             try? png.write(to: root.appendingPathComponent("dot.png"))
         }
+        try? Data(repeating: 0, count: 64).write(to: root.appendingPathComponent("clip.m4a"))
         notes.reload()
         _ = await eventually(3) { notes.index.notes["Rich.md"] != nil }
         app.openNote(rich)
@@ -398,6 +401,12 @@ extension E2ERunner {
         check("mermaid draws its diagram", await eventually(8) { reader.mermaidDrawn == 1 }, "\(reader.mermaidDrawn)")
         await readerFindChecks(reader)
         await remoteImageChecks(reader)
+        // NOTE-G4: the vault's audio embedded is a player, from the vault.
+        var player = ""
+        reader.webView.evaluateJavaScript("[...document.querySelectorAll('audio[controls]')].map(a => a.getAttribute('src')).join(' ')") { value, _ in
+            player = value as? String ?? ""
+        }
+        check("an embedded audio file is a player", await eventually(3) { player.hasPrefix("overterm-note://vault/") && player.hasSuffix("clip.m4a") }, player)
         // NOTE-G13: Export Note as PDF… — the reading view printed to a file, in pages.
         let pdf = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-e2e-note-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: pdf) }

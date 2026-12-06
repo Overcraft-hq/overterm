@@ -114,6 +114,10 @@ table.notes-table th { font-weight: 600; opacity: .85; }
 .notes-table-error, .notes-table-empty { font-size: .85em; opacity: .75; margin: .4em 0; }
 .notes-table-error { color: var(--warning, #c80); }
 
+/* The vault's audio and video, embedded (NOTE-G4). */
+.embed.media video { display: block; max-width: 100%; border-radius: 4px; }
+.embed.media audio { display: block; width: 100%; max-width: 32em; }
+
 /* Print… and Export as PDF… (NOTE-G13): ink on paper, whatever the theme —
    the colours are set inline from Swift, so these must be important. */
 @media print {
