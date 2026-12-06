@@ -1,0 +1,24 @@
+# The agent's ~/.gitconfig in Overterm's agent container
+# (docs/design/sandbox/container-spikes.md, Spike 2). The repository's own
+# .git/config is mounted read-only, so nothing here can be changed from
+# inside; the identity comes from GIT_AUTHOR_* and GIT_COMMITTER_*.
+[safe]
+	# The worktree and .git are the host user's (uid 501 on the host,
+	# shown as the agent's by Docker Desktop).
+	directory = *
+[core]
+	pager = cat
+	# VirtioFS gives each side another inode: with git's defaults each
+	# side's `git status` rewrote the whole index after the other's.
+	# Overterm's own git in this worktree runs with the same two.
+	checkStat = minimal
+	trustctime = false
+[repack]
+	# info/ is read-only: gc would print an error for info/refs.
+	updateServerInfo = false
+[branch]
+	# config is read-only: tracking would fail quietly and git would still
+	# say "set up to track". Tracking is set on the host.
+	autoSetupMerge = false
+[push]
+	autoSetupRemote = false

@@ -72,6 +72,27 @@ package final class FakeDockerEngine: @unchecked Sendable {
             package var Binds: [String]?
             package var AutoRemove: Bool?
             package var NetworkMode: String?
+            /// An agent container's (`AgentContainerSpec`): bind mounts,
+            /// `--init`, its limits and what it gives up.
+            package var Mounts: [Mount]?
+            package var Init: Bool?
+            package var Memory: Int?
+            package var MemorySwap: Int?
+            package var NanoCpus: Int?
+            package var PidsLimit: Int?
+            package var CapDrop: [String]?
+            package var SecurityOpt: [String]?
+            package var PortBindings: [String: [PortBinding]]?
+        }
+        package struct Mount: Decodable, Equatable, Sendable {
+            package var `Type`: String
+            package var Source: String
+            package var Target: String
+            package var ReadOnly: Bool?
+        }
+        package struct PortBinding: Decodable, Equatable, Sendable {
+            package var HostIp: String?
+            package var HostPort: String?
         }
         package var Image: String
         package var Entrypoint: [String]?
@@ -116,6 +137,9 @@ package final class FakeDockerEngine: @unchecked Sendable {
     package var buildCache = 0
     /// What `/info` says the host is (`uname -m`): Apple silicon's.
     package var architecture = "aarch64"
+    /// What `/info` says the engine is (`AgentContainers.engineRefusal`
+    /// wants Docker Desktop).
+    package var operatingSystem = "Overterm's fake engine"
     /// What `/_ping` says it speaks: from 1.48 a container says the
     /// platform it runs (in the containerd store).
     package var apiVersion = "1.47"
@@ -789,12 +813,15 @@ package final class FakeDockerEngine: @unchecked Sendable {
     }
 
     private func info() -> Answer {
-        let (count, running, imageCount, machine, index) = locked {
-            (containers.count, containers.values.filter { $0.summary.state == .running }.count, images.count, architecture, containerdStore)
+        let (count, running, imageCount, machine, index, operatingSystem) = locked {
+            (
+                containers.count, containers.values.filter { $0.summary.state == .running }.count, images.count, architecture, containerdStore,
+                self.operatingSystem
+            )
         }
         return Self.json(
             EngineInfo(
-                Name: "fake", OperatingSystem: "Overterm's fake engine", ServerVersion: "29.0.0", NCPU: 4, MemTotal: 8 << 30, Containers: count,
+                Name: "fake", OperatingSystem: operatingSystem, ServerVersion: "29.0.0", NCPU: 4, MemTotal: 8 << 30, Containers: count,
                 ContainersRunning: running, Images: imageCount, Architecture: machine, OSType: "linux",
                 DriverStatus: index ? [["driver-type", "io.containerd.snapshotter.v1"]] : [["Backing Filesystem", "extfs"], ["Supports d_type", "true"]]))
     }

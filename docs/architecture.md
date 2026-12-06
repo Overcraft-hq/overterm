@@ -2856,6 +2856,53 @@ without a sandbox says so on its pane), and a saved layout keeps each agent
 pane's (`SavedLayout.Leaf.isolation`), its profile made anew for the
 checkout it opens in; a layout New Task opens takes the task's too.
 
+**The agent's Linux container** (the container stage's first code; the
+design is the container analysis, Sections 5–6 and 12, and
+docs/design/sandbox/container-spikes.md; Linux projects only, Y15's
+other half). Not offered in New Task yet: `AgentIsolation` gets its case
+when the build step, the tab's `docker exec` and the chip land.
+`AgentContainerSpec` (`Sources/OvertermDocker/`, pure) makes, from a
+worktree's `Checkout` (`--show-toplevel`, `--git-dir`, `--git-common-dir`
+and what is there, read by `AgentContainers.checkout(of:)`), the container's
+name, image and task, the `docker create` request (`createBody`) and its
+Copy as `docker run` line (`line`, quoted for zsh). Every mount is at its
+host path: the worktree and the common git folder writable; over them,
+read-only, `config`, `hooks/`, `info/`, the other worktrees' git folders
+and the submodules', and the linked worktree's own `.git` file,
+`commondir`, `gitdir` and `config.worktree` — each of which says where git
+finds a config, so the agent pointing one elsewhere would be the same
+escape to the host as a `core.fsmonitor` in `config`. `refusal` checks
+what is never mounted (the home folder or above, `~/.ssh`, `~/.aws`,
+`~/.kube`, gh's, Docker's, `.claude`, `.codex`, the Docker socket) and
+that the environment is its closed set (`environmentNames`: `HOME`, the
+terminal's three, git's identity — no token, no key, no agent socket). The
+container runs as `--user 1000:1000`, `--init`, `sleep infinity`, every
+capability dropped, `no-new-privileges`, within `Limits` (half the VM, at
+most 4 GiB and 4 CPUs, 2,048 pids), on Docker's default network
+(`Network.dockerDefault`, stage 2's internal network and proxy its next
+case), ports published on 127.0.0.1 at creation (stage 2 forwards
+instead: publishing does nothing on an internal network). A pane's exec
+gets `execEnvironment(paneTag:)` — `TERM_PROGRAM=ghostty` and its own MCP
+config in the container's read-only `mcp/` folder, the token by name only
+— and reaches the bridge at `bridgeURL` (`host.docker.internal`, spike 1).
+`AgentContainers` makes one (Docker Desktop only, `engineRefusal`; the
+empty `hooks/`, `info/` and `config.worktree` made first so the agent
+can't make them; links refused), starts, stops and removes it through
+`DockerEngine.create(agentContainer:)` and its siblings, and keeps
+`AgentContainerStore` (`agent-containers/containers.json` in the support
+folder, 0600). The records fill `ContainerWorktrees`
+(`Sources/Overterm/Git/`, at launch by `DockerFeature.install` and as one
+is made or removed): `Git.runBlocking` puts its `options` —
+`core.checkStat=minimal`, `core.trustctime=false` (VirtioFS's two inodes
+made each side rewrite the whole index after the other's),
+`core.fsmonitor=false`, `core.hooksPath=/dev/null` — before every git run
+in such a worktree, by real path and whole components. The image is
+`Resources/agent-container` (`Dockerfile`, `gitconfig` with the same two
+and `repack.updateServerInfo=false`, `branch.autoSetupMerge=false`), copied
+into the bundle, built on the user's Mac, never by a test. Tests:
+`AgentContainerTests`; the `docker` scenario's `agentContainerChecks`
+against `FakeDockerEngine`.
+
 ## Usage
 
 What is left of each agent's quota, and what the work would have cost, in
@@ -5356,6 +5403,9 @@ it from its declaration, `dockerWorkspacePage` — a `WorkspacePage`): the engin
 user's `docker` reaches — Docker Desktop, OrbStack, Colima — and its
 containers, grouped by compose project. Settings ▸ Docker turns it off
 (nothing is read then) or points it at another engine.
+An agent's own container for a worktree (`AgentContainerSpec`,
+`AgentContainers`, labelled `overterm.agent-container`) is made through
+the same `DockerEngine`; see Agents, The agent's Linux container.
 
 - **Where the engine is** (`DockerEndpoint`, pure once the files are read):
   as the CLI finds it — `DOCKER_HOST`, `DOCKER_CONTEXT` or `config.json`'s

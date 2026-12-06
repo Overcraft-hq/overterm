@@ -144,7 +144,9 @@ package enum Git {
         }
         let process = Process()
         process.executableURL = tool
-        process.arguments = arguments
+        // In a worktree an agent's container works in, git takes the options
+        // both sides need (`ContainerWorktrees.options`).
+        process.arguments = tool == executable ? ContainerWorktrees.shared.options(for: directory) + arguments : arguments
         process.currentDirectoryURL = directory
         // `extra` last: a rebase's own sequence editor (GIT-G13) over anything inherited.
         process.environment = environment(from: ProcessInfo.processInfo.environment).merging(extra) { _, new in new }
