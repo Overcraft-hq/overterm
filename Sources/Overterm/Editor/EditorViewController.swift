@@ -16,7 +16,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var onSaved: (() -> Void)?
     /// The file the last save wrote, for `onSaved` — not always the active
     /// one: closing a tab saves the buffer being closed.
-    package private(set) var lastSaved: URL?
+    package internal(set) var lastSaved: URL?
     /// A file's tab closed (a copy made to be read goes with it).
     package var onBufferClosed: ((URL) -> Void)?
     /// Where Go to File looks: the window's checkout.

@@ -52,6 +52,19 @@ extension TerminalWindowController {
         if !tree.reveal(url) { NSSound.beep() }
     }
 
+    /// File ▸ Save All (EDIT-G8): every edited file in the editor, from any
+    /// focus — the terminal's too.
+    @objc package func saveAllEditorFiles(_ sender: Any?) {
+        guard let editor, !editor.editedFiles.isEmpty else { return NSSound.beep() }
+        editor.saveAll()
+    }
+
+    /// File ▸ Save As…: the file showing in the editor, under another name.
+    @objc package func saveEditorFileAs(_ sender: Any?) {
+        guard let editor, editor.active != nil else { return NSSound.beep() }
+        editor.saveDocumentAs(sender)
+    }
+
     /// Go to File from ⌘K: the editor's column opened for its picker.
     package func goToFile() {
         guard let editor, let editorItem else { return }

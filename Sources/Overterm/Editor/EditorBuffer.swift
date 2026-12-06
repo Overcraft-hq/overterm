@@ -124,6 +124,18 @@ package final class EditorBuffer {
         setText(document.text, attributes: attributes)
     }
 
+    /// Save As… named it again: coloured as its new name's language, its
+    /// text, edits and undo kept (EDIT-G8).
+    package func relanguage() {
+        guard let url else { return }
+        language = EditorLanguage.language(for: url)
+        syntax = language.map { SyntaxDocument(language: $0) }
+        pendingEdit = nil
+        painted = IndexSet()
+        syntax?.reset(Self.utf16(storage.string as NSString), version: version)
+        detectIndent()
+    }
+
     /// Replaces the whole text (a load, a reload from disk).
     package func setText(_ text: String, attributes: [NSAttributedString.Key: Any]) {
         storage.beginEditing()
