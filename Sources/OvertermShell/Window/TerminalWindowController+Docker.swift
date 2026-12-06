@@ -80,6 +80,9 @@ extension TerminalWindowController {
             askAgent: { [weak self] in self?.askAgent(about: $0) }
         )
         actions.destroy = { [weak self] title, detail, button, then in self?.confirmDocker(title, detail, button, destroys: true, then) }
+        actions.confirmTyped = { [weak self] title, detail, button, name, destroys, then in
+            self?.confirmDockerTyped(title, detail, button, name: name, destroys: destroys, then)
+        }
         actions.showProject = { [weak self] in self?.showDockerProject($0) }
         return actions
     }
@@ -723,6 +726,24 @@ extension TerminalWindowController {
             let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
             guard index >= 0, index < count else { return }
             MainActor.assumeIsolated { then(index) }
+        }
+    }
+
+    /// A write on a production engine (DOCK-G1): the shared sheet in
+    /// production's red, the engine named, its name typed — a wrong one
+    /// does nothing and says so.
+    package func confirmDockerTyped(_ title: String, _ detail: String, _ button: String, name: String, destroys: Bool, _ then: @escaping () -> Void) {
+        guard let window else { return }
+        let scope = DockerModel.shared.engineGuard?.questionScope ?? (WriteConfirmation.productionMark + name)
+        WriteConfirmation(
+            title: title, scope: scope, production: true, detail: detail + "\nType \(name) to go on.", button: button, typedName: name, critical: true,
+            destroys: destroys
+        ).present(on: window) { [weak self] typed in
+            guard DestructiveKeys.arms(typed, name: name) else {
+                self?.alertDocker("Nothing was done", "The name typed wasn't \(name).")
+                return
+            }
+            then()
         }
     }
 

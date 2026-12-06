@@ -4330,6 +4330,7 @@ extension E2ERunner {
         await agentContainerTaskChecks(fake)
         await agentChecks(fake, web: web)
         await remoteChecks(socket: socket, web: web, folder: folder)
+        await dockerProductionChecks(fake, socket: socket)
         app.hideOverlay()
 
         // ⌥⌘P twice: back to the terminal, the page kept in the strip.

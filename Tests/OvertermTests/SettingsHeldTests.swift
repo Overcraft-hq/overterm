@@ -57,6 +57,8 @@ final class SettingsHeldTests: XCTestCase {
                 // P01 (MCP-G6): every feature's agent switches.
                 "browser.agentControl", "api.agentControl", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
+                // DOCK-G1: each engine's class, writable and agents' writes.
+                "docker.engines",
                 // P11 (MCP-G1): where an agent's browser goes without asking.
                 "browser.agentHosts", "browser.agentScreenshotMasking",
                 // ERA-N8: status lines and questions, other worktrees' file names.
