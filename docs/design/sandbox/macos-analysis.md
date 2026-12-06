@@ -44,8 +44,8 @@
 - **Spikes H1, H2, H4, H5 run (2026-12-06), Section 11:** Claude Code's
   sandbox commits, branches and rebases in a linked worktree and refuses
   `.git/config` and `.git/hooks` (not `.git/info`, which a `denyWrite`
-  closes). Codex's policy, rebuilt from its source (Codex isn't installed),
-  can't commit there until the main `.git` *and* the worktree's gitdir are
+  closes). Codex's sandbox (first rebuilt from its source, then confirmed
+  with the real CLI, 0.174.0, the same day) can't commit there until the main `.git` *and* the worktree's gitdir are
   granted; with `config`, `hooks`, `info` then carved out read-only,
   everything git needs works and those three are refused. No macOS build
   works in Claude's sandbox; in Codex's, `swift build`/`swift test` pass
@@ -53,7 +53,8 @@
   fails in both. A dev server can listen and be reached from outside only
   with `allowLocalBinding` (Claude) or the network on (Codex), and then
   every other local port is reachable too. Stage 1 is worth building,
-  Claude Code first.
+  Claude Code first; Codex's grant is one launch's `-c` overrides
+  (Section 11, H2).
 
 ## 0. Scope and how this was checked
 
@@ -76,7 +77,9 @@ Each fact carries where it comes from:
   agent configuration touched.
 - **[rebuilt]**: run on this Mac under Codex's Seatbelt policy as Codex's
   source at `a4f5ee3` builds it, rebuilt by hand and applied with
-  `sandbox-exec`; Codex itself was not run (Section 11).
+  `sandbox-exec`, before Codex was installed. Every such result was then
+  run again with Codex 0.174.0's own `codex sandbox` and now carries
+  [run] (Section 11, "The check with the real CLI").
 - **[code]**: read statically in the CLI's own code: the installed Claude
   Code 2.1.322 binary's strings; Codex at `openai/codex` `a4f5ee3`;
   Gemini CLI at `v0.72.0`; opencode (`anomalyco/opencode`) and pi
@@ -85,7 +88,9 @@ Each fact carries where it comes from:
 - **[unverified]**: nobody ran it. A spike in Section 9 settles it.
 
 Only Claude Code is installed here. Codex, Gemini CLI, opencode and pi
-were read in their sources, not run. No agent session was started for the
+were read in their sources, not run; Codex 0.174.0 was later installed
+into a scratch folder for Section 11's check, with the owner's yes, and
+removed after. No agent session was started for the
 analysis: nothing read or wrote `~/.claude` or `~/.codex` beyond `claude
 --help`. The spikes (Section 11) started Claude Code sessions in a scratch
 `HOME` against a fake model server, still nothing of the user's.
@@ -244,7 +249,7 @@ Overterm's own launch code was checked against `origin/main`:
   [docs]. It can wrap a whole process (an agent that has no sandbox, an MCP
   server). Not installed here.
 
-### Codex (`openai/codex` `a4f5ee3`, not installed)
+### Codex (`openai/codex` `a4f5ee3`; 0.174.0 run for Section 11)
 
 - **Per launch:** `--sandbox read-only|workspace-write|danger-full-access`
   (`-s`), `--ask-for-approval`, `--add-dir <DIR>`, `-c` overrides such as
@@ -253,7 +258,15 @@ Overterm's own launch code was checked against `origin/main`:
   `--dangerously-bypass-approvals-and-sandbox` (`--yolo`) turns it off
   [code: `utils/cli/src/shared_options.rs`]. `workspace-write` is "the
   default low-friction mode for local work" [docs]: in most setups the
-  Codex Overterm starts today is already sandboxed.
+  Codex Overterm starts today is already sandboxed. With no config and an
+  untrusted folder, 0.174.0 starts `read-only` (its profile is `:root`
+  read, nothing written) [run: `codex debug prompt-input`].
+- **Permission profiles (0.174.0):** `permissions.<name>.extends` (a
+  built-in: `:workspace`, `:read-only`, `:danger-full-access`),
+  `permissions.<name>.filesystem` (a path to `read`, `write` or `deny`),
+  `permissions.<name>.network.enabled`, picked by `default_permissions`
+  for the agent and by `codex sandbox -P <name>` for a bare command; all
+  of it settable with `-c` in one launch [run: Section 11].
 - **Mechanism:** `/usr/bin/sandbox-exec` only, with a base policy plus
   generated rules [code: `sandboxing/src/seatbelt.rs`].
 - **What it covers:** the commands it spawns, `git` and package managers
@@ -269,7 +282,7 @@ Overterm's own launch code was checked against `origin/main`:
   broader grants [code: `permissions.rs`, `resolved_gitdir_entries`]. So a
   commit in a linked worktree fails unless the main repository's git
   folder is granted explicitly (an explicit entry wins over the carve-out).
-  [rebuilt: Spike H2, Section 11] corrects this: granting the main `.git`
+  [run: Spike H2, Section 11] corrects this: granting the main `.git`
   alone still leaves the worktree's gitdir read-only (it is carved out of
   that grant too), so a commit needs the gitdir granted as well. Granting
   them grants `config`, `hooks` and `info` too, unless Overterm carves
@@ -346,7 +359,7 @@ Overterm's own launch code was checked against `origin/main`:
 | | Per launch | Covers | Writes | Network | Unix sockets | Keychain | Linked worktree commit |
 |---|---|---|---|---|---|---|---|
 | Claude Code | `--settings` `sandbox.enabled` | Bash and children | cwd, `$TMPDIR`, `--add-dir` | proxy, domain list | blocked unless listed | reachable (ACL prompts) | yes; `config`, `hooks` denied |
-| Codex | `--sandbox workspace-write` (often the default) | spawned commands | workspace, temp, `writable_roots`; `.git` read-only | off unless enabled | blocked unless listed | only with network on | no, unless main `.git` and the gitdir granted [rebuilt] |
+| Codex | `--sandbox workspace-write` (often the default) | spawned commands | workspace, temp, `writable_roots`; `.git` read-only | off unless enabled | blocked unless listed | only with network on | no, unless main `.git` and the gitdir granted [run] |
 | Gemini CLI | `--sandbox`, `GEMINI_SANDBOX`, `SEATBELT_PROFILE` | the whole CLI | project, temp, caches, includes | open or proxied | open (Docker denied) | reachable | no, unless main `.git` included |
 | opencode | none | — | — | — | — | — | — |
 | pi | none (an extension could wrap bash) | — | — | — | — | — | — |
@@ -417,9 +430,9 @@ things break.
   the host at Overterm's next `git status`) applies unchanged. The profile
   must grant `objects`, `refs`, `logs`, `worktrees/<name>`, `packed-refs`
   and deny `config`, `hooks`, `info` (Decision Y4). For Codex that shape
-  works [rebuilt: Spike H2]: the main `.git` and the worktree's gitdir
+  works [run: Spike H2]: the main `.git` and the worktree's gitdir
   granted, `config`, `hooks`, `info` read entries; it takes a permission
-  profile, not `--add-dir` alone.
+  profile, not `--add-dir` alone (the launch: Section 11, H2).
 - **Config writes fail:** `push -u`, `checkout -b x origin/x` (tracking),
   `remote add`, `submodule init` (as in the container).
 - Overterm's own git (`DiffModel`, Overgit) runs outside every sandbox and
@@ -607,8 +620,8 @@ sandbox the only light one for macOS projects.
    unit-tested like the guards), the per-task setting, the pane chip, the
    Settings ▸ Agents column, the session restoring a sandboxed pane
    sandboxed. The git grants. Scenario: the recorded launch line, the chip.
-   After Spikes H1, H2, H4, H5 (Section 11): Claude Code's half first; Codex's
-   after a check of its grants with the real CLI.
+   After Spikes H1, H2, H4, H5 (Section 11): Claude Code's half first;
+   Codex's after it, its grants now checked with the real CLI (0.174.0).
    **Claude Code's half: built** (2026-12-06; docs/architecture.md, Agents,
    "The agent's own sandbox"): New Task's Isolation, the `--settings`
    file with the hooks and the `sandbox` block (`.git/info` denied,
@@ -624,8 +637,8 @@ sandbox the only light one for macOS projects.
 ## 9. Spikes (each needs the owner's yes: they run real agent sessions)
 
 H1, H2, H4 and H5 were run on 2026-12-06 (Decision Y14): Section 11. H2
-and Codex's half of H4 and H5 ran under Codex's policy rebuilt from its
-source, because Codex isn't installed here.
+and Codex's half of H4 and H5 first ran under Codex's policy rebuilt from
+its source, then again with Codex 0.174.0 in a scratch folder.
 
 Each in a scratch `HOME` and `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, with a
 fake model server on `127.0.0.1` as the hooks spike did, and a throwaway
@@ -634,7 +647,7 @@ repository with a linked worktree.
 - **H1 Claude, linked worktree** (done, Section 11): commit, branch, rebase in a sibling
   worktree with `sandbox.enabled`; `git config` refused; `.git/hooks`
   refused.
-- **H2 Codex, linked worktree** (done on the rebuilt policy, Section 11):
+- **H2 Codex, linked worktree** (done, rebuilt then with the real CLI, Section 11):
   the same with `workspace-write`, with and
   without the main `.git` granted; whether `config` can be kept read-only
   while `objects`/`refs` are writable.
@@ -804,14 +817,15 @@ changes their recommendations. In short:
 ## 11. Spike results: H1, H2, H4, H5 (run 2026-12-06)
 
 Decision Y14 asked for these four before any code; they decide whether
-stage 1 is worth building.
+stage 1 is worth building. Codex's half was first run on a rebuilt policy,
+then the same day again with the real CLI ("The check with the real CLI",
+below); the marks are the second run's.
 
 ### How they were run
 
 - **This Mac:** macOS 27.2.1, Xcode 27.2 (27B52), Swift 6.4.2, git
   2.56.1, curl 8.7.1, Claude Code 2.1.322 (`~/.local/bin/claude`).
-- **Codex is not installed** (nor Gemini CLI). Installing it is a download
-  the owner hasn't approved, so the real CLI was not run. Instead its
+- **Codex was not installed** at first (nor Gemini CLI), so its
   macOS policy was **rebuilt by hand** from its source at `a4f5ee3`
   (`codex-rs/sandboxing/src/seatbelt.rs`, `seatbelt_scratch.rs`,
   `seatbelt_base_policy.sbpl`, `seatbelt_network_policy.sbpl`,
@@ -824,8 +838,8 @@ stage 1 is worth building.
   ancestors, the preferences policy, `(deny mach-lookup
   (xpc-service-name-prefix ""))`, the fcntl deny, and the three network
   shapes. Left out: the deny on Codex's own daemon-socket folder. Results
-  marked [rebuilt] say what that policy does, not what a Codex release
-  does; a short check with the real CLI should confirm them (below).
+  of that run said what that policy does, not what a Codex release does;
+  the check with the real CLI (below) ran them again.
 - **Nothing of the user's:** a scratch folder `HOME` with its own
   `.gitconfig` (`GIT_CONFIG_NOSYSTEM=1`), `CLAUDE_CONFIG_DIR` inside it,
   every command under `env -i` (no `SSH_AUTH_SOCK`, no tokens). The lab
@@ -874,6 +888,45 @@ stage 1 is worth building.
   each followed by `echo "exit=$?"`. Codex's variants each got a fresh
   copy of the repository.
 
+### The check with the real CLI (Codex 0.174.0)
+
+With the owner's yes, `@openai/codex` 0.174.0 (the npm package and its
+`codex-darwin-arm64` binary) was installed into a scratch prefix
+(`npm install --prefix <scratch>/codex-cli --ignore-scripts`), never
+globally, and removed after. It never logged in and had no API key; no
+model was asked anything. Every command ran as
+
+```
+env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR=<the user's temp dir> \
+  HOME=<lab>/home GIT_CONFIG_NOSYSTEM=1 CODEX_HOME=<lab>/home/.codex \
+  codex sandbox -C <worktree> <profile options> -- /bin/zsh -c '<step>; echo "exit=$?"'
+```
+
+in a lab under `~/workspace/overterm-codex-check` (deleted after), with
+H1/H2's repository, linked worktree, steps and tiny package as above
+(H2's steps ran without `TMPDIR`; git doesn't need it). The
+`DerivedData` and result bundles `xcodebuild` left were removed by name.
+
+- **The command's name changed:** 0.174.0 has no `codex sandbox macos`
+  (nor `codex debug seatbelt`); `codex sandbox [-c …] -P <profile> -C
+  <dir> -- <command>` runs a command under Seatbelt, and `-P` (a
+  permission profile) is required. `--log-denials` prints the denials.
+- **Which profile a launch gets** shows without a model:
+  `codex -C <dir> <options> debug prompt-input` prints the model's
+  `<environment_context>`, whose `<permission_profile>` lists every
+  filesystem entry. `-s workspace-write` gives `:root` read, the worktree,
+  `:slash_tmp` and `:tmpdir` written, and read entries for the worktree's
+  `.git`, `.agents`, `.codex`, `.aws`; `--add-dir <repo>/.git` adds one
+  write entry for it (plus the same four read names under it), exactly
+  shape B below.
+- **Shapes as profiles:** A `-P :workspace`; B, C and D a profile that
+  `extends = ":workspace"` with the grants in `filesystem`, given in one
+  launch by `-c`.
+- **Results:** every [rebuilt] cell of H2, H4 and H5 came out the same
+  (the same refusals at the same step), and is now marked [run]. The
+  differences are notes of detail, said where they belong: the agent's
+  `TMPDIR` (H4) and the managed proxy's feature flag (H5).
+
 ### H1: Claude Code in a linked worktree [run]
 
 | Step | Result |
@@ -899,9 +952,10 @@ stage 1 is worth building.
   (`touch ../repo/…`) stopped at Claude's permission check before the
   sandbox; the same writes from a script were refused by the sandbox.
 
-### H2: Codex `workspace-write` in a linked worktree [rebuilt]
+### H2: Codex `workspace-write` in a linked worktree [run]
 
-Four grant shapes, network off:
+Four grant shapes, network off (rebuilt first, then Codex 0.174.0: the
+same in every cell):
 
 | | A: `workspace-write` only | B: + `--add-dir <repo>/.git` | C: + the gitdir `<repo>/.git/worktrees/<name>` too | D: C + read entries for `config`, `hooks`, `info` |
 |---|---|---|---|---|
@@ -932,7 +986,29 @@ Four grant shapes, network off:
   `permissions.<profile>.filesystem` maps a path to `read`, `write` or
   `deny`, and `default_permissions` picks the profile [code:
   `config.schema.json`]). `--add-dir` alone cannot express it. The exact
-  `-c` lines that give D in one launch were not run.
+  launch that gives D, below, was run.
+- **D in one launch (Codex 0.174.0)** [run]: the agent's launch, as
+  Overterm would add it,
+
+  ```
+  codex -C <worktree> \
+    -c 'permissions.overterm.extends=":workspace"' \
+    -c 'permissions.overterm.filesystem={"<repo>/.git"="write","<repo>/.git/worktrees/<name>"="write","<repo>/.git/config"="read","<repo>/.git/hooks"="read","<repo>/.git/info"="read"}' \
+    -c 'default_permissions="overterm"'
+  ```
+
+  `debug prompt-input` with those three lines shows the profile: the two
+  write entries, the three read entries, `:root` read, `:slash_tmp`,
+  `:tmpdir` and the worktree written. The same first two lines with `-P
+  overterm` in `codex sandbox` gave column D above. No `-s` with it (not
+  tried together). The paths are TOML strings inside the value: Overterm
+  must escape `"` and `\` in them. A model-driven command under this
+  launch was not run (no fake Responses API was built); the profile it
+  resolves to and the sandbox that profile makes were.
+- In D, the worktree's `.codex`, `.agents`, `.aws` and its `.git` file
+  stay read-only too, as with plain `:workspace` [run]: extending
+  `:workspace` keeps its name rules though `prompt-input` doesn't list
+  them.
 
 ### H4: macOS builds in each sandbox
 
@@ -940,13 +1016,21 @@ Outside any sandbox, with the same scratch `HOME`, all three pass
 (`swift build` 2.2 s; `swift test` 1 test passed; `xcodebuild -list`
 lists the `Tiny-Package` scheme).
 
-| | Claude Code [run] | Codex, network off [rebuilt] | Codex, network on [rebuilt] |
+| | Claude Code [run] | Codex, network off [run] | Codex, network on [run] |
 |---|---|---|---|
 | `swift build` | fails: SwiftPM sandboxes its manifest compile with `sandbox-exec`, `sandbox_apply: Operation not permitted` (nesting, Section 2) | fails: `error opening '<HOME>/.cache/clang/ModuleCache/…' … Operation not permitted` (no `DARWIN_USER_CACHE_DIR` without the network policy's `dirhelper`) | fails: nesting, as Claude |
 | `swift build --disable-sandbox` | fails: `unable to write manifest to '…/.build/out/Intermediates.noindex/XCBuildData/…/manifest.json' … Operation not permitted`, also with every SwiftPM path moved into `$TMPDIR`, while the shell writes the same file | fails (module cache, as above) | **passes** (`Build complete! (7,04 sec)`) |
 | `swift test` (`--disable-sandbox`) | fails, as build | fails | **passes** (`Executed 1 test, with 0 failures`) |
 | `xcodebuild -list` | fails, exit 74: `Could not resolve package dependencies: You don't have permission to save the file "repositories" in the folder "SourcePackages"` (DerivedData in `~/Library/Developer`); CoreSimulator unreachable | fails, exit 66: `does not contain an Xcode project, workspace or package` (file-type detection needs services the policy denies) | fails, as network off |
 
+- **Codex's network-on build needs `TMPDIR`** [run]: with the network
+  on, the policy lets `confstr` find the per-user temp and cache folders
+  (`/var/folders/…/T`), but `:tmpdir` is writable only as `$TMPDIR`
+  names it. Under `env -i` without `TMPDIR`, `swift build
+  --disable-sandbox` failed (`swiftc -print-target-info` answered
+  `error: permissionDenied`) and `xcodebuild` couldn't save its result
+  bundle in `T`; with `TMPDIR` set, as in every pane, the table's results
+  hold. Overterm must leave `TMPDIR` in a Codex pane's environment.
 - SwiftPM finds the user's `~/Library` through the account, not `$HOME`:
   even with a scratch `HOME` it reported `/Users/<user>/Library/Caches/
   org.swift.swiftpm is not accessible or not writable`, so a sandboxed
@@ -974,9 +1058,9 @@ column) a request to `127.0.0.1:8765` four seconds later.
 |---|---|---|---|---|
 | Claude, default [run] | refused: `PermissionError: [Errno 1] Operation not permitted` at `bind` | connection refused | refused (curl exit 7) | refused (curl exit 7) |
 | Claude, `allowLocalBinding: true` [run] | ok | **200** | 200 | **200** |
-| Codex, network off [rebuilt] | refused at `bind` | connection refused | refused | refused |
-| Codex, network on [rebuilt] | ok | **200** | 200 | **200** |
-| Codex, managed-proxy shape with `allow_local_binding` [rebuilt] | ok | **200** | 200 | **200** |
+| Codex, network off [run] | refused at `bind` | connection refused | refused | refused |
+| Codex, network on [run] | ok | **200** | 200 | **200** |
+| Codex, managed-proxy shape with `allow_local_binding` [run] | ok | **200** | 200 | **200** |
 
 - Claude's sandboxed commands get `HTTP(S)_PROXY` to its own proxy and
   `NO_PROXY=localhost,127.0.0.1,::1,…`, so loopback never goes through
@@ -989,6 +1073,21 @@ column) a request to `127.0.0.1:8765` four seconds later.
 - Codex has no loopback-only switch without the network: the network on
   means everything on (Decision Y5 already says so); the managed-proxy
   shape gives loopback with outbound limited to its proxy.
+- **The managed proxy is a feature flag in 0.174.0** [run]:
+  `network_proxy` is experimental and off. Without `--enable
+  network_proxy`, a profile's `network.mode="limited"` and
+  `network.domains` were ignored silently: `example.com` answered 200.
+  With it (`-c 'permissions.px.network.enabled=true' -c
+  'permissions.px.network.mode="limited"' -c
+  'permissions.px.network.domains={"example.org"="allow"}' -c
+  'permissions.px.network.allow_local_binding=true'`), the listed domain
+  answered 200 through the proxy, `example.com` was refused (curl exit
+  56), a direct connection (`--noproxy '*'`) was refused, and loopback
+  worked as the table says. The proxy sets about forty variables
+  (`HTTP(S)_PROXY`, `ALL_PROXY`, npm's, Docker's, `GIT_SSH_COMMAND`, CA
+  bundles) and writes its CA bundle into `CODEX_HOME/proxy`. Overterm
+  can't lean on a shape whose switch is experimental; Y5's all-or-nothing
+  stands.
 
 ### What this means for stage 1
 
@@ -1002,8 +1101,10 @@ column) a request to `127.0.0.1:8765` four seconds later.
   `--add-dir` of the main `.git` would be the worst grant (`config` and
   `hooks` open, still no commit). Overterm has to pass the main `.git` and
   the worktree's gitdir as writable and `config`, `hooks`, `info` as read,
-  in one launch's `-c` overrides. The policy is proven [rebuilt]; the
-  launch syntax and a real Codex release are not.
+  in one launch's `-c` overrides: three `-c` lines (H2), checked with
+  Codex 0.174.0 [run], `TMPDIR` kept in the pane. What is left unrun is a
+  model-driven session under that launch; stage 1's scenario records the
+  launch line, and a manual check with a logged-in Codex can confirm it.
 - **macOS projects get little from the sandbox beyond editing.** No build
   or test of this kind passes in Claude's sandbox; Codex's passes only
   with the network on and `--disable-sandbox`. Y12 (builds outside,
@@ -1015,10 +1116,7 @@ column) a request to `127.0.0.1:8765` four seconds later.
   since H5 shows the bridge is reachable whenever a dev server is.
 - **Worth building: yes**, as decided, Claude Code first: its half is
   fully verified, small (launch arguments), and covers the most-used
-  agent. Codex's half follows after one short check with the real CLI
-  (install it, with the owner's yes, in a scratch `CODEX_HOME`; run H2's
-  D shape from `-c` overrides; run `codex sandbox macos` on the same
-  commands to compare its policy with the rebuilt one).
+  agent. Codex's half follows; its check with the real CLI is done (above).
 
 ## Sources (read 2026-12-05)
 
@@ -1041,6 +1139,8 @@ column) a request to `127.0.0.1:8765` four seconds later.
 - Spikes (Section 11, 2026-12-06): Claude Code 2.1.322 run against a fake
   model server; Codex's policy rebuilt from `openai/codex` `a4f5ee3`
   (`seatbelt.rs`, `seatbelt_scratch.rs`, the four `.sbpl` files,
-  `permissions.rs`, `core/config.schema.json`).
+  `permissions.rs`, `core/config.schema.json`), then Codex 0.174.0
+  (`@openai/codex` on npm) run: `codex sandbox --help`, `codex debug
+  prompt-input`, `codex features list`.
 - Overterm: the files in Section 0; docs/testing.md; the container
   analysis (owner's draft).

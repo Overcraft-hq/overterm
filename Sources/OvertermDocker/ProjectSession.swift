@@ -72,7 +72,52 @@ package final class ProjectSession: ObservableObject {
         if feed.following != any { feed.following = any }
     }
 
+    /// Older lines asked of the engine now (`loadOlder`).
+    @Published package private(set) var loadingOlder = false
+    /// Every service's engine gave its whole log: the logs' start shows.
+    @Published package private(set) var reachedStart = false
+    private var olderLoad: Task<Void, Never>?
+
+    /// Scrolled to the oldest line: what each service's container has
+    /// before its own oldest line shown — a quiet service's is hours before
+    /// a chatty one's, and one time for all would skip the chatty one's
+    /// lines in between — merged by time among the rest
+    /// (`LogFeed.insertOlder`): as many as the feed has room for, up to
+    /// `ContainerSession.olderTail` a container. The start only once every
+    /// container's engine gave its whole log.
+    package func loadOlder() {
+        guard !loadingOlder, !reachedStart, !feed.lines.isEmpty, feed.lines.count < LogFeed.keep else { return }
+        let sources = followers.values.compactMap { $0.source as? DockerLogSource }
+        guard !sources.isEmpty else { return }
+        let wanted = min(ContainerSession.olderTail, LogFeed.keep - feed.lines.count)
+        // Each one's lines shown, by the container its lines carry: a
+        // service's replicas share its name, and one's oldest line would
+        // hide the others' older ones.
+        let asks = sources.map { source in (source, feed.lines.filter { $0.container == source.id }) }
+        loadingOlder = true
+        olderLoad = Task { [weak self] in
+            var merged: [LogLine] = []
+            var ended = true
+            for (source, held) in asks {
+                guard let answer = try? await source.lines(olderThan: held, wanted: wanted) else {
+                    ended = false
+                    continue
+                }
+                merged = LogFeed.merged(merged, answer.lines)
+                if !answer.atStart { ended = false }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.loadingOlder = false
+            self.feed.insertOlder(merged)
+            self.reachedStart = ended
+        }
+    }
+
+    /// What Save As suggests: the project's name, and the service shown.
+    package var logFileName: String { DockerLogSource.fileName([name] + (service.map { [$0] } ?? [])) }
+
     package func close() {
+        olderLoad?.cancel()
         wanted = false
         followers.values.forEach { $0.stop() }
         watching = nil
@@ -81,11 +126,16 @@ package final class ProjectSession: ObservableObject {
 
 /// A compose project, at the side of the list: its state, its verbs, its
 /// services' merged logs and the services themselves — before it runs,
-/// its services as its compose files say them.
+/// its services as its compose files say them. The same on the page and
+/// in the right slot (the panel's project): whoever shows it hands it its
+/// tab, its verbs and what its files say.
 package struct ProjectDetailView: View {
     package let project: ComposeProject
     @ObservedObject package var session: ProjectSession
-    @ObservedObject package var page: DockerPageModel
+    /// Logs or Services: the page's, or the panel's.
+    @Binding package var tab: Tab
+    /// Its containers' rows read their platforms here.
+    package let docker: DockerModel
     /// Observed for the line saying what Up on Free Ports moved.
     @ObservedObject package var ports: ComposePortStore
     /// Observed for the line saying which services' images are newer in
@@ -93,6 +143,17 @@ package struct ProjectDetailView: View {
     @ObservedObject package var updates: DockerImageUpdates
     @ObservedObject package var theme: ChromeTheme
     package let actions: DockerActions
+    /// What can be done to it (`DockerPageModel.verbs(for:)`), asked as it draws.
+    package let verbs: () -> [ResourceVerb]
+    /// A service's verbs (`DockerPageModel.verbs(for:in:)`).
+    package let serviceVerbs: (ComposeService) -> [ResourceVerb]
+    /// What its files say (`DockerPageModel.composeFacts(for:)`): which
+    /// services Watch watches, why Compose couldn't read them.
+    package let facts: ComposeFacts?
+    /// A service's container clicked: its detail.
+    package let pick: (ContainerSummary) -> Void
+    /// Its log's options, Save As and ⌘F.
+    package var logs = DockerLogPaneParts()
     /// What Compose said when it last couldn't read the files, for a
     /// project before it runs.
     package var planError: String? = nil
@@ -110,7 +171,7 @@ package struct ProjectDetailView: View {
                 Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.head)
                 updatesLine
                 if let kept = ports.override(of: project) { ownPorts(kept) }
-                ResourceActionBar(verbs: page.verbs(for: project), theme: theme).padding(.top, 4)
+                ResourceActionBar(verbs: verbs(), theme: theme).padding(.top, 4)
                 if project.planned, let planError {
                     Text(verbatim: planError).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -190,30 +251,33 @@ package struct ProjectDetailView: View {
     private var tabs: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                ForEach(Tab.allCases, id: \.self) { tab in
+                ForEach(Tab.allCases, id: \.self) { item in
                     Button {
-                        page.projectTab = tab
+                        tab = item
                     } label: {
-                        Text(tab.rawValue.capitalized)
-                            .font(.system(size: ChromeMetrics.text(12), weight: page.projectTab == tab ? .semibold : .regular))
-                            .foregroundStyle(page.projectTab == tab ? theme.text : theme.text2)
+                        Text(item.rawValue.capitalized)
+                            .font(.system(size: ChromeMetrics.text(12), weight: tab == item ? .semibold : .regular))
+                            .foregroundStyle(tab == item ? theme.text : theme.text2)
                             .padding(.horizontal, 9).frame(height: ChromeMetrics.row(24))
-                            .background(RoundedRectangle(cornerRadius: 6).fill(page.projectTab == tab ? theme.selected : .clear))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(tab == item ? theme.selected : .clear))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("docker.project.tab.\(item.rawValue)")
                 }
                 Spacer()
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             Rectangle().fill(theme.border).frame(height: 1)
-            switch page.projectTab {
+            switch tab {
             case .logs:
                 LogsPane(
                     feed: session.feed, theme: theme, identifier: "docker", runInTerminal: { [actions] in actions.run($0, nil) },
                     sources: project.services.map(\.name), source: $session.service,
-                    ask: { [project, actions] in actions.askAgent(.projectLogLines($0, project)) })
+                    ask: { [project, actions] in actions.askAgent(.projectLogLines($0, project)) }, options: logs.options,
+                    save: logs.save.map { save -> (String) -> Void in { [session] text in save(session.logFileName, text) } },
+                    older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter)
             case .services: services
             }
         }
@@ -222,12 +286,11 @@ package struct ProjectDetailView: View {
     /// Each service with its verbs on its header and in its right-click
     /// menu, an eye on the ones Watch watches, its containers under it.
     private var services: some View {
-        let facts = page.composeFacts(for: project)
-        return ScrollView {
+        ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(project.services) { service in
                     VStack(alignment: .leading, spacing: 4) {
-                        let verbs = page.verbs(for: service, in: project)
+                        let verbs = serviceVerbs(service)
                         HStack(spacing: 6) {
                             Text(verbatim: service.name).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text)
                             if facts?.watched.contains(service.name) == true {
@@ -246,11 +309,11 @@ package struct ProjectDetailView: View {
                         .accessibilityIdentifier("docker.service." + service.name)
                         ForEach(service.containers) { container in
                             Button {
-                                page.selection = [container.Id]
+                                pick(container)
                             } label: {
                                 DockerContainerRow(
-                                    container: container, inProject: true, busy: false, docker: page.docker, theme: theme, open: actions.open,
-                                    remoteHost: page.docker.publishedHost)
+                                    container: container, inProject: true, busy: false, docker: docker, theme: theme, open: actions.open,
+                                    remoteHost: docker.publishedHost)
                             }
                             .buttonStyle(.plain)
                         }
@@ -273,6 +336,7 @@ package struct ProjectDetailView: View {
         .buttonStyle(.plain)
         .foregroundStyle(theme.text2)
         .help(help)
+        .accessibilityLabel(Text(verbatim: help))
     }
 }
 

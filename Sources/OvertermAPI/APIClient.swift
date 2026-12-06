@@ -179,16 +179,48 @@ package final class APIClient: Sendable {
         package var timeout: TimeInterval = 30
         package var followRedirects = true
         package var verifyTLS = true
+        /// Hosts whose certificates aren't checked though `verifyTLS` is on:
+        /// the collection's own exceptions (APITLSExceptions), lowercased.
+        package var unverifiedHosts: Set<String> = []
 
-        package init(timeout: TimeInterval = 30, followRedirects: Bool = true, verifyTLS: Bool = true) {
+        package init(timeout: TimeInterval = 30, followRedirects: Bool = true, verifyTLS: Bool = true, unverifiedHosts: Set<String> = []) {
             self.timeout = timeout
             self.followRedirects = followRedirects
             self.verifyTLS = verifyTLS
+            self.unverifiedHosts = unverifiedHosts
+        }
+
+        /// Whether `host`'s certificate is taken as it is.
+        package func trusts(_ host: String) -> Bool { !verifyTLS || unverifiedHosts.contains(host.lowercased()) }
+    }
+
+    /// What the requests before trusted, to tell when trust was taken back.
+    package struct TrustLedger: Sendable {
+        private var verifyTLS = true
+        private var hosts: Set<String> = []
+
+        package init() {}
+
+        /// Records `options`' trust; whether something trusted before — a
+        /// host, or every host while Settings checked none — no longer is.
+        package mutating func revokes(_ options: Options) -> Bool {
+            let revoked = options.verifyTLS && (!verifyTLS || !hosts.isSubset(of: options.unverifiedHosts))
+            verifyTLS = options.verifyTLS
+            hosts = options.unverifiedHosts
+            return revoked
         }
     }
 
     private let session: URLSession
     private let delegate: APISessionDelegate
+    /// What earlier requests trusted, and the flush the last revocation
+    /// started — kept together, behind one lock, so a request that starts
+    /// while another revokes either came before it or waits for its flush.
+    private struct TrustState {
+        var ledger = TrustLedger()
+        var flush: Task<Void, Never>?
+    }
+    private let trust = Locked(TrustState())
 
     package init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -218,6 +250,20 @@ package final class APIClient: Sendable {
         request.httpMethod = plan.method
         for header in plan.headers { request.setValue(header.value, forHTTPHeaderField: header.name) }
         request.httpBody = plan.body
+        // An exception taken off (APITLSExceptions) or Settings checking
+        // again: a kept-alive connection was trusted when it was made, so
+        // the next request makes a new one, and its certificate is checked.
+        // The cookies stay.
+        // The flush is made and published with the ledger's change, under
+        // the lock: every request that starts after it — this one, and any
+        // other sent at the same moment to the same collection — waits for
+        // it before it can reuse a connection.
+        let session = self.session
+        let flush = trust.withLock { state -> Task<Void, Never>? in
+            if state.ledger.revokes(options) { state.flush = Task { await session.flush() } }
+            return state.flush
+        }
+        await flush?.value
         let started = Date()
         let task = APITaskDelegate(options: options)
         let (data, response) = try await session.data(for: request, delegate: task)
@@ -265,7 +311,7 @@ package final class APITaskDelegate: NSObject, URLSessionTaskDelegate, @unchecke
         _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
         completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
-        if !options.verifyTLS, challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+        if options.trusts(challenge.protectionSpace.host), challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
             let trust = challenge.protectionSpace.serverTrust
         {
             completionHandler(.useCredential, URLCredential(trust: trust))
@@ -289,5 +335,17 @@ package final class APITaskDelegate: NSObject, URLSessionTaskDelegate, @unchecke
             redirects: metrics.redirectCount, protocolName: last.networkProtocolName,
             remoteAddress: last.remoteAddress.map { address in last.remotePort.map { "\(address):\($0)" } ?? address })
         lock.withLock { collected = timeline }
+    }
+}
+
+/// A value behind a lock, for a Sendable class's one mutable part.
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value
+
+    init(_ value: Value) { self.value = value }
+
+    func withLock<Result>(_ body: (inout Value) -> Result) -> Result {
+        lock.withLock { body(&value) }
     }
 }

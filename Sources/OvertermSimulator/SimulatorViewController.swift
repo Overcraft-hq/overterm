@@ -23,6 +23,7 @@ package final class SimulatorViewController: NSViewController {
     private let noteAction = NSButton()
     private var noteHeight: NSLayoutConstraint!
     private let homeButton = NSButton()
+    package private(set) var cameraButton = NSButton()
     private let empty = NSStackView()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let emptyAction = NSButton()
@@ -62,6 +63,8 @@ package final class SimulatorViewController: NSViewController {
         }
         button(homeButton, "house", "Home", #selector(pressHome), id: "simulatorHome")
         homeButton.isEnabled = false
+        button(cameraButton, "camera", "Take a Screenshot — copied, and kept to drag out", #selector(takeScreenshot), id: "simulatorScreenshot")
+        cameraButton.isEnabled = false
         let again = NSButton()
         button(again, "arrow.clockwise", "Look Again", #selector(lookAgain), id: "simulatorReconnect")
         let forward = NSButton()
@@ -102,7 +105,7 @@ package final class SimulatorViewController: NSViewController {
 
         display.onOpenSimulator = { [weak self] in self?.openSimulator() }
 
-        for view in [deviceButton, homeButton, again, forward, zoomButton, close] as [NSView] {
+        for view in [deviceButton, homeButton, cameraButton, again, forward, zoomButton, close] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
         }
@@ -123,7 +126,8 @@ package final class SimulatorViewController: NSViewController {
             deviceButton.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 10),
             deviceButton.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             deviceButton.trailingAnchor.constraint(lessThanOrEqualTo: homeButton.leadingAnchor, constant: -6),
-            homeButton.trailingAnchor.constraint(equalTo: again.leadingAnchor, constant: -2),
+            homeButton.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
+            cameraButton.trailingAnchor.constraint(equalTo: again.leadingAnchor, constant: -2),
             again.trailingAnchor.constraint(equalTo: forward.leadingAnchor, constant: -2),
             forward.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
             zoomButton.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -2),
@@ -145,7 +149,7 @@ package final class SimulatorViewController: NSViewController {
             noteAction.trailingAnchor.constraint(equalTo: noteBar.trailingAnchor, constant: -10),
             noteAction.centerYAnchor.constraint(equalTo: noteBar.centerYAnchor),
         ])
-        for view in [homeButton, again, forward, zoomButton, close] {
+        for view in [homeButton, cameraButton, again, forward, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -298,6 +302,8 @@ package final class SimulatorViewController: NSViewController {
         // Home is the device's own button: there to press while the
         // simulator is taking input, grey while it is a picture.
         homeButton.isEnabled = takesInput
+        // A picture to take only while there is one.
+        cameraButton.isEnabled = status == .live || status == .polling
         view.window?.invalidateCursorRects(for: display)
     }
 
@@ -333,6 +339,24 @@ package final class SimulatorViewController: NSViewController {
     @objc private func pressHome() {
         mirror.input?.press(.home)
     }
+
+    /// The camera: the booted device's screen at its own resolution, to
+    /// the clipboard and kept as a file to drag out (`PaneScreenshot`).
+    /// The file the picture went to, when there was one — the scenario's.
+    @objc package func takeScreenshot() {
+        guard let device = selected, device.isBooted else { return }
+        cameraButton.isEnabled = false
+        Task { [weak self] in
+            let png = await SimulatorControl.screenshotPNG(device.udid)
+            guard let self else { return }
+            self.cameraButton.isEnabled = self.mirror.status == .live || self.mirror.status == .polling
+            guard let png else { return NSSound.beep() }
+            self.lastScreenshot = PaneScreenshot.keep(png, source: device.name, showingIn: self.display)
+        }
+    }
+
+    /// Where the last camera press's picture went.
+    package private(set) var lastScreenshot: URL?
 
     @objc private func lookAgain() {
         mirror.reconnect()

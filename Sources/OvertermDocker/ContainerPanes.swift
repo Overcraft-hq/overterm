@@ -85,32 +85,120 @@ package struct DockerFilesPane: View {
     }
 }
 
-/// The Inspect tab: the engine's JSON, secrets taken out.
+/// The Inspect tab: the engine's JSON, secrets taken out — searched and
+/// folded by its structure (DOCK-U13). The find field marks the lines that
+/// hold it and ↩ goes to the next; a fold opens around a match. A
+/// double-click on an object's or array's first line folds or unfolds it;
+/// Fold folds every level past the one picked. The text is an NSTextView's,
+/// so ⌘F in it is AppKit's find bar too.
 package struct DockerInspectPane: View {
     @ObservedObject package var session: ContainerSession
     @ObservedObject package var theme: ChromeTheme
     package let actions: DockerActions
+    @State private var query = ""
+    /// The openers folded, by the text's line.
+    @State private var folded: Set<Int> = []
+    /// The match ↩ last went to, among the matches.
+    @State private var current = 0
+    @State private var scrollToken = 0
 
     package var body: some View {
+        let outline = session.json.map(DockerInspectOutline.init)
+        let matches = outline?.matches(query) ?? []
         VStack(spacing: 0) {
-            HStack {
-                Text("As the engine says it, secrets hidden").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-                Spacer()
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                    TextField("Find in Inspect", text: $query)
+                        .textFieldStyle(.plain).font(.system(size: ChromeMetrics.text(11.5)))
+                        .onSubmit { next(matches) }
+                        .onChange(of: query) { _, _ in
+                            current = 0
+                            scrollToken += 1
+                        }
+                        .accessibilityLabel("Find in Inspect")
+                        .accessibilityIdentifier("docker.inspect.find")
+                    if !query.isEmpty {
+                        Text(verbatim: matches.isEmpty ? "none" : "\(min(current, matches.count - 1) + 1) of \(matches.count)")
+                            .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                            .accessibilityIdentifier("docker.inspect.matches")
+                    }
+                }
+                .padding(.horizontal, 7)
+                .frame(height: 22)
+                .background(RoundedRectangle(cornerRadius: 5).fill(theme.rowHover.opacity(0.7)))
+                .help("Lines holding it are marked; ↩ goes to the next")
+                Spacer(minLength: 4)
+                Menu("Fold") {
+                    Button("Top-Level Keys Only") { if let outline { folded = outline.folds(deeperThan: 1) } }
+                    Button("Two Levels") { if let outline { folded = outline.folds(deeperThan: 2) } }
+                    Button("Unfold All") { folded = [] }
+                }
+                .menuStyle(.borderlessButton).fixedSize().font(.system(size: ChromeMetrics.text(11.5)))
+                .disabled(outline == nil)
+                .help("Fold the JSON by its levels — or double-click an object's first line")
+                .accessibilityIdentifier("docker.inspect.fold")
                 Button("Copy") { if let json = session.json { actions.copy(json) } }.font(.system(size: ChromeMetrics.text(11.5))).disabled(session.json == nil)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Rectangle().fill(theme.border).frame(height: 1)
-            if let json = session.json {
-                let lines = json.split(separator: "\n", omittingEmptySubsequences: false)
-                LogTextView(
-                    count: lines.count, revision: json.hashValue, render: { range in lines[range].map { Self.line(String($0), theme: theme) } },
-                    wrap: false, follow: false, identifier: "docker.text")
+            if let outline {
+                let shown = outline.visible(folded: folded, query: query)
+                let target = matches.isEmpty ? nil : matches[min(current, matches.count - 1)]
+                DockerInspectText(
+                    lines: shown, render: { line in Self.line(line, query: query, current: line.source == target, theme: theme) },
+                    revision: Self.revision(shown, query: query, target: target, dark: theme.isDark),
+                    scrollTo: target.flatMap { source in shown.firstIndex { $0.source == source } }, scrollToken: scrollToken,
+                    toggle: { source in
+                        guard outline.blocks[source] != nil else { return }
+                        if folded.contains(source) { folded.remove(source) } else { folded.insert(source) }
+                    })
             } else {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onAppear { session.loadJSON() }
+    }
+
+    /// ↩: the next match, round again after the last.
+    private func next(_ matches: [Int]) {
+        guard !matches.isEmpty else { return }
+        current = (min(current, matches.count - 1) + 1) % matches.count
+        scrollToken += 1
+    }
+
+    /// What the text view's content is made of: every shown line's words
+    /// too, so a value changed in place — a memory limit, the same JSON's
+    /// shape — is drawn again.
+    package static func revision(_ shown: [DockerInspectOutline.Line], query: String, target: Int?, dark: Bool) -> Int {
+        var hasher = Hasher()
+        hasher.combine(shown.count)
+        for line in shown {
+            hasher.combine(line.source)
+            hasher.combine(line.hidden)
+            hasher.combine(line.text)
+        }
+        hasher.combine(query)
+        hasher.combine(target)
+        hasher.combine(dark)
+        return hasher.finalize()
+    }
+
+    /// A shown line: a fold's hidden count dimmed after it, a match marked,
+    /// the one ↩ went to more so.
+    package static func line(_ line: DockerInspectOutline.Line, query: String, current: Bool, theme: ChromeTheme) -> NSAttributedString {
+        let out = NSMutableAttributedString(attributedString: Self.line(line.text, theme: theme))
+        if let hidden = line.hidden {
+            out.append(
+                NSAttributedString(
+                    string: "  \(hidden) lines", attributes: [.font: LogStyle.font, .foregroundColor: theme.textNS.withAlphaComponent(0.4)]))
+        }
+        if DockerInspectOutline.holds(line.text, query) {
+            out.addAttribute(
+                .backgroundColor, value: NSColor.systemYellow.withAlphaComponent(current ? 0.45 : 0.18), range: NSRange(location: 0, length: out.length))
+        }
+        return out
     }
 
     /// A key in the text colour, its value dimmer.
@@ -123,11 +211,14 @@ package struct DockerInspectPane: View {
     }
 }
 
-/// The Stats tab: a sample a second while it is open.
+/// The Stats tab: a sample a second while it is open, the last 15 minutes
+/// of them drawn by the app's time charts (DOCK-U12) — CPU, memory against
+/// its limit, network and disk as rates — sharing one cursor.
 package struct DockerStatsPane: View {
     package let container: ContainerSummary
     @ObservedObject package var session: ContainerSession
     @ObservedObject package var theme: ChromeTheme
+    @StateObject private var cursor = TimeChartCursor()
 
     package var body: some View {
         ScrollView {
@@ -135,17 +226,20 @@ package struct DockerStatsPane: View {
                 Text("Stats are read while it runs.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(20)
             } else if let usage = session.usage {
                 VStack(spacing: 12) {
-                    tile(
-                        "CPU", String(format: "%.1f%%", usage.cpuPercent), detail: "of one core",
-                        values: session.history.map(\.cpuPercent))
-                    tile(
-                        "Memory", Self.bytes(usage.memoryBytes),
-                        detail: usage.memoryLimit > 0 ? String(format: "of %@ — %.1f%%", Self.bytes(usage.memoryLimit), usage.memoryPercent) : "",
-                        values: session.history.map { Double($0.memoryBytes) })
+                    let charts = session.stats.charts(id: container.Id)
+                    ForEach(charts, id: \.id) { data in
+                        TimeChartView(
+                            data: data, cursor: cursor, headline: Self.headline(data.id, usage: usage), span: Self.span(session.stats),
+                            height: data.id.hasSuffix(".cpu") || data.id.hasSuffix(".memory") ? 90 : 70,
+                            copy: { text in
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(text, forType: .string)
+                            }, theme: theme)
+                    }
                     HStack(alignment: .top, spacing: 12) {
-                        tile("Network", "↓ \(Self.bytes(usage.networkIn))", detail: "↑ \(Self.bytes(usage.networkOut))", values: [])
-                        tile("Disk", "R \(Self.bytes(usage.diskRead))", detail: "W \(Self.bytes(usage.diskWrite))", values: [])
-                        tile("Processes", "\(usage.processes)", detail: " ", values: [])
+                        tile("Network", "↓ \(Self.bytes(usage.networkIn))", detail: "↑ \(Self.bytes(usage.networkOut)) since it started")
+                        tile("Disk", "R \(Self.bytes(usage.diskRead))", detail: "W \(Self.bytes(usage.diskWrite)) since it started")
+                        tile("Processes", "\(usage.processes)", detail: " ")
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     if let top = session.processes { processes(top) }
@@ -156,6 +250,23 @@ package struct DockerStatsPane: View {
             }
         }
         .accessibilityIdentifier("docker.stats")
+    }
+
+    /// What a chart's header says: the latest value, as the tiles said it.
+    package static func headline(_ id: String, usage: DockerUsage) -> String? {
+        if id.hasSuffix(".cpu") { return String(format: "%.1f%% of one core", usage.cpuPercent) }
+        if id.hasSuffix(".memory") {
+            return usage.memoryLimit > 0
+                ? String(format: "%@ of %@ — %.1f%%", bytes(usage.memoryBytes), bytes(usage.memoryLimit), usage.memoryPercent) : bytes(usage.memoryBytes)
+        }
+        return nil
+    }
+
+    /// "last 15 min", or as much as it has.
+    package static func span(_ stats: DockerStatsHistory) -> String {
+        guard let window = stats.window else { return "no samples yet" }
+        let minutes = Int((window.end.timeIntervalSince(window.start) / 60).rounded())
+        return minutes >= 15 ? "last 15 min" : "last \(max(minutes, 1)) min"
     }
 
     package static func bytes(_ count: Int) -> String { DockerBytes.string(count, memory: true) }
@@ -187,35 +298,15 @@ package struct DockerStatsPane: View {
         .accessibilityIdentifier("docker.processes")
     }
 
-    private func tile(_ title: String, _ value: String, detail: String, values: [Double]) -> some View {
+    private func tile(_ title: String, _ value: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-            Text(verbatim: value).font(.system(size: ChromeMetrics.text(18), weight: .medium, design: .rounded)).foregroundStyle(theme.text).monospacedDigit()
+            Text(verbatim: value).font(.system(size: ChromeMetrics.text(15), weight: .medium, design: .rounded)).foregroundStyle(theme.text).monospacedDigit()
             if !detail.isEmpty { Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2) }
-            if values.count > 1 { DockerSparkline(values: values, color: TabStatusStyle.working).frame(height: ChromeMetrics.row(34)).padding(.top, 4) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.rowHover.opacity(0.6)))
-    }
-}
-
-/// The last minute as a line, its lowest at the bottom.
-package struct DockerSparkline: View {
-    package let values: [Double]
-    package let color: Color
-
-    package var body: some View {
-        GeometryReader { geometry in
-            let top = max(values.max() ?? 1, 0.0001)
-            let step = geometry.size.width / CGFloat(max(values.count - 1, 1))
-            Path { path in
-                for (index, value) in values.enumerated() {
-                    let point = CGPoint(x: CGFloat(index) * step, y: geometry.size.height * (1 - CGFloat(value / top)))
-                    if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                }
-            }
-            .stroke(color, lineWidth: 1.5)
-        }
+        .accessibilityElement(children: .combine)
     }
 }

@@ -2739,9 +2739,9 @@ and tests run outside, asked, for a macOS project), and the census's
 agent takes a sandbox is read from `AgentLaunch.make` itself
 (`AgentSandbox.added`): New Task offers the picker only then, saying why
 not otherwise, and Settings ▸ Agents' Isolation row is made the same way
-(Y13). Codex's half waits for a check with its real CLI (Section 11's D
-shape, through a permission profile in `-c` overrides; its seam is
-`AgentLaunch.Facts` and `AgentLaunchFiles.facts`' `.codex` case); Gemini
+(Y13). Codex's half comes next (Section 11's D shape, through a permission
+profile in `-c` overrides; its seam is `AgentLaunch.Facts` and
+`AgentLaunchFiles.facts`' `.codex` case); Gemini
 CLI is stage 3; opencode and pi have none (Y3). Try with several agents
 starts them unsandboxed. Scenario: `agents`' `sandboxChecks`.
 
@@ -3331,6 +3331,19 @@ driving it are in the same window as the code.
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
+  simulator's toolbars each have one. The browser's takes the page as it
+  shows — `BrowserSession.screenshot()`, the picture `browser_screenshot`
+  gives agents — and the simulator's the booted device's screen at its own
+  resolution (`SimulatorControl.screenshotPNG`, `simctl io … screenshot
+  --type png`). The PNG goes to the clipboard as an image and as the file
+  (an isolated run's own clipboard, `GhosttyRuntime.pasteboard`), and is
+  written to this run's folder, `AppEnvironment.screenshotsDirectory`
+  (`$TMPDIR/<bundle id>.screenshots-<pid>`), removed at quit (`endRun`).
+  `ScreenshotThumbnailView` shows it small in the pane's corner for eight
+  seconds (kept while the pointer is on it): dragged, it hands over the
+  file; clicked, it opens in its app. Nothing in the picture is masked —
+  it is what the pane shows. Recording and full-page capture are not here.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
   while the browser has the keyboard; target=_blank and window.open open a
@@ -3480,7 +3493,17 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   its text, through the text view, so ⌘S, undo, the unsaved mark and an
   agent's rewrite on disk work as for any file. The URL's query and the
   params are kept in step; `:name` segments are the path params.
-  `folder.bru`, `collection.bru` and environments open as text.
+  `folder.bru` and `collection.bru` open as the request's tabs that apply
+  (`APIRequestModel.kind`, `APIFileKind`: headers, auth in `auth { mode: }`,
+  vars, scripts, tests, docs), an environment as a table
+  (`APIEnvironmentModel`, `APIEnvironmentTable`, pure): a variable marked
+  secret has its value moved to the keychain store at once and only its
+  name in `vars:secret`; the eye shows the text of each.
+  The response's body is shown by what it is (`APIResponse.bodyKind`: the
+  media type, else the first bytes) — text with AppKit's find bar
+  (`APICodeView.findable`, Edit ▸ Find…), an image, a PDF (PDFKit), or a
+  note with the size of bytes that aren't text; Save Body As… writes the
+  bytes as they came (`writeBody`), never the indented text.
 - **The panel and the Runner** (`APIWorkspace`, `APIPanelView`,
   `APIRunner`): one workspace per window, following the checkout the
   selected tab shows, reading the disk only while its panel is on screen
@@ -3538,7 +3561,10 @@ event stream is read by `SSELines`, which keeps the empty lines that end
 events — `AsyncBytes.lines` drops them. A request unanswered in 60 s fails.
 `MCPInspector` (the API workspace's) lists tools, resources (and templates)
 and prompts, calls a tool with JSON arguments started from its input schema,
-logs every message and stderr; `MCPPageView` is the right-hand slot's page.
+logs every message and stderr; a flat schema's arguments are a form over that
+JSON (`MCPArgumentForm`, pure: strings, numbers, booleans, enums of strings —
+anything deeper keeps the JSON editor), and Call checks required arguments
+and the top level's types first (`argumentProblems`); `MCPPageView` is the right-hand slot's page.
 
 ### gRPC
 
@@ -5728,7 +5754,19 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   where it stopped, nothing twice); a project's lines are merged in time
   order, at the end when they are the newest, else merged and drawn again.
   Each service's name has a colour of its own. The feed, the follower, the
-  pane and the text view are shared (Logs, below).
+  pane and the text view are shared (Logs, below). As a pod's (DOCK-U1),
+  a container's and a project's log keep their options for the window —
+  `DockerPageModel.logOptions` on the page, `DockerPanelModel.logOptions`
+  in the right slot, handed in with Save As and ⌘F's bump as
+  `DockerLogPaneParts` —, save through the page's `saveList` under
+  `DockerLogSource.fileName`'s name, and scrolled to the top ask the
+  engine for older lines: `logs` with `until` (the first line's time to
+  the nanosecond, `DockerLogSource.until`; moby keeps that time's own
+  lines, so `older(_:than:)` drops the ones shown) and a tail of 1,000,
+  every service's merged by time for a project; fewer than asked is the
+  log's start (`reachedStart`), and nothing more is asked. ⌘F is the
+  page's `commandPress` while a log shows in its detail, and the slot's
+  (`handleDockerSlotCommandKey`) while the right column has the keyboard.
 - **Testcontainers** (`Testcontainers`, pure; `DockerPageModel+Testcontainers`):
   a test run's containers say so in their labels — `org.testcontainers=true`
   and the run's session, which Java and Go write as
@@ -6038,7 +6076,30 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   and stats only while that pane shows it — the models that own a session
   start and stop its streams (`ContainerSession.follow`), not the view's
   appearing: SwiftUI swaps a view's instances, and the one leaving
-  stopped what the next had started. Until a project of its name (or one
+  stopped what the next had started. A project's row opens the project
+  there too (DOCK-U5; its chevron still folds): `pickedProject`, never
+  beside `picked` — each clears the other —, drawn by the page's
+  `ProjectDetailView` with what the panel hands it (`projectTab`, the
+  page's verbs through `projectVerbs`/`serviceVerbs` — a service's Restart
+  and Show Its Logs the panel's own —, the page's `composeFacts` through
+  `facts`, the window drawing the slot again when they change); its merged
+  logs (`DockerPanelModel.projectSession`) are followed only while the
+  slot shows its Logs tab, no column of its own. By keyboard (DOCK-U4),
+  only while the sidebar has it — a click on a row stands there and gives
+  it (`clicked`, `takeKeyboard`): `DockerPanelKey` (pure) walks
+  `keyRows` (the rows drawn, a folded project's containers left out),
+  ←/→ fold, ↩ opens the row on the right, `l` `y` `f` a container's tabs
+  there, `m` the row's verbs as an `NSMenu` at `keyAnchor`, and the
+  page's letters for a row's verbs (`DockerPanelKey.verbKeys`), one that
+  can't act saying why on the panel's line (`TerminalWindowController+DockerKeys`).
+  A verb the panel runs marks its container's row and its project's busy
+  until the engine answers (`busy`); the panel's line has a × to dismiss
+  it. Outside the checkout (DOCK-U6), what runs is listed when
+  `docker.showAllContainers` says so, and what went wrong while the panel
+  watched whether or not (`DockerElsewhereFailures`, pure: one seen up
+  that exits non-zero or dies kept 5 minutes, one unhealthy while it is,
+  a test run's never, until its × — `elsewhere(showAll:)`): red, its exit
+  code beside it, Ask Why in its menu. Until a project of its name (or one
   made from its files) runs here, the checkout's compose file is also
   listed as its stack before it runs (above); when Compose can't be asked,
   the file still offers `up`. The panel, like the page,

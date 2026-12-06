@@ -162,6 +162,7 @@ package struct DockerPageView: View {
             HStack(spacing: 6) {
                 DockerStatusDot(engineStatus, idle: theme.text3)
                 Text(verbatim: docker.runtime.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
+                remoteMark
                 Spacer(minLength: 0)
                 Menu {
                     ForEach([DockerRuntime.Action.start, .stop, .restart], id: \.self) { action in
@@ -199,22 +200,38 @@ package struct DockerPageView: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.rowHover.opacity(0.6)))
+        // A remote engine's card is outlined: the page acts over there.
+        .overlay {
+            if docker.endpoint?.remoteHost != nil { RoundedRectangle(cornerRadius: 8).stroke(theme.orangeText.opacity(0.55)) }
+        }
     }
 
     /// The CLI's contexts: one picked is Overterm's alone (`docker.context`).
+    /// A picker (DOCK-U10): the menu ticks the one in use itself.
     @ViewBuilder private var contexts: some View {
-        let chosen = Settings.shared.dockerContext
-        Button {
-            Settings.shared.set("docker.context", nil)
-        } label: {
-            Text(chosen.isEmpty ? "✓ The CLI's Current Context" : "The CLI's Current Context")
+        Picker(
+            "Context",
+            selection: Binding(
+                get: { Settings.shared.dockerContext },
+                set: { name in Settings.shared.set("docker.context", name.isEmpty ? nil : SettingValue.string(name)) })
+        ) {
+            Text("The CLI's Current Context").tag("")
+            ForEach(DockerEndpoint.contexts().map(\.name), id: \.self) { name in Text(verbatim: name).tag(name) }
         }
-        ForEach(DockerEndpoint.contexts().map(\.name), id: \.self) { name in
-            Button {
-                Settings.shared.set("docker.context", .string(name))
-            } label: {
-                Text(chosen == name ? "✓ \(name)" : name)
-            }
+        .pickerStyle(.inline)
+        .accessibilityIdentifier("docker.contexts")
+    }
+
+    /// A remote engine's mark on the card (DOCK-U10): every verb on the
+    /// page reaches that host, not this Mac.
+    @ViewBuilder private var remoteMark: some View {
+        if let host = docker.endpoint?.remoteHost {
+            Text("Remote").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.orangeText)
+                .padding(.horizontal, 5).frame(height: 16)
+                .background(Capsule().stroke(theme.orangeText.opacity(0.6)))
+                .help(DockerEngineMark.remoteHelp(host: host))
+                .accessibilityLabel(Text(verbatim: DockerEngineMark.remoteHelp(host: host)))
+                .accessibilityIdentifier("docker.engine.remote")
         }
     }
 
@@ -230,6 +247,13 @@ package struct DockerPageView: View {
         case .down: return docker.runtimeStatus == .starting ? "Starting…" : "Not answering"
         case .off: return "Off"
         }
+    }
+
+    /// A detail's log tab: its options kept for the window, Save As through
+    /// the page's save panel, ⌘F to its filter (DOCK-U1).
+    private var logParts: DockerLogPaneParts {
+        DockerLogPaneParts(
+            options: $page.logOptions, save: { [weak page] name, text in page?.saveLogs(name, text) }, focusFilter: page.focusLogFilter)
     }
 
     // MARK: The middle
@@ -267,7 +291,11 @@ package struct DockerPageView: View {
         case .running where page.section == .models: DockerModelsView(page: page, theme: theme, actions: actions)
         case .running:
             if page.isEmpty {
-                empty("No containers", "Run one — `docker run`, or `docker compose up` in a checkout — and it shows here.")
+                empty(
+                    "No containers", DockerPageModel.noContainersDetail,
+                    actions: DockerPageModel.EmptyAction.allCases.map { action in
+                        ResourceStateAction(action.title, help: action.help, isDefault: action == .run) { page.perform(action) }
+                    })
             } else {
                 // The list keeps its place whether or not the detail is
                 // beside it: moved into another container, SwiftUI made
@@ -279,15 +307,18 @@ package struct DockerPageView: View {
                         ResourceDetailPane(theme: theme) {
                             ContainerDetailView(
                                 container: container, session: page.session(for: container.Id), tab: $page.detailTab,
-                                docker: docker, theme: theme, actions: actions, verbs: { page.verbs(for: container) }
+                                docker: docker, theme: theme, actions: actions, verbs: { page.verbs(for: container) }, logs: logParts
                             )
                             .id(container.Id)
                         }
                     } else if page.showDetail, let project = page.detailedProject {
                         ResourceDetailPane(theme: theme) {
                             ProjectDetailView(
-                                project: project, session: page.projectSession(for: project.name), page: page, ports: page.ports,
-                                updates: updates, theme: theme, actions: actions, planError: project.planned ? checkoutCompose.error : nil
+                                project: project, session: page.projectSession(for: project.name), tab: $page.projectTab, docker: docker,
+                                ports: page.ports, updates: updates, theme: theme, actions: actions, verbs: { page.verbs(for: project) },
+                                serviceVerbs: { page.verbs(for: $0, in: project) }, facts: page.composeFacts(for: project),
+                                pick: { page.selection = [$0.Id] }, logs: logParts,
+                                planError: project.planned ? checkoutCompose.error : nil
                             )
                             .id(project.name)
                         }
@@ -354,6 +385,7 @@ package struct DockerPageView: View {
                         page.filter = ""
                         focus = .list
                     }
+                    .accessibilityLabel(Text(verbatim: "Filter " + page.section.title))
                     .accessibilityIdentifier("docker.filter")
             }
             .padding(.horizontal, 8)
@@ -367,6 +399,8 @@ package struct DockerPageView: View {
             }
             .buttonStyle(.plain)
             .help("Keys (?)")
+            .accessibilityLabel("Keys")
+            .accessibilityIdentifier("docker.keysButton")
         }
         .padding(.horizontal, 20)
         .frame(height: 56)
@@ -417,8 +451,11 @@ package struct DockerPageView: View {
             DockerListColumns(sort: $page.sort, theme: theme)
                 .padding(.horizontal, 20)
             if groups.isEmpty {
-                Text(verbatim: "Nothing matches “\(page.filter)”.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
-                    .padding(.horizontal, 20).padding(.vertical, 8)
+                Text(verbatim: page.filter.isEmpty ? "No container is running." : DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(
+                    theme.text3
+                )
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .accessibilityIdentifier("docker.list.empty")
                 Spacer(minLength: 0)
             } else {
                 // An AppKit table of the same rows (DockerContainerTable): as a
@@ -479,8 +516,8 @@ package struct DockerPageView: View {
         return []
     }
 
-    private func empty(_ title: String, _ detail: String) -> some View {
-        ResourceStateView(symbol: "shippingbox", title: title, detail: detail, markdown: true, identifier: "docker.empty", theme: theme)
+    private func empty(_ title: String, _ detail: String, actions: [ResourceStateAction] = []) -> some View {
+        ResourceStateView(symbol: "shippingbox", title: title, detail: detail, markdown: true, actions: actions, identifier: "docker.empty", theme: theme)
     }
 
     private func down(_ reason: String) -> some View {
@@ -507,5 +544,12 @@ package struct DockerPageView: View {
         ) {
             page.cheatSheet = false
         }
+    }
+}
+
+/// What the engine card says of a remote engine (DOCK-U10). Pure.
+package enum DockerEngineMark {
+    package static func remoteHelp(host: String) -> String {
+        "A remote engine on \(host): every verb on this page reaches it there, not this Mac"
     }
 }

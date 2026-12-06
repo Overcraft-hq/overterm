@@ -145,22 +145,26 @@ package final class Settings: ObservableObject {
 
     /// Sets `key` (nil: back to its default), editing the file in place.
     /// The app's own edit: a held `key` takes this value, not the file's.
-    package func set(_ key: String, _ value: SettingValue?) {
-        guard let spec = SettingsSchema.byKey[key] else { return }
+    /// False when it isn't in effect: refused (a file that doesn't parse,
+    /// an unknown key) or not written — then nothing is applied either.
+    @discardableResult
+    package func set(_ key: String, _ value: SettingValue?) -> Bool {
+        guard let spec = SettingsSchema.byKey[key] else { return false }
         // An outside edit the watcher hasn't reported yet is held first:
         // this write must not carry it in as the app's own.
         reloadIfChanged()
         let stored = value == spec.defaultValue ? nil : value
-        guard values[key] != stored || held[key] != nil else { return }
+        guard values[key] != stored || held[key] != nil else { return true }
         // A file that doesn't parse is the user's to fix, not ours to lose.
-        guard problemsParsing == false else { return }
+        guard problemsParsing == false else { return false }
         let current = (try? String(contentsOf: url, encoding: .utf8)) ?? "{\n}\n"
         var all = values
         all[key] = stored
         // In place when the file's layout allows, else rewritten whole.
         let text = SettingsJSON.setting(current, key: key, json: stored?.json, members: stored?.members) ?? SettingsJSON.text(of: all)
-        write(text)
+        guard write(text) else { return false }
         apply(text, trusting: .keys([key]))
+        return true
     }
 
     /// The JSON view's Save: the text as typed, written even when it has
@@ -170,11 +174,15 @@ package final class Settings: ObservableObject {
     /// included, so saving it as it was — a typo fixed elsewhere, another
     /// setting changed — isn't a Keep; that change is held as any outside
     /// edit, against the value in effect.
-    package func save(text: String) {
+    /// False when the file couldn't be written: nothing applied, the
+    /// text still the caller's.
+    @discardableResult
+    package func save(text: String) -> Bool {
         reloadIfChanged()
         let before = try? SettingsJSON.object(from: knownText ?? "")
-        write(text)
+        guard write(text) else { return false }
         apply(text, trusting: .savedText(before: before.map { Self.written($0) }))
+        return true
     }
 
     /// Re-reads the file now, as the watcher does on its own: an edit
@@ -211,16 +219,22 @@ package final class Settings: ObservableObject {
             text = text.flatMap { SettingsJSON.setting($0, key: change.key, json: change.before?.json, members: change.before?.members) }
         }
         let written = text ?? SettingsJSON.text(of: values)
-        write(written)
+        guard write(written) else { return }
         apply(written, trusting: .keys(Set(shown.keys)))
     }
 
     private var problemsParsing = false
 
-    private func write(_ text: String) {
+    /// False when the file couldn't be written; `knownText` then stays the file's.
+    private func write(_ text: String) -> Bool {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? text.write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            return false
+        }
         knownText = text
+        return true
     }
 
     /// At launch: the file against the security settings last confirmed

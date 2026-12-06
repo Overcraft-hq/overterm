@@ -17,11 +17,34 @@ extension TerminalWindowController {
             .store(in: &cancellables)
     }
 
-    /// Settings's tab: its view is made with the window; its ✕ drops the
-    /// draft being edited.
+    /// Settings's tab: its view is made with the window; its ✕ asks about
+    /// edits in the JSON view not saved — Save / Discard / Cancel, the
+    /// page shown for the question (SET-U2) — then drops the draft.
     package func settingsWorkspacePage() -> WorkspacePage {
+        settingsPage.hostWindow = { [weak self] in self?.window }
+        // The JSON view's editor: the app's, embedded (SET-U11).
+        settingsPage.makeJSONEditor = { [weak self] in
+            guard let self, let theme = self.theme else { return nil }
+            let runtime = GhosttyRuntime.shared
+            let editor = EditorViewController(
+                theme: theme, background: runtime.backgroundColor, foreground: runtime.foregroundColor, opener: self.opener, embedded: true)
+            // ⌘W in it closes the Settings tab (`closeSelectedTab`), which
+            // asks about the draft — never the page's buffer alone.
+            editor.closeFilePassesOn = true
+            return editor
+        }
+        // A file the page opens (Ghostty's config): the editor, uncovered.
+        settingsPage.openFile = { [weak self] url in
+            self?.hideOverlay(focus: false)
+            self?.openInEditor(url)
+        }
         var page = WorkspacePage(.settings)
-        page.closed = { [weak self] in self?.settingsPage.draft = nil }
+        page.mayClose = { [weak self] close in
+            guard let self else { return }
+            if self.settingsPage.draftEdited { self.showOverlay(.settings) }
+            self.settingsPage.settleDraft(settings: .shared, keybindings: .shared, then: close)
+        }
+        page.closed = { [weak self] in self?.settingsPage.dropDraft() }
         return page
     }
 
@@ -77,6 +100,7 @@ extension TerminalWindowController {
     /// A key down: the showing page's when its list has the keyboard and the
     /// key means something there, with no ⌘, ⌃ or ⌥ — those are menus'.
     package func handlePageKey(_ event: NSEvent) -> Bool {
+        if handleDockerSlotCommandKey(event) { return true }
         if handlePageCommandKey(event) { return true }
         if let overlay = store.showingOverlay, let press = pages[overlay]?.optionPress,
             event.modifierFlags.intersection([.command, .control, .option, .shift]) == .option, pageListHasKeyboard(overlay, event),

@@ -15,6 +15,8 @@ package struct PaletteItem: Identifiable {
         case terraform = "Terraform"
         /// Listening ports and the busiest processes (⌃⌘A scopes the palette to them).
         case activity = "Activity"
+        /// The API client's requests, of the collection it has read already.
+        case api = "API"
         /// Settings, each opening ⌘, on its row.
         case setting = "Setting"
         /// The verbs of the row selected on the page that shows (Docker's,

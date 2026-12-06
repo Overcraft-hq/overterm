@@ -78,6 +78,10 @@ package final class MCPInspector: ObservableObject {
     /// The arguments as typed: JSON for a tool, a value a name for a prompt,
     /// a resource template's URI.
     @Published package var toolArguments = "{}"
+    /// The JSON text rather than the form, for a flat schema (API-U13).
+    @Published package var argumentsAsJSON = false
+    /// What the check before Call found: said under the arguments, nothing sent.
+    @Published package private(set) var argumentProblems: [String] = []
     @Published package var promptArguments: [String: String] = [:]
     @Published package var resourceURI = ""
     @Published package private(set) var outcome: Outcome?
@@ -245,7 +249,25 @@ package final class MCPInspector: ObservableObject {
     package func pick(tool: Tool) {
         pickedTool = tool.name
         toolArguments = Self.skeleton(tool.inputSchema).pretty
+        argumentProblems = []
         outcome = nil
+    }
+
+    /// The picked tool's input schema.
+    package var pickedToolSchema: JSONValue? { tools.first { $0.name == pickedTool }?.inputSchema }
+
+    /// The picked tool's arguments as a form; nil when its schema isn't flat.
+    package var argumentForm: MCPArgumentForm? { pickedToolSchema.flatMap(MCPArgumentForm.make) }
+
+    /// What a form field shows, from the arguments' text.
+    package func argument(_ field: MCPArgumentForm.Field) -> String {
+        MCPArgumentForm.display(MCPArgumentForm.object(of: toolArguments)[field.name])
+    }
+
+    /// A form field typed into: the arguments' text changed to match.
+    package func setArgument(_ field: MCPArgumentForm.Field, _ typed: String) {
+        toolArguments = MCPArgumentForm.setting(field, to: typed, in: toolArguments)
+        if !argumentProblems.isEmpty { argumentProblems = [] }
     }
 
     package func pick(resource: Resource) {
@@ -280,6 +302,9 @@ package final class MCPInspector: ObservableObject {
 
     package func call() {
         guard let server = selected, let client = clients[server.id], let name = pickedTool else { return }
+        // Required arguments and their types checked first, said inline.
+        argumentProblems = MCPArgumentForm.problems(in: toolArguments, schema: pickedToolSchema ?? .null)
+        guard argumentProblems.isEmpty else { return }
         let arguments: JSONValue
         do {
             arguments = try JSONDecoder().decode(JSONValue.self, from: Data(toolArguments.utf8))

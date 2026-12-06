@@ -148,12 +148,18 @@ package final class KeychainSecretStore: APISecretStore {
 package final class MemorySecretStore: APISecretStore {
     private var values: [String: String] = [:]
 
+    /// Keyed as the keychain keys its items: by the standardized path, so a
+    /// collection found under /private/var and one named under /var are one.
+    private func key(_ collection: URL, _ environment: String, _ name: String) -> String {
+        "\(collection.standardizedFileURL.path)|\(environment)|\(name)"
+    }
+
     package func value(collection: URL, environment: String, name: String) -> String? {
-        values["\(collection.path)|\(environment)|\(name)"]
+        values[key(collection, environment, name)]
     }
 
     package func set(_ value: String?, collection: URL, environment: String, name: String) {
-        values["\(collection.path)|\(environment)|\(name)"] = value
+        values[key(collection, environment, name)] = value
     }
 }
 

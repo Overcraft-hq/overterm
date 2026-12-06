@@ -204,10 +204,10 @@ package enum AgentLaunchFiles {
         case .pi:
             facts.piNotify = write("pi-notify.ts", AgentLaunch.piNotifyExtension)
         case .codex, .opencode:
-            // Codex's sandbox (stage 1's second half, after a check with its
-            // real CLI) goes here: `--sandbox workspace-write` and a permission
-            // profile in `-c` overrides — the main `.git` and the worktree's
-            // gitdir writable, `config`, `hooks`, `info` read
+            // Codex's sandbox (stage 1's second half) goes here:
+            // `--sandbox workspace-write` and a permission profile in `-c`
+            // overrides — the main `.git` and the worktree's gitdir
+            // writable, `config`, `hooks`, `info` read
             // (docs/design/sandbox/macos-analysis.md, H2's D shape).
             break
         }

@@ -130,6 +130,11 @@ package final class TerraformPanelModel: ObservableObject {
 
     @Published package private(set) var state = State.idle
     @Published package private(set) var roots: [TerraformRootCard] = []
+    {
+        // An open root's form follows its card: a class changed meanwhile
+        // is what its sheet and Save judge by.
+        didSet { followRootSettingsCard() }
+    }
     @Published package private(set) var modules: [TerraformModuleRow] = []
     @Published package private(set) var examples: [TerraformRootFolder] = []
     @Published package private(set) var terragrunt: [TerraformRootFolder] = []
@@ -150,6 +155,8 @@ package final class TerraformPanelModel: ObservableObject {
     /// The window's: the keyboard to the sidebar, so a click on a card is
     /// followed by its keys.
     package var takeKeyboard: () -> Void = {}
+    /// A root's settings form, open over the window (SET-U9).
+    @Published package var rootSettingsDraft: TerraformRootSettingsDraft?
 
     /// The root a key acts on: the keyboard's, else the open card's, else
     /// a lone root.

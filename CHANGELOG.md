@@ -30,6 +30,7 @@ version is tagged `v<version>`.
 - Release notes: the first open spelled out — Done, then Privacy & Security's Open Anyway, or `xattr` — and that a permission such as the microphone may be asked again after an update
 - Inbox: the strip's chip, the Inbox, the Agents overview and the menu bar's tooltip count what waits in the same words — "2 waiting · 1 failed · 1 finished"
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
+- Browser and simulator: a camera in each toolbar takes a screenshot of the page or the device's screen — copied to the clipboard, and shown small in the corner to drag out as a file (kept until Overterm quits)
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - ⌘K over the Docker, Kubernetes and Activity pages lists the selected row's actions first, as its right-click menu has them: the ones that can't be done now dimmed with why, a write asked first as from the menu
@@ -237,6 +238,41 @@ version is tagged `v<version>`.
 - Search: Edit ▸ Search Terminal & Files… has a key of its own, ⌥⌘F, that works from the editor and any other focus — the editor's selection becomes the query (⌘F in the terminal is unchanged; ⇧⌘F stays Ghostty's)
 - Search: a list cut short says so — the scope's chip shows "50+", All's row "N+ in Files", and Files and Notes end with "More matches — refine the search"; the Files scope reads the checkout wider (100 names, 10 lines a file, 300 lines), as Notes does its vault
 - Search: the Files and Notes scopes say why they show nothing — "Searching…", "No files or lines match" (Notes: "No notes or lines match"), or "Not a git checkout" — instead of an empty space under the chips
+- Docker: each section of the page keeps its own filter — words typed on Containers no longer empty Images — and every list says "Nothing matches …" when its filter leaves nothing; Builds and Models are filtered too
+- Docker: Images, Volumes and Networks are tables like Containers — Used By, Size, Created (a network's Subnet) columns, sorted by a click on a title, biggest first a click away; their filter knows is:unused, is:used, is:dangling, is:anonymous, is:builtin and project:, and an empty list says what would fill it (Volumes offers Import Into a New Volume…)
+- Docker: the page opens where it was left — its section, Running only, the order, folded projects, each detail's tab, each list's selection and order — kept across launches (never the filter)
+- Docker: VoiceOver names the page's icon buttons — Keys, the menus, fold, Scan Again, a project's and a service's verbs, a copy's stop — the filter says whose section it filters, and the Images, Volumes and Networks rows say what they hold
+- Docker: the engine menu's contexts are a real choice, the one in use ticked by the menu, and a remote engine's card is outlined and marked Remote, its host named
+- Docker: an empty Containers list offers Run an Image… (the Run window, as n) and Pull an Image… (Images) instead of only a sentence
+- Docker: a container's Stats keep the last 15 minutes while its detail is open and draw CPU, memory against its limit, network and disk as rates with the app's time charts — one cursor, values on hover, Copy Values as CSV — still read only while the tab shows
+- Docker: a container's Inspect can be searched — matching lines marked, ↩ to the next, AppKit's find bar on ⌘F in the text — and folded by the JSON's structure: Fold to the top-level keys or two levels, or double-click an object's first line; a fold opens around a match
+- Docker: a container's or a project's log, on the page and in the right slot, keeps its options for the window, saves with Save As…, reads older lines from the engine when scrolled to the top, and ⌘F goes to its filter — as Kubernetes' logs do
+- Docker: a compose project's row in the panel opens the project on the right, where a container opens — its merged logs and its services — instead of only folding
+- Docker: the panel works by keyboard once clicked or focused — ↑↓ walk its rows, ←→ fold a project, ↩ opens a row on the right, m its menu, and the page's letters (s, r, e, u, D…) do the row's verbs; a row shows it is busy while its verb runs, and the panel's error line has a × to dismiss it
+- Docker: a container outside the checkout that exits with an error or turns unhealthy stays in the panel for a few minutes — red, with its exit code, Ask Why in its menu and a × to dismiss it — even when the panel lists nothing else running elsewhere
+- API client: Copy as cURL and Prettify say why they did nothing — the request's problem under the address bar, the JSON's error beside Prettify — instead of a beep
+- API client: the request's address bar has an environment chip that opens the panel's environment menu, and the response's summary names the environment it was sent with
+- API client: a line under the address bar names the {{variables}} nothing defines — in the environment picked, or with none picked — before the request is sent
+- API client: a request's Token and API key fields are masked with a show/hide button, and a credential typed there as it is can be moved to a secret of the environment — {{name}} in the file, the value in the keychain
+- API client: a request's Settings tab sets its own timeout and redirects (Bruno's `timeout` and `followRedirects` keys) over the app's, and lets one HTTPS host of a collection through with its certificate unchecked — kept on this Mac, shown beside the URL
+- API client: the response's body has a find bar (Edit ▸ Find…) and Save Body As…, which writes its bytes as they came; an image or a PDF is shown as one, and any other binary body says its size and type instead of showing garbage
+- API client: an environment opens as a table of its variables — marking one secret moves its value to the keychain and leaves only its name in the file — and Folder Settings and collection.bru open with the request's Headers, Auth, Vars, Script, Tests and Docs tabs; the eye still shows the text
+- API client: an MCP tool with a flat input schema takes its arguments in a form — a picker for choices, a switch for booleans, fields for text and numbers, required ones marked — with the JSON a click away; Call checks required arguments and types first and says what is wrong under them
+- API client: a request whose tests or assertions pass counts as passed whatever its status — a 404 they expect is passed in the panel, the Runner and an agent's run; the panel shows the status's colour and the tests' tick apart
+- API client: ⌘K lists the collection's requests — method, name and folders — and opens the one you pick, and offers Switch Environment to each other environment; both only from what the panel has already read
+- API client: an import's notes stay in a strip under the panel's pickers until dismissed, instead of an alert that stopped the work
+- API client: the request tree works by keyboard once the sidebar has it (a click on a row gives it) — ↑↓ move, ←→ fold and unfold, ↩ opens, ⌘↩ sends, ⌫ moves to the Trash after asking — and each row tells VoiceOver its method, name and last status
+- API client: requests reorder with Move Up / Move Down in the row's menu or a drag onto another request, and move between folders with Move to Folder or a drag onto a folder — only the affected requests' seq is rewritten, unsaved edits saved first
+- Settings: the JSON button shows a dot while edits aren't saved, and switching section or closing the Settings tab asks Save, Discard or Cancel instead of dropping them
+- Settings: a shortcut's conflict is written in its row, and recording a key another command has asks Reassign, Keep Both or Cancel before anything is saved
+- Settings: a search lists every matching setting under its section in one scrolling list, and the section list shows how many each has
+- Settings: a number can be typed beside its stepper, checked against its range; a slider saves when let go; a font can be typed by name, and one not installed is said
+- Settings: Open Your Ghostty Config opens it in Overterm's editor, and a config that doesn't exist yet is said, with Create, instead of being made
+- Settings: the JSON view is Overterm's editor — JSON's colours, line numbers, and settings' keys, their choices and command ids completed as you type
+- Settings ▸ Themes: the gallery works from the keyboard — Tab onto a card, the arrows move between them, Return picks — each card has a "…" menu with Duplicate, Edit and Delete, and VoiceOver says it as "Dracula, dark, selected"
+- Settings ▸ Themes: "Back to <theme>" under the current card goes to the theme you had before your last pick, and a second press comes forward again
+- Terraform: a root's card has Root Settings… — its shown name, a class set by hand and plan only or writable, written to settings.json in place; making a production root less strict asks for its name
+- Settings ▸ About: when updates can't be checked because gh isn't installed or signed in, it says so once beside the switch; an Overterm installed with Homebrew offers Upgrade in a Tab, which types brew upgrade --cask overterm without running it
 
 ## 1.6.8 — 2026-11-26
 

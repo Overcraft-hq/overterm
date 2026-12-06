@@ -1038,9 +1038,12 @@ extension TerminalWindowController {
     /// What closing the window (`everyWindow`: the last one, or quitting)
     /// loses: the editor's unsaved files, and cluster objects' YAML with
     /// edits not applied — the editor's tabs, the detail's YAML tab, and,
-    /// with `everyWindow`, the ones kept after the detail moved on.
+    /// with `everyWindow`, the ones kept after the detail moved on — and
+    /// Settings' JSON view with edits not saved (SET-U2), which the window's
+    /// close and the quit would drop.
     package func unsavedNames(everyWindow: Bool) -> [String] {
         var names = editor?.unsavedNames ?? []
+        if let draft = settingsPage.unsavedDraftName { names.append(draft) }
         var resources = everyWindow ? KubernetesModel.shared.resourceBuffers.edited : []
         if let shown = kubernetesPage.detail?.resource, shown.isEdited { resources.append(shown) }
         for resource in resources where !names.contains(resource.buffer.name) { names.append(resource.buffer.name) }

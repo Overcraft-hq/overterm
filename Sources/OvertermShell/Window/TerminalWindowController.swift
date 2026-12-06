@@ -200,6 +200,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let setupPage = SetupPageModel()
     /// A scenario's: what Put in a New Tab on the Setup page would type, recorded instead.
     package var setupTabRecorder: ((String) -> Void)?
+    /// A scenario's: the tab the Settings page would open, recorded instead —
+    /// the request the real path opens, its `run` flag included.
+    package var settingsTabRecorder: ((ActivityTerminalRequest) -> Void)?
     /// The ⌃⌘A switcher's hold and rows, while the palette shows it.
     package let activitySwitcher = ActivitySwitcher()
     /// What an isolated run would have opened in the default browser (an Ingress).
@@ -671,18 +674,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 overgitActions: overgitActions,
                 snippetActions: snippetActions,
                 sessionActions: sessionActions,
-                apiActions: APIActions(
-                    open: { [weak self] in self?.openInEditor($0) },
-                    prompt: { [weak self] title, initial, done in self?.askForAPIName(title: title, initial: initial, done: done) },
-                    report: { [weak self] in self?.reportAPIError($0) },
-                    run: { [weak self] items, title in self?.runAPI(items, title: title) },
-                    inform: { [weak self] title, detail in self?.informAPI(title: title, detail: detail) },
-                    editSecrets: { [weak self] environment, collection in self?.editAPISecrets(environment, in: collection) },
-                    rename: { [weak self] item, name in try self?.renameAPIItem(item, to: name) ?? item.url },
-                    trash: { [weak self] item in self?.trashItem(item.url) },
-                    openDocs: { [weak self] in self?.openAPIDocs($0) },
-                    openMCP: { [weak self] in self?.inspectMCP($0) }
-                ),
+                apiActions: makeAPIActions(),
                 notesActions: notesActions,
                 databaseActions: databaseActions,
                 dockerActions: dockerActions,
@@ -697,8 +689,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A click on an Overgit row puts the keyboard there (GIT-U1).
         overgit.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         terraformPanel.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        dockerPanel.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         // …and on a Files row (EDIT-U1).
         tree.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        apiWorkspace.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         Self.installPaneMenu()
         Self.installPaneAccessibility()
         let sidebarItem = NSSplitViewItem(
@@ -1083,6 +1077,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .settings,
             NSHostingView(rootView: SettingsPageView(model: settingsPage, settings: .shared, keybindings: .shared, theme: theme)),
             in: content, below: titleBottom)
+        settingsPage.typeInNewTab = { [weak self] line in self?.typeFromSettings(line) }
 
         // A review tab's page, the same way.
         let reviewView = ReviewHostingView(rootView: ReviewPageView(store: store, theme: theme, actions: reviewActions))
@@ -4719,6 +4714,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
+        items += apiPaletteItems()
         items += layoutPaletteItems()
         // Keys as bound now; then every menu command not offered yet, and
         // every setting (issue-tracker#22).
@@ -5357,6 +5353,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 if !editorKeys.isEmpty {
                     self.editor?.applySettings(editorKeys)
                     self.kubernetesPage.madeYAMLEditor?.applySettings(editorKeys)
+                    self.settingsPage.madeJSONEditor?.applySettings(editorKeys)
                 }
             }
             .store(in: &cancellables)
@@ -5415,6 +5412,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // its own vocabulary for them (EditorTheme).
         editor?.applyTerminalColors()
         kubernetesPage.madeYAMLEditor?.applyTerminalColors()
+        settingsPage.madeJSONEditor?.applyTerminalColors()
     }
 
     /// The overrides file from both files; Ghostty reloads only when it changed.
@@ -5439,6 +5437,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         window?.makeFirstResponder(view)
     }
 
+    /// A line from the Settings page (About's Homebrew upgrade, SET-U12):
+    /// typed into a new tab in the home folder and left there — no Return,
+    /// the person's to press —, the page put away. A scenario's recorder
+    /// takes it instead.
+    package func typeFromSettings(_ line: String) {
+        let request = ActivityTerminalRequest(directory: FileManager.default.homeDirectoryForCurrentUser.path, command: line, run: false)
+        if let settingsTabRecorder { return settingsTabRecorder(request) }
+        openTab(request)
+    }
+
     /// Uncovers the selected terminal tab; the pages stay in the strip.
     package func hideOverlay(focus: Bool = true) {
         guard let showing = store.showingOverlay else { return }
@@ -5447,8 +5455,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if focus { focusSelectedTerminal() }
     }
 
-    /// Its ✕, or ⌘W while it shows.
+    /// Its ✕, or ⌘W while it shows: asked first where the page asks
+    /// (`WorkspacePage.mayClose`).
     package func closeOverlay(_ overlay: WorkspaceOverlay) {
+        guard let ask = pages[overlay]?.mayClose else { return closeOverlayNow(overlay) }
+        ask { [weak self] in self?.closeOverlayNow(overlay) }
+    }
+
+    private func closeOverlayNow(_ overlay: WorkspaceOverlay) {
         if store.showingOverlay == overlay { hideOverlay() }
         store.closeOverlay(overlay)
         pages[overlay]?.closed?()
@@ -5465,8 +5479,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// ⌘, (and the update chip): the Settings tab, opened if it isn't, shown.
     package func openSettings(_ section: SettingsSection? = nil, focus key: String? = nil) {
-        if let section { settingsPage.show(section, focus: key) }
+        guard let section else { return showOverlay(.settings) }
+        // Edits in the JSON view: asked about over the page first (SET-U2).
+        guard settingsPage.draftEdited else {
+            settingsPage.show(section, focus: key)
+            return showOverlay(.settings)
+        }
         showOverlay(.settings)
+        settingsPage.settleDraft(settings: .shared, keybindings: .shared) { [weak self] in self?.settingsPage.show(section, focus: key) }
     }
 
     /// What closing these tabs would end — running processes by name, agents
@@ -5947,9 +5967,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Close Anyway")
             alert.beginSheetModal(for: sender) { [weak self] response in
-                guard response == .alertSecondButtonReturn else { return }
+                guard response == .alertSecondButtonReturn, let self else { return }
+                // This question was the window's close question; a terraform
+                // write in a pane still asks its own (4.8) before anything closes.
+                let guarded = self.terraformCloseGuard(tabs: self.store.tabs, path: .window) { [weak self] in
+                    self?.closeConfirmed = true
+                    sender.close()
+                }
+                if guarded { return }
                 // Asked: the quit that follows the last window asks nothing again.
-                self?.closeConfirmed = true
+                self.closeConfirmed = true
                 sender.close()
             }
             return false

@@ -14,6 +14,10 @@ import Foundation
 ///     image:postgres         the image (`i:`)
 ///     port:5432              published or exposed
 ///     is:test                Testcontainers' (`tc`, `tests`, `testcontainers`)
+///     is:unused              on Images, Volumes and Networks: nothing uses
+///                            it (`used`; `dangling` an untagged image,
+///                            `anonymous` a volume, `builtin` Docker's own
+///                            network)
 ///     session:3f2a           one Testcontainers run, by its session's start
 ///                            (`tc:`)
 ///     -status:exited         not exited
@@ -39,7 +43,10 @@ package enum DockerFilterKey: String, ResourceFilterKey {
     package static var help: [ResourceFilterWord] {
         [
             word(.name, "name", "the container's name"),
-            word(.status, "status", "running, exited, paused, created, restarting, dead; up, stopped; healthy, unhealthy; test (Testcontainers')"),
+            word(
+                .status, "status",
+                "running, exited, paused, created, restarting, dead; up, stopped; healthy, unhealthy; test (Testcontainers'); on Images, Volumes and Networks unused, used, dangling (an untagged image), anonymous (a volume), builtin (Docker's own network)"
+            ),
             word(.project, "project", "the compose project"),
             word(.service, "service", "its compose service"),
             word(.image, "image", "the image"),
@@ -101,6 +108,87 @@ extension ResourceFilter.Term where Key == DockerFilterKey {
         case .image: return image.lowercased().contains(value)
         case .port: return (service.spec?.ports ?? []).contains { "\($0.target)" == value || $0.published == value }
         case .session: return false
+        }
+    }
+}
+
+// MARK: Images, volumes, networks (DOCK-U3)
+
+extension ResourceFilter where Key == DockerFilterKey {
+    /// An image, with the containers made from it.
+    package func matches(_ image: ImageSummary, users: [ContainerSummary]) -> Bool {
+        matchesAny(by: { $0.matches(image, users: users) })
+    }
+
+    /// A volume, with the containers mounting it.
+    package func matches(_ volume: VolumeSummary, users: [ContainerSummary]) -> Bool {
+        matchesAny(by: { $0.matches(volume, users: users) })
+    }
+
+    /// A network, with the containers on it.
+    package func matches(_ network: NetworkSummary, members: [ContainerSummary]) -> Bool {
+        matchesAny(by: { $0.matches(network, members: members) })
+    }
+}
+
+extension ResourceFilter.Term where Key == DockerFilterKey {
+    /// What `is:` (`status:`) means for something containers use: whether
+    /// any does, else a word of its own (`own`), else one of its users'
+    /// status. Nil for a word that means nothing here.
+    private func used(_ users: [ContainerSummary], own: (String) -> Bool?) -> Bool {
+        switch value {
+        case "unused": return users.isEmpty
+        case "used", "inuse": return !users.isEmpty
+        default:
+            if let mine = own(value) { return mine }
+            return users.contains { matches($0) }
+        }
+    }
+
+    private func projectOf(_ users: [ContainerSummary], labels: [String: String]?) -> Bool {
+        (labels?["com.docker.compose.project"]?.lowercased().contains(value) ?? false)
+            || users.contains { $0.composeProject?.lowercased().contains(value) == true }
+    }
+
+    package func matches(_ image: ImageSummary, users: [ContainerSummary]) -> Bool {
+        let names = image.tags.map { $0.lowercased() }
+        switch key {
+        case .text: return names.contains { $0.contains(value) } || image.Id.lowercased().contains(value)
+        case .name, .image: return names.contains { $0.contains(value) } || (image.isDangling && "<none>".contains(value))
+        case .status: return used(users) { $0 == "dangling" ? image.isDangling : nil }
+        case .project: return projectOf(users, labels: image.Labels)
+        case .service: return users.contains { $0.composeService?.lowercased().contains(value) == true }
+        case .port, .session: return users.contains { matches($0) }
+        }
+    }
+
+    package func matches(_ volume: VolumeSummary, users: [ContainerSummary]) -> Bool {
+        let name = volume.Name.lowercased()
+        switch key {
+        case .text: return name.contains(value) || volume.composeProject?.lowercased().contains(value) == true || volume.Driver.lowercased() == value
+        case .name: return name.contains(value)
+        case .status: return used(users) { $0 == "anonymous" ? volume.isAnonymous : nil }
+        case .project: return projectOf(users, labels: volume.Labels)
+        case .service, .image, .port, .session: return users.contains { matches($0) }
+        }
+    }
+
+    package func matches(_ network: NetworkSummary, members: [ContainerSummary]) -> Bool {
+        let name = network.Name.lowercased()
+        switch key {
+        case .text: return name.contains(value) || network.Driver?.lowercased().contains(value) == true || network.subnet?.contains(value) == true
+        case .name: return name.contains(value)
+        case .status:
+            return used(members) { word -> Bool? in
+                switch word {
+                case "builtin", "own": return network.isBuiltIn
+                case "empty": return members.isEmpty
+                case "internal": return network.Internal == true
+                default: return nil
+                }
+            }
+        case .project: return projectOf(members, labels: network.Labels)
+        case .service, .image, .port, .session: return members.contains { matches($0) }
         }
     }
 }

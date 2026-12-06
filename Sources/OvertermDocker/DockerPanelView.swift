@@ -1,15 +1,24 @@
 import Combine
 import SwiftUI
 
-/// A window's Docker panel and the container it shows on the right: which
-/// checkout the selected tab is in, the container picked, its tab.
+/// A window's Docker panel and what it shows on the right: which checkout
+/// the selected tab is in, the container or compose project picked, its tab.
 @MainActor
 package final class DockerPanelModel: ObservableObject {
     /// The selected tab's checkout (its repository's root, else its folder).
     @Published package var checkout: URL?
-    /// The container in the right-hand pane.
-    @Published package var picked: String?
+    /// The container in the right-hand pane — or a project, never both.
+    @Published package var picked: String? {
+        didSet { if picked != nil, pickedProject != nil { pickedProject = nil } }
+    }
     @Published package var tab: ContainerTab = .logs
+    /// The compose project in the right-hand pane, by name (DOCK-U5): its
+    /// Logs and Services, where a container shows.
+    @Published package var pickedProject: String? {
+        didSet { if pickedProject != nil, picked != nil { picked = nil } }
+    }
+    /// Its tab, kept from one project to the next.
+    @Published package var projectTab: ProjectDetailView.Tab = .logs
     /// Whether that pane shows it now (the window says).
     @Published package var slotVisible = false
     /// Whether the sidebar shows the panel now (the window says): its
@@ -17,31 +26,78 @@ package final class DockerPanelModel: ObservableObject {
     @Published package var panelVisible = false
     @Published package var error: String?
     @Published package var collapsed: Set<String> = []
+    /// Containers a verb of the panel's is starting, stopping or
+    /// restarting now: their rows (and their project's) say so (DOCK-U4).
+    @Published package private(set) var busy: Set<String> = []
+    /// The row the keyboard stands on (DOCK-U4): a project's tag
+    /// (`DockerPageModel.projectTag`), a container's ID, or the test runs'
+    /// (`DockerPanelRow.testRunsID`). A click puts it there too.
+    @Published package var keyRow: String?
+    /// The view behind the row the keyboard stands on: where `m` opens its menu.
+    package let keyAnchor = RowMenuAnchor.Holder()
+    /// The window's: the keyboard to the sidebar, so a click on a row is
+    /// followed by its keys.
+    package var takeKeyboard: () -> Void = {}
     /// What can be done to a container or a project here: the page's verbs,
     /// with the panel starting and stopping (its errors are its own). The
     /// window sets them.
     package var verbs: (ContainerSummary) -> [ResourceVerb] = { _ in [] }
     package var projectVerbs: (ComposeProject) -> [ResourceVerb] = { _ in [] }
+    /// A service's verbs, in the slot's project (the page's, its logs the slot's).
+    package var serviceVerbs: (ComposeService, ComposeProject) -> [ResourceVerb] = { _, _ in [] }
+    /// What a project's files say (`DockerPageModel.composeFacts(for:)`):
+    /// the page keeps them; the window sets this and tells the panel when
+    /// they change.
+    package var facts: (ComposeProject) -> ComposeFacts? = { _ in nil }
     /// A test run on the page, by its session (the window sets it).
     package var showRun: (String) -> Void = { _ in }
+    /// How a log shows in the slot — kept for the window, as the page
+    /// keeps its own (DOCK-U1).
+    @Published package var logOptions = LogViewOptions()
+    /// Bumped to give the slot's log filter the keyboard (⌘F there).
+    @Published package var focusLogFilter = 0
+    /// Save As for the slot's log: the page's save panel (the window sets it).
+    package var saveLog: ((String, String) -> Void)?
 
     package let docker: DockerModel
     /// The checkout's compose project before it runs; the page shows it too.
     package let checkoutCompose: ComposeFileModel
 
     private var streams: AnyCancellable?
+    /// Containers outside the checkout that went wrong while watched
+    /// (DOCK-U6): listed elsewhere, red, for a while.
+    @Published package private(set) var failures = DockerElsewhereFailures()
+    private var failureWatch: AnyCancellable?
+    /// The stops asked for lately (`kill`, `stop` events): their exits are
+    /// no failure.
+    private var stopsAsked = DockerStopsAsked()
+    private var stopWatch: AnyCancellable?
 
     package init(docker: DockerModel = .shared, checkoutCompose: ComposeFileModel? = nil) {
         self.docker = docker
         self.checkoutCompose = checkoutCompose ?? ComposeFileModel(docker: docker)
-        streams = Publishers.CombineLatest3($picked, $tab, $slotVisible)
+        // The emitted list: @Published fires before it lands.
+        failureWatch = docker.$containers.sink { [weak self] containers in self?.noteFailures(containers) }
+        // Sent before the list is read again, so a stop is known by its exit.
+        stopWatch = docker.events.sink { [weak self] event in self?.stopsAsked.note(event, at: Date()) }
+        streams = Publishers.CombineLatest4($picked, $tab, $slotVisible, $pickedProject)
+            .combineLatest($projectTab)
             .sink { [weak self] _ in
                 // @Published fires before the values land.
                 DispatchQueue.main.async { self?.updateStreams() }
             }
     }
 
+    /// What the slot shows is followed while it shows it: a container's
+    /// tab, or a project's merged logs on its Logs tab — nothing of a
+    /// project on Services or out of sight, nothing once another is picked.
     package func updateStreams() {
+        if let name = pickedProject {
+            projectSession(for: name).follow(shown: slotVisible && projectTab == .logs)
+        } else {
+            projectSession?.close()
+            projectSession = nil
+        }
         guard let id = picked else {
             session?.close()
             session = nil
@@ -50,15 +106,88 @@ package final class DockerPanelModel: ObservableObject {
         session(for: id).follow(tab, shown: slotVisible)
     }
 
+    /// Whether a log shows in the slot now: ⌘F there is its filter's.
+    package var showsLog: Bool {
+        guard slotVisible else { return false }
+        if picked != nil { return tab == .logs }
+        if let name = pickedProject { return project(named: name)?.planned == false && projectTab == .logs }
+        return false
+    }
+
+    /// The slot's project: the one of that name the engine has, else the
+    /// checkout's before it runs.
+    package func project(named name: String) -> ComposeProject? {
+        docker.projects.first { $0.name == name } ?? plan.flatMap { $0.name == name ? $0 : nil }
+    }
+
+    /// The slot's project's merged logs: one at a time.
+    package private(set) var projectSession: ProjectSession?
+
+    package func projectSession(for name: String) -> ProjectSession {
+        if let projectSession, projectSession.name == name { return projectSession }
+        projectSession?.close()
+        let made = ProjectSession(name: name, docker: docker)
+        projectSession = made
+        return made
+    }
+
+    /// Its window closes: what the slot follows stops now, not at the
+    /// sinks' next turn.
+    package func close() {
+        slotVisible = false
+        picked = nil
+        pickedProject = nil
+        session?.close()
+        session = nil
+        projectSession?.close()
+        projectSession = nil
+    }
+
+    /// A service's Show Its Logs, in the slot: the project's Logs, on it.
+    package func showLogs(of service: ComposeService, in project: ComposeProject) {
+        pickedProject = project.name
+        projectTab = .logs
+        projectSession(for: project.name).service = service.name
+    }
+
     /// The checkout's compose projects: its stack.
     package var here: [ComposeProject] { checkout.map { docker.projects(in: $0) } ?? [] }
 
-    /// What else runs: containers of other projects, or of none. Not
-    /// Testcontainers': a test run's dozen would bury the rest (`runs`).
-    package var others: [ContainerSummary] {
+    /// What else runs: containers of other projects, or of none — and those
+    /// that went wrong while watched (`failures`). Not Testcontainers': a
+    /// test run's dozen would bury the rest (`runs`).
+    package var others: [ContainerSummary] { elsewhere(showAll: true) }
+
+    /// The containers the panel lists outside the checkout: what runs when
+    /// `showAll` (Settings ▸ Docker) lists it, and what went wrong
+    /// whether or not (DOCK-U6) — else a stray container's crash shows
+    /// nowhere.
+    package func elsewhere(showAll: Bool) -> [ContainerSummary] {
         let mine = Set(here.flatMap(\.containers).map(\.Id))
-        return docker.containers.filter { $0.state.isUp && !mine.contains($0.Id) && !Testcontainers.isMember($0) }
+        return docker.containers.filter { container in
+            guard !mine.contains(container.Id), !Testcontainers.isMember(container) else { return false }
+            return failures.shows(container.Id) || (showAll && container.state.isUp)
+        }
     }
+
+    /// The list read again: what went wrong noted, and looked at again
+    /// once the newest of them is due to go.
+    private func noteFailures(_ containers: [ContainerSummary]) {
+        var next = failures
+        next.note(containers, now: Date(), asked: stopsAsked)
+        guard next != failures else { return }
+        let added = !Set(next.since.keys).subtracting(failures.since.keys).isEmpty
+        failures = next
+        guard added else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(DockerElsewhereFailures.keep + 1))
+            guard let self else { return }
+            self.noteFailures(self.docker.containers)
+        }
+    }
+
+    /// A failure's ×: off the list, until it is up and well again.
+    package func dismissFailure(_ id: String) { failures.dismiss(id) }
 
     /// The test runs with something running, the newest first: one row.
     package var runs: [TestcontainersSession] { docker.testcontainers.filter { $0.running > 0 } }
@@ -89,21 +218,68 @@ package final class DockerPanelModel: ObservableObject {
     package func session(for id: String) -> ContainerSession {
         if let session, session.id == id { return session }
         session?.close()
-        let made = ContainerSession(id: id, docker: docker)
+        let made = ContainerSession(id: id, docker: docker, shown: slotVisible)
         session = made
         return made
     }
 
+    /// A verb on containers, through the engine: each row busy until the
+    /// engine has answered (DOCK-U4), a failure said in the panel's line.
     package func act(_ action: DockerEngine.ContainerAction, on containers: [ContainerSummary]) {
         for container in containers {
+            let id = container.Id
+            busy.insert(id)
             Task {
                 do {
-                    try await docker.perform(action, on: container.Id)
+                    try await docker.perform(action, on: id)
                 } catch {
                     self.error = "\(action.rawValue.capitalized) \(container.name): \(error.localizedDescription)"
                 }
+                self.busy.remove(id)
             }
         }
+    }
+
+    /// Whether a verb runs on any of the project's containers.
+    package func isBusy(_ project: ComposeProject) -> Bool { project.containers.contains { busy.contains($0.Id) } }
+
+    // MARK: The keyboard (DOCK-U4)
+
+    /// The rows the keyboard walks, in the order drawn: this checkout's
+    /// projects, each with its containers unless folded, the plan's row,
+    /// then — when `showAll` lists them — what runs elsewhere and the test
+    /// runs' row.
+    package func keyRows(showAll: Bool) -> [String] {
+        var rows: [String] = []
+        for project in here {
+            let tag = DockerPageModel.projectTag(project.name)
+            rows.append(tag)
+            if !collapsed.contains(tag) { rows += project.containers.map(\.Id) }
+        }
+        if let plan { rows.append(DockerPageModel.projectTag(plan.name)) }
+        rows += elsewhere(showAll: showAll).map(\.Id)
+        if showAll, !runs.isEmpty { rows.append(DockerPanelRow.testRunsID) }
+        return rows
+    }
+
+    /// The row the keyboard stands on, while it is drawn.
+    package func keyItem(showAll: Bool) -> DockerPanelRow? {
+        guard let keyRow, keyRows(showAll: showAll).contains(keyRow) else { return nil }
+        if keyRow == DockerPanelRow.testRunsID { return .testRuns }
+        if let name = DockerPageModel.project(of: keyRow), let found = self.project(named: name) { return .project(found) }
+        return docker.container(keyRow).map { .container($0) }
+    }
+
+    /// ↑↓: the keyboard to the row above or below, in the panel's order.
+    package func moveKey(by step: Int, showAll: Bool) {
+        let rows = keyRows(showAll: showAll)
+        keyRow = DockerPanelKey.move(from: rows.contains(keyRow ?? "") ? keyRow : nil, by: step, in: rows)
+    }
+
+    /// A row clicked: the keyboard stands on it, and the sidebar has it.
+    package func clicked(_ row: String) {
+        keyRow = row
+        takeKeyboard()
     }
 }
 
@@ -149,9 +325,26 @@ package struct DockerPanelView: View {
                 PanelHeaderButton(symbol: "macwindow", help: KeyHints.help("The Docker page", command: "docker.page", keys: keys), action: openPage, theme: theme)
             }
             if let error = panel.error {
-                Text(verbatim: error).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
-                    .padding(.horizontal, 12).padding(.bottom, 6)
-                    .onTapGesture { panel.error = nil }
+                // Dismissed by its ×, said as such (DOCK-U4) — not by a
+                // click anywhere on it, which nothing showed.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: error).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        panel.error = nil
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                            .frame(width: 16, height: 16).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dismiss")
+                    .accessibilityLabel("Dismiss")
+                    .accessibilityIdentifier("docker.panel.error.dismiss")
+                }
+                .padding(.horizontal, 12).padding(.bottom, 6)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("docker.panel.error")
             }
             switch docker.connection {
             case .running: content
@@ -168,6 +361,17 @@ package struct DockerPanelView: View {
     }
 
     private var content: some View {
+        ScrollViewReader { proxy in
+            rows
+                // The row the keyboard stands on is brought into view.
+                .onChange(of: panel.keyRow) { _, row in
+                    guard let row else { return }
+                    proxy.scrollTo(row)
+                }
+        }
+    }
+
+    private var rows: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 section("This checkout")
@@ -176,25 +380,28 @@ package struct DockerPanelView: View {
                 ForEach(here) { project in
                     let group = DockerListGroup(project: project, containers: project.containers)
                     DockerProjectRow(
-                        group: group, folded: panel.collapsed.contains(group.id), busy: false, theme: theme,
+                        group: group, folded: panel.collapsed.contains(group.id), busy: panel.isBusy(project), theme: theme,
                         fold: { toggle(group.id) }, act: { _ in }, compact: true, updates: updates.summary(of: project).available.count
                     )
                     .padding(.horizontal, 8)
+                    .modifier(
+                        PanelRowMarks(id: group.id, picked: panel.pickedProject == project.name, panel: panel, theme: theme) { actions.showProject(project) }
+                    )
                     .contextMenu { ResourceVerbMenu(verbs: panel.projectVerbs(project)) }
+                    .id(group.id)
                     if !panel.collapsed.contains(group.id) {
                         ForEach(project.containers) { container in row(container, inProject: true) }
                     }
                 }
                 if let plan { planned(plan) }
                 if here.isEmpty, plan == nil { nothingHere }
-                if settings.bool("docker.showAllContainers") {
-                    let others = panel.others
-                    let runs = panel.runs
-                    if !others.isEmpty || !runs.isEmpty {
-                        section("Running elsewhere")
-                        ForEach(others) { container in row(container, inProject: false) }
-                        if let newest = runs.first { testRuns(runs, newest: newest) }
-                    }
+                let showAll = settings.bool("docker.showAllContainers")
+                let others = panel.elsewhere(showAll: showAll)
+                let runs = showAll ? panel.runs : []
+                if !others.isEmpty || !runs.isEmpty {
+                    section(Self.elsewhereTitle(showAll: showAll, failing: others.contains { panel.failures.shows($0.Id) }))
+                    ForEach(others) { container in elsewhereRow(container) }
+                    if let newest = runs.first { testRuns(runs, newest: newest) }
                 }
             }
             .padding(.bottom, 8)
@@ -211,7 +418,9 @@ package struct DockerPanelView: View {
             compact: true, updates: updates.summary(of: plan).available.count
         )
         .padding(.horizontal, 8)
+        .modifier(PanelRowMarks(id: group.id, picked: panel.pickedProject == plan.name, panel: panel, theme: theme) { actions.showProject(plan) })
         .contextMenu { ResourceVerbMenu(verbs: verbs) }
+        .id(group.id)
         if !panel.collapsed.contains(group.id) {
             ForEach(plan.services) { service in
                 DockerPlannedServiceRow(service: service, theme: theme, compact: true, folder: plan.workingDir)
@@ -247,6 +456,8 @@ package struct DockerPanelView: View {
     private func testRuns(_ runs: [TestcontainersSession], newest: TestcontainersSession) -> some View {
         let running = runs.reduce(0) { $0 + $1.running }
         return Button {
+            // The page takes the keyboard: the row is only stood on.
+            panel.keyRow = DockerPanelRow.testRunsID
             panel.showRun(newest.id)
         } label: {
             HStack(spacing: 8) {
@@ -263,8 +474,11 @@ package struct DockerPanelView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.accentText.opacity(panel.keyRow == DockerPanelRow.testRunsID ? 0.8 : 0), lineWidth: 1.5).padding(.horizontal, 4))
+        .background { if panel.keyRow == DockerPanelRow.testRunsID { RowMenuAnchor(panel.keyAnchor) } }
         .help("On the Docker page")
         .accessibilityIdentifier("docker.panel.testcontainers")
+        .id(DockerPanelRow.testRunsID)
     }
 
     /// No project here, before it runs or since.
@@ -306,16 +520,47 @@ package struct DockerPanelView: View {
     }
 
     private func row(_ container: ContainerSummary, inProject: Bool) -> some View {
-        Button {
-            show(container)
-        } label: {
-            DockerContainerRow(container: container, inProject: inProject, busy: false, docker: docker, theme: theme, open: actions.open, compact: true)
-                .padding(.horizontal, 8)
-                .background(RoundedRectangle(cornerRadius: 6).fill(panel.picked == container.Id && panel.slotVisible ? theme.rowSel : .clear))
-                .padding(.horizontal, 4)
-        }
-        .buttonStyle(.plain)
+        DockerContainerRow(
+            container: container, inProject: inProject, busy: panel.busy.contains(container.Id), docker: docker, theme: theme, open: actions.open, compact: true
+        )
+        .padding(.horizontal, 8)
+        .modifier(PanelRowMarks(id: container.Id, picked: panel.picked == container.Id, panel: panel, theme: theme) { show(container) })
         .contextMenu { ResourceVerbMenu(verbs: panel.verbs(container)) }
+        .id(container.Id)
+    }
+
+    /// What the section of containers outside the checkout is called: what
+    /// runs there, with what went wrong among it, or — Settings ▸ Docker
+    /// listing nothing else — only what went wrong (DOCK-U6). Pure.
+    package nonisolated static func elsewhereTitle(showAll: Bool, failing: Bool) -> String {
+        guard showAll else { return "Failed elsewhere" }
+        return failing ? "Elsewhere" : "Running elsewhere"
+    }
+
+    /// A container outside the checkout: one that went wrong while watched
+    /// says how — red, its exit code — with a × to let it go; Ask Why is in
+    /// its menu, as on any that failed (DOCK-U6).
+    @ViewBuilder private func elsewhereRow(_ container: ContainerSummary) -> some View {
+        if panel.failures.shows(container.Id) {
+            HStack(spacing: 4) {
+                row(container, inProject: false)
+                Text(verbatim: DockerAttention.trouble(of: container)?.detail ?? "failed").font(.system(size: ChromeMetrics.text(10.5)))
+                    .foregroundStyle(TabStatusStyle.failed).lineLimit(1).fixedSize()
+                    .accessibilityIdentifier("docker.panel.failed.\(container.name)")
+                Button {
+                    panel.dismissFailure(container.Id)
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                        .frame(width: 16, height: 16).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss: off the list until it runs again")
+                .accessibilityLabel(Text(verbatim: "Dismiss \(container.name)"))
+            }
+            .padding(.trailing, 8)
+        } else {
+            row(container, inProject: false)
+        }
     }
 
     private func toggle(_ id: String) {
@@ -347,30 +592,84 @@ package struct DockerPanelView: View {
     }
 }
 
-/// The container picked in the panel, in the right-hand pane.
+/// A container's or a project's row in the panel: a click opens it in the
+/// right slot (a project's chevron still folds it — DOCK-U5) and stands
+/// the keyboard on it, giving the sidebar the keyboard (DOCK-U4). Shown
+/// on the right, it is filled; the keyboard's row is outlined, and holds
+/// the anchor `m` opens its menu at.
+private struct PanelRowMarks: ViewModifier {
+    let id: String
+    /// Whether the slot was given it: filled while the slot shows.
+    let picked: Bool
+    @ObservedObject var panel: DockerPanelModel
+    @ObservedObject var theme: ChromeTheme
+    let open: () -> Void
+
+    func body(content: Content) -> some View {
+        let keyed = panel.keyRow == id
+        content
+            .background(RoundedRectangle(cornerRadius: 6).fill(picked && panel.slotVisible ? theme.rowSel : .clear).padding(.horizontal, 4))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.accentText.opacity(keyed ? 0.8 : 0), lineWidth: 1.5).padding(.horizontal, 4))
+            .background { if keyed { RowMenuAnchor(panel.keyAnchor) } }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                open()
+                panel.clicked(id)
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(keyed ? .isSelected : [])
+    }
+}
+
+/// The container or compose project picked in the panel, in the
+/// right-hand pane: one at a time, in the one slot (DOCK-U5).
 package struct DockerSlotView: View {
     @ObservedObject package var panel: DockerPanelModel
     @ObservedObject package var docker: DockerModel
     @ObservedObject package var theme: ChromeTheme
     package let actions: DockerActions
+    /// A project's line saying what Up on Free Ports moved.
+    package let ports: ComposePortStore
+    /// A project's line saying which services' images are newer.
+    package let updates: DockerImageUpdates
 
-    package init(panel: DockerPanelModel, docker: DockerModel, theme: ChromeTheme, actions: DockerActions) {
+    package init(
+        panel: DockerPanelModel, docker: DockerModel, theme: ChromeTheme, actions: DockerActions, ports: ComposePortStore = .shared,
+        updates: DockerImageUpdates = .shared
+    ) {
         self._panel = ObservedObject(wrappedValue: panel)
         self._docker = ObservedObject(wrappedValue: docker)
         self._theme = ObservedObject(wrappedValue: theme)
         self.actions = actions
+        self.ports = ports
+        self.updates = updates
+    }
+
+    /// The slot's log tab: its options kept for the window, Save As
+    /// through the page's save panel, ⌘F to its filter (DOCK-U1).
+    private var logParts: DockerLogPaneParts {
+        DockerLogPaneParts(options: $panel.logOptions, save: panel.saveLog, focusFilter: panel.focusLogFilter)
     }
 
     package var body: some View {
         if let id = panel.picked, let container = docker.container(id) {
             ContainerDetailView(
                 container: container, session: panel.session(for: id), tab: $panel.tab, docker: docker, theme: theme, actions: actions,
-                verbs: { panel.verbs(container) }
+                verbs: { panel.verbs(container) }, logs: logParts
             )
             .id(id)
             .environment(\.dockerShown, panel.slotVisible)
+        } else if let name = panel.pickedProject, let project = panel.project(named: name) {
+            ProjectDetailView(
+                project: project, session: panel.projectSession(for: name), tab: $panel.projectTab, docker: docker, ports: ports, updates: updates,
+                theme: theme, actions: actions, verbs: { panel.projectVerbs(project) }, serviceVerbs: { panel.serviceVerbs($0, project) },
+                facts: panel.facts(project), pick: { actions.showContainer($0) }, logs: logParts,
+                planError: project.planned ? panel.checkoutCompose.error : nil
+            )
+            .id("project:" + name)
+            .environment(\.dockerShown, panel.slotVisible)
         } else {
-            Text("Pick a container in the Docker panel.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+            Text("Pick a container or a project in the Docker panel.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

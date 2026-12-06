@@ -40,6 +40,7 @@ extension E2ERunner {
             await eventually(5) { inspector.outcome.map { MCPContent.parts($0.value) == [.text("echo: from overterm")] } == true },
             "\(String(describing: inspector.outcome)) \(inspector.error ?? "")")
         check("every message is in its log", inspector.log.contains { $0.direction == .sent && $0.text.contains("tools/call") })
+        await mcpArgumentFormChecks(inspector)
         await pause(0.6)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty {
             app.editorItem?.isCollapsed = true

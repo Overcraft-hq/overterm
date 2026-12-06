@@ -36,8 +36,8 @@ package enum AgentIsolation: String, Codable, CaseIterable, Identifiable, Sendab
 ///   it). The unsandboxed retry is left as the CLI has it: asked through
 ///   its permissions (Y11) — a stricter `allowUnsandboxedCommands: false`
 ///   of the user's own stays theirs.
-/// - **Codex**: waits for a check with its real CLI (Section 11: the D
-///   shape, through a permission profile in `-c` overrides). Its seam is
+/// - **Codex**: next (Section 11: the D shape, through a permission
+///   profile in `-c` overrides). Its seam is
 ///   `AgentLaunch.Facts` and `AgentLaunchFiles.facts`' `.codex` case.
 /// - **Gemini CLI**: stage 3, after Spike H8.
 /// - **opencode, pi**: no sandbox of their own (Y3): said, never offered.
@@ -108,7 +108,7 @@ package enum AgentSandbox {
     package static func whyNot(_ agent: Agent) -> String {
         switch agent {
         case .claude: "Claude Code takes its sandbox for one launch"
-        case .codex: "Not yet — Codex's sandbox is next, after a check with its own CLI (a linked worktree needs its git folders granted)"
+        case .codex: "Not yet — Codex's sandbox comes next (a linked worktree needs its git folders granted)"
         case .gemini: "Not yet — Gemini CLI's sandbox comes after a check of how it relaunches itself"
         case .opencode: "No sandbox — opencode has none of its own"
         case .pi: "No sandbox — pi has none of its own"

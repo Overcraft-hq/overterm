@@ -258,7 +258,7 @@ private struct TerraformRunView: View {
             }
             HStack(spacing: 6) {
                 if run.kind == .plan, !run.isGoing, run.record != nil {
-                    let greyed = run.applyGreyed(registry, writable: Settings.shared.terraformRoots[run.card.path]?.writable ?? true)
+                    let greyed = run.applyGreyed(registry, writable: TerraformRootSettings.entry(for: run.card.path, in: Settings.shared.terraformRoots)?.writable ?? true)
                     Button {
                         actions.apply(run)
                     } label: {

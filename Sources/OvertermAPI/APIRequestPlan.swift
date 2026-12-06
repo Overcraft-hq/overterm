@@ -65,18 +65,11 @@ package struct APIRequestPlan: Equatable, Sendable {
     package static func make(_ file: BruFile, context: Context) throws -> APIRequestPlan {
         // The context brings the environment, the runtime and process.env;
         // the files bring their own layers.
-        var vars = context.variables
-        vars.collection = APIVariables.map(context.collectionFile?.preRequestVars ?? [])
-        vars.folders = context.folderFiles.map { APIVariables.map($0.preRequestVars) }
-        vars.request = APIVariables.map(file.preRequestVars)
+        let vars = layered(file, context: context)
         let fill = { vars.interpolate($0) }
 
         // The URL: variables, then :path params, then the query.
-        var address = fill(file.url).trimmingCharacters(in: .whitespaces)
-        for param in file.pathParams where param.enabled {
-            address = replacePathParam(param.key, with: fill(param.value), in: address)
-        }
-        if !address.isEmpty, !address.contains("://") { address = "http://" + address }
+        let address = addressText(file, variables: vars)
 
         // Headers: the collection's, each folder's, the request's — and
         // auth, which may add one or a query parameter.
@@ -92,7 +85,6 @@ package struct APIRequestPlan: Equatable, Sendable {
         add(file.headers)
         headers.removeAll { context.removedHeaders.contains($0.name.lowercased()) }
 
-        var extraQuery: [URLQueryItem] = []
         let (authFile, authMode) = effectiveAuth(file, context: context)
         switch authMode {
         case .none, .inherit: break
@@ -106,21 +98,16 @@ package struct APIRequestPlan: Equatable, Sendable {
         case .apikey:
             let key = fill(authFile.value("key", in: "auth:apikey") ?? "")
             let value = fill(authFile.value("value", in: "auth:apikey") ?? "")
-            if !key.isEmpty {
-                if authFile.value("placement", in: "auth:apikey") == "queryparams" {
-                    extraQuery.append(URLQueryItem(name: key, value: value))
-                } else {
-                    add([BruPair(key: key, value: value)])
-                }
+            // In the query, `placedURL` adds it.
+            if !key.isEmpty, authFile.value("placement", in: "auth:apikey") != "queryparams" {
+                add([BruPair(key: key, value: value)])
             }
         default:
             throw Problem.unsupportedAuth(authMode.title)
         }
 
-        guard var url = makeURL(address, encode: file.encodesURL) else { throw Problem.badURL(address) }
-        if !extraQuery.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-            components.queryItems = (components.queryItems ?? []) + extraQuery
-            url = components.url ?? url
+        guard let url = placedURL(file, address: address, variables: vars, authFile: authFile, authMode: authMode) else {
+            throw Problem.badURL(address)
         }
 
         // The body.
@@ -183,12 +170,69 @@ package struct APIRequestPlan: Equatable, Sendable {
             headers.append(("Content-Type", type))
         }
 
+        return APIRequestPlan(
+            method: file.method, url: url, headers: headers, body: body, multipart: parts, unresolved: unresolved(file, variables: vars))
+    }
+
+    /// Where Send would go — variables, :path params, an API key in the
+    /// query — as `make` works it out, without making the body: no file a
+    /// multipart or file body names is read. The address bar's and the
+    /// certificate's, worked out after every pause in typing; nil when it
+    /// isn't a URL.
+    package static func url(_ file: BruFile, context: Context) -> URL? {
+        let vars = layered(file, context: context)
+        let (authFile, authMode) = effectiveAuth(file, context: context)
+        return placedURL(file, address: addressText(file, variables: vars), variables: vars, authFile: authFile, authMode: authMode)
+    }
+
+    /// The context's variables with the files' own layers on them.
+    private static func layered(_ file: BruFile, context: Context) -> APIVariables {
+        var vars = context.variables
+        vars.collection = APIVariables.map(context.collectionFile?.preRequestVars ?? [])
+        vars.folders = context.folderFiles.map { APIVariables.map($0.preRequestVars) }
+        vars.request = APIVariables.map(file.preRequestVars)
+        return vars
+    }
+
+    /// The URL's text: variables filled in, then :path params; `http://`
+    /// when it names no scheme.
+    private static func addressText(_ file: BruFile, variables vars: APIVariables) -> String {
+        var address = vars.interpolate(file.url).trimmingCharacters(in: .whitespaces)
+        for param in file.pathParams where param.enabled {
+            address = replacePathParam(param.key, with: vars.interpolate(param.value), in: address)
+        }
+        if !address.isEmpty, !address.contains("://") { address = "http://" + address }
+        return address
+    }
+
+    /// `address` as a URL, with an API key placed in the query added.
+    private static func placedURL(
+        _ file: BruFile, address: String, variables vars: APIVariables, authFile: BruFile, authMode: BruFile.AuthMode
+    ) -> URL? {
+        guard var url = makeURL(address, encode: file.encodesURL) else { return nil }
+        guard authMode == .apikey, authFile.value("placement", in: "auth:apikey") == "queryparams" else { return url }
+        let key = vars.interpolate(authFile.value("key", in: "auth:apikey") ?? "")
+        let value = vars.interpolate(authFile.value("value", in: "auth:apikey") ?? "")
+        guard !key.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: key, value: value)]
+        url = components.url ?? url
+        return url
+    }
+
+    /// The variables the request's URL and headers use that nothing defines
+    /// — what `make` would put in `unresolved`, without making the rest: the
+    /// address bar's warning line, before Send, even for a request `make`
+    /// would refuse.
+    package static func unresolved(_ file: BruFile, context: Context) -> [String] {
+        unresolved(file, variables: layered(file, context: context))
+    }
+
+    private static func unresolved(_ file: BruFile, variables vars: APIVariables) -> [String] {
         var unresolved = vars.unresolved(in: file.url)
         for pair in file.headers where pair.enabled {
             for name in vars.unresolved(in: pair.value) where !unresolved.contains(name) { unresolved.append(name) }
         }
-        return APIRequestPlan(
-            method: file.method, url: url, headers: headers, body: body, multipart: parts, unresolved: unresolved)
+        return unresolved
     }
 
     /// The request's auth, or — `inherit` — the nearest folder's that says
