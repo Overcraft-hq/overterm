@@ -315,6 +315,38 @@ final class NoteReaderFindTests: XCTestCase {
     }
 }
 
+/// NOTE-U10: the vault's tasks say when the list holds notes back, and a
+/// tag's notes say their folder.
+@MainActor
+final class NotesListsTests: XCTestCase {
+    func testTheVaultsTasksSayWhatTheyHoldBack() {
+        var index = NotesIndex()
+        for i in 0..<3 { index.set("N\(i).md", text: "- [ ] task \(i)", modified: Date(timeIntervalSince1970: Double(i))) }
+        index.set("Done.md", text: "- [x] done", modified: Date())
+        XCTAssertEqual(NotesTaskGroups.all(index).count, 3, "a note with no open task isn't counted")
+        XCTAssertEqual(NotesTaskGroups.make(index, limit: 2).map(\.path), ["N2.md", "N1.md"])
+        XCTAssertEqual(NotesTaskGroups.more(shown: 2, of: 3), "1 more note with open tasks")
+        XCTAssertEqual(NotesTaskGroups.more(shown: 60, of: 75), "15 more notes with open tasks")
+        XCTAssertNil(NotesTaskGroups.more(shown: 3, of: 3))
+    }
+
+    func testATagsNotesSayTheirFolder() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("notes-tags-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for path in ["Work/Deep/Plan.md", "Top.md"] {
+            let url = dir.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "#tag".write(to: url, atomically: true, encoding: .utf8)
+        }
+        let tree = NoteFiles.tree(of: NotesVault(root: dir))
+        let tagged = Set(tree.allNotes.map { $0.url.standardizedFileURL.path })
+        let rows = NotesPanelView.rows(tree, query: "", expanded: [], tagged: tagged)
+        XCTAssertEqual(rows.map { "\($0.item.name) \($0.folder ?? "nil")" }, ["Plan Work/Deep", "Top "])
+        XCTAssertEqual(NotesRowMenu.accessibilityLabel(rows[0]), "Note Plan, in Work/Deep")
+        XCTAssertNil(NotesPanelView.rows(tree, query: "", expanded: []).first?.folder, "the tree says no folder: it is the tree")
+    }
+}
+
 /// NOTE-U6: the eye says what it shows for each kind of file, and a note's
 /// mode is read from its two switches.
 final class NoteModeTests: XCTestCase {

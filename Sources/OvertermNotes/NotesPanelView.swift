@@ -263,6 +263,9 @@ package struct NotesPanelView: View {
         package let item: NoteItem
         package let depth: Int
         package let isExpanded: Bool
+        /// A tag's notes are listed flat: the folder each is in, said
+        /// beside its name ("" at the vault's top; nil in the tree).
+        package var folder: String? = nil
         package var id: String { item.id }
     }
 
@@ -271,10 +274,15 @@ package struct NotesPanelView: View {
     package static func rows(_ root: NoteItem, query: String, expanded: Set<String>, tagged: Set<String>? = nil) -> [Row] {
         // A tag picked: its notes, flat, by name.
         if let tagged {
+            let base = root.url.standardizedFileURL.path
+            func folder(of item: NoteItem) -> String {
+                let path = item.url.standardizedFileURL.deletingLastPathComponent().path
+                return path.hasPrefix(base + "/") ? String(path.dropFirst(base.count + 1)) : ""
+            }
             return root.allNotes.filter { tagged.contains($0.url.standardizedFileURL.path) }
                 .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                .map { Row(item: $0, depth: 0, isExpanded: false) }
+                .map { Row(item: $0, depth: 0, isExpanded: false, folder: folder(of: $0)) }
         }
         let filtering = !query.isEmpty
         let root = root.shown
@@ -430,6 +438,15 @@ private struct NoteRowView: View {
                 .font(.system(size: ChromeMetrics.text(12)))
                 .lineLimit(1)
                 .truncationMode(.middle)
+            // A tag's notes, flat: their folder dim beside the name, as the
+            // Tasks pane's headers have it (NOTE-U10).
+            if let folder = row.folder, !folder.isEmpty {
+                Text(verbatim: folder)
+                    .font(.system(size: ChromeMetrics.text(10)))
+                    .foregroundStyle(theme.text3)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
             Spacer(minLength: 0)
         }
         .foregroundStyle(isCurrent ? theme.text : theme.text2)
@@ -525,12 +542,16 @@ package enum NotesRowMenu {
     /// whether it is open.
     package static func accessibilityLabel(_ row: NotesPanelView.Row) -> String {
         let item = row.item
+        let said: String
         switch item.kind {
-        case .folder: return "Folder \(item.name), \(row.isExpanded ? "expanded" : "collapsed")"
-        case .note: return item.isEvicted ? "Note \(item.name), in iCloud" : "Note \(item.name)"
-        case .drawing: return "Drawing \(item.name)"
-        default: return item.name
+        case .folder: said = "Folder \(item.name), \(row.isExpanded ? "expanded" : "collapsed")"
+        case .note: said = item.isEvicted ? "Note \(item.name), in iCloud" : "Note \(item.name)"
+        case .drawing: said = "Drawing \(item.name)"
+        default: said = item.name
         }
+        // A tag's notes, flat: where each is.
+        guard let folder = row.folder, !folder.isEmpty else { return said }
+        return "\(said), in \(folder)"
     }
 
     @MainActor private static func copy(_ text: String) {

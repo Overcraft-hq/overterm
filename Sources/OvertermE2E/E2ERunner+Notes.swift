@@ -139,6 +139,8 @@ extension E2ERunner {
         let tagged = Set(notes.index.notes(tagged: "work").map { notes.url(of: $0).standardizedFileURL.path })
         let rows = NotesPanelView.rows(tree, query: "", expanded: [], tagged: tagged).map(\.item.name)
         check("a tag picked lists its notes", rows == ["Plan"], "\(rows)")
+        let folders = NotesPanelView.rows(tree, query: "", expanded: [], tagged: tagged).map(\.folder)
+        check("each with its folder beside it", folders == ["Projects"], "\(folders)")
         notes.tagFilter = nil
         editor.filesRemoved(at: plan)
         let taskLine = planText().components(separatedBy: "\n").firstIndex { $0.hasPrefix("- [ ] ship it") } ?? -1
