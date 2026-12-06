@@ -213,6 +213,70 @@ final class APIWorkspaceTests: XCTestCase {
         XCTAssertNil(APITreeKey(keyCode: 51, modifiers: .option))
     }
 
+    /// Move Up / Move Down (API-U11): only the siblings whose seq changes
+    /// are written, and only that line of each; a folder's request moved
+    /// into another goes last there; a folder never into itself.
+    func testReorderingWritesOnlyTheAffectedSiblingsSeq() throws {
+        let api = dir.appendingPathComponent("api", isDirectory: true)
+        func write(_ name: String, seq: Int, in folder: URL) throws -> URL {
+            let url = folder.appendingPathComponent("\(name).bru")
+            try (BruFile.newRequest(name: name, url: "http://x/\(name)", seq: seq).text + "\ndocs {\n  # \(name)\n}\n").write(
+                to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+        let a = try write("A", seq: 1, in: api)
+        let b = try write("B", seq: 2, in: api)
+        let c = try write("C", seq: 3, in: api)
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        let before = try [a, b, c].map { try String(contentsOf: $0, encoding: .utf8) }
+        let itemB = try XCTUnwrap(workspace.treeItem(atPath: b.standardizedFileURL.path))
+        XCTAssertEqual(workspace.siblingRequests(of: itemB).map(\.name), ["A", "B", "C"])
+        let written = try workspace.reorder(itemB, to: 2)
+        XCTAssertEqual(Set(written.map(\.lastPathComponent)), ["B.bru", "C.bru"], "A keeps its place and its bytes")
+        XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), before[0])
+        XCTAssertEqual(
+            try String(contentsOf: b, encoding: .utf8), before[1].replacingOccurrences(of: "seq: 2", with: "seq: 3"), "only the seq line changes")
+        workspace.loadNow()
+        XCTAssertEqual(workspace.collection?.tree.children?.map(\.name), ["A", "C", "B"])
+        XCTAssertEqual(try workspace.reorder(try XCTUnwrap(workspace.treeItem(atPath: b.standardizedFileURL.path)), to: 9), [], "already last")
+
+        // Numbers that repeat are dealt 1, 2, 3.
+        var file = BruFile(parsing: try String(contentsOf: a, encoding: .utf8))
+        file.seq = 3
+        try file.text.write(to: a, atomically: true, encoding: .utf8)
+        workspace.loadNow()
+        let itemA = try XCTUnwrap(workspace.treeItem(atPath: a.standardizedFileURL.path))
+        try workspace.reorder(itemA, to: 0)
+        workspace.loadNow()
+        XCTAssertEqual(workspace.collection?.tree.children?.map(\.name), ["A", "C", "B"])
+        XCTAssertEqual(workspace.collection?.tree.children?.compactMap(\.seq), [1, 2, 3])
+
+        // Into a folder: last there, through the move.
+        let users = try workspace.newFolder(named: "Users", in: api)
+        _ = try write("List", seq: 4, in: users)
+        workspace.loadNow()
+        let moved = try workspace.move(try XCTUnwrap(workspace.treeItem(atPath: c.standardizedFileURL.path)), into: users)
+        XCTAssertEqual(moved.standardizedFileURL.path, users.appendingPathComponent("C.bru").standardizedFileURL.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: c.path))
+        XCTAssertEqual(BruFile(parsing: try String(contentsOf: moved, encoding: .utf8)).seq, 5)
+        workspace.loadNow()
+        let folder = try XCTUnwrap(workspace.treeItem(atPath: users.standardizedFileURL.path))
+        XCTAssertThrowsError(try workspace.move(folder, into: users), "a folder into itself")
+        XCTAssertFalse(workspace.moveDestinations(for: folder).contains { $0.url.standardizedFileURL.path == users.standardizedFileURL.path })
+        XCTAssertEqual(
+            workspace.moveDestinations(for: try XCTUnwrap(workspace.treeItem(atPath: moved.standardizedFileURL.path))).map(\.label), ["S"],
+            "the collection's top, not where it is")
+    }
+
+    /// A drag carries its row's path, and only such text is read back as one.
+    func testADragCarriesItsOwnPath() {
+        let item = APIItem(url: URL(fileURLWithPath: "/tmp/api/A.bru"), name: "A", method: "GET")
+        XCTAssertEqual(APITreeDrag.path(from: APITreeDrag.payload(item)), "/tmp/api/A.bru")
+        XCTAssertNil(APITreeDrag.path(from: "/tmp/api/A.bru"), "any other text dropped is no row")
+    }
+
     /// ⌘K's rows come from what was read, never a read of their own: none
     /// before the collection is loaded, then each request with its folders.
     func testThePaletteListsOnlyWhatWasRead() throws {

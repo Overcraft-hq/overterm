@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What the API panel's rows ask the window to do.
 package struct APIActions {
@@ -14,6 +15,10 @@ package struct APIActions {
     package var editSecrets: (_ environment: String, _ collection: BrunoCollection) -> Void
     /// Renames a request or folder with the editor's tabs following it.
     package var rename: (_ item: APIItem, _ name: String) throws -> URL
+    /// Moves a request or folder into another folder, rename's way; its new URL.
+    package var move: (_ item: APIItem, _ folder: URL) throws -> URL
+    /// Puts a request at an index among those beside it.
+    package var reorder: (_ item: APIItem, _ index: Int) throws -> Void
     /// Asks, then moves it to the Trash, its tabs closing — as Files does.
     package var trash: (_ item: APIItem) -> Void
     /// A request's .bru, or a folder's folder.bru, open on its Docs.
@@ -25,6 +30,8 @@ package struct APIActions {
         open: @escaping (URL) -> Void, prompt: @escaping (_ title: String, _ initial: String, _ done: @escaping (String) -> Void) -> Void, report: @escaping (Error) -> Void,
         run: @escaping (_ items: [APIItem], _ title: String) -> Void,
         editSecrets: @escaping (_ environment: String, _ collection: BrunoCollection) -> Void, rename: @escaping (_ item: APIItem, _ name: String) throws -> URL,
+        move: @escaping (_ item: APIItem, _ folder: URL) throws -> URL = { item, _ in item.url },
+        reorder: @escaping (_ item: APIItem, _ index: Int) throws -> Void = { _, _ in },
         trash: @escaping (_ item: APIItem) -> Void, openDocs: @escaping (URL) -> Void = { _ in }, openMCP: @escaping (MCPServerConfig) -> Void = { _ in }
     ) {
         self.open = open
@@ -33,6 +40,8 @@ package struct APIActions {
         self.run = run
         self.editSecrets = editSecrets
         self.rename = rename
+        self.move = move
+        self.reorder = reorder
         self.trash = trash
         self.openDocs = openDocs
         self.openMCP = openMCP
@@ -99,6 +108,8 @@ package struct APIPanelView: View {
     @State private var docs: FolderDocs?
     /// The import's notes shown whole.
     @State private var importNoticeOpen = false
+    /// The row a drag is over, outlined.
+    @State private var dropTarget: String?
 
     package init(workspace: APIWorkspace, group: TabGroup?, theme: ChromeTheme, actions: APIActions) {
         self._workspace = ObservedObject(wrappedValue: workspace)
@@ -261,7 +272,8 @@ package struct APIPanelView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
                         APIRowView(
-                            row: row, isSelected: workspace.treeSelection == row.id, isSending: workspace.isSending(row.item.url),
+                            row: row, isSelected: workspace.treeSelection == row.id, isDropTarget: dropTarget == row.id,
+                            isSending: workspace.isSending(row.item.url),
                             result: workspace.result(for: row.item.url), theme: theme
                         ) {
                             workspace.treeClicked(row.item)
@@ -270,6 +282,12 @@ package struct APIPanelView: View {
                             } else {
                                 actions.open(row.item.url)
                             }
+                        }
+                        .onDrag { NSItemProvider(object: APITreeDrag.payload(row.item) as NSString) }
+                        .onDrop(of: [.plainText], isTargeted: dropTargeted(row.id)) { providers in
+                            let target = row.item
+                            APITreeDrag.read(providers) { text in drop(text, on: target) }
+                            return true
                         }
                         .contextMenu { menu(row.item) }
                         .id(row.id)
@@ -323,6 +341,24 @@ package struct APIPanelView: View {
         Divider()
         Button("Rename…") {
             actions.prompt("Rename “\(item.name)”", item.name) { name in run { _ = try actions.rename(item, name) } }
+        }
+        // Order and place (API-U11): a request among those beside it; a
+        // request or folder into another folder, as a drag does.
+        if !item.isFolder {
+            let siblings = workspace.siblingRequests(of: item)
+            let at = siblings.firstIndex { $0.id == item.id }
+            Button("Move Up") { if let at { run { try actions.reorder(item, at - 1) } } }
+                .disabled(at == nil || at == 0)
+            Button("Move Down") { if let at { run { try actions.reorder(item, at + 1) } } }
+                .disabled(at.map { $0 >= siblings.count - 1 } ?? true)
+        }
+        let destinations = workspace.moveDestinations(for: item)
+        if !destinations.isEmpty {
+            Menu("Move to Folder") {
+                ForEach(destinations, id: \.url) { destination in
+                    Button(destination.label) { moveItem(item, into: destination.url) }
+                }
+            }
         }
         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
         Button("Move to Trash…") { actions.trash(item) }
@@ -421,6 +457,43 @@ package struct APIPanelView: View {
     }
 
     // MARK: Importing
+
+    /// Whether a drag is over the row `id`: set as it enters and leaves.
+    private func dropTargeted(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { dropTarget == id },
+            set: { over in
+                if over {
+                    dropTarget = id
+                } else if dropTarget == id {
+                    dropTarget = nil
+                }
+            })
+    }
+
+    /// A request or folder into `folder`, the folder opened to show it there.
+    private func moveItem(_ item: APIItem, into folder: URL) {
+        run {
+            _ = try actions.move(item, folder)
+            workspace.treeExpanded.insert(folder.path)
+        }
+    }
+
+    /// A row dropped on `target` (API-U11), by the path the drag itself
+    /// carries: onto a folder, into it; onto a request beside it, before
+    /// it; onto a request elsewhere, into that request's folder.
+    private func drop(_ text: String, on target: APIItem) {
+        guard let path = APITreeDrag.path(from: text), let dragged = workspace.treeItem(atPath: path), dragged.id != target.id else { return }
+        if target.isFolder { return moveItem(dragged, into: target.url) }
+        let folder = target.url.deletingLastPathComponent()
+        if !dragged.isFolder, dragged.url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path {
+            let siblings = workspace.siblingRequests(of: dragged)
+            guard let from = siblings.firstIndex(where: { $0.id == dragged.id }), let before = siblings.firstIndex(where: { $0.id == target.id }) else { return }
+            run { try actions.reorder(dragged, from < before ? before - 1 : before) }
+        } else {
+            moveItem(dragged, into: workspace.treeItem(atPath: folder.standardizedFileURL.path)?.url ?? folder)
+        }
+    }
 
     /// The import's first request opens; its notes, if any, are the
     /// strip's (`APIWorkspace.importNotice`), set by the write itself.
@@ -593,6 +666,8 @@ package struct APIPanelView: View {
 private struct APIRowView: View {
     let row: APITreeRow
     let isSelected: Bool
+    /// A dragged row would land here: into a folder, before a request.
+    var isDropTarget = false
     let isSending: Bool
     let result: APIExecution.Result?
     @ObservedObject var theme: ChromeTheme
@@ -653,6 +728,15 @@ private struct APIRowView: View {
                 .fill(isSelected ? theme.rowSel : (hovering ? theme.rowHover : .clear))
                 .padding(.horizontal, 4)
         )
+        .overlay(alignment: item.isFolder ? .center : .top) {
+            if isDropTarget {
+                if item.isFolder {
+                    RoundedRectangle(cornerRadius: 6).stroke(theme.accentText, lineWidth: 1.5).padding(.horizontal, 4)
+                } else {
+                    Rectangle().fill(theme.accentText).frame(height: 2).padding(.leading, 8 + CGFloat(depth) * 14)
+                }
+            }
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: tap)

@@ -1042,6 +1042,41 @@ package final class E2ERunner {
         }
         try? FileManager.default.removeItem(at: gone)
 
+        // Move Down and Move to Folder (API-U11): an unsaved edit saved first,
+        // only the seq rewritten, the move rename's own.
+        let shownRoot = api.root
+        api.setRoot(checkout)
+        write("Order/One.bru", BruFile.newRequest(name: "One", url: "{{baseUrl}}/one", seq: 1).text)
+        write("Order/Two.bru", BruFile.newRequest(name: "Two", url: "{{baseUrl}}/two", seq: 2).text)
+        api.loadNow()
+        let one = root.appendingPathComponent("Order/One.bru")
+        let two = root.appendingPathComponent("Order/Two.bru")
+        app.openInEditor(one)
+        if let item = api.treeItem(atPath: one.standardizedFileURL.path), let editor = app.editor,
+            await eventually(3, { editor.active?.url?.lastPathComponent == "One.bru" && editor.active?.request != nil }),
+            let model = editor.active?.request
+        {
+            model.setURL("{{baseUrl}}/one?kept=1")
+            check("Move Down is done", (try? app.reorderAPIItem(item, to: 1)) != nil)
+            api.loadNow()
+            check(
+                "…and the order is the new one", api.treeItem(atPath: root.appendingPathComponent("Order").standardizedFileURL.path)?.children?.map(\.name) == ["Two", "One"],
+                "\(api.treeItem(atPath: root.appendingPathComponent("Order").standardizedFileURL.path)?.children?.map(\.name) ?? [])")
+            let saved = (try? String(contentsOf: one, encoding: .utf8)) ?? ""
+            check("…the unsaved edit saved first, its seq the new one", saved.contains("one?kept=1") && saved.contains("seq: 2"), saved)
+        } else {
+            check("the request to move opens", false)
+        }
+        if let item = api.treeItem(atPath: two.standardizedFileURL.path) {
+            let moved = try? app.moveAPIItem(item, into: root.appendingPathComponent("Users"))
+            check(
+                "Move to Folder moves the file", moved.map { FileManager.default.fileExists(atPath: $0.path) } == true && !FileManager.default.fileExists(atPath: two.path),
+                moved?.path ?? "nil")
+            if let moved { try? FileManager.default.removeItem(at: moved) }
+        }
+        try? FileManager.default.removeItem(at: root.appendingPathComponent("Order"))
+        api.setRoot(shownRoot)
+
         // New Request, Postman's way: open, send, and only then save it —
         // with its collection's environment even when the panel has moved
         // to another checkout (here it is on the home folder by now).

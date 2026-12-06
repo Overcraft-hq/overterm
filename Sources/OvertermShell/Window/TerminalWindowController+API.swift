@@ -48,6 +48,8 @@ extension TerminalWindowController {
             run: { [weak self] items, title in self?.runAPI(items, title: title) },
             editSecrets: { [weak self] environment, collection in self?.editAPISecrets(environment, in: collection) },
             rename: { [weak self] item, name in try self?.renameAPIItem(item, to: name) ?? item.url },
+            move: { [weak self] item, folder in try self?.moveAPIItem(item, into: folder) ?? item.url },
+            reorder: { [weak self] item, index in try self?.reorderAPIItem(item, to: index) },
             trash: { [weak self] item in self?.trashItem(item.url) },
             openDocs: { [weak self] in self?.openAPIDocs($0) },
             openMCP: { [weak self] in self?.inspectMCP($0) }
@@ -199,6 +201,32 @@ extension TerminalWindowController {
     /// panel's tree lists /private/var where the editor opened /var, and
     /// a folder linked into the checkout differs the same way.
     package func renameAPIItem(_ item: APIItem, to name: String) throws -> URL {
+        try relocateAPIItem(item) { try apiWorkspace.rename(item, to: name) }
+    }
+
+    /// Moves a request or folder into another folder of its collection
+    /// (API-U11) — rename's path: unsaved edits saved first, the tabs and
+    /// the last results following it.
+    package func moveAPIItem(_ item: APIItem, into folder: URL) throws -> URL {
+        try relocateAPIItem(item) { try apiWorkspace.move(item, into: folder) }
+    }
+
+    /// Puts a request at `index` among those beside it (API-U11): their
+    /// tabs' unsaved edits saved first, since their files' meta seq is
+    /// rewritten, then read back.
+    package func reorderAPIItem(_ item: APIItem, to index: Int) throws {
+        let siblings = Set(apiWorkspace.siblingRequests(of: item).map { $0.url.resolvingSymlinksInPath().path })
+        for buffer in editor?.buffers ?? [] where buffer.document.isDirty {
+            guard let url = buffer.url, siblings.contains(url.resolvingSymlinksInPath().path) else { continue }
+            editor?.save(buffer, overwriting: false, formatted: true)
+        }
+        try apiWorkspace.reorder(item, to: index)
+        editor?.reloadIfChangedOnDisk()
+    }
+
+    /// What a rename and a move share: the item's file or folder changes
+    /// place by `change`, and everything open on it follows.
+    private func relocateAPIItem(_ item: APIItem, _ change: () throws -> URL) throws -> URL {
         let old = item.url.resolvingSymlinksInPath().path
         // Each tab's own spelling of what is being renamed, for filesMoved.
         var spellings: Set<URL> = []
@@ -210,7 +238,7 @@ extension TerminalWindowController {
             // Unformatted, so it is written now, before the rename reads it.
             if buffer.document.isDirty { editor?.save(buffer, overwriting: false, formatted: true) }
         }
-        let target = try apiWorkspace.rename(item, to: name)
+        let target = try change()
         for spelling in spellings { editor?.filesMoved(from: spelling, to: target) }
         apiWorkspace.moveResults(from: item.url, resolved: old, to: target)
         editor?.reloadIfChangedOnDisk()

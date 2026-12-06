@@ -121,3 +121,132 @@ extension APIWorkspace {
         if let parent = rows[..<at].last(where: { $0.depth < row.depth }) { treeSelection = parent.id }
     }
 }
+
+// MARK: Order and place (API-U11)
+
+/// A folder a request or folder can be moved into: where, and its name as
+/// the tree says it ("Users / Admin"; the collection's own name at the top).
+package struct APIMoveDestination: Equatable {
+    package let url: URL
+    package let label: String
+}
+
+extension APIWorkspace {
+    /// The item of the picked collection's tree at `path` (standardized),
+    /// the collection's own folder too. By path: a folder's URL may end in
+    /// a slash where a request's parent doesn't.
+    package func treeItem(atPath path: String) -> APIItem? {
+        guard let collection else { return nil }
+        func find(_ item: APIItem) -> APIItem? {
+            if item.url.standardizedFileURL.path == path { return item }
+            for child in item.children ?? [] {
+                if let found = find(child) { return found }
+            }
+            return nil
+        }
+        return find(collection.tree)
+    }
+
+    /// The requests beside `item` in its folder, in the tree's order (by
+    /// seq, then name) — `item` among them. Folders aren't reordered.
+    package func siblingRequests(of item: APIItem) -> [APIItem] {
+        guard !item.isFolder, let parent = treeItem(atPath: item.url.deletingLastPathComponent().standardizedFileURL.path) else { return [] }
+        return (parent.children ?? []).filter { !$0.isFolder }
+    }
+
+    /// Puts a request at `index` among the requests beside it, writing the
+    /// meta `seq` of only those whose number changes: the numbers they
+    /// have are dealt out again in the new order — a swap writes two files
+    /// — unless they repeat or are missing, when they are 1, 2, 3… Each
+    /// file is rewritten through `BruFile`, every other byte kept. The
+    /// files written; none when it is already there.
+    @discardableResult
+    package func reorder(_ item: APIItem, to index: Int) throws -> [URL] {
+        var siblings = siblingRequests(of: item)
+        guard let from = siblings.firstIndex(where: { $0.id == item.id }) else { return [] }
+        let to = min(max(index, 0), siblings.count - 1)
+        guard from != to else { return [] }
+        let numbers = siblings.compactMap(\.seq)
+        let increasing = numbers.count == siblings.count && zip(numbers, numbers.dropFirst()).allSatisfy { $0 < $1 }
+        siblings.insert(siblings.remove(at: from), at: to)
+        let dealt = increasing ? numbers : Array(1...siblings.count)
+        var written: [URL] = []
+        for (sibling, seq) in zip(siblings, dealt) where sibling.seq != seq {
+            var file = BruFile(parsing: try String(contentsOf: sibling.url, encoding: .utf8))
+            file.seq = seq
+            try file.text.write(to: sibling.url, atomically: true, encoding: .utf8)
+            written.append(sibling.url)
+        }
+        reload()
+        return written
+    }
+
+    /// Moves a request (its file) or a folder into `folder` of the same
+    /// collection — the move rename makes, to another folder: a request
+    /// goes last there, its meta `seq` the only line rewritten. Where it
+    /// already is, nothing; into itself, refused. Its new URL.
+    package func move(_ item: APIItem, into folder: URL) throws -> URL {
+        let source = item.url.standardizedFileURL.path
+        let destination = folder.standardizedFileURL.path
+        guard destination != source, !destination.hasPrefix(source + "/") else { throw FileError.intoItself(item.name) }
+        guard item.url.deletingLastPathComponent().standardizedFileURL.path != destination else { return item.url }
+        let target = folder.appendingPathComponent(item.url.lastPathComponent, isDirectory: item.isFolder)
+        guard !FileManager.default.fileExists(atPath: target.path) else { throw FileError.exists(target.lastPathComponent) }
+        let last = (treeItem(atPath: destination)?.children ?? []).filter { !$0.isFolder }.compactMap(\.seq).max() ?? 0
+        try FileManager.default.moveItem(at: item.url, to: target)
+        if !item.isFolder {
+            var file = BruFile(parsing: try String(contentsOf: target, encoding: .utf8))
+            if file.seq != last + 1 {
+                file.seq = last + 1
+                try file.text.write(to: target, atomically: true, encoding: .utf8)
+            }
+        }
+        reload()
+        return target
+    }
+
+    /// Where `item` can be moved: the collection's folder and each folder
+    /// in it, by the tree's names — not where it is, nor (a folder) into
+    /// itself or a folder of its own.
+    package func moveDestinations(for item: APIItem) -> [APIMoveDestination] {
+        guard let collection else { return [] }
+        let source = item.url.standardizedFileURL.path
+        let parent = item.url.deletingLastPathComponent().standardizedFileURL.path
+        var found: [APIMoveDestination] = []
+        func walk(_ folder: APIItem, _ names: [String]) {
+            let path = folder.url.standardizedFileURL.path
+            if item.isFolder, path == source || path.hasPrefix(source + "/") { return }
+            if path != parent { found.append(APIMoveDestination(url: folder.url, label: names.joined(separator: " / "))) }
+            for child in folder.children ?? [] where child.isFolder { walk(child, names + [child.name]) }
+        }
+        walk(collection.tree, [collection.name])
+        return found
+    }
+}
+
+/// A tree row dragged: its path, in a string of its own — read back from
+/// the drop itself, never from what an earlier drag left in a view.
+package enum APITreeDrag {
+    package static let prefix = "overterm-api-item:"
+
+    package static func payload(_ item: APIItem) -> String { prefix + item.url.standardizedFileURL.path }
+
+    /// The dragged item's path, or nil for any other text dropped.
+    package static func path(from text: String) -> String? {
+        text.hasPrefix(prefix) ? String(text.dropFirst(prefix.count)) : nil
+    }
+
+    /// The drop's text, handed back on the main thread. Built nonisolated:
+    /// the provider answers on a queue of its own, and a closure written in
+    /// a view is main-actor-isolated — Swift 6 traps when the system calls
+    /// it there (CLAUDE.md).
+    package nonisolated static func read(_ providers: [NSItemProvider], then: @escaping @MainActor @Sendable (String) -> Void) {
+        guard let provider = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return }
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let text = (object as? NSString).map({ String($0) }) else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { then(text) }
+            }
+        }
+    }
+}

@@ -719,9 +719,12 @@ package final class APIWorkspace: ObservableObject {
 
     package enum FileError: LocalizedError {
         case exists(String)
+        /// A folder moved into itself, or into a folder of its own.
+        case intoItself(String)
         package var errorDescription: String? {
             switch self {
             case .exists(let name): "“\(name)” is already there."
+            case .intoItself(let name): "“\(name)” can't go into itself."
             }
         }
     }
