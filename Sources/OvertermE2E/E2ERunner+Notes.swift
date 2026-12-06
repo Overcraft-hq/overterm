@@ -108,6 +108,23 @@ extension E2ERunner {
         check("and opens", await eventually(3) { editor.active?.url?.standardizedFileURL == daily.standardizedFileURL })
         check("the tree picks up what was written", await eventually(5) { notes.tree?.allNotes.count == 4 }, "\(notes.tree?.allNotes.map(\.name) ?? [])")
 
+        // NOTE-G8: Previous and Next Daily Note step from the one open, to the nearest the vault has.
+        let earlier = notes.vault.dailyNote(for: Date().addingTimeInterval(-3 * 86400))
+        try? FileManager.default.createDirectory(at: earlier.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? "earlier\n".write(to: earlier, atomically: true, encoding: .utf8)
+        notes.reload()
+        _ = await eventually(5) { notes.index.paths.contains(notes.vault.relativePath(of: earlier)) }
+        app.openPreviousDailyNote(nil)
+        check(
+            "Previous Daily Note opens the nearest earlier one",
+            await eventually(3) { editor.active?.url?.standardizedFileURL == earlier.standardizedFileURL }, editor.active?.url?.path ?? "none")
+        app.openNextDailyNote(nil)
+        check("and Next Daily Note today's again", await eventually(3) { editor.active?.url?.standardizedFileURL == daily.standardizedFileURL })
+        editor.closeBuffers(editor.buffers.filter { $0.url?.standardizedFileURL == earlier.standardizedFileURL }, showing: editor.active)
+        try? FileManager.default.removeItem(at: earlier)
+        notes.reload()
+        _ = await eventually(5) { notes.tree?.allNotes.count == 4 }
+
         await readingView(notes: notes, root: root)
 
         // Renamed: every link to it written again, the open tab following.

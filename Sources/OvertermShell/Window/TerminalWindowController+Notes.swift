@@ -111,6 +111,30 @@ extension TerminalWindowController {
         updateNotesVisibility(panel: .notes)
     }
 
+    /// View ▸ Notes ▸ Previous and Next Daily Note (NOTE-G8): the daily note
+    /// before or after the one open — or today, when the note in front isn't
+    /// one — the nearest the vault has, from the index's paths.
+    @objc package func openPreviousDailyNote(_ sender: Any?) { stepDailyNote(forward: false) }
+    @objc package func openNextDailyNote(_ sender: Any?) { stepDailyNote(forward: true) }
+
+    package func stepDailyNote(forward: Bool) {
+        guard Settings.shared.notesEnabled else { return }
+        let notes = self.notes
+        notes.whenLoaded { [weak self] in
+            guard let self else { return }
+            let settings = notes.vault.settings
+            let days = DailyNotes.all(in: notes.index.paths, settings: settings)
+            let open = self.editor?.active?.url.flatMap { url in
+                notes.vault.contains(url) ? DailyNotes.day(of: notes.vault.relativePath(of: url), settings: settings) : nil
+            }
+            let from = open ?? Calendar.current.startOfDay(for: Date())
+            guard let path = DailyNotes.neighbour(of: from, forward: forward, in: days) else {
+                return self.sayNotes(NotesSaid.noDailyNote(forward: forward))
+            }
+            self.openNote(notes.vault.root.appendingPathComponent(path))
+        }
+    }
+
     /// Today's note in the editor — made from the daily template the first time.
     @objc package func openDailyNote(_ sender: Any?) {
         guard Settings.shared.notesEnabled else { return }
@@ -366,7 +390,7 @@ extension TerminalWindowController {
         case #selector(toggleNoteLivePreview(_:)):
             item.state = editor?.active?.isNote == true && editor?.active?.livePreview == true ? .on : .off
             return Settings.shared.notesEnabled && editor?.active?.isNote == true
-        case #selector(newNote(_:)), #selector(showBranchNote(_:)):
+        case #selector(newNote(_:)), #selector(showBranchNote(_:)), #selector(openPreviousDailyNote(_:)), #selector(openNextDailyNote(_:)):
             return Settings.shared.notesEnabled
         default:
             return nil
