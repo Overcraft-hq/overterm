@@ -34,6 +34,9 @@ import Foundation
 ///   pane, no token), merged with the user's own hooks — its turn, the
 ///   tool it runs or asks about, its waiting — posted to the pane's
 ///   `OVERTERM_HOOK_URL`. Only Claude Code: docs/design/agent-hooks/spike.md.
+/// - **Its own sandbox**, when the task's Isolation asks (`AgentSandbox`):
+///   Claude Code's `--settings` file with a `sandbox` block; Codex's
+///   permission profile in `-c` overrides, after the bridge's.
 ///
 /// Pure: the files' paths and the facts come in.
 package struct AgentLaunch: Equatable, Sendable {
@@ -70,14 +73,17 @@ package struct AgentLaunch: Equatable, Sendable {
         /// Claude Code's sandboxed launch (`AgentSandbox`): Overterm's
         /// settings file — the hooks' with the `sandbox` block — or, where
         /// it couldn't be written, the same JSON inline. Named by
-        /// `--settings` in the hooks file's place. Codex's switch joins
-        /// here once its half is built.
+        /// `--settings` in the hooks file's place.
         package var claudeSandboxSettings: String? = nil
+        /// Codex's sandboxed launch (`AgentSandbox.codexOverrides`): the
+        /// checkout's profile, made into `-c` overrides on its line.
+        package var codexSandbox: AgentSandbox.Profile? = nil
 
         package static func == (a: Facts, b: Facts) -> Bool {
             a.arguments == b.arguments && a.serving == b.serving && a.geminiDefaults?.mcp == b.geminiDefaults?.mcp
                 && a.geminiDefaults?.plain == b.geminiDefaults?.plain && a.geminiSystemDefaultsInUse == b.geminiSystemDefaultsInUse
                 && a.piNotify == b.piNotify && a.claudeHooks == b.claudeHooks && a.claudeSandboxSettings == b.claudeSandboxSettings
+                && a.codexSandbox == b.codexSandbox
         }
     }
 
@@ -94,6 +100,7 @@ package struct AgentLaunch: Equatable, Sendable {
             }
         case .codex:
             if facts.serving { add(codexBridge) }
+            if let sandbox = facts.codexSandbox { add(AgentSandbox.codexOverrides(sandbox)) }
         case .opencode:
             if facts.serving { launch.environment.append("OPENCODE_CONFIG_CONTENT=" + quoted(opencodeBridge)) }
         case .gemini:
@@ -203,12 +210,11 @@ package enum AgentLaunchFiles {
             }
         case .pi:
             facts.piNotify = write("pi-notify.ts", AgentLaunch.piNotifyExtension)
-        case .codex, .opencode:
-            // Codex's sandbox (stage 1's second half) goes here:
-            // `--sandbox workspace-write` and a permission profile in `-c`
-            // overrides — the main `.git` and the worktree's gitdir
-            // writable, `config`, `hooks`, `info` read
+        case .codex:
+            // A permission profile in `-c` overrides, nothing written
             // (docs/design/sandbox/macos-analysis.md, H2's D shape).
+            facts.codexSandbox = sandbox
+        case .opencode:
             break
         }
         return facts

@@ -754,7 +754,7 @@ package enum SettingsSchema {
             SettingSpec(
                 key: "agents.sandboxLoopback", section: .agents, group: "Isolation", title: "Sandboxed agents can use local ports",
                 help:
-                    "When New Task's Isolation is Sandbox, the agent's shell commands may listen on local ports and reach them — a dev server the browser column opens works. It also lets them reach every other local service: another worktree's server, a database, Overterm's bridge; there is no narrower switch in the agents' sandboxes. Off: nothing listens, nothing local is reached. Said on the pane's sandbox chip. Takes effect for agents started after the change.",
+                    "When New Task's Isolation is Sandbox, the agent's shell commands may listen on local ports and reach them — a dev server the browser column opens works. It also lets them reach every other local service: another worktree's server, a database, Overterm's bridge; there is no narrower switch in the agents' sandboxes. Codex can't open local ports alone: on, its whole network is open (said \"network open\"); off, closed. Off: nothing listens, nothing local is reached. Said on the pane's sandbox chip. Takes effect for agents started after the change.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
                 key: "agents.checkpoints", section: .agents, group: "Checkpoints", title: "Checkpoint the checkout at each agent turn",
