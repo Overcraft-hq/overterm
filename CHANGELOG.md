@@ -242,6 +242,7 @@ version is tagged `v<version>`.
 - Docker: VoiceOver names the page's icon buttons — Keys, the menus, fold, Scan Again, a project's and a service's verbs, a copy's stop — the filter says whose section it filters, and the Images, Volumes and Networks rows say what they hold
 - Docker: the engine menu's contexts are a real choice, the one in use ticked by the menu, and a remote engine's card is outlined and marked Remote, its host named
 - Docker: an empty Containers list offers Run an Image… (the Run window, as n) and Pull an Image… (Images) instead of only a sentence
+- Docker: a container's Stats keep the last 15 minutes while its detail is open and draw CPU, memory against its limit, network and disk as rates with the app's time charts — one cursor, values on hover, Copy Values as CSV — still read only while the tab shows
 
 ## 1.6.8 — 2026-11-26
 

@@ -3781,6 +3781,23 @@ extension E2ERunner {
         // Stats while their tab shows; Inspect with secrets hidden.
         page.detailTab = .stats
         check("stats are read while their tab shows", await eventually(5) { (page.session?.history.count ?? 0) >= 2 })
+        // DOCK-U12: drawn by the app's time charts, network and disk as rates.
+        let statsChart = "docker.chart.container.\(web.prefix(12))."
+        check(
+            "CPU, memory, network and disk are charts",
+            await eventually(5) {
+                let shown = TimeChartRegistry.shared.identifiers()
+                return ["cpu", "memory", "network", "disk"].allSatisfy { shown.contains(statsChart + $0) }
+            }, TimeChartRegistry.shared.identifiers().filter { $0.hasPrefix("docker.") }.joined(separator: " "))
+        check(
+            "network is a rate between samples",
+            await eventually(5) { TimeChartRegistry.shared.chart(statsChart + "network")?.data.series.contains { !$0.points.isEmpty } == true })
+        page.detailTab = .overview
+        let kept = page.session?.history.count ?? 0
+        await pause(1.5)
+        check("hidden, stats are read no more", (page.session?.history.count ?? 0) == kept, "\(kept) → \(page.session?.history.count ?? 0)")
+        page.detailTab = .stats
+        check("shown again, the samples go on from what was kept", await eventually(5) { (page.session?.history.count ?? 0) > kept })
         check(
             "its processes, as top says them", await eventually(5) { page.session?.processes?.rows.contains { $0.last == "nginx: worker process" } == true },
             "\(String(describing: page.session?.processes))")

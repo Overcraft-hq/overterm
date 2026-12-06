@@ -17,8 +17,11 @@ package final class ContainerSession: ObservableObject {
     /// (the engine ends the stream), true again when it starts.
     package var following: Bool { feed.following }
     @Published package private(set) var usage: DockerUsage?
-    /// The last minute of samples, for the sparklines.
-    @Published package private(set) var history: [DockerUsage] = []
+    /// The samples of the last 15 minutes the Stats tab showed, and their
+    /// charts (DOCK-U12): kept while the container's detail is open.
+    @Published package private(set) var stats = DockerStatsHistory()
+    /// The samples kept, oldest first.
+    package var history: [DockerUsage] { stats.samples.map(\.usage) }
     /// Inspect as the engine wrote it, secrets taken out.
     @Published package private(set) var json: String?
     /// The Files tab: the folder shown, its entries, what went wrong.
@@ -221,7 +224,7 @@ package final class ContainerSession: ObservableObject {
                     guard let self else { return }
                     let usage = DockerUsage(sample)
                     self.usage = usage
-                    self.history = Array((self.history + [usage]).suffix(60))
+                    self.stats.add(usage, at: Date())
                     // Its processes every other sample: `ps` in the container is no free read.
                     if tick % 2 == 0, let top = try? await engine.top(id) { self.processes = (top.titles, top.processes) }
                     tick += 1

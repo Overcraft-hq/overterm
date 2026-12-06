@@ -123,11 +123,14 @@ package struct DockerInspectPane: View {
     }
 }
 
-/// The Stats tab: a sample a second while it is open.
+/// The Stats tab: a sample a second while it is open, the last 15 minutes
+/// of them drawn by the app's time charts (DOCK-U12) — CPU, memory against
+/// its limit, network and disk as rates — sharing one cursor.
 package struct DockerStatsPane: View {
     package let container: ContainerSummary
     @ObservedObject package var session: ContainerSession
     @ObservedObject package var theme: ChromeTheme
+    @StateObject private var cursor = TimeChartCursor()
 
     package var body: some View {
         ScrollView {
@@ -135,17 +138,20 @@ package struct DockerStatsPane: View {
                 Text("Stats are read while it runs.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(20)
             } else if let usage = session.usage {
                 VStack(spacing: 12) {
-                    tile(
-                        "CPU", String(format: "%.1f%%", usage.cpuPercent), detail: "of one core",
-                        values: session.history.map(\.cpuPercent))
-                    tile(
-                        "Memory", Self.bytes(usage.memoryBytes),
-                        detail: usage.memoryLimit > 0 ? String(format: "of %@ — %.1f%%", Self.bytes(usage.memoryLimit), usage.memoryPercent) : "",
-                        values: session.history.map { Double($0.memoryBytes) })
+                    let charts = session.stats.charts(id: container.Id)
+                    ForEach(charts, id: \.id) { data in
+                        TimeChartView(
+                            data: data, cursor: cursor, headline: Self.headline(data.id, usage: usage), span: Self.span(session.stats),
+                            height: data.id.hasSuffix(".cpu") || data.id.hasSuffix(".memory") ? 90 : 70,
+                            copy: { text in
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(text, forType: .string)
+                            }, theme: theme)
+                    }
                     HStack(alignment: .top, spacing: 12) {
-                        tile("Network", "↓ \(Self.bytes(usage.networkIn))", detail: "↑ \(Self.bytes(usage.networkOut))", values: [])
-                        tile("Disk", "R \(Self.bytes(usage.diskRead))", detail: "W \(Self.bytes(usage.diskWrite))", values: [])
-                        tile("Processes", "\(usage.processes)", detail: " ", values: [])
+                        tile("Network", "↓ \(Self.bytes(usage.networkIn))", detail: "↑ \(Self.bytes(usage.networkOut)) since it started")
+                        tile("Disk", "R \(Self.bytes(usage.diskRead))", detail: "W \(Self.bytes(usage.diskWrite)) since it started")
+                        tile("Processes", "\(usage.processes)", detail: " ")
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     if let top = session.processes { processes(top) }
@@ -156,6 +162,23 @@ package struct DockerStatsPane: View {
             }
         }
         .accessibilityIdentifier("docker.stats")
+    }
+
+    /// What a chart's header says: the latest value, as the tiles said it.
+    package static func headline(_ id: String, usage: DockerUsage) -> String? {
+        if id.hasSuffix(".cpu") { return String(format: "%.1f%% of one core", usage.cpuPercent) }
+        if id.hasSuffix(".memory") {
+            return usage.memoryLimit > 0
+                ? String(format: "%@ of %@ — %.1f%%", bytes(usage.memoryBytes), bytes(usage.memoryLimit), usage.memoryPercent) : bytes(usage.memoryBytes)
+        }
+        return nil
+    }
+
+    /// "last 15 min", or as much as it has.
+    package static func span(_ stats: DockerStatsHistory) -> String {
+        guard let window = stats.window else { return "no samples yet" }
+        let minutes = Int((window.end.timeIntervalSince(window.start) / 60).rounded())
+        return minutes >= 15 ? "last 15 min" : "last \(max(minutes, 1)) min"
     }
 
     package static func bytes(_ count: Int) -> String { DockerBytes.string(count, memory: true) }
@@ -187,35 +210,15 @@ package struct DockerStatsPane: View {
         .accessibilityIdentifier("docker.processes")
     }
 
-    private func tile(_ title: String, _ value: String, detail: String, values: [Double]) -> some View {
+    private func tile(_ title: String, _ value: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-            Text(verbatim: value).font(.system(size: ChromeMetrics.text(18), weight: .medium, design: .rounded)).foregroundStyle(theme.text).monospacedDigit()
+            Text(verbatim: value).font(.system(size: ChromeMetrics.text(15), weight: .medium, design: .rounded)).foregroundStyle(theme.text).monospacedDigit()
             if !detail.isEmpty { Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2) }
-            if values.count > 1 { DockerSparkline(values: values, color: TabStatusStyle.working).frame(height: ChromeMetrics.row(34)).padding(.top, 4) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.rowHover.opacity(0.6)))
-    }
-}
-
-/// The last minute as a line, its lowest at the bottom.
-package struct DockerSparkline: View {
-    package let values: [Double]
-    package let color: Color
-
-    package var body: some View {
-        GeometryReader { geometry in
-            let top = max(values.max() ?? 1, 0.0001)
-            let step = geometry.size.width / CGFloat(max(values.count - 1, 1))
-            Path { path in
-                for (index, value) in values.enumerated() {
-                    let point = CGPoint(x: CGFloat(index) * step, y: geometry.size.height * (1 - CGFloat(value / top)))
-                    if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                }
-            }
-            .stroke(color, lineWidth: 1.5)
-        }
+        .accessibilityElement(children: .combine)
     }
 }

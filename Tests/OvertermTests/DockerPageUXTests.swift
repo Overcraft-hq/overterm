@@ -182,6 +182,47 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertEqual(page.section, .images)
     }
 
+    // MARK: DOCK-U12
+
+    private func usage(cpu: Double = 50, memory: Int = 100, limit: Int = 1_000, networkIn: Int = 0, diskRead: Int = 0) -> DockerUsage {
+        DockerUsage(
+            cpuPercent: cpu, memoryBytes: memory, memoryLimit: limit, networkIn: networkIn, networkOut: 0, diskRead: diskRead, diskWrite: 0, processes: 1)
+    }
+
+    func testStatsKeepFifteenMinutesAndDrawRates() {
+        var stats = DockerStatsHistory()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        for second in 0..<(20 * 60) {
+            stats.add(usage(networkIn: second * 1_000, diskRead: second * 10), at: t0.addingTimeInterval(TimeInterval(second)))
+        }
+        XCTAssertLessThanOrEqual(stats.samples.count, DockerStatsHistory.cap)
+        let window = try? XCTUnwrap(stats.window)
+        XCTAssertLessThanOrEqual((window?.end.timeIntervalSince(window?.start ?? .distantPast)) ?? .infinity, DockerStatsHistory.span)
+        let charts = stats.charts(id: "abcdef0123456789")
+        XCTAssertEqual(charts.map(\.id), ["container.abcdef012345.cpu", "container.abcdef012345.memory", "container.abcdef012345.network", "container.abcdef012345.disk"])
+        XCTAssertTrue(charts.allSatisfy { $0.scope == "docker" })
+        XCTAssertEqual(charts[0].series.first?.points.last?.value, 0.5, "CPU as a share of one core")
+        XCTAssertEqual(charts[1].series.map(\.role), [.usage, .limit], "memory against its limit")
+        XCTAssertEqual(charts[2].series.first?.points.last?.value, 1_000, "received: bytes a second")
+        XCTAssertEqual(charts[3].series.first?.points.last?.value, 10)
+    }
+
+    @MainActor
+    func testAGapOrARestartIsNoRate() {
+        var stats = DockerStatsHistory()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        stats.add(usage(networkIn: 0), at: t0)
+        stats.add(usage(networkIn: 500), at: t0.addingTimeInterval(1))
+        stats.add(usage(networkIn: 900), at: t0.addingTimeInterval(60))  // the tab was hidden
+        stats.add(usage(networkIn: 100), at: t0.addingTimeInterval(61))  // restarted: its counter went back
+        stats.add(usage(networkIn: 300), at: t0.addingTimeInterval(62))
+        XCTAssertEqual(stats.rates(\.networkIn).map(\.value), [500, 200])
+        XCTAssertEqual(stats.samples.count, 5)
+        stats.add(usage(), at: t0)
+        XCTAssertEqual(stats.samples.count, 1, "a clock gone back starts again")
+        XCTAssertEqual(DockerStatsPane.span(stats), "last 1 min")
+    }
+
     func testBuildsAndModelsAreFiltered() {
         let builds = [
             DockerBuildRecord(
