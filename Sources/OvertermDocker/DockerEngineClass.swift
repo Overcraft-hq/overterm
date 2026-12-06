@@ -78,14 +78,10 @@ package struct DockerEngineSettings: Equatable, Sendable {
 /// host it is reached at —, local when it is on this Mac (its own socket, a
 /// VM's forwarded to localhost), else remote. Pure.
 package enum DockerEngineClassifier {
-    /// `prod`, `prd`, `production` or `live` as a word of the name
-    /// (Terraform's default pattern: a digit run allowed, `prod2`).
-    private static let production = try! NSRegularExpression(
-        pattern: SettingsSchema.terraformDefaultProductionPattern, options: [.caseInsensitive])
-
-    package static func isProduction(name: String) -> Bool {
-        production.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
-    }
+    /// `prod`, `prd`, `production` or `live` as a word of the name, a
+    /// digit run allowed (`prod2`): the one rule every target is
+    /// suggested production by (`ProductionNames`).
+    package static func isProduction(name: String) -> Bool { ProductionNames.matches(name) }
 
     /// The names an engine goes by: its context, the host it is reached at.
     package static func names(of endpoint: DockerEndpoint) -> [String] {

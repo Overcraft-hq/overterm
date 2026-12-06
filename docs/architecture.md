@@ -5592,7 +5592,7 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
 - **Production engines** (DOCK-G1, decision D-3 (b): Kubernetes' model;
   `DockerEngineClass`). An engine's class is suggested by
   `DockerEngineClassifier`: production when a word of its context's name
-  or its host matches Terraform's default production pattern (`prod`,
+  or its host matches `ProductionNames`, the rule every target shares (`prod`,
   `prd`, `production`, `live`, a digit run allowed), local when it is on
   this Mac (its own socket, a loopback address), else remote. Its entry in
   `docker.engines` — by the context's name, else the host, else the

@@ -47,6 +47,9 @@ extension E2ERunner {
                     $0.stringValue.hasPrefix(WriteConfirmation.productionMark) && $0.textColor == WriteConfirmation.productionRed
                 } == true,
             typedNameField()?.placeholderString ?? "no field")
+        check(
+            "its button stays greyed until the name is typed",
+            Self.find(NSButton.self, in: window.attachedSheet?.contentView) { $0.title == "Remove" }?.isEnabled == false)
         typedNameField()?.stringValue = "acme"
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
         // The wrong name's alert, dismissed.
