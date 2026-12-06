@@ -248,7 +248,8 @@ package struct NotesDetailView: View {
     }
 
     private func taskRow(_ task: NoteDocument.Task, in path: String) -> some View {
-        DetailRow(theme: theme, help: path) {
+        // Its box a button of its own, beside the row's open.
+        DetailRow(theme: theme, help: path, combined: false) {
             HStack(alignment: .top, spacing: 6) {
                 Button {
                     actions.toggleTask(model.url(of: path), task.line, task.text)
@@ -270,11 +271,15 @@ package struct NotesDetailView: View {
     }
 }
 
-/// One row of a pane: hover, a click, the panel's rounded selection.
+/// One row of a pane: hover, a click, the panel's rounded selection —
+/// to VoiceOver a button, said whole unless it holds one of its own
+/// (NOTE-U3).
 private struct DetailRow<Content: View>: View {
     @ObservedObject var theme: ChromeTheme
     var selected = false
     let help: String
+    /// One element, its text said whole — not for a row holding a button.
+    var combined = true
     @ViewBuilder var content: Content
     let action: () -> Void
     @State private var hovering = false
@@ -291,6 +296,9 @@ private struct DetailRow<Content: View>: View {
             .onHover { hovering = $0 }
             .onTapGesture(perform: action)
             .help(help)
+            .accessibilityElement(children: combined ? .combine : .contain)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { action() }
     }
 }
 

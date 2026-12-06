@@ -36,6 +36,7 @@ extension E2ERunner {
         }
 
         let plan = root.appendingPathComponent("Projects/Plan.md")
+        await notesKeyboardChecks(notes: notes, plan: plan)
         app.openNote(plan)
         guard let editor = app.editor else { return check("editor exists", false) }
         check("a note opens in the editor", await eventually(3) { editor.active?.url?.standardizedFileURL == plan.standardizedFileURL })

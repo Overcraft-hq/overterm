@@ -154,6 +154,63 @@ final class NotesModelTests: XCTestCase {
         XCTAssertEqual(names("", [dir.appendingPathComponent("A").standardizedFileURL.path]), ["0A", "1B", "1One", "0Three"])
         XCTAssertEqual(names("two", []), ["0A", "1B", "2Two"])
     }
+
+    /// NOTE-U3: the tree walked by keyboard as Files' is.
+    func testTheTreeIsWalkedByKeyboard() throws {
+        try write("A/One.md")
+        try write("A/B/Two.md")
+        try write("Three.md")
+        let tree = NoteFiles.tree(of: NotesVault(root: dir))
+        let folder = dir.appendingPathComponent("A").standardizedFileURL.path
+        let closed = NotesPanelView.rows(tree, query: "", expanded: [])
+        let open = NotesPanelView.rows(tree, query: "", expanded: [folder])
+        func id(_ name: String, in rows: [NotesPanelView.Row]) -> String? { rows.first { $0.item.name == name }?.id }
+        func name(_ id: String?, in rows: [NotesPanelView.Row]) -> String? { rows.first { $0.id == id }?.item.name }
+
+        // ↓ from nothing is the first row, ↑ the last; the ends hold.
+        XCTAssertEqual(name(NotesKeyList.move(from: nil, by: 1, in: closed), in: closed), "A")
+        XCTAssertEqual(name(NotesKeyList.move(from: nil, by: -1, in: closed), in: closed), "Three")
+        XCTAssertEqual(name(NotesKeyList.move(from: id("Three", in: closed), by: 1, in: closed), in: closed), "Three")
+        XCTAssertEqual(name(NotesKeyList.move(from: id("A", in: open), by: 1, in: open), in: open), "B")
+
+        // → opens a closed folder, then steps in; on a note it does nothing.
+        XCTAssertEqual(NotesKeyList.expand(id("A", in: closed), in: closed), .open(folder))
+        XCTAssertEqual(NotesKeyList.expand(id("A", in: open), in: open), .step(try XCTUnwrap(id("B", in: open))))
+        XCTAssertEqual(NotesKeyList.expand(id("Three", in: closed), in: closed), .nothing)
+
+        // ← closes an open folder, else steps out to the folder it is in.
+        XCTAssertEqual(NotesKeyList.collapse(id("A", in: open), in: open, filtering: false), .close(folder))
+        XCTAssertEqual(NotesKeyList.collapse(id("One", in: open), in: open, filtering: false), .step(try XCTUnwrap(id("A", in: open))))
+        XCTAssertEqual(NotesKeyList.collapse(id("Three", in: closed), in: closed, filtering: false), .nothing)
+        // While filtering every folder stays open: ← only steps out.
+        let filtered = NotesPanelView.rows(tree, query: "two", expanded: [])
+        XCTAssertEqual(NotesKeyList.collapse(id("B", in: filtered), in: filtered, filtering: true), .step(try XCTUnwrap(id("A", in: filtered))))
+
+        // ↩ from the filter with nothing stood on opens the first match, not its folder.
+        XCTAssertEqual(NotesKeyList.target(nil, in: filtered)?.item.name, "Two")
+        XCTAssertEqual(NotesKeyList.target(id("Two", in: filtered), in: filtered)?.item.name, "Two")
+    }
+
+    /// NOTE-U3: a row's menu is one list — the right click's and `m`'s —
+    /// and VoiceOver says what a row is.
+    func testARowsMenuIsOneListAndSaysWhatItIs() throws {
+        try write("A/One.md")
+        let model = NotesModel(vault: NotesVault(root: dir))
+        let tree = NoteFiles.tree(of: NotesVault(root: dir))
+        let rows = NotesPanelView.rows(tree, query: "", expanded: [dir.appendingPathComponent("A").standardizedFileURL.path])
+        let actions = NotesActions(
+            open: { _ in }, newNote: { _ in }, newFolder: { _ in }, dailyNote: {}, rename: { _ in }, trash: { _ in }, insertPath: { _ in },
+            chooseVault: {})
+        let note = try XCTUnwrap(rows.first { $0.item.kind == .note })
+        let titles = RowMenuEntry.titles(NotesRowMenu.entries(note.item, model: model, actions: actions))
+        XCTAssertEqual(titles.first, "New Note")
+        XCTAssertTrue(titles.contains("Copy Link"))
+        XCTAssertEqual(titles.suffix(2), ["Rename…", "Move to Trash…"])
+        let folder = try XCTUnwrap(rows.first { $0.item.isFolder })
+        XCTAssertTrue(RowMenuEntry.titles(NotesRowMenu.entries(folder.item, model: model, actions: actions)).contains("New Tab Here"))
+        XCTAssertEqual(NotesRowMenu.accessibilityLabel(folder), "Folder A, expanded")
+        XCTAssertEqual(NotesRowMenu.accessibilityLabel(note), "Note One")
+    }
 }
 
 /// A pasted image's name and embed, as Obsidian writes them.

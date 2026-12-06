@@ -31,12 +31,15 @@ package struct NotesActions {
     package var move: ([URL], URL) -> Void = { _, _ in }
     /// ⌘F on its Notes scope with this text: what notes say, not their names.
     package var searchContents: (String) -> Void = { _ in }
+    /// The keyboard to the sidebar, where the tree's keys are read — a
+    /// click on a row's, as on a Files row (NOTE-U3).
+    package var keyboard: () -> Void = {}
 
     package init(
         open: @escaping (URL) -> Void, newNote: @escaping (URL?) -> Void, newDrawing: @escaping (URL?) -> Void = { _ in }, newFolder: @escaping (URL?) -> Void, dailyNote: @escaping () -> Void,
         rename: @escaping (URL) -> Void, trash: @escaping (URL) -> Void, insertPath: @escaping (URL) -> Void, newTab: @escaping (URL) -> Void = { _ in }, chooseVault: @escaping () -> Void,
         openAt: @escaping (URL, Int) -> Void = { _, _ in }, toggleTask: @escaping (URL, Int, String) -> Void = { _, _, _ in }, move: @escaping ([URL], URL) -> Void = { _, _ in },
-        searchContents: @escaping (String) -> Void = { _ in }
+        searchContents: @escaping (String) -> Void = { _ in }, keyboard: @escaping () -> Void = {}
     ) {
         self.open = open
         self.newNote = newNote
@@ -52,6 +55,7 @@ package struct NotesActions {
         self.toggleTask = toggleTask
         self.move = move
         self.searchContents = searchContents
+        self.keyboard = keyboard
     }
 }
 
@@ -225,10 +229,17 @@ package struct NotesPanelView: View {
     private var searchField: some View {
         HStack(spacing: 4) {
             Image(systemName: "magnifyingglass").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
-            TextField(Self.filterPlaceholder, text: $model.query)
-                .textFieldStyle(.plain)
-                .font(.system(size: ChromeMetrics.text(12)))
-                .help(Self.filterHelp(keys: keys))
+            // AppKit's field: ↑↓ walk the tree, ↩ opens, Esc clears (NOTE-U3).
+            PaletteField(
+                text: $model.query, onMove: { model.moveKey(by: $0) }, onSubmit: { _ in openKeyRow() },
+                onCancel: {
+                    model.query = ""
+                    model.keyRow = nil
+                }, placeholder: Self.filterPlaceholder, textColor: theme.textNS, fontSize: 12
+            )
+            .frame(height: ChromeMetrics.row(20))
+            .help(Self.filterHelp(keys: keys))
+            .accessibilityIdentifier("notesFilter")
             if !model.query.isEmpty {
                 Button {
                     model.query = ""
@@ -294,16 +305,31 @@ package struct NotesPanelView: View {
         ("No note is named “\(query)”", "Search Contents for “\(query)”")
     }
 
+    /// ↩ in the filter: the row stood on, else the first listed — a
+    /// folder opened or closed, anything else opened.
+    private func openKeyRow() {
+        guard let row = NotesKeyList.target(model.keyRow, in: model.panelRows) else { return }
+        model.keyRow = row.id
+        if row.item.isFolder { model.toggleFolder(row.item) } else { actions.open(row.item.url) }
+    }
+
     private func list(_ tree: NoteItem) -> some View {
-        let rows = Self.rows(tree, query: model.query, expanded: model.expanded, tagged: tagged)
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows) { row in
-                    NoteRowView(row: row, model: model, theme: theme, actions: actions)
+        let rows = Self.rows(tree, query: model.query, expanded: model.expanded, tagged: model.taggedPaths)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        NoteRowView(row: row, model: model, theme: theme, actions: actions).id(row.id)
+                    }
+                    if rows.isEmpty, !model.query.isEmpty { noMatch(model.query) }
                 }
-                if rows.isEmpty, !model.query.isEmpty { noMatch(model.query) }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
+            // The row the keyboard stands on is brought into view.
+            .onChange(of: model.keyRow) { _, picked in
+                guard let picked else { return }
+                proxy.scrollTo(picked)
+            }
         }
         .contextMenu { folderMenu(model.vault.root) }
         // Dropped below the rows: to the vault's top.
@@ -312,12 +338,6 @@ package struct NotesPanelView: View {
             DroppedURLs.load(providers) { actions.move($0, root) }
             return true
         }
-    }
-
-    /// The notes the picked tag is on, as paths.
-    private var tagged: Set<String>? {
-        guard let tag = model.tagFilter else { return nil }
-        return Set(model.index.notes(tagged: tag).map { model.url(of: $0).standardizedFileURL.path })
     }
 
     @ViewBuilder package func folderMenu(_ folder: URL) -> some View {
@@ -381,6 +401,8 @@ private struct NoteRowView: View {
     /// A drop on a folder goes into it; on a note, beside it.
     private var dropFolder: URL { item.isFolder ? item.url : item.url.deletingLastPathComponent() }
     private var isCurrent: Bool { model.current?.standardizedFileURL == item.url.standardizedFileURL }
+    /// The keyboard stands here (NOTE-U3).
+    private var keyed: Bool { model.keyRow == item.id }
 
     private var symbol: String {
         if item.isEvicted { return "icloud.and.arrow.down" }
@@ -420,16 +442,15 @@ private struct NoteRowView: View {
                 .fill(isCurrent ? theme.rowSel : (hovering ? theme.rowHover : .clear))
                 .padding(.horizontal, 4)
         )
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture {
-            if item.isFolder {
-                let key = item.url.standardizedFileURL.path
-                if model.expanded.contains(key) { model.expanded.remove(key) } else { model.expanded.insert(key) }
-            } else {
-                actions.open(item.url)
+        .overlay {
+            if keyed {
+                RoundedRectangle(cornerRadius: 6).stroke(theme.accentText.opacity(0.8), lineWidth: 1.5).padding(.horizontal, 4)
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { press() }
         .onDrag { FileTreeDrag.item(for: item.url) }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             let folder = dropFolder
@@ -441,41 +462,79 @@ private struct NoteRowView: View {
                 RoundedRectangle(cornerRadius: 6).strokeBorder(theme.accent, lineWidth: 1.5).padding(.horizontal, 4).allowsHitTesting(false)
             }
         }
-        .contextMenu { menu }
+        .contextMenu { RowMenuEntries(NotesRowMenu.entries(item, model: model, actions: actions)) }
+        .background { if keyed { RowMenuAnchor(model.keyAnchor) } }
         .help(model.vault.relativePath(of: item.url))
+        // One element a row, said whole; its action a click's, its menu's
+        // items the Actions rotor's (NOTE-U3).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: NotesRowMenu.accessibilityLabel(row)))
+        .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { press() }
+        .rowMenuActions(NotesRowMenu.entries(item, model: model, actions: actions))
         .accessibilityIdentifier("note-\(model.vault.relativePath(of: item.url))")
     }
 
-    private static func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+    /// A click, and VoiceOver's press: the keyboard to the tree and onto
+    /// this row first, as a Files row's — a note then takes it on to the
+    /// editor.
+    private func press() {
+        model.keyRow = item.id
+        actions.keyboard()
+        if item.isFolder { model.toggleFolder(item) } else { actions.open(item.url) }
+    }
+}
+
+/// A Notes row's menu, one list: the right click's and the keyboard's `m`
+/// (docs/vocabulary.md, rule 16).
+package enum NotesRowMenu {
+    @MainActor package static func entries(_ item: NoteItem, model: NotesModel, actions: NotesActions) -> [RowMenuEntry] {
+        let folder = item.isFolder ? item.url : item.url.deletingLastPathComponent()
+        var entries: [RowMenuEntry] = [
+            .item("New Note") { actions.newNote(folder) },
+            .item("New Drawing") { actions.newDrawing(folder) },
+            .item("New Folder") { actions.newFolder(folder) },
+            .divider,
+        ]
+        if !item.isFolder {
+            entries.append(.item("Open") { actions.open(item.url) })
+            entries.append(
+                .item("Copy Link") {
+                    let source = model.current.map(model.path(of:)) ?? ""
+                    let text = model.index.resolver.linkText(
+                        for: model.path(of: item.url), from: source, format: model.vault.settings.newLinkFormat)
+                    copy(item.kind == .image || item.kind == .drawing ? "![[\(text)]]" : "[[\(text)]]")
+                })
+        }
+        if item.isFolder { entries.append(.item("New Tab Here") { actions.newTab(item.url) }) }
+        entries += [
+            .item("Insert Path in Terminal") { actions.insertPath(item.url) },
+            .item("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) },
+            .divider,
+            .item("Copy Path") { copy(item.url.path) },
+            // In the vault — `.md` kept, as a path is written (Copy Link has the name).
+            .item("Copy Relative Path") { copy(model.vault.relativePath(of: item.url)) },
+            .divider,
+            .item("Rename…") { actions.rename(item.url) },
+            .item("Move to Trash…") { actions.trash(item.url) },
+        ]
+        return entries
     }
 
-    @ViewBuilder private var menu: some View {
-        let folder = item.isFolder ? item.url : item.url.deletingLastPathComponent()
-        Button("New Note") { actions.newNote(folder) }
-        Button("New Drawing") { actions.newDrawing(folder) }
-        Button("New Folder") { actions.newFolder(folder) }
-        Divider()
-        if !item.isFolder {
-            Button("Open") { actions.open(item.url) }
-            Button("Copy Link") {
-                let source = model.current.map(model.path(of:)) ?? ""
-                let text = model.index.resolver.linkText(
-                    for: model.path(of: item.url), from: source, format: model.vault.settings.newLinkFormat)
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(item.kind == .image || item.kind == .drawing ? "![[\(text)]]" : "[[\(text)]]", forType: .string)
-            }
+    /// What VoiceOver says of a row: what it is and its name — a folder,
+    /// whether it is open.
+    package static func accessibilityLabel(_ row: NotesPanelView.Row) -> String {
+        let item = row.item
+        switch item.kind {
+        case .folder: return "Folder \(item.name), \(row.isExpanded ? "expanded" : "collapsed")"
+        case .note: return item.isEvicted ? "Note \(item.name), in iCloud" : "Note \(item.name)"
+        case .drawing: return "Drawing \(item.name)"
+        default: return item.name
         }
-        if item.isFolder { Button("New Tab Here") { actions.newTab(item.url) } }
-        Button("Insert Path in Terminal") { actions.insertPath(item.url) }
-        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
-        Divider()
-        Button("Copy Path") { Self.copy(item.url.path) }
-        // In the vault — `.md` kept, as a path is written (Copy Link has the name).
-        Button("Copy Relative Path") { Self.copy(model.vault.relativePath(of: item.url)) }
-        Divider()
-        Button("Rename…") { actions.rename(item.url) }
-        Button("Move to Trash…") { actions.trash(item.url) }
+    }
+
+    @MainActor private static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }

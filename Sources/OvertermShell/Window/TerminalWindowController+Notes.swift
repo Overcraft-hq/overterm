@@ -245,7 +245,47 @@ extension TerminalWindowController {
             openAt: { [weak self] url, line in self?.openNote(url, line: line) },
             toggleTask: { [weak self] url, line, text in self?.toggleNoteTask(url, line: line, text: text) },
             move: { [weak self] urls, folder in self?.moveNotes(urls, into: folder) },
-            searchContents: { [weak self] in self?.searchNoteContents($0) })
+            searchContents: { [weak self] in self?.searchNoteContents($0) },
+            keyboard: { [weak self] in _ = self?.focusColumn(.sidebar) })
+    }
+
+    // MARK: The tree by keyboard (NOTE-U3)
+
+    /// A sidebar key on the Notes tree: ↑↓ (k j) move, → (l) opens a folder
+    /// or steps in, ← (h) closes it or steps out, ↩ opens, `m` (⇧F10) the
+    /// row's menu — the right click's.
+    package func notesKey(_ key: SidebarKey) -> Bool {
+        let notes = panelNotes
+        switch key {
+        case .down: notes.moveKey(by: 1)
+        case .up: notes.moveKey(by: -1)
+        case .right: notes.expandKey()
+        case .left: notes.collapseKey()
+        case .open:
+            guard let item = notes.keyItem else { return false }
+            if item.isFolder { notes.toggleFolder(item) } else { openNote(item.url) }
+        case .menu:
+            return sidebarRowMenu(notes.keyItem.map { NotesRowMenu.entries($0, model: notes, actions: notesActions) }, anchor: notes.keyAnchor)
+        case .escape, .toggle, .commitMessage: return false
+        }
+        return true
+    }
+
+    /// Files' own keys on the Notes row stood on, as its menu does them:
+    /// Space types its path in, F2 renames, ⌘⌫ moves it to the Trash
+    /// (asked). Nothing stood on is a beep.
+    @discardableResult
+    package func notesTreeKey(_ key: FileTreeKey) -> Bool {
+        guard let item = panelNotes.keyItem else {
+            NSSound.beep()
+            return true
+        }
+        switch key {
+        case .insertPath: insertPath(item.url)
+        case .rename: renameNote(item.url)
+        case .trash: trashItem(item.url)
+        }
+        return true
     }
 
     /// The panel's filter found no note by that name: ⌘F on its Notes
