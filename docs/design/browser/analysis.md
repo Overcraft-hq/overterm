@@ -8,63 +8,63 @@
 - **The scope, decided by the owner on 2026-12-06: Safari and WebKit
   only.** The engine is the system's WebKit, the tools are Safari's Web
   Inspector, and the yardstick is "what Safari gives a web developer".
-  A page in Overterm is seen as Safari would render it, and debugged
-  with Safari's tools; that is the chosen scope, not a limitation found
-  later.
+- **The eleven decisions were answered on 2026-12-06** (Section 11), and
+  this document is now the plan they make: everything within WebKit,
+  web extensions included after a spike; a browser both as a page over
+  the body and beside the terminal, opened from the left rail, a page
+  movable between the two; the shared profile and a Private Page; no
+  device mode of Overterm's own (Safari's Responsive Design Mode is
+  used); agents at the level of Safari's own tools, without WebKit's
+  automation session; nothing named "for testing".
 - **Where it stands.** The browser is a WKWebView column in the window's
   right slot (⇧⌘B), one set of pages per terminal tab, with a console
-  strip, find, zoom, a masked camera, per-checkout cookie stores and 13
-  agent tools. Web Inspector is already reachable (the toolbar's hammer)
-  but as a guest: no key, no place of its own, nothing remembered.
-- **How close to Safari it can get.** Of 49 Safari developer features
+  strip, find, zoom, a masked camera and 13 agent tools. Web Inspector
+  is already reachable (the toolbar's hammer) but as a guest: no key,
+  no place of its own, nothing remembered.
+- **How close to Safari it gets.** Of 49 Safari developer features
   listed in Section 2, 33 live in Web Inspector itself and come with it
-  into a WKWebView; 16 live in Safari.app (Responsive Design Mode, the
-  Develop menu, Developer settings, WebDriver, the Safari MCP server)
-  and are not in WebKit. With the plan 25 are Safari's own in the
-  window, 16 are built by Overterm, 3 wait on later decisions, 2 are
-  not available (network throttling, a service worker's inspector) and
-  3 are left to Safari, a click away.
-- **Recommendation.**
-  1. **Web Inspector, first-class**: docked in Overterm's own layout,
-     opened by a key, remembered per page. Tried on this Mac: it docks
-     into a view the app names, its tabs and dock side can be driven,
-     and all eleven tabs load for a WKWebView.
-  2. **What Safari.app adds, built by Overterm**: a Responsive Design
-     Mode (viewport, pixel ratio, user agent, colour scheme: all four
-     work on WKWebView here), and a small Develop menu (user agent,
-     disable JavaScript and images, empty caches, page source).
-  3. **What only Overterm can link**: a network log of its own (WebKit's
-     private resource-load delegate reported every request of a test
-     page, a POST's body included) that opens a request in the API
-     client, a stack frame that opens the file in the editor, an error
-     that goes to Ask Why.
-  4. **Agents**: bring the tools to the level of Safari 27's own MCP
-     server (17 tools: network, emulation, waits, dialogs, key presses),
-     on script and delegates, with credentials masked or asked.
-  5. **Open in Safari** for what stays Safari's: Responsive Design
-     Mode's "Open with Simulator", feature flags, WebDriver. Only the
-     address goes; cookies don't.
-- **Placement.** A Browser entry in the left rail whose panel lists the
-  checkout's pages, servers, pinned addresses and recently closed pages;
-  the page itself shows in today's right-slot column (beside the terminal
-  and the agent) or wide (the column zoomed, which exists), where a
-  docked inspector has room. One workspace, one web view per page, shown
-  in one place at a time.
-- **Other people's work.** The browser's UX list (#78, eleven items) was
-  merged in PR #308 on 2026-12-06; the gaps list (#94) is open with eight
-  items outstanding, three of which (page basics G1, network G6, device
-  viewport G5) are prerequisites of this plan. Section 9 flags each
-  stage that meets them; Decision 11 asks how to share the work.
+  into a WKWebView; 16 live in Safari.app. With the plan 25 are Safari's
+  own in the window, 12 are built by Overterm, 2 come with web
+  extensions, 5 are left to Safari (Responsive Design Mode's sizes and
+  pixel ratio among them, one command away) and 5 are not built or not
+  available (network throttling, a service worker's inspector, the
+  switches that weaken a page, a tab of Overterm's inside the
+  inspector).
+- **The model (Section 4).**
+  - Two kinds of browser workspace, one class: **a terminal tab's**
+    (today's; in the right-slot column or wide; its agents act on it)
+    and **the window's** (new; the Browser page over the body, as
+    Docker's and Kubernetes' pages are; no agent reaches it).
+  - **A rail entry** whose panel lists both, the checkout's servers,
+    pinned addresses and recently closed pages, and opens any of them.
+  - **Move**: a page is handed from a tab to the Browser page and back
+    as the one object it is, one web view re-parented, with its
+    history, console, network log and open inspector. Tried on this
+    Mac: the docked inspector followed the web view into another
+    window and stayed connected.
+  - **The agents' rule**: an agent only ever sees its own tab's pages; a
+    page moved to the Browser page leaves its reach, and the verb says
+    so.
+- **The plan, in order (Section 9):** spikes (the extension host among
+  them); the inspector first-class; page basics; the Browser page; the
+  rail entry; Move; a network log; a Develop menu with Open in Safari;
+  the links to the editor, the API client and Ask Why; agents at
+  Safari's level; web extensions if the spike works. Twelve to eighteen
+  weeks for one person before extensions.
+- **Other people's work.** The browser's UX list (#78) was merged in PR
+  #308 on 2026-12-06. Of the open gaps list (#94) this plan builds G1
+  (page basics), G6 (network) and G7 (agents), by decision 11; G5 (a
+  device viewport) falls to decision 8. That issue is never edited,
+  ticked or commented on by this work.
 - **Spikes run (Section 10):** the inspector's private API answers,
-  docks, switches tabs and dock side, and accepts a tab of the app's
-  own; the resource-load delegate works; service workers register in a
-  WKWebView on macOS 27.2; WebKit's automation session answers protocol
-  commands sent from inside the app (contexts, script, screenshot,
-  cookies), through selectors named "for testing";
-  `WKWebExtensionController` loads a folder extension, but its content
-  script and devtools page did not appear in a minimal host (unsettled).
-  Nothing was downloaded or installed.
-- **Decisions for the owner:** eleven, Section 11.
+  docks, switches tabs, and follows a moved web view; the resource-load
+  delegate reports every request; service workers register in a
+  WKWebView on macOS 27.2; `WKWebExtensionController` loads a folder
+  extension, but its content script and devtools page did not appear in
+  a minimal host (the spike that decides Stage 10). Nothing was
+  downloaded or installed.
+- **Still for the owner:** three small questions, Section 4.9, each
+  with the answer that is built unless he says otherwise.
 
 ## 0. Scope and how this was checked
 
@@ -77,9 +77,14 @@ no app code, no build.
 part of this feature, in any form. The analysis is of Safari and WebKit
 only.
 
-"A new tab on the left" is read here as an entry in the window's left
-rail, as Docker's and Kubernetes' are. Section 4 covers the other
-readings.
+The owner answered this document's eleven decisions on 2026-12-06;
+Section 11 records them, and Sections 4, 8 and 9 are the plan they
+make. Sections 1 to 3 and 5 to 7 are the facts and options the answers
+were given on, kept, with what a decision closed marked as decided.
+
+"A new tab on the left" is an entry in the window's left rail, as
+Docker's and Kubernetes' are, opening a browser that is both a page
+over the body and a column beside the terminal (Section 4).
 
 Each fact carries where it comes from:
 
@@ -272,7 +277,7 @@ Layers, Audit, Search and Settings. **[run]**
 | Elements: DOM tree, Styles, Computed | Inspector | behind the hammer | Safari's own, docked | inspector |
 | Elements: Layout sidebar, grid and flex overlays | Inspector | behind the hammer | Safari's own | inspector |
 | Elements: Font, Changes, Node (attributes, event listeners, accessibility) sidebars | Inspector | behind the hammer | Safari's own | inspector |
-| Elements toolbar: colour scheme, reduced motion, increased contrast overrides | Inspector (while it is open) | behind the hammer | Safari's own; colour scheme also in Overterm's device mode | inspector; `appearance` for colour scheme **[run]** |
+| Elements toolbar: colour scheme, reduced motion, increased contrast overrides | Inspector (while it is open) | behind the hammer | Safari's own | inspector |
 | Elements toolbar: print media, rulers, paint flashing, compositing borders | Inspector | behind the hammer | Safari's own | inspector |
 | Element selection (crosshair) | Inspector | behind the hammer | Safari's own, with a key (⇧⌘C) | inspector; `-toggleElementSelection` **[run]** |
 | Console: prompt, command-line API, `console.screenshot`, `record`, `takeHeapSnapshot` | Inspector | behind the hammer; Overterm's own strip logs without a prompt | Safari's own, with a key (⌥⌘C); the strip stays | inspector; `-showConsole` **[run]** |
@@ -295,20 +300,20 @@ Layers, Audit, Search and Settings. **[run]**
 | Audit: accessibility and custom audits | Inspector | behind the hammer | Safari's own | inspector |
 | Search across resources | Inspector | behind the hammer | Safari's own | inspector |
 | Settings: General, Elements, Sources, Console, Blackbox, Experimental | Inspector | behind the hammer | Safari's own | inspector |
-| Docking: left, bottom, right, detached | Inspector | WebKit's choice | Overterm's: bottom in the column, right when wide, remembered | private API (`_setInspectorAttachmentView:`, `-attach`, `-detach`) **[run]** |
+| Docking: left, bottom, right, detached | Inspector | WebKit's choice | Overterm's place for it, in the column, wide and on the Browser page; the side by the inspector's own buttons | private API (`_setInspectorAttachmentView:`, `-attach`, `-detach`) **[run]** |
 | Device Settings: user agent | Inspector; documented for remote targets, a control is present for a local one on 27.2 **[run]** | behind the hammer, if shown (Spike P2) | Overterm's own | public API (`customUserAgent`) **[run]** |
 | Device Settings: disable images, styles, JavaScript | Inspector; as above | as above | JavaScript and images Overterm's own; styles the inspector's | public API (`allowsContentJavaScript`); private (`_setLoadsImagesAutomatically:`) **[unverified]** |
-| Device Settings: disable site-specific hacks, cross-origin restrictions; ITP and click-measurement debug; WebRTC options | Inspector, remote | none | cross-origin restrictions for local pages only, if wanted (Decision 5); the rest none | private API (`_setWebSecurityEnabled:`) **[unverified]** |
+| Device Settings: disable site-specific hacks, cross-origin restrictions; ITP and click-measurement debug; WebRTC options | Inspector, remote | none | none: the switches that weaken a page are not built (decided, 5). Safari's inspector on the same page has them (Section 3.6) | — |
 | Reload, Download Web Archive buttons | Inspector, remote | Overterm's own reload | Overterm's reload; Save as Web Archive | public API (`createWebArchiveData`) |
 | A service worker's own inspector | Inspector (a target of its own); in Safari reached from Develop ▸ Service Workers | none | none at first | **[unverified]**: no API found that opens it from the app (Spike P2) |
-| An extension tab in the inspector | Inspector | none | an "Overterm" tab, later | private API (`_WKInspectorExtension`) **[run]** |
+| An extension tab in the inspector | Inspector | none | not built (Section 3.3) | private API (`_WKInspectorExtension`) **[run]** |
 
 ### 2.2 What lives in Safari.app
 
 | Safari feature | Lives in | Overterm today | With the plan | How |
 |---|---|---|---|---|
-| Responsive Design Mode: size presets, custom size by dragging, rotate | Safari.app | none | built | own code: the view's size **[run]** |
-| Responsive Design Mode: pixel ratio | Safari.app | none | built | private API (`_setOverrideDeviceScaleFactor:`) **[run]** |
+| Responsive Design Mode: size presets, custom size by dragging, rotate | Safari.app | none | left to Safari (decided, 8): Open in Safari, or Safari's Develop menu on the page as it is in Overterm | — |
+| Responsive Design Mode: pixel ratio | Safari.app | none | left to Safari (decided, 8) | — |
 | Responsive Design Mode: Open with Simulator | Safari.app | the simulator is in the same column, apart from the page | built: open this address in the booted device | own code (`simctl openurl`) |
 | Develop ▸ User Agent | Safari.app | none | built | public API **[run]** |
 | Develop ▸ Show Web Inspector, JavaScript Console, Page Source, Page Resources | Safari.app | the hammer | built: menu items and keys | private API (`-show`, `-showConsole`, `-showResources`, `-showMainResourceForFrame:`) **[run]** for the first three |
@@ -317,28 +322,30 @@ Layers, Audit, Search and Settings. **[run]**
 | Develop ▸ Empty Caches | Safari.app | the eraser clears a site's data | built | public API (`removeData(ofTypes:)`) |
 | Develop ▸ Open Page With (another browser, a simulator) | Safari.app | Open in Your Browser | built: Open in Safari, in Safari Technology Preview when installed, in the simulator | public API (`NSWorkspace`) |
 | Develop ▸ Inspect Apps and Devices (devices, simulators, other apps) | Safari.app | none | not built: Safari does it, and lists Overterm's pages too | not possible in an app's inspector |
-| Develop ▸ Service Workers, Web Extension Background Content | Safari.app | none | partly: with web extensions, if they come (Decision 7) | **[unverified]** |
-| Settings ▸ Developer: disable local file and cross-origin restrictions, quirks; ITP debug | Safari.app | none | partly: see Device Settings above | private API |
-| Settings ▸ Developer: allow unsigned extensions | Safari.app | none | with web extensions, if they come | public API (`WKWebExtensionController`, macOS 15.4) |
-| Feature Flags | Safari.app | none | not built | not possible: WebKit's feature switches are not an app's to list **[unverified]** |
-| WebDriver ("Allow remote automation", `safaridriver`) | Safari.app | none | not built: Overterm's agent tools are the app's automation | Section 3.5 |
-| Safari's MCP server for agents (`safaridriver --mcp`, Safari 27) | Safari.app | 13 tools of Overterm's own | built to the same level | Section 6 |
+| Develop ▸ Service Workers, Web Extension Background Content | Safari.app | none | with web extensions (Stage 10), as far as the spike shows | **[unverified]** (Spike P4) |
+| Settings ▸ Developer: disable local file and cross-origin restrictions, quirks; ITP debug | Safari.app | none | not built (decided, 5) | — |
+| Settings ▸ Developer: allow unsigned extensions | Safari.app | none | with web extensions (Stage 10): load from a folder | public API (`WKWebExtensionController`, macOS 15.4) |
+| Feature Flags | Safari.app | none | left to Safari | not possible: WebKit's feature switches are not an app's to list **[unverified]** |
+| WebDriver ("Allow remote automation", `safaridriver`) | Safari.app | none | left to Safari: Overterm's agent tools are the app's automation | Section 3.5 |
+| Safari's MCP server for agents (`safaridriver --mcp`, Safari 27) | Safari.app | 13 tools of Overterm's own | built to the same level, less the two emulation tools | Section 6 |
 
 ### 2.3 The count, and what it does not say
 
 Counted over the 49 rows: 33 live in Web Inspector and 16 in
 Safari.app.
 
-- Of the inspector's 33: 25 are Safari's own, in the window; 6 are
-  Overterm's (docking, user agent, disabling JavaScript and images, the
-  cross-origin switch if wanted, reload and web archive, the extension
-  tab), because the inspector draws them only for a remote target or
-  leaves them to the host; 1 is not available on this macOS
-  (throttling); 1 is unsettled (a service worker's inspector).
-- Of Safari.app's 16: 10 are built by Overterm; 3 wait on later
-  decisions (extension background content, extension settings, the
-  Developer settings that weaken a page); 3 are left to Safari
-  (inspecting other devices and apps, feature flags, WebDriver).
+- Of the inspector's 33: 25 are Safari's own, in the window; 4 are
+  Overterm's (where it docks, user agent, disabling JavaScript and
+  images, reload and web archive), because the inspector draws them
+  only for a remote target or leaves them to the host; 4 are not built
+  or not available (throttling, absent on this macOS; the remote-only
+  switches that weaken a page; a service worker's inspector, unsettled;
+  a tab of Overterm's inside the inspector).
+- Of Safari.app's 16: 8 are built by Overterm; 2 come with web
+  extensions (background content, loading an unsigned extension); 5 are
+  left to Safari (Responsive Design Mode's sizes and its pixel ratio,
+  inspecting other devices and apps, feature flags, WebDriver); 1 is
+  not built (the Developer settings that weaken a page).
 
 What the table cannot say:
 
@@ -361,8 +368,8 @@ What the table cannot say:
    `Page.setScreenSizeOverride`.
 3. **The inspector's overrides last while it is open.** Colour scheme,
    reduced motion, local overrides and the bootstrap script stop when
-   the inspector closes. **[read]** What should outlive it (a device
-   preset, a user agent) is Overterm's own to hold.
+   the inspector closes. **[read]** What should outlive it (a user
+   agent) is Overterm's own to hold.
 4. **Reduced motion, contrast and touch have no switch an app can
    reach.** WebKit's private headers declare none; a dark-appearance
    setter exists only among the "for testing" ones. **[read]** So those
@@ -400,18 +407,20 @@ What it costs and risks:
   one). Every call must be guarded by `responds(to:)`, as
   `showInspector` is, and must fall back to WebKit's own window.
   `inspectorWebView` and the dock-side call reach into the frontend's
-  script: the most fragile part, to be used only where a fallback
-  exists.
+  script, and `inspectorWebView` is declared in a "for testing" header:
+  not used (decided, 5). The side is then the inspector's own dock
+  buttons' to set; whether WebKit keeps it across launches is
+  **[unverified]** (Spike P1).
 - **WebKit lays the docked inspector out by frames.** The attachment
   view must be a frame-based container the browser's own Auto Layout
   doesn't fight; the docked inspector took all but 200 pt of the height
-  by default **[run]**, so Overterm must set the split itself or dock to
-  the side, and needs the wide mode of Section 4 to have room.
+  by default **[run]**, so Overterm must set the split itself, and
+  needs the wide mode or the Browser page of Section 4 to have room.
 - **A docked inspector and a viewport set by the view's size collide.**
   With the inspector docked, setting the web view to 390 pt wide left
   the page at 1100×100: WebKit owns the frame while docked **[run]**.
-  Device mode must size a container the inspector is not attached to,
-  or detach. (cmux says the same of its own browser. **[read]**)
+  (cmux says the same of its own browser. **[read]**) With no device
+  mode of Overterm's own (decided, 8) the collision does not arise.
 
 Size: Stage 1 of Section 9, about a week.
 
@@ -437,13 +446,15 @@ Size: Stage 1 of Section 9, about a week.
     request opened in the API client, Copy as cURL, and the agents'
     network tools. Not a second Network tab: the inspector's is better
     for reading.
-- **Device mode**, Overterm's Responsive Design Mode: viewport by the
-  view's size **[run]**; pixel ratio by `_setOverrideDeviceScaleFactor:`
-  (the page read 3 **[run]**); user agent by `customUserAgent` **[run]**;
-  colour scheme by the view's `appearance` (light read false, dark true
-  **[run]**); print media by `mediaType` **[run]**. Held per page and
-  kept when the inspector closes.
-- **A small Develop menu**: user agent, disable JavaScript
+- **A device mode of Overterm's own: not built** (decided, 8). What
+  the spike found stays on record: viewport by the view's size, pixel
+  ratio by `_setOverrideDeviceScaleFactor:` (the page read 3), colour
+  scheme by the view's `appearance`, print media by `mediaType` all
+  worked **[run]**. Safari's Responsive Design Mode is used instead
+  (Section 3.6).
+- **A small Develop menu**: user agent (`customUserAgent` **[run]**,
+  held per page; kept because it is one public property and its own
+  Develop item in Safari, not a device mode), disable JavaScript
   (`WKWebpagePreferences.allowsContentJavaScript`, public), disable
   images, empty caches, page source, Save as Web Archive, Open in
   Safari.
@@ -463,10 +474,9 @@ The inspector accepts an extension and a tab from the host app
 and loaded. **[run]** It could carry what Overterm adds (the request's
 links, Ask Why) beside WebKit's own tabs, for people who live in the
 docked inspector. Its page should be served by a scheme handler of the
-app's (`_WKInspectorConfiguration` takes one **[read]**; not tried:
-Spike P8), never from a local HTTP server. Later, and only if wanted:
-the bottom panel Overterm already has does the same job without a
-second private API.
+app's (`_WKInspectorConfiguration` takes one **[read]**; not tried),
+never from a local HTTP server. Not built: the bottom panel Overterm
+already has does the same job without a second private API.
 
 ### 3.4 Web extensions through `WKWebExtensionController`
 
@@ -490,7 +500,9 @@ second private API.
   `elements.onSelectionChanged`. **[read]** MDN browser-compat-data. A
   framework's devtools extension has to be one that runs in Safari;
   which do was not checked **[unverified]**.
-- So: extensions are a spike, not a promise (Decision 7).
+- Decided (7): the spike first, with a proper host (P4, in Stage 0).
+  If it works the code follows as Stage 10 without asking again; if
+  not, the result goes back to the owner.
 
 ### 3.5 What WebKit itself offers agents
 
@@ -502,7 +514,7 @@ second private API.
 | WebDriver, `safaridriver` | Apple's WebDriver server | **[read]** it automates Safari: each `safaridriver` "is capable of launching only the Safari version it's associated with", in isolated automation windows, one session at a time. No source says it can drive another app's web view **[unverified]** |
 | Safari's MCP server | `safaridriver --mcp` (present in this Mac's `safaridriver --help` **[run]**), 17 tools, needs Safari's "Allow remote automation and external agents" | **[read]** Safari's own windows only. It is the yardstick for Section 6, not a component |
 | WebKit's automation session | The private `_WKAutomationSession`: the engine side of WebDriver, which any app can host for its own web views. Its protocol (`Automation.json`) has commands for browsing contexts, navigation, script, mouse and keyboard interaction, screenshots, element layout, computed role and label, dialogs, file upload, cookies, permissions, virtual authenticators and web extensions | **[read]** headers and protocol; **[run]** below |
-| The inspector's protocol | What Web Inspector speaks to the page: debugger, network with bodies, timelines, heap | No API hands an app a channel to its own web view's backend **[read]**. Two side doors: the frontend's script while the inspector is open **[run]**, and the automation protocol's `sendInspectorMessage` when a session permits inspector testing **[read]**, not tried (Spike P7) |
+| The inspector's protocol | What Web Inspector speaks to the page: debugger, network with bodies, timelines, heap | No API hands an app a channel to its own web view's backend **[read]**. Two side doors: the frontend's script while the inspector is open **[run]**, and the automation protocol's `sendInspectorMessage` when a session permits inspector testing **[read]**, not tried. Neither is used (decided, 5 and 9) |
 
 **The automation session, tried.** With the configuration marked
 controlled by automation, a session made in the app and set on the
@@ -521,8 +533,8 @@ What that means:
 
 - WebKit has, inside it, most of what a browser-automation tool needs,
   including the two things script can't do: input the page sees as the
-  person's (if the click lands: Spike P7) and virtual authenticators for
-  passkey tests.
+  person's (if the click lands; not settled) and virtual authenticators
+  for passkey tests.
 - The only way in from the app itself is through selectors named for
   testing. Without them a session's commands arrive from an outside
   driver over the system's remote-inspector service **[read]**, which
@@ -530,14 +542,14 @@ What that means:
 - A page under a session is marked: `navigator.webdriver` is true, and
   WebKit may relax or tighten other things for it. A person's own page
   should not be put under one silently.
-- So it is a candidate for the agents' second step, after a spike and a
-  decision (Decision 9), not what the first tools are built on.
+- **Decided (9): not used.** The agents' tools stay on script and
+  delegates, and nothing named "for testing" is called (5).
 
 ### 3.6 Open in Safari, the way out for what stays Safari's
 
-- **What it is for**: Responsive Design Mode's own presets and Open with
-  Simulator, feature flags, Safari's extensions, WebDriver, and Safari
-  Technology Preview's newer WebKit.
+- **What it is for**: Responsive Design Mode (decided, 8: Overterm
+  builds none), feature flags, Safari's extensions, WebDriver, and
+  Safari Technology Preview's newer WebKit.
 - **How**: `NSWorkspace.open(_:withApplicationAt:…)` with the
   application found by bundle identifier (`com.apple.Safari`,
   `com.apple.SafariTechnologyPreview`, both named in WebKit's source
@@ -552,7 +564,10 @@ What that means:
   **[read]**, and Safari's inspector on an Overterm page is a remote
   one, with the controls Section 2 marks "remote" (the whole Device
   Settings menu, Download Web Archive), on the page as it is in
-  Overterm, signed in. Worth one line in the documentation.
+  Overterm, signed in. Whether Safari's Responsive Design Mode can be
+  entered for another app's page from there is **[unverified]** (Spike
+  P2); the device settings of its inspector can. Worth a line in the
+  documentation either way.
 - Today's toolbar has Open in Your Browser (the default browser). The
   plan adds Safari by name, since the tools being matched are Safari's.
 
@@ -564,7 +579,7 @@ support for Service Workers") is still open. **[read]** In the spike, on
 macOS 27.2 in an ad hoc built program with a non-persistent store,
 `navigator.serviceWorker.register` on `http://127.0.0.1` succeeded, the
 worker's script was fetched, and Cache Storage took a write. **[run]**
-Not checked: macOS 15 (the minimum), a persistent per-checkout store, and
+Not checked: macOS 15 (the minimum), the shared persistent store, and
 how the worker is inspected (Spikes P2, P5). `PushManager` was absent.
 **[run]**
 
@@ -572,99 +587,220 @@ how the worker is inspected (Spikes P2, P5). `PushManager` was absent.
 
 | | Inspector first-class (3.1) | Own panels and links (3.2) | Inspector tab (3.3) | Web extensions (3.4) | Automation session (3.5) | Open in Safari (3.6) |
 |---|---|---|---|---|---|---|
-| Gives | Section 2.1, in the window | Safari.app's part of Section 2.2, and the links | Overterm's links inside the inspector | Safari's extensions in Overterm's pages | Input, authenticators, maybe the inspector's protocol, for agents | What stays Safari's |
+| Gives | Section 2.1, in the window | The Develop menu, the network log and the links | Overterm's links inside the inspector | Safari's extensions in Overterm's pages | Input, authenticators, maybe the inspector's protocol, for agents | What stays Safari's |
 | API | private, guarded | public, two private calls | private | public (macOS 15.4) | private, "for testing" | public |
 | State | works in the spike | works in the spike | works in the spike | loads; unsettled | answers; input unsettled | — |
-| First version | about a week | 1–2 weeks a piece | a week | unknown until the spike | unknown until the spike | a day |
+| First version | about a week | 1–2 weeks a piece | a week | 2–3 weeks if the spike works | — | a day |
 | Main risk | a selector removed by a macOS update | the resource-load delegate removed | little value over the bottom panel | devtools extensions need Safari builds | test-only selectors; pages marked automated | signed out; the person leaves the window |
-| In the plan | Stage 1 | Stages 2, 4, 5, 6 | later | after Spike P4 | after Spike P7 | Stage 5 |
+| In the plan | Stage 1 | Stages 6, 7, 8, 9 | not built | Stage 10, after Spike P4 | not used (decided, 9) | Stage 7 |
 
 ## 4. Placement and model
 
-### 4.1 The readings of "a new tab on the left"
+Decided (Section 11, 2 and 3): the browser exists **both** as a page
+over the body, as Docker's and Kubernetes' pages are, **and** beside
+the terminal as today; it opens from the left rail; and what was opened
+in one place can be moved to the other. This section is the design
+that gives all of that together.
 
-| Reading | What it is | Beside a terminal and an agent | Room for the inspector | Rules it meets |
-|---|---|---|---|---|
-| **R1. A rail entry** | `SidebarPanel.browser`: an icon in the left rail with a panel (pages, servers, pinned, recent), as Docker, Kubernetes and Terraform have. The page shows in the right slot, or wide | Yes: the column is beside the terminal as today | Wide mode: the whole window beside the sidebar | "A sidebar panel reads nothing while not on screen": the panel lists what models already hold. The right slot stays one slot. No new column, so no `OvertermColumns` bump |
-| **R1b. A rail entry opening a page over the body** | A `WorkspaceOverlay.browser` declared as a `WorkspacePage`, as Docker's and Kubernetes' pages | No: a page covers the terminal | The most | A page is a declaration; but the same web view must leave the column for the page and come back, and "you watch what the agent does" is lost while covered |
-| **R2. A tab kind** | A browser as a tab in the tab strip (and in the vertical tab list, which is also on the left), in its checkout's island | Only by switching tabs, or by a split (R3) | The whole body | A new tab goes through `addTab` and `NewTabGroup.placement`. But a `Tab` is a terminal throughout: `tab.terminal`, `tab.terminals`, sessions, suspension, close checks, the agents' bridge path per pane. A tab with no terminal touches all of them |
-| **R3. A pane in a split** | A browser pane inside a terminal tab's `SplitTree`, as cmux does | Yes, arranged freely | As large as the split | `SplitTree` and `SplitHostView` hold terminals; `PaneHeaderView`, pane tags and tokens assume one. Large |
-| **R4. The column only** | Today | Yes | 420 pt and up; cramped | — |
+### 4.1 Two kinds of workspace, one class
 
-**Recommended: R1**, with wide mode as the room for the tools.
-
-- It is what "as Docker's and Kubernetes'" means in this window: an icon
-  in the rail, a panel that belongs to the checkout, a key.
-- It keeps what makes a browser in a terminal worth having: the page
-  beside the agent that changes it. R1b and R2 both hide the terminal.
-- Wide mode exists (`ZoomedColumn.browser`); it needs a key, a row in
-  the panel and the inspector's dock side chosen for it.
-- R2 is the fuller "complete browser", and can come later as "Move to a
-  Tab of Its Own" once a tab can hold something other than a terminal.
-  That change is the tab model's, not the browser's, and is the largest
-  single item in this document. R3 is the same size and gives less.
-
-### 4.2 What a browser workspace belongs to
-
-| Owner | For | Against |
+| | A tab's browser (today's) | The window's browser (new) |
 |---|---|---|
-| The terminal tab (today) | The agents' model rests on it: a path and a token per pane, "its own tab's browser"; two agents never share a current page | Pages go out of sight when the tab isn't selected; the same app open in three tabs of one checkout |
-| The checkout (island) | Matches the data store (`browserCheckout(of:)`), the dev server, pinned addresses | Two agents in one checkout would act on one current page; a current page per pane would be needed anyway |
-| The window | Simple | Mixes checkouts; the per-checkout store stops making sense |
-| The app | One browser | Same, more so |
+| Belongs to | A terminal tab | The window; no tab |
+| Shown in | The right-slot column, or wide (`ZoomedColumn.browser`) | The Browser page over the body (`WorkspaceOverlay.browser`, a `WorkspacePage`) |
+| Beside the terminal | Yes | No: a page covers the body, as Docker's does |
+| Room for the inspector | 420 pt and up; all of the window when wide | All of the window |
+| Lives while | Its tab lives; parked when the tab isn't selected | The window lives; parked when the page isn't showing |
+| Agents | The tab's agents act on it (`BrowserMCP`, a path and token per pane) | No agent reaches it |
+| Session | Saved with its tab (today) | Saved with its window |
+| Key | ⇧⌘B (kept) | `browser.page`, a new key |
 
-**Recommended: owned by the tab, seen by the checkout.** The workspace
-stays the terminal tab's, so nothing in the bridge changes. The rail's
-panel lists the pages of every tab of the selected tab's checkout,
-grouped by tab; picking one selects its tab and shows it. What is per
-checkout is what is not a live page: pinned addresses, history, the data
-store, device presets. They live in Overterm's support folder through
-`AppEnvironment`, never in the repository.
+Both are a `BrowserWorkspace` (its pages, which one shows) made of
+`BrowserSession`s; nothing in those two classes knows which kind it is.
+What is new is a second owner (the window) and a second place to show
+one (the page). **[read]** for today's half:
+`BrowserWorkspace.swift`, `TerminalWindowController+Browser.swift`
 
-### 4.3 One page, two places, one web view
+Why the window and not the app: a WKWebView is in one window at a time,
+pages over the body are a window's (`WorkspacePages`), and a second
+window showing "the app's" pages would need them torn away from the
+first. What is the app's is what is not a live page: pinned addresses,
+history, the shared profile. (Open question Q1.)
 
-A WKWebView is in one view hierarchy at a time. That already holds: a
-page is in the column or in `BrowserParking`, moved by
-`BrowserViewController`. Wide mode moves nothing: it is the same column,
-zoomed. So R1 needs no second host. If R1b or R2 is ever built the rule
-is the same: one `BrowserViewController` per place, the session's web
-view reparented when the place changes, never two web views for one page
-(a second view is a second load, a second session and two consoles).
+### 4.2 The Browser page
 
-The inspector follows the page: its attachment view is a container in
-the page's place, set when the page shows; a parked page's inspector is
-closed and "was open" remembered, to open again when the page shows.
+- Declared as a `WorkspacePage` (`declarePage`), like Docker's: its view
+  made the first time it opens, `visibilityChanged` to park and unpark
+  its pages, `windowClosing` to close them, `paletteItems` for ⌘K,
+  `commandPress` for ⌘[ and ⌘]. A new `WorkspaceOverlay.browser` case.
+  **[read]** `Sources/OvertermShell/Window/WorkspacePages.swift`
+- Its view is a second `BrowserViewController` showing the window's
+  workspace: the same toolbar, page strip, find bar, console and (Stage
+  6) network list as the column's. One class, two instances, never the
+  same workspace in both.
+- There is room for the inspector docked to the side. Which side is
+  the inspector's own dock buttons' to say, and WebKit keeps the
+  choice; the app sets none by script (decided, 5; Section 3.1).
+- The page covers the terminal, so there is no agent to watch: it is
+  the place for reading documentation, a dashboard, a pull request, and
+  for long work in the inspector. Its toolbar's ✦ still hands the page
+  to the selected tab's agent, as the person's own act.
+- It is not a column: the right slot is untouched and
+  `OvertermColumns` is not bumped. While the page shows, the column
+  under it is covered like the rest of the body, and its pages stay as
+  they are.
+- Nothing asks at its ✕: no terminal is closing. Its pages stay open
+  behind it until closed one by one or with the window.
 
-### 4.4 Profiles and data stores
+### 4.3 The rail entry and its panel
 
-Today: shared, or per checkout by a setting; the default is shared. For
-a developer's browser the per-checkout store is the better default (two
-worktrees of one app signed in apart), and a third kind is useful: a
-throwaway store for one page ("Private Page", `nonPersistent()`).
-Changing the default changes where people are signed in; it is the
-owner's call (Decision 6). A removed worktree's store is never deleted
-today (docs/architecture.md says so); the panel is the place to list
-and remove them (`WKWebsiteDataStore.remove(forIdentifier:)`).
+`SidebarPanel.browser`: an icon in the left rail, in the user's order
+like the others, with a panel that is the one list of everything this
+window can show in a browser.
 
-### 4.5 Keys
+| Section | Rows | A click | Also offered |
+|---|---|---|---|
+| Browser Page | The window's pages | Opens the page on that one | Close; Move to This Tab |
+| This Tab | The selected tab's pages | Opens the column on that one | Close; Move to the Browser Page |
+| Other Tabs of This Checkout | Each tab's pages, by tab | Selects the tab, opens the column | — |
+| Servers | The tab's ports; the checkout's containers' published ports; Kubernetes forwards | Opens beside the terminal (Q2) | Open in the Browser Page; Open in Safari |
+| Pinned | Addresses pinned by the person | As Servers | Unpin |
+| Recently Closed | The last pages closed in this window | Reopens where it was closed | — |
 
-- ⇧⌘B stays: the column, beside the terminal.
-- The rail entry gets an ⌥⌘ key like its neighbours (⌥⌘G, ⌥⌘N, ⌥⌘B,
-  ⌥⌘R, ⌥⌘P, ⌥⌘J, ⌥⌘E are taken); the product review already counts four
-  shortcuts on B (CON-U9), so not another B. To be picked against
-  `KeyCommands`.
-- The inspector: ⌥⌘I while the browser has the keyboard, taken by the
-  browser's own key handling as ⌘F is (Ghostty eats ⌥⌘I only in a
-  terminal); ⌥⌘C for the console, ⇧⌘C to pick an element, ⌃⌘R for
-  Responsive Design Mode, as Safari has them. Each a `KeyCommands` entry.
-- Wide mode: a `KeyCommands` entry for Zoom Browser, which has none.
+- Every row comes from a model the window already holds (the
+  workspaces, the tab's ports, Docker's and Kubernetes' models); the
+  panel asks git, `docker` or the cluster nothing, and builds nothing
+  while it is not the panel on screen (`SidebarModel`). **[read]**
+  CLAUDE.md's rule
+- "New Page", "New Private Page" and the address field's key sit in the
+  panel's header.
+- The simulator has a row ("Simulator", the booted device's name) that
+  opens the column on it.
 
-### 4.6 The simulator
+### 4.4 Moving a page
 
-It stays the column's second mode and gains a row in the Browser panel
-("Simulator", with the booted device's name), since the panel is where
-"what can I look at for this checkout" is answered. Devices per tab
-(G11) and taps under Xcode 27 (G3) are #94's and not part of this plan.
+"What was opened from the rail can later be moved to the full page",
+and back.
+
+- **What moves is the `BrowserSession` itself**: one object taken out of
+  one workspace's list and put into the other's, its one WKWebView
+  re-parented. Never a second web view for the same page: that would be
+  a second load, a second session, two consoles.
+- **What comes with it**, because it lives in the session or in its web
+  view: the back-forward list, scroll position and the page's own
+  state, the console's log, the network log, the zoom, a Private Page's
+  store. In the spike a web view moved to another window's container
+  kept a script variable and its history entry. **[run]**
+- **The inspector comes too.** With the inspector open and docked, the
+  web view was moved to another window and its attachment view named
+  again: the inspector's view left the first window and docked in the
+  second, still connected. **[run]**
+- **Cookies are not a question**: one shared profile (decided, 6), so a
+  moved page is signed in exactly as before.
+- **The verbs**: "Move to the Browser Page" (a tab's page: the page's
+  tab menu, the toolbar, the panel's row, ⌘K) and "Move to This Tab" (a
+  window's page: to the selected tab, since the tab it once came from
+  may be gone). The moved page becomes the one showing in its new
+  place, and that place opens.
+- **A page another page opened** (a popup) moves alone; its opener keeps
+  its handle, since WebKit holds that, not the workspace.
+
+**Agents, and the rule.** An agent's tools act on its own tab's
+workspace, reached by its pane's path and token; that is the isolation
+the bridge was built for. **[read]** docs/architecture.md, Browser. So:
+
+- **An agent only ever sees its tab's pages.** The window's pages are in
+  no pane's workspace, so no path or token of `BrowserBridge` leads to
+  them and nothing in the bridge changes.
+- **A page moved to the Browser Page leaves the agent's reach.**
+  `browser_tabs` stops listing it; a call in flight on it ends as a
+  tool result saying the person moved the page out of this tab; the
+  host guard's hold on it is dropped.
+- **It is said where it is done**: the verb reads "Move to the Browser
+  Page — agents in this tab will no longer see it" when the tab has an
+  agent.
+- **A page moved into a tab enters that tab's agents' reach**, at the
+  host gate's next check: if its host isn't one the agent may use, the
+  agent's next read asks, as it does today for a page that navigated by
+  itself. The verb says "agents in this tab will be able to see it".
+- **An agent can't move a page**, in either direction, and can't open
+  one on the Browser Page.
+
+### 4.5 Links, and where a new page goes
+
+- A link clicked in a terminal, a pane's port, the pull request pane's
+  links: unchanged, the tab's column, by `BrowserLinks.Policy` and
+  `BrowserLinks.placement`. They are about that tab.
+- A link clicked while the Browser Page shows (in a page of it): a new
+  page there.
+- An address typed in the panel's header, a Servers or Pinned row: by
+  default beside the terminal; "Open in the Browser Page" on the row.
+  (Open question Q2.)
+- ⌘K: "Open in Browser…" (the column, as today) and "Open in the
+  Browser Page…".
+
+### 4.6 Profiles
+
+Decided (6): one shared profile, as today, and a **Private Page**: a
+page whose store is `WKWebsiteDataStore.nonPersistent()`, marked in its
+tab and in the panel, gone when it closes. A popup of a private page is
+private (WebKit hands it the opener's configuration). No per-checkout
+profiles are added. The opt-in setting that exists on main today
+(`browser.isolation`, one store per checkout, built for #94's G8) is
+left as it is by this plan (Open question Q3).
+
+### 4.7 Keys
+
+Each is a `KeyCommands` entry and a `MainMenu.command` under View ▸
+Browser, mirroring Docker's `docker.page` and `docker.panel`.
+
+| Command | Id | Key |
+|---|---|---|
+| Browser beside the terminal | `browser.toggle` | ⇧⌘B, kept |
+| Focus the Browser's Address | `browser.focusAddress` | kept |
+| Show the Browser Page | `browser.page` | a free ⌥⌘ key, picked against `KeyCommands` |
+| Browser Panel | `browser.panel` | none by default, as most panels |
+| Zoom Browser (wide) | `browser.zoom` | new entry, no default key |
+| Move to the Browser Page / to This Tab | `browser.movePage` | new entry, no default key; in ⌘K |
+| Web Inspector, Console, Element Selection | `browser.inspector`, `.console`, `.selectElement` | ⌥⌘I, ⌥⌘C, ⇧⌘C while a browser has the keyboard (Ghostty eats ⌥⌘I only in a terminal) |
+| New Private Page | `browser.privatePage` | picked against `KeyCommands`; only while a browser has the keyboard |
+
+### 4.8 The simulator
+
+It stays the column's second mode. It is not offered on the Browser
+Page: it is one device per window and belongs beside the code that runs
+in it. Devices per tab (G11) and taps under Xcode 27 (G3) are #94's and
+not part of this plan.
+
+### 4.9 Open design questions
+
+Recommended answers are built unless the owner says otherwise; only
+these three are worth a word before code.
+
+- **Q1. The Browser Page's pages: the window's, or the app's?**
+  Recommended: the window's (4.1). The app's would follow Docker's
+  model, but a web view can't show in two windows, so a second window
+  would either show nothing or take the pages away.
+- **Q2. Where does an address opened from the rail go by default?**
+  Recommended: beside the terminal (the column), with "Open in the
+  Browser Page" on every row, and a setting (`browser.opensIn`: column
+  or page) for people who want the other. The reason: the rail is most
+  often used with a terminal in view.
+- **Q3. The existing per-checkout store setting.** `browser.isolation`
+  is on main, off by default, and in people's settings.json. "No
+  per-checkout profiles" is read here as "build none"; recommended:
+  leave the existing setting alone. Removing it would sign out whoever
+  turned it on, and is a change to a shipped setting, so it is yours to
+  ask for.
+
+### 4.10 The readings that were weighed
+
+| Reading | Outcome |
+|---|---|
+| A rail entry, the page in the right slot or wide | Built: 4.3, with today's column |
+| A page over the body, as Docker's | Built: 4.2 |
+| A browser as a tab in the tab strip | Not built. A `Tab` is a terminal throughout (`tab.terminal`, `tab.terminals`, sessions, suspension, close checks); the Browser Page gives the full-body browser without changing the tab model |
+| A browser pane in a split | Not built: `SplitTree` holds terminals |
 
 ## 5. What "complete" means beyond the tools
 
@@ -673,19 +809,19 @@ It stays the column's second mode and gains a row in the Browser panel
 | Thing | State | What it takes on WKWebView | Whose |
 |---|---|---|---|
 | Pages, reopen closed, find, zoom | Done (#78) | Drag reorder is left | — |
-| History, suggestions, pinned addresses | Missing | A per-checkout store of visited and pinned addresses in the support folder; the address field's completion | #94 G9; the rail panel (Stage 3) shows them |
-| File picker, `prompt()`, HTTP auth, a local untrusted certificate, camera and microphone | Missing | Public delegate methods: `runOpenPanelWith`, `runJavaScriptTextInputPanel`, `didReceive challenge` (password, server trust, client certificate), `requestMediaCapturePermissionFor` | #94 G1 |
-| Client certificates | Missing | The same challenge, with an identity picked from the keychain | Not listed anywhere; belongs with G1 |
-| Downloads | Missing | `WKDownload` (macOS 11.3): ask where, show progress, never open by itself. Whether WebKit marks the file quarantined for an unsandboxed app is **[unverified]**; set `quarantineProperties` explicitly | #94 G1 |
+| History, suggestions, pinned addresses | Missing | A store of visited and pinned addresses in the support folder (through `AppEnvironment`); the address field's completion | #94 G9; the rail panel (Stage 4) shows them |
+| File picker, `prompt()`, HTTP auth, a local untrusted certificate, camera and microphone | Missing | Public delegate methods: `runOpenPanelWith`, `runJavaScriptTextInputPanel`, `didReceive challenge` (password, server trust, client certificate), `requestMediaCapturePermissionFor` | #94 G1; Stage 2 |
+| Client certificates | Missing | The same challenge, with an identity picked from the keychain | Not listed anywhere; with Stage 2 |
+| Downloads | Missing | `WKDownload` (macOS 11.3): ask where, show progress, never open by itself. Whether WebKit marks the file quarantined for an unsandboxed app is **[unverified]**; set `quarantineProperties` explicitly | #94 G1; Stage 2 |
 | Passkeys and WebAuthn | Unknown | The API is in the page **[run]**; a ceremony in a third-party web view may need an entitlement an ad hoc signed app can't have **[unverified]** (Spike P3). Virtual authenticators for tests are in WebKit's automation protocol **[read]** (Section 3.5) | Later |
-| Device mode: viewport, pixel ratio, user agent, colour scheme | Missing | Section 3.2: all four work **[run]**. Presets (phone, tablet, desktop, custom), rotate, and the camera at the preset's size | #94 G5 |
-| Touch events | Missing | No switch in WebKit **[read]**; Safari's Responsive Design Mode doesn't emulate them either. Said in the device bar: "touch is not emulated; open in the simulator" | The simulator |
+| Device mode: viewport, pixel ratio | Not built (decided, 8) | Safari's Responsive Design Mode, through Open in Safari or Safari's Develop menu; the simulator for a real device's rendering. User agent alone is in the Develop menu | Safari; #94 G5 is not built here |
+| Touch events | Missing | No switch in WebKit **[read]**; Safari's Responsive Design Mode doesn't emulate them either. | The simulator |
 | Reduced motion, contrast | Missing | The inspector's Elements toolbar, while it is open **[read]**; no switch for an app **[read]** | Inspector |
 | Network throttling, offline | Missing | Not in the inspector on 27.2 **[run]**. macOS's Network Link Conditioner is the system-wide tool; a proxy through `WKWebsiteDataStore.proxyConfigurations` (macOS 14) is possible in principle **[unverified]** and heavy | Not planned |
-| Extensions | Missing | Section 3.4: a spike | Decision 7 |
+| Extensions | Missing | Section 3.4: Spike P4, then Stage 10 | Decided, 7 |
 | Print, PDF, web archive | Missing | `printOperation(with:)`, `createPDF`, `createWebArchiveData` (macOS 11), all public | Small; with the Develop menu |
 | Picture, full-page picture, recording | Picture done, masked | Full page by `WKSnapshotConfiguration` over the document's height in strips, masked the same way; recording has no WebKit API (screen capture of the pane only) | Later |
-| Service workers | Work on 27.2 **[run]** | Check macOS 15 and a persistent store (Spike P5) | — |
+| Service workers | Work on 27.2 **[run]** | Check macOS 15 and the shared persistent store (Spike P5) | — |
 
 ### 5.2 The links only Overterm can make
 
@@ -695,8 +831,8 @@ is small once the panel it starts from exists.
 - **A server → open here.** The tab's ports are offered today (the empty
   column, ⌘K). The same row for a container's published port (Docker's
   model has them), a Kubernetes port-forward (`KubeForwards`), a
-  Compose stack on free ports (`ComposePorts`), and Activity's ports,
-  each with its checkout's data store. The rail panel's "Servers"
+  Compose stack on free ports (`ComposePorts`), and Activity's ports.
+  The rail panel's "Servers"
   section is where they meet; every model already holds its list, so
   the panel reads nothing new.
 - **A console error or a failed request → Ask Why.** The strip's error
@@ -750,15 +886,15 @@ windows, not an app's web view, so it is the measure here, not a part.
 | `wait_for_navigation` | Wait for a load | navigate waits; no tool to wait for anything else | `browser_wait` (a load, a selector, text) | script, delegate |
 | `page_info` | Title, address, state | in the snapshot | has | — |
 | `get_page_content` | The page as Markdown, HTML or JSON | `browser_snapshot`: text and controls of the top document | the snapshot through open shadow roots and same-origin frames, with states (checked, disabled, expanded); closed shadow roots on macOS 27 | script; `WKContentWorldConfiguration` **[read]** |
-| `page_interactions` | Click, type, scroll, hover, key press | click and type, by script | scroll, hover, keys, select, by script events; input the page sees as the person's only through the automation session (Spike P7) | script |
+| `page_interactions` | Click, type, scroll, hover, key press | click and type, by script | scroll, hover, keys, select, by script events. Input the page takes for the person's own: not offered (decided, 9) | script |
 | `browser_dialogs` | Alerts, confirms, prompts | answered at once for a parked page | read and answered by the agent | delegate |
 | `evaluate_javascript` | Run script | `browser_evaluate` | has | — |
 | `screenshot` | A PNG | `browser_screenshot`, masked | has; full page later | — |
 | `browser_console_messages` | The console | `browser_console` | has | — |
 | `list_network_requests` | Requests | none | `browser_network`: address, method, status, type, timing | private API (resource-load delegate) |
 | `get_network_request` | One request: headers, body, timing | none | headers masked; request body; response body where the page's wrapper saw it; asked (Section 6.3) | the delegate; script |
-| `set_viewport_size` | Viewport | none | `browser_emulate`: viewport, pixel ratio, user agent | own code; private API for the ratio |
-| `set_emulated_media` | Colour scheme, reduced motion, print | none | colour scheme and print; reduced motion not possible from an app | public API |
+| `set_viewport_size` | Viewport | none | none (decided, 8): no device mode. The agent is told so, and that the person can open the page in Safari | — |
+| `set_emulated_media` | Colour scheme, reduced motion, print | none | none (decided, 8) | — |
 
 What Overterm's tools have that Safari's don't: they act on the page the
 person is looking at, signed in as the person is; a host gate
@@ -771,7 +907,10 @@ terminal and editor in the same server.
   page can't tell from a person's, file upload without a picker, virtual
   authenticators, and perhaps the inspector's protocol. It answers from
   inside the app only through test-named selectors, and it marks the
-  page as automated. Spike P7, then Decision 9.
+  page as automated. Not used (decided, 9).
+- **Which pages.** An agent's tools reach its own tab's pages only. The
+  window's Browser page is outside every agent's reach, and a page moved
+  there leaves it (Section 4.4).
 - **The inspector's protocol for agents** (a debugger, a timeline, a
   heap snapshot as tools): no supported channel. Not planned. An agent
   that needs a profile asks the person to record one in the Timelines
@@ -793,7 +932,7 @@ and agent. Network and storage tools add reads that carry credentials:
 | `localStorage`, `sessionStorage`, IndexedDB | Keys freely on an allowed host; values asked, then masked by `Secrets` |
 | A HAR, a web archive, a timeline recording | Each holds everything the page held. Written to the run's folder only, asked every time; the agent reads a summary, not the file |
 | `browser_evaluate` | Unchanged on an allowed host, and said plainly in Settings: script in the page can read what the page can. On a production-pinned tab, asked |
-| A page under an automation session | Only a page the agent opened, never the person's own without their yes: the page can see it is automated |
+| A page of the window's Browser page | Never: no tool lists, reads or acts on one, and no tool moves a page |
 
 And never: a listening port for any of it beyond the bridge's own
 token-guarded one, remote automation switched on for outside drivers,
@@ -815,22 +954,25 @@ or a tool that turns masking or the host gate off.
 - **The network log holds credentials.** Memory only, capped per page,
   dropped with the page; never in the session file, never in a log.
   Shown to the person in full; to an agent by Section 6.3.
-- **Disable cross-origin restrictions** is the one Develop setting that
-  weakens a page's protection. If offered at all: per page, for local
-  hosts only, shown in the address bar while on, never on by an agent.
+- **Disable cross-origin restrictions** and the other switches that
+  weaken a page's protection are not built (decided, 5).
 - **Downloads** ask where, are marked quarantined, never open
   themselves, and an agent's click that starts one is asked.
 - **HTTP auth and client certificates**: a password typed into the sheet
   is kept for the page's life only; nothing on disk (as #94 G1 says).
 - **Web extensions**, if they come, run with what the person grants
-  them, per checkout store; an extension is code from outside, so
-  loading one is the person's act, never an agent's.
+  them, over the shared profile: an extension granted a site reads the
+  person's signed-in pages there, as in Safari. An extension is code
+  from outside, so loading one and granting it a site are the person's
+  acts, never an agent's; none runs in a Private Page unless allowed.
 - **Open in Safari** hands an address to another app. A local address
   is harmless; for any other the query is the person's to send, as with
   Open in Your Browser today.
-- **Per-checkout stores** keep two worktrees apart; they do not keep an
-  agent from the person's session inside one checkout. The host gate
-  does that.
+- **One shared profile** (decided, 6): every page of every tab and of
+  the Browser page is signed in alike, so what keeps an agent from a
+  site is the host gate, and what keeps a page from every agent is the
+  Browser page (Section 4.4). A Private Page shares nothing and leaves
+  nothing.
 
 ### 7.2 Footprint
 
@@ -849,20 +991,22 @@ system's. The app stays 173 MB **[run]**.
 - The `browser` and `browserHosts` scenarios load local pages only and
   go through `AppEnvironment` (stores in memory, the run's own
   clipboard). New state (pinned addresses, history, the inspector's
-  remembered side, device presets) must go through it too.
+  remembered state, the window's pages) must go through it too.
 - **What the private API lets a test check** **[run]**:
-  `_isBeingInspected`, the inspector's `isVisible`, the frames of the
-  attachment container and of the inspector's view, and, through
-  `inspectorWebView`, which tab the frontend shows. That is enough for
-  "⌥⌘I opens it docked on the right in wide mode, and it is still open
-  after a tab switch and back". A check that reads the frontend's script
-  is a test's privilege, not the app's.
+  `_isBeingInspected`, the inspector's `isVisible`, and the frames of
+  the attachment container and of the inspector's view. That is enough
+  for "⌥⌘I opens it docked, it is still open after a tab switch and
+  back, and it follows a page moved to the Browser page". The scenarios
+  live in the app's binary, so they too call nothing named "for
+  testing" (decided, 5): which tab the frontend shows is not checked.
 - **The network log** needs HTTP, which a `file:` page doesn't give: a
   small server of the tests' own on 127.0.0.1 (as `FakeKubeAPI` and
   `FakeDockerEngine` are), serving a page that fetches, fails and posts.
   The log's model is pure and unit-tested apart from WebKit.
-- **Device mode**: the page reports `innerWidth`, `devicePixelRatio`,
-  the user agent and the colour scheme to the test, as the spike's did.
+- **Move**: a scenario moves a page both ways and checks one web view
+  (the same object), its history length, the workspaces' lists, and
+  that the tab's `browser_tabs` no longer lists it.
+- **User agent**: the page reports it to the test, as the spike's did.
 - **Open in Safari** is recorded, not done, in an isolated run: no test
   opens the user's Safari.
 - Never a real site, never synthetic input, never the user's Safari
@@ -904,204 +1048,197 @@ What this says:
   that opens in the same window's editor, or a server list drawn from
   Docker and Kubernetes. Those are Overterm's to make.
 
-## 8. Recommendation
+## 8. The plan, as decided
 
 In order of what a person would notice:
 
-1. **Web Inspector, first-class.** A key, a docked place (bottom in the
-   column, right in wide mode), remembered per page; the hammer stays.
-   This alone puts 25 of Section 2's 49 features in the window as
-   Safari's own.
-2. **The Browser entry in the left rail** (R1) with wide mode, so the
-   tools have room and the feature has a home.
-3. **A network log of Overterm's own**, for its links: Ask Why, the API
-   client, Copy as cURL, the agents' network tools.
-4. **Responsive Design Mode and a Develop menu of Overterm's own**: what
-   Safari.app adds to the inspector, rebuilt on WKWebView.
-5. **The links** of Section 5.2: stack frame to editor first.
-6. **Agents at the level of Safari's own MCP tools**, on script and
-   delegates.
-7. **Open in Safari** (and Safari Technology Preview when installed)
-   for what stays Safari's.
-8. **Later, each on its own decision**: web extensions, the automation
-   session for agents, an Overterm tab inside the inspector, a browser
-   as a tab of its own.
+1. **Web Inspector, first-class.** A key, a docked place inside
+   Overterm's own layout, open or closed remembered per page; the
+   hammer stays. This alone puts 25 of Section 2's 49 features in the
+   window as Safari's own.
+2. **A browser that works as one**: file picker, downloads, `prompt()`,
+   HTTP auth, certificates (#94's G1, built here).
+3. **The Browser Page** over the body, and **the rail entry** whose
+   panel opens the page, the column, a server or a pinned address; and
+   **Move** between a tab and the page.
+4. **A network log of Overterm's own**, for its links: Ask Why, the API
+   client, Copy as cURL, the agents' network tools (G6).
+5. **A Develop menu**: the inspector's commands, user agent, disable
+   JavaScript and images, Empty Caches, web archive, and **Open in
+   Safari** for Responsive Design Mode and the rest that stays Safari's.
+6. **The links** of Section 5.2: stack frame to editor first.
+7. **Agents at the level of Safari's own MCP tools**, less emulation, on
+   script and delegates (G7).
+8. **Web extensions**, if Spike P4 shows a host that works.
+
+Not built, by decision: a device mode of Overterm's own (8), anything
+on WebKit's automation session (9), per-checkout profiles (6), anything
+named "for testing" (5). Not built, by this document's own judgement:
+an Overterm tab inside the inspector (the bottom panel does the job),
+a browser as a tab kind.
 
 Said plainly: the tools inside Overterm's window are Safari's, on
-Safari's engine, and that is the scope chosen. A page is seen as Safari
-and every WebKit browser would show it. What Safari.app has beyond the
-inspector, Overterm rebuilds in its own way or hands to Safari; network
-throttling is the one common tool neither gives on this macOS.
+Safari's engine, and that is the scope chosen. A phone-sized view, a
+pixel ratio and Safari's presets are in Safari, one command away, on
+the address only; network throttling is in neither on this macOS.
 
 ## 9. Stages
 
-Each is a PR-sized step. Sizes are rough. "Meets #94" marks a stage
-that overlaps an unticked item of bahattincinic's list; Decision 11.
+Each is a PR-sized step; sizes are rough. "#94" marks an item of
+bahattincinic's list that this plan builds (decided, 11). Those lines
+in #94 are never ticked, edited or commented on by this work: they stay
+for him or the owner to tick.
 
-| Stage | What | Size | Meets |
+| Stage | What | Size | #94 |
 |---|---|---|---|
-| 0 | Spikes P1 and P2 (Section 10): the inspector inside Overterm's own layout; its tabs walked by hand | 1–2 days | — |
-| 1 | **Inspector first-class**: a frame-based attachment container; ⌥⌘I, ⌥⌘C, ⇧⌘C and View menu items (`KeyCommands`); open, side and size remembered per page; closed when parked, opened again when shown; WebKit's own window as the fallback when a selector is missing; `browser` scenario checks | ~1 week | — |
-| 2 | **Network log**: a pure `BrowserNetworkLog` fed by the resource-load delegate (script fallback); failed requests in the strip's count and a list in the bottom panel; Copy as cURL; `browser_network` with headers masked | 1–2 weeks | **#94 G6** |
-| 3 | **Rail entry and panel**: `SidebarPanel.browser`; pages by tab for the checkout; servers from the models that hold them; pinned and recent addresses per checkout; data stores listed, a removed worktree's removable; a key for wide mode; the simulator's row | 1–2 weeks | #94 G9 in part |
-| 4 | **Responsive Design Mode**: presets, custom size, rotate, pixel ratio, user agent, colour scheme, in a container the inspector isn't attached to; the camera at the preset's size; `browser_emulate` | ~1 week | **#94 G5** |
-| 5 | **Develop menu**: Show Web Inspector, Console, Page Source; Start Element Selection, Start Timeline Recording; user agent; disable JavaScript and images; Empty Caches; Save as Web Archive, PDF, Print; Open in Safari, in Safari Technology Preview, in the simulator | ~1 week | — |
-| 6 | **Links**: (a) stack frame → editor through source maps; (b) request → API client; (c) error or failed request → tab attention and Ask Why; (d) element → agent. Four small PRs | 2–3 weeks in all | review draft's BROW-N2, N3 |
-| 7 | **Agents at Safari's level**: wait, scroll, hover, keys, select, dialogs; the snapshot through shadow roots and frames with states; one request's detail, storage and cookies by Section 6.3 | 1–2 weeks | **#94 G7** |
-| — | **Page basics** (file picker, downloads, `prompt()`, HTTP auth, certificates): needed before the browser can be called complete | — | **#94 G1**, theirs |
+| 0 | **Spikes** P1 (the inspector in Overterm's real layout), P2 (its tabs walked by hand), P4 (a proper web-extension host; its answer decides Stage 10) | 2–3 days | — |
+| 1 | **Inspector first-class**: a frame-based attachment container; ⌥⌘I, ⌥⌘C, ⇧⌘C and menu items; open and size remembered per page, the side left to the inspector's own buttons; closed when parked, opened again when shown; WebKit's own window as the fallback when a selector is missing; `browser` scenario checks | ~1 week | — |
+| 2 | **Page basics**: file picker; `prompt()`; HTTP auth and client certificates (nothing on disk); "Proceed this session" for a local untrusted certificate; downloads (ask where, quarantined, never opened); camera and microphone asked. A local test page and a check for each | 1–2 weeks | **G1** |
+| 3 | **The Browser Page**: `WorkspaceOverlay.browser` declared as a `WorkspacePage`; the window's workspace and its second `BrowserViewController`; parked when hidden; saved with the window's session; `browser.page`, ⌘K rows; Private Page | 1–2 weeks | — |
+| 4 | **Rail entry and panel**: `SidebarPanel.browser`; the sections of 4.3; pinned and recent addresses in the support folder; address suggestions from them | 1–2 weeks | G9 in part |
+| 5 | **Move**: a session taken from one workspace and adopted by the other; the inspector re-attached; the agents' rule and its words; calls in flight ended; scenario checks both ways | ~1 week | — |
+| 6 | **Network log**: a pure `BrowserNetworkLog` fed by the resource-load delegate (script fallback); failed requests in the strip's count and a list in the bottom panel; Copy as cURL; `browser_network` with headers masked | 1–2 weeks | **G6** |
+| 7 | **Develop menu and Open in Safari**: Show Web Inspector, Console, Page Source; Start Element Selection, Start Timeline Recording; User Agent; disable JavaScript and images; Empty Caches; Save as Web Archive, PDF, Print; Open in Safari, in Safari Technology Preview when installed, in the simulator; the documentation's lines on Responsive Design Mode and on Safari's Develop menu | ~1 week | — |
+| 8 | **Links**: (a) stack frame → editor through source maps; (b) request → API client; (c) error or failed request → tab attention and Ask Why; (d) element → agent. Four small PRs | 2–3 weeks in all | — |
+| 9 | **Agents at Safari's level**: wait, scroll, hover, keys, select, dialogs; the snapshot through shadow roots and frames with states; one request's detail, storage and cookies by Section 6.3 | 1–2 weeks | **G7** |
+| 10 | **Web extensions**, only if P4 works (decided, 7: then code follows without asking again; if not, back to the owner with the result): a host for `WKWebExtensionController` over both kinds of workspace; load from a folder; actions and popups in the toolbar; permissions asked; a list in Settings; macOS 15.4 and later | 2–3 weeks **[unverified]** until the spike | — |
 
-Later, each on a decision of its own:
+Stages 1 to 9 are twelve to eighteen weeks of one person; Stage 10 on
+top if it happens. Each of 1 to 7 can be released on its own. The order
+can bend: 6 needs nothing of 3 to 5, and 2 nothing of 1.
 
-- Web extensions: after Spike P4 (Decision 7).
-- The automation session for agents: after Spike P7 (Decision 9).
-- An "Overterm" tab inside Web Inspector: after Spike P8, if people live
-  in the docked inspector.
-- A browser as a tab of its own (R2): when the tab model can hold a
-  non-terminal.
+**Where to start:** Stage 0's three spikes at once (P4 first, since its
+answer is owed to the owner either way), then Stage 1.
 
-Stages 1 to 7 are nine to thirteen weeks of one person. Stages 1, 2 and
-3 can be released one by one.
+What of #94 this plan does not build: G5 (a phone or tablet viewport)
+is answered by Safari's Responsive Design Mode and the simulator
+(decided, 8), so its line is for the owner to close as he sees fit; G3,
+G10 and G11 (the simulator, reload on save) are untouched.
 
 ## 10. Spikes
 
 ### 10.1 Run for this document (2026-12-06, macOS 27.2.1)
 
-Throwaway AppKit programs (Objective-C), each with its own window shown
-without being made key, a page served from 127.0.0.1 by a local file
-server, a non-persistent data store. Five runs of ten to twenty seconds.
+Throwaway AppKit programs (Objective-C), each with its own windows
+shown without being made key, a page served from 127.0.0.1 by a local
+file server, a non-persistent data store. Six runs of ten to twenty
+seconds.
 
 | # | Question | Result |
 |---|---|---|
 | R1 | Does `_inspector` answer, and to what? | `show`, `close`, `hide`, `attach`, `detach`, `connect`, `showConsole`, `showResources`, `toggleElementSelection`, `togglePageProfiling`, `showMainResourceForFrame:`, `inspectorWebView`, the extension-host methods: present. `_attachRightForTesting`, `_attachLeftForTesting`, `isAttached`: absent |
-| R2 | Does the inspector dock in an app's own view? | Yes: by default a sibling of the web view, at the bottom, taking all but 160–200 pt; with `_setInspectorAttachmentView:` a sibling of the named container, which WebKit resizes. `detach` and `attach` move it between a window and the dock. Dock side set through the frontend's `requestSetDockSide` |
+| R2 | Does the inspector dock in an app's own view? | Yes: by default a sibling of the web view, at the bottom, taking all but 160–200 pt; with `_setInspectorAttachmentView:` a sibling of the named container, which WebKit resizes. `detach` and `attach` move it between a window and the dock. Dock side set through the frontend's `requestSetDockSide` (reached through `inspectorWebView`, so not used by the app: decided, 5) |
 | R3 | Which tabs and backend commands does a local WKWebView's inspector have? | All eleven tabs; `isRemote` false; the commands of Section 2.3; no throttling command |
 | R4 | Can Overterm add its own tab to the inspector? | Yes: `registerExtensionWithID`, `createTabWithName`, `showExtensionTabWithIdentifier` all succeeded; the tab appeared and loaded a local page |
 | R5 | Does `_WKResourceLoadDelegate` give the page's requests? | Yes: document, stylesheet, worker script, a `fetch`, a 404; request and response headers; a POST's body (24 bytes) in `HTTPBody`. No response bodies |
 | R6 | Service workers in a WKWebView on macOS? | Registered on `http://127.0.0.1`; Cache Storage wrote. `PushManager` absent |
-| R7 | Emulation from the app? | Viewport by frame: yes (390 wide read 390), but not while the inspector is docked to the same view (read 1100×100). Pixel ratio 3 by `_setOverrideDeviceScaleFactor:`: yes. User agent: yes. Colour scheme by `appearance`: yes both ways. Print media by `mediaType`: yes. Touch: no |
+| R7 | Emulation from the app? | Viewport by frame: yes (390 wide read 390), but not while the inspector is docked to the same view (read 1100×100). Pixel ratio 3 by `_setOverrideDeviceScaleFactor:`: yes. User agent: yes. Colour scheme by `appearance`: yes both ways. Print media by `mediaType`: yes. Touch: no. (Of these only the user agent is used, after decision 8.) |
 | R8 | `WKWebExtensionController`? | The classes exist; a folder extension and its context loaded without error. Its content script did not run and its devtools panel did not appear, in a host that supplied no tabs, windows or delegate: unsettled (P4) |
-| R9 | Does WebKit's automation session answer from inside the app? | Yes, through the three "for testing" selectors: `getBrowsingContexts`, `evaluateJavaScriptFunction` (`navigator.webdriver` true), `takeScreenshot`, `getAllCookies` answered. `performMouseInteraction` returned success but its click did not reach the button, in a window that was not key: unsettled (P7) |
+| R9 | Does WebKit's automation session answer from inside the app? | Yes, through three "for testing" selectors: contexts, script, screenshot, cookies answered; a mouse interaction returned success without reaching its target. Recorded for completeness: not used (decided, 9) |
 | R10 | Safari and Safari Technology Preview here? | `com.apple.Safari` resolves; Technology Preview is not installed; `safaridriver --help` lists `--mcp` |
+| R11 | Does a page survive a move to another window, with its inspector open? | Yes: the web view, re-parented into a second window's container and its attachment view named again, kept a script variable and its history entry; the docked inspector left the first window and docked in the second, still connected |
 
 ### 10.2 To run
 
 Nothing here needs a download or an install.
 
-| # | Settles | How | Size |
-|---|---|---|---|
-| P1 | What the inspector does inside Overterm's real layout, and that a frame-based container tames it | In the E2E app (`OVERTERM_E2E`), a scratch branch | half a day |
-| P2 | Which inspector features work for a WKWebView: Timelines recording, heap snapshots, local overrides, the Audit tab, what the Device Settings control shows for a local target, how a service worker is inspected | By hand in the spike's window, a checklist | half a day |
-| P3 | Whether a passkey ceremony completes in an ad hoc signed app's web view | A local page calling `navigator.credentials.create` | 2 hours |
-| P4 | Whether a web extension's content script and devtools page work with a proper host (tabs, windows, delegate, permissions) | Extend the spike | 1 day |
-| P5 | Service workers on macOS 15 and with a per-checkout persistent store | The spike on a macOS 15 machine or VM | 2 hours, needs the machine |
-| P6 | Memory per page and for the inspector | The spike with a few pages, `footprint` on the exact pids | 2 hours |
-| P7 | The automation session: does its mouse and keyboard input land, and as trusted events; what else changes for a page under it; does `sendInspectorMessage` reach the inspector's backend; do virtual authenticators work | Extend the spike, in a key window the person clicks into themselves | 1 day |
-| P8 | The inspector extension tab served from a scheme handler through `_WKInspectorConfiguration`, and talking back to the app | Extend the spike | half a day |
+| # | Settles | How | Size | For |
+|---|---|---|---|---|
+| P1 | What the inspector does inside Overterm's real layout, and that a frame-based container tames it; the same on a page over the body | In the E2E app (`OVERTERM_E2E`), a scratch branch | half a day | Stage 1 |
+| P2 | Which inspector features work for a WKWebView: Timelines recording, heap snapshots, local overrides, the Audit tab, what the Device Settings control shows for a local target, how a service worker is inspected; and, from Safari's Develop menu on the spike's inspectable page, what Safari offers for another app's page (its inspector's Device Settings; whether Responsive Design Mode can be entered) | By hand in the spike's window, a checklist; Safari opened by the person running it | half a day | Stage 1, 7 |
+| P3 | Whether a passkey ceremony completes in an ad hoc signed app's web view | A local page calling `navigator.credentials.create` | 2 hours | Stage 2 |
+| P4 | **Web extensions with a proper host**: tabs and windows supplied, the delegate, permissions granted; does a content script run, a toolbar action and popup show, a background page start, a `devtools_page` reach the inspector; with the shared persistent store; what macOS 15.4 has against 27.2 (from the headers' availability) | Extend the spike with a throwaway extension | 1–2 days | Stage 10; reported to the owner either way |
+| P5 | Service workers on macOS 15 and with the shared persistent store | The spike on a macOS 15 machine or VM | 2 hours, needs the machine | — |
+| P6 | Memory per page and for the inspector | The spike with a few pages, `footprint` on the exact pids | 2 hours | — |
 
-## 11. Decisions for the owner
+## 11. Decided on 2026-12-06 by the owner
 
-1. **How far, within WebKit.**
-   - (a) The inspector first-class, and nothing else.
-   - (b) That, plus what Safari.app adds rebuilt by Overterm (Responsive
-     Design Mode, a Develop menu) and the network log with its links.
-   - (c) (b), plus web extensions and the automation session now.
-   - **Recommended: (b).** (a) leaves out everything that is Safari's
-     and not WebKit's; (c) rests on two things the spikes have not
-     settled.
+Each with what this document had recommended, and what follows where
+the answer differs.
 
-2. **Placement.**
-   - (a) R1: a rail entry and panel; the page in the right slot or wide.
-   - (b) R1b: a page over the body, as Docker's.
-   - (c) R2: a browser as a tab in the strip.
-   - (d) R3: a pane in a split.
-   - **Recommended: (a).** It keeps the page beside the agent, needs no
-     new column or tab kind, and wide mode already exists. (c) later, as
-     a change to the tab model.
+1. **How far, within WebKit: everything, web extensions included.**
+   The inspector first-class, Safari.app's part rebuilt, the network
+   log and the links, and web extensions now (through decision 7's
+   spike). Recommended had been to leave extensions for later.
+   *Follows:* Spike P4 moves into Stage 0 and Stage 10 is in the plan.
+   The automation session stays out (9).
 
-3. **What a browser belongs to.**
-   - (a) The terminal tab, as today, and the panel shows a checkout's
-     pages across its tabs.
-   - (b) The checkout.
-   - (c) The window.
-   - **Recommended: (a).** The agents' isolation (a path and token per
-     pane, one current page per tab) rests on it; the checkout owns only
-     what isn't a live page.
+2. **Placement: both, and flexible.** The browser exists as a page over
+   the body, like Docker's and Kubernetes', and opens from the left
+   rail; what was opened from the rail can later be moved to the full
+   page. Recommended had been the rail entry with the column only.
+   *Follows:* Section 4: a `WorkspacePage` for the window's browser, the
+   rail panel listing and opening both, and Move in both directions
+   (Stages 3, 4, 5).
 
-4. **The right-slot column and ⇧⌘B.**
-   - (a) Keep both; add a key for wide mode and one for the rail entry.
-   - (b) Replace the column with a page or a tab.
-   - **Recommended: (a).** ⇧⌘B is known, and the column is the
-     beside-the-terminal view the rest depends on.
+3. **Ownership: both.** A browser can belong to a terminal tab, as
+   today, and there is a browser used as a page like Docker and
+   Kubernetes, not tied to a tab. Recommended had been the tab only.
+   *Follows:* two kinds of `BrowserWorkspace`; agents see only their
+   tab's (4.4); the page's is taken to be the window's (Q1).
 
-5. **Private API.**
-   - (a) Use it, guarded, each with a fallback: `_inspector` and its
-     methods, `_setInspectorAttachmentView:`, `_WKResourceLoadDelegate`,
-     `_setOverrideDeviceScaleFactor:`; the frontend's script only for
-     the dock side; nothing named "for testing" in the app.
-   - (b) (a), and also the Develop switches that weaken a page
-     (`_setWebSecurityEnabled:` for local hosts).
-   - (c) Public API only: the hammer as today, a script-based network
-     log, no pixel ratio.
-   - **Recommended: (a).** Two private calls are in use already; the app
-     is not on the App Store; every use degrades to today's behaviour.
-     The frontend's script and the test-named selectors are the line.
+4. **The right-slot column and ⇧⌘B: kept; keys added.** As recommended.
+   Section 4.7.
 
-6. **Profiles.**
-   - (a) Keep the default shared; per checkout by the setting.
-   - (b) Make per checkout the default, with a CHANGELOG line, and add
-     Private Page.
-   - (c) (a) plus Private Page only.
-   - **Recommended: (b).** Two worktrees of one app on one address is
-     the case this window exists for; local sign-ins are cheap to redo.
-     It moves where people are signed in once, so it is yours to call.
+5. **Private API: guarded, each with a fallback; nothing named "for
+   testing".** As recommended. In use: `_inspector` and its methods,
+   `_setInspectorAttachmentView:`, `_WKResourceLoadDelegate`.
+   *Follows:* `inspectorWebView` is declared in a "for testing" header,
+   so neither the app nor its scenarios use it: the dock side is not
+   set by script. The person picks it with the inspector's own dock
+   buttons; whether WebKit keeps that choice across launches, and
+   whether a setter not named for testing exists, is **[unverified]**
+   (Spike P1). Until then the docked side is bottom unless the person
+   changes it. `_setOverrideDeviceScaleFactor:` is no
+   longer needed (8). The switches that weaken a page are not built.
 
-7. **Web extensions.**
-   - (a) Promise nothing; run Spike P4; decide then.
-   - (b) Build `WKWebExtensionController` support now (macOS 15.4+).
-   - (c) Never; Safari has them, and Open in Safari is the answer.
-   - **Recommended: (a).** The spike's minimal host settled nothing, and
-     an extension must be one that runs in Safari.
+6. **Profiles: the shared profile, as today, and a Private Page. No
+   per-checkout profiles.** Recommended had been per checkout by
+   default. *Follows:* Section 4.6; a moved page has no cookie question;
+   the existing opt-in `browser.isolation` setting is left alone (Q3).
 
-8. **Device mode.**
-   - (a) Overterm's own Responsive Design Mode: presets, custom size,
-     rotate, pixel ratio, user agent, colour scheme; touch and reduced
-     motion said to be missing; Open in Simulator beside it.
-   - (b) None; Open in Safari and its Responsive Design Mode.
-   - **Recommended: (a).** Responsive Design Mode lives in Safari.app,
-     not in WebKit, so nothing comes for free; all of (a) works on
-     WKWebView, and it is #94's G5, wanted anyway.
+7. **Web extensions: spike first.** A proper extension host; if it
+   works, code follows without asking again; if not, back to the owner
+   with the result. As recommended, with the go-ahead given in advance.
 
-9. **The agents' surface and its asks.**
-   - (a) Safari's own tool list as the level (Section 6.1), on script
-     and delegates, with Section 6.3's masks and asks.
-   - (b) (a), and the automation session for an agent's own pages once
-     Spike P7 has settled it, behind a setting that is off by default
-     and held when edited outside.
-   - (c) No new agent tools until the people's side is done.
-   - **Recommended: (a) now; (b) is a second decision after the spike.**
-     The session's way in is test-named, and it marks pages as
-     automated.
+8. **Device mode: not built.** Safari's Responsive Design Mode is used,
+   through Open in Safari and through Safari's Develop menu on
+   Overterm's inspectable pages. Recommended had been Overterm's own.
+   The first route is certain, on the address only, signed out. On the
+   second, Safari's inspector opens on the page as it is in Overterm
+   with its Device Settings **[read]**; whether Responsive Design Mode
+   itself can be entered for another app's page is **[unverified]**
+   (Spike P2), and the documentation's line will say what P2 finds.
+   *Follows:* no Responsive Design Mode stage, no `browser_emulate`, no
+   pixel-ratio private call, no camera at a preset's size; #94's G5 is
+   not built. **Kept: Develop ▸ User Agent**, alone. It is one public
+   property per page (`customUserAgent`), Safari has it as its own
+   Develop submenu apart from Responsive Design Mode, and it serves a
+   different need (what a server sends a given browser); it sets no
+   viewport, ratio or preset. Not kept: colour scheme, print media and
+   reduced motion, which stay the inspector's Elements toolbar. Kept
+   too: Open in Simulator, which is the simulator, not emulation.
 
-10. **Safari as the way out.**
-    - (a) "Open in Safari" by name (and in Safari Technology Preview
-      when installed), the address only, saying it opens signed out; a
-      line in the documentation on inspecting Overterm's pages from
-      Safari's Develop menu.
-    - (b) Only today's Open in Your Browser.
-    - **Recommended: (a).** A day's work, and it is the honest answer
-      for the four features left to Safari.
+9. **Agents: Safari's tool list as the level, on script and delegates,
+   credentials masked or asked; no automation session.** As recommended
+   for now, and the later option is closed. *Follows:* no input the page
+   takes for the person's, no virtual authenticators; Safari's
+   `set_viewport_size` and `set_emulated_media` have no counterpart (8).
 
-11. **Coordination with #94** (#78 is done).
-    - (a) #94 stays as it is with bahattincinic; this plan's stages 2, 4
-      and 7 wait for G6, G5 and G7.
-    - (b) Those three move into this plan; G1, G3, G9, G10 and G11 stay.
-    - (c) The shapes are agreed first (the network log's model and its
-      source, device mode's container), then whoever is free builds
-      each; G1 is asked to come early, since "complete" waits on it.
-    - **Recommended: (c).** G6 and G5 decide how stages 2 and 4 are
-      built, so they should not be built twice or apart; the issue is
-      his, so the question is yours to ask. Nothing in #94 was edited
-      for this analysis.
+10. **Open in Safari, and in Safari Technology Preview when installed:
+    added.** The address only, saying it opens signed out; and the
+    documentation's line about Safari's Develop menu. As recommended.
+
+11. **#94: no coordination needed.** bahattincinic will not touch those
+    items; this plan proceeds and builds the overlapping parts: G1 (page
+    basics, as an early stage), G6 (network), G7 (agents). G5 falls to
+    decision 8. Recommended had been to agree the shapes first.
+    *Follows:* Stages 2, 6 and 9. His issue is still never edited,
+    ticked or commented on by this work; those lines stay for him or
+    the owner to tick.
+
+Still open, and small: Q1, Q2 and Q3 of Section 4.9, each with the
+answer that is built unless the owner says otherwise.
 
 ## 12. Sources
 
