@@ -351,6 +351,8 @@ final class DockerModelTests: XCTestCase {
         try await eventually("listed by its ID") { model.container(id)?.Image.hasPrefix("sha256:") == true }
         let db = try XCTUnwrap(model.container(id))
         let page = DockerPageModel(docker: model)
+        // On screen, as the window says: a hidden page's detail reads nothing.
+        page.visible = true
         var ran: [String] = []
         page.actions = DockerActions(run: { command, _ in ran.append(command) }, confirm: { _, _, _, _ in }, open: { _ in }, copy: { _ in }, settings: {})
         XCTAssertNil(DockerClient.kind(of: db), "the ID says nothing")
