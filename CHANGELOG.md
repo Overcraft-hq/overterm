@@ -385,7 +385,6 @@ version is tagged `v<version>`.
 - Docker: Volumes and Networks have New Volume… and New Network…, and a tagged image has Push in a Tab — the registry's sign-in stays the CLI's
 - Docker: a container's and a project's Events tab lists what the engine said happened — started, stopped, died, killed, health changed — newest first, kept in memory while Overterm is connected
 - Browser: a page can ask for a file (the picker opens at the tab's checkout), ask with prompt(), ask you to sign in (kept until Overterm quits, never saved) and download (saved where you say); a dev server on this Mac with a self-signed certificate offers Proceed This Session
-- Browser: a page's fetch and XHR requests that fail (4xx, 5xx, no answer) are console errors and counted on its strip, and agents read them with browser_network — method, address with secret values masked, status and time, never bodies or headers
 - Browser: an agent's snapshot reads web components and same-origin frames, says what is checked, disabled or expanded and a select's choices, and says what it left out; browser_wait waits for text or a selector and browser_press presses a key
 - Simulator: the Device menu opens a URL on the device, installs a .app, launches an app by its bundle identifier and terminates it — through simctl, so they work even where the device ignores taps from other apps
 - Simulator: where the device ignores taps from other apps (Xcode 27), the pane's note and Settings ▸ Browser say what still works

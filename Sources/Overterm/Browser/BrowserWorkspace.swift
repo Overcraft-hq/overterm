@@ -170,7 +170,6 @@ extension BrowserWorkspace: AgentBrowser {
     }
     package var isProductionPinned: Bool { productionPinned() }
     package func consoleText(onlyErrors: Bool, limit: Int) -> String { active?.consoleText(onlyErrors: onlyErrors, limit: limit) ?? "" }
-    package func networkText(errorsOnly: Bool, limit: Int) -> String { active?.networkText(errorsOnly: errorsOnly, limit: limit) ?? "" }
     package func goBack() { active?.goBack() }
     package func reload() { active?.reload() }
     package func waitForLoad(timeout: TimeInterval) async throws { try await active?.waitForLoad(timeout: timeout) }

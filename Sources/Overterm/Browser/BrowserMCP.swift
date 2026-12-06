@@ -44,8 +44,6 @@ package protocol AgentBrowser: AnyObject {
     /// Loads a stopped GET once allowed, in the page it came from — still
     /// under the guard while held.
     func follow(_ blocked: BlockedNavigation, timeout: TimeInterval) async throws
-    /// The page's `fetch` and XHR requests, a line each, masked (BROW-G6).
-    func networkText(errorsOnly: Bool, limit: Int) -> String
     /// A key pressed on a control by ref, or on what has the focus (BROW-G7).
     func press(key: String, ref: String?) async throws
     /// Waits until `text` shows or `selector` matches a control that shows;
@@ -54,8 +52,6 @@ package protocol AgentBrowser: AnyObject {
 }
 
 extension AgentBrowser {
-    /// A browser that keeps no requests (the tests' fakes) has none to say.
-    package func networkText(errorsOnly: Bool, limit: Int) -> String { "" }
     package func press(key: String, ref: String?) async throws { throw BrowserError.script("This browser can't press keys.") }
     package func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool { false }
 }
@@ -341,12 +337,6 @@ package enum BrowserMCP {
             let onlyErrors = arguments["errors_only"] as? Bool ?? false
             let text = browser.consoleText(onlyErrors: onlyErrors, limit: 200)
             return textResult(text.isEmpty ? "(nothing logged)" : text)
-        case "browser_network":
-            try await onAllowedHost("read the page's requests")
-            let errorsOnly = arguments["errors_only"] as? Bool ?? true
-            let limit = (arguments["limit"] as? NSNumber)?.intValue ?? 50
-            let text = browser.networkText(errorsOnly: errorsOnly, limit: limit)
-            return textResult(text.isEmpty ? (errorsOnly ? "(no failed requests)" : "(no requests)") : text)
         case "browser_evaluate":
             let script = try string("script")
             try await onAllowedHost("run JavaScript in the page")
@@ -415,7 +405,7 @@ package enum BrowserMCP {
         var parts: [String] = []
         if settings.browserAgentControl {
             parts.append(
-                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists; browser_console shows the page's errors, browser_network its failed requests."
+                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists; browser_console shows the page's errors."
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
@@ -529,15 +519,8 @@ package enum BrowserMCP {
             "A screenshot of what the browser shows (PNG). Password and secret fields, token-shaped text and the tab's secret env values are boxed out; the reply says how many regions.",
             [:]),
         tool(
-            "browser_console", "What the page logged: console calls, uncaught errors, failed loads and requests.",
+            "browser_console", "What the page logged: console calls, uncaught errors, failed loads.",
             ["errors_only": ["type": "boolean", "description": "Only errors and warnings."]]),
-        tool(
-            "browser_network",
-            "The page's fetch and XHR requests since it loaded: method, address (secret query values masked), status and time — never bodies, headers or cookies.",
-            [
-                "errors_only": ["type": "boolean", "description": "Only failed requests (4xx, 5xx, no answer). Default true."],
-                "limit": ["type": "integer", "description": "The newest this many, up to 200. Default 50."],
-            ]),
         tool(
             "browser_evaluate", "Run JavaScript in the page and return its value (await works).",
             ["script": ["type": "string", "description": "An expression or statements; the last value is returned."]],
