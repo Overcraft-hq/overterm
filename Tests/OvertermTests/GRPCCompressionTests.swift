@@ -30,4 +30,18 @@ final class GRPCCompressionTests: XCTestCase {
         lying[lying.count - 4] = 9
         XCTAssertThrowsError(try GRPCCompression.gunzip(lying), "a length that doesn't match")
     }
+
+    /// The cap is held while unpacking, not read from the trailer: a
+    /// message whose trailer claims 10 bytes is stopped once it passes.
+    func testATrailerThatLiesDoesntLiftTheCap() throws {
+        var bomb = try gzip(Data(repeating: 0, count: 200_000))
+        let at = bomb.count - 4
+        bomb.replaceSubrange(at..<bomb.count, with: [10, 0, 0, 0])
+        XCTAssertThrowsError(try GRPCCompression.gunzip(bomb, limit: 100_000)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("more than Overterm reads"), error.localizedDescription)
+        }
+        let honest = try gzip(Data(repeating: 7, count: 200_000))
+        XCTAssertEqual(try GRPCCompression.gunzip(honest, limit: 200_000).count, 200_000, "up to the cap it reads")
+        XCTAssertThrowsError(try GRPCCompression.gunzip(honest, limit: 199_999))
+    }
 }
