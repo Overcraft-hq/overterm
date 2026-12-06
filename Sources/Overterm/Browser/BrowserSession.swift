@@ -40,6 +40,45 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// View ▸ Develop's switches for this page alone (`BrowserDevelop.swift`).
     package var develop = BrowserDevelopSettings()
 
+    /// While an agent's call acts on this page (`BrowserWorkspace`'s
+    /// guard): a download it starts is asked first, and the certificate
+    /// page's buttons do nothing.
+    package var agentActing: () -> Bool = { false }
+
+    /// What the page waits on the person for, the first shown as a sheet
+    /// on the browser's window (`BrowserPageDialog`). Each is answered
+    /// once — by its sheet's button or `answer` — and every one still open
+    /// is cancelled when the page closes.
+    package struct PendingDialog: Identifiable {
+        package let id: Int
+        package let dialog: BrowserPageDialog
+        let identities: [SecIdentity]
+        let complete: @MainActor (BrowserDialogAnswer) -> Void
+    }
+
+    @Published package internal(set) var dialogs: [PendingDialog] = []
+    var nextDialog = 0
+    /// The sheet up now: its dialog, the window it is on, the sheet.
+    var shownSheet: (id: Int, window: NSWindow, sheet: NSWindow)?
+    /// Agents' script calls in flight: a dialog opening ends them at once
+    /// (`BrowserError.dialog`) rather than leaving the agent waiting.
+    var scriptCalls: [UUID: CheckedContinuation<String?, Error>] = [:]
+    /// The certificate page showing: what it is about, and the nonce its
+    /// buttons must send (`BrowserTrust.errorPage`).
+    package internal(set) var trustPage: TrustFailure?
+    /// The certificates challenges refused, by host and port: the error
+    /// page's Show Certificate and Proceed act on them.
+    var refusedTrust: [BrowserTrust.Target: TrustFailure] = [:]
+    var pendingTrustPage: TrustFailure?
+
+    package struct TrustFailure {
+        package let target: BrowserTrust.Target
+        package var url: URL?
+        package let fingerprint: String
+        let trust: SecTrust
+        package var nonce = UUID().uuidString
+    }
+
     private var watcher: KeyValueWatcher?
     private var loads: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
     private var nextEntry = 0
@@ -76,9 +115,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.addUserScript(
             WKUserScript(source: Self.consoleScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
         configuration.userContentController = controller
-        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
+        let web = BrowserWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
+        webView = web
         super.init()
+        web.onWindowChange = { [weak self] in self?.windowChanged() }
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: "overterm")
+        controller.add(WeakMessageHandler(self), contentWorld: .page, name: Self.trustHandler)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         network.attach(to: webView)
@@ -116,8 +158,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         network.detach(from: webView)
         webView.stopLoading()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "overterm", contentWorld: .page)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: Self.trustHandler, contentWorld: .page)
         webView.removeFromSuperview()
         failLoads(CancellationError())
+        // WebKit waits on every one: each is answered, as cancelled.
+        while let open = dialogs.first { answer(open.id, .cancel) }
+        for id in Array(scriptCalls.keys) { endScript(id, .failure(CancellationError())) }
     }
 
     // MARK: Navigation
@@ -171,7 +217,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         waiting.forEach { $0.continuation.resume() }
     }
 
-    private func failLoads(_ error: Error) {
+    func failLoads(_ error: Error) {
         let waiting = loads
         loads = []
         waiting.forEach { $0.continuation.resume(throwing: error) }
@@ -186,6 +232,10 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // A new page: its console is the one that matters — kept under a
         // line naming the new page when Preserve Log is on.
         errorCount = 0
+        // The certificate page's buttons are for that page only: set as
+        // its own load starts, gone at the next.
+        trustPage = pendingTrustPage
+        pendingTrustPage = nil
         if Self.preservesLog, !console.isEmpty {
             log(Self.navigationLevel, "Navigated to \(webView.url?.absoluteString ?? "a new page")")
         } else {
@@ -216,7 +266,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // A link that only started a download, or a cancelled load, isn't a failure to show.
         // WebKit's 102 is a load its policy stopped (an agent's off-host
         // navigation, a download): nothing to show either.
-        if nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
+        if BrowserTrust.isCertificateError(nsError), showTrustPage(for: nsError) {
+            log("error", "Couldn't load \(nsError.userInfo[NSURLErrorFailingURLStringErrorKey] ?? ""): its certificate isn't trusted")
+        } else if nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
             log("error", "Couldn't load \(nsError.userInfo[NSURLErrorFailingURLStringErrorKey] ?? ""): \(error.localizedDescription)")
             webView.loadHTMLString(Self.errorPage(error.localizedDescription), baseURL: nil)
         }
@@ -264,47 +316,19 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
             finishLoads()
             return
         }
-        decisionHandler(.allow)
-    }
-
-    package func webView(
-        _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping @MainActor @Sendable () -> Void
-    ) {
-        log("info", "alert: \(message)")
-        let alert = NSAlert()
-        alert.messageText = message
-        if let window = webView.window, !BrowserParking.shared.holds(webView) {
-            alert.beginSheetModal(for: window) { _ in completionHandler() }
-        } else {
-            completionHandler()
-        }
-    }
-
-    package func webView(
-        _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping @MainActor @Sendable (Bool) -> Void
-    ) {
-        log("info", "confirm: \(message)")
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
-        if let window = webView.window, !BrowserParking.shared.holds(webView) {
-            alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
-        } else {
-            completionHandler(true)
-        }
+        // `<a download>`: a file to keep, not a page (`BrowserDownloads`).
+        decisionHandler(navigationAction.shouldPerformDownload ? .download : .allow)
     }
 
     // MARK: The console
 
     package func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
+        if message.name == Self.trustHandler { return trustMessage(body, mainFrame: message.frameInfo.isMainFrame) }
         log(body["level"] as? String ?? "log", body["message"] as? String ?? "")
     }
 
-    private func log(_ level: String, _ message: String) {
+    package func log(_ level: String, _ message: String) {
         nextEntry += 1
         console.append(ConsoleEntry(id: nextEntry, level: level, message: String(message.prefix(4000)), time: Date()))
         if console.count > Self.consoleLimit { console.removeFirst(console.count - Self.consoleLimit) }
@@ -328,8 +352,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// and each control it can act on, with a ref (`e3`) to click or type
     /// into — refs hold until the next snapshot.
     package func snapshot() async throws -> String {
-        let raw = try await webView.callAsyncJavaScript(Self.snapshotScript, arguments: [:], in: nil, contentWorld: .page)
-        guard let json = raw as? String, let data = json.data(using: .utf8),
+        let raw = try await pageScript(Self.snapshotScript)
+        guard let json = raw, let data = json.data(using: .utf8),
             let page = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { throw BrowserError.script("The page didn't answer.") }
         return Self.describe(page)
@@ -369,7 +393,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     }
 
     package func click(ref: String) async throws {
-        let answer = try await webView.callAsyncJavaScript(
+        let answer = try await pageScript(
             """
             const el = document.querySelector(`[data-overterm-ref="${ref}"]`);
             if (!el) return 'missing';
@@ -377,14 +401,14 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
             if (el.focus) el.focus();
             el.click();
             return 'ok';
-            """, arguments: ["ref": ref], in: nil, contentWorld: .page)
-        guard answer as? String == "ok" else { throw BrowserError.noElement(ref) }
+            """, arguments: ["ref": ref])
+        guard answer == "ok" else { throw BrowserError.noElement(ref) }
     }
 
     /// Types `text` into a field (replacing what is there) the way a
     /// framework notices — its own value setter, then input and change.
     package func type(ref: String, text: String, submit: Bool) async throws {
-        let answer = try await webView.callAsyncJavaScript(
+        let answer = try await pageScript(
             """
             const el = document.querySelector(`[data-overterm-ref="${ref}"]`);
             if (!el) return 'missing';
@@ -406,20 +430,20 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
               if (el.form) { el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); }
             }
             return 'ok';
-            """, arguments: ["ref": ref, "text": text, "submit": submit], in: nil, contentWorld: .page)
-        guard answer as? String == "ok" else { throw BrowserError.noElement(ref) }
+            """, arguments: ["ref": ref, "text": text, "submit": submit])
+        guard answer == "ok" else { throw BrowserError.noElement(ref) }
     }
 
     /// Runs JavaScript in the page; its value (JSON for objects) as text.
     package func evaluate(_ script: String) async throws -> String {
-        let value = try await webView.callAsyncJavaScript(
+        let value = try await pageScript(
             """
             const value = await (async () => { return eval(source); })();
             if (value === undefined) return 'undefined';
             if (typeof value === 'string') return value;
             try { return JSON.stringify(value, null, 2); } catch (e) { return String(value); }
-            """, arguments: ["source": script], in: nil, contentWorld: .page)
-        return value as? String ?? String(describing: value ?? "undefined")
+            """, arguments: ["source": script])
+        return value ?? "undefined"
     }
 
     /// What is on screen, as a PNG — masked (`ScreenshotMask`) unless
@@ -481,8 +505,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
 
     /// A masking script's JSON answer, run in its own world.
     private func maskJSON<T: Decodable>(_ script: String, as type: T.Type, arguments: [String: Any] = [:]) async throws -> T {
-        let answer = try await webView.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: ScreenshotMask.world)
-        guard let text = answer as? String, let data = text.data(using: .utf8) else { throw BrowserError.script("The page didn't answer.") }
+        let answer = try await pageScript(script, arguments: arguments, in: ScreenshotMask.world)
+        guard let text = answer, let data = text.data(using: .utf8) else { throw BrowserError.script("The page didn't answer.") }
         return try JSONDecoder().decode(T.self, from: data)
     }
 
@@ -562,6 +586,8 @@ package enum BrowserError: LocalizedError {
     case script(String)
     case noBrowser
     case noTab(Int)
+    /// The page waits on a sheet only the person answers (`BrowserPageDialog.agentSentence`).
+    case dialog(String)
 
     package var errorDescription: String? {
         switch self {
@@ -570,6 +596,7 @@ package enum BrowserError: LocalizedError {
         case .script(let message): message
         case .noBrowser: "No browser for this tab — is Settings ▸ Browser on?"
         case .noTab(let index): "No tab \(index) — browser_tabs lists them."
+        case .dialog(let sentence): sentence
         }
     }
 }

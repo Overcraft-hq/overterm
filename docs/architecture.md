@@ -3716,6 +3716,49 @@ driving it are in the same window as the code.
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **A page's basics** (browser plan, Stage 2; `BrowserSession+PageBasics`):
+  everything a page waits on the person for is a `BrowserPageDialog`
+  (pure: its title, words, buttons, and the sentence an agent reads) queued
+  on its session (`dialogs`, `ask`, `answer`) and shown as a sheet on the
+  browser's own window (`BrowserDialogSheet`), never app-modal; a parked
+  page keeps its question until it shows (`BrowserWebView` says when it
+  moves between windows), and a closing page cancels what is still open,
+  since WebKit waits on every answer. JavaScript's `alert`, `confirm` and
+  `prompt`; the file chooser (`runOpenPanelWith`, an `NSOpenPanel` sheet);
+  HTTP Basic and Digest (`BrowserAuthRequest`: realm, "sent readable" over
+  plain HTTP, asked again after a wrong answer up to three times) — the
+  credential goes to WebKit `.forSession`, never into a log or the console,
+  and to the keychain only when Remember is ticked (`BrowserPasswords`,
+  memory in an isolated run); a client certificate picked with Security's
+  identity chooser from the keychain's identities, kept for the run
+  (`BrowserClientIdentities`; none read in an isolated run). A certificate
+  this Mac doesn't trust (`BrowserTrust`, pure): the server-trust challenge
+  goes to the system; when the load fails with a certificate error the page
+  shows what was refused, Show Certificate (`SFCertificatePanel`) and, only
+  for a local address (loopback, `*.localhost`, `*.test`, `*.local`, a
+  private network's) whose name doesn't read as production
+  (`ProductionNames`), Proceed — asked again on a sheet, then that host,
+  port and certificate fingerprint are let through until quit
+  (`BrowserTrustExceptions`, memory only; never a global bypass). The
+  page's buttons post with a nonce, only from that page, and do nothing
+  during an agent's step. Downloads (`BrowserDownloads`, `WKDownload`): a
+  response with `Content-Disposition: attachment` or one WebKit can't show,
+  or `<a download>`, goes to `AppEnvironment.downloadsDirectory` (the
+  person's Downloads; Settings ▸ Browser can ask where each time) under a
+  name made safe and unique the Finder's way (`BrowserDownloadNaming`,
+  pure), marked quarantined as a web download, never opened; progress in
+  the browser's bar (`BrowserDownloadBar`, Show in Finder) and on the file
+  in Finder (a published `Progress`). The camera and microphone
+  (`requestMediaCapturePermissionFor`): asked per origin and device, the
+  answer kept for the run (`BrowserMediaGrants`); the app's Info.plist has
+  `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`, so macOS
+  asks after Overterm does. **Agents** get no new power: a download their
+  step starts is asked of the person first (`agentActing`, from the
+  workspace's guard), and while any dialog is open — or the moment one
+  opens — a `browser_` tool that runs script in the page, or waits on it,
+  ends at once with `BrowserError.dialog`, the dialog's `agentSentence`:
+  what waits, and that only the person answers it. Answering dialogs
+  from a tool is Stage 9's.
 - **The network log** (Stage 6 of docs/design/browser/analysis.md,
   `BrowserNetworkLog`, pure): each page's requests, fed by WebKit's private
   resource-load delegate — `-[WKWebView _setResourceLoadDelegate:]`,
