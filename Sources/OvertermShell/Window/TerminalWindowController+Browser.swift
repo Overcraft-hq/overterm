@@ -74,6 +74,10 @@ extension TerminalWindowController {
             return ScreenshotMask.secretValues(of: tab)
         }
         workspace.productionPinned = { [weak tab] in tab?.kubeBadge?.alert == true }
+        workspace.fileFolder = { [weak tab] () -> URL? in
+            guard let tab else { return nil }
+            return tab.checkoutSource?.root ?? tab.workingDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        }
         workspace.dataStore = { [weak tab] in
             BrowserDataStores.store(forCheckout: tab.flatMap(Self.browserCheckout), isolation: Settings.shared.browserIsolation)
         }

@@ -8,7 +8,7 @@ import WebKit
 /// is selected and parked off screen otherwise — so its page keeps running
 /// and an agent in a background tab can still use it.
 @MainActor
-package final class BrowserSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+package final class BrowserSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     package struct ConsoleEntry: Equatable, Identifiable {
         package let id: Int
         package let level: String
@@ -25,8 +25,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     @Published package private(set) var progress = 0.0
     @Published package private(set) var console: [ConsoleEntry] = []
     @Published package private(set) var errorCount = 0
-    /// A link opening another window, or a download — handed to the window.
+    /// A link to another app's scheme (mailto:, tel:) — handed to the system.
     package var onOpenExternally: ((URL) -> Void)?
+    /// Where the page's file picker opens: its tab's checkout (BROW-G1).
+    package var fileFolder: () -> URL? = { nil }
+    /// Where the last download was saved, once it finished (BROW-G1).
+    @Published package private(set) var lastDownload: URL?
     /// target=_blank, window.open: a new page in the same browser (its tab
     /// strip), made with WebKit's configuration so the opener can talk to it.
     package var onOpenPage: ((WKWebViewConfiguration, URL?) -> WKWebView?)?
@@ -213,6 +217,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         if nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
             log("error", "Couldn't load \(nsError.userInfo[NSURLErrorFailingURLStringErrorKey] ?? ""): \(error.localizedDescription)")
             webView.loadHTMLString(Self.errorPage(error.localizedDescription), baseURL: nil)
+            // A dev server's self-signed certificate: offered on this Mac's own servers only.
+            if BrowserPageAsks.isCertificateError(nsError), let failing = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL,
+                BrowserPageAsks.offersProceed(failing)
+            {
+                offerProceed(to: failing)
+            }
         }
         finishLoads()
     }
@@ -258,7 +268,214 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
             finishLoads()
             return
         }
-        decisionHandler(.allow)
+        // A link with `download`: saved where the person says, not shown.
+        decisionHandler(navigationAction.shouldPerformDownload ? .download : .allow)
+    }
+
+    // MARK: What the page asks (BROW-G1)
+
+    /// The window the page shows in; nil while it is parked — a page in a
+    /// tab that isn't showing never puts up a sheet.
+    private var shownWindow: NSWindow? {
+        guard let window = webView.window, !BrowserParking.shared.holds(webView) else { return nil }
+        return window
+    }
+
+    /// A scenario's answers in place of the sheets: a `prompt()`'s text,
+    /// a sign-in for a site, the files picked (given multiple, folders),
+    /// where a download goes.
+    package static var promptStandIn: ((String, String?) -> String?)?
+    package static var signInStandIn: ((String) -> (user: String, password: String)?)?
+    package static var filesStandIn: ((Bool, Bool) -> [URL]?)?
+    package static var downloadStandIn: ((String) -> URL?)?
+
+    package func webView(
+        _ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
+    ) {
+        let disposition = (navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
+        decisionHandler(BrowserPageAsks.downloads(canShow: navigationResponse.canShowMIMEType, disposition: disposition) ? .download : .allow)
+    }
+
+    package func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    package func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    /// Where each download goes, once the person said.
+    private var downloads: [ObjectIdentifier: URL] = [:]
+
+    package func download(
+        _ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+        completionHandler: @escaping @MainActor @Sendable (URL?) -> Void
+    ) {
+        let name = BrowserPageAsks.downloadName(suggestedFilename)
+        let id = ObjectIdentifier(download)
+        if let standIn = Self.downloadStandIn {
+            let url = standIn(name)
+            if let url { downloads[id] = url }
+            return completionHandler(url)
+        }
+        guard let window = shownWindow else {
+            log("warn", "The download of \(name) didn't start: its page isn't showing.")
+            return completionHandler(nil)
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        panel.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                guard response == .OK, let url = panel.url else { return completionHandler(nil) }
+                // The panel asked before replacing it; WebKit won't write over a file.
+                try? FileManager.default.removeItem(at: url)
+                self?.downloads[id] = url
+                completionHandler(url)
+            }
+        }
+    }
+
+    package func downloadDidFinish(_ download: WKDownload) {
+        guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        log("info", "Downloaded \(url.lastPathComponent) to \(url.deletingLastPathComponent().path)")
+        lastDownload = url
+    }
+
+    package func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        let name = downloads.removeValue(forKey: ObjectIdentifier(download))?.lastPathComponent ?? "a file"
+        log("error", "The download of \(name) failed: \(error.localizedDescription)")
+    }
+
+    /// `<input type=file>`: an open panel at the tab's checkout.
+    package func webView(
+        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+    ) {
+        if let standIn = Self.filesStandIn {
+            return completionHandler(standIn(parameters.allowsMultipleSelection, parameters.allowsDirectories))
+        }
+        guard let window = shownWindow else { return completionHandler(nil) }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        if let folder = fileFolder() { panel.directoryURL = folder }
+        panel.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated { completionHandler(response == .OK ? panel.urls : nil) }
+        }
+    }
+
+    /// `prompt()`: a sheet with the page's question and its default text.
+    /// A page that isn't showing is answered as a cancel.
+    package func webView(
+        _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable (String?) -> Void
+    ) {
+        log("info", "prompt: \(prompt)")
+        if let standIn = Self.promptStandIn { return completionHandler(standIn(prompt, defaultText)) }
+        guard let window = shownWindow else { return completionHandler(nil) }
+        let alert = NSAlert()
+        alert.messageText = prompt
+        let field = NSTextField(string: defaultText ?? "")
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+        field.setAccessibilityLabel(prompt)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated { completionHandler(response == .alertFirstButtonReturn ? field.stringValue : nil) }
+        }
+    }
+
+    /// A sign-in the server asks for (Basic, Digest): a sheet whose answer
+    /// lasts the session, never saved; a server whose untrusted certificate
+    /// the person passed this run; anything else as WebKit would.
+    package func webView(
+        _ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let space = challenge.protectionSpace
+        switch space.authenticationMethod {
+        case NSURLAuthenticationMethodServerTrust:
+            if let trust = space.serverTrust, BrowserPageAsks.isPassed(host: space.host, port: space.port) {
+                return completionHandler(.useCredential, URLCredential(trust: trust))
+            }
+            completionHandler(.performDefaultHandling, nil)
+        case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest:
+            askSignIn(challenge, completionHandler)
+        default:
+            completionHandler(.performDefaultHandling, nil)
+        }
+    }
+
+    private func askSignIn(
+        _ challenge: URLAuthenticationChallenge,
+        _ completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let space = challenge.protectionSpace
+        let site = BrowserPageAsks.site(host: space.host, port: space.port)
+        guard challenge.previousFailureCount < BrowserPageAsks.signInAttempts else {
+            log("error", "Signing in to \(site) failed.")
+            return completionHandler(.cancelAuthenticationChallenge, nil)
+        }
+        if let standIn = Self.signInStandIn {
+            guard challenge.previousFailureCount == 0, let answer = standIn(site) else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+            return completionHandler(.useCredential, URLCredential(user: answer.user, password: answer.password, persistence: .forSession))
+        }
+        guard let window = shownWindow else {
+            log("warn", "\(site) asks to sign in; its page isn't showing.")
+            return completionHandler(.cancelAuthenticationChallenge, nil)
+        }
+        let words = BrowserPageAsks.signIn(
+            site: site, realm: space.realm, secure: space.receivesCredentialSecurely, failed: challenge.previousFailureCount > 0)
+        let alert = NSAlert()
+        alert.messageText = words.title
+        alert.informativeText = words.detail
+        let user = NSTextField(string: challenge.proposedCredential?.user ?? "")
+        user.placeholderString = "User name"
+        user.setAccessibilityLabel("User name")
+        let password = NSSecureTextField(string: "")
+        password.placeholderString = "Password"
+        password.setAccessibilityLabel("Password")
+        let fields = NSStackView(views: [user, password])
+        fields.orientation = .vertical
+        fields.spacing = 6
+        fields.frame = NSRect(x: 0, y: 0, width: 260, height: 54)
+        for field in [user, password] { field.widthAnchor.constraint(equalToConstant: 260).isActive = true }
+        alert.accessoryView = fields
+        alert.addButton(withTitle: "Sign In")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = user.stringValue.isEmpty ? user : password
+        alert.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated {
+                guard response == .alertFirstButtonReturn else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+                completionHandler(.useCredential, URLCredential(user: user.stringValue, password: password.stringValue, persistence: .forSession))
+            }
+        }
+    }
+
+    /// A server on this Mac whose certificate isn't trusted: asked, and
+    /// loaded anyway until Overterm quits when the person says so.
+    private func offerProceed(to url: URL) {
+        guard let window = shownWindow, window.attachedSheet == nil else { return }
+        let question = BrowserPageAsks.proceedQuestion(url)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = question.title
+        alert.informativeText = question.detail
+        alert.addButton(withTitle: "Proceed This Session")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                guard response == .alertFirstButtonReturn else { return }
+                BrowserPageAsks.passCertificate(of: url)
+                self?.load(url)
+            }
+        }
     }
 
     package func webView(
