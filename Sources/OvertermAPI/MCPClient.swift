@@ -39,9 +39,21 @@ package actor MCPClient {
     private var endpoint: URL?
     private var stream: Task<Void, Never>?
 
-    package init(_ config: MCPServerConfig, environment: [String: String], onTraffic: @escaping @Sendable (Direction, String) -> Void) {
+    /// The folders the server is told it may work in when it asks
+    /// (`roots/list`, API-G14): the checkout; none, and roots aren't offered.
+    private let roots: [URL]
+    /// Told a list's kind — "tools", "resources", "prompts" — when the
+    /// server says it changed.
+    private let onListChanged: (@Sendable (String) -> Void)?
+
+    package init(
+        _ config: MCPServerConfig, environment: [String: String], roots: [URL] = [], onTraffic: @escaping @Sendable (Direction, String) -> Void,
+        onListChanged: (@Sendable (String) -> Void)? = nil
+    ) {
         self.config = config
         self.environment = environment
+        self.roots = roots
+        self.onListChanged = onListChanged
         self.onTraffic = onTraffic
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 120
@@ -56,10 +68,12 @@ package actor MCPClient {
         case .sse(let url, let headers): try await openStream(url, headers)
         case .http: break
         }
+        // Roots offered when there is a checkout to name (API-G14).
+        let offered: JSONValue = roots.isEmpty ? [:] : ["roots": ["listChanged": false]]
         let result = try await request(
             "initialize",
             [
-                "protocolVersion": .string(Self.protocolVersion), "capabilities": [:],
+                "protocolVersion": .string(Self.protocolVersion), "capabilities": offered,
                 "clientInfo": ["name": "Overterm", "version": .string(Self.appVersion)],
             ])
         serverInfo = result["serverInfo"]
@@ -180,12 +194,24 @@ package actor MCPClient {
             pending.removeValue(forKey: id)?.resume(returning: message)
             return
         }
-        // The server asks something of us: a ping is answered, the rest refused.
-        if message["method"].string != nil, message["id"] != .null {
-            let isPing = message["method"].string == "ping"
+        // A notification: a list it says changed is read again (API-G14).
+        if let method = message["method"].string, message["id"] == .null {
+            let prefix = "notifications/"
+            let suffix = "/list_changed"
+            if method.hasPrefix(prefix), method.hasSuffix(suffix), method.count > prefix.count + suffix.count {
+                onListChanged?(String(method.dropFirst(prefix.count).dropLast(suffix.count)))
+            }
+            return
+        }
+        // The server asks something of us: a ping is answered, and the
+        // roots — the checkout — when there are some; the rest refused.
+        if let method = message["method"].string, message["id"] != .null {
             var reply: [String: JSONValue] = ["jsonrpc": "2.0", "id": message["id"]]
-            if isPing {
+            if method == "ping" {
                 reply["result"] = [:]
+            } else if method == "roots/list", !roots.isEmpty {
+                let listed = roots.map { root -> JSONValue in ["uri": .string(root.absoluteString), "name": .string(root.lastPathComponent)] }
+                reply["result"] = ["roots": .array(listed)]
             } else {
                 reply["error"] = ["code": -32601, "message": "Overterm's inspector doesn't answer this."]
             }
