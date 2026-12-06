@@ -167,7 +167,8 @@ final class APIWorkspaceTests: XCTestCase {
         _ = try workspace.write(noted)
         XCTAssertEqual(workspace.importNotice?.name, noted.name)
         XCTAssertEqual(workspace.importNotice?.summary.isEmpty, false)
-        _ = try workspace.write(try OpenAPIImporter.make(document, baseURL: "http://localhost:8000"))
+        // Local already sets baseUrl to http://x: the same, so no conflict.
+        _ = try workspace.write(try OpenAPIImporter.make(document, baseURL: "http://x"))
         XCTAssertNil(workspace.importNotice, "an import with nothing to say clears it")
         _ = try workspace.write(noted)
         workspace.setRoot(dir.appendingPathComponent("api"))
