@@ -30,6 +30,8 @@ package final class APIRequestModel: ObservableObject {
     /// What the last "Move to a secret" said: where the value went, or why
     /// it couldn't.
     @Published package var secretNote: String?
+    /// An earlier response compared with the latest (API-G3), in a sheet.
+    @Published package var comparing: APIHistoryEntry?
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?
@@ -221,6 +223,15 @@ package final class APIRequestModel: ObservableObject {
 
     package var result: APIExecution.Result? { workspace?.result(for: url) }
     package var isSending: Bool { workspace?.isSending(url) == true }
+    /// This request's responses this session, newest first (API-G3).
+    package var history: [APIHistoryEntry] { workspace?.history(for: url) ?? [] }
+
+    /// The difference from `older` to the latest response; nil when there
+    /// is no later one to compare with.
+    package func difference(from older: APIHistoryEntry) -> (text: String, added: Int, removed: Int)? {
+        guard let latest = history.first, latest.id != older.id else { return nil }
+        return APIHistory.difference(from: older, to: latest)
+    }
 
     package func send() {
         guard let workspace, kind == .request else { return }
