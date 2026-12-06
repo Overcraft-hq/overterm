@@ -770,9 +770,10 @@ package struct SandboxLabel: View {
 
     package var body: some View {
         if let said = AgentSandbox.said(launch, agent: agent) {
-            let colour: Color = if case .sandboxed = launch { theme.text2 } else { TerraformPanelView.remote }
+            let contained = if case .contained = launch { true } else { false }
+            let colour: Color = if case .sandboxed = launch { theme.text2 } else if contained { theme.text2 } else { TerraformPanelView.remote }
             HStack(spacing: 3) {
-                Image(systemName: "shield.lefthalf.filled").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).accessibilityHidden(true)
+                Image(systemName: contained ? "shippingbox" : "shield.lefthalf.filled").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).accessibilityHidden(true)
                 Text(verbatim: said.text).font(.system(size: ChromeMetrics.text(10), weight: .medium))
             }
             .foregroundStyle(colour)

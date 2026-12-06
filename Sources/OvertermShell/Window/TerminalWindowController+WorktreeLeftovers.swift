@@ -66,6 +66,7 @@ extension TerminalWindowController {
             // Its checkpoints go with it.
             Checkpoints.shared.pruneGone()
             TaskPortReservations.shared.pruneGone()
+            await pruneAgentContainers()
             await worktrees.refresh()
         } catch {
             switch error {

@@ -79,6 +79,21 @@ package struct AgentLaunch: Equatable, Sendable {
         /// checkout's profile, made into `-c` overrides on its line.
         package var codexSandbox: AgentSandbox.Profile? = nil
 
+        package init(
+            arguments: String = "", serving: Bool = false, geminiDefaults: (mcp: String, plain: String)? = nil,
+            geminiSystemDefaultsInUse: Bool = false, piNotify: String? = nil, claudeHooks: String? = nil, claudeSandboxSettings: String? = nil,
+            codexSandbox: AgentSandbox.Profile? = nil
+        ) {
+            self.arguments = arguments
+            self.serving = serving
+            self.geminiDefaults = geminiDefaults
+            self.geminiSystemDefaultsInUse = geminiSystemDefaultsInUse
+            self.piNotify = piNotify
+            self.claudeHooks = claudeHooks
+            self.claudeSandboxSettings = claudeSandboxSettings
+            self.codexSandbox = codexSandbox
+        }
+
         package static func == (a: Facts, b: Facts) -> Bool {
             a.arguments == b.arguments && a.serving == b.serving && a.geminiDefaults?.mcp == b.geminiDefaults?.mcp
                 && a.geminiDefaults?.plain == b.geminiDefaults?.plain && a.geminiSystemDefaultsInUse == b.geminiSystemDefaultsInUse

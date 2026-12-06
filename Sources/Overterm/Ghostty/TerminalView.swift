@@ -71,6 +71,10 @@ package final class TerminalView: NSView {
     /// Whether its agent was started in its own sandbox (`AgentSandbox`):
     /// its header's chip, and what the session keeps for a restore.
     package var sandbox: AgentSandbox.Launch = .none
+    /// A container pane's line (`AgentContainerSpec.execLine`): what its
+    /// shell was given to run, or — an isolated run, which never reaches a
+    /// `docker` — would have been.
+    package var containerCommand: String?
     /// A pod's tab (`e`, `A`, `t`): the pod's plain env values, which ⌘L
     /// on its output scrubs as the page's Logs tab does. In memory only.
     package var kubePodEnv: [(key: String, value: String)] = []
@@ -332,6 +336,7 @@ package final class TerminalView: NSView {
         // A stopped process would sit on the hangup until continued.
         resume()
         BrowserBridge.shared.removeConfig(forPane: processTag)
+        AgentContainerPanes.shared.closed(processTag)
         guard let surface else { return }
         self.surface = nil
         ghostty_surface_free(surface)

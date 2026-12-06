@@ -256,6 +256,8 @@ extension TerminalWindowController {
             guard let agent = PaneAgent.first([pane.processTag], tab: tab.id, in: snapshot) else {
                 reads[key] = nil
                 noteBridgeHint(nil, identity: nil, command: "", in: pane, of: tab)
+                // An agent in a container isn't in this Mac's tree: its pane says which it started.
+                if case .contained(let box) = pane.sandbox, let agent = box.agent { resumes[key] = AgentResume(agent: agent, isolation: .container) }
                 continue
             }
             noteBridgeHint(agent.kind, identity: agent.identity, command: agent.command, in: pane, of: tab)
