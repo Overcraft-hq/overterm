@@ -299,6 +299,7 @@ version is tagged `v<version>`.
 - Database: Stop stops the statement on the server — PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite and ksqlDB — and the tab says "Stopped on the server", or that it may still be running there where the kind can't stop it
 - Database: a connection the server or its SSH tunnel closed is shown as lost instead of open, with Reconnect on its row and in the result's tab; a read is run once more on a new connection by itself, a write never is
 - Database: Duplicate is in a bucket store's menu too, and a copy the keychain refuses is said instead of silently missing
+- Database: a saved query's click puts it in its console at the caret instead of running it (Run stays in its menu), ⌘K lists saved queries, Delete… asks first, and saving under a name already taken says "Replaces the one saved as …"
 
 ## 1.6.8 — 2026-11-26
 

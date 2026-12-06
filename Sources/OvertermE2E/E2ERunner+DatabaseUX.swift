@@ -93,6 +93,32 @@ extension E2ERunner {
         check("Reconnect opens it again", session.isOpen && !session.lost, "\(session.state)")
     }
 
+    /// DB-U10: a saved query's click — and ↩ on its row — puts it in the
+    /// console at the caret, not run; ⌘K lists it.
+    func databaseSavedQueryChecks(_ connection: DatabaseConnection, editor: EditorViewController) async {
+        let model = DatabaseModel.shared
+        let query = model.save("UX notes", text: "SELECT note FROM orders WHERE id = 1", on: connection.id)
+        defer { model.remove(query) }
+        let ran = model.history.count
+        app.insertInDatabaseConsole(connection, query.text)
+        check(
+            "a saved query goes into its console, not run",
+            await eventually(5) { editor.textView.string.contains(query.text) } && model.history.count == ran, editor.textView.string)
+        check("…and the editor has the keyboard", await eventually(3) { editor.view.window?.firstResponder === editor.textView })
+        let items = app.databasePaletteItems().map(\.title)
+        check("⌘K lists it", items.contains("Saved Query: UX notes — \(connection.name)"), "\(items)")
+        model.expanded.insert(connection.id.uuidString)
+        model.expanded.insert("\(connection.id.uuidString)/saved")
+        model.keyRow = DatabaseModel.savedQueryKey(query)
+        app.showDatabase(nil)
+        app.focusColumn(.sidebar)
+        let before = editor.textView.string.components(separatedBy: query.text).count
+        _ = databaseSidebarKey(36, "\r")
+        check(
+            "↩ on its row does the same", await eventually(5) { editor.textView.string.components(separatedBy: query.text).count > before },
+            editor.textView.string)
+    }
+
     /// DB-U1: the grid's keys and the console's bindable commands, on an
     /// editable result.
     func databaseGridKeyChecks(editor: EditorViewController, console: SQLConsole, rows: ResultEditor) async {

@@ -40,6 +40,8 @@ extension TerminalWindowController {
             }
         )
         actions.report = { [weak self] in self?.reportDatabaseError($0) }
+        actions.insert = { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) }
+        actions.deleteSaved = { [weak self] in self?.deleteSavedQuery($0) }
         return actions
     }
 
@@ -397,8 +399,33 @@ extension TerminalWindowController {
                         subtitle: "\(connection.kind.title) — users, roles, grants", symbol: "person.2"
                     ) { [weak self] _, _ in self?.openDatabasePage(.users, for: connection) })
             }
+            // Its saved queries, each into its console at the caret (DB-U10).
+            for query in DatabaseModel.shared.saved(for: connection.id) {
+                items.append(
+                    PaletteItem(
+                        id: "db.saved.\(query.id)", group: .action, title: "Saved Query: \(query.name) — \(connection.name)",
+                        subtitle: query.text.replacingOccurrences(of: "\n", with: " "), symbol: "bookmark"
+                    ) { [weak self] _, _ in self?.insertInDatabaseConsole(connection, query.text) })
+            }
         }
         return items
+    }
+
+    /// A saved query into the connection's console, after the caret's
+    /// statement, the caret on it and the editor given the keyboard — seen
+    /// and changed before ⌘↩ runs it (DB-U10).
+    package func insertInDatabaseConsole(_ connection: DatabaseConnection, _ sql: String) {
+        openDatabaseConsole(connection) { editor in editor.insertIntoConsole(sql) }
+    }
+
+    /// A saved query's Delete…, asked on the shared sheet first.
+    package func deleteSavedQuery(_ query: DatabaseModel.SavedQuery) {
+        guard let window else { return }
+        let connection = DatabaseModel.shared.store.connection(query.connection)
+        WriteConfirmation(
+            title: "Delete the saved query “\(query.name)”?", scope: connection?.name ?? query.name,
+            detail: VisibleText.displayed(query.text), button: "Delete", destroys: true
+        ).present(on: window) { _ in DatabaseModel.shared.remove(query) }
     }
 }
 

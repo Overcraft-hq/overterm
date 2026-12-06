@@ -44,7 +44,7 @@ extension TerminalWindowController {
         case .connection, .saved, .schema, .table, .folder:
             model.setOpen(row, !model.expanded.contains(row.key))
         case .savedQuery(let query):
-            databaseActions.run(row.connection, query.text)
+            insertInDatabaseConsole(row.connection, query.text)
         case .column:
             NSSound.beep()
         case .object(let bucket, let object, _):

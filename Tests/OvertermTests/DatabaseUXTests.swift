@@ -228,6 +228,29 @@ final class DatabaseUXTests: XCTestCase {
             "a bucket store's menu has Duplicate")
     }
 
+    // MARK: DB-U10
+
+    func testASavedQuerysClickInsertsAndItsDeleteAsks() {
+        let connection = DatabaseConnection(name: "Shop", kind: .postgres)
+        let query = DatabaseModel.SavedQuery(connection: connection.id, name: "orders", text: "SELECT * FROM orders")
+        let model = DatabaseModel(store: DatabaseStore(file: file, secrets: MemoryDatabaseSecrets()))
+        var inserted: String?
+        var actions = DatabaseActions(edit: { _, _ in }, delete: { _ in }, console: { _ in }, run: { _, _ in XCTFail("a click never runs it") })
+        actions.insert = { _, sql in inserted = sql }
+        let entries = DatabaseRowMenus.savedQuery(query, connection: connection, model: model, actions: actions)
+        XCTAssertEqual(RowMenuEntry.titles(entries), ["Insert into Console", "Run", "Copy Query", "—", "Rename…", "Delete…"])
+        if case .item(_, _, let action) = entries[0] { action() }
+        XCTAssertEqual(inserted, "SELECT * FROM orders")
+    }
+
+    func testSavingUnderATakenNameSaysWhatItReplaces() {
+        let id = UUID()
+        let saved = [DatabaseModel.SavedQuery(connection: id, name: "orders", text: "SELECT 1")]
+        XCTAssertEqual(SQLConsoleView.replaced("  orders ", among: saved)?.text, "SELECT 1", "trimmed, as save trims")
+        XCTAssertNil(SQLConsoleView.replaced("Orders", among: saved), "names are compared as saved")
+        XCTAssertNil(SQLConsoleView.replaced("  ", among: saved))
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]

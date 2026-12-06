@@ -188,16 +188,18 @@ package enum DatabaseRowMenus {
         [.item("Copy Name") { copy(column.name) }]
     }
 
-    /// A saved query: Run, its text copied, renamed, deleted.
+    /// A saved query: into the console (its click), Run, its text copied,
+    /// renamed, deleted — asked first (DB-U10).
     package static func savedQuery(_ query: DatabaseModel.SavedQuery, connection: DatabaseConnection, model: DatabaseModel, actions: DatabaseActions)
         -> [RowMenuEntry]
     {
         [
+            .item("Insert into Console") { actions.insert(connection, query.text) },
             .item("Run") { actions.run(connection, query.text) },
             .item("Copy Query") { copy(query.text) },
             .divider,
             .item("Rename…") { actions.rename("Rename Query", query.name) { model.rename(query, to: $0) } },
-            .item("Delete", destructive: true) { model.remove(query) },
+            .item("Delete…", destructive: true) { actions.deleteSaved(query) },
         ]
     }
 

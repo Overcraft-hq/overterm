@@ -120,20 +120,34 @@ package struct SQLConsoleView: View {
 
     private func savePopover(_ connection: DatabaseConnection) -> some View {
         let text = statement() ?? ""
+        let replaced = Self.replaced(savedName, among: model.saved(for: connection.id))
         return VStack(alignment: .leading, spacing: 8) {
             Text("Save Query").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
             TextField("Name", text: $savedName).textFieldStyle(.roundedBorder).frame(width: 260)
                 .onSubmit { keep(text, connection) }
             Text(verbatim: text.isEmpty ? "Put the caret in a query first." : text).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                 .foregroundStyle(theme.text3).lineLimit(4).frame(width: 260, alignment: .leading)
+            // The same name replaces: said before, never after (DB-U10).
+            if let replaced {
+                Text(verbatim: "Replaces the one saved as “\(replaced.name)”.").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.orangeText)
+                    .frame(width: 260, alignment: .leading).accessibilityIdentifier("consoleSaveReplaces")
+            }
             HStack {
                 Text(verbatim: "Under \(connection.name) in the panel").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
                 Spacer()
-                Button("Save") { keep(text, connection) }.keyboardShortcut(.defaultAction)
+                Button(replaced == nil ? "Save" : "Replace") { keep(text, connection) }.keyboardShortcut(.defaultAction)
                     .disabled(text.isEmpty || savedName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(12)
+    }
+
+    /// The saved query a name would replace — `DatabaseModel.save`'s rule:
+    /// the same name, trimmed, on the connection. Pure.
+    package static func replaced(_ name: String, among saved: [DatabaseModel.SavedQuery]) -> DatabaseModel.SavedQuery? {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return nil }
+        return saved.first { $0.name == name }
     }
 
     private func keep(_ text: String, _ connection: DatabaseConnection) {

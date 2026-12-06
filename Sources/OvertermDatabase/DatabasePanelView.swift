@@ -35,6 +35,10 @@ package struct DatabaseActions {
     package var rename: (_ title: String, _ current: String, _ done: @escaping (String) -> Void) -> Void = { _, _, _ in }
     /// Says what went wrong, in the window (a Duplicate the keychain refused).
     package var report: (Error) -> Void = { _ in }
+    /// A query into the connection's console at the caret, not run (a saved query's click).
+    package var insert: (DatabaseConnection, String) -> Void = { _, _ in }
+    /// Asks, then deletes the saved query.
+    package var deleteSaved: (DatabaseModel.SavedQuery) -> Void = { _ in }
 
     package init(
         edit: @escaping (DatabaseConnection?, DatabaseKind?) -> Void, delete: @escaping (DatabaseConnection) -> Void, console: @escaping (DatabaseConnection) -> Void,
@@ -579,7 +583,7 @@ private struct SessionTransfers: View {
     }
 }
 
-/// A connection's saved queries: a click runs one in its console.
+/// A connection's saved queries: a click puts one in its console at the caret, not run (DB-U10).
 private struct SavedQueriesTree: View {
     let connection: DatabaseConnection
     @ObservedObject var model: DatabaseModel
@@ -607,7 +611,7 @@ private struct SavedQueriesTree: View {
                         anchor: model.keyAnchor
                     ) {
                         model.press(queryKey)
-                        actions.run(connection, query.text)
+                        actions.insert(connection, query.text)
                     }
                     .id(queryKey)
                     .help(query.text)
