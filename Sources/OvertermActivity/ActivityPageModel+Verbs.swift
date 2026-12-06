@@ -175,9 +175,12 @@ extension ActivityPageModel {
     }
 
     /// `k`, `K`, `x`, `p`, `b`, `n` on the selected process: `k`'s verb decided on the
-    /// process read again as its sheet opens.
+    /// process read again as its sheet opens. Over several rows `k`, `K`
+    /// and `p` are the selection's (`pressSelectionKey`).
     package func pressSignalKey(_ key: ActivityKey) -> Bool {
-        guard selection.count == 1 else { return refuse(selection.isEmpty ? Self.nothingSelected : Self.severalSelected) }
+        // Several rows: `k`, `K` and `p` act on the selection, one sheet.
+        if selection.count > 1 { return pressSelectionKey(key) }
+        guard selection.count == 1 else { return refuse(Self.nothingSelected) }
         // An ended row's pid may be another's already: never acted on.
         guard let row = selectedProcess else { return refuse(Self.notForThisRow) }
         switch key {

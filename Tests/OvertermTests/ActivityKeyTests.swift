@@ -215,7 +215,7 @@ final class ActivityKeyTests: XCTestCase {
 
     /// One verb list for the detail's bar and the row's menu: what can't be
     /// done greyed with why; ↩ to its tab and pane, `s` to Sample, ⌥o the
-    /// default browser; several rows: Copy.
+    /// default browser; several rows: Stop, Force Quit, Suspend, Keep, Copy.
     func testTheVerbsAreOneList() async throws {
         let (page, monitor) = try await page()
         defer { monitor.stop() }
@@ -228,6 +228,7 @@ final class ActivityKeyTests: XCTestCase {
             var stopped: [ActivityProcessID] = []
             var lowered: [ActivityProcessID] = []
             var asked: [(ActivityBrief, UUID?)] = []
+            var together: [(ActivitySelectionVerb, [ActivityProcessID])] = []
         }
         let box = Box()
         page.actions.ask = { brief, tab in box.asked.append((brief, tab)) }
@@ -312,7 +313,23 @@ final class ActivityKeyTests: XCTestCase {
         verbs.first { $0.title == "Copy" }?.perform()
         XCTAssertEqual(box.copied.last, ["acme-server\t1102"])
         XCTAssertEqual(page.verbs(for: [other.id]) { _ in }.first { $0.title == "Go to Tab" }?.unavailable, "It runs outside every tab")
-        XCTAssertEqual(page.verbs(for: [server.id, other.id]) { _ in }.map(\.title), ["Copy 2 Rows"])
+        // Several rows (6.10, The sheet): Stop, Force Quit, Suspend, Keep and
+        // Copy — `k`, `K`, `p` theirs, handed to the window with every row.
+        page.actions.actOnSelection = { verb, rows in box.together.append((verb, rows.map(\.identity))) }
+        let several = page.verbs(for: [server.id, other.id]) { _ in }
+        XCTAssertEqual(several.map(\.title), ["Stop 2 Processes…", "Force Quit 2 Processes…", "Suspend 2 Processes…", "Keep", "Copy 2 Rows"])
+        XCTAssertEqual(several.first { $0.title == "Keep" }?.unavailable, ActivityPageModel.keepIsLeftBehinds, "neither is Left Behind")
+        page.selection = [server.id, other.id]
+        XCTAssertTrue(page.press("k"))
+        XCTAssertEqual(box.together.last?.0, .stop)
+        XCTAssertEqual(Set(box.together.last?.1 ?? []), [server.identity, other.identity])
+        XCTAssertTrue(page.press("K"))
+        XCTAssertEqual(box.together.last?.0, .forceQuit)
+        XCTAssertTrue(page.press("p"))
+        XCTAssertEqual(box.together.last?.0, .suspend)
+        XCTAssertTrue(page.press("x"), "x acts on one row: said")
+        XCTAssertEqual(page.keySaid, ActivityPageModel.severalSelected)
+        XCTAssertEqual(box.together.count, 3)
     }
 
     /// A process Activity stopped reads as Activity's stop on its verbs once

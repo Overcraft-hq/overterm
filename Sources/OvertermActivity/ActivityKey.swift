@@ -116,10 +116,10 @@ package enum ActivityKey: String, ResourceKey {
         case .mine: "Yours only, or everyone's"
         case .connections: "Listening: your established connections too, paired end to end"
         case .free: "Listening: free the port through its owner — Stop Container, Stop Forward, Disconnect, Stop the Service, AirPlay's switch — or your process's own verb (Interrupt, Stop, Quit)"
-        case .stop: "Stop it as its class asks: Interrupt a pane's foreground job (⌃C typed), Stop Agent, an app's Quit, Stop — asked (⌫ too)"
-        case .forceQuit: "Force Quit: SIGKILL to it alone — asked, and \"Stop it first?\" unless a Stop didn't end it"
+        case .stop: "Stop it as its class asks: Interrupt a pane's foreground job (⌃C typed), Stop Agent, an app's Quit, Stop — asked (⌫ too); several rows: one sheet listing each"
+        case .forceQuit: "Force Quit: SIGKILL to it alone — asked, and \"Stop it first?\" unless a Stop didn't end it; several rows: one sheet listing each"
         case .signal: "Send a signal: HUP, INT, QUIT, TERM, USR1, USR2, KILL, STOP or CONT — asked"
-        case .suspend: "Suspend it — a pane's job with its pane, else with its tree — or Resume what Activity stopped"
+        case .suspend: "Suspend it — a pane's job with its pane, else with its tree — or Resume what Activity stopped; several rows: each alone, one sheet"
         case .background: "Run in Background, or Normally again — only what Activity put there"
         case .lower: "Lower Priority: nice +5, +10 or 20 — asked, since only an administrator raises it back"
         // The window's Ask an Agent by name, not its key: that is the person's to rebind.
