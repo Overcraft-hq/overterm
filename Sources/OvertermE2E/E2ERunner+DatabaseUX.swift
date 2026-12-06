@@ -1,0 +1,87 @@
+#if E2E
+import AppKit
+
+/// The database client's UX items (issue-tracker#89): checks the
+/// `database` and `databaseOps` scenarios run on their SQLite files.
+extension E2ERunner {
+    /// A key as the sidebar's key view hands it on.
+    func databaseSidebarKey(_ code: UInt16, _ characters: String) -> Bool {
+        guard
+            let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: app.window?.windowNumber ?? 0, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+        else { return false }
+        return app.sidebarKey(event)
+    }
+
+    /// DB-U1: the panel's tree by keyboard — ↑↓ walk, → opens and steps
+    /// in, ← closes and goes up, `m` opens the right click's menu.
+    func databaseTreeKeyChecks(_ connection: DatabaseConnection) async {
+        let model = DatabaseModel.shared
+        app.showDatabase(nil)
+        app.focusColumn(.sidebar)
+        check("the Database panel takes the keyboard", app.focusedColumn == .sidebar)
+        let key = connection.id.uuidString
+        model.keyRow = nil
+        _ = databaseSidebarKey(125, "\u{F701}")
+        check("↓ picks the first row", model.keyRow != nil && model.keyRow == model.keyRows().first?.key, model.keyRow ?? "none")
+        model.keyRow = key
+        model.expanded.remove(key)
+        _ = databaseSidebarKey(124, "\u{F703}")
+        check("→ opens the connection", await eventually(5) { model.expanded.contains(key) && model.session(connection).isOpen })
+        let schemaKey = "\(key)/main"
+        model.expanded.remove(schemaKey)
+        model.expanded.remove("\(key)/main/orders")
+        model.keyRow = schemaKey
+        _ = databaseSidebarKey(124, "\u{F703}")
+        check("→ on a schema reads its tables", await eventually(5) { model.keyRows().contains { $0.key == "\(key)/main/orders" } }, "\(model.keyRows().map(\.key))")
+        _ = databaseSidebarKey(124, "\u{F703}")
+        check("…and → again steps into it", model.keyRow == "\(key)/main/orders", model.keyRow ?? "none")
+        var titles: [String] = []
+        app.sidebarMenuRecorder = {
+            titles = $0
+            return true
+        }
+        _ = databaseSidebarKey(46, "m")
+        app.sidebarMenuRecorder = nil
+        check("m opens the table's menu, the right click's list", titles.first == "Select Top 100", "\(titles)")
+        _ = databaseSidebarKey(123, "\u{F702}")
+        check("← on a closed table goes up to its schema", model.keyRow == schemaKey, model.keyRow ?? "none")
+        _ = databaseSidebarKey(123, "\u{F702}")
+        check("← on the open schema closes it", !model.expanded.contains(schemaKey))
+        _ = databaseSidebarKey(53, "\u{1B}")
+        check("Esc gives the keyboard back to the terminal", app.focusedColumn == .terminal)
+    }
+
+    /// DB-U1: the grid's keys and the console's bindable commands, on an
+    /// editable result.
+    func databaseGridKeyChecks(editor: EditorViewController, console: SQLConsole, rows: ResultEditor) async {
+        check(
+            "Focus Results gives the grid the keyboard",
+            await eventually(3) { editor.perform("database.focusResults") && editor.view.window?.firstResponder is GridTableView })
+        guard let grid = EditorViewController.grid(in: editor.view), let coordinator = grid.coordinator else { return check("the grid", false) }
+        coordinator.pick(row: 1, column: 2)
+        check("↩ and F2 edit the column last clicked", coordinator.editColumn(row: 1) == 2)
+        if let delete = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: editor.view.window?.windowNumber ?? 0, context: nil,
+            characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: false, keyCode: 51)
+        {
+            grid.keyDown(with: delete)
+        }
+        check("⌫ marks the selected row deleted", rows.edits.deleted.contains(1), "\(rows.edits)")
+        var asked = false
+        let confirm = console.confirmWrite
+        console.confirmWrite = { _ in
+            asked = true
+            return false
+        }
+        check("⌘S saves them, asked first", coordinator.perform(.save))
+        check("…the question is Save's own", await eventually(3) { asked })
+        console.confirmWrite = confirm
+        rows.discard()
+        let before = console.current?.id
+        check("Next Result Tab moves to the next tab", editor.perform("database.nextResult") && console.current?.id != before)
+        check("Previous Result Tab goes back", editor.perform("database.previousResult") && console.current?.id == before)
+    }
+}
+#endif

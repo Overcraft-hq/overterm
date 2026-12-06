@@ -1,0 +1,303 @@
+import AppKit
+
+/// The Database panel's row menus: one list a row, drawn by SwiftUI for
+/// the right click and by AppKit for the keyboard's `m` (docs/vocabulary.md,
+/// rule 16) — DB-U1. A verb a read-only connection refuses is listed greyed.
+@MainActor
+package enum DatabaseRowMenus {
+    /// The menu of a row the keyboard walks; empty when it has none.
+    package static func entries(_ row: DatabaseTreeRow, model: DatabaseModel, actions: DatabaseActions) -> [RowMenuEntry] {
+        let connection = row.connection
+        switch row.role {
+        case .connection:
+            return connection.kind.isStorage
+                ? storageConnection(connection, session: model.storage(connection), model: model, actions: actions)
+                : self.connection(connection, session: model.session(connection), model: model, actions: actions)
+        case .saved: return []
+        case .savedQuery(let query): return savedQuery(query, connection: connection, model: model, actions: actions)
+        case .schema(let schema): return self.schema(schema, connection: connection, session: model.session(connection), actions: actions)
+        case .table(let table): return self.table(table, connection: connection, actions: actions)
+        case .column(let column): return self.column(column)
+        case .folder(let bucket, let prefix):
+            return folder(bucket: bucket, prefix: prefix, treeKey: row.key, session: model.storage(connection), model: model, actions: actions)
+        case .object(let bucket, let object, let parent):
+            return self.object(object, bucket: bucket, parent: parent, session: model.storage(connection), actions: actions)
+        }
+    }
+
+    // MARK: Databases
+
+    package static func connection(_ connection: DatabaseConnection, session: DatabaseSession, model: DatabaseModel, actions: DatabaseActions) -> [RowMenuEntry] {
+        var entries: [RowMenuEntry] = [.item("New Console") { actions.console(connection) }]
+        if connection.kind.isRedis { entries.append(.item("Server Info") { actions.redisServer(session) }) }
+        // Redis's own page is its Server Info: the shared one's reads are its agents'.
+        if connection.kind.features.contains(.monitoring), !connection.kind.isRedis { entries.append(.item("Server") { actions.server(connection) }) }
+        if connection.kind.features.contains(.users) { entries.append(.item("Users & Roles") { actions.users(connection) }) }
+        if session.isOpen {
+            entries.append(.item("Disconnect") { model.disconnect(connection) })
+        } else {
+            entries.append(
+                .item("Connect") {
+                    model.expanded.insert(connection.id.uuidString)
+                    Task { await session.open() }
+                })
+        }
+        entries += [
+            .divider,
+            .item("Edit Connection…") { actions.edit(connection, nil) },
+            .item("Duplicate") { duplicate(connection, model: model) },
+            .item("Delete Connection…", destructive: true) { actions.delete(connection) },
+        ]
+        return entries
+    }
+
+    /// A copy of the connection, its secrets with it.
+    package static func duplicate(_ connection: DatabaseConnection, model: DatabaseModel) {
+        var copy = connection
+        copy.id = UUID()
+        copy.name += " copy"
+        try? model.store.save(
+            copy, password: model.store.secrets.value(.password, for: connection.id),
+            serviceAccount: model.store.secrets.value(.serviceAccount, for: connection.id),
+            sshSecret: model.store.secrets.value(.ssh, for: connection.id),
+            secrets: DatabaseSession.otherSecrets(connection, model.store.secrets))
+    }
+
+    package static func schema(_ schema: String, connection: DatabaseConnection, session: DatabaseSession, actions: DatabaseActions) -> [RowMenuEntry] {
+        var entries: [RowMenuEntry] = []
+        if connection.kind == .kafka {
+            if schema == KafkaText.topicsSchema {
+                // A write: asked in the console as any is; refused on a read-only connection.
+                entries.append(
+                    connection.readOnly
+                        ? .unavailable("Create Topic…")
+                        : .item("Create Topic…") {
+                            actions.prompt("Create Topic", KafkaText.createPromptDetail) { name in
+                                actions.run(connection, KafkaText.statement(.createTopic(KafkaWire.NewTopic(name: name))))
+                            }
+                        })
+            }
+            entries.append(.item("New Console") { actions.console(connection) })
+        } else if connection.kind == .kafkaConnect {
+            entries += [
+                .item("List Connectors") { actions.run(connection, ConnectText.statement(.connectors)) },
+                .item("Worker Info") { actions.run(connection, ConnectText.statement(.info)) },
+                .item("New Console") { actions.console(connection) },
+            ]
+        } else if connection.kind == .ksqldb {
+            if let show = KsqlText.show(schema) { entries.append(.item("Show \(schema.capitalized)") { actions.run(connection, show) }) }
+            entries.append(.item("New Console") { actions.console(connection) })
+        } else {
+            entries.append(.item("Use as Default Schema") { session.schema = schema })
+        }
+        entries.append(.item("Copy Name") { copy(schema) })
+        return entries
+    }
+
+    /// A write the connection may refuse: greyed on a read-only one.
+    private static func write(_ title: String, _ connection: DatabaseConnection, destructive: Bool = false, _ action: @escaping @MainActor () -> Void)
+        -> RowMenuEntry
+    {
+        connection.readOnly ? .unavailable(title) : .item(title, destructive: destructive, action: action)
+    }
+
+    package static func table(_ table: CatalogTable, connection: DatabaseConnection, actions: DatabaseActions) -> [RowMenuEntry] {
+        let run = { (sql: String) in actions.run(connection, sql) }
+        if connection.kind == .kafka, table.schema == KafkaText.topicsSchema {
+            return [
+                .item("Peek Newest 100") { run(select(table, limit: 100, on: connection)) },
+                // Its new records as they come, as no group (KAFKA-7).
+                .item("Follow New Messages") { run(KafkaText.statement(.tail(topic: table.name, partition: nil, from: .latest))) },
+                .item("Show Configs") { run(KafkaText.statement(.configs(table.name))) },
+                .item("New Console") { actions.console(connection) },
+                .divider,
+                // Its name typed in the question the console asks (`KafkaText.typedName`).
+                write("Delete Topic…", connection, destructive: true) { run(KafkaText.statement(.deleteTopic(table.name))) },
+                .divider,
+                .item("Copy Name") { copy(table.name) },
+            ]
+        }
+        if connection.kind == .kafka, table.schema == KafkaText.groupsSchema {
+            return [
+                .item("Show Lag") { run(select(table, limit: 100, on: connection)) },
+                .item("New Console") { actions.console(connection) },
+                .divider,
+                // Each asked with its old → new first (`KafkaText.preview`), and only while the group is empty.
+                write("Reset Offsets to Earliest…", connection) {
+                    run(KafkaText.statement(.resetOffsets(group: table.name, topic: nil, to: .earliest, execute: true)))
+                },
+                write("Reset Offsets to Latest…", connection) {
+                    run(KafkaText.statement(.resetOffsets(group: table.name, topic: nil, to: .latest, execute: true)))
+                },
+                .divider,
+                .item("Copy Name") { copy(table.name) },
+            ]
+        }
+        if connection.kind == .kafkaConnect, table.schema == ConnectText.connectorsSchema {
+            let name = table.name
+            return [
+                .item("Status") { run(ConnectText.statement(.status(name))) },
+                .item("Config") { run(ConnectText.statement(.config(name))) },
+                .item("New Console") { actions.console(connection) },
+                // Writes: run in the console as typed ones are; refused on a read-only connection.
+                .divider,
+                write("Pause", connection) { run(ConnectText.statement(.pause(name))) },
+                write("Resume", connection) { run(ConnectText.statement(.resume(name))) },
+                write("Restart", connection) { run(ConnectText.statement(.restart(name, task: nil, onlyFailed: false))) },
+                write("Restart Failed Tasks", connection) { run(ConnectText.statement(.restart(name, task: nil, onlyFailed: true))) },
+                .divider,
+                // Its name typed in the question the console asks (`ConnectText.typedName`).
+                write("Delete Connector…", connection, destructive: true) { run(ConnectText.statement(.delete(name))) },
+                .divider,
+                .item("Copy Name") { copy(name) },
+            ]
+        }
+        if connection.kind == .ksqldb {
+            var entries: [RowMenuEntry] = []
+            if let browse = KsqlText.browse(table, limit: 100) { entries.append(.item(KsqlText.browseTitle(table)) { run(browse) }) }
+            if table.schema == KsqlText.streamsSchema || table.schema == KsqlText.tablesSchema {
+                entries.append(.item("Describe") { run("DESCRIBE \(KsqlText.identifier(table.name));") })
+            }
+            entries.append(.item("New Console") { actions.console(connection) })
+            if table.schema == KsqlText.queriesSchema {
+                // A write: asked as a destructive statement is; refused on a read-only connection.
+                entries += [.divider, write("Terminate…", connection, destructive: true) { run("TERMINATE \(table.name);") }]
+            }
+            return entries + [.divider, .item("Copy Name") { copy(table.name) }]
+        }
+        if connection.kind == .kafkaConnect { return [.item("Copy Class") { copy(table.name) }] }
+        if connection.kind.isMongo {
+            return [
+                .item("Find First 100") { run(select(table, limit: 100, on: connection)) },
+                .item("New Console") { actions.console(connection) },
+                .divider,
+                .item("Copy Name") { copy(table.name) },
+                .item("Copy Namespace") { copy("\(table.schema).\(table.name)") },
+                .item("Copy find()") { copy(select(table, limit: 100, on: connection)) },
+            ]
+        }
+        return [
+            .item("Select Top 100") { run(select(table, limit: 100, on: connection)) },
+            .item("New Console") { actions.console(connection) },
+            .divider,
+            .item("Copy Name") { copy(table.name) },
+            .item("Copy Qualified Name") { copy(qualified(table, on: connection)) },
+            .item("Copy SELECT") { copy(select(table, limit: 100, on: connection)) },
+        ]
+    }
+
+    package static func column(_ column: CatalogColumn) -> [RowMenuEntry] {
+        [.item("Copy Name") { copy(column.name) }]
+    }
+
+    /// A saved query: Run, its text copied, renamed, deleted.
+    package static func savedQuery(_ query: DatabaseModel.SavedQuery, connection: DatabaseConnection, model: DatabaseModel, actions: DatabaseActions)
+        -> [RowMenuEntry]
+    {
+        [
+            .item("Run") { actions.run(connection, query.text) },
+            .item("Copy Query") { copy(query.text) },
+            .divider,
+            .item("Rename…") { actions.rename("Rename Query", query.name) { model.rename(query, to: $0) } },
+            .item("Delete", destructive: true) { model.remove(query) },
+        ]
+    }
+
+    package static func qualified(_ table: CatalogTable, on connection: DatabaseConnection) -> String {
+        switch connection.kind {
+        case .elasticsearch, .opensearch: return table.name
+        case .sqlite: return quote(table.name, on: connection)
+        case .bigquery: return "`\(connection.project).\(table.schema).\(table.name)`"
+        default: return "\(quote(table.schema, on: connection)).\(quote(table.name, on: connection))"
+        }
+    }
+
+    /// A name quoted only when it has to be.
+    package static func quote(_ name: String, on connection: DatabaseConnection) -> String {
+        let plain = name.range(of: #"^[a-z_][a-z0-9_]*$"#, options: .regularExpression) != nil
+        if plain { return name }
+        return [.mysql, .mariadb, .clickhouse].contains(connection.kind) ? "`\(name)`" : "\"\(name.replacingOccurrences(of: "\"", with: "\"\""))\""
+    }
+
+    package static func select(_ table: CatalogTable, limit: Int, on connection: DatabaseConnection) -> String {
+        if connection.kind.isMongo { return MongoText.find(table.name, in: table.schema, limit: limit) }
+        // An index's documents, as Kibana's Dev Tools asks for them — with
+        // their versions, which an edit of them is made on.
+        if connection.kind.isSearch { return "GET /\(table.name)/_search\n{\n  \"size\": \(limit),\n  \"seq_no_primary_term\": true\n}" }
+        return DatabaseKind.browseStatement(connection, table: table, limit: limit) ?? "SELECT * FROM \(qualified(table, on: connection)) LIMIT \(limit);"
+    }
+
+    // MARK: Storage
+
+    package static func storageConnection(_ connection: DatabaseConnection, session: StorageSession, model: DatabaseModel, actions: DatabaseActions)
+        -> [RowMenuEntry]
+    {
+        var entries: [RowMenuEntry] = [.item("Refresh") { Task { await session.refresh() } }]
+        if !connection.readOnly {
+            entries.append(
+                .item("New Bucket…") { actions.prompt("New Bucket", "In \(connection.name)") { name in Task { await session.newBucket(name) } } })
+        }
+        entries.append(.divider)
+        if session.isOpen { entries.append(.item("Disconnect") { model.disconnect(connection) }) }
+        entries += [
+            .item("Edit Connection…") { actions.edit(connection, nil) },
+            .item("Delete Connection…", destructive: true) { actions.delete(connection) },
+        ]
+        return entries
+    }
+
+    package static func folder(bucket: String, prefix: String, treeKey: String, session: StorageSession, model: DatabaseModel, actions: DatabaseActions)
+        -> [RowMenuEntry]
+    {
+        let readOnly = session.connection.readOnly
+        var entries: [RowMenuEntry] = []
+        if !readOnly {
+            entries += [
+                .item("Upload Files…") { actions.upload(session, bucket, prefix) },
+                .item("New Folder…") {
+                    actions.prompt("New Folder", "In \(session.client.path(bucket: bucket, key: prefix))") { name in
+                        model.expanded.insert(treeKey)
+                        Task { await session.newFolder(name, in: bucket, prefix: prefix) }
+                    }
+                },
+            ]
+        }
+        entries += [
+            .item("Refresh") { Task { await session.refresh(bucket, prefix) } },
+            .divider,
+            .item("Copy Path") { copy(session.client.path(bucket: bucket, key: prefix)) },
+        ]
+        if !prefix.isEmpty, !readOnly {
+            entries += [
+                .divider,
+                .item("Delete Folder…", destructive: true) {
+                    Task {
+                        let keys = await session.keys(for: prefix, in: bucket)
+                        let parent = String(prefix.dropLast().split(separator: "/").dropLast().joined(separator: "/"))
+                        actions.deleteObjects(session, bucket, keys.isEmpty ? [prefix] : keys + [prefix], parent.isEmpty ? "" : parent + "/")
+                    }
+                },
+            ]
+        }
+        return entries
+    }
+
+    package static func object(_ object: StorageObject, bucket: String, parent: String, session: StorageSession, actions: DatabaseActions) -> [RowMenuEntry] {
+        var entries: [RowMenuEntry] = [
+            .item("Open") { actions.openObject(session, bucket, object) },
+            .item("Download…") { actions.download(session, bucket, object) },
+            .divider,
+            .item("Copy Path") { copy(session.client.path(bucket: bucket, key: object.key)) },
+            .item("Copy Link") { actions.copyLink(session, bucket, object.key) },
+        ]
+        if !session.connection.readOnly {
+            entries += [.divider, .item("Delete…", destructive: true) { actions.deleteObjects(session, bucket, [object.key], parent) }]
+        }
+        return entries
+    }
+
+    package static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}

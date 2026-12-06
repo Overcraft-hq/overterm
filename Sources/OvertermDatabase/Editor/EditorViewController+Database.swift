@@ -128,6 +128,24 @@ extension EditorViewController {
         return true
     }
 
+    /// The keyboard to the result's grid, its first row picked when none
+    /// is (DB-U1). False when the result has no grid.
+    @discardableResult
+    package func focusConsoleResults() -> Bool {
+        guard isViewLoaded, let consoleHost, let window = view.window, let grid = Self.grid(in: consoleHost) else { return false }
+        if grid.selectedRow < 0, grid.numberOfRows > 0 { grid.selectRowIndexes([0], byExtendingSelection: false) }
+        return window.makeFirstResponder(grid)
+    }
+
+    /// The first result grid inside `view`, depth first.
+    package static func grid(in view: NSView) -> GridTableView? {
+        if let grid = view as? GridTableView { return grid }
+        for sub in view.subviews {
+            if let found = grid(in: sub) { return found }
+        }
+        return nil
+    }
+
     package func runConsoleAll() {
         guard let console = active?.sqlConsole else { return }
         let text = textView.string as NSString

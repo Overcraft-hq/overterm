@@ -202,6 +202,15 @@ package final class SQLConsole: ObservableObject {
 
     package var current: Run? { runs.first { $0.id == selected } ?? runs.last }
 
+    /// The next (or previous) result's tab, wrapping. False with none.
+    @discardableResult
+    package func selectResult(by step: Int) -> Bool {
+        guard !runs.isEmpty else { return false }
+        let at = runs.firstIndex { $0.id == current?.id } ?? runs.count - 1
+        selected = runs[((at + step) % runs.count + runs.count) % runs.count].id
+        return true
+    }
+
     // MARK: Editing rows
 
     /// A run's editor — when its connection edits rows and the run has rows;

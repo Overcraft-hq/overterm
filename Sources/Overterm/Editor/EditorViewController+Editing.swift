@@ -166,7 +166,7 @@ extension EditorViewController: CodeTextViewHost {
             buffer.wrapOverride = !(textView.textContainer?.widthTracksTextView ?? false)
             applyWrap()
         case "editor.toggleZoom": onToggleZoom?()
-        case "terraform.validate":
+        case "terraform.validate", "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults":
             return Self.hooks.command.firstAnswer({ $0(self, id, buffer) }) ?? false
         case "editor.markdownPreview":
             guard buffer.language?.id == "markdown" else { return false }
@@ -218,6 +218,8 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.inlineDiff": return canShowInlineDiff(buffer)
             case "editor.nextChange", "editor.previousChange", "editor.revertHunk": return buffer.inlineDiff != nil
             case "terraform.validate": return buffer.terraformPart != nil
+            // A console's: only under a `.sql` file's console.
+            case "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults": return buffer.consolePart != nil
             case "editor.nextFile", "editor.previousFile": return buffers.count > 1
             case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty
             default: return true

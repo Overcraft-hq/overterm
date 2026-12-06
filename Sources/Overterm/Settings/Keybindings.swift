@@ -529,6 +529,11 @@ package enum KeyCommands {
         .init("editor.revertHunk", "Revert Hunk", group: "Editor", editor: true),
         // No default key (analysis 7: bindable); ⌥⌘E and ⌃⌘E are the panel's and the switcher's.
         .init("terraform.validate", "Validate Terraform", group: "Editor", editor: true),
+        // A SQL console's (DB-U1): no default keys, bindable.
+        .init("database.runAll", "Run All Statements", group: "Editor", editor: true),
+        .init("database.nextResult", "Next Result Tab", group: "Editor", editor: true),
+        .init("database.previousResult", "Previous Result Tab", group: "Editor", editor: true),
+        .init("database.focusResults", "Focus Results", group: "Editor", editor: true),
         .init("editor.closeFile", "Close File", group: "Editor", key: "cmd+w", editor: true),
         .init("editor.nextFile", "Next File", group: "Editor", key: "alt+cmd+right", editor: true),
         .init("editor.previousFile", "Previous File", group: "Editor", key: "alt+cmd+left", editor: true),

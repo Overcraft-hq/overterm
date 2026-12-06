@@ -45,6 +45,8 @@ extension TerminalWindowController {
         // The window in front, not the one that set these last (TERM-G3).
         EditorViewController.onNewDatabaseConnection = { WindowList.front?.editDatabaseConnection(nil, kind: nil) }
         EditorViewController.onOpenTrace = { id in WindowList.front?.openTrace(id) }
+        // A click on a Database row puts the keyboard there (DB-U1): the model is the app's.
+        DatabaseModel.shared.takeKeyboard = { _ = WindowList.front?.focusColumn(.sidebar) }
     }
 
     /// View ▸ Database (⌥⌘B): the sidebar, on the database panel.

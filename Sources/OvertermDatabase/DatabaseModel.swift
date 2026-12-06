@@ -240,6 +240,14 @@ package final class DatabaseModel: ObservableObject {
     /// Open folders of the tree: connection ids, `id/schema`, `id/schema/table`.
     @Published package var expanded: Set<String> = []
     @Published package var filter = ""
+    /// The row the keyboard stands on (DB-U1), by its tree key: ↑↓ move
+    /// it, → ← open and close, ↩ does the row's click, `m` its menu.
+    @Published package var keyRow: String?
+    /// The view behind the row the keyboard stands on: where `m` opens its menu.
+    package let keyAnchor = RowMenuAnchor.Holder()
+    /// The front window's: the keyboard to the sidebar, so a click on a row
+    /// is followed by its keys.
+    package var takeKeyboard: () -> Void = {}
     @Published package private(set) var history: [HistoryItem] = []
     /// Queries kept by name, a connection's under it in the panel.
     @Published package private(set) var saved: [SavedQuery] = []

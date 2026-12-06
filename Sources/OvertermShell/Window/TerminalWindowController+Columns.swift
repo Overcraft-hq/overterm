@@ -127,7 +127,8 @@ extension TerminalWindowController {
     /// `r` runs, `e` edits, ⌫ deletes after asking), Notes (Files' keys,
     /// NOTE-U3), the API client's tree
     /// (`APITreeKey`: ⌘↩ sends, ⌫ moves to the Trash after asking) and
-    /// Terraform (`TerraformPanelKey`); the other panels Esc alone. Overgit's
+    /// Terraform (`TerraformPanelKey`), Database (`databasePanelKey`); the
+    /// other panels Esc alone. Overgit's
     /// Changes: Space stages, unstages or marks resolved, `c` goes to the
     /// commit message. `m` (⇧F10) opens the row's menu in every panel
     /// with keyboard rows (docs/vocabulary.md, rule 16). Only ever the
@@ -195,6 +196,8 @@ extension TerminalWindowController {
             return overgitKey(key)
         case .notes:
             return notesKey(key)
+        case .database:
+            return databasePanelKey(key)
         case .api:
             let api = apiWorkspace
             switch key {
