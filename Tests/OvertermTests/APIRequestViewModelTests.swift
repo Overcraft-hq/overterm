@@ -155,4 +155,68 @@ final class APIRequestViewModelTests: XCTestCase {
         let typed = await settles { request.undefinedVariables == ["id"] }
         XCTAssertTrue(typed, "\(request.undefinedVariables)")
     }
+
+    // MARK: API-U8 — a credential typed into the file, moved to the keychain
+
+    func testWhatLooksLikeACredential() {
+        XCTAssertTrue(APIRequestModel.looksLikeCredential("sk_live_abcdefgh1234", field: "token"))
+        XCTAssertTrue(APIRequestModel.looksLikeCredential("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc", field: "apiKey"))
+        XCTAssertFalse(APIRequestModel.looksLikeCredential("{{token}}", field: "token"), "already a variable")
+        XCTAssertFalse(APIRequestModel.looksLikeCredential("", field: "token"))
+        XCTAssertFalse(APIRequestModel.looksLikeCredential("abc", field: "token"), "too short to be one")
+        XCTAssertFalse(APIRequestModel.looksLikeCredential("sk_live_abcdefgh1234", field: "username"), "not a secret's field")
+        XCTAssertEqual(APIRequestModel.variableName("X-API-Key"), "X-API-Key")
+        XCTAssertEqual(APIRequestModel.variableName("api key!"), "apikey")
+        XCTAssertNil(APIRequestModel.variableName("  "))
+    }
+
+    private func oneCollection(_ environment: String) throws -> (APIWorkspace, MemorySecretStore, URL) {
+        let root = dir.appendingPathComponent("c", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("environments"), withIntermediateDirectories: true)
+        try "{\"version\":\"1\",\"name\":\"C\"}".write(to: root.appendingPathComponent("bruno.json"), atomically: true, encoding: .utf8)
+        try environment.write(to: root.appendingPathComponent("environments/Local.bru"), atomically: true, encoding: .utf8)
+        let store = MemorySecretStore()
+        let workspace = APIWorkspace(secrets: store, scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        return (workspace, store, root)
+    }
+
+    func testMovingATokenToASecretIsOneEditAndTheKeychain() throws {
+        let (workspace, store, root) = try oneCollection("vars {\n  baseUrl: http://x\n}\n")
+        let text =
+            "meta {\n  name: R\n  type: http\n  seq: 1\n}\n\nget {\n  url: {{baseUrl}}/\n  body: none\n  auth: bearer\n}\n\nauth:bearer {\n  token: sk_live_abcdefgh1234\n}\n"
+        let request = APIRequestModel(url: root.appendingPathComponent("R.bru"), text: text, workspace: workspace)
+        var edits: [String] = []
+        request.onEdit = { edits.append($0) }
+        XCTAssertNotNil(request.secretOffer(.bearer))
+        XCTAssertNil(request.secretOffer(.bearer)?.environment, "no environment: said, nothing to move to")
+        workspace.environmentName = "Local"
+        let offer = try XCTUnwrap(request.secretOffer(.bearer))
+        XCTAssertEqual(offer, APIRequestModel.SecretOffer(block: "auth:bearer", field: "token", name: "token", environment: "Local"))
+        request.moveToSecret(offer)
+        XCTAssertEqual(edits.count, 1, "one edit to the buffer")
+        let written = try XCTUnwrap(edits.first)
+        XCTAssertEqual(written, text.replacingOccurrences(of: "token: sk_live_abcdefgh1234", with: "token: {{token}}"), "only the value changed")
+        XCTAssertEqual(BruFile(parsing: written).text, written, "and it round-trips")
+        XCTAssertEqual(store.value(collection: root, environment: "Local", name: "token"), "sk_live_abcdefgh1234")
+        let environment = try String(contentsOf: root.appendingPathComponent("environments/Local.bru"), encoding: .utf8)
+        XCTAssertEqual(environment, "vars {\n  baseUrl: http://x\n}\n\nvars:secret [\n  token\n]\n")
+        XCTAssertNil(request.secretOffer(.bearer), "a variable now: nothing to offer")
+        XCTAssertEqual(try request.plan().header("Authorization"), "Bearer sk_live_abcdefgh1234", "and it is still sent")
+    }
+
+    func testAnAPIKeyTakesItsHeadersNameAndAClashTakesTheNext() throws {
+        let (workspace, store, root) = try oneCollection("vars {\n  X-API-Key: someone-elses-value\n}\n")
+        workspace.environmentName = "Local"
+        let text = "get {\n  url: http://x/\n  auth: apikey\n}\n\nauth:apikey {\n  key: X-API-Key\n  value: abcdef1234567890\n  placement: header\n}\n"
+        let request = APIRequestModel(url: root.appendingPathComponent("R.bru"), text: text, workspace: workspace)
+        let offer = try XCTUnwrap(request.secretOffer(.apikey))
+        XCTAssertEqual(offer.name, "X-API-Key")
+        request.moveToSecret(offer)
+        XCTAssertEqual(request.file.value("value", in: "auth:apikey"), "{{X-API-Key2}}")
+        XCTAssertEqual(store.value(collection: root, environment: "Local", name: "X-API-Key2"), "abcdef1234567890")
+        let collection = try XCTUnwrap(workspace.collection)
+        XCTAssertEqual(workspace.environmentFile("Local", in: collection)?.variables.first?.value, "someone-elses-value")
+    }
 }

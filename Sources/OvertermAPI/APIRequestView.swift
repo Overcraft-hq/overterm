@@ -622,6 +622,8 @@ package struct APIBodyEditor: View {
 package struct APIAuthEditor: View {
     @ObservedObject package var model: APIRequestModel
     @ObservedObject package var theme: ChromeTheme
+    /// The masked fields shown in the clear, by key — until the tab is left.
+    @State private var revealed: Set<String> = []
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -637,13 +639,15 @@ package struct APIAuthEditor: View {
             case .inherit:
                 note(inherited)
             case .bearer:
-                field("Token", "token", mode: .bearer)
+                field("Token", "token", mode: .bearer, secure: true, revealable: true)
+                secretOffer(.bearer)
             case .basic:
                 field("Username", "username", mode: .basic)
                 field("Password", "password", mode: .basic, secure: true)
             case .apikey:
                 field("Key", "key", mode: .apikey)
-                field("Value", "value", mode: .apikey)
+                field("Value", "value", mode: .apikey, secure: true, revealable: true)
+                secretOffer(.apikey)
                 Picker(
                     "Add to",
                     selection: Binding(
@@ -679,20 +683,64 @@ package struct APIAuthEditor: View {
         Text(text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func field(_ title: String, _ key: String, mode: BruFile.AuthMode, secure: Bool = false) -> some View {
+    private func field(_ title: String, _ key: String, mode: BruFile.AuthMode, secure: Bool = false, revealable: Bool = false) -> some View {
         let binding = Binding(
             get: { model.file.value(key, in: "auth:\(mode.rawValue)") ?? "" },
             set: { value in model.update { $0.setValue(value, for: key, in: "auth:\(mode.rawValue)") } })
+        let id = "\(mode.rawValue).\(key)"
+        let masked = secure && !revealed.contains(id)
         return HStack(spacing: 8) {
             Text(title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).frame(width: 80, alignment: .leading)
             Group {
-                if secure { SecureField("", text: binding) } else { TextField("", text: binding) }
+                if masked { SecureField("", text: binding) } else { TextField("", text: binding) }
             }
             .textFieldStyle(.plain)
             .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
             .padding(.horizontal, 6)
             .frame(height: ChromeMetrics.row(24))
             .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowHover.opacity(0.6)))
+            .accessibilityIdentifier("apiAuth-\(id)")
+            if revealable {
+                Button {
+                    if revealed.contains(id) { revealed.remove(id) } else { revealed.insert(id) }
+                } label: {
+                    Image(systemName: masked ? "eye" : "eye.slash").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
+                }
+                .buttonStyle(.plain)
+                .help(masked ? "Show the \(title.lowercased())" : "Hide the \(title.lowercased())")
+                .accessibilityLabel(Text(masked ? "Show" : "Hide"))
+                .accessibilityIdentifier("apiAuthReveal-\(id)")
+            }
+        }
+    }
+
+    /// Under a credential typed into the file as it is: it would be
+    /// committed with it — keep it in the keychain as a secret of the
+    /// environment picked instead, `{{name}}` left in its place.
+    @ViewBuilder private func secretOffer(_ mode: BruFile.AuthMode) -> some View {
+        if let note = model.secretNote {
+            APINoticeLine(text: note, symbol: "key", color: theme.text2, theme: theme, dismiss: { model.secretNote = nil })
+                .padding(.leading, 76)
+                .accessibilityIdentifier("apiSecretNote")
+        }
+        if let offer = model.secretOffer(mode) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.lock").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(APIResponseView.statusColor(400))
+                if let environment = offer.environment {
+                    Text("Written into the .bru file as it is, and committed with it.")
+                        .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    Button("Move to a Secret of “\(environment)”" as String) { model.moveToSecret(offer) }
+                        .controlSize(.small)
+                        .help("Keeps the value in the keychain and puts {{\(offer.name)}} in the file")
+                        .accessibilityIdentifier("apiMoveToSecret")
+                } else {
+                    Text("Written into the .bru file as it is. Pick an environment to keep it in the keychain as a secret instead.")
+                        .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.leading, 88)
+            .accessibilityIdentifier("apiSecretOffer")
         }
     }
 }

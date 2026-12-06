@@ -5,7 +5,8 @@ import Foundation
 /// The request view's words before and after a send (issue-tracker#82):
 /// what Copy as cURL and Prettify say when they can't, the environment in
 /// the address bar and the response's summary, the undefined variables
-/// under it, asked of the model
+/// under it, a token typed into the file moved to the keychain, asked of
+/// the model
 /// the view draws from — never a keystroke. Each check puts the request
 /// back as it found it.
 extension E2ERunner {
@@ -43,6 +44,31 @@ extension E2ERunner {
         }
         model.setURL("{{baseUrl}}/echo")
         check("…and none once it is gone", await eventually(3) { model.undefinedVariables.isEmpty }, "\(model.undefinedVariables)")
+
+        // API-U8: a credential typed into the file, offered to the keychain.
+        model.update { file in
+            file.authMode = .bearer
+            file.setValue("sk_test_e2eTokenValue123", for: "token", in: "auth:bearer")
+        }
+        if let offer = model.secretOffer(.bearer), let workspace = model.workspace, let collection = model.collection {
+            check("a token typed as it is is offered a secret of the environment", offer.environment == "Local", "\(offer)")
+            model.moveToSecret(offer)
+            check(
+                "…moved, the file holds {{token}} and not the value",
+                model.file.value("token", in: "auth:bearer") == "{{token}}" && !model.file.text.contains("sk_test_e2eTokenValue123"),
+                model.secretNote ?? "")
+            check(
+                "…and the keychain store holds the value",
+                workspace.secrets.value(collection: collection.root, environment: "Local", name: "token") == "sk_test_e2eTokenValue123")
+            check("…so it is still sent", (try? model.plan().header("Authorization")) == "Bearer sk_test_e2eTokenValue123")
+            check("…and nothing is offered any more", model.secretOffer(.bearer) == nil)
+            workspace.secrets.set(nil, collection: collection.root, environment: "Local", name: "token")
+            model.secretNote = nil
+        } else {
+            check("a token typed as it is is offered a secret of the environment", false)
+        }
+        model.update { $0.authMode = .none }
+        model.update { $0.remove("auth:bearer") }
 
         // API-U9: said inline, never a beep alone.
         model.update { $0.authMode = .digest }

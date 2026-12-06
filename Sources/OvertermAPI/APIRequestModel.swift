@@ -27,6 +27,9 @@ package final class APIRequestModel: ObservableObject {
     /// environment or a run's variables change — after a pause in typing —
     /// never as the view draws (`refreshUndefined`).
     @Published package private(set) var undefinedVariables: [String] = []
+    /// What the last "Move to a secret" said: where the value went, or why
+    /// it couldn't.
+    @Published package var secretNote: String?
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?
@@ -274,6 +277,81 @@ package final class APIRequestModel: ObservableObject {
         curlProblem = nil
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    // MARK: A credential in the file
+
+    /// A plain credential in an auth field — written into the .bru file,
+    /// which goes into the repository — and the environment it could be a
+    /// secret of.
+    package struct SecretOffer: Equatable {
+        /// The auth block and its field: `auth:bearer`'s `token`.
+        package let block: String
+        package let field: String
+        /// The name it would be kept by, before any clash is settled.
+        package let name: String
+        /// Nil: no environment picked, so nowhere to keep it — said so.
+        package let environment: String?
+    }
+
+    /// The offer under the Token (bearer) or the API key's Value field, when
+    /// what is typed there looks like a credential. Cheap — no keychain, no
+    /// file read: it is asked as the view draws.
+    package func secretOffer(_ mode: BruFile.AuthMode) -> SecretOffer? {
+        let block = "auth:\(mode.rawValue)"
+        let field: String
+        let name: String
+        switch mode {
+        case .bearer:
+            field = "token"
+            name = "token"
+        case .apikey:
+            field = "value"
+            name = Self.variableName(file.value("key", in: block) ?? "") ?? "apiKey"
+        default:
+            return nil
+        }
+        // The field says what it holds — a token, an API key — the names
+        // Secrets reads as secret (Sources/OvertermCore/Secrets.swift).
+        let value = file.value(field, in: block) ?? ""
+        guard Self.looksLikeCredential(value, field: mode == .bearer ? "token" : "apiKey") else { return nil }
+        return SecretOffer(block: block, field: field, name: name, environment: environmentName)
+    }
+
+    /// A value typed as it is, no `{{variable}}`, in a field whose name
+    /// `Secrets.isSecret` calls secret, long enough to be one — or shaped
+    /// like one by `Secrets.scrubCredentials` (a JWT, `ghp_…`, a blob).
+    package nonisolated static func looksLikeCredential(_ value: String, field: String) -> Bool {
+        let value = value.trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty, !value.contains("{{"), Secrets.isSecret(field) else { return false }
+        return value.count >= 8 || Secrets.scrubCredentials(value) != value
+    }
+
+    /// A header's name as a variable's: what Bruno allows in one (letters,
+    /// digits, `_`, `-`, `.`); nil when nothing is left.
+    package nonisolated static func variableName(_ text: String) -> String? {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-."))
+        var kept = ""
+        for scalar in text.unicodeScalars where scalar.isASCII && allowed.contains(scalar) { kept.unicodeScalars.append(scalar) }
+        return kept.isEmpty ? nil : kept
+    }
+
+    /// Keeps the field's value as a secret of the environment picked — the
+    /// keychain — and puts `{{name}}` in its place in the file: one edit
+    /// to the buffer, made only once the secret is kept.
+    package func moveToSecret(_ offer: SecretOffer) {
+        guard let workspace, let collection, let environment = offer.environment ?? environmentName else {
+            secretNote = "Pick an environment first: its secrets are where the value would go."
+            return
+        }
+        let value = (file.value(offer.field, in: offer.block) ?? "").trimmingCharacters(in: .whitespaces)
+        do {
+            let name = try workspace.addSecret(offer.name, value: value, environment: environment, in: collection)
+            update { $0.setValue("{{\(name)}}", for: offer.field, in: offer.block) }
+            secretNote = "Moved to {{\(name)}}, a secret of “\(environment)” in the keychain — save the file to take the value out of it."
+        } catch {
+            secretNote = error.localizedDescription
+        }
     }
 
     /// The JSON body indented, or why it can't be: its JSON error, beside

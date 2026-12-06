@@ -446,6 +446,50 @@ package final class APIWorkspace: ObservableObject {
         objectWillChange.send()
     }
 
+    /// Keeps `value` as the environment's secret `name` — the name listed
+    /// under its `vars:secret`, the value in the keychain — the other
+    /// secrets' values kept as they are. Returns the name used: `name`, or
+    /// `name2`, `name3`… when the environment already has a variable or a
+    /// secret of that name holding something else.
+    @discardableResult
+    package func addSecret(_ name: String, value: String, environment: String, in collection: BrunoCollection) throws -> String {
+        guard let file = environmentFile(environment, in: collection) else { throw SecretError.noEnvironment(environment) }
+        let plain = APIVariables.map(file.variables)
+        func stored(_ name: String) -> String? { secrets.value(collection: collection.root, environment: environment, name: name) }
+        func free(_ candidate: String) -> Bool {
+            if file.secretNames.contains(candidate) {
+                // Declared but empty, or already this value: it is this one.
+                let current = stored(candidate) ?? ""
+                return current.isEmpty || current == value
+            }
+            return plain[candidate].map { $0 == value } ?? true
+        }
+        var chosen = name
+        var number = 2
+        while !free(chosen), number < 100 {
+            chosen = name + String(number)
+            number += 1
+        }
+        guard free(chosen) else { throw SecretError.noName(name) }
+        var values: [String: String] = [:]
+        for existing in file.secretNames { values[existing] = stored(existing) }
+        values[chosen] = value
+        let names = file.secretNames.contains(chosen) ? file.secretNames : file.secretNames + [chosen]
+        try saveSecrets(names, values: values, environment: environment, in: collection)
+        return chosen
+    }
+
+    package enum SecretError: LocalizedError {
+        case noEnvironment(String)
+        case noName(String)
+        package var errorDescription: String? {
+            switch self {
+            case .noEnvironment(let name): "The environment “\(name)” isn't there any more."
+            case .noName(let name): "Every name from {{\(name)}} to {{\(name)99}} is taken in this environment."
+            }
+        }
+    }
+
     /// Hands a request and what came back to an agent — the window answers.
     package var askAgent: ((String, URL?) -> Void)?
 
