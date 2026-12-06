@@ -193,6 +193,9 @@ package final class SettingsPageModel: ObservableObject {
         // never a second sheet that would act on a page already closed.
         guard !draftQuestionOpen, let window = hostWindow?() else { return }
         draftQuestionOpen = true
+        // The file as the question saw it: Save answers for that, not for
+        // a change written while the sheet was up.
+        let asked = section == .shortcuts ? keybindings.fileText : settings.fileText
         let question = Self.draftQuestion(file: section.file, conflict: draftConflict)
         let alert = NSAlert()
         alert.messageText = question.message
@@ -206,11 +209,7 @@ package final class SettingsPageModel: ObservableObject {
             self.draftQuestionOpen = false
             switch Self.draftAnswer(response) {
             case .save:
-                // Asked, and Save chosen: the change under it is answered.
-                self.draftConflict = false
-                // Not written: the page stays, the draft with it.
-                guard self.saveDraft(settings: settings, keybindings: keybindings) else { return NSSound.beep() }
-                then()
+                self.saveAnswered(asked: asked, settings: settings, keybindings: keybindings, then: then)
             case .discard:
                 self.dropDraft()
                 then()
@@ -218,6 +217,22 @@ package final class SettingsPageModel: ObservableObject {
                 break
             }
         }
+    }
+
+    /// Save chosen in the question asked over the file as `asked`: the
+    /// change it named is answered. The file changed again since — another
+    /// window wrote it while the sheet was up —: the draft kept, the
+    /// conflict as it is now, and asked again before anything is written.
+    package func saveAnswered(asked: String, settings: Settings, keybindings: Keybindings, then: @escaping @MainActor () -> Void) {
+        let now = section == .shortcuts ? keybindings.fileText : settings.fileText
+        guard now == asked else {
+            follow(saved: now)
+            return settleDraft(settings: settings, keybindings: keybindings, then: then)
+        }
+        draftConflict = false
+        // Not written: the page stays, the draft with it.
+        guard saveDraft(settings: settings, keybindings: keybindings) else { return NSSound.beep() }
+        then()
     }
 
     package nonisolated static func draftAnswer(_ response: NSApplication.ModalResponse) -> DraftAnswer {

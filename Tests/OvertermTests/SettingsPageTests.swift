@@ -89,6 +89,33 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(settings.confirmClose, .whenRunning)
     }
 
+    /// Save answered in a question asked over the file as it was: a file
+    /// written again while the sheet was up isn't overwritten — the draft
+    /// kept, the conflict said, nothing written (asked again where there is
+    /// a window). The file unchanged, the answer stands.
+    func testASaveAnsweredOverAnOlderFileAsksAgain() throws {
+        let dir = scratch()
+        let settings = Settings(url: dir.appendingPathComponent("settings.json"), watch: false)
+        let keys = Keybindings(url: dir.appendingPathComponent("keybindings.json"), ghosttyDefault: { _ in nil }, watch: false)
+        let page = SettingsPageModel()
+        page.show(.general)
+        let asked = settings.fileText
+        page.follow(saved: asked)
+        let typed = "{\n  \"general.confirmClose\": \"whenRunning\"\n}\n"
+        page.draft = typed
+        let other = "{\n  \"editor.fontSize\": 15\n}\n"
+        try other.write(to: settings.url, atomically: true, encoding: .utf8)
+        var done = 0
+        page.saveAnswered(asked: asked, settings: settings, keybindings: keys) { done += 1 }
+        XCTAssertEqual(settings.fileText, other, "not written over")
+        XCTAssertTrue(page.draftConflict)
+        XCTAssertEqual(page.draft, typed)
+        XCTAssertEqual(done, 0)
+        page.saveAnswered(asked: other, settings: settings, keybindings: keys) { done += 1 }
+        XCTAssertEqual(settings.fileText, typed)
+        XCTAssertEqual(done, 1)
+    }
+
     /// A Save whose write fails says so: the draft stays edited, so the
     /// page isn't closed over it and nothing typed is lost.
     func testASaveThatCantWriteKeepsTheDraft() throws {
