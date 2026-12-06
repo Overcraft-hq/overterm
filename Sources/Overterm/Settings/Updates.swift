@@ -356,9 +356,12 @@ package final class UpdateChecker: ObservableObject {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return .unreadable }
         defer { try? handle.close() }
         var hasher = SHA256()
+        // `read(upToCount:)` answers nil at the end of the file, not only
+        // empty data: only a throw is a file that couldn't be read.
         while true {
-            guard let chunk = try? handle.read(upToCount: 1 << 20) else { return .unreadable }
-            if chunk.isEmpty { break }
+            let chunk: Data?
+            do { chunk = try handle.read(upToCount: 1 << 20) } catch { return .unreadable }
+            guard let chunk, !chunk.isEmpty else { break }
             hasher.update(data: chunk)
         }
         let found = hasher.finalize().map { String(format: "%02x", $0) }.joined()
