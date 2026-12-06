@@ -216,12 +216,18 @@ extension TerminalWindowController {
 
     /// Puts a request at `index` among those beside it (API-U11): their
     /// tabs' unsaved edits saved first, since their files' meta seq is
-    /// rewritten, then read back.
+    /// rewritten, then read back. A tab that isn't saved — its file changed
+    /// on disk (the sheet asks), or the write failed (the alert says) —
+    /// stops the reorder: written under its edits, a Save Anyway would put
+    /// its old seq back over the new one.
     package func reorderAPIItem(_ item: APIItem, to index: Int) throws {
         let siblings = Set(apiWorkspace.siblingRequests(of: item).map { $0.url.resolvingSymlinksInPath().path })
         for buffer in editor?.buffers ?? [] where buffer.document.isDirty {
             guard let url = buffer.url, siblings.contains(url.resolvingSymlinksInPath().path) else { continue }
+            // Formatted: written now or not at all, never after a formatter.
             editor?.save(buffer, overwriting: false, formatted: true)
+            // The sheet or the alert save put up says why; nothing more here.
+            guard !buffer.document.isDirty else { return }
         }
         try apiWorkspace.reorder(item, to: index)
         editor?.reloadIfChangedOnDisk()
