@@ -601,7 +601,7 @@ private struct RootRow: View {
             button("Root Settings…", "slider.horizontal.3") { actions.rootSettings(card) }
                 .help("The name it is shown by, a class set by hand, and whether plans may be applied here — written to settings.json")
                 .accessibilityIdentifier("terraform.panel.rootSettings")
-            if !(Settings.shared.terraformRoots[card.path]?.writable ?? true) {
+            if !(TerraformRootSettings.entry(for: card.path, in: Settings.shared.terraformRoots)?.writable ?? true) {
                 Text(verbatim: "Plan only: terraform.roots sets this root's writable to false.")
                     .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("terraform.panel.planOnly")

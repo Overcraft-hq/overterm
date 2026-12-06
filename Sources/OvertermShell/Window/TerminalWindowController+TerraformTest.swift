@@ -43,7 +43,7 @@ extension TerminalWindowController {
     /// there). A failure whose message is empty was declined.
     @discardableResult
     package func startTerraformTest(_ card: TerraformRootCard, checkout: URL, file: String?, agent: String?) async -> Result<TerraformTestRun, TerraformReadFailure> {
-        let entry = Settings.shared.value("terraform.roots")?.entries?[card.path]
+        let entry = Settings.shared.value("terraform.roots")?.entries.flatMap { TerraformRootSettings.entry(for: card.path, in: $0) }
         let writable = TerraformTestRun.writable(rootClass: card.rootClass, setting: entry?["writable"]?.bool, agent: agent != nil)
         return await TerraformTestRun.begin(
             card: card, checkout: checkout, file: file, agent: agent, writable: writable,

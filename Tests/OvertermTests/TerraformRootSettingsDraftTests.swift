@@ -28,6 +28,23 @@ final class TerraformRootSettingsDraftTests: XCTestCase {
         XCTAssertEqual(TerraformRootSettingsDraft.key(for: "", in: .entries(["": [:]])), "")
     }
 
+    /// The top root saved under "." by its form is read there by every
+    /// reader — plan only blocks applies, its name shows — and an entry
+    /// the file keeps under "" still wins.
+    func testTheTopRootsEntryIsReadUnderDotToo() throws {
+        var draft = TerraformRootSettingsDraft(card: card("", .remote), roots: nil)
+        draft.writable = false
+        draft.displayName = "Top"
+        let written = try draft.applied(roots: nil).get()
+        XCTAssertNotNil(written.entries?["."])
+        let roots = TerraformRootSettings.all(from: written)
+        XCTAssertEqual(TerraformRootSettings.entry(for: "", in: roots)?.writable, false)
+        XCTAssertEqual(TerraformRootSettings.entry(for: "", in: roots)?.displayName, "Top")
+        let both = TerraformRootSettings.all(from: .entries([".": ["writable": .bool(false)], "": ["writable": .bool(true)]]))
+        XCTAssertEqual(TerraformRootSettings.entry(for: "", in: both)?.writable, true, "an entry under \"\" first")
+        XCTAssertNil(TerraformRootSettings.entry(for: "envs/dev", in: roots), "only the top falls back to \".\"")
+    }
+
     func testSavingChangesOnlyWhatTheFormChanged() throws {
         let roots = SettingValue.entries([
             "envs/dev": ["class": .string("remote"), "future": .string("kept")],
