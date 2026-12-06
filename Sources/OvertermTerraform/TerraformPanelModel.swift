@@ -150,6 +150,8 @@ package final class TerraformPanelModel: ObservableObject {
     /// The window's: the keyboard to the sidebar, so a click on a card is
     /// followed by its keys.
     package var takeKeyboard: () -> Void = {}
+    /// A root's settings form, open over the window (SET-U9).
+    @Published package var rootSettingsDraft: TerraformRootSettingsDraft?
 
     /// The root a key acts on: the keyboard's, else the open card's, else
     /// a lone root.

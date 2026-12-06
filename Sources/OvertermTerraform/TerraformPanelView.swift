@@ -46,6 +46,8 @@ package struct TerraformPanelActions {
     /// Terminal in This Unit (TF-G7): a shell tab in a Terragrunt unit's
     /// folder, named by its path. Nothing of Overterm's runs terragrunt.
     package var openUnitTerminal: (URL, String) -> Void = { _, _ in }
+    /// Root Settings…: its `terraform.roots` entry in a form (SET-U9).
+    package var rootSettings: (TerraformRootCard) -> Void = { _ in }
 
     package init(
         openTerminal: @escaping (TerraformRootCard) -> Void, openFile: @escaping (URL) -> Void, validate: @escaping (TerraformRootCard) -> Void, plan: @escaping (TerraformRootCard) -> Void,
@@ -133,6 +135,12 @@ package struct TerraformPanelView: View {
         // inside it (the Open Folder… button lost `terraform.openFolder` so).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terraform.panel")
+        // A root's settings form, over the window: the rail is too narrow for it.
+        .sheet(
+            isPresented: Binding(get: { panel.rootSettingsDraft != nil }, set: { if !$0, panel.rootSettingsDraft != nil { panel.closeRootSettings() } })
+        ) {
+            TerraformRootSettingsSheetView(panel: panel, theme: theme)
+        }
     }
 
     /// A Terragrunt folder: its path and what it is; a unit's one verb,
@@ -589,6 +597,10 @@ private struct RootRow: View {
                     .accessibilityIdentifier("terraform.panel.planDestroy")
             }
             .disabled(setup.isInitializing(card.folder))
+            // Its terraform.roots entry in a form, not only as JSON (SET-U9).
+            button("Root Settings…", "slider.horizontal.3") { actions.rootSettings(card) }
+                .help("The name it is shown by, a class set by hand, and whether plans may be applied here — written to settings.json")
+                .accessibilityIdentifier("terraform.panel.rootSettings")
             if !(Settings.shared.terraformRoots[card.path]?.writable ?? true) {
                 Text(verbatim: "Plan only: terraform.roots sets this root's writable to false.")
                     .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
@@ -653,6 +665,7 @@ package enum TerraformRootMenu {
             .divider,
             .item("Terminal in This Root") { actions.openTerminal(card) },
             .item("Validate") { actions.validate(card) },
+            .item("Root Settings…") { actions.rootSettings(card) },
             .item("Lint") { actions.lint(card) },
         ]
         let main = card.folder.appendingPathComponent("main.tf")

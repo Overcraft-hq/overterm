@@ -1,0 +1,98 @@
+import XCTest
+
+@testable import Overterm
+@testable import OvertermTerraform
+
+/// A root's settings form (SET-U9): `terraform.roots` written in place,
+/// what it doesn't hold kept, a production root made less strict only
+/// with its name typed.
+final class TerraformRootSettingsDraftTests: XCTestCase {
+    private func card(_ path: String = "envs/prod", name: String? = nil, _ rootClass: TerraformClass = .production, reason: String = "path envs/prod")
+        -> TerraformRootCard
+    {
+        TerraformRootCard(
+            path: path, name: name ?? (path.isEmpty ? "." : path), folder: URL(fileURLWithPath: "/tmp/checkout/\(path)"), kind: .root,
+            facts: TerraformRootFacts(), backendSummary: "local", identity: nil, verdict: .init(rootClass: rootClass, reason: reason))
+    }
+
+    func testTheFormOpensOnTheEntryAsTheFileHasIt() {
+        let roots = SettingValue.entries(["envs/prod": ["displayName": .string("Prod"), "writable": .bool(false), "owner": .string("ops")]])
+        let draft = TerraformRootSettingsDraft(card: card(), roots: roots)
+        XCTAssertEqual(draft.key, "envs/prod")
+        XCTAssertEqual(draft.displayName, "Prod")
+        XCTAssertEqual(draft.writable, false)
+        XCTAssertNil(draft.rootClass)
+        XCTAssertTrue(draft.isProduction)
+        // The top folder's key is ".", unless the file names it "".
+        XCTAssertEqual(TerraformRootSettingsDraft.key(for: "", in: nil), ".")
+        XCTAssertEqual(TerraformRootSettingsDraft.key(for: "", in: .entries(["": [:]])), "")
+    }
+
+    func testSavingChangesOnlyWhatTheFormChanged() throws {
+        let roots = SettingValue.entries([
+            "envs/dev": ["class": .string("remote"), "future": .string("kept")],
+            "envs/other": ["displayName": .string("Other")],
+        ])
+        var draft = TerraformRootSettingsDraft(card: card("envs/dev", .remote, reason: "set by hand in terraform.roots"), roots: roots)
+        draft.displayName = "  Dev  "
+        let written = try draft.applied(roots: roots).get().entries
+        XCTAssertEqual(written?["envs/dev"]?["displayName"], .string("Dev"))
+        XCTAssertEqual(written?["envs/dev"]?["class"], .string("remote"))
+        XCTAssertEqual(written?["envs/dev"]?["future"], .string("kept"), "a field this build doesn't know is kept")
+        XCTAssertEqual(written?["envs/other"]?["displayName"], .string("Other"), "another root's entry is kept")
+        // Everything taken off: the entry goes.
+        var cleared = TerraformRootSettingsDraft(card: card("envs/other", .local), roots: roots)
+        cleared.displayName = ""
+        XCTAssertNil(try cleared.applied(roots: roots).get().entries?["envs/other"])
+    }
+
+    func testAProductionRootMadeLessStrictNeedsItsNameTyped() throws {
+        let roots = SettingValue.entries(["envs/prod": ["class": .string("production"), "writable": .bool(false)]])
+        var draft = TerraformRootSettingsDraft(card: card(reason: "set by hand in terraform.roots"), roots: roots)
+        XCTAssertFalse(draft.lessStrict(entry: roots.entries?["envs/prod"]), "nothing changed yet")
+        draft.rootClass = .remote
+        XCTAssertTrue(draft.lessStrict(entry: roots.entries?["envs/prod"]))
+        XCTAssertTrue(draft.lessStrictSaid.contains("Type envs/prod to confirm"), draft.lessStrictSaid)
+        guard case .failure = draft.applied(roots: roots) else { return XCTFail("written without the name") }
+        draft.typedName = "envs/prod"
+        XCTAssertEqual(try draft.applied(roots: roots).get().entries?["envs/prod"]?["class"], .string("remote"))
+
+        // Plan only made writable is less strict too; the other way isn't.
+        var writable = TerraformRootSettingsDraft(card: card(reason: "set by hand in terraform.roots"), roots: roots)
+        writable.writable = nil
+        XCTAssertTrue(writable.lessStrict(entry: roots.entries?["envs/prod"]))
+        var stricter = TerraformRootSettingsDraft(card: card(), roots: .entries([:]))
+        stricter.writable = false
+        stricter.rootClass = .production
+        XCTAssertFalse(stricter.lessStrict(entry: nil))
+        XCTAssertNoThrow(try stricter.applied(roots: .entries([:])).get())
+    }
+
+    func testARootNotProductionIsNeverAsked() {
+        let roots = SettingValue.entries(["envs/dev": ["writable": .bool(false)]])
+        var draft = TerraformRootSettingsDraft(card: card("envs/dev", .remote, reason: "backend s3"), roots: roots)
+        draft.writable = true
+        XCTAssertFalse(draft.lessStrict(entry: roots.entries?["envs/dev"]))
+    }
+
+    @MainActor func testThePanelWritesSettingsJSONInPlace() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tf-root-settings-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("settings.json")
+        try "{\n  // mine\n  \"terraform.roots\": { \"envs/prod\": { \"class\": \"production\" } }\n}\n".write(to: url, atomically: true, encoding: .utf8)
+        let settings = Settings(url: url, watch: false)
+        let panel = TerraformPanelModel()
+        panel.openRootSettings(card(reason: "set by hand in terraform.roots"), settings: settings)
+        panel.rootSettingsDraft?.rootClass = nil
+        panel.saveRootSettings(settings: settings)
+        XCTAssertEqual(panel.rootSettingsDraft?.confirmingLessStrict, true, "asked first, nothing written")
+        XCTAssertEqual(settings.terraformRoots["envs/prod"]?.rootClass, .production)
+        panel.rootSettingsDraft?.typedName = "envs/prod"
+        panel.saveRootSettings(settings: settings)
+        XCTAssertNil(panel.rootSettingsDraft, "closed once written")
+        XCTAssertNil(settings.terraformRoots["envs/prod"]?.rootClass)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("// mine"), text)
+    }
+}

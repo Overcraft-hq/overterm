@@ -1,0 +1,142 @@
+import Foundation
+
+/// A root's settings in one place, from its card (SET-U9): its
+/// `terraform.roots` entry — the name it is shown by, a class set by hand
+/// (production or remote, which only raises what the names say), and
+/// `writable`. Edited here, written back through `Settings.set`, so
+/// settings.json is edited in place by `SettingsJSON` — its comments, the
+/// entry's other fields (ones this build doesn't know included) and every
+/// other root's entry kept —, checked by `SettingsSchema` first, as
+/// Kubernetes' context form is (`KubeContextSettingsDraft`). A production
+/// root made less strict — its `class: production` taken off, or a
+/// plan-only root made writable — needs the root's name typed. Pure.
+package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
+    /// The root's key in `terraform.roots`: its path, "." for the top.
+    package let key: String
+    /// The name the card shows, the one typed to make it less strict.
+    package let rootName: String
+    /// The class the root has now, and why — by its names, or by hand.
+    package let currentClass: TerraformClass
+    package let reason: String
+
+    /// Nil: its names decide.
+    package var rootClass: TerraformClass?
+    package var displayName: String
+    /// Nil: writable, the default on every class.
+    package var writable: Bool?
+    /// Why Save didn't write, until something is changed.
+    package var problem: String?
+    /// Save asked for the name, a production root being made less strict.
+    package var confirmingLessStrict = false
+    /// The name typed for it.
+    package var typedName = ""
+    /// What its fields said when the form opened: one left as it was is
+    /// the file's to keep, a value this build can't read included.
+    package private(set) var opened: [String: SettingValue?] = [:]
+    private let savedClass: TerraformClass?
+    private let savedWritable: Bool?
+
+    package static let rootsKey = "terraform.roots"
+
+    package var id: String { key }
+
+    /// The key a root's entry has in `roots`: its path as written there,
+    /// else "." for the top folder (the card's path "").
+    package static func key(for path: String, in roots: SettingValue?) -> String {
+        if !path.isEmpty || roots?.entries?[path] != nil { return path }
+        return "."
+    }
+
+    /// The draft of `card` as `roots` (`terraform.roots`, as the file has it) holds it now.
+    package init(card: TerraformRootCard, roots: SettingValue?) {
+        let key = Self.key(for: card.path, in: roots)
+        let fields = roots?.entries?[key] ?? [:]
+        self.key = key
+        rootName = card.name
+        currentClass = card.rootClass
+        reason = card.verdict.reason
+        rootClass = fields["class"]?.string.flatMap(TerraformClass.init(rawValue:))
+        savedClass = rootClass
+        displayName = fields["displayName"]?.string ?? ""
+        writable = fields["writable"]?.bool
+        savedWritable = writable
+        opened = self.fields
+    }
+
+    /// The entry's fields the form holds, as the draft says them now: nil
+    /// takes the field out.
+    package var fields: [String: SettingValue?] {
+        let name = displayName.trimmingCharacters(in: .whitespaces)
+        let rootClass: SettingValue? = self.rootClass.map { .string($0.rawValue) }
+        let displayName: SettingValue? = name.isEmpty ? nil : .string(name)
+        let writable: SettingValue? = self.writable.map { .bool($0) }
+        return ["class": rootClass, "displayName": displayName, "writable": writable]
+    }
+
+    /// Whether the root is production now, or by its own entry.
+    package var isProduction: Bool { currentClass == .production || savedClass == .production }
+
+    /// What writable means for it, as the card and an apply will treat it.
+    package var writableSaid: String {
+        guard writable ?? true else { return "Plan only: Overterm shows plans here and applies none." }
+        var said = "Writable" + (writable == nil ? " (the default)" : "") + ": each apply of a shown plan is asked first"
+        said += isProduction || rootClass == .production ? ", with the root's name typed." : "."
+        if writable == nil, currentClass == .remote { said += " An agent's test with real providers needs it set Writable." }
+        return said
+    }
+
+    /// Whether saving makes a production root less strict: its
+    /// `class: production` taken off — in the entry opened or `entry`, as
+    /// the file has it now — or a plan-only one made writable.
+    package func lessStrict(entry: [String: SettingValue]?) -> Bool {
+        guard isProduction || entry?["class"]?.string == TerraformClass.production.rawValue else { return false }
+        let wasProduction = savedClass == .production || entry?["class"]?.string == TerraformClass.production.rawValue
+        let classLowered = wasProduction && rootClass != .production
+        let wasPlanOnly = savedWritable == false || entry?["writable"]?.bool == false
+        let writableRaised = wasPlanOnly && (writable ?? true)
+        return classLowered || writableRaised
+    }
+
+    /// What making it less strict leads to, said before the name is typed.
+    package var lessStrictSaid: String {
+        var changes: [String] = []
+        if savedClass == .production, rootClass != .production {
+            changes.append(
+                currentClass == .production && !reason.contains("terraform.roots")
+                    ? "its class by hand is taken off (its names still make it production)"
+                    : "it is no longer production by hand — its applies stop asking for its name, and the red band goes")
+        }
+        if savedWritable == false, writable ?? true { changes.append("it is no longer plan only: shown plans can be applied") }
+        let what = changes.isEmpty ? "it is less strict" : changes.joined(separator: "; ")
+        return "\(rootName) is production. Saved this way, \(what). Type \(rootName) to confirm."
+    }
+
+    /// `terraform.roots` with the draft in it: this root's entry changed —
+    /// its other fields, and every other root's entry, as they were; an
+    /// entry left empty taken out. A failure says why, and nothing is written.
+    package func applied(roots: SettingValue?) -> Result<SettingValue, Refusal> {
+        var entries = roots?.entries ?? [:]
+        var fields = entries[key] ?? [:]
+        if lessStrict(entry: entries[key]), typedName.trimmingCharacters(in: .whitespaces) != rootName {
+            return .failure(Refusal(reason: "\(rootName) is production: making it less strict needs its name typed. Nothing was written."))
+        }
+        var said: [String: SettingValue] = [:]
+        for (name, value) in self.fields where opened[name] != .some(value) {
+            fields[name] = value
+            if let value { said[name] = value }
+        }
+        entries[key] = fields.isEmpty ? nil : fields
+        let value = SettingValue.entries(entries)
+        if let spec = SettingsSchema.byKey[Self.rootsKey] {
+            if let problem = spec.problem(with: value) { return .failure(Refusal(reason: problem)) }
+            let (_, problems) = spec.fitted(.entries([key: said]))
+            if let first = problems.first { return .failure(Refusal(reason: first)) }
+        }
+        return .success(value)
+    }
+
+    /// Why a draft wasn't written.
+    package struct Refusal: Error, Equatable, Sendable {
+        package let reason: String
+    }
+}
