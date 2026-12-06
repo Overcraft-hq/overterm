@@ -52,7 +52,11 @@ extension TerminalWindowController {
             reorder: { [weak self] item, index in try self?.reorderAPIItem(item, to: index) },
             trash: { [weak self] item in self?.trashItem(item.url) },
             openDocs: { [weak self] in self?.openAPIDocs($0) },
-            openMCP: { [weak self] in self?.inspectMCP($0) }
+            openMCP: { [weak self] in self?.inspectMCP($0) },
+            confirm: { [weak self] question, then in
+                guard let window = self?.window else { return NSSound.beep() }
+                question.present(on: window, then: then)
+            }
         )
     }
 
@@ -142,10 +146,14 @@ extension TerminalWindowController {
             let collection = apiWorkspace.collection(containing: items.first?.url ?? URL(fileURLWithPath: "/"))
                 ?? apiWorkspace.collection
         else { return }
-        apiWorkspace.runner.run(items, title: title, in: collection, workspace: apiWorkspace)
-        rightPane.mode = .runner
-        if diffItem?.isCollapsed == true { toggleDiff(nil) }
-        updateRightPaneVisibility()
+        // A folder, or what changes something, on production: asked first (API-G1).
+        apiWorkspace.confirmRun(items, title: title, in: collection) { [weak self] environment in
+            guard let self else { return }
+            self.apiWorkspace.runner.run(items, title: title, in: collection, workspace: self.apiWorkspace, environment: environment)
+            self.rightPane.mode = .runner
+            if self.diffItem?.isCollapsed == true { self.toggleDiff(nil) }
+            self.updateRightPaneVisibility()
+        }
     }
 
     /// The last run again, under Bruno's own CLI, in a new tab at the
