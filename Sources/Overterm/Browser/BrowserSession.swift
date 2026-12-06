@@ -25,6 +25,10 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     @Published package private(set) var progress = 0.0
     @Published package private(set) var console: [ConsoleEntry] = []
     @Published package private(set) var errorCount = 0
+    /// The page's `fetch` and XHR requests, newest last, masked (BROW-G6).
+    @Published package private(set) var network: [BrowserRequest] = []
+    /// How many of them failed since the page loaded: the console strip's.
+    @Published package private(set) var failedRequests = 0
     /// A link to another app's scheme (mailto:, tel:) — handed to the system.
     package var onOpenExternally: ((URL) -> Void)?
     /// Where the page's file picker opens: its tab's checkout (BROW-G1).
@@ -184,6 +188,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // A new page: its console is the one that matters — kept under a
         // line naming the new page when Preserve Log is on.
         errorCount = 0
+        failedRequests = 0
+        if !Self.preservesLog { network = [] }
         if Self.preservesLog, !console.isEmpty {
             log(Self.navigationLevel, "Navigated to \(webView.url?.absoluteString ?? "a new page")")
         } else {
@@ -512,7 +518,27 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
 
     package func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
+        if body["kind"] as? String == "network" {
+            nextEntry += 1
+            guard let request = BrowserNetwork.request(from: body, id: nextEntry) else { return }
+            return record(request)
+        }
         log(body["level"] as? String ?? "log", body["message"] as? String ?? "")
+    }
+
+    /// A request the page made: kept (the newest `BrowserNetwork.limit`),
+    /// and a failed one said in the console as an error.
+    package func record(_ request: BrowserRequest) {
+        network.append(request)
+        if network.count > BrowserNetwork.limit { network.removeFirst(network.count - BrowserNetwork.limit) }
+        guard request.failed else { return }
+        failedRequests += 1
+        log("error", request.line)
+    }
+
+    /// The requests as text, for an agent (`browser_network`).
+    package func networkText(errorsOnly: Bool, limit: Int) -> String {
+        BrowserNetwork.text(network, errorsOnly: errorsOnly, limit: limit)
     }
 
     private func log(_ level: String, _ message: String) {
@@ -525,6 +551,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package func clearConsole() {
         console = []
         errorCount = 0
+        failedRequests = 0
     }
 
     /// The console as text, for an agent: `[error] message`, oldest first.
@@ -724,6 +751,53 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
             const r = e.reason;
             send('error', ['Unhandled rejection: ' + (r && (r.stack || r.message) || r)]);
           });
+          // fetch and XHR (BROW-G6): method, address, status, time — never a
+          // body, a header or a cookie.
+          const absolute = u => { try { return new URL(String(u), location.href).href; } catch (e) { return String(u); } };
+          const request = (method, url, start, answer) => {
+            try {
+              window.webkit.messageHandlers.overterm.postMessage(Object.assign({
+                kind: 'network', method: String(method || 'GET'), url: absolute(url),
+                ms: Math.round(performance.now() - start), status: 0, error: '', opaque: false, aborted: false
+              }, answer));
+            } catch (e) {}
+          };
+          if (window.fetch) {
+            const originalFetch = window.fetch;
+            window.fetch = function (input, init) {
+              const start = performance.now();
+              const isRequest = input && typeof input === 'object' && 'url' in input;
+              const method = (init && init.method) || (isRequest && input.method) || 'GET';
+              const url = isRequest ? input.url : input;
+              return originalFetch.apply(this, arguments).then(response => {
+                request(method, url, start, {status: response.status, opaque: response.type === 'opaque'});
+                return response;
+              }, error => {
+                const aborted = error && error.name === 'AbortError';
+                request(method, url, start, {error: String(error && error.message || error).slice(0, 200), aborted});
+                throw error;
+              });
+            };
+          }
+          if (window.XMLHttpRequest) {
+            const proto = XMLHttpRequest.prototype;
+            const originalOpen = proto.open, originalSend = proto.send;
+            proto.open = function (method, url) {
+              this.__overtermRequest = {method, url};
+              return originalOpen.apply(this, arguments);
+            };
+            proto.send = function () {
+              const info = this.__overtermRequest;
+              if (info) {
+                const start = performance.now();
+                let aborted = false;
+                this.addEventListener('abort', () => { aborted = true; });
+                this.addEventListener('loadend', () => request(info.method, info.url, start,
+                  {status: this.status, aborted, error: this.status === 0 && !aborted ? 'no answer' : ''}));
+              }
+              return originalSend.apply(this, arguments);
+            };
+          }
         })();
         """
 

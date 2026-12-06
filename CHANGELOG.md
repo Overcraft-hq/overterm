@@ -381,6 +381,7 @@ version is tagged `v<version>`.
 - Docker: Volumes and Networks have New Volume… and New Network…, and a tagged image has Push in a Tab — the registry's sign-in stays the CLI's
 - Docker: a container's and a project's Events tab lists what the engine said happened — started, stopped, died, killed, health changed — newest first, kept in memory while Overterm is connected
 - Browser: a page can ask for a file (the picker opens at the tab's checkout), ask with prompt(), ask you to sign in (kept until Overterm quits, never saved) and download (saved where you say); a dev server on this Mac with a self-signed certificate offers Proceed This Session
+- Browser: a page's fetch and XHR requests that fail (4xx, 5xx, no answer) are console errors and counted on its strip, and agents read them with browser_network — method, address with secret values masked, status and time, never bodies or headers
 
 ## 1.6.8 — 2026-11-26
 
