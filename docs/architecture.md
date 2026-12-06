@@ -3756,6 +3756,21 @@ driving it are in the same window as the code.
   end and lines let go off the top (`BrowserConsoleFilter.update`), built
   again only when the filter or the page changes (BROW-U6). No JavaScript
   prompt: Web Inspector has one.
+- **What a page asks** (`BrowserPageAsks`, pure, and `BrowserSession`,
+  BROW-G1): `alert`, `confirm` and `prompt()` are sheets; `<input type=file>`
+  an open panel at the tab's checkout (`BrowserWorkspace.fileFolder`); a
+  server's Basic or Digest sign-in a sheet whose credential is
+  `.forSession` — memory, never saved, three tries a load; a response
+  WebKit can't show or sent as an attachment (or a link's `download`) a
+  `WKDownload` saved where the save panel says, ~/Downloads first. A
+  server on this Mac or its network (`BrowserLinks.isLocal`) whose
+  certificate isn't trusted is offered Proceed This Session, its
+  `host:port` passed until quit; a site elsewhere never is. Only a page
+  that shows asks: a parked one's prompt is a cancel, its sign-in and its
+  download said in its console. Camera and microphone are WebKit's own
+  default (not asked here). A scenario answers through the session's
+  stand-ins (`promptStandIn`, `signInStandIn`, `filesStandIn`,
+  `downloadStandIn`), never a sheet.
 - **Reload on save** (off by default): an editor save, or the checkout's
   files changing under an agent, reloads a local page.
 - **Agents** (`BrowserBridge`, `BrowserMCP`): an MCP server (streamable
