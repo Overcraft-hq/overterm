@@ -475,6 +475,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var pinnedTabPopover: NSPopover?
     /// The pinned tab's rename, while its popover is open.
     package var pinnedRename: PinnedRenameModel?
+    /// Quick Note's field, while it is open (`TerminalWindowController+QuickNote`).
+    package var quickNotePopover: NSPopover?
+    /// Where Quick Note wrote last and whether as a task: offered again next time.
+    package var quickNoteChoice: (target: QuickNote.Target, task: Bool) = (.today, false)
 
     private static let sidebarVisibleKey = "sidebarVisible"
     private static let diffVisibleKey = "diffVisible"
@@ -4578,6 +4582,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             ) { [weak self] _, _ in self?.showNotes(nil) },
             PaletteItem(id: "a.dailyNote", group: .action, title: "Today’s Note", subtitle: nil, symbol: "calendar", command: "notes.daily") {
                 [weak self] _, _ in self?.openDailyNote(nil)
+            },
+            PaletteItem(
+                id: "a.quickNote", group: .action, title: "Quick Note…",
+                subtitle: "One line to today’s note or the branch’s, under the time", symbol: "square.and.pencil.circle", command: "notes.quickNote"
+            ) { [weak self] _, _ in
+                // After the palette has given the keyboard back, or its
+                // closing would take the field's.
+                DispatchQueue.main.async { self?.showQuickNote(nil) }
             },
             PaletteItem(id: "a.newNote", group: .action, title: "New Note", subtitle: nil, symbol: "square.and.pencil", command: "notes.new") {
                 [weak self] _, _ in self?.newNote(nil)

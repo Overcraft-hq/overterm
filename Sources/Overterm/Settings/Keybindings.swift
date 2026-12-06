@@ -434,6 +434,8 @@ package enum KeyCommands {
         .init("notes.outputToDaily", "Last Command’s Output to Today’s Note", group: "Panels"),
         .init("notes.askAgent", "Ask an Agent About This Note…", group: "Panels"),
         .init("notes.livePreview", "Live Preview", group: "Panels"),
+        // NOTE-N4: no key by default; bindable.
+        .init("notes.quickNote", "Quick Note…", group: "Panels"),
         .init("changes.toggle", "Changes", group: "Panels", key: "alt+cmd+d"),
         .init("review.branch", "Review Branch", group: "Panels", key: "shift+cmd+r"),
         // No key by default: it opens a pull request (asked), bindable.
