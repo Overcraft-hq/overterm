@@ -93,10 +93,13 @@ package struct VaultSearch: SpotlightNotes {
 
     package func names(matching query: String, limit: Int) -> [String] { index.notes(matching: query, limit: limit) }
 
-    package func lines(_ query: String, limit: Int) async -> [ContentMatch] {
+    package func lines(_ query: String, limit: Int) async -> [ContentMatch] { await search(query, limit: limit).lines }
+
+    package func search(_ query: String, limit: Int) async -> (lines: [ContentMatch], notDownloaded: Int) {
         let paths = index.notes(matching: "", limit: .max)
         let vault = vault
-        return await Task.detached(priority: .userInitiated) { NotesSearch.lines(query, in: vault, paths: paths, limit: limit) }.value
+        let found = await Task.detached(priority: .userInitiated) { NotesSearch.search(query, in: vault, paths: paths, limit: limit) }.value
+        return (found.lines, found.notDownloaded)
     }
 }
 

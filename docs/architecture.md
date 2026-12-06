@@ -4294,7 +4294,10 @@ one (below).
   Only into a folder open to agents (the first the setting lists by
   default), its path checked before asking and again once named; written by
   `NoteFiles.add`, which refuses a file that is there, here or in iCloud.
-- **Elsewhere**: ⌘F lists notes after the checkout (`NotesSearch`); the
+- **Elsewhere**: ⌘F lists notes after the checkout (`NotesSearch`: a
+  coordinated read that never asks iCloud for a note — `readIfDownloaded`;
+  a note only in iCloud, a placeholder or a dataless file, is counted and
+  said under the chips and in `notes_search`'s answer, NOTE-G7); the
   Graph View (`NotesGraph`, deterministic force layout off the main thread)
   joins the right-hand slot; the panel's lower half is backlinks, outline,
   tags and tasks (`NotesDetailView`).

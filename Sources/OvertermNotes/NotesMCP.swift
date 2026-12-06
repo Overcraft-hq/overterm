@@ -263,9 +263,14 @@ package enum NotesMCP {
         let named = index.notes(matching: query, limit: max(index.paths.count, limit)).filter(open.contains).prefix(limit)
         if !named.isEmpty { out.append("Notes by name:\n" + named.map { "- \($0)" }.joined(separator: "\n")) }
         let paths = index.paths.filter(open.contains)
-        let lines = await Task.detached(priority: .userInitiated) { NotesSearch.lines(query, in: vault, paths: paths, perNote: 3, limit: limit) }.value
+        let found = await Task.detached(priority: .userInitiated) { NotesSearch.search(query, in: vault, paths: paths, perNote: 3, limit: limit) }.value
+        let lines = found.lines
         if !lines.isEmpty { out.append("Lines:\n" + lines.map { "- \($0.path):\($0.line): \(masked($0.text))" }.joined(separator: "\n")) }
-        return out.isEmpty ? "Nothing in the vault matches “\(query)”." : out.joined(separator: "\n\n")
+        // What wasn't looked in is said (NOTE-G7): no line found is not "nothing there".
+        let skipped = NotesSearch.notDownloadedNote(found.notDownloaded).map { $0 + " — notes_read on one downloads it." }
+        if out.isEmpty { return ["Nothing in the vault matches “\(query)”.", skipped].compactMap { $0 }.joined(separator: " ") }
+        if let skipped { out.append(skipped) }
+        return out.joined(separator: "\n\n")
     }
 
     /// A note's words on their way to an agent (NOTE-G5): credentials —
