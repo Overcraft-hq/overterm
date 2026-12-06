@@ -238,7 +238,11 @@ extension E2ERunner {
                 panel.rootSettingsDraft?.confirmingLessStrict == true && settings.terraformRoots["envs/prod"]?.writable == false)
             panel.rootSettingsDraft?.typedName = "envs/prod"
             panel.saveRootSettings(settings: settings)
-            check("its name typed, settings.json is written", panel.rootSettingsDraft == nil && settings.terraformRoots["envs/prod"]?.writable == true)
+            // `writable` taken off left the entry empty, so it went: writable, the default.
+            check(
+                "its name typed, settings.json is written",
+                panel.rootSettingsDraft == nil && (settings.terraformRoots["envs/prod"]?.writable ?? true)
+                    && settings.fileValue("terraform.roots")?.entries?["envs/prod"] == nil)
             check(
                 "and the card no longer says plan only",
                 await eventually(5) { Self.accessibilityElement("terraform.panel.planOnly", in: root) == nil }, "")
