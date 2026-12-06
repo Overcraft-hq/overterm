@@ -130,6 +130,11 @@ package final class TerraformPanelModel: ObservableObject {
 
     @Published package private(set) var state = State.idle
     @Published package private(set) var roots: [TerraformRootCard] = []
+    {
+        // An open root's form follows its card: a class changed meanwhile
+        // is what its sheet and Save judge by.
+        didSet { followRootSettingsCard() }
+    }
     @Published package private(set) var modules: [TerraformModuleRow] = []
     @Published package private(set) var examples: [TerraformRootFolder] = []
     @Published package private(set) var terragrunt: [TerraformRootFolder] = []

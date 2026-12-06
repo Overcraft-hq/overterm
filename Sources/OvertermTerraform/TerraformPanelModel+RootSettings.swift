@@ -18,6 +18,13 @@ extension TerraformPanelModel {
         rootSettingsDraft = TerraformRootSettingsDraft(card: card, roots: settings.fileValue(key) ?? settings.value(key))
     }
 
+    /// The open form's class from its root's card as the panel has it now.
+    package func followRootSettingsCard() {
+        guard let path = rootSettingsDraft?.path, let card = roots.first(where: { $0.path == path }) else { return }
+        guard rootSettingsDraft?.currentClass != card.rootClass || rootSettingsDraft?.reason != card.verdict.reason else { return }
+        rootSettingsDraft?.follow(card)
+    }
+
     package func closeRootSettings() {
         rootSettingsDraft = nil
         takeKeyboard()
@@ -28,6 +35,7 @@ extension TerraformPanelModel {
     /// isn't lost. The panel reads its roots again when the setting
     /// changes (`terraformPanelSettingsChanged`).
     package func saveRootSettings(settings: Settings = .shared) {
+        followRootSettingsCard()
         guard let draft = rootSettingsDraft else { return }
         let key = TerraformRootSettingsDraft.rootsKey
         guard let current = settings.fileValue(key) else {

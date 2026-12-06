@@ -136,6 +136,21 @@ final class TerraformRootSettingsDraftTests: XCTestCase {
         XCTAssertEqual(settings.terraformRoots["envs/dev"]?.writable, true, "nothing applied")
     }
 
+    /// A plan-only remote root that becomes production while its form is
+    /// open is judged as production: Writable then needs its name typed.
+    func testTheFormFollowsTheRootsClass() throws {
+        let roots = SettingValue.entries(["envs/dev": ["writable": .bool(false)]])
+        var draft = TerraformRootSettingsDraft(card: card("envs/dev", .remote, reason: "backend s3"), roots: roots)
+        draft.writable = nil
+        XCTAssertFalse(draft.lessStrict(entry: roots.entries?["envs/dev"]))
+        draft.follow(card("envs/other", .production))
+        XCTAssertEqual(draft.currentClass, .remote, "another root's card changes nothing")
+        draft.follow(card("envs/dev", .production, reason: "workspace prod"))
+        XCTAssertEqual(draft.currentClass, .production)
+        XCTAssertTrue(draft.lessStrict(entry: roots.entries?["envs/dev"]))
+        guard case .failure = draft.applied(roots: roots) else { return XCTFail("made writable without the name") }
+    }
+
     func testAFieldTheFormLeavesIsNeverCountedAsLowered() {
         // The file holds class: production; the form changes only the name, so class isn't written.
         let roots = SettingValue.entries(["envs/prod": ["class": .string("production"), "writable": .bool(false)]])

@@ -15,9 +15,13 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
     package let key: String
     /// The name the card shows, the one typed to make it less strict.
     package let rootName: String
-    /// The class the root has now, and why — by its names, or by hand.
-    package let currentClass: TerraformClass
-    package let reason: String
+    /// The root's path, as its card has it ("" for the top).
+    package let path: String
+    /// The class the root has now, and why — by its names, or by hand:
+    /// followed while the form is open (`follow`), so a root that became
+    /// production meanwhile is judged as production by the sheet and Save.
+    package private(set) var currentClass: TerraformClass
+    package private(set) var reason: String
 
     /// Nil: its names decide.
     package var rootClass: TerraformClass?
@@ -54,6 +58,7 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
         let key = Self.key(for: card.path, in: roots)
         let fields = roots?.entries?[key] ?? [:]
         self.key = key
+        path = card.path
         rootName = card.name
         currentClass = card.rootClass
         reason = card.verdict.reason
@@ -63,6 +68,13 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
         writable = fields["writable"]?.bool
         checkedEntry = roots?.entries?[key]
         opened = self.fields
+    }
+
+    /// The root's card as the panel has it now: its class and why.
+    package mutating func follow(_ card: TerraformRootCard) {
+        guard card.path == path else { return }
+        currentClass = card.rootClass
+        reason = card.verdict.reason
     }
 
     /// The entry's fields the form holds, as the draft says them now: nil
