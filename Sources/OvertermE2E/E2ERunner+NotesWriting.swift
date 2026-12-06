@@ -29,6 +29,22 @@ extension E2ERunner {
         board.releaseGlobally()
         check("a URL over a selection is a link", editor.textView.string == "see the [docs](https://example.com/guide)", editor.textView.string)
 
+        // NOTE-G3: the writing aids, as the editor's commands a key bound to them runs.
+        set("ship it")
+        editor.perform("editor.markdownToggleTask")
+        check("Toggle Task makes a line a task", editor.textView.string == "- [ ] ship it", editor.textView.string.debugDescription)
+        editor.perform("editor.markdownToggleTask")
+        check("and ticks it", editor.textView.string == "- [x] ship it", editor.textView.string.debugDescription)
+        set("a word here")
+        editor.textView.setSelectedRange((editor.textView.string as NSString).range(of: "word"))
+        editor.perform("editor.markdownBold")
+        check("Bold wraps the selection", editor.textView.string == "a **word** here", editor.textView.string.debugDescription)
+        editor.perform("editor.markdownBold")
+        check("and Bold again takes it off", editor.textView.string == "a word here", editor.textView.string.debugDescription)
+        check(
+            "the aids are ⌘K's rows in a note",
+            ["editor.markdownBold", "editor.markdownItalic", "editor.markdownToggleTask"].allSatisfy(editor.paletteCommands.map(\.id).contains))
+
         set("")
         editor.textView.insertText("/tab", replacementRange: editor.textView.selectedRange())
         _ = editor.updateNoteCompletion()
