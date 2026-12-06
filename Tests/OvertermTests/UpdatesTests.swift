@@ -210,4 +210,80 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(UpdateChecker.whatsNewFromKey, "onboarding.whatsNewFrom")
         XCTAssertEqual(FirstRun.formerLastRunVersionKey, "app.lastVersionRun")
     }
+
+    // MARK: Without gh, and with Homebrew (SET-U12)
+
+    func testGhMissingOrSignedOutIsToldApartFromOtherFailures() {
+        XCTAssertEqual(UpdateChecker.ghProblem(for: GitHub.Failure.notInstalled), .missing)
+        XCTAssertEqual(UpdateChecker.ghProblem(for: GitHub.Failure.failed(GitHub.message(for: "please run:  gh auth login"))), .signedOut)
+        XCTAssertNil(UpdateChecker.ghProblem(for: GitHub.Failure.failed("HTTP 500")))
+        XCTAssertNil(UpdateChecker.ghProblem(for: CocoaError(.fileReadCorruptFile)))
+        XCTAssertTrue(UpdateChecker.ghSaid(.missing).contains("brew install gh"))
+        XCTAssertTrue(UpdateChecker.ghSaid(.signedOut).contains("gh auth login"))
+    }
+
+    func testAHomebrewInstallIsFoundByItsCaskroom() {
+        XCTAssertEqual(UpdateChecker.caskroom { $0 == "/usr/local/Caskroom/overterm" }, "/usr/local/Caskroom/overterm")
+        XCTAssertEqual(UpdateChecker.caskroom { _ in true }, "/opt/homebrew/Caskroom/overterm", "Apple silicon's prefix first")
+        XCTAssertNil(UpdateChecker.caskroom { _ in false })
+        XCTAssertEqual(UpdateChecker.brewUpgrade, "brew upgrade --cask overterm")
+    }
+
+    /// The cask installed and another copy running: only the cask's own app
+    /// is offered its upgrade.
+    func testOnlyTheCasksOwnAppIsSaidInstalledWithHomebrew() {
+        let cask = "/opt/homebrew/Caskroom/overterm"
+        XCTAssertTrue(UpdateChecker.isCaskApp("/Applications/Overterm.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertTrue(UpdateChecker.isCaskApp("/Users/me/Applications/Overterm.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertTrue(UpdateChecker.isCaskApp(cask + "/1.6.3/Overterm.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertFalse(UpdateChecker.isCaskApp("/Users/me/Downloads/Overterm.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertFalse(UpdateChecker.isCaskApp("/Applications/Overterm Dev.app", caskroom: cask, home: "/Users/me"))
+        XCTAssertFalse(UpdateChecker.isCaskApp("/opt/homebrew/Caskroom/overterm-dev/1/Overterm.app", caskroom: cask, home: "/Users/me"))
+    }
+
+    @MainActor func testAScenariosCaskroomStandsInForTheMacs() {
+        let updates = UpdateChecker.shared
+        updates.caskroomOverride = "/opt/homebrew/Caskroom/overterm"
+        XCTAssertEqual(updates.homebrewCask, "/opt/homebrew/Caskroom/overterm")
+        updates.caskroomOverride = nil
+    }
+
+    /// gh installed since a check said it was missing: About stops saying so.
+    func testGhInstalledSinceTheCheckIsNoLongerSaidMissing() {
+        XCTAssertEqual(UpdateChecker.ghProblem(last: nil, installed: false), .missing)
+        XCTAssertNil(UpdateChecker.ghProblem(last: .missing, installed: true))
+        XCTAssertEqual(UpdateChecker.ghProblem(last: .signedOut, installed: true), .signedOut)
+        XCTAssertNil(UpdateChecker.ghProblem(last: nil, installed: true))
+    }
+
+    /// A failed check is said once: beside the switch while gh's problem is
+    /// there now, in red once it isn't — gh installed since the check that
+    /// failed for want of it shows that failure again, not nothing.
+    func testAFailureIsSaidInRedOnlyWhenGhsProblemIsntSaidBesideTheSwitch() {
+        let message = "gh isn't installed"
+        let installedSince = UpdateChecker.ghProblem(last: .missing, installed: true)
+        XCTAssertEqual(UpdateChecker.failureSaid(message, problemNow: installedSince), message)
+        XCTAssertNil(UpdateChecker.failureSaid(message, problemNow: UpdateChecker.ghProblem(last: .missing, installed: false)))
+        XCTAssertNil(UpdateChecker.failureSaid(message, problemNow: .signedOut))
+    }
+
+    /// A download that fails because gh is signed out says so as a check
+    /// would — beside the switch, once — not only in red.
+    @MainActor func testADownloadFailingOnGhSaysGhsProblem() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-updates-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer {
+            GitHub.executableOverride = nil
+            try? FileManager.default.removeItem(at: scratch)
+        }
+        let gh = scratch.appendingPathComponent("gh.sh")
+        try "#!/bin/sh\necho 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4\n"
+            .write(to: gh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh.path)
+        GitHub.executableOverride = gh
+        let updates = UpdateChecker.shared
+        await updates.download(UpdateChecker.Release(version: "99.0.0", url: nil, dmgName: nil), into: scratch)
+        guard case .failed = updates.state else { return XCTFail("\(updates.state)") }
+        XCTAssertEqual(updates.ghProblem, .signedOut)
+    }
 }

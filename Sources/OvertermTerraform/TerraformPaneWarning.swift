@@ -229,7 +229,7 @@ package struct TerraformPaneWarning: Equatable, Sendable {
             verdict: verdict, identity: identity, awsProfile: awsProfile, path: path, folder: folder, facts: facts, workspace: workspace,
             varFiles: names, terragruntTree: terragruntTree, settings: settings, productionIdentities: identities)
         return TerraformPaneWarning(
-            tool: tool, operation: operation, root: settings.roots[path]?.displayName ?? (path.isEmpty ? folder.lastPathComponent : path),
+            tool: tool, operation: operation, root: TerraformRootSettings.entry(for: path, in: settings.roots)?.displayName ?? (path.isEmpty ? folder.lastPathComponent : path),
             workspace: workspace, backend: TerraformStateIdentity.summary(of: facts.backend, workspace: workspace), awsProfile: awsProfile,
             rootClass: verdict.rootClass, reason: verdict.reason, probably: probably, inheritedWorkspace: workspaceVariable,
             inheritedDataDir: dataDirVariable != nil, isWrite: isWrite, rememberIdentity: remember, identity: identity,
