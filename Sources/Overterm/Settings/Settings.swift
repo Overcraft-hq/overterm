@@ -575,6 +575,9 @@ package final class Settings: ObservableObject {
     package var databaseConfirmDestructive: Bool { databaseEnabled && bool("database.confirmDestructive") }
     package var databaseAgentAccess: Bool { databaseEnabled && bool("database.agentAccess") }
     package var databaseAgentWrites: Bool { databaseAgentAccess && bool("database.agentWrites") }
+    /// Agents' writes on a production connection: off unless set, then
+    /// asked every time with the connection's name typed.
+    package var databaseAgentWritesOnProduction: Bool { databaseAgentWrites && bool("database.agentWritesOnProduction") }
     package var notesLivePreview: Bool { notesEnabled && bool("notes.livePreview") }
     package var dockerEnabled: Bool { bool("docker.enabled") }
     package var dockerEndpoint: String { string("docker.endpoint").trimmingCharacters(in: .whitespaces) }

@@ -78,6 +78,8 @@ final class SettingsHeldTests: XCTestCase {
                 // ERA-N6: the policy profiles and the permission modes.
                 "agents.denyProductionClusterWrites", "agents.denyForcePush", "agents.denyPullRequestMerge", "agents.denyDockerPrune",
                 "agents.claudePermissionMode", "agents.codexPermissionMode", "agents.geminiPermissionMode",
+                // DB-G2: agents' writes on a production database.
+                "database.agentWritesOnProduction",
             ])
         // Agents' access anywhere, and the binaries Overterm runs with a cluster's credentials.
         for spec in SettingsSchema.all where spec.key.hasPrefix("kubernetes.agent") || spec.key.hasSuffix("Path") && spec.key.hasPrefix("kubernetes.") {

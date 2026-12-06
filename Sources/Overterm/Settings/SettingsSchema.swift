@@ -336,8 +336,9 @@ package enum SettingsSchema {
     package nonisolated(unsafe) static var entryFieldsStorage: [String: [SettingField]] = [:]
 
     /// The names that make a root production when its settings say
-    /// nothing (`TerraformClassifier.defaultPattern`).
-    package static let terraformDefaultProductionPattern = #"(^|[-_/.:@])(prod|prd|production|live)\d*([-_/.:@]|$)"#
+    /// nothing (`TerraformClassifier.defaultPattern`): the shared rule,
+    /// `ProductionNames.pattern`.
+    package static let terraformDefaultProductionPattern = ProductionNames.pattern
 
     package static let all: [SettingSpec] =
         general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + notifications
@@ -986,6 +987,11 @@ package enum SettingsSchema {
             key: "database.agentWrites", section: .database, group: "Agents", title: "Agents can ask to change the databases",
             help: "A statement that writes is shown to you in the window, and runs only if you say so. Read-only connections refuse it anyway.",
             kind: .toggle, defaultValue: .bool(false), requires: "database.agentAccess", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "database.agentWritesOnProduction", section: .database, group: "Agents", title: "Agents can ask to change production databases",
+            help:
+                "Off: an agent's write on a production connection — its name, host or database says prod, prd, production or live, or it is set so — is refused. On: asked every time, naming the tab, the agent and the connection, with the connection's name typed.",
+            kind: .toggle, defaultValue: .bool(false), requires: "database.agentWrites", heldWhenEditedOutside: true),
     ]
 
     private static let docker: [SettingSpec] = [
