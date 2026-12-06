@@ -706,7 +706,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updatePreview()
         textView.indentWidth = buffer.usesTabs ? Settings.shared.editorTabSize : buffer.indentWidth
         textView.tabWidth = Settings.shared.editorTabSize
-        textView.isEditable = !buffer.isReadOnly
+        // Latin-1 is a guess: read only, never written back (EDIT-G9).
+        textView.isEditable = !buffer.isReadOnly && buffer.document.encodingRefusal == nil
         gutter.textDidChange()
         textView.minSize = scrollView.contentSize
         textView.sizeToFit()
@@ -926,10 +927,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         bufferDidReload(buffer)
         if buffer.inlineDiff != nil { computeInlineDiff(buffer) }
         if isActive {
+            textView.isEditable = !buffer.isReadOnly && buffer.document.encodingRefusal == nil
             textView.setSelectedRange(buffer.selection[0])
             gutter.textDidChange()
             paintVisible()
             updatePreview()
+            updateStatus()
         }
     }
 
@@ -1340,9 +1343,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             statusBar.update(line: 0, column: 0, selected: 0, cursors: 0)
             statusBar.update(indent: "", language: "", server: nil)
             statusBar.update(errors: 0, warnings: 0)
+            statusBar.update(ending: nil, encoding: nil, encodingHelp: nil)
             return
         }
         let text = textView.string as NSString
+        let encoding = buffer.document.encoding
+        statusBar.update(
+            ending: buffer.document.unavailable == nil ? LineEnding.of(text)?.rawValue : nil,
+            encoding: encoding == .utf8 ? nil : encoding == .latin1 ? "\(encoding.name) · Read Only" : encoding.name,
+            encodingHelp: buffer.document.encodingRefusal ?? (encoding == .utf8 ? nil : "Saved back as \(encoding.name), with its byte-order mark"))
         let caret = min(textView.selectedRange().location, text.length)
         let line = LineIndex.line(of: caret, in: gutter.lineStarts)
         let lineStart = gutter.lineStarts[max(0, min(line - 1, gutter.lineStarts.count - 1))]
@@ -1468,6 +1477,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             buffer.manifestPart?.say(why)
             return
         }
+        // Read as Latin-1, read only: nothing was changed, so nothing is
+        // written — never formatted, never re-encoded (EDIT-G9).
+        if buffer.document.encodingRefusal != nil, !buffer.document.isDirty { return }
         // A new request: saving it is naming it and putting it in its collection.
         if Self.hooks.draft.contains(where: { $0(self, buffer, nil) }) { return }
         // A Terraform file: terraform fmt, only where the checkout already passes fmt -check — never the server's formatter.
