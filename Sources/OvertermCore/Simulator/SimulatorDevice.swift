@@ -9,6 +9,13 @@ package struct SimulatorDevice: Equatable, Identifiable, Sendable {
     package let runtime: String
     package let isBooted: Bool
 
+    package init(udid: String, name: String, runtime: String, isBooted: Bool) {
+        self.udid = udid
+        self.name = name
+        self.runtime = runtime
+        self.isBooted = isBooted
+    }
+
     package var id: String { udid }
     package var label: String { "\(name) — \(runtime)" }
 }

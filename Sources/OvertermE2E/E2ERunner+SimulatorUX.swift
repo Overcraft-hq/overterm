@@ -62,5 +62,18 @@ extension E2ERunner {
         app.toggleSimulator(nil)
         _ = await eventually(3) { self.app.browserItem?.isCollapsed == true }
     }
+
+    /// BROW-U10: a boot says it is under way and, when simctl refuses, what
+    /// it said. The device asked for doesn't exist, so nothing boots.
+    func simulatorBootChecks(_ simulator: SimulatorViewController) async {
+        let nowhere = SimulatorDevice(udid: "OVERTERM-E2E-NO-SUCH-DEVICE", name: "Nowhere", runtime: "iOS 26.2", isBooted: false)
+        let showing = simulator.selected?.isBooted == true
+        simulator.boot(nowhere)
+        if !showing { check("while a boot runs the pane says so, no Boot button", simulator.isBootingShown) }
+        check(
+            "a boot simctl refuses is said, in its words", await eventually(30) { simulator.bootRefusal?.hasPrefix("Couldn't boot Nowhere:") == true },
+            simulator.bootRefusal ?? "nothing said")
+        check("…and the pane no longer says it is booting", !simulator.isBootingShown && simulator.booting == nil)
+    }
 }
 #endif

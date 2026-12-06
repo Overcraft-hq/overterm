@@ -317,6 +317,7 @@ version is tagged `v<version>`.
 - Simulator: the screen tells VoiceOver which device it is and whether it is live or a picture, and the toolbar's Device menu has Lock, App Switcher and Light or Dark Appearance
 - Presentation Mode shuts the right-hand column when it shows the simulator too — even with the browser switched off — and brings back whichever it showed when you stop
 - Simulator: Open Simulator's tooltip no longer says taps only work there while the pane is sending them itself
+- Simulator: booting a device shows a spinner in place of the Boot button, and a boot that fails says what simctl said in the pane's note line
 
 ## 1.6.8 — 2026-11-26
 

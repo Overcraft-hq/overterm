@@ -33,9 +33,16 @@ package enum SimulatorControl {
     }
 
     /// Boots a device (and leaves it booted); `simctl` says so itself when
-    /// it is already up, which is not an error here.
-    package static func boot(_ udid: String) async {
-        _ = try? await Git.run(xcrun, ["simctl", "boot", udid], in: scratch, success: [0, 149, 164], timeout: 60)
+    /// it is already up, which is not an error here. What `simctl` said
+    /// when it couldn't, else nil (BROW-U10).
+    @discardableResult
+    package static func boot(_ udid: String) async -> String? {
+        do {
+            _ = try await Git.run(xcrun, ["simctl", "boot", udid], in: scratch, success: [0, 149, 164], timeout: 60)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// `simctl ui <device> appearance light|dark` — what Simulator.app's

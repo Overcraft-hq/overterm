@@ -13352,7 +13352,10 @@ clicks, drags, the wheel and the keyboard go to it.
   the one picked, else the first listed — the pick, by UDID, kept in
   `AppEnvironment.defaults` (`simulator.pickedDevice`, BROW-U9), so the
   3 s re-read never takes it back. The picker boots a device that is shut down — with
-  `simctl boot`, not Simulator.app, which this pane does not need. `simctl`
+  `simctl boot`, not Simulator.app, which this pane does not need. While it
+  boots the pane says so — a spinner, "Booting <device>…", no Boot button —
+  and a boot `simctl` refuses is said in the note line in its own words
+  (`SimulatorControl.boot` answers them, `bootFailure`, BROW-U10). `simctl`
   runs through `Git.run`: a GCD thread, never the main one.
 - **Only while it shows**: the surface and its callbacks go when the column
   is collapsed or the browser takes it back — the rule the inbox and the

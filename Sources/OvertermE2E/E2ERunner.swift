@@ -2313,6 +2313,7 @@ package final class E2ERunner {
             check("nothing booted: nothing is read", simulator.mirrorStatus == .stopped, "\(simulator.mirrorStatus)")
         }
 
+        if listed { await simulatorBootChecks(simulator) }
         check(
             "↗'s tip says where taps go", simulator.openButton.toolTip == SimulatorViewController.openTip(takesInput: simulator.takesInput),
             simulator.openButton.toolTip ?? "none")

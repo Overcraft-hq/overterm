@@ -149,4 +149,16 @@ final class BrowserUXTests: XCTestCase {
         _ = simulator.view
         XCTAssertEqual(simulator.openButton.toolTip, SimulatorViewController.openTip(takesInput: false), "no device: no input")
     }
+
+    /// BROW-U10: a failed boot is said in the note line, in simctl's words,
+    /// on one line.
+    func testAFailedBootIsSaidInSimctlsWords() {
+        let said = "An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405):\n  Unable to boot device in current state: Creating\n"
+        XCTAssertEqual(
+            SimulatorViewController.bootFailure("iPhone 17 Pro", said: said),
+            "Couldn't boot iPhone 17 Pro: An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405): Unable to boot device in current state: Creating"
+        )
+        XCTAssertEqual(SimulatorViewController.bootFailure("iPad", said: "  "), "Couldn't boot iPad: simctl gave no reason")
+        XCTAssertLessThanOrEqual(SimulatorViewController.bootFailure("iPad", said: String(repeating: "x", count: 500)).count, "Couldn't boot iPad: ".count + 200)
+    }
 }

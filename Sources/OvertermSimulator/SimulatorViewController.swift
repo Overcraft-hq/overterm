@@ -34,6 +34,8 @@ package final class SimulatorViewController: NSViewController {
     private let empty = NSStackView()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let emptyAction = NSButton()
+    /// Turning while a boot runs (BROW-U10).
+    private let emptySpinner = NSProgressIndicator()
     package private(set) var zoomButton = NSButton()
 
     package private(set) var devices: [SimulatorDevice] = []
@@ -109,7 +111,11 @@ package final class SimulatorViewController: NSViewController {
         empty.orientation = .vertical
         empty.alignment = .centerX
         empty.spacing = 10
-        empty.setViews([emptyLabel, emptyAction], in: .center)
+        emptySpinner.style = .spinning
+        emptySpinner.controlSize = .small
+        emptySpinner.isDisplayedWhenStopped = false
+        emptySpinner.setAccessibilityLabel("Booting")
+        empty.setViews([emptySpinner, emptyLabel, emptyAction], in: .center)
 
         display.onOpenSimulator = { [weak self] in self?.openSimulator() }
 
@@ -234,8 +240,9 @@ package final class SimulatorViewController: NSViewController {
             display.clear()
             deviceMenuButton.isEnabled = false
             describeScreen()
-            return showEmpty(devices.isEmpty ? .noXcode : .nothingBooted)
+            return showEmpty(devices.isEmpty ? .noXcode : device?.udid == booting ? .booting : .nothingBooted)
         }
+        bootRefusal = nil
         showEmpty(nil)
         mirror.start(device)
         deviceMenuButton.isEnabled = true
@@ -301,29 +308,54 @@ package final class SimulatorViewController: NSViewController {
         boot(device)
     }
 
-    private func boot(_ device: SimulatorDevice) {
-        note("Booting \(device.name)…", action: nil)
+    /// `simctl boot`, the pane saying so while it runs — the Boot button
+    /// gone, a spinner — and what `simctl` said if it couldn't (BROW-U10).
+    package func boot(_ device: SimulatorDevice) {
         booting = device.udid
+        bootRefusal = nil
+        note(nil, action: nil)
+        if selected?.udid == device.udid || selected?.isBooted != true { showEmpty(.booting, name: device.name) }
         Task { [weak self] in
-            await SimulatorControl.boot(device.udid)
+            let refusal = await SimulatorControl.boot(device.udid)
             guard let self else { return }
             if self.booting == device.udid { self.booting = nil }
+            if let refusal {
+                self.bootRefusal = Self.bootFailure(device.name, said: refusal)
+                self.note(self.bootRefusal, action: nil)
+                if self.emptyState == .booting { self.showEmpty(self.devices.isEmpty ? .noXcode : .nothingBooted) }
+            }
             self.reloadDevices()
         }
+    }
+
+    /// What the note line says when a boot failed, until a device shows or
+    /// another boot starts — the scenario reads it.
+    package private(set) var bootRefusal: String?
+    /// Whether the pane shows a boot under way.
+    package var isBootingShown: Bool { emptyState == .booting }
+
+    /// "Couldn't boot iPhone 17 Pro: <what simctl said>", on one line and
+    /// not too long for the note. Pure.
+    package static func bootFailure(_ name: String, said: String) -> String {
+        let lines = said.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let text = lines.joined(separator: " ")
+        let short = text.count > 200 ? String(text.prefix(199)) + "…" : text
+        return "Couldn't boot \(name): \(short.isEmpty ? "simctl gave no reason" : short)"
     }
 
     // MARK: What the pane says
 
     /// The middle of the pane, when there is no picture.
     private enum Empty {
-        case noXcode, nothingBooted
+        case noXcode, nothingBooted, booting
     }
 
     private var emptyState: Empty?
 
-    private func showEmpty(_ state: Empty?) {
+    private func showEmpty(_ state: Empty?, name: String? = nil) {
         emptyState = state
         empty.isHidden = state == nil
+        if state == .booting { emptySpinner.startAnimation(nil) } else { emptySpinner.stopAnimation(nil) }
         switch state {
         case .noXcode:
             emptyLabel.stringValue = "No simulators on this Mac.\nThey come with Xcode."
@@ -331,7 +363,12 @@ package final class SimulatorViewController: NSViewController {
         case .nothingBooted:
             emptyLabel.stringValue = "No simulator is running."
             emptyAction.isHidden = false
+            emptyAction.isEnabled = true
             style(emptyAction, "Boot \(selected?.name ?? "one")")
+        case .booting:
+            emptyLabel.stringValue = "Booting \(name ?? selected?.name ?? "the simulator")…"
+            emptyAction.isHidden = true
+            emptyAction.isEnabled = false
         case nil:
             break
         }
@@ -340,7 +377,8 @@ package final class SimulatorViewController: NSViewController {
     private func showStatus(_ status: SimulatorMirror.Status) {
         switch status {
         case .stopped:
-            note(nil, action: nil)
+            // A failed boot stays said until a device shows or another starts.
+            note(bootRefusal, action: nil)
         case .live:
             // Live, but a guest that drops the taps would leave you
             // clicking at a picture and wondering.
