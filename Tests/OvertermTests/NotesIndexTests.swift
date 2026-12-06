@@ -108,3 +108,39 @@ final class NotesIndexTests: XCTestCase {
         for (target, _) in index.incoming { XCTAssertTrue(files.contains(target), target) }
     }
 }
+
+/// NOTE-U7: what moving a note or a folder to the Trash breaks.
+final class NoteTrashTests: XCTestCase {
+    private var index: NotesIndex {
+        var index = NotesIndex()
+        index.set("Projects/Plan.md", text: "[[Ideas]]", modified: Date())
+        index.set("Projects/Ideas.md", text: "", modified: Date())
+        index.set("Welcome.md", text: "[[Plan]] [[Ideas]]", modified: Date())
+        index.set("Daily.md", text: "[[Plan]]", modified: Date())
+        index.set("Log.md", text: "[[Plan]]", modified: Date())
+        index.set("Zed.md", text: "[[Plan]]", modified: Date())
+        index.set("Lonely.md", text: "", modified: Date())
+        return index
+    }
+
+    func testANotesQuestionNamesWhatLinksToIt() {
+        XCTAssertEqual(
+            NoteTrash.warning(index: index, path: "Projects/Plan.md", isFolder: false),
+            "4 notes link to it — “Daily”, “Log”, “Welcome” and 1 more — and those links will break.")
+        XCTAssertEqual(
+            NoteTrash.warning(index: index, path: "Projects/Ideas.md", isFolder: false),
+            "2 notes link to it — “Plan” and “Welcome” — and those links will break.")
+        XCTAssertNil(NoteTrash.warning(index: index, path: "Lonely.md", isFolder: false))
+    }
+
+    func testAFoldersQuestionCountsItsNotesAndTheLinksIn() {
+        // Plan's link to Ideas goes with them: only the links from outside break.
+        XCTAssertEqual(NoteTrash.linking(index: index, path: "Projects", isFolder: true).linking, ["Daily.md", "Log.md", "Welcome.md", "Zed.md"])
+        XCTAssertEqual(
+            NoteTrash.warning(index: index, path: "Projects", isFolder: true, named: 1),
+            "It holds 2 notes. 4 notes link into it — “Daily” and 3 more — and those links will break.")
+        XCTAssertNil(NoteTrash.warning(index: index, path: "Empty", isFolder: true))
+        XCTAssertEqual(NoteTrash.join(["a"]), "a")
+        XCTAssertEqual(NoteTrash.join(["a", "b", "c"]), "a, b and c")
+    }
+}

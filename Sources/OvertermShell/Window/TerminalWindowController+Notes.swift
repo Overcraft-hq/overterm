@@ -238,7 +238,7 @@ extension TerminalWindowController {
             newFolder: { [weak self] in self?.newNotesFolder(in: $0) },
             dailyNote: { [weak self] in self?.openDailyNote(nil) },
             rename: { [weak self] in self?.renameNote($0) },
-            trash: { [weak self] in self?.trashItem($0) },
+            trash: { [weak self] in self?.trashNote($0) },
             insertPath: { [weak self] in self?.insertPath($0) },
             newTab: { [weak self] in self?.newTab(in: $0) },
             chooseVault: { [weak self] in self?.chooseNotesVault() },
@@ -283,9 +283,18 @@ extension TerminalWindowController {
         switch key {
         case .insertPath: insertPath(item.url)
         case .rename: renameNote(item.url)
-        case .trash: trashItem(item.url)
+        case .trash: trashNote(item.url)
         }
         return true
+    }
+
+    /// Move to Trash… on a note or a folder of the vault: asked as Files
+    /// asks, the question saying which notes link to what goes (NOTE-U7).
+    package func trashNote(_ url: URL) {
+        let notes = notesModel(for: url)
+        let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        let said = notes.isLoaded ? NoteTrash.warning(index: notes.index, path: notes.path(of: url), isFolder: isFolder) : nil
+        trashItem(url, said: said)
     }
 
     /// The panel's filter found no note by that name: ⌘F on its Notes

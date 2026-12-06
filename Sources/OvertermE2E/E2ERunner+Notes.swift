@@ -121,6 +121,14 @@ extension E2ERunner {
         // that is done: seeing the file rewritten doesn't mean the tab has.
         check("its tab follows it", await eventually(3) { editor.active?.url?.lastPathComponent == "Start.md" }, editor.active?.url?.lastPathComponent ?? "no tab")
         check("and the index knows it", await eventually(3) { notes.index.backlinks(of: "Start.md").contains { $0.source == "Projects/Plan.md" } })
+        // Move to Trash… says which notes link to it (NOTE-U7); Cancel keeps it.
+        app.trashNote(root.appendingPathComponent("Start.md"))
+        check(
+            "the trash question names the notes that link to it",
+            await eventually(2) { self.sheetTexts().contains { $0.contains("to it") && $0.contains("“Plan”") } }, "\(sheetTexts())")
+        _ = clickSheetButton("Cancel")
+        _ = await eventually(2) { self.window.attachedSheet == nil }
+        check("Cancel keeps the note", FileManager.default.fileExists(atPath: root.appendingPathComponent("Start.md").path))
 
         // The lower half: backlinks with their lines, tags, tasks.
         notes.detail = .backlinks

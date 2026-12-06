@@ -287,6 +287,7 @@ version is tagged `v<version>`.
 - Notes: Find… works in a note's reading view — a bar over the page with Previous, Next and Done, "Not found" when the note doesn't say it; the keyboard goes to the page when the reading view opens, no longer left in the hidden text
 - Notes: New Note…, Note for This Branch, Last Command’s Output to Today’s Note, Ask an Agent About This Note… and Live Preview are in View ▸ Notes and can be given a key in Settings ▸ Keyboard Shortcuts (none by default)
 - Notes: the editor's header shows a note's mode — Source, Live or Reading — and switches it; the eye's tip says what it shows for a note, a drawing or a request, no longer "Preview Markdown" for all of them
+- Notes: Move to Trash… on a note says which notes link to it and that those links will break; on a folder, how many notes it holds and which notes outside it link in
 
 ## 1.6.8 — 2026-11-26
 
