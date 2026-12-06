@@ -156,6 +156,27 @@ package final class EditorDocument: ObservableObject {
         loadedModification = Self.modification(of: url)
     }
 
+    /// Save As… (EDIT-G8): `newText` written to `newURL`, in the encoding
+    /// it was read in, and `newURL` this document's file from now on. Never
+    /// for text that is no file's (a cluster object's YAML, a pane's
+    /// output) nor one read as Latin-1.
+    package func save(_ newText: String, as newURL: URL) throws {
+        if let refusal = saveAsRefusal { throw Unsaveable(reason: refusal) }
+        guard let data = encoding.encode(newText) else { throw Unsaveable(reason: "This text can't be written as \(encoding.name)") }
+        try data.write(to: newURL, options: .atomic)
+        url = newURL
+        text = newText
+        isDirty = false
+        loadedModification = Self.modification(of: newURL)
+    }
+
+    /// Why Save As… is refused here, if it is.
+    package var saveAsRefusal: String? {
+        if let unsaveable { return unsaveable }
+        if isVirtual || isPending || url == nil || unavailable != nil { return "Nothing here to save" }
+        return encodingRefusal
+    }
+
     /// The file changed on disk since it was loaded or saved (an agent
     /// edited it).
     package var changedOnDisk: Bool {

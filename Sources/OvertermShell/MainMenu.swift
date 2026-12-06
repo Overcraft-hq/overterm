@@ -55,6 +55,9 @@ package enum MainMenu {
         command(fileMenu, "Suspend / Resume Tab", #selector(TerminalWindowController.toggleSuspendTab(_:)), "tabs.suspend")
         fileMenu.addItem(.separator())
         command(fileMenu, "Save", #selector(EditorViewController.saveDocument(_:)), "file.save")
+        // The window's: from any focus, the editor's files (EDIT-G8).
+        command(fileMenu, "Save As…", #selector(TerminalWindowController.saveEditorFileAs(_:)), "file.saveAs")
+        command(fileMenu, "Save All", #selector(TerminalWindowController.saveAllEditorFiles(_:)), "file.saveAll")
         // The list of the page on screen — Docker's, Kubernetes', Activity's
         // (CON-G2); enabled while it lists something (validateMenuItem). Its
         // id is the one Kubernetes' own item had, so a key bound to it stays.

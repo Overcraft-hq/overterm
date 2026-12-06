@@ -679,7 +679,7 @@ extension EditorViewController: CodeTextViewHost {
             saveDocument(nil)
             closeBuffer(at: activeIndex)
         case "wa", "wall":
-            for buffer in buffers where buffer.document.isDirty { save(buffer, overwriting: false) }
+            saveAll()
         case "qa", "qall":
             requestClose()
         case "noh", "nohlsearch":
