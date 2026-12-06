@@ -33,7 +33,19 @@ package enum DatabaseRowMenus {
         // Redis's own page is its Server Info: the shared one's reads are its agents'.
         if connection.kind.features.contains(.monitoring), !connection.kind.isRedis { entries.append(.item("Server") { actions.server(connection) }) }
         if connection.kind.features.contains(.users) { entries.append(.item("Users & Roles") { actions.users(connection) }) }
-        if session.isOpen {
+        if session.isOpen, session.transactionOpen {
+            // The open transaction is rolled back with its connection (DB-G8).
+            entries.append(
+                .item("Disconnect…") {
+                    actions.confirm(
+                        DatabaseProduction.guarded(
+                            WriteConfirmation(
+                                title: "Disconnect “\(connection.name)”?", scope: connection.name,
+                                detail: "A transaction the console opened is still open: disconnecting rolls it back — what it changed is lost.",
+                                button: "Disconnect", destroys: true), on: connection)
+                    ) { model.disconnect(connection) }
+                })
+        } else if session.isOpen {
             entries.append(.item("Disconnect") { model.disconnect(connection) })
         } else {
             entries.append(

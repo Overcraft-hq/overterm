@@ -140,6 +140,11 @@ package final class ResultEditor: ObservableObject {
     /// Asked with every statement shown; applied together; the rows read again.
     package func save() async {
         guard let driver = session.editing, let console, !edits.isEmpty, !saving else { return }
+        // A save's own BEGIN…COMMIT would end the console's transaction (DB-G8).
+        guard !session.transactionOpen else {
+            error = SQLConsole.transactionRefusal
+            return
+        }
         let statements: [EditStatement]
         do {
             statements = try await self.statements()

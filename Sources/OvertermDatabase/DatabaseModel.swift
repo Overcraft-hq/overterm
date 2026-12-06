@@ -159,6 +159,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         running?.cancel()
         await driver?.close()
         driver = nil
+        transactionOpen = false
         tunnel?.close()
         tunnel = nil
         lost = false
@@ -295,6 +296,34 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         }
     }
 
+    // MARK: A transaction open (DB-G8)
+
+    /// Whether the console's statements left a transaction open on this
+    /// connection — the server's word where it says it (`SQLTransactions`).
+    @Published package private(set) var transactionOpen = false
+
+    /// Read again after a console's run: SQLite and PostgreSQL asked, the
+    /// rest from the statements.
+    package func noteTransaction(after statements: [String]) async {
+        let kind = connection.kind
+        guard SQLTransactions.kinds.contains(kind), let driver else { return }
+        if let sqlite = driver as? SQLiteDriver {
+            transactionOpen = await sqlite.inTransaction()
+            return
+        }
+        let tracked = SQLTransactions.after(statements, open: transactionOpen, kind: kind)
+        if kind == .postgres {
+            // An aborted transaction refuses the question: it is still open.
+            if let result = try? await driver.execute(SQLTransactions.postgresProbe, limit: 1), let open = SQLTransactions.postgresAnswer(result) {
+                transactionOpen = open
+            } else {
+                transactionOpen = tracked || transactionOpen
+            }
+            return
+        }
+        transactionOpen = tracked
+    }
+
     // MARK: A connection lost (DB-U7)
 
     /// The connection went while it was open — the server closed it, the
@@ -344,6 +373,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     private func markLost(_ error: Error) async {
         let gone = driver
         driver = nil
+        // A connection gone takes its transaction with it.
+        transactionOpen = false
         await gone?.close()
         tunnel?.close()
         tunnel = nil

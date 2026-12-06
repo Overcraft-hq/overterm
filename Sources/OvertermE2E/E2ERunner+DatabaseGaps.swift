@@ -12,6 +12,19 @@ extension E2ERunner {
         await databaseStructureChecks(connection)
         await databaseParameterChecks(console)
         databaseGroupChecks(connection)
+        await databaseTransactionChecks(console)
+    }
+
+    /// DB-G8: a BEGIN in the console is seen by SQLite's own word, closing
+    /// asks while it is open, and a Roll Back ends it.
+    func databaseTransactionChecks(_ console: SQLConsole) async {
+        guard let session = console.session else { return check("the console's session", false) }
+        console.run(["BEGIN"])
+        check("a BEGIN leaves a transaction open, SQLite says", await eventually(5) { !console.isRunning && session.transactionOpen })
+        check("…and closing the console asks", console.openTransactionNote()?.contains("transaction is open") == true)
+        console.run(["ROLLBACK"])
+        check("Roll Back ends it", await eventually(5) { !console.isRunning && !session.transactionOpen })
+        check("…and closing asks nothing", console.openTransactionNote() == nil)
     }
 
     /// DB-G13: pasted URLs become connections, their passwords not in the

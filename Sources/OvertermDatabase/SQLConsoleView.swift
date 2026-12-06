@@ -70,6 +70,16 @@ package struct SQLConsoleView: View {
             .accessibilityIdentifier("consoleConnection")
             // Production said beside its name, in the bar and over its results (D-3).
             if console.connection?.isProduction == true { ProductionChip() }
+            // A transaction the console left open, and its two ends (DB-G8).
+            if console.session?.transactionOpen == true {
+                Text("Transaction open").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.orangeText)
+                    .help("Its statements wait for Commit or Roll Back; a row save waits too, and closing or disconnecting asks first")
+                    .accessibilityIdentifier("consoleTransaction")
+                Button("Commit") { console.run(["COMMIT"]) }.controlSize(.small).disabled(console.isRunning)
+                    .accessibilityIdentifier("consoleCommit")
+                Button("Roll Back") { console.run(["ROLLBACK"]) }.controlSize(.small).disabled(console.isRunning)
+                    .accessibilityIdentifier("consoleRollback")
+            }
             if let session = console.session, session.connection.kind.isObservability {
                 RangeMenu(session: session, console: console, theme: theme)
             } else if let session = console.session, !session.schemas.isEmpty {
