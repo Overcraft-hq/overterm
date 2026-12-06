@@ -323,6 +323,9 @@ package final class SimulatorViewController: NSViewController {
                 self.bootRefusal = Self.bootFailure(device.name, said: refusal)
                 self.note(self.bootRefusal, action: nil)
                 if self.emptyState == .booting { self.showEmpty(self.devices.isEmpty ? .noXcode : .nothingBooted) }
+                // Nothing booted, nothing to list again — and the list's
+                // pick of a device on screen would clear what was just said.
+                return
             }
             self.reloadDevices()
         }
