@@ -59,10 +59,15 @@
 - **Spikes run (Section 10):** the inspector's private API answers,
   docks, switches tabs, and follows a moved web view; the resource-load
   delegate reports every request; service workers register in a
-  WKWebView on macOS 27.2; `WKWebExtensionController` loads a folder
-  extension, but its content script and devtools page did not appear in
-  a minimal host (the spike that decides Stage 10). Nothing was
-  downloaded or installed.
+  WKWebView on macOS 27.2. Nothing was downloaded or installed.
+- **Stage 0's spikes are run (Section 10.3, `spikes.md`):** with a
+  proper host a folder extension's content script, background worker,
+  action, popup and devtools page all run, so Stage 10 is on; the
+  inspector docks in Overterm's real layout from 500 pt of width; its
+  dock side and size are WebKit's own, one for the app, kept across
+  launches; a docked inspector holds the column's width and is left
+  behind by a parked page, which Stage 1 handles. A short list is left
+  for a person to click through.
 - **Still for the owner:** three small questions, Section 4.9, each
   with the answer that is built unless he says otherwise.
 
@@ -172,10 +177,13 @@ differ it is said. Nothing was downloaded or installed.
   520×640 one alike, taking all but 160–200 pt of the height; `detach`
   moved it to a `_WKInspectorWindow`, `attach` brought it back.
   **[run]** In Overterm the page sits under Auto Layout between the
-  toolbar and the console, and WebKit moves frames by hand; what the
-  person gets there (a squeezed page, or a window, as the scenario's
-  comment suggests) was not looked at, since the user's app is not to be
-  opened. **[unverified]** (Spike P1, in the E2E app)
+  toolbar and the console, and WebKit moves frames by hand. In the E2E
+  app the hammer docked the inspector below, inside the column (571 pt
+  wide: inspector 500 pt high, the page left 216) and wide alike, with
+  no layout conflict; under 500 pt of width WebKit opens its own window
+  instead. Leaving the wide mode with it docked grew the window from
+  1400 to 2140 pt, and selecting another tab left the inspector behind.
+  **[run]** (Spike P1, `spikes.md` Section 2)
 - Nothing about the inspector is remembered by Overterm: not that it was
   open for a page, not its side, not its size.
 
@@ -409,13 +417,22 @@ What it costs and risks:
   `inspectorWebView` and the dock-side call reach into the frontend's
   script, and `inspectorWebView` is declared in a "for testing" header:
   not used (decided, 5). The side is then the inspector's own dock
-  buttons' to set; whether WebKit keeps it across launches is
-  **[unverified]** (Spike P1).
+  buttons' to set. WebKit keeps it, and the docked size, in the app's
+  own defaults domain: one value for the whole app, read once per
+  launch, kept across launches. **[run]** (Spike P1.) No selector
+  outside the "for testing" headers sets or reads either, and `attach`
+  docks below and stores below, so the app never calls it to dock
+  again.
 - **WebKit lays the docked inspector out by frames.** The attachment
   view must be a frame-based container the browser's own Auto Layout
   doesn't fight; the docked inspector took all but 200 pt of the height
-  by default **[run]**, so Overterm must set the split itself, and
-  needs the wide mode or the Browser page of Section 4 to have room.
+  by default **[run]**. Overterm cannot set the split (no selector
+  that is not "for testing" does; the person drags it and WebKit keeps
+  it), so it needs the wide mode or the Browser page of Section 4 to
+  have room: under 500 pt of width WebKit does not dock at all, docked
+  to a side the inspector keeps 500 pt and the page gets the rest, and a
+  docked inspector holds the column's width. **[run]** (Spike P1; the
+  rule Stage 1 builds is in `spikes.md`, Section 2.5.)
 - **A docked inspector and a viewport set by the view's size collide.**
   With the inspector docked, setting the web view to 390 pt wide left
   the page at 1100×100: WebKit owns the frame while docked **[run]**.
@@ -492,8 +509,20 @@ already has does the same job without a second private API.
   a `devtools_page`) loaded with no error and no unsupported API
   reported **[run]**; but its content script did not run in the page and
   its devtools panel did not appear in the inspector **[run]**. The host
-  gave the controller no tabs, windows or delegate, so this settles
-  nothing: Spike P4 builds the minimal host properly.
+  gave the controller no tabs, windows or delegate, so that settled
+  nothing.
+- **Spike P4, with a proper host: it works.** Tabs, a window and a
+  delegate supplied, permissions granted: the content script ran at
+  `document_start`, the background service worker started, the action
+  showed its label, icon, badge and popup, a command, `scripting`,
+  `tabs`, `cookies`, `storage`, `declarativeNetRequest` and native
+  messaging worked, and the `devtools_page` ran and created its panel
+  when the inspector opened; the same with a persistent store. **[run]**
+  `runtime.onInstalled` never fired, and `browser.devtools` is small
+  (`inspectedWindow`, `panels`, `network.onNavigated`). **[run]**
+  Every `WKWebExtension*` header is available from macOS 15.4 **[read]**;
+  what 15.4's WebKit does behind them is **[unverified]**. Details and
+  what Stage 10 needs: `spikes.md`, Section 1.
 - Safari itself supports `devtools_page` and `devtools.panels.create`
   from Safari 16, but not `devtools.network.getHAR`,
   `network.onRequestFinished`, `elements.createSidebarPane` or
@@ -502,7 +531,7 @@ already has does the same job without a second private API.
   which do was not checked **[unverified]**.
 - Decided (7): the spike first, with a proper host (P4, in Stage 0).
   If it works the code follows as Stage 10 without asking again; if
-  not, the result goes back to the owner.
+  not, the result goes back to the owner. It works: Stage 10 is on.
 
 ### 3.5 What WebKit itself offers agents
 
@@ -589,10 +618,10 @@ how the worker is inspected (Spikes P2, P5). `PushManager` was absent.
 |---|---|---|---|---|---|---|
 | Gives | Section 2.1, in the window | The Develop menu, the network log and the links | Overterm's links inside the inspector | Safari's extensions in Overterm's pages | Input, authenticators, maybe the inspector's protocol, for agents | What stays Safari's |
 | API | private, guarded | public, two private calls | private | public (macOS 15.4) | private, "for testing" | public |
-| State | works in the spike | works in the spike | works in the spike | loads; unsettled | answers; input unsettled | — |
-| First version | about a week | 1–2 weeks a piece | a week | 2–3 weeks if the spike works | — | a day |
+| State | works in the spike | works in the spike | works in the spike | works with a proper host (P4) | answers; input unsettled | — |
+| First version | about a week | 1–2 weeks a piece | a week | 2–3 weeks | — | a day |
 | Main risk | a selector removed by a macOS update | the resource-load delegate removed | little value over the bottom panel | devtools extensions need Safari builds | test-only selectors; pages marked automated | signed out; the person leaves the window |
-| In the plan | Stage 1 | Stages 6, 7, 8, 9 | not built | Stage 10, after Spike P4 | not used (decided, 9) | Stage 7 |
+| In the plan | Stage 1 | Stages 6, 7, 8, 9 | not built | Stage 10 (P4 passed) | not used (decided, 9) | Stage 7 |
 
 ## 4. Placement and model
 
@@ -640,7 +669,10 @@ history, the shared profile. (Open question Q1.)
   same workspace in both.
 - There is room for the inspector docked to the side. Which side is
   the inspector's own dock buttons' to say, and WebKit keeps the
-  choice; the app sets none by script (decided, 5; Section 3.1).
+  choice; the app sets none by script (decided, 5; Section 3.1). The
+  choice is one for the app, so the side picked here is the column's
+  too **[run]**; where the column is too narrow for it, the column goes
+  wide (`spikes.md`, Section 2.5).
 - The page covers the terminal, so there is no agent to watch: it is
   the place for reading documentation, a dashboard, a pull request, and
   for long work in the inspector. Its toolbar's ✦ still hands the page
@@ -1094,7 +1126,7 @@ for him or the owner to tick.
 | Stage | What | Size | #94 |
 |---|---|---|---|
 | 0 | **Spikes** P1 (the inspector in Overterm's real layout), P2 (its tabs walked by hand), P4 (a proper web-extension host; its answer decides Stage 10) | 2–3 days | — |
-| 1 | **Inspector first-class**: a frame-based attachment container; ⌥⌘I, ⌥⌘C, ⇧⌘C and menu items; open and size remembered per page, the side left to the inspector's own buttons; closed when parked, opened again when shown; WebKit's own window as the fallback when a selector is missing; `browser` scenario checks | ~1 week | — |
+| 1 | **Inspector first-class**: a frame-based attachment container; ⌥⌘I, ⌥⌘C, ⇧⌘C and menu items; open remembered per page, the side and the size left to the inspector's own buttons and divider (WebKit keeps one of each for the app; Spike P1); the column goes wide when what is left of the page is under 320 pt wide or 160 pt high, and before a dock under 500 pt; closed when parked and before the column leaves wide, opened again when shown; never `attach`; WebKit's own window as the fallback when a selector is missing; `browser` scenario checks that send only `show` and `close` | ~1 week | — |
 | 2 | **Page basics**: file picker; `prompt()`; HTTP auth and client certificates (nothing on disk); "Proceed this session" for a local untrusted certificate; downloads (ask where, quarantined, never opened); camera and microphone asked. A local test page and a check for each | 1–2 weeks | **G1** |
 | 3 | **The Browser Page**: `WorkspaceOverlay.browser` declared as a `WorkspacePage`; the window's workspace and its second `BrowserViewController`; parked when hidden; saved with the window's session; `browser.page`, ⌘K rows; Private Page | 1–2 weeks | — |
 | 4 | **Rail entry and panel**: `SidebarPanel.browser`; the sections of 4.3; pinned and recent addresses in the support folder; address suggestions from them | 1–2 weeks | G9 in part |
@@ -1103,10 +1135,10 @@ for him or the owner to tick.
 | 7 | **Develop menu and Open in Safari**: Show Web Inspector, Console, Page Source; Start Element Selection, Start Timeline Recording; User Agent; disable JavaScript and images; Empty Caches; Save as Web Archive, PDF, Print; Open in Safari, in Safari Technology Preview when installed, in the simulator; the documentation's lines on Responsive Design Mode and on Safari's Develop menu | ~1 week | — |
 | 8 | **Links**: (a) stack frame → editor through source maps; (b) request → API client; (c) error or failed request → tab attention and Ask Why; (d) element → agent. Four small PRs | 2–3 weeks in all | — |
 | 9 | **Agents at Safari's level**: wait, scroll, hover, keys, select, dialogs; the snapshot through shadow roots and frames with states; one request's detail, storage and cookies by Section 6.3 | 1–2 weeks | **G7** |
-| 10 | **Web extensions**, only if P4 works (decided, 7: then code follows without asking again; if not, back to the owner with the result): a host for `WKWebExtensionController` over both kinds of workspace; load from a folder; actions and popups in the toolbar; permissions asked; a list in Settings; macOS 15.4 and later | 2–3 weeks **[unverified]** until the spike | — |
+| 10 | **Web extensions** (P4 passed; decided, 7: code follows without asking again): a host for `WKWebExtensionController` over both kinds of workspace; load from a folder; actions and popups in the toolbar; permissions asked; a list in Settings; macOS 15.4 and later; `spikes.md`, Section 1.5 | 2–3 weeks | — |
 
 Stages 1 to 9 are twelve to eighteen weeks of one person; Stage 10 on
-top if it happens. Each of 1 to 7 can be released on its own. The order
+top. Each of 1 to 7 can be released on its own. The order
 can bend: 6 needs nothing of 3 to 5, and 2 nothing of 1.
 
 **Where to start:** Stage 0's three spikes at once (P4 first, since its
@@ -1142,6 +1174,9 @@ seconds.
 
 ### 10.2 To run
 
+P1, P2 and P4 were run on 2026-12-06 as Stage 0; their results are in
+Section 10.3 and, in full, in `spikes.md`. P3, P5 and P6 remain.
+
 Nothing here needs a download or an install.
 
 | # | Settles | How | Size | For |
@@ -1152,6 +1187,20 @@ Nothing here needs a download or an install.
 | P4 | **Web extensions with a proper host**: tabs and windows supplied, the delegate, permissions granted; does a content script run, a toolbar action and popup show, a background page start, a `devtools_page` reach the inspector; with the shared persistent store; what macOS 15.4 has against 27.2 (from the headers' availability) | Extend the spike with a throwaway extension | 1–2 days | Stage 10; reported to the owner either way |
 | P5 | Service workers on macOS 15 and with the shared persistent store | The spike on a macOS 15 machine or VM | 2 hours, needs the machine | — |
 | P6 | Memory per page and for the inspector | The spike with a few pages, `footprint` on the exact pids | 2 hours | — |
+
+### 10.3 Stage 0, run on 2026-12-06 (macOS 27.2.1)
+
+In full, with the by-hand list: `docs/design/browser/spikes.md`.
+Throwaway programs of their own windows and, for R12, the E2E app in a
+scratch branch that was never pushed. No "for testing" selector, no
+synthetic input, nothing downloaded.
+
+| # | Question | Result |
+|---|---|---|
+| R12 | P1: the inspector in Overterm's real layout | **[run]** The hammer docks it below inside the column (571 pt: inspector 500 pt high, page 216) and wide, as the page is pinned today and in a frame-based container named with `_setInspectorAttachmentView:`; no layout conflict. Under 500 pt of width WebKit opens its own window. Leaving wide while docked grew the window from 1400 to 2140 pt; a parked page's inspector is left behind (plain) or stays over an empty container (container) |
+| R13 | P1: does the dock choice survive a relaunch? | **[run]** Yes. WebKit keeps side, height, width and attached-or-window in the app's defaults (`__WebInspectorPageGroupLevel1__.WebKit2Inspector…`), one value for the app, read once per launch. Docked to a side the inspector keeps at least 500 pt: a 700 pt place leaves the page 200. `attach` docks below and stores below. The click on the inspector's own dock button is by hand |
+| R14 | P2: which inspector features answer | **[run]** `show`, `close`, `showConsole`, `showResources`, element selection and a Timelines recording (`togglePageProfiling`, `isProfilingPage`) answer; the page is offered to Safari (`_allowsRemoteInspection`). Heap snapshots, local overrides, Audit, Device Settings, a service worker's inspector and Safari's Develop menu (Responsive Design Mode for another app's page) need a person: **[unverified]**, the checklist is `spikes.md`, Section 4 |
+| R15 | P4: a proper web-extension host | **[run]** Works: content script at `document_start`, background service worker, action with badge and popup, command, `scripting`, `tabs`, `cookies`, `storage` kept across launches, `declarativeNetRequest`, native messaging, options page, `devtools_page` and its panel; with a non-persistent and a persistent store. `runtime.onInstalled` did not fire. All headers `API_AVAILABLE(macos(15.4))` **[read]** |
 
 ## 11. Decided on 2026-12-06 by the owner
 
@@ -1188,9 +1237,9 @@ the answer differs.
    *Follows:* `inspectorWebView` is declared in a "for testing" header,
    so neither the app nor its scenarios use it: the dock side is not
    set by script. The person picks it with the inspector's own dock
-   buttons; whether WebKit keeps that choice across launches, and
-   whether a setter not named for testing exists, is **[unverified]**
-   (Spike P1). Until then the docked side is bottom unless the person
+   buttons; WebKit keeps that choice across launches, for the whole
+   app, and no setter outside the "for testing" headers exists
+   **[run]** (Spike P1). The docked side is bottom unless the person
    changes it. `_setOverrideDeviceScaleFactor:` is no
    longer needed (8). The switches that weaken a page are not built.
 
