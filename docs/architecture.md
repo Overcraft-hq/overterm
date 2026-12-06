@@ -3972,7 +3972,13 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   (`updateAPIVisibility`). A run of the collection or a folder goes to the
   right-hand pane's Runner tab — the slot the changes and the browser share
   — with `setNextRequest`, skip and stop honoured and a thousand steps at
-  most.
+  most. Its options row (`APIRunner.Options`, API-G8) stops at the first
+  failure, pauses between requests and goes round the list up to 100
+  times (each round its own rows; `setNextRequest` jumps within its
+  round); an agent's `api_run` takes none of them. Copy Report gives the
+  run as Markdown or JUnit XML (`APIRunReport`): statuses, times and
+  failing tests, never a URL or a body, every secret masked. A data file
+  feeding each round's variables is a later step.
 - **Importing** (`APIImport`, `OpenAPIImporter`, `PostmanImporter`,
   `HTTPFileImporter`, `CurlParser`, `APIDiscovery`): each importer makes
   an `APIImport`, written as the checkout's collection (`bruno/`) or as a

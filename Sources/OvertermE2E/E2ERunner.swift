@@ -1043,6 +1043,9 @@ package final class E2ERunner {
             check(
                 "one passes, one fails", api.runner.passedCount == 1 && api.runner.failedCount == 1,
                 "\(api.runner.entries.map { "\($0.name): \($0.result?.response?.status ?? 0)" })")
+            // Its report, masked as agents are told it (API-G8).
+            let report = APIRunReport.markdown(api.runner.report, secrets: api.allSecretValues())
+            check("the run copies as a report", report.hasPrefix("# Run: \(collection.name)") && report.contains("1 passed, 1 failed"), report)
         }
         // An event stream: its events shown as they come, Stop keeping them (API-G11).
         let ticks = root.appendingPathComponent("Ticks.bru")

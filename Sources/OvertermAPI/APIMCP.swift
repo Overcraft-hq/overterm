@@ -399,7 +399,8 @@ extension APIWorkspace: AgentAPI {
     }
 
     package func runAll(_ items: [APIItem], title: String, in collection: BrunoCollection, environment: String?) async -> [APIRunner.Entry] {
-        let id = runner.run(items, title: title, in: collection, workspace: self, environment: environment)
+        // Once through, as asked: never the panel's iterations, delay or stop.
+        let id = runner.run(items, title: title, in: collection, workspace: self, environment: environment, options: APIRunner.Options())
         while runner.isRunning(id) { try? await Task.sleep(nanoseconds: 50_000_000) }
         return runner.entries(of: id)
     }
