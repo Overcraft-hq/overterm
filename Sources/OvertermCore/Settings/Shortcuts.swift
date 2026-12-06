@@ -7,6 +7,11 @@ package struct Shortcut: Identifiable, Equatable {
     package let keys: String
     package var id: String { "\(title)/\(keys)" }
 
+    package init(title: String, keys: String) {
+        self.title = title
+        self.keys = keys
+    }
+
     package func matches(_ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespaces).lowercased()
         return query.isEmpty || title.lowercased().contains(query) || keys.lowercased().contains(query)
