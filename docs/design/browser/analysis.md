@@ -146,7 +146,7 @@ differ it is said. Nothing was downloaded or installed.
 | `alert`, `confirm`, `prompt` | `alert` and `confirm` as sheets (answered at once for a parked page); `prompt` not handled | **[read]** `BrowserSession.swift:264-292` |
 | HTTP auth, client certificates, untrusted certificates | No authentication-challenge handler: WebKit's default, which refuses | **[read]** same grep |
 | Camera, microphone, location | No permission handler | **[read]** same |
-| Passkeys | `PublicKeyCredential` exists in the page **[run]**; whether a ceremony completes in an ad hoc signed app is **[unverified]** (Spike P3) | |
+| Passkeys | `PublicKeyCredential` exists in the page, but every ceremony is refused at once in an ad hoc signed app (`NotAllowedError` in a few milliseconds, no sheet), and the entitlements that would change it kill an ad hoc signed app at launch **[run]** (Spike P3, `spikes.md` Section 6) | |
 | Data stores | One shared persistent store, or one per checkout (`browser.isolation`, `WKWebsiteDataStore(forIdentifier:)`); the eraser clears a site or everything | **[read]** `BrowserDataStores.swift` |
 | Links that open here | ⌘-click in the terminal, Tab Info's and a pane's ports, the pull request pane's links, by `browser.openLinks` (local addresses here by default); placement by `BrowserLinks.placement` | **[read]** `Sources/OvertermCore/Browser/BrowserLinks.swift` |
 | Console | An injected script reports `console.*`, uncaught errors, rejections; a strip counts errors; the open panel has level chips, a text filter, times, Preserve Log, 500 lines. No prompt to type JavaScript | **[read]** `BrowserSession.consoleScript`, `BrowserConsoleFilter.swift` |
@@ -847,7 +847,7 @@ goes beside the terminal by default (`browser.opensIn`); the existing
 | File picker, `prompt()`, HTTP auth, a local untrusted certificate, camera and microphone | Missing | Public delegate methods: `runOpenPanelWith`, `runJavaScriptTextInputPanel`, `didReceive challenge` (password, server trust, client certificate), `requestMediaCapturePermissionFor` | #94 G1; Stage 2 |
 | Client certificates | Missing | The same challenge, with an identity picked from the keychain | Not listed anywhere; with Stage 2 |
 | Downloads | Missing | `WKDownload` (macOS 11.3): ask where, show progress, never open by itself. Whether WebKit marks the file quarantined for an unsandboxed app is **[unverified]**; set `quarantineProperties` explicitly | #94 G1; Stage 2 |
-| Passkeys and WebAuthn | Unknown | The API is in the page **[run]**; a ceremony in a third-party web view may need an entitlement an ad hoc signed app can't have **[unverified]** (Spike P3). Virtual authenticators for tests are in WebKit's automation protocol **[read]** (Section 3.5) | Later |
+| Passkeys and WebAuthn | Refused | The API is in the page, but WebKit refuses every ceremony in an ad hoc signed app, and the browser entitlement can't ride on an ad hoc signature **[run]** (Spike P3, `spikes.md` Section 6: a team signature and Apple's browser entitlement are the owner's call). Virtual authenticators for tests are in WebKit's automation protocol **[read]** (Section 3.5) | Later |
 | Device mode: viewport, pixel ratio | Not built (decided, 8) | Safari's Responsive Design Mode, through Open in Safari or Safari's Develop menu; the simulator for a real device's rendering. User agent alone is in the Develop menu | Safari; #94 G5 is not built here |
 | Touch events | Missing | No switch in WebKit **[read]**; Safari's Responsive Design Mode doesn't emulate them either. | The simulator |
 | Reduced motion, contrast | Missing | The inspector's Elements toolbar, while it is open **[read]**; no switch for an app **[read]** | Inspector |
@@ -1175,7 +1175,8 @@ seconds.
 ### 10.2 To run
 
 P1, P2 and P4 were run on 2026-12-06 as Stage 0; their results are in
-Section 10.3 and, in full, in `spikes.md`. P3, P5 and P6 remain.
+Section 10.3 and, in full, in `spikes.md`. P3 was run on 2026-12-07
+(`spikes.md`, Section 6). P5 and P6 remain.
 
 Nothing here needs a download or an install.
 

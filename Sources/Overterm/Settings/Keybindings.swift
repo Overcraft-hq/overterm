@@ -215,10 +215,16 @@ package struct KeyCommand: Identifiable, Sendable {
     /// the editor takes the key before the menu and the terminal never sees
     /// it, so ⌘D can select the next match there and split a pane here.
     package let editor: Bool
+    /// Only while the browser has the keyboard (Web Inspector's ⌥⌘I, ⌥⌘C,
+    /// ⇧⌘C, Safari's): `BrowserViewController.handleKey` takes the key
+    /// before the menu. Its menu item carries no key — elsewhere the key is
+    /// another command's (⌥⌘C New Claude Tab, ⇧⌘C Copy Output) or Ghostty's
+    /// (⌥⌘I, its own inspector), and Ghostty is never told to let go of it.
+    package let browser: Bool
 
     package init(
         _ id: String, _ title: String, group: String, key: String? = nil, ghostty: String? = nil, menu: Bool = true,
-        editor: Bool = false
+        editor: Bool = false, browser: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -227,7 +233,15 @@ package struct KeyCommand: Identifiable, Sendable {
         self.ghostty = ghostty
         self.menu = editor ? false : menu
         self.editor = editor
+        self.browser = browser
     }
+
+    /// Commands in one scope may not share a key; across scopes they do by
+    /// design (⌘W: the editor's Close File, the window's Close).
+    package func sharesScope(with other: KeyCommand) -> Bool { editor == other.editor && browser == other.browser }
+
+    /// The key its menu item carries: none for a browser-scoped command.
+    package func menuKey(_ key: KeyCombo?) -> KeyCombo? { browser ? nil : key }
 
     package func matches(_ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -477,6 +491,13 @@ package enum KeyCommands {
         // BROW-U3: the address field from anywhere, the column opened if it
         // isn't. No key by default (D-21): bindable.
         .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels"),
+        // Web Inspector (docs/design/browser/analysis.md, 4.7): Safari's
+        // keys, only while a browser has the keyboard — ⌥⌘I stays Ghostty's
+        // inspector in the terminal, ⌥⌘C New Claude Tab and ⇧⌘C Copy Output
+        // everywhere else.
+        .init("browser.inspector", "Show Web Inspector", group: "Panels", key: "alt+cmd+i", browser: true),
+        .init("browser.console", "Show JavaScript Console", group: "Panels", key: "alt+cmd+c", browser: true),
+        .init("browser.selectElement", "Start Element Selection", group: "Panels", key: "shift+cmd+c", browser: true),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),
@@ -673,7 +694,7 @@ package final class Keybindings: ObservableObject {
     package func conflicts(for command: KeyCommand) -> [KeyCommand] {
         guard let key = key(for: command) else { return [] }
         return KeyCommands.all.filter { other in
-            other.id != command.id && other.editor == command.editor && self.key(for: other) == key
+            other.id != command.id && other.sharesScope(with: command) && self.key(for: other) == key
                 && (isChanged(command) || isChanged(other))
         }
     }
@@ -686,7 +707,7 @@ package final class Keybindings: ObservableObject {
     /// editor's keys are their own): who a key being recorded is taken
     /// from (SET-U8).
     package func holders(of key: KeyCombo, besides command: KeyCommand) -> [KeyCommand] {
-        KeyCommands.all.filter { $0.id != command.id && $0.editor == command.editor && self.key(for: $0) == key }
+        KeyCommands.all.filter { $0.id != command.id && $0.sharesScope(with: command) && self.key(for: $0) == key }
     }
 
     /// Binds `key` to `command`; nil leaves it without one.
@@ -818,7 +839,8 @@ package final class Keybindings: ObservableObject {
             KeyCommands.all.filter { !$0.menu && $0.ghostty != nil }.compactMap { key(for: $0)?.ghostty })
         var lines: [String] = []
         var binds: [String] = []
-        for command in KeyCommands.all {
+        // A browser-scoped key is neither the menu's nor Ghostty's.
+        for command in KeyCommands.all where !command.browser {
             let new = key(for: command)
             // Ghostty lets go of its own key for an action we have moved.
             // Asked of Ghostty directly rather than through `isChanged`:
@@ -851,7 +873,7 @@ package final class Keybindings: ObservableObject {
         for item in menu.items {
             apply(to: item.submenu)
             guard let id = item.identifier?.rawValue, let command = KeyCommands.byID[id] else { continue }
-            if let key = key(for: command) {
+            if let key = command.menuKey(key(for: command)) {
                 let (equivalent, modifiers) = key.menuKey
                 item.keyEquivalent = equivalent
                 item.keyEquivalentModifierMask = modifiers

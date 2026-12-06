@@ -205,6 +205,19 @@ package enum MainMenu {
         command(columns, "Focus the Browser's Address", #selector(TerminalWindowController.focusBrowserAddress(_:)), "browser.focusAddress")
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
+
+        // Safari's Web Inspector for the browser's page (analysis 4.7). The
+        // keys act only while a browser has the keyboard, so the items carry
+        // none: their tooltips say which.
+        let inspector = submenu(viewMenu, "Web Inspector")
+        for (title, action, id) in [
+            ("Show Web Inspector", #selector(TerminalWindowController.toggleWebInspector(_:)), "browser.inspector"),
+            ("Show JavaScript Console", #selector(TerminalWindowController.showWebConsole(_:)), "browser.console"),
+            ("Start Element Selection", #selector(TerminalWindowController.startElementSelection(_:)), "browser.selectElement"),
+        ] {
+            let item = command(inspector, title, action, id)
+            if let key = KeyCommands.byID[id]?.defaultKey.flatMap(KeyCombo.init) { item.toolTip = "\(key.display) while the browser has the keyboard" }
+        }
         viewMenu.addItem(.separator())
 
         // A page over the body, as Settings; ⌥⌘P again goes back to the terminal.
@@ -361,7 +374,7 @@ package enum MainMenu {
     private static func command(_ menu: NSMenu, _ title: String, _ action: Selector, _ id: String) -> NSMenuItem {
         let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
         item.identifier = NSUserInterfaceItemIdentifier(id)
-        if let key = KeyCommands.byID[id]?.defaultKey.flatMap(KeyCombo.init) {
+        if let command = KeyCommands.byID[id], let key = command.menuKey(command.defaultKey.flatMap(KeyCombo.init)) {
             (item.keyEquivalent, item.keyEquivalentModifierMask) = key.menuKey
         }
         return item

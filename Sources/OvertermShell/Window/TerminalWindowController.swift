@@ -289,7 +289,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The title bar's globe.
     package let browserButton = BrowserButtonState()
     /// Which column fills the window, and how the others were.
-    private var columnZoom: (column: ZoomedColumn, restore: [(item: NSSplitViewItem, collapsed: Bool)])?
+    /// The zoomed column, what the others were, and its own width before (0: it was shut).
+    private var columnZoom: (column: ZoomedColumn, restore: [(item: NSSplitViewItem, collapsed: Bool)], width: CGFloat)?
     /// Which of the two right-hand panes gave up the slot to the other, so
     /// it comes back when that one closes (`RightSlot`).
     package var displacedSlot: RightSlot?
@@ -3117,16 +3118,53 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// at a time: zooming the browser first gives the editor's back.
     package func setZoomed(_ column: ZoomedColumn?) {
         guard let terminalColumn, columnZoom?.column != column else { return }
+        // The browser's column narrows (leaving wide) or shuts (the editor
+        // wide): a docked Web Inspector is closed first (browser Stage 1),
+        // opened again by `inspectorPlaceDidChange` where it fits.
+        if columnZoom?.column == .browser || column == .editor { browser?.inspectorPlaceWillChange() }
         if let current = columnZoom {
             columnZoom = nil
+            // The column given back holds least while the others come back:
+            // the terminal's column holds least of all (250), so uncollapsing
+            // it could take nothing from the wide column (255) and the split
+            // view grew the window instead — 1400 to 2140 pt, with or without
+            // a Web Inspector (browser Stage 1). The window keeps its frame
+            // whatever happens.
+            let frame = window?.frame
+            let zoomed = current.column == .editor ? editorItem : browserItem
+            let holding = zoomed?.holdingPriority
+            zoomed?.holdingPriority = NSLayoutConstraint.Priority(Float(NSLayoutConstraint.Priority.defaultLow.rawValue) - 2)
+            // …and goes back to its width before, the others around it: its
+            // maximum held there for these layouts. A constraint of our own
+            // lost to the split view's preferred size for the item (its wide
+            // width, at 255) as soon as it went, and moving the divider
+            // opened the collapsed column beside it.
+            let maximum = zoomed?.maximumThickness
+            if current.width > 0 { zoomed?.maximumThickness = current.width }
             for (item, collapsed) in current.restore { item.isCollapsed = collapsed }
+            split.splitView.layoutSubtreeIfNeeded()
+            if let frame, let window, window.frame.width > frame.width + 0.5 {
+                window.setFrame(frame, display: false)
+                split.splitView.layoutSubtreeIfNeeded()
+            }
+            // The split view takes its items' sizes as preferred only when a
+            // divider moves: the sidebar's, set where it is while the column
+            // is still held at its width, so its wide width stops being what
+            // it holds to.
+            if let first = split.splitViewItems.first, !first.isCollapsed {
+                let sidebar = first.viewController.view
+                split.splitView.setPosition(sidebar.convert(sidebar.bounds, to: split.splitView).maxX, ofDividerAt: 0)
+            }
+            if let holding { zoomed?.holdingPriority = holding }
+            if let maximum { zoomed?.maximumThickness = maximum }
+            split.splitView.layoutSubtreeIfNeeded()
             terminalColumn.canCollapse = false
         }
         if let column, let target = column == .editor ? editorItem : browserItem {
             // The sidebar stays: files are opened from it, and a click there
             // shouldn't make it vanish under the pointer.
             let others = [terminalColumn, editorItem, browserItem, inboxItem, diffItem].compactMap { $0 }.filter { $0 !== target }
-            columnZoom = (column, others.map { ($0, $0.isCollapsed) })
+            columnZoom = (column, others.map { ($0, $0.isCollapsed) }, target.isCollapsed ? 0 : target.viewController.view.frame.width)
             terminalColumn.canCollapse = true
             if target.isCollapsed { target.isCollapsed = false }
             for item in others { item.isCollapsed = true }
@@ -3135,6 +3173,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         editor?.isZoomed = columnZoom?.column == .editor
         browser?.setZoomed(columnZoom?.column == .browser)
         browserColumn?.simulator.setZoomed(columnZoom?.column == .browser)
+        browser?.inspectorPlaceDidChange()
     }
 
     package var zoomedColumn: ZoomedColumn? { columnZoom?.column }
@@ -6257,6 +6296,11 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.browserEnabled
         }
         if menuItem.action == #selector(focusBrowserAddress(_:)) { return Settings.shared.browserEnabled }
+        let inspector: [Selector] = [#selector(toggleWebInspector(_:)), #selector(showWebConsole(_:)), #selector(startElementSelection(_:))]
+        if let action = menuItem.action, inspector.contains(action) {
+            if action == #selector(toggleWebInspector(_:)) { menuItem.state = browser?.isInspectorOpen == true ? .on : .off }
+            return isBrowserPageShowing
+        }
         if menuItem.action == #selector(toggleDiff(_:)) {
             menuItem.state = diffItem?.isCollapsed == false ? .on : .off
         }

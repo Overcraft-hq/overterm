@@ -41,6 +41,14 @@ extension E2ERunner {
         check(
             "the new tab's column is the empty one", await eventually(3) { self.app.browser?.workspace == nil && self.app.browser?.offeredPorts.isEmpty == true },
             "\(app.browser?.offeredPorts ?? [])")
+        // Opening the column that way puts the keyboard in the address field
+        // (asked again a turn later): the command below is the terminal's,
+        // or it is typed into the address and searched for on the web.
+        await pause(0.2)
+        _ = app.focusColumn(.terminal)
+        check(
+            "the terminal has the keyboard back", await eventually(3) { self.window.firstResponder === tab.terminal },
+            "\(window.firstResponder.map { "\(Swift.type(of: $0))" } ?? "nothing")")
         let port = Self.freePort()
         await runAndExpect(
             "nc -l 127.0.0.1 \(port) >/dev/null 2>&1 & echo up > \(out("browser-port").path)", file: out("browser-port"), content: "up",
