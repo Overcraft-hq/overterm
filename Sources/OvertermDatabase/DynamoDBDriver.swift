@@ -33,9 +33,11 @@ package actor DynamoDBDriver: DatabaseDriver {
     }
 
     /// The profile's, the key's, or — only off AWS — placeholders.
-    package func signer() throws -> S3Signer {
+    package func signer() async throws -> S3Signer {
         let host = config.serverName ?? config.host
         if !config.awsProfile.isEmpty {
+            // A profile without a key in the file, resolved by the AWS CLI (DB-G10).
+            try await AWSProfile.prepare(config.awsProfile)
             guard let profile = AWSProfile.load(config.awsProfile) else {
                 throw DatabaseError.failed("No profile “\(config.awsProfile)” in ~/.aws/credentials.")
             }
@@ -60,7 +62,7 @@ package actor DynamoDBDriver: DatabaseDriver {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = payload
-        let headers = try signer().sign(
+        let headers = try await signer().sign(
             method: "POST", url: url,
             headers: ["content-type": "application/x-amz-json-1.0", "x-amz-target": "DynamoDB_20120810.\(operation)"],
             payloadHash: S3Signer.sha256(payload), date: Date())

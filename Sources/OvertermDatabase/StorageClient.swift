@@ -198,15 +198,19 @@ package enum AWSProfile {
         let profile = name.isEmpty ? "default" : name
         let credentials = ini((try? String(contentsOf: home.appendingPathComponent(".aws/credentials"), encoding: .utf8)) ?? "")
         let config = ini((try? String(contentsOf: home.appendingPathComponent(".aws/config"), encoding: .utf8)) ?? "")
+        // No key in the file: what the AWS CLI exported for it, while it holds (DB-G10).
         guard let section = credentials[profile], let key = section["aws_access_key_id"], let secret = section["aws_secret_access_key"]
-        else { return nil }
+        else { return cached(profile) }
         let settings = config[profile == "default" ? "default" : "profile \(profile)"] ?? config[profile] ?? [:]
         return Credentials(accessKey: key, secretKey: secret, sessionToken: section["aws_session_token"], region: settings["region"])
     }
 
-    /// The profiles ~/.aws/credentials has.
+    /// The profiles ~/.aws/credentials has, and ~/.aws/config's — an SSO
+    /// one is only there (DB-G10).
     package static func names(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
-        ini((try? String(contentsOf: home.appendingPathComponent(".aws/credentials"), encoding: .utf8)) ?? "").keys.sorted()
+        let credentials = ini((try? String(contentsOf: home.appendingPathComponent(".aws/credentials"), encoding: .utf8)) ?? "").keys
+        let config = configProfiles(ini((try? String(contentsOf: home.appendingPathComponent(".aws/config"), encoding: .utf8)) ?? ""))
+        return Array(Set(credentials).union(config)).sorted()
     }
 
     package static func ini(_ text: String) -> [String: [String: String]] {

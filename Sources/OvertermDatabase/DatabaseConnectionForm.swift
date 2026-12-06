@@ -165,6 +165,19 @@ package struct DatabaseConnectionForm: View {
         Picker("SSL", selection: $connection.sslMode) {
             ForEach(DatabaseSSLMode.allCases) { Text($0.title).tag($0) }
         }
+        // A private CA's bundle, for Verify Full (DB-G10).
+        if connection.sslMode == .verifyFull, DatabaseTLSFiles.kinds.contains(connection.kind) {
+            HStack {
+                TextField("CA bundle (optional — else the system's)", text: $connection.caFile)
+                Button("Choose…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseFiles = true
+                    panel.allowsOtherFileTypes = true
+                    if panel.runModal() == .OK, let url = panel.url { connection.caFile = (url.path as NSString).abbreviatingWithTildeInPath }
+                }
+            }
+            .accessibilityIdentifier("databaseFormCAFile")
+        }
         Toggle("Through an SSH tunnel", isOn: $connection.sshEnabled)
         if connection.sshEnabled { sshFields }
     }

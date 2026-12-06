@@ -37,14 +37,15 @@ package actor MySQLDriver: DatabaseCancelling {
         self.password = password
     }
 
-    package static func tls(_ mode: DatabaseSSLMode) -> TLSConfiguration? {
+    /// `caFile`: a private CA's bundle Verify Full checks against (DB-G10).
+    package static func tls(_ mode: DatabaseSSLMode, caFile: String = "") throws -> TLSConfiguration? {
         switch mode {
         case .disable: return nil
         case .prefer, .require:
             var tls = TLSConfiguration.makeClientConfiguration()
             tls.certificateVerification = .none
             return tls
-        case .verifyFull: return .makeClientConfiguration()
+        case .verifyFull: return try DatabaseTLSFiles.verifying(caFile: caFile)
         }
     }
 
@@ -54,7 +55,7 @@ package actor MySQLDriver: DatabaseCancelling {
             let address = try SocketAddress.makeAddressResolvingHost(config.host, port: config.port ?? 3306)
             let opened = try await MySQLConnection.connect(
                 to: address, username: config.user, database: config.database, password: password,
-                tlsConfiguration: Self.tls(config.sslMode), serverHostname: config.serverName ?? config.host, logger: Logger(label: "overterm.database"),
+                tlsConfiguration: try Self.tls(config.sslMode, caFile: config.caFile), serverHostname: config.serverName ?? config.host, logger: Logger(label: "overterm.database"),
                 on: MultiThreadedEventLoopGroup.singleton.next()
             ).get()
             connection = opened
