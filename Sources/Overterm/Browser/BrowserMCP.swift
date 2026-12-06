@@ -288,7 +288,7 @@ package enum BrowserMCP {
                         "This tab is pinned to production. The picture goes into the agent's transcript"
                         + (maskScreenshots ? ", with what looks secret boxed out — masking may miss some." : ", unmasked: browser.agentScreenshotMasking is off."),
                     button: "Take Screenshot")
-                guard try await ask(question) != nil else { throw ToolError(message: "The screenshot was declined in Overterm: this tab is pinned to production.") }
+                guard try await ask(question) != nil else { throw ToolError.result(message: "The screenshot was declined in Overterm: this tab is pinned to production.") }
             }
             let shot = try await browser.screenshot(masked: maskScreenshots)
             return [
