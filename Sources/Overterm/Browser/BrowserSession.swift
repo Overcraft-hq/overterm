@@ -188,6 +188,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         } else {
             webView.load(URLRequest(url: url))
         }
+        // Where the page is going, now: WebKit's own URL reaches `url` a
+        // turn later (`KeyValueWatcher`), and a second link opened in that
+        // turn saw a page with no address — the link to another site took
+        // the place of the first instead of a page of its own (BROW-U5).
+        stoppedAt = nil
+        if self.url != url { self.url = url }
     }
 
     /// Loads `url` and waits for it (or `timeout`): what an agent's
