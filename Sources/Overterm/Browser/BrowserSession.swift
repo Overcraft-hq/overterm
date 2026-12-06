@@ -37,6 +37,14 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// `onAgentBlocked` hears of it.
     package var agentGuard: ((URL) -> Bool)?
     package var onAgentBlocked: ((BlockedNavigation) -> Void)?
+    /// A console error or a failed request (Stage 8 (c)): what to say of
+    /// it — the window marks the page's terminal tab.
+    package var onProblem: ((String) -> Void)?
+    /// Ask an Agent About This Element… chosen in the page's right-click
+    /// menu (Stage 8 (d)).
+    package var onAskAboutElement: ((BrowserSession) -> Void)?
+    private var failedSeen = 0
+    private var networkWatch: AnyCancellable?
 
     private var watcher: KeyValueWatcher?
     private var loads: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
@@ -73,13 +81,25 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         let controller = WKUserContentController()
         controller.addUserScript(
             WKUserScript(source: Self.consoleScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        // What a right-click was on, for Ask an Agent About This Element….
+        controller.addUserScript(
+            WKUserScript(source: BrowserElementPick.trackScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: BrowserElementPick.world))
         configuration.userContentController = controller
-        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
+        let view = BrowserWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
+        webView = view
         super.init()
+        view.onAskAboutElement = { [weak self] in
+            guard let self else { return }
+            self.onAskAboutElement?(self)
+        }
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: "overterm")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         network.attach(to: webView)
+        // A request newly failed: the tab's attention (Stage 8 (c)).
+        networkWatch = network.$log.sink { [weak self] log in
+            MainActor.assumeIsolated { self?.noteFailures(log) }
+        }
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         // Safari's Web Inspector, from the toolbar or a right-click.
@@ -111,6 +131,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
 
     package func close() {
         watcher = nil
+        networkWatch = nil
+        (webView as? BrowserWebView)?.onAskAboutElement = nil
         network.detach(from: webView)
         webView.stopLoading()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "overterm", contentWorld: .page)
@@ -306,7 +328,27 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         nextEntry += 1
         console.append(ConsoleEntry(id: nextEntry, level: level, message: String(message.prefix(4000)), time: Date()))
         if console.count > Self.consoleLimit { console.removeFirst(console.count - Self.consoleLimit) }
-        if level == "error" { errorCount += 1 }
+        if level == "error" {
+            errorCount += 1
+            onProblem?("Page error: " + String(message.split(separator: "\n").first ?? "").prefix(120))
+        }
+    }
+
+    /// The log's failed requests went up: the newest is said.
+    private func noteFailures(_ log: BrowserNetworkLog) {
+        let failed = log.failedCount
+        defer { failedSeen = failed }
+        guard failed > failedSeen, let request = log.requests.last(where: \.isFailed) else { return }
+        onProblem?("Request failed: \(request.method) \(request.url.path.isEmpty ? "/" : request.url.path) \(BrowserNetworkText.status(request))")
+    }
+
+    /// The element a right-click was on — or `selector`'s, the inspector's
+    /// selection — as the page has it now; nil when it's gone.
+    package func describeElement(selector: String? = nil) async throws -> BrowserAgentBrief.Element? {
+        let answer = try await webView.callAsyncJavaScript(
+            BrowserElementPick.describeScript, arguments: ["selector": selector ?? NSNull()], in: nil, contentWorld: BrowserElementPick.world)
+        guard let json = answer as? String, let data = json.data(using: .utf8) else { return nil }
+        return try JSONDecoder().decode(BrowserAgentBrief.Element.self, from: data)
     }
 
     package func clearConsole() {
@@ -361,7 +403,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     }
 
     /// A field's name that says it holds a secret.
-    package static func isSecretField(name: String) -> Bool {
+    package nonisolated static func isSecretField(name: String) -> Bool {
         name.range(of: #"(?i)pass(word|code|phrase)?\b|\bpwd|\botp\b|one.?time|\bcvc|\bcvv|card.?number|security.?code|\bpin\b|secret|token|api.?key"#, options: .regularExpression)
             != nil
     }
@@ -506,7 +548,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
             const original = console[level];
             console[level] = function (...args) { send(level, args); return original.apply(this, args); };
           }
-          window.addEventListener('error', e => send('error', [e.message + (e.filename ? ` (${e.filename}:${e.lineno})` : '')]));
+          window.addEventListener('error', e => {
+            const where = e.filename ? ` (${e.filename}:${e.lineno}${e.colno ? ':' + e.colno : ''})` : '';
+            const stack = e.error && e.error.stack ? '\\n' + e.error.stack : '';
+            send('error', [e.message + where + stack]);
+          });
           window.addEventListener('unhandledrejection', e => {
             const r = e.reason;
             send('error', ['Unhandled rejection: ' + (r && (r.stack || r.message) || r)]);

@@ -3747,6 +3747,41 @@ driving it are in the same window as the code.
   host's addresses without their query, and one request's headers by its
   id — bodies never, only its tab's pages (the pane's own workspace, the
   bridge's per-pane token) on a host the gate allows.
+- **Links to the rest of the window** (Stage 8 of docs/design/browser/analysis.md;
+  the browser can't import the features above it, so `TerminalWindowController+BrowserLinks`
+  sets its hooks). (a) A console line's `file:line[:column]` addresses
+  (`BrowserSourceLink.frames`, pure) are links; one followed goes through
+  `BrowserSourceLinker`: only a page of this Mac's (loopback, `*.localhost`,
+  a file) has its script read — an ephemeral session, no cookies, 3 s,
+  16 MB —, its `sourceMappingURL` (or `SourceMap` header) followed only
+  inline (`data:`) or on the script's own origin, decoded by
+  `BrowserSourceMap` (v3, VLQ, no index maps), the source named placed in
+  the tab's checkout by `BrowserSourceLink.candidates`: a bundler's
+  `webpack://…/./src/x` relative, Vite's `/@fs/` absolute, a served path as
+  itself then under `public/`, `static/`, `src/`, `app/`; never `..`, a
+  regular file inside the checkout once links are resolved. Without a map
+  the script's own path is tried the same way. Placed, the file opens in
+  the editor at the line; else the strip says why and the Web Inspector
+  opens (`TerminalWindowController.showSources`, WebKit's `_inspector`).
+  (b) A Network row's Open in API Client makes an unsaved draft
+  (`BrowserRequestBru`) of the panel's collection, else My Requests, through
+  the masked cURL and `CurlParser`: credential headers left out and said;
+  with Credentials (asked first) each is a `{{variable}}`, its value a
+  secret of the environment picked for that collection (keychain), or left
+  out when none is picked; never a secret value in the file. (c) A page of
+  this Mac's that logs an error or fails a request marks its tab
+  (`TabActivity.pageFailed`, no notification); Ask Why (the console strip,
+  an error's or a failed row's menu) gives the tab's agent
+  `BrowserAgentBrief.why` — the newest 5 errors with their stacks, 8 failed
+  requests without headers or bodies, capped, fenced as the page's data,
+  the tab's secret values, addresses' credentials and the agents' gate out.
+  (d) Ask an Agent About This Element… ends WebKit's right-click menu
+  (`BrowserWebView`); a script in a world of Overterm's own
+  (`BrowserElementPick`) remembered the element, and its selector, text,
+  outer HTML (secret inputs' values masked), box and a cropped picture
+  masked as `browser_screenshot`'s go to the Ask Agent sheet. The Web
+  Inspector's selection will reach the same path through
+  `askAboutElement(of:selector:)`.
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
   simulator's toolbars each have one. The browser's takes the page, masked
   (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,

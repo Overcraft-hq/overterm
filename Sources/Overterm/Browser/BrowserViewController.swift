@@ -8,12 +8,20 @@ import WebKit
 /// underneath. Each terminal tab has its own BrowserWorkspace; this shows
 /// whichever tab is selected.
 @MainActor
-package final class BrowserViewController: NSViewController, NSSearchFieldDelegate {
+package final class BrowserViewController: NSViewController, NSSearchFieldDelegate, NSTextViewDelegate {
     package var onClose: (() -> Void)?
     package var onToggleZoom: (() -> Void)?
     /// "Ask an Agent About This Page".
     package var onAskAgent: ((BrowserSession) -> Void)?
     package var onOpenExternally: ((URL) -> Void)?
+    /// A console stack frame's link (Stage 8 (a)): the window follows it
+    /// to the checkout's file, or the Web Inspector.
+    package var onOpenFrame: ((BrowserSession, BrowserSourceLink.Frame) -> Void)?
+    /// Ask Why (Stage 8 (c)): the page's errors and failed requests, one
+    /// of them first, to the tab's agent.
+    package var onAskWhy: ((BrowserSession, BrowserAgentBrief.Focus?) -> Void)?
+    /// Open in API Client (Stage 8 (b)): a request, with its credentials or not.
+    package var onOpenRequestInAPI: ((BrowserSession, BrowserNetworkLog.Request, Bool) -> Void)?
     /// "Clear All Browser Data…": the window asks first, then clears.
     package var onClearAllData: (() -> Void)?
     /// The selected tab's browser, made if it has none (the empty state's
@@ -38,8 +46,14 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private let progress = NSView()
     private var progressWidth: NSLayoutConstraint!
     private let page = NSView()
+    /// A line said over the page's foot for a while: why a link went to
+    /// the Web Inspector rather than the editor.
+    private let noteBox = BrowserBackground(color: .clear, radius: 6)
+    private let noteLabel = NSTextField(wrappingLabelWithString: "")
     private let empty = NSStackView()
     private let consoleButton = NSButton()
+    /// The console strip's Ask Why, while the page has an error or a failed request.
+    package private(set) var askWhyButton = NSButton()
     /// The console area's Network tab (Stage 6): its button beside the
     /// console's, the failed requests counted on it.
     private let networkButton = NSButton()
@@ -168,6 +182,20 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         networkButton.identifier = NSUserInterfaceItemIdentifier("browserNetworkButton")
         networkPanel.isHidden = true
         networkPanel.onClear = { [weak self] in self?.session?.network.clear() }
+        networkPanel.onOpenInAPI = { [weak self] request, credentials in
+            guard let self, let session = self.session, let open = self.onOpenRequestInAPI else { return }
+            open(session, request, credentials)
+        }
+        networkPanel.onAskWhy = { [weak self] request in self?.askWhy(.request(request.id)) }
+        askWhyButton.isBordered = false
+        askWhyButton.target = self
+        askWhyButton.action = #selector(askWhyPressed)
+        askWhyButton.identifier = NSUserInterfaceItemIdentifier("browserAskWhy")
+        askWhyButton.attributedTitle = NSAttributedString(
+            string: "✦ Ask Why", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: theme.text.withAlphaComponent(0.7)])
+        askWhyButton.toolTip = "Ask Why: the page's errors and failed requests to the tab's agent, secrets masked"
+        askWhyButton.setAccessibilityLabel("Ask Why")
+        askWhyButton.isHidden = true
         let clear = NSButton()
         EditorHeaderView.style(clear, "trash", tip: "Clear the Console", color: text, target: self, action: #selector(clearConsole), size: 10)
         let strip = BrowserBackground(color: chrome.stripNS)
@@ -213,11 +241,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         consoleHandle.isHidden = true
         consoleHandle.setAccessibilityElement(false)
-        for view in [consoleButton, networkButton, consoleControls, clear] as [NSView] {
+        for view in [consoleButton, networkButton, consoleControls, askWhyButton, clear] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
         }
         consoleText.isEditable = false
+        consoleText.delegate = self
+        consoleText.linkTextAttributes = [.underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
         consoleText.drawsBackground = true
         consoleText.backgroundColor = theme.background
         consoleText.textContainerInset = NSSize(width: 8, height: 6)
@@ -253,7 +283,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             findBar.addSubview(view)
         }
 
-        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, networkPanel, strip, consoleHandle] as [NSView] {
+        noteLabel.font = .systemFont(ofSize: 11)
+        noteLabel.textColor = theme.text.withAlphaComponent(0.85)
+        noteLabel.translatesAutoresizingMaskIntoConstraints = false
+        noteLabel.setAccessibilityIdentifier("browserLinkNote")
+        noteBox.wantsLayer = true
+        noteBox.layer?.backgroundColor = EditorPicker.surface(theme).cgColor
+        noteBox.layer?.cornerRadius = 6
+        noteBox.addSubview(noteLabel)
+        noteBox.isHidden = true
+        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, networkPanel, strip, consoleHandle, noteBox] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -337,12 +376,22 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             networkPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             networkPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
             consoleControls.leadingAnchor.constraint(equalTo: networkButton.trailingAnchor, constant: 12),
-            consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: clear.leadingAnchor, constant: -8),
+            consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: askWhyButton.leadingAnchor, constant: -8),
+            askWhyButton.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -10),
+            askWhyButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             consoleControls.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             consoleHandle.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             consoleHandle.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             consoleHandle.centerYAnchor.constraint(equalTo: consolePanel.topAnchor),
             consoleHandle.heightAnchor.constraint(equalToConstant: 6),
+            noteBox.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 10),
+            noteBox.trailingAnchor.constraint(lessThanOrEqualTo: page.trailingAnchor, constant: -10),
+            noteBox.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -10),
+            noteLabel.leadingAnchor.constraint(equalTo: noteBox.leadingAnchor, constant: 10),
+            noteLabel.trailingAnchor.constraint(equalTo: noteBox.trailingAnchor, constant: -10),
+            noteLabel.topAnchor.constraint(equalTo: noteBox.topAnchor, constant: 6),
+            noteLabel.bottomAnchor.constraint(equalTo: noteBox.bottomAnchor, constant: -6),
+            noteLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
         ])
         for view in [back, forward, reload, cameraButton, ask, inspect, siteData, external, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
@@ -691,6 +740,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
         consoleButton.attributedTitle = title
         consoleButton.setAccessibilityLabel("Console: \(errors) errors, \(warnings) warnings")
+        updateAskWhy(console: entries, log: nil)
         guard isConsoleOpen, let storage = consoleText.textStorage else { return }
         // New lines at the end, lines the log let go off the top; the text
         // is built again only when the page or the filter changed.
@@ -743,12 +793,134 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let color = entry.level == "error" ? theme.error : entry.level == "warn" ? theme.warning : theme.text.withAlphaComponent(0.8)
         let line = NSMutableAttributedString(
             string: Self.consoleTime.string(from: entry.time) + " ", attributes: [.font: mono, .foregroundColor: theme.text.withAlphaComponent(0.4)])
-        line.append(
-            NSAttributedString(
-                string: "\(entry.level.uppercased().padding(toLength: 5, withPad: " ", startingAt: 0)) \(entry.message)\n",
-                attributes: [.font: mono, .foregroundColor: color]))
+        let head = "\(entry.level.uppercased().padding(toLength: 5, withPad: " ", startingAt: 0)) "
+        let body = NSMutableAttributedString(string: "\(head)\(entry.message)\n", attributes: [.font: mono, .foregroundColor: color])
+        // Each stack frame a link (Stage 8 (a)): the file at its line.
+        if onOpenFrame != nil {
+            let offset = (head as NSString).length
+            for (index, found) in BrowserSourceLink.frameRanges(in: entry.message).enumerated() {
+                guard let link = URL(string: "\(Self.frameScheme):\(entry.id)/\(index)") else { continue }
+                body.addAttribute(.link, value: link, range: NSRange(location: offset + found.range.location, length: found.range.length))
+            }
+        }
+        line.append(body)
         return line
     }
+
+    // MARK: Links (Stage 8)
+
+    package static let frameScheme = "overterm-frame"
+
+    /// The console's frame links, as drawn — the scenario's.
+    package var consoleLinks: [URL] {
+        guard let storage = consoleText.textStorage else { return [] }
+        var links: [URL] = []
+        storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let url = value as? URL { links.append(url) }
+        }
+        return links
+    }
+
+    /// A frame link's entry and frame, while that entry is still in the log.
+    package func frame(forLink link: URL) -> (entry: BrowserSession.ConsoleEntry, frame: BrowserSourceLink.Frame)? {
+        guard link.scheme == Self.frameScheme else { return nil }
+        let parts = link.absoluteString.dropFirst(Self.frameScheme.count + 1).split(separator: "/")
+        guard parts.count == 2, let id = Int(parts[0]), let index = Int(parts[1]),
+            let entry = session?.console.first(where: { $0.id == id })
+        else { return nil }
+        let frames = BrowserSourceLink.frameRanges(in: entry.message)
+        return frames.indices.contains(index) ? (entry, frames[index].frame) : nil
+    }
+
+    /// A frame link followed: true when it was one.
+    @discardableResult
+    package func openConsoleLink(_ link: URL) -> Bool {
+        guard let session, let found = frame(forLink: link) else { return false }
+        onOpenFrame?(session, found.frame)
+        return true
+    }
+
+    package func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+        guard textView === consoleText, let url = link as? URL ?? (link as? String).flatMap(URL.init(string:)) else { return false }
+        return openConsoleLink(url)
+    }
+
+    /// The console line under a right-click: Open in Editor for its
+    /// frames, Ask Why for an error.
+    package func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
+        guard view === consoleText, let entry = consoleEntry(at: charIndex) else { return menu }
+        var items: [NSMenuItem] = []
+        if onOpenFrame != nil {
+            for (index, found) in BrowserSourceLink.frameRanges(in: entry.message).prefix(5).enumerated() {
+                guard let link = URL(string: "\(Self.frameScheme):\(entry.id)/\(index)") else { continue }
+                let item = NSMenuItem(title: "Open \(found.frame.label) in Editor", action: #selector(openFrameItem(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = link
+                items.append(item)
+            }
+        }
+        if entry.level == "error", onAskWhy != nil {
+            let item = NSMenuItem(title: "Ask Why", action: #selector(askWhyItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = entry.id
+            item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+            item.identifier = NSUserInterfaceItemIdentifier("browserConsoleAskWhy")
+            items.append(item)
+        }
+        guard !items.isEmpty else { return menu }
+        let out = NSMenu()
+        items.forEach(out.addItem)
+        out.addItem(.separator())
+        for item in menu.items { out.addItem(item.copy() as? NSMenuItem ?? item) }
+        return out
+    }
+
+    /// The entry drawn at `charIndex` of the console's text.
+    private func consoleEntry(at charIndex: Int) -> BrowserSession.ConsoleEntry? {
+        var start = 0
+        for shown in shownConsole {
+            if charIndex < start + shown.length { return session?.console.first { $0.id == shown.id } }
+            start += shown.length
+        }
+        return nil
+    }
+
+    @objc private func openFrameItem(_ sender: NSMenuItem) {
+        guard let link = sender.representedObject as? URL else { return }
+        openConsoleLink(link)
+    }
+
+    @objc private func askWhyItem(_ sender: NSMenuItem) { askWhy(.error(sender.tag)) }
+    @objc private func askWhyPressed() { askWhy(nil) }
+
+    /// Ask Why on the page showing: its errors and failed requests, `focus` first.
+    package func askWhy(_ focus: BrowserAgentBrief.Focus?) {
+        guard let session, let ask = onAskWhy else { return }
+        ask(session, focus)
+    }
+
+    /// Ask Why shows while the page has something to ask about.
+    private func updateAskWhy(console: [BrowserSession.ConsoleEntry]?, log: BrowserNetworkLog?) {
+        guard let session, onAskWhy != nil else {
+            askWhyButton.isHidden = true
+            return
+        }
+        askWhyButton.isHidden = !BrowserAgentBrief.hasProblems(console: console ?? session.console, log: log ?? session.network.log)
+    }
+
+    /// `text` over the page's foot for eight seconds.
+    package func say(_ text: String) {
+        _ = view
+        noteLabel.stringValue = text
+        noteBox.isHidden = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, self.noteLabel.stringValue == text else { return }
+            self.noteBox.isHidden = true
+        }
+    }
+
+    /// What the page's foot says now — the scenario's.
+    package var saying: String { noteBox.isHidden ? "" : noteLabel.stringValue }
 
     /// What the console's text holds now — the scenario's.
     package var consoleShownText: String { consoleText.string }
@@ -947,6 +1119,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         networkButton.attributedTitle = title
         networkButton.setAccessibilityLabel(available ? "Network: \(log.requests.count) requests, \(failed) failed" : "Network: unavailable")
         networkButton.toolTip = available ? "The page's requests — failed ones counted" : BrowserNetworkRecorder.unavailableText
+        updateAskWhy(console: nil, log: log)
         if isConsoleOpen && showsNetwork { networkPanel.update(log, available: available) }
     }
 

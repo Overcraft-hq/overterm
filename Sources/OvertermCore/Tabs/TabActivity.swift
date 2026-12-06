@@ -270,6 +270,13 @@ package struct TabActivity: Equatable {
         return true
     }
 
+    /// A page of the tab's browser logged an error, or one of its requests
+    /// failed (Stage 8 (c) of docs/design/browser/analysis.md): a failure,
+    /// as a container's is — only while nobody looks, never over a higher
+    /// mark. True when the mark just went up.
+    @discardableResult
+    package mutating func pageFailed(_ text: String, visible: Bool) -> Bool { containerFailed(text, visible: visible) }
+
     /// An agent of the tab went past a spend budget (ERA-N5): `.failed`,
     /// looked at or not — the spend isn't on the screen —, never over a
     /// higher mark. True when the mark went up or said something new.

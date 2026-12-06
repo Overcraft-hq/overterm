@@ -1,0 +1,133 @@
+import Foundation
+
+/// A row of the browser's network log as a request of the API client
+/// (Stage 8 (b) of docs/design/browser/analysis.md): through the path a
+/// pasted cURL command takes (`BrowserNetworkText.curl`, masked, then
+/// `CurlParser`), into a Bruno request no secret value is written in.
+///
+/// - A credential header (`BrowserNetworkText.isCredentialHeader`:
+///   `Authorization`, `Cookie`, any name `Secrets.isSecret` says) is left
+///   out and said, or — "with credentials", asked first — named as an
+///   environment's secret (`{{authorization}}`), its value in the keychain
+///   (`APIWorkspace.openBrowserRequest`), never the file.
+/// - Every other value: the address's secret parameters and the body's
+///   credential pairs and token shapes masked, as Copy as cURL masks them,
+///   and the tab's environment's secret values taken out.
+/// - What was left out or masked is said in the request's docs and the
+///   panel's notice.
+///
+/// Pure.
+package enum BrowserRequestBru {
+    /// A credential header the request carried, and the variable it would
+    /// be kept as.
+    package struct Credential: Equatable, Sendable {
+        package let header: String
+        package let variable: String
+        package let value: String
+    }
+
+    package struct Made: Equatable {
+        package var file: BruFile
+        package var notes: [String]
+    }
+
+    /// The request's credential headers with a value, each once.
+    package static func credentials(of request: BrowserNetworkLog.Request) -> [Credential] {
+        var seen: Set<String> = []
+        return request.requestHeaders.compactMap { header in
+            guard BrowserNetworkText.isCredentialHeader(header.name), !header.value.isEmpty, seen.insert(header.name.lowercased()).inserted else { return nil }
+            return Credential(header: header.name, variable: variableName(header.name), value: header.value)
+        }
+    }
+
+    /// `X-Api-Key` → `x_api_key`: a header's name as a variable's.
+    package static func variableName(_ header: String) -> String {
+        let words = header.lowercased().split { !($0.isLetter || $0.isNumber) }
+        let name = words.joined(separator: "_")
+        return name.isEmpty ? "credential" : name
+    }
+
+    /// The request as a Bruno request. `kept`: a credential header's name
+    /// (lowercased) → the variable its value was kept as; every other
+    /// credential header is left out. `secretValues`: the tab's
+    /// environment's, taken out wherever they show.
+    package static func make(_ request: BrowserNetworkLog.Request, kept: [String: String] = [:], secretValues: [String] = []) throws -> Made {
+        let command = BrowserNetworkText.curl(request, withCredentials: false)
+        var notes: [String] = []
+        var lines: [String] = []
+        for line in command.components(separatedBy: "\n") {
+            if line.hasPrefix("# ") { notes.append(String(line.dropFirst(2))) } else { lines.append(line) }
+        }
+        let cleaned = Secrets.redact(lines.joined(separator: "\n"), values: secretValues.filter { $0.count >= 4 })
+        var file = try CurlParser.parse(cleaned)
+        var left: [String] = []
+        file.headers = file.headers.compactMap { pair in
+            guard BrowserNetworkText.isCredentialHeader(pair.key) else { return pair }
+            if let variable = kept[pair.key.lowercased()] { return BruPair(key: pair.key, value: "{{\(variable)}}") }
+            left.append(pair.key)
+            return nil
+        }
+        if !left.isEmpty {
+            notes.append("\(list(left)) left out: \(left.count == 1 ? "it holds" : "they hold") a credential. Open with Credentials keeps them as the environment's secrets.")
+        }
+        if !kept.isEmpty {
+            notes.append("\(list(kept.values.sorted().map { "{{\($0)}}" })) — the environment's secrets, kept in the keychain.")
+        }
+        // What is left masked: the address's or the body's secret-looking values.
+        if file.text.contains(Secrets.mask("x")) {
+            notes.append("Values that looked secret in the address or the body are masked (\(Secrets.mask("x"))): fill them in, or use a {{variable}}.")
+        }
+        if secretValues.contains(where: { $0.count >= 4 && lines.joined().contains($0) }) {
+            notes.append("Values of the tab's environment's secrets are masked.")
+        }
+        file.docs = (["From \(BrowserNetworkText.maskedURL(request.url)) in Overterm's browser."] + notes.map { "- " + $0 }).joined(separator: "\n")
+        return Made(file: file, notes: notes)
+    }
+
+    private static func list(_ names: [String]) -> String {
+        switch names.count {
+        case 0: ""
+        case 1: names[0]
+        default: names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        }
+    }
+}
+
+extension APIWorkspace {
+    package enum BrowserRequestProblem: LocalizedError {
+        case noCollection
+        package var errorDescription: String? {
+            "No collection to open it in: this tab has no checkout, and there is no My Requests."
+        }
+    }
+
+    /// A browser request as a new, unsaved request — a draft of the
+    /// collection picked in the panel, else My Requests, so nothing lands
+    /// in the repository until it is saved. With `withCredentials`, each
+    /// credential header's value is kept as a secret of the environment
+    /// picked for that collection (the keychain, the name in its file's
+    /// `vars:secret`); with none picked, they are left out and said. The
+    /// panel's notice says what was left out. Returns the draft.
+    package func openBrowserRequest(_ request: BrowserNetworkLog.Request, withCredentials: Bool, secretValues: [String] = []) throws -> URL {
+        guard let target = collection ?? personalRoot.flatMap(Self.personalCollection(at:)) else { throw BrowserRequestProblem.noCollection }
+        var kept: [String: String] = [:]
+        var notes: [String] = []
+        if withCredentials {
+            let found = BrowserRequestBru.credentials(of: request)
+            if let environment = pickedEnvironment(for: target) {
+                for credential in found {
+                    let name = try addSecret(credential.variable, value: credential.value, environment: environment, in: target)
+                    kept[credential.header.lowercased()] = name
+                }
+            } else if !found.isEmpty {
+                notes.append("No environment is picked for \(target.name), so the credentials had nowhere safe to go.")
+            }
+        }
+        var made = try BrowserRequestBru.make(request, kept: kept, secretValues: secretValues)
+        made.notes = notes + made.notes
+        let draft = try newDraft(in: target.root)
+        try made.file.text.write(to: draft, atomically: true, encoding: .utf8)
+        importNotice = made.notes.isEmpty ? nil : ImportNotice(name: made.file.name, summary: made.notes.map { "• " + $0 }.joined(separator: "\n"))
+        return draft
+    }
+}
