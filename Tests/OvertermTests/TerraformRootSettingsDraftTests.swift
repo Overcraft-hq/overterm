@@ -113,6 +113,29 @@ final class TerraformRootSettingsDraftTests: XCTestCase {
         XCTAssertTrue(text.contains("// mine"), text)
     }
 
+    /// A save that can't write settings.json keeps the form open with the
+    /// draft and says so; nothing is applied.
+    @MainActor func testASaveThatCantWriteKeepsTheForm() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tf-root-settings-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("settings.json")
+        try "{ \"terraform.roots\": { \"envs/dev\": { \"displayName\": \"Dev\" } } }\n".write(to: url, atomically: true, encoding: .utf8)
+        let settings = Settings(url: url, watch: false)
+        let panel = TerraformPanelModel()
+        panel.openRootSettings(card("envs/dev", .remote, reason: "backend s3"), settings: settings)
+        panel.rootSettingsDraft?.writable = false
+        // The folder read-only: the file can't be replaced.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        panel.saveRootSettings(settings: settings)
+        XCTAssertEqual(panel.rootSettingsDraft?.problem, TerraformPanelModel.rootSettingsUnwritten)
+        XCTAssertEqual(panel.rootSettingsDraft?.writable, false, "the draft kept")
+        XCTAssertEqual(settings.terraformRoots["envs/dev"]?.writable, true, "nothing applied")
+    }
+
     func testAFieldTheFormLeavesIsNeverCountedAsLowered() {
         // The file holds class: production; the form changes only the name, so class isn't written.
         let roots = SettingValue.entries(["envs/prod": ["class": .string("production"), "writable": .bool(false)]])

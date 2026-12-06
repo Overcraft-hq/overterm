@@ -10,6 +10,7 @@ import Foundation
 /// A production root made less strict is asked in red first, its name typed.
 extension TerraformPanelModel {
     package static let rootSettingsUnparsed = "settings.json doesn't parse, so nothing was written: fix it in Settings ▸ Terraform first."
+    package static let rootSettingsUnwritten = "settings.json couldn't be written, so nothing was saved: check the file and its folder can be written, then Save again."
 
     /// The form for `card`, as the settings hold it now.
     package func openRootSettings(_ card: TerraformRootCard, settings: Settings = .shared) {
@@ -45,9 +46,10 @@ extension TerraformPanelModel {
         case .failure(let refused):
             rootSettingsDraft?.problem = refused.reason
         case .success(let roots):
-            settings.set(key, roots)
-            guard settings.fileValue(key) == roots || settings.value(key) == roots else {
-                rootSettingsDraft?.problem = Self.rootSettingsUnparsed
+            // Not written: the form stays open with the draft, and says so —
+            // nothing was applied either (`Settings.set`).
+            guard settings.set(key, roots) else {
+                rootSettingsDraft?.problem = settings.fileValue(key) == nil ? Self.rootSettingsUnparsed : Self.rootSettingsUnwritten
                 return
             }
             closeRootSettings()
