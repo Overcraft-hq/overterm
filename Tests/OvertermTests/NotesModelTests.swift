@@ -116,6 +116,23 @@ final class NotesModelTests: XCTestCase {
         XCTAssertEqual(DailyNotes.neighbour(of: between, forward: false, in: days), "Daily/2026/03-07.md", "from a day with no note: the nearest")
     }
 
+    /// NOTE-G1: Create on a link not written yet makes it where a click on
+    /// the link would — never over one there, never outside the vault.
+    func testALinkedNoteNotWrittenYetIsMadeWhereAClickWouldMakeIt() throws {
+        try write("Projects/Plan.md", "[[Later]]")
+        let model = NotesModel(vault: NotesVault(root: dir))
+        let source = dir.appendingPathComponent("Projects/Plan.md")
+        let made = try model.createLinkedNote("Later", from: source)
+        XCTAssertEqual(made.standardizedFileURL, model.vault.folderForNewNote(beside: source).appendingPathComponent("Later.md").standardizedFileURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: made.path))
+        try "kept".write(to: made, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try model.createLinkedNote("Later", from: source), made, "one there is answered")
+        XCTAssertEqual(try NoteFiles.read(made), "kept", "and never written over")
+        let nested = try model.createLinkedNote("Area/Sub", from: source)
+        XCTAssertEqual(model.vault.relativePath(of: nested), "Area/Sub.md", "a name with a folder: from the vault's top")
+        XCTAssertThrowsError(try model.createLinkedNote("../Outside", from: source))
+    }
+
     func testTodaysNoteIsMadeFromTheTemplateOnce() throws {
         try write(".obsidian/daily-notes.json", #"{"folder": "Daily/", "format": "YYYY/MM-DD", "template": "Templates/Day"}"#)
         try write("Templates/Day.md", "# {{title}}\n- [ ] ")

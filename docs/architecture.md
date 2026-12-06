@@ -4327,7 +4327,11 @@ one (below).
   said under the chips and in `notes_search`'s answer, NOTE-G7); the
   Graph View (`NotesGraph`, deterministic force layout off the main thread)
   joins the right-hand slot; the panel's lower half is backlinks, outline,
-  tags and tasks (`NotesDetailView`).
+  tags and tasks (`NotesDetailView`); the backlinks pane says too what the
+  note links to — the notes, then the names no note has yet, "not written
+  yet" with Create (`NotesIndex.outgoing`, from the index;
+  `NotesModel.createLinkedNote`, where a click on the link would write it;
+  NOTE-G1).
 - **The branch note** (NOTE-N1): `Branches/<repo>/<branch>.md`
   (`BranchNote.path`, `<repo>` the main checkout's folder) is the task's
   context. `BranchNotes` (`Sources/Overterm/Tasks/`) holds which branches
