@@ -4374,6 +4374,16 @@ destroying statement are there too).
   switches stay over it. `db_query`'s rows mask columns named like secrets
   (`Secrets.isSecretColumn`) unless the connection's `agentSeesSecrets`,
   and the answer says it is a guess by name.
+- **Explain** (DB-G5, `QueryPlan`, pure; `SQLConsole.explain`,
+  `QueryPlanView`): the console's Explain menu on PostgreSQL, MySQL,
+  MariaDB, SQLite and ClickHouse — `EXPLAIN`, MySQL's `FORMAT=TREE`,
+  SQLite's `EXPLAIN QUERY PLAN` — the answer read as a tree (SQLite's rows
+  by parent, a text plan by its indentation, MariaDB's table a row a line)
+  in a tab of its own, Copy Plan. Explain Analyze (PostgreSQL's
+  `ANALYZE, BUFFERS`, MySQL's, MariaDB's `ANALYZE`) runs the statement, so
+  it is always asked — destructive for a write, refused for one on a
+  read-only connection, the name typed on production. A Slow Queries row's
+  Explain in Console puts its normalized text in the console, said so.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
