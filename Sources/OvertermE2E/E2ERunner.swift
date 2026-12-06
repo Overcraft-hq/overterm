@@ -915,6 +915,7 @@ package final class E2ERunner {
             "\(model.result?.tests.map { "\($0.name): \($0.error ?? "ok")" } ?? [])")
         await apiRequestViewChecks(model)
         await apiResponseBodyChecks(model, editor: editor)
+        await apiProductionChecks(model, editor: editor, root: root, server: server)
         // README's picture of the API client: a request, answered, its tests
         // passed — beside its collection, which the window may have left
         // for the tab's own folder meanwhile.
@@ -1016,7 +1017,14 @@ package final class E2ERunner {
                 }
                 let listed = await call("api_collections", [:])
                 check("an agent lists its checkout's collection", listed.contains("Shop API") && listed.contains("POST Echo — Echo.bru"), listed)
-                let sent = await call("api_send", ["request": "Echo"])
+                // A POST is asked (API-G1): the tab and the agent named, then allowed.
+                let sending = Task { await call("api_send", ["request": "Echo"]) }
+                let asked = await eventually(5) { MCPApprovals.shared.pending.contains { $0.confirmation.title.contains("POST “Echo”") } }
+                let request = MCPApprovals.shared.pending.first { $0.confirmation.title.contains("POST “Echo”") }
+                check("an agent's POST is asked first", asked, "\(MCPApprovals.shared.pending.map(\.summary))")
+                check("…naming its tab", request?.confirmation.asker?.contains("Asked through MCP") == true, request?.confirmation.asker ?? "no asker")
+                if let request { MCPApprovals.shared.answer(request.id, typed: "") }
+                let sent = await sending.value
                 check("…sends a request and reads its tests", sent.contains("200 OK") && sent.contains("Tests: 2/2 passed"), sent)
             }
             tab.attachedCheckout = nil

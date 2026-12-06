@@ -4025,6 +4025,24 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   about the agent's own tab's checkout (`agentAPI(forPane:)`). The server
   runs while either tool set is given (`BrowserBridge.update`). The
   response's ✦ hands a request and what came back to an agent.
+- **Production** (API-G1, #20; decision D-3 (b), Kubernetes' model):
+  an environment is production by its name — `APIEnvironmentClass`,
+  over the shared rule (`ProductionNames`), a space a word break — or marked so by hand in the environment menu,
+  which only raises. The mark lives in Overterm's folder
+  (`APIEnvironmentMarks`, `AppEnvironment.apiEnvironmentsFile`), by the
+  collection's and the environment's names so it holds in every worktree;
+  the collection's files are never written for it. The address bar says
+  PRODUCTION beside the chip. A person's request that isn't GET, HEAD or
+  OPTIONS, and a run of a folder or of anything that changes something,
+  is asked on production with the environment's name typed
+  (`APIWorkspace.send`, `confirmRun` — the runner's Run Again too), then
+  sent to the environment asked about; elsewhere nothing is asked. An
+  agent's call goes through `APIAgentGate` (pure): GET, HEAD and OPTIONS
+  go, every other method and every `api_run` is asked through
+  `MCPApprovals` naming the tab, the agent and the environment;
+  production is refused — the agent reads why, nothing is sent — unless
+  `api.agentProduction` (off, held when edited outside) lets it ask, and
+  then every call is asked, the name typed.
 
 ### GraphQL
 
