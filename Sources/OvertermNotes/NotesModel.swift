@@ -296,12 +296,34 @@ package final class NotesModel: ObservableObject {
         NotesVault.freeName("Untitled", extension: "md", in: folder).deletingPathExtension().lastPathComponent
     }
 
-    /// The note `folder/<name>.md`, empty — never over one that is there
+    /// The templates folder's notes, from the index — nothing read from the
+    /// disk: the + menu's New Note from Template (NOTE-G9).
+    package var templateNotes: [URL] {
+        let folder = vault.settings.templatesFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        guard !folder.isEmpty else { return [] }
+        let prefix = folder.lowercased() + "/"
+        return index.paths
+            .filter { path in
+                let lower = path.lowercased()
+                return lower.hasPrefix(prefix) && lower.hasSuffix(".md") && !lower.dropFirst(prefix.count).contains("/")
+            }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .map { vault.root.appendingPathComponent($0) }
+    }
+
+    /// The note `folder/<name>.md` — empty, or `template` filled in as
+    /// Insert Template fills it (NOTE-G9) — never over one that is there
     /// (here or in iCloud), never outside the vault.
-    package func newNote(named name: String, in folder: URL) throws -> URL {
+    package func newNote(named name: String, in folder: URL, template: URL? = nil, date: Date = Date()) throws -> URL {
         let url = folder.appendingPathComponent(NoteNaming.fileName(name))
         guard vault.contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        // Read before anything is made: a template that can't be read makes no note.
+        let body = try template.map { try NoteFiles.read($0) }
         try NoteFiles.create(url)
+        if let body {
+            try NoteFiles.write(
+                NoteTemplate.apply(body, title: url.deletingPathExtension().lastPathComponent, date: date, settings: vault.settings), to: url)
+        }
         expandFolders(of: url)
         reload()
         return url

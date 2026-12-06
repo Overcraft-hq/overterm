@@ -85,6 +85,36 @@ extension E2ERunner {
                 }, Self.accessibilityElement("pullRequest.branchNote", in: pane)?.text ?? "not drawn")
         }
         if app.diffItem?.isCollapsed == false { app.toggleDiff(nil) }
+
+        await branchTemplateChecks(worktree: worktree, note: url, original: text)
+    }
+
+    /// NOTE-G9: `notes.branchTemplate` names a note of the vault the branch
+    /// note starts from — its branch and repository filled in; empty, the
+    /// note as Overterm writes it. The note written before is put back.
+    private func branchTemplateChecks(worktree: Worktree, note: URL, original: String) async {
+        let settings = Settings.shared
+        let key = "notes.branchTemplate"
+        let kept = settings.isSet(key) ? settings.value(key) : nil
+        let template = app.notes.vault.root.appendingPathComponent("Templates/E2E Branch.md")
+        try? FileManager.default.createDirectory(at: template.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? "# {{branch}} of {{repo}}\n\n## Brief\n".write(to: template, atomically: true, encoding: .utf8)
+        defer {
+            settings.set(key, kept)
+            try? FileManager.default.removeItem(at: template)
+            try? original.write(to: note, atomically: true, encoding: .utf8)
+        }
+        settings.set(key, .string("Templates/E2E Branch"))
+        try? FileManager.default.removeItem(at: note)
+        let made = await app.branchNote(in: worktree.path)
+        let written = made.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "nothing"
+        check(
+            "a new branch note starts from the template the setting names",
+            written.hasPrefix("# \(worktree.branch ?? "-") of ") && written.contains("## Brief"), written)
+        settings.set(key, nil)
+        try? FileManager.default.removeItem(at: note)
+        let plain = await app.branchNote(in: worktree.path).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "nothing"
+        check("with none, the note is Overterm's own", plain.hasPrefix("---\nrepo: ") && plain.contains("tags: [branch]"), plain)
     }
 
     /// NOTE-G5: the vault's folders agents reach — the setting as the page

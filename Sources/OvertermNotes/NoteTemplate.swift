@@ -46,6 +46,14 @@ extension NotesVault {
         return contains(url) ? url : nil
     }
 
+    /// The template `notes.branchTemplate` names, read (NOTE-G9); nil when
+    /// the setting is empty or names no note of the vault — the branch note
+    /// then starts as Overterm writes it. Reads a file: off the main thread.
+    package func branchTemplate(_ setting: String) -> String? {
+        guard let url = template(setting) else { return nil }
+        return try? NoteFiles.read(url)
+    }
+
     /// The templates in the templates folder, for Insert Template.
     package var templates: [URL] {
         let trimmed = settings.templatesFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
@@ -119,6 +127,36 @@ package enum NoteAppend {
 package enum BranchNote {
     /// `Branches/<repo>/<branch>.md`, a branch's slashes as dashes.
     package static func path(repo: String, branch: String) -> String { BranchNotes.path(repo: repo, branch: branch) }
+
+    /// The note's first text: `template` — the vault's note
+    /// `notes.branchTemplate` names (NOTE-G9) — with `{{branch}}`,
+    /// `{{repo}}` and `{{checkout}}` filled in, then Templates' own
+    /// (`{{title}}` the branch); Overterm's own when there is none.
+    package static func text(
+        repo: String, branch: String, checkout: String, date: Date, template: String?, settings: ObsidianSettings, locale: Locale = .current
+    ) -> String {
+        guard let template else { return text(repo: repo, branch: branch, checkout: checkout, date: date) }
+        let shown = (checkout as NSString).abbreviatingWithTildeInPath
+        var filled = template
+        if let regex = cache.regex(#"\{\{\s*(branch|repo|checkout)\s*\}\}"#, [.caseInsensitive]) {
+            let ns = template as NSString
+            var out = ""
+            var last = 0
+            for match in regex.matches(in: template, range: NSRange(location: 0, length: ns.length)) {
+                out += ns.substring(with: NSRange(location: last, length: match.range.location - last))
+                switch ns.substring(with: match.range(at: 1)).lowercased() {
+                case "branch": out += branch
+                case "repo": out += repo
+                default: out += shown
+                }
+                last = NSMaxRange(match.range)
+            }
+            filled = out + ns.substring(from: last)
+        }
+        return NoteTemplate.apply(filled, title: branch, date: date, settings: settings, locale: locale)
+    }
+
+    private static let cache = RegexCache()
 
     package static func text(repo: String, branch: String, checkout: String, date: Date) -> String {
         """
