@@ -444,6 +444,11 @@ package enum SettingsSchema {
             key: "general.snippets", section: .general, group: "Sidebar", title: "Snippets",
             help: "Commands you keep, in the sidebar and the Command Palette. Off: neither shows them; snippets.json is kept as it is.",
             kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "general.verticalTabs", section: .general, group: "Sidebar", title: "Vertical tab list",
+            help:
+                "A Tabs panel in the sidebar: the window's tabs down a column by island, each with its agent's state, branch, pull request, ports and what it last asked. The tab strip stays as it is.",
+            kind: .toggle, defaultValue: .bool(false)),
         // Onboarding D-11: the Start card and the tips, one switch; What's
         // New is updates.whatsNew's. Not held: a tip is no security setting.
         SettingSpec(

@@ -10,7 +10,7 @@ import Foundation
 /// words and the theme rules; `Start` writes, `WelcomeView` draws.
 package enum Welcome {
     /// The panels offered, the tools first: every optional panel, each its own switch.
-    package static let panels: [SidebarPanel] = [.docker, .kubernetes, .terraform, .database, .api, .notes, .sessions, .snippets]
+    package static let panels: [SidebarPanel] = [.docker, .kubernetes, .terraform, .database, .api, .notes, .sessions, .snippets, .tabs]
 
     package static let title = "Welcome to Overterm"
     package static let panelsTitle = "What do you use?"
@@ -33,6 +33,7 @@ package enum Welcome {
         case .notes: "Your Obsidian vault beside the terminal"
         case .sessions: "Your agents' conversations, to pick back up"
         case .snippets: "Commands you keep, typed in with a key"
+        case .tabs: "Every tab down a column, with its branch, pull request and ports"
         case .files, .git: panel.title
         }
     }

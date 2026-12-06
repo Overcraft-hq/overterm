@@ -42,6 +42,7 @@ version is tagged `v<version>`.
 - Agents: the Mac stays awake while an agent's turn runs and sleeps again when it ends, waits for you or its tab closes — shown in Activity's Preventing Sleep column, switched off in Settings ▸ Agents
 - Editor: the header's ± shows the file against HEAD or the branch's base inline — removed lines above the lines that replaced them, new ones shaded — with Next/Previous Change and Revert Hunk (asked, undoable); a clean file another program rewrote offers it
 - Editor: a conflicted file can be resolved in three panes — ours, the result and theirs side by side, each conflict shaded and followed, Accept on either side; the conflict bar keeps its buttons and Mark Resolved
+- Tabs: a vertical tab list (Settings ▸ General ▸ Vertical tab list, off by default) puts a Tabs panel in the sidebar — every tab by island with its agent's state, branch, pull request, ports and what it last asked; a press goes to the tab
 - Tabs: Suspend / Resume Tab is in the File menu and ⌘K, and a key can be bound to it in Settings ▸ Keyboard Shortcuts
 - Kubernetes: switching to or from the GitOps section gives its table the keyboard even on a slow Mac, where it could be left with nobody
 - Tabs: ⌘W on a pinned tab says "Pinned: unpin to close" under it, with Unpin, instead of beeping, and a pinned tab can be renamed in a small popover
