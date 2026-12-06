@@ -2206,7 +2206,7 @@ walks the closing panes' trees itself, on the main thread, at the close
   line a process and remote end, counted, ≤ 500, those past it said below
   the list — a remote address on the page only, never in a row's id. A
   loopback listener a tunnel client (cloudflared, ngrok, `ssh -R`…) is
-  connected to reads "forwarded by", from every pair, listed or not.
+  connected to reads "published by" in orange (ACT-G9; its outside address not read, D-18), from every pair, listed or not.
   Apps', macOS's and known holders' listeners in the ephemeral range
   (`net.inet.ip.portrange.first`) fold into one line; a tab's, a server
   of the user's elsewhere and a launchd job's never do, and a filter
@@ -2266,7 +2266,7 @@ walks the closing panes' trees itself, on the main thread, at the close
   -D` a SOCKS proxy — past an interpreter running the tool's script,
   never run (`ActivityPortRow.target`, after the owner's words). An `ssh
   -R` that reaches a local server says where it is published on that
-  server's row ("forwarded by ssh -R to relay:8080 (pid N)").
+  server's row ("published by ssh -R to relay:8080 (pid N)").
 - **Unix-socket listeners** (D-32, `activity.unixSockets`, off): the walk
   keeps a listening unix socket's path (`SO_ACCEPTCONN`, `unsi_addr`,
   `SocketRecord.path`), and Listening lists the user's as rows

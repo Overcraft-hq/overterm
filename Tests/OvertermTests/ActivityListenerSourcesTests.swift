@@ -250,7 +250,7 @@ final class ActivityListenerSourcesTests: XCTestCase {
         let content = try content(context)
         let server = try XCTUnwrap(content.ports.first { $0.port == 3100 && $0.kind == .listener })
         XCTAssertEqual(server.forwardedBy, "ssh -R to relay.acme:8080 (pid 1105)")
-        XCTAssertEqual(server.reach, "forwarded by ssh -R to relay.acme:8080 (pid 1105)")
+        XCTAssertEqual(server.reach, "published by ssh -R to relay.acme:8080 (pid 1105)")
     }
 
     func testUnixSocketListenersBehindTheirSetting() throws {
