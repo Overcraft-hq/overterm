@@ -5610,7 +5610,7 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
 - **Production engines** (DOCK-G1, decision D-3 (b): Kubernetes' model;
   `DockerEngineClass`). An engine's class is suggested by
   `DockerEngineClassifier`: production when a word of its context's name
-  or its host matches Terraform's default production pattern (`prod`,
+  or its host matches `ProductionNames`, the rule every target shares (`prod`,
   `prd`, `production`, `live`, a digit run allowed), local when it is on
   this Mac (its own socket, a loopback address), else remote. Its entry in
   `docker.engines` — by the context's name, else the host, else the
@@ -5622,9 +5622,23 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   prunes and a shell, debug shell or client inside a container ask with
   the engine's name typed (`DockerActions.confirmTyped`, the window's
   `WriteConfirmation` in production's red; a wrong name does nothing), stop
-  and restart a plain question naming it; `writable: false` refuses every
-  write the page makes (container verbs, removes, compose, Clean Up,
-  shells), production too — nothing is locked otherwise.
+  and restart a plain question naming it, and so do Run (the Run window,
+  an image's Run in a Tab, a service's one-off), a pull (an image's, a
+  project's or a service's, Pull Updates once for all) a tag and a
+  rebuild (`DockerWrite.change`, `guardedChange`); an Up, Watch, a rename,
+  `docker update`, a volume's import or clone, a network's connect and a
+  file copied in ask nothing more on production. `writable: false` means
+  the engine takes no write from Overterm, production too — nothing is
+  locked otherwise: `DockerEngine.checkWrite` refuses every request but GET
+  and HEAD before it is sent (`writeRefusal`, set by `DockerModel` from
+  the settings; a pull's stream ends with it), except what only reads
+  through a write — a folder listed by exec, a volume's helper made and
+  removed — marked `DockerEngine.reading`; every verb that writes is
+  greyed with the reason (`readOnly`, each `verbs(for:)`; logs, inspect,
+  copies, exports, scans and files out stay), the page's own paths and
+  keys say it before a sheet or a tab (`refusedReadOnly`), a file dropped
+  into a Files tab or saved back from the editor is refused at its foot,
+  and DockerMCP's writes are refused by `agentRefusal`.
   `DockerPageModel+Engine` (`guarded`, `askDestroying`, `guardedAct`,
   `guardedExec`) is where the page and the panel's verbs ask. The card
   says Production or Read-only (`DockerEngineClassMark`). Agents: a local
@@ -5633,8 +5647,7 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   (`agentRefusal`, before anything is asked); every agent's question
   names the engine, production's with its name typed for remove, down and
   exec, and one whose engine or settings changed while asked does
-  nothing. Not yet guarded by `writable: false`: rename, settings, run,
-  tag, pull, volume and network changes, file copies — these still go.
+  nothing.
 - **Talking to it** (`DockerEngine`, `DockerAPI`): the Engine API over the
   unix socket with SwiftNIO's HTTP/1.1 (one connection a call, ~30 ms),
   the API version settled with `/_ping`. Streams — events, followed logs,

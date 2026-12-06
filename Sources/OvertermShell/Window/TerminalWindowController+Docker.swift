@@ -316,7 +316,7 @@ extension TerminalWindowController {
     /// to the engine it came from.
     package func saveDockerFile(_ copy: DockerFileCopy, from local: URL, overwrite: Bool = false) {
         guard let engine = DockerModel.shared.engine else { return reportDockerError("Save \(copy.path)", DockerError.unreachable("Docker isn't running.")) }
-        if let refusal = copy.refusal(through: engine.endpoint) {
+        if let refusal = engine.writeRefusal ?? copy.refusal(through: engine.endpoint) {
             return reportDockerError("Save \(copy.path) into \(copy.source.title)", DockerError(status: 0, message: refusal))
         }
         Task {
