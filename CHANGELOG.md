@@ -248,6 +248,16 @@ version is tagged `v<version>`.
 - Docker: a compose project's row in the panel opens the project on the right, where a container opens — its merged logs and its services — instead of only folding
 - Docker: the panel works by keyboard once clicked or focused — ↑↓ walk its rows, ←→ fold a project, ↩ opens a row on the right, m its menu, and the page's letters (s, r, e, u, D…) do the row's verbs; a row shows it is busy while its verb runs, and the panel's error line has a × to dismiss it
 - Docker: a container outside the checkout that exits with an error or turns unhealthy stays in the panel for a few minutes — red, with its exit code, Ask Why in its menu and a × to dismiss it — even when the panel lists nothing else running elsewhere
+- Settings: the JSON button shows a dot while edits aren't saved, and switching section or closing the Settings tab asks Save, Discard or Cancel instead of dropping them
+- Settings: a shortcut's conflict is written in its row, and recording a key another command has asks Reassign, Keep Both or Cancel before anything is saved
+- Settings: a search lists every matching setting under its section in one scrolling list, and the section list shows how many each has
+- Settings: a number can be typed beside its stepper, checked against its range; a slider saves when let go; a font can be typed by name, and one not installed is said
+- Settings: Open Your Ghostty Config opens it in Overterm's editor, and a config that doesn't exist yet is said, with Create, instead of being made
+- Settings: the JSON view is Overterm's editor — JSON's colours, line numbers, and settings' keys, their choices and command ids completed as you type
+- Settings ▸ Themes: the gallery works from the keyboard — Tab onto a card, the arrows move between them, Return picks — each card has a "…" menu with Duplicate, Edit and Delete, and VoiceOver says it as "Dracula, dark, selected"
+- Settings ▸ Themes: "Back to <theme>" under the current card goes to the theme you had before your last pick, and a second press comes forward again
+- Terraform: a root's card has Root Settings… — its shown name, a class set by hand and plan only or writable, written to settings.json in place; making a production root less strict asks for its name
+- Settings ▸ About: when updates can't be checked because gh isn't installed or signed in, it says so once beside the switch; an Overterm installed with Homebrew offers Upgrade in a Tab, which types brew upgrade --cask overterm without running it
 
 ## 1.6.8 — 2026-11-26
 

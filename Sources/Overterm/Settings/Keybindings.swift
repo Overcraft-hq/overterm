@@ -585,7 +585,10 @@ package final class Keybindings: ObservableObject {
     ]
 
     /// The key that does it now: the file's last word on it, else the default.
-    package func key(for command: KeyCommand) -> KeyCombo? {
+    package func key(for command: KeyCommand) -> KeyCombo? { key(for: command, in: entries) }
+
+    /// The key `entries` would give it.
+    private func key(for command: KeyCommand, in entries: [Entry]) -> KeyCombo? {
         var key = defaultKey(command)
         for entry in entries {
             if entry.command == command.id {
@@ -614,9 +617,34 @@ package final class Keybindings: ObservableObject {
 
     // MARK: Writing
 
+    /// The commands on `key` now besides `command`, in its scope (the
+    /// editor's keys are their own): who a key being recorded is taken
+    /// from (SET-U8).
+    package func holders(of key: KeyCombo, besides command: KeyCommand) -> [KeyCommand] {
+        KeyCommands.all.filter { $0.id != command.id && $0.editor == command.editor && self.key(for: $0) == key }
+    }
+
     /// Binds `key` to `command`; nil leaves it without one.
     package func set(_ command: KeyCommand, to key: KeyCombo?) {
         guard parses else { return }
+        save(text: Self.text(of: binding(command, to: key, in: entries)))
+    }
+
+    /// Binds `key` to `command` and takes it from `others`, in one write:
+    /// each of them keeps its other key — its default, when the key taken
+    /// was one it was given — and only loses this one (Reassign, SET-U8).
+    package func reassign(_ command: KeyCommand, to key: KeyCombo, from others: [KeyCommand]) {
+        guard parses else { return }
+        var kept = binding(command, to: key, in: entries)
+        for other in others where other.id != command.id {
+            kept.removeAll { $0.command == other.id && KeyCombo($0.key) == key }
+            if self.key(for: other, in: kept) == key { kept.append(Entry(key: key.text, command: "-" + other.id)) }
+        }
+        save(text: Self.text(of: kept))
+    }
+
+    /// `entries` with `command` on `key` (nil: none), as few lines as say it.
+    private func binding(_ command: KeyCommand, to key: KeyCombo?, in entries: [Entry]) -> [Entry] {
         var kept = entries.filter { $0.command != command.id && $0.command != "-" + command.id }
         let fallback = defaultKey(command)
         if key != fallback {
@@ -626,7 +654,7 @@ package final class Keybindings: ObservableObject {
                 kept.append(Entry(key: fallback.text, command: "-" + command.id))
             }
         }
-        save(text: Self.text(of: kept))
+        return kept
     }
 
     package func reset(_ command: KeyCommand) {
@@ -636,12 +664,19 @@ package final class Keybindings: ObservableObject {
 
     package func resetAll() { save(text: Self.text(of: [])) }
 
-    /// The JSON view's Save.
-    package func save(text: String) {
+    /// The JSON view's Save. False when the file couldn't be written:
+    /// nothing applied.
+    @discardableResult
+    package func save(text: String) -> Bool {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? text.write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            return false
+        }
         knownText = text
         apply(text)
+        return true
     }
 
     package static func text(of entries: [Entry]) -> String {
@@ -707,6 +742,9 @@ package final class Keybindings: ObservableObject {
     /// key is the menu's: Ghostty lets go of its old key and of the new one
     /// (else it would take the key first, in the terminal). A terminal
     /// command is Ghostty's: the old key is let go, the new one bound.
+    /// Every unbind comes before every bind: Ghostty applies its lines in
+    /// order, and a key reassigned from a command later in the list
+    /// (⌘↑ from Previous Prompt to Clear the Screen) was bound, then let go.
     package var ghosttyLines: [String] {
         // Keys a terminal command of ours deliberately holds. ⌘F is the
         // editor's find *and* the terminal's search, by design — unbinding
@@ -714,6 +752,7 @@ package final class Keybindings: ObservableObject {
         let terminalKeys = Set(
             KeyCommands.all.filter { !$0.menu && $0.ghostty != nil }.compactMap { key(for: $0)?.ghostty })
         var lines: [String] = []
+        var binds: [String] = []
         for command in KeyCommands.all {
             let new = key(for: command)
             // Ghostty lets go of its own key for an action we have moved.
@@ -735,10 +774,10 @@ package final class Keybindings: ObservableObject {
                     lines.append("keybind = \(new.ghostty)=unbind")
                 }
             } else if let action = command.ghostty, isChanged(command) || ghosttyDefault(action) != new {
-                lines.append("keybind = \(new.ghostty)=\(action)")
+                binds.append("keybind = \(new.ghostty)=\(action)")
             }
         }
-        return lines
+        return lines + binds
     }
 
     /// Puts each command's key on its menu item (found by identifier).
