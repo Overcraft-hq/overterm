@@ -3989,7 +3989,13 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   YAML is read by the editor's tree-sitter grammar (`YAMLReader`). The
   panel offers what it finds: documents in the checkout, and the API the
   selected tab serves, asked for at the paths frameworks publish their
-  OpenAPI document at (localhost only; Settings can turn it off).
+  OpenAPI document at (localhost only; Settings can turn it off). Update
+  from OpenAPI (`OpenAPIUpdate`, API-G13) reads a document again against
+  the picked collection, matching requests to operations by method and
+  path (parameters as `{}`): what is new is added to the folder named
+  after the document, nothing there is written over, and what differs
+  or is gone is said in the import's strip. Insomnia, HAR and Postman
+  environments are later steps.
 - **Agents** (`APIMCP`): the browser's MCP server carries the API client's
   tools too — `api_collections`, `api_send`, `api_request`, `api_run` —
   about the agent's own tab's checkout (`agentAPI(forPane:)`). The server

@@ -763,13 +763,13 @@ package final class APIWorkspace: ObservableObject {
         guard let collection = collection(containing: url), case .named(let environment) = fixed(.panel, for: collection),
             isProduction(environment, in: collection)
         else { return nil }
-        let target = target(of: file, at: url, environment: .named(environment))
-        guard !APIEnvironmentClass.isSafe(target.method) else { return nil }
+        let aim = target(of: file, at: url, environment: .named(environment))
+        guard !APIEnvironmentClass.isSafe(aim.method) else { return nil }
         return WriteConfirmation(
-            title: "Send \(target.method) to \(target.host) on production?",
+            title: "Send \(aim.method) to \(aim.host) on production?",
             scope: APIAgentGate.scope(environment: environment, collection: collection.name, production: true), production: true,
-            detail: "\(file.name.isEmpty ? url.lastPathComponent : file.name)\n\(target.method) \(target.url)\n\nType “\(environment)” to send it.",
-            button: "Send", typedName: environment, critical: true, destroys: target.method == "DELETE")
+            detail: "\(file.name.isEmpty ? url.lastPathComponent : file.name)\n\(aim.method) \(aim.url)\n\nType “\(environment)” to send it.",
+            button: "Send", typedName: environment, critical: true, destroys: aim.method == "DELETE")
     }
 
     /// The question a run is asked on production, the environment's name
