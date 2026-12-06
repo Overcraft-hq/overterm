@@ -6542,6 +6542,10 @@ package final class E2ERunner {
                 "Download fetches its DMG",
                 updates.state == .downloaded(downloads.appendingPathComponent("Overterm-99.0.0.dmg"))
                     && FileManager.default.fileExists(atPath: downloads.appendingPathComponent("Overterm-99.0.0.dmg").path), "\(updates.state)")
+            // SET-G3: this release publishes no SHA-256, so it opens said unchecked.
+            check(
+                "a release with no SHA-256 opens, said unchecked", updates.downloadCheck == .unpublished,
+                String(describing: updates.downloadCheck))
         }
 
         try? "none".write(to: mode, atomically: true, encoding: .utf8)
