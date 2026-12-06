@@ -148,6 +148,17 @@ final class DockerGapsTests: XCTestCase {
         XCTAssertGreaterThan(DockerSecretReveal.seconds, 0)
     }
 
+    // MARK: DOCK-G5
+
+    func testANewVolumeOrNetworksNameIsCheckedFirst() {
+        XCTAssertNil(DockerNewResource.refusal("shop_data-2.v", kind: "volume", taken: []))
+        XCTAssertTrue(DockerNewResource.refusal("shop", kind: "volume", taken: ["shop"])?.contains("there already") == true)
+        XCTAssertNotNil(DockerNewResource.refusal("-x", kind: "network", taken: []), "a leading dash")
+        XCTAssertNotNil(DockerNewResource.refusal("a b", kind: "network", taken: []), "a space")
+        XCTAssertNotNil(DockerNewResource.refusal("a", kind: "volume", taken: []), "two characters at least")
+        XCTAssertEqual(DockerCommands.push("ghcr.io/acme/web:1.2"), "docker push ghcr.io/acme/web:1.2")
+    }
+
     func testCleanUpsSummarySaysWhatGoes() {
         var plan = DockerPrunePlan()
         XCTAssertEqual(plan.summary, "Nothing is listed to remove.")
