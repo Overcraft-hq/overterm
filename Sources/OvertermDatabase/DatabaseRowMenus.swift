@@ -37,9 +37,9 @@ package enum DatabaseRowMenus {
             entries.append(.item("Disconnect") { model.disconnect(connection) })
         } else {
             entries.append(
-                .item("Connect") {
+                .item(session.lost ? "Reconnect" : "Connect") {
                     model.expanded.insert(connection.id.uuidString)
-                    Task { await session.open() }
+                    Task { await session.reconnect() }
                 })
         }
         entries += [

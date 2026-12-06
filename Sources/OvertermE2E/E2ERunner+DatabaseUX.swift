@@ -67,6 +67,32 @@ extension E2ERunner {
         check("and the server is free again", await eventually(5) { console.session?.isRunning == false })
     }
 
+    /// DB-U7: a connection closed under its session — a read is asked once
+    /// more on a new one; a write is not, the tab and the row say it was
+    /// lost, and Reconnect opens it again.
+    func databaseLostChecks(_ connection: DatabaseConnection, console: SQLConsole) async {
+        console.use(connection)
+        guard let session = console.session else { return check("the console's session", false) }
+        await session.open()
+        await session.closeDriverUnderneath()
+        console.run(["SELECT count(*) FROM orders"])
+        check(
+            "a read on a lost connection is asked again on a new one", await eventually(5) { !console.isRunning && console.current?.result?.rows == [["3"]] },
+            console.current?.error ?? "-")
+        await session.closeDriverUnderneath()
+        let confirm = console.confirm
+        console.confirm = { _, _ in true }
+        console.run(["UPDATE orders SET note = note WHERE id = 1"])
+        check(
+            "a write is never sent again: the tab says the connection was lost",
+            await eventually(5) { console.current?.error?.hasPrefix(DatabaseSession.lostPrefix) == true }, console.current?.error ?? "-")
+        console.confirm = confirm
+        check("the session is lost, not open", session.lost && !session.isOpen)
+        check("its dot says so", DatabaseStatusDot.status(session.state)?.word == "Connection lost")
+        await session.reconnect()
+        check("Reconnect opens it again", session.isOpen && !session.lost, "\(session.state)")
+    }
+
     /// DB-U1: the grid's keys and the console's bindable commands, on an
     /// editable result.
     func databaseGridKeyChecks(editor: EditorViewController, console: SQLConsole, rows: ResultEditor) async {

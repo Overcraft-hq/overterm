@@ -154,6 +154,50 @@ final class DatabaseUXTests: XCTestCase {
         XCTAssertTrue(DatabaseSession.stopped(.notStopped("permission denied")).hasSuffix("permission denied"))
     }
 
+    // MARK: DB-U7
+
+    func testALostConnectionIsToldFromAStatementsOwnError() {
+        XCTAssertTrue(DatabaseSession.isConnectionLost(DatabaseError.notConnected))
+        XCTAssertTrue(DatabaseSession.isConnectionLost(DatabaseError.failed("serverClosedConnection: ioOnClosedChannel")))
+        XCTAssertTrue(DatabaseSession.isConnectionLost(DatabaseError.failed("MySQL error: Connection closed.")))
+        XCTAssertTrue(DatabaseSession.isConnectionLost(DatabaseError.failed("Redis closed the connection.")))
+        XCTAssertTrue(DatabaseSession.isConnectionLost(DatabaseError.failed("terminating connection due to administrator command")))
+        XCTAssertFalse(DatabaseSession.isConnectionLost(DatabaseError.failed("relation \"closed_orders\" does not exist")), "a statement's own error")
+        XCTAssertFalse(DatabaseSession.isConnectionLost(DatabaseError.readOnly("DELETE")))
+        XCTAssertEqual(DatabaseStatusDot.status(.failed(DatabaseSession.lostWords(DatabaseError.notConnected)))?.word, "Connection lost")
+        XCTAssertEqual(DatabaseStatusDot.status(.failed("password authentication failed"))?.word, "Connection failed")
+    }
+
+    /// A driver closed under the session: a read is asked again on a new
+    /// connection; a write is not, and the session says it was lost.
+    func testALostConnectionRetriesAReadOnceAndNeverAWrite() async throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var connection = DatabaseConnection(name: "Lost", kind: .sqlite)
+        connection.filePath = file.deletingLastPathComponent().appendingPathComponent("lost.sqlite").path
+        let session = DatabaseSession(connection, secrets: MemoryDatabaseSecrets())
+        var answer: Result<QueryResult, Error>?
+        await session.run(["CREATE TABLE t (x INTEGER)"], limit: 10) { _, outcome in answer = outcome }
+        XCTAssertNotNil(try answer?.get())
+        await session.closeDriverUnderneath()
+        await session.run(["SELECT count(*) FROM t"], limit: 10) { _, outcome in answer = outcome }
+        XCTAssertEqual(try answer?.get().rows, [["0"]], "a read is asked once more, on a new connection")
+        XCTAssertTrue(session.isOpen)
+        XCTAssertFalse(session.lost)
+
+        await session.closeDriverUnderneath()
+        await session.run(["INSERT INTO t VALUES (1)"], limit: 10) { _, outcome in answer = outcome }
+        guard case .failure(let error)? = answer else { return XCTFail("a write on a lost connection isn't sent again") }
+        XCTAssertTrue(error.localizedDescription.hasPrefix(DatabaseSession.lostPrefix), error.localizedDescription)
+        XCTAssertTrue(session.lost)
+        XCTAssertFalse(session.isOpen)
+        await session.reconnect()
+        XCTAssertTrue(session.isOpen)
+        XCTAssertFalse(session.lost)
+        await session.run(["SELECT count(*) FROM t"], limit: 10) { _, outcome in answer = outcome }
+        XCTAssertEqual(try answer?.get().rows, [["0"]], "the write never ran")
+        await session.close()
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]

@@ -125,6 +125,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         do {
             try await driver.connect()
             self.driver = driver
+            lost = false
             state = .open
             schemas = (try? await driver.schemas()) ?? []
             schema = schema ?? Self.startingSchema(connection, schemas: schemas)
@@ -160,6 +161,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         driver = nil
         tunnel?.close()
         tunnel = nil
+        lost = false
         state = .closed
         browsers = [:]
         catalog = nil
@@ -229,7 +231,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// A read-only connection refuses a write before it is sent.
     package func run(_ statements: [String], limit: Int, onResult: @escaping (Int, Result<QueryResult, Error>) -> Void) async {
         if state != .open { await open() }
-        guard let driver, state == .open else {
+        guard driver != nil, state == .open else {
             if case .failed(let message) = state { onResult(0, .failure(DatabaseError.failed(message))) }
             return
         }
@@ -242,7 +244,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
                 break
             }
             do {
-                let result = try await driver.execute(sql, limit: limit, range: range)
+                let result = try await execute(sql, limit: limit)
                 onResult(index, .success(result))
             } catch {
                 onResult(index, .failure(error))
@@ -255,6 +257,78 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             columns = [:]
         }
     }
+
+    // MARK: A connection lost (DB-U7)
+
+    /// The connection went while it was open — the server closed it, the
+    /// tunnel ended: its driver is closed, the state says so, and the next
+    /// run, Reconnect or a click opens it again.
+    @Published package private(set) var lost = false
+
+    /// What the state and a result say first when the connection went.
+    package nonisolated static let lostPrefix = "Connection lost"
+
+    /// One statement on the open driver. A read that finds the connection
+    /// gone is asked once more on a new one; a write never is — whether
+    /// the server ran it before the connection went can't be known.
+    private func execute(_ sql: String, limit: Int) async throws -> QueryResult {
+        guard let driver else { throw DatabaseError.notConnected }
+        do {
+            return try await driver.execute(sql, limit: limit, range: range)
+        } catch let error where Self.isConnectionLost(error) {
+            await markLost(error)
+            let words = DatabaseError.failed(Self.lostWords(error))
+            guard connection.kind.onlyReads(sql), !Task.isCancelled else { throw words }
+            await open()
+            guard state == .open, let again = self.driver else { throw words }
+            return try await again.execute(sql, limit: limit, range: range)
+        }
+    }
+
+    /// Whether an error says the connection itself went, not the statement:
+    /// the drivers' words for a closed socket or channel. Pure.
+    package static func isConnectionLost(_ error: Error) -> Bool {
+        if case .notConnected? = error as? DatabaseError { return true }
+        let text = (error.localizedDescription + " " + String(describing: error)).lowercased()
+        let signs = [
+            "serverclosedconnection", "clientclosedconnection", "uncleanshutdown", "connection closed.", "closed the connection",
+            "ioonclosedchannel", "alreadyclosed", "connection reset by peer", "broken pipe", "socket is not connected",
+            "terminating connection due to", "server has gone away", "lost connection to", "the network connection was lost",
+        ]
+        return signs.contains { text.contains($0) }
+    }
+
+    /// A lost connection, as a result's tab says it. Pure.
+    package static func lostWords(_ error: Error) -> String {
+        "\(lostPrefix): \(error.localizedDescription) Reconnect to open it again; a read run again reconnects."
+    }
+
+    /// The driver and its tunnel closed, the state failed with why.
+    private func markLost(_ error: Error) async {
+        let gone = driver
+        driver = nil
+        await gone?.close()
+        tunnel?.close()
+        tunnel = nil
+        lost = true
+        state = .failed(Self.lostWords(error))
+    }
+
+    /// Reconnect: the connection opened again, its catalog read again.
+    package func reconnect() async {
+        guard state != .open else { return }
+        tables = [:]
+        columns = [:]
+        await open()
+    }
+
+    #if E2E
+    /// The driver closed under the session, as a server that hangs up
+    /// leaves it — the tests' way to lose a connection.
+    package func closeDriverUnderneath() async {
+        await driver?.close()
+    }
+    #endif
 }
 
 /// The client's state for the app: the saved connections (DatabaseStore),

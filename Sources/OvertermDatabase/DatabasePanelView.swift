@@ -200,6 +200,13 @@ private struct ConnectionTree: View {
                 note("Connecting…", depth: 1)
             case .failed(let message):
                 note(message, depth: 1, error: true)
+                if session.lost {
+                    // The connection went while open (DB-U7): open it again here.
+                    Button("Reconnect") { Task { await session.reconnect() } }
+                        .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
+                        .padding(.leading, 28 + 14).padding(.vertical, 2)
+                        .accessibilityIdentifier("reconnect-\(connection.name)")
+                }
             case .open:
                 if connection.kind.isObservability {
                     ObservabilityTree(
@@ -617,7 +624,7 @@ package enum DatabaseStatusDot {
     package static func status(_ state: DatabaseSession.State) -> (kind: StatusDotKind, word: String)? {
         switch state {
         case .open: (.good, "Connected")
-        case .failed: (.failed, "Connection failed")
+        case .failed(let why): (.failed, why.hasPrefix(DatabaseSession.lostPrefix) ? "Connection lost" : "Connection failed")
         case .connecting: (.pending, "Connecting")
         case .closed: nil
         }

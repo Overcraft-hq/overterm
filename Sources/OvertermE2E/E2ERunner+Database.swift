@@ -123,6 +123,7 @@ extension E2ERunner {
         }
 
         await databaseStopChecks(console)
+        await databaseLostChecks(connection, console: console)
         await databaseTreeKeyChecks(connection)
         await duckdbChecks()
         await kafkaRESTChecks()

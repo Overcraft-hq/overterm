@@ -199,8 +199,26 @@ package struct SQLConsoleView: View {
     @ViewBuilder private func body(of run: SQLConsole.Run) -> some View {
         if let error = run.error {
             ScrollView {
-                Text(verbatim: error).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(DiffColors.removed)
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: error).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(DiffColors.removed)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    // The connection went (DB-U7): open it again, then run the statement again.
+                    if error.hasPrefix(DatabaseSession.lostPrefix), let session = console.session, session.lost {
+                        HStack(spacing: 8) {
+                            Button("Reconnect") { Task { await session.reconnect() } }.controlSize(.small)
+                                .accessibilityIdentifier("consoleReconnect")
+                            Button("Reconnect and Run Again") {
+                                let sql = run.sql
+                                Task {
+                                    await session.reconnect()
+                                    if session.isOpen { console.run([sql]) }
+                                }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+                .padding(12)
             }
         } else if let tail = run.tail {
             // Its own identity: another TAIL's tab picked hides this one.
