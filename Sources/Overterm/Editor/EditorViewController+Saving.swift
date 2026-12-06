@@ -34,6 +34,10 @@ extension EditorViewController {
             if let window = view.window { NSAlert(error: EditorDocument.Unsaveable(reason: refusal)).beginSheetModal(for: window) }
             return
         }
+        if let why = saveAsRefusal(of: buffer) {
+            if let window = view.window { NSAlert(error: EditorDocument.Unsaveable(reason: why)).beginSheetModal(for: window) }
+            return
+        }
         if let picker = Self.saveAsPicker {
             if let url = picker(buffer) { save(buffer, as: url) }
             return
@@ -53,10 +57,36 @@ extension EditorViewController {
         }
     }
 
+    /// Why `buffer` isn't Saved As… now, beyond its document's own refusal:
+    /// a console holding a transaction or row edits, which a console made
+    /// again for the new file would let go of. Nil when it may be.
+    package func saveAsRefusal(of buffer: EditorBuffer) -> String? {
+        guard let console = buffer.consolePart else { return nil }
+        if console.closeQuestion() != nil { return "A transaction is open in the console: Commit or Roll Back it before Save As…" }
+        if console.unsavedEdits() > 0 { return "The console has row edits not saved: save or discard them before Save As…" }
+        return nil
+    }
+
+    /// Why `buffer` isn't written to `url`: another tab has that file open —
+    /// two tabs on one file would each overwrite the other. Nil when none.
+    package func saveAsConflict(_ buffer: EditorBuffer, to url: URL) -> String? {
+        let target = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard let other = buffers.first(where: { $0 !== buffer && $0.url?.standardizedFileURL.resolvingSymlinksInPath() == target }) else {
+            return nil
+        }
+        return "“\(other.name)” is open in another tab: close it there first, or save it there."
+    }
+
     /// `buffer` written to `url`, which its tab names from now on: the
     /// language server hears the old file closed and the new one opened,
-    /// and a new extension colours it as its language.
+    /// a new extension colours it as its language, and its features' parts
+    /// — a request, a console, a manifest's bar, Terraform's folder, a
+    /// note — are made again for the new path, as an open makes them.
     package func save(_ buffer: EditorBuffer, as url: URL) {
+        if let conflict = saveAsConflict(buffer, to: url) {
+            view.window.map { NSAlert(error: EditorDocument.Unsaveable(reason: conflict)).beginSheetModal(for: $0) }
+            return
+        }
         let oldExtension = buffer.url?.pathExtension
         bufferWillClose(buffer)
         do {
@@ -71,11 +101,34 @@ extension EditorViewController {
             buffer.relanguage()
             if buffer === active { paintVisible() }
         }
+        reattachParts(buffer)
         bufferDidOpen(buffer)
         bufferDidSave(buffer)
         lastSaved = buffer.url
         onSaved?()
+        filesChanged.send()
         refreshChrome()
         updateDiskBar()
+    }
+
+    /// The parts an open attached for the old path let go, then attached
+    /// again for the buffer's path now: the API workspace and the console
+    /// learn the new file as a fresh open would tell them.
+    private func reattachParts(_ buffer: EditorBuffer) {
+        Self.notes?.closing(buffer, in: self)
+        buffer.manifestPart?.close()
+        if buffer.requestPart != nil || buffer.drawingPart != nil { buffer.showsPreview = false }
+        buffer.requestPart = nil
+        buffer.consolePart = nil
+        buffer.manifestPart = nil
+        buffer.terraformPart = nil
+        buffer.drawingPart = nil
+        buffer.isNote = false
+        buffer.terraformDiagnostics = []
+        Self.notes?.attach(buffer, in: self)
+        for hook in Self.hooks.attach { hook(self, buffer) }
+        guard buffer === active else { return }
+        for hook in Self.hooks.show { hook(self, buffer) }
+        updatePreview()
     }
 }
