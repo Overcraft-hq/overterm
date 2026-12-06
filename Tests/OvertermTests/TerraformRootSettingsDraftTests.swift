@@ -95,4 +95,42 @@ final class TerraformRootSettingsDraftTests: XCTestCase {
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(text.contains("// mine"), text)
     }
+
+    func testAFieldTheFormLeavesIsNeverCountedAsLowered() {
+        // The file holds class: production; the form changes only the name, so class isn't written.
+        let roots = SettingValue.entries(["envs/prod": ["class": .string("production"), "writable": .bool(false)]])
+        var draft = TerraformRootSettingsDraft(card: card(reason: "set by hand in terraform.roots"), roots: roots)
+        draft.displayName = "Prod"
+        XCTAssertFalse(draft.lessStrict(entry: roots.entries?["envs/prod"]))
+        XCTAssertNoThrow(try draft.applied(roots: roots).get())
+        // Opened before the file said production, the class left alone: not lowered either.
+        var opened = TerraformRootSettingsDraft(card: card("envs/dev", .remote, reason: "backend s3"), roots: .entries([:]))
+        opened.displayName = "Dev"
+        XCTAssertFalse(opened.lessStrict(entry: ["class": .string("production")]))
+    }
+
+    @MainActor func testTheSheetAsksForTheNameWheneverSaveNeedsIt() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tf-root-settings-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("settings.json")
+        try "{ \"terraform.roots\": { \"envs/dev\": { \"writable\": false } } }\n".write(to: url, atomically: true, encoding: .utf8)
+        let settings = Settings(url: url, watch: false)
+        let panel = TerraformPanelModel()
+        panel.openRootSettings(card("envs/dev", .remote, reason: "backend s3"), settings: settings)
+        XCTAssertEqual(panel.rootSettingsDraft?.asksForName, false)
+        // Meanwhile the file makes it production by hand; the form makes it writable.
+        settings.set("terraform.roots", .entries(["envs/dev": ["class": .string("production"), "writable": .bool(false)]]))
+        panel.rootSettingsDraft?.writable = nil
+        panel.saveRootSettings(settings: settings)
+        XCTAssertEqual(panel.rootSettingsDraft?.asksForName, true, "Save needs the name, so the sheet shows its field")
+        panel.saveRootSettings(settings: settings)
+        XCTAssertEqual(settings.terraformRoots["envs/dev"]?.writable, false, "never loosened without the name")
+        XCTAssertEqual(panel.rootSettingsDraft?.asksForName, true)
+        panel.rootSettingsDraft?.typedName = "envs/dev"
+        panel.saveRootSettings(settings: settings)
+        XCTAssertNil(panel.rootSettingsDraft)
+        XCTAssertEqual(settings.terraformRoots["envs/dev"]?.writable, true)
+        XCTAssertEqual(settings.terraformRoots["envs/dev"]?.rootClass, .production)
+    }
 }

@@ -34,7 +34,9 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
     /// the file's to keep, a value this build can't read included.
     package private(set) var opened: [String: SettingValue?] = [:]
     private let savedClass: TerraformClass?
-    private let savedWritable: Bool?
+    /// The root's entry as Save last read it from the file (as it opened,
+    /// until then): what `asksForName` judges against.
+    package var checkedEntry: [String: SettingValue]?
 
     package static let rootsKey = "terraform.roots"
 
@@ -59,7 +61,7 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
         savedClass = rootClass
         displayName = fields["displayName"]?.string ?? ""
         writable = fields["writable"]?.bool
-        savedWritable = writable
+        checkedEntry = roots?.entries?[key]
         opened = self.fields
     }
 
@@ -85,29 +87,48 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
         return said
     }
 
-    /// Whether saving makes a production root less strict: its
-    /// `class: production` taken off — in the entry opened or `entry`, as
-    /// the file has it now — or a plan-only one made writable.
-    package func lessStrict(entry: [String: SettingValue]?) -> Bool {
-        guard isProduction || entry?["class"]?.string == TerraformClass.production.rawValue else { return false }
-        let wasProduction = savedClass == .production || entry?["class"]?.string == TerraformClass.production.rawValue
-        let classLowered = wasProduction && rootClass != .production
-        let wasPlanOnly = savedWritable == false || entry?["writable"]?.bool == false
-        let writableRaised = wasPlanOnly && (writable ?? true)
-        return classLowered || writableRaised
+    /// Whether the form changes `name` from what it said when it opened:
+    /// only such a field is written (`applied`).
+    private func changes(_ name: String) -> Bool {
+        let now: SettingValue? = fields[name] ?? nil
+        return opened[name] != .some(now)
     }
+
+    /// Whether saving makes a production root less strict, judged on the
+    /// fields the form writes against what `entry` (the root's entry as
+    /// the file has it now) says of them: a `class: production` the form
+    /// takes off, or a plan-only root the form makes writable. A field the
+    /// form leaves as it opened is kept as the file has it, so it never
+    /// counts. The one judgement both Save and the sheet use.
+    package func lessStrict(entry: [String: SettingValue]?) -> Bool {
+        let wasProduction = entry?["class"]?.string == TerraformClass.production.rawValue
+        guard currentClass == .production || wasProduction else { return false }
+        return classLowered(entry: entry) || writableRaised(entry: entry)
+    }
+
+    private func classLowered(entry: [String: SettingValue]?) -> Bool {
+        changes("class") && entry?["class"]?.string == TerraformClass.production.rawValue && rootClass != .production
+    }
+
+    private func writableRaised(entry: [String: SettingValue]?) -> Bool {
+        changes("writable") && entry?["writable"]?.bool == false && (writable ?? true)
+    }
+
+    /// Whether the sheet asks for the name: Save found it less strict
+    /// against the entry it read (`checkedEntry`), and it still is.
+    package var asksForName: Bool { confirmingLessStrict && lessStrict(entry: checkedEntry) }
 
     /// What making it less strict leads to, said before the name is typed.
     package var lessStrictSaid: String {
-        var changes: [String] = []
-        if savedClass == .production, rootClass != .production {
-            changes.append(
+        var said: [String] = []
+        if classLowered(entry: checkedEntry) {
+            said.append(
                 currentClass == .production && !reason.contains("terraform.roots")
                     ? "its class by hand is taken off (its names still make it production)"
                     : "it is no longer production by hand — its applies stop asking for its name, and the red band goes")
         }
-        if savedWritable == false, writable ?? true { changes.append("it is no longer plan only: shown plans can be applied") }
-        let what = changes.isEmpty ? "it is less strict" : changes.joined(separator: "; ")
+        if writableRaised(entry: checkedEntry) { said.append("it is no longer plan only: shown plans can be applied") }
+        let what = said.isEmpty ? "it is less strict" : said.joined(separator: "; ")
         return "\(rootName) is production. Saved this way, \(what). Type \(rootName) to confirm."
     }
 

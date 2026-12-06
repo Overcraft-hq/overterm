@@ -43,7 +43,7 @@ package struct TerraformRootSettingsSheetView: View {
 
     private func card(_ draft: TerraformRootSettingsDraft) -> some View {
         let production = draft.isProduction
-        let lessStrict = draft.confirmingLessStrict && draft.lessStrict(entry: nil)
+        let lessStrict = draft.asksForName
         return VStack(alignment: .leading, spacing: 10) {
             Text("Root Settings").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: "\(draft.rootName) · terraform.roots[\"\(draft.key)\"]")

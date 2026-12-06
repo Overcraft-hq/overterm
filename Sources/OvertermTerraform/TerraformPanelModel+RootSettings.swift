@@ -34,7 +34,10 @@ extension TerraformPanelModel {
             return
         }
         // Production made less strict: asked in the form, in red, the name typed, before anything is written.
-        if draft.lessStrict(entry: current.entries?[draft.key]), !draft.confirmingLessStrict {
+        // The entry judged by is kept, so the sheet shows the name field whenever this needs it.
+        let entry = current.entries?[draft.key]
+        rootSettingsDraft?.checkedEntry = entry
+        if draft.lessStrict(entry: entry), !draft.confirmingLessStrict {
             rootSettingsDraft?.confirmingLessStrict = true
             return
         }
