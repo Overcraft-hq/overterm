@@ -46,8 +46,8 @@ package struct MCPArgumentForm: Equatable, Sendable {
             return strings.count == options.count && !strings.isEmpty ? .choice(strings) : nil
         }
         // ["string", "null"]: the one that isn't null. Two or more besides
-        // null — ["string", "integer"] — is no one field: the JSON editor,
-        // and the check leaves it to the server.
+        // null — ["string", "integer"] — is no one field: the JSON editor;
+        // the check takes a value any of them takes (`unionKinds`).
         let type: String?
         if let types = property["type"].array {
             let named = types.compactMap(\.string).filter { $0 != "null" }
@@ -144,11 +144,45 @@ package struct MCPArgumentForm: Equatable, Sendable {
         }
         for name in properties.keys.sorted() {
             let property = properties[name] ?? .null
-            guard let given = object[name], let kind = kind(of: property) else { continue }
+            guard let given = object[name] else { continue }
             if given == .null, allowsNull(property) { continue }
-            if let problem = problem(given, name: name, kind: kind) { problems.append(problem) }
+            if let kind = kind(of: property) {
+                if let problem = problem(given, name: name, kind: kind) { problems.append(problem) }
+            } else if let kinds = unionKinds(of: property), kinds.allSatisfy({ problem(given, name: name, kind: $0) != nil }) {
+                // A value any listed type takes is fine; one none takes is said.
+                problems.append("“\(name)” must be \(kinds.map(said).joined(separator: " or ")).")
+            }
         }
         return problems
+    }
+
+    /// `type: ["string", "integer"]` (null aside): each, when every one is a
+    /// plain kind; nil otherwise — an object or an array among them is the
+    /// server's to judge.
+    private static func unionKinds(of property: JSONValue) -> [Field.Kind]? {
+        guard let types = property["type"].array, property["enum"] == .null else { return nil }
+        var kinds: [Field.Kind] = []
+        for type in types {
+            switch type.string {
+            case "null": continue
+            case "string": kinds.append(.string)
+            case "integer": kinds.append(.integer)
+            case "number": kinds.append(.number)
+            case "boolean": kinds.append(.boolean)
+            default: return nil
+            }
+        }
+        return kinds.count >= 2 ? kinds : nil
+    }
+
+    private static func said(_ kind: Field.Kind) -> String {
+        switch kind {
+        case .string: "text"
+        case .integer: "a whole number"
+        case .number: "a number"
+        case .boolean: "true or false"
+        case .choice(let options): "one of \(options.joined(separator: ", "))"
+        }
     }
 
     /// `type: [..., "null"]`, or null among an `enum`'s values.
