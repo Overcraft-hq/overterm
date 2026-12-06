@@ -363,6 +363,7 @@ version is tagged `v<version>`.
 - Database: an AWS profile that signs in with SSO or a credential process works for S3, DynamoDB and OpenSearch — resolved by your AWS CLI, kept in memory only — and PostgreSQL, Redshift, MySQL and MariaDB take a CA bundle for Verify Full
 - Storage: a file can be renamed, moved and copied on the server, and an S3 link copied valid for an hour, a day or a week
 - Database: a transaction left open in the console is shown with Commit and Roll Back; row saves wait for it, and closing the console or disconnecting asks first
+- Database: Import CSV… on a PostgreSQL, MySQL, MariaDB or SQLite table adds a file's rows in one transaction, its columns matched by name, asked first with what goes where
 
 ## 1.6.8 — 2026-11-26
 

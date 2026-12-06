@@ -12,6 +12,28 @@ extension E2ERunner {
         await databaseParameterChecks(console)
         databaseGroupChecks(connection)
         await databaseTransactionChecks(console)
+        await databaseImportChecks(connection)
+    }
+
+    /// DB-G9: a CSV's rows go into a table in one transaction, its header
+    /// matched by name, an unknown column said and skipped.
+    func databaseImportChecks(_ connection: DatabaseConnection) async {
+        let session = DatabaseModel.shared.session(connection)
+        let file = scratch.appendingPathComponent("import-orders.csv")
+        try? "ID,total,note,extra\n4,1.5,fourth,x\n5,,\"a, b\",y\n".write(to: file, atomically: true, encoding: .utf8)
+        await session.loadTables("main")
+        guard let table = session.tables["main"]?.first(where: { $0.name == "orders" }) else { return check("the orders table is listed", false) }
+        do {
+            let prepared = try await CSVImportFlow.prepare(file, table: table, session: session)
+            check("the question says what is skipped", prepared.question.detail.contains("Skipped — no column of that name: extra"), prepared.question.detail)
+            try await prepared.run()
+        } catch {
+            return check("a CSV is imported", false, error.localizedDescription)
+        }
+        var rows: [[String?]] = []
+        await session.run(["SELECT id, total, note FROM orders WHERE id > 3 ORDER BY id"], limit: 10) { _, outcome in rows = (try? outcome.get().rows) ?? [] }
+        check("its rows are in the table, an empty field NULL", rows == [["4", "1.5", "fourth"], ["5", nil, "a, b"]], "\(rows)")
+        await session.run(["DELETE FROM orders WHERE id > 3"], limit: 1) { _, _ in }
     }
 
     /// DB-G8: a BEGIN in the console is seen by SQLite's own word, closing

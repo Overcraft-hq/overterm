@@ -330,6 +330,23 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertNil(SQLTransactions.postgresAnswer(QueryResult()))
     }
 
+    // MARK: DB-G9
+
+    func testACSVIsPlannedAsInsertsByName() throws {
+        let read = FilePreview.delimited("ID,Note,extra\n1,it's,x\n2,,y\n", separator: ",", limit: 100)
+        let plan = try XCTUnwrap(CSVImport.plan(read, into: ["id", "total", "note"]))
+        XCTAssertEqual(plan.pairs, [CSVImport.Pair(table: "id", file: 0), CSVImport.Pair(table: "note", file: 1)])
+        XCTAssertEqual(plan.skipped, ["extra"])
+        let statements = plan.statements(into: TableName(schema: nil, name: "orders"), dialect: .sqlite)
+        XCTAssertEqual(statements.count, 1)
+        XCTAssertEqual(statements[0].sql, "INSERT INTO \"orders\" (\"id\", \"note\") VALUES\n('1', 'it''s'),\n('2', NULL)")
+        XCTAssertEqual(statements[0].expectedRows, 2)
+        XCTAssertNil(CSVImport.plan(read, into: ["other"]), "no column matches")
+        let many = CSVImport(pairs: [.init(table: "a", file: 0)], skipped: [], rows: Array(repeating: ["1"], count: CSVImport.batch + 1))
+        XCTAssertEqual(many.statements(into: TableName(schema: "s", name: "t"), dialect: .postgres).map(\.expectedRows), [CSVImport.batch, 1])
+        XCTAssertTrue(plan.summary(table: "orders", statements: statements).contains("2 rows into orders, in one transaction"))
+    }
+
     // MARK: DB-G6
 
     func testFetchedRowsAreSearchedByEveryWord() {
