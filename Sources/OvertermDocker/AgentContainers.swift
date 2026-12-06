@@ -39,11 +39,17 @@ package struct AgentContainerRecord: Codable, Equatable, Sendable {
     package var identityVolume: String?
     /// The ports published at the same number on the Mac (its port block).
     package var ports: [Int]?
+    /// Its network; nil for open (a container made before the choice).
+    package var network: AgentContainerNetwork?
+    /// Its egress container's id, behind a policy network.
+    package var egress: String?
+    /// Codex's identity volume, when it was made with one.
+    package var codexVolume: String?
 
     /// `created` to the second, as the file keeps it.
     package init(
         name: String, id: String, worktree: String, repository: String, image: String, task: String, created: Date = Date(),
-        identityVolume: String? = nil, ports: [Int]? = nil
+        identityVolume: String? = nil, ports: [Int]? = nil, network: AgentContainerNetwork? = nil, egress: String? = nil, codexVolume: String? = nil
     ) {
         self.name = name
         self.id = id
@@ -54,6 +60,20 @@ package struct AgentContainerRecord: Codable, Equatable, Sendable {
         self.created = Date(timeIntervalSince1970: created.timeIntervalSince1970.rounded(.down))
         self.identityVolume = identityVolume
         self.ports = ports
+        self.network = network == .open ? nil : network
+        self.egress = egress
+        self.codexVolume = codexVolume
+    }
+
+    /// Its network as the chip says it.
+    package var networkMode: AgentContainerNetwork { network ?? .open }
+
+    /// Its egress as it was made (the config folder by its name), behind a
+    /// policy network; nil when open.
+    package func egressSpec(in folder: URL = AgentContainers.folder) -> AgentEgressSpec? {
+        guard networkMode.isPolicy else { return nil }
+        return AgentEgressSpec(
+            agent: name, image: image, mode: networkMode, ports: ports ?? [], configFolder: AgentContainers.egressFolder(name, in: folder).path)
     }
 }
 
@@ -95,8 +115,9 @@ package enum AgentContainers {
 
     /// The image Overterm's Dockerfile builds (`Resources/agent-container`),
     /// locally, never pushed. `:2` made `~/.claude` the agent's, for the
-    /// identity volume to take its owner from.
-    package static let image = "overterm/agent:2"
+    /// identity volume to take its owner from; `:3` added Codex (and its
+    /// `~/.codex`) and the egress's script.
+    package static let image = "overterm/agent:3"
 
     /// This app's mark on what it makes (`AgentContainerSpec.ownerLabel`):
     /// its support folder, hashed — Overterm and Overterm Dev, or an
@@ -109,6 +130,11 @@ package enum AgentContainers {
 
     /// The image's build context in the app: its Dockerfile and gitconfig.
     package static var buildContext: URL? { Bundle.main.resourceURL?.appendingPathComponent("agent-container", isDirectory: true) }
+
+    /// The egress's config folder on the host (`<name>/egress`).
+    package static func egressFolder(_ name: String, in folder: URL = folder) -> URL {
+        folder.appendingPathComponent(name, isDirectory: true).appendingPathComponent("egress", isDirectory: true)
+    }
 
     /// Build Image…: `docker build` of the bundled context, typed into a
     /// tab where the person sees it work (it downloads Debian, mise and
@@ -172,7 +198,7 @@ package enum AgentContainers {
         for record in store.load() where !FileManager.default.fileExists(atPath: record.worktree) {
             do {
                 guard let engine else { throw AgentContainerError("Docker isn't answering.") }
-                try? await engine.stop(agentContainer: record.id)
+                await stop(record, on: engine)
                 try await remove(record, on: engine, store: store, registry: registry)
                 removeFolder(of: record.name, in: store.file.deletingLastPathComponent())
                 removed.append(record.name)
@@ -263,19 +289,31 @@ package enum AgentContainers {
         if let mcp = spec.mcpFolder {
             try FileManager.default.createDirectory(atPath: mcp, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
+        // Behind a policy: its egress's config, network and container first —
+        // the agent's container is made on that network.
+        let egress = spec.network.isPolicy ? AgentEgressSpec(for: spec, configFolder: egressFolder(spec.name, in: store.file.deletingLastPathComponent()).path) : nil
+        if let refusal = egress?.refusal { throw AgentContainerError(refusal) }
         // Recorded before the create: a container made and not recorded
         // would have the host's git without the options.
         registry.register(spec.checkout.worktree)
         let id: String
+        var egressID: String?
         do {
+            if let egress {
+                try egress.writeConfig(allow: allowedHosts(), bridgePort: bridgePort())
+                _ = try await engine.create(egressNetwork: egress)
+                egressID = try await engine.create(egress: egress)
+            }
             id = try await engine.create(agentContainer: spec)
         } catch {
+            if let egress { await removeEgress(egress, id: egressID, on: engine) }
             if !store.load().contains(where: { $0.worktree == spec.checkout.worktree }) { registry.unregister(spec.checkout.worktree) }
             throw error
         }
         let record = AgentContainerRecord(
             name: spec.name, id: id, worktree: spec.checkout.worktree, repository: spec.checkout.repository, image: spec.image, task: spec.task,
-            identityVolume: spec.claudeVolume, ports: spec.ports.isEmpty ? nil : spec.ports)
+            identityVolume: spec.claudeVolume, ports: spec.ports.isEmpty ? nil : spec.ports, network: spec.network, egress: egressID,
+            codexVolume: spec.codexVolume)
         var records = store.load().filter { $0.name != spec.name }
         records.append(record)
         try store.save(records)
@@ -289,15 +327,57 @@ package enum AgentContainers {
         registry: ContainerWorktrees = .shared
     ) async throws {
         try await engine.remove(agentContainer: record.id)
+        if let egress = record.egressSpec(in: store.file.deletingLastPathComponent()) { await removeEgress(egress, id: record.egress, on: engine) }
         let left = store.load().filter { $0.name != record.name }
         try store.save(left)
         if !left.contains(where: { $0.worktree == record.worktree }) { registry.unregister(record.worktree) }
     }
 }
 
+// MARK: The egress
+
+extension AgentContainers {
+    /// What the egress is told of the world, read where it is written:
+    /// `agents.containerAllowedHosts` and the bridge's port now. The app
+    /// sets them (`AgentContainers.allowedHosts = …`); a test passes its own.
+    nonisolated(unsafe) package static var allowedHosts: @Sendable () -> [String] = { AgentContainerEgress.defaultAllowedHosts }
+    nonisolated(unsafe) package static var bridgePort: @Sendable () -> Int? = { nil }
+
+    /// The egress's container and network gone; gone already is no failure.
+    package static func removeEgress(_ egress: AgentEgressSpec, id: String?, on engine: DockerEngine) async {
+        try? await engine.remove(agentContainer: id ?? egress.name)
+        if id != nil { try? await engine.remove(agentContainer: egress.name) }
+        try? await engine.remove(network: egress.network)
+    }
+
+    /// Its config written again (the allow list or the bridge's port moved);
+    /// the egress reads it at its next connection.
+    package static func refreshEgress(_ record: AgentContainerRecord, in folder: URL = folder) {
+        guard let egress = record.egressSpec(in: folder) else { return }
+        try? egress.writeConfig(allow: allowedHosts(), bridgePort: bridgePort())
+    }
+}
+
 // MARK: Waking, the launch sweep
 
 extension AgentContainers {
+    /// A record's containers running again: its egress first (a policy
+    /// container's only way out and in), its config brought up to date,
+    /// then the agent's.
+    package static func wake(_ record: AgentContainerRecord, on engine: DockerEngine, in folder: URL = folder) async throws {
+        if let egress = record.egress {
+            refreshEgress(record, in: folder)
+            try await wake(egress, on: engine)
+        }
+        try await wake(record.id, on: engine)
+    }
+
+    /// Both stopped: the agent's, then its egress.
+    package static func stop(_ record: AgentContainerRecord, on engine: DockerEngine) async {
+        try? await engine.stop(agentContainer: record.id)
+        if let egress = record.egress { try? await engine.stop(agentContainer: egress) }
+    }
+
     /// Running again: a paused one (a suspended tab's, left so at a quit)
     /// unpaused, else started — `start` refuses a paused container.
     package static func wake(_ id: String, on engine: DockerEngine) async throws {
@@ -318,7 +398,13 @@ extension AgentContainers {
     ) -> [ContainerSummary] {
         listed.filter { container in
             let labels = container.labels
-            guard labels[AgentContainerSpec.label] == "1", labels[AgentContainerSpec.ownerLabel] == owner else { return false }
+            guard labels[AgentContainerSpec.ownerLabel] == owner else { return false }
+            // An egress: the agent's container it serves, by its record.
+            if let agent = labels[AgentEgressSpec.label] {
+                guard let record = records.first(where: { $0.name == agent }) else { return true }
+                return !worktreeExists(record.worktree)
+            }
+            guard labels[AgentContainerSpec.label] == "1" else { return false }
             guard let record = records.first(where: { $0.id == container.Id || $0.name == container.name }) else { return true }
             return !worktreeExists(record.worktree)
         }
@@ -341,11 +427,24 @@ extension AgentContainers {
         for container in leftovers(listed, records: store.load(), owner: owner, worktreeExists: { FileManager.default.fileExists(atPath: $0) }) {
             do {
                 try await engine.remove(agentContainer: container.Id)
+                if let agent = container.labels[AgentEgressSpec.label] {
+                    try? await engine.remove(network: AgentContainerSpec.internalNetwork(of: agent))
+                    removed.append(container.name)
+                    continue
+                }
                 if let record = store.load().first(where: { $0.id == container.Id || $0.name == container.name }) {
                     forget(record, store: store, registry: registry)
                 }
                 removed.append(container.name)
             } catch {}
+        }
+        // An egress's network whose agent no record wants: its containers
+        // are gone by now, so the engine lets it go.
+        let names = Set(store.load().map(\.name))
+        for network in (try? await engine.networks()) ?? [] {
+            guard let agent = network.Labels?[AgentEgressSpec.label], network.Labels?[AgentContainerSpec.ownerLabel] == owner, !names.contains(agent)
+            else { continue }
+            try? await engine.remove(network: network.Name)
         }
         return removed
     }

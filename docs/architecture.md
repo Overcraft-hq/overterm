@@ -2878,13 +2878,15 @@ that the environment is its closed set (`environmentNames`: `HOME`, the
 terminal's three, git's identity — no token, no key, no agent socket). The
 container runs as `--user 1000:1000`, `--init`, `sleep infinity`, every
 capability dropped, `no-new-privileges`, within `Limits` (half the VM, at
-most 4 GiB and 4 CPUs, 2,048 pids), on Docker's default network
-(`Network.dockerDefault`, stage 2's internal network and proxy its next
-case), ports published on 127.0.0.1 at creation (stage 2 forwards
-instead: publishing does nothing on an internal network). A pane's exec
-gets `execEnvironment(paneTag:)` — `TERM_PROGRAM=ghostty` and its own MCP
-config in the container's read-only `mcp/` folder, the token by name only
-— and reaches the bridge at `bridgeURL` (`host.docker.internal`, spike 1).
+most 4 GiB and 4 CPUs, 2,048 pids), on the network its task chose
+(`AgentContainerNetwork`, "The network" below): open is Docker's default
+network with its ports published on 127.0.0.1 at creation; a policy puts it
+on an internal network of its own behind an egress. A pane's exec gets
+`execEnvironment(paneTag:bridge:)` — `TERM_PROGRAM=ghostty`, its own MCP
+config in the container's read-only `mcp/` folder and `OVERTERM_MCP_URL`
+(Codex's), the token by name only — and reaches the bridge at `bridgeURL`
+(`host.docker.internal` when open, spike 1; the egress's forward behind a
+policy).
 `AgentContainers` makes one (Docker Desktop only, `engineRefusal`; the
 empty `hooks/`, `info/` and `config.worktree` made first so the agent
 can't make them; links refused), starts, stops and removes it through
@@ -2904,12 +2906,12 @@ into the bundle, built on the user's Mac, never by a test. Tests:
 against `FakeDockerEngine`.
 
 **As a task.** `AgentContainerOffer` (pure) says whether New Task's
-Isolation lists the container: Claude Code only (the image holds no other
-agent), not in a macOS project (`AgentSandbox.isMacOSProject` — the host
+Isolation lists the container: Claude Code and Codex (the image holds no
+other agent), not in a macOS project (`AgentSandbox.isMacOSProject` — the host
 sandbox is offered there), and only where Docker Desktop answers
 (`AgentContainers.offer`: `/info`, then the image looked for in the Engine
 API's image list). Off by default, never offered to try-with. Build Image…
-hands `AgentContainers.buildCommand` (`docker build -t overterm/agent:1` of
+hands `AgentContainers.buildCommand` (`docker build -t overterm/agent:3` of
 the bundled context, its base image pinned by digest) to Docker's command
 path — a visible tab, recorded in a scenario, never run by a test.
 `createTask` makes the worktree first, then asks for the image
@@ -2930,12 +2932,13 @@ Docker's words. An isolated run never types the line: it is kept in
 `TerminalView.containerCommand`. Inside, the agent's launch is
 `AgentLaunch.make` with its arguments and the bridge's config alone — no
 hooks file, no host sandbox settings — and a restore's is `claude
---continue`.
+--continue` (`codex resume --last`).
 
 The pane's fact is `AgentSandbox.Launch.contained(AgentContainerPane)`:
-its header's chip says "container · network: open, this Mac's local
-services too" (the network policy isn't built), its help what is mounted,
-which tools the agent gets and what isn't built. A split of a contained
+its header's chip says "container · " and its network ("network: open,
+this Mac's local services too", "network: internet only", "network:
+allowed hosts only"), its help what is mounted, which tools the agent gets
+and what the network reaches. A split of a contained
 pane execs a shell into the same container (`containerSplit`). The session
 keeps `AgentResume.isolation == .container`; a restore
 (`reattachContainerPane`) asks the engine: the container there is started
@@ -2963,7 +2966,7 @@ the path>`, labelled `overterm.agent-identity`), mounted at
 `.claude.json` is in the volume too: `/login` once in a repository's first
 container, kept for every task after it. Per repository, not per app: an
 agent in one project never reads another's transcripts. Nothing of this
-Mac's `~/.claude` or keychain is copied or read; the image (`overterm/agent:2`)
+Mac's `~/.claude` or keychain is copied or read; the image (`overterm/agent:3`)
 makes the folder the agent's so a new volume takes its owner. A container
 made before keeps working without one, and its chip says its sign-in isn't
 kept. `claude setup-token` (a token pasted into a sheet, kept in Overterm's
@@ -3012,11 +3015,70 @@ with this app's `overterm.owner` (its support folder, hashed, so Overterm
 and Overterm Dev never sweep each other's) that no record wants. An
 unlabelled one, another app's, and the identity volumes are kept.
 
-Not built: the internal network and proxy (`Network`'s next case; ports
-then go through Overterm's forward, spike 6), Codex in the image, the
-setup-token path. Tests: `AgentContainerTaskTests`,
-`AgentContainerRuntimeTests`; the `docker` scenario's
-`agentContainerTaskChecks` and `agentContainerRuntimeChecks`.
+**The network.** New Task's container option has a Network picker
+(`NewTaskRequest.containerNetwork`, its first value
+`agents.containerNetwork` — open by default, the owner's call), kept in the
+container's record and said by its chip:
+
+- open — Docker's default network: the internet, and this Mac's loopback
+  through `host.docker.internal` (today's behaviour);
+- internet only — any public host, never this Mac's local services, a
+  private range, link-local or shared address;
+- allowed hosts only — `agents.containerAllowedHosts` (a name, `*.name`
+  any name under it, `*`), ports 80 and 443. The default list: Anthropic's
+  (api.anthropic.com, claude.ai, claude.com, platform.claude.com,
+  mcp-proxy.anthropic.com), OpenAI's (api.openai.com, auth.openai.com,
+  chatgpt.com), the package registries (npm, Yarn, PyPI, crates.io, the Go
+  proxy and sum database, RubyGems, Maven Central), GitHub's
+  (github.com, api.github.com, codeload, objects, raw and release-assets
+  .githubusercontent.com) and the toolchains' (nodejs.org, mise.jdx.dev,
+  mise-versions.jdx.dev).
+
+Both settings are held when edited outside the page (D-7). A policy
+(spike 6): `AgentContainers.make` writes the egress's config
+(`agent-containers/<name>/egress/config.json`), makes `<name>-net`
+(`Internal: true`: no route out, Docker's DNS answering only its
+containers), then the egress `<name>-egress` (`AgentEgressSpec`, pure:
+the same image, `python3 -I egress.py`, on Docker's default bridge, joined
+to `<name>-net` as `egress`; read-only root, every capability dropped,
+128 MiB, half a CPU, 64 pids; the task's port block published on 127.0.0.1
+and forwarded to the agent's container, which publishes nothing), then the
+agent's container on `<name>-net` with `HTTP(S)_PROXY=http://egress:3128`
+and `NO_PROXY=egress,localhost,…`. `egress.py`
+(`Resources/agent-container`, the standard library only) is the proxy —
+CONNECT and absolute `http://` URLs; the name checked against the mode,
+then resolved there and only `is_global` addresses dialled, so a public
+name pointing at 192.168.65.254 doesn't reach this Mac (why not tinyproxy,
+which checks the name only); a refusal a 403 and one line of its log — and
+the bridge's one way in: port 8765 forwarded to `host.docker.internal` at
+the bridge's port of this launch, read from the config at each connection
+(the bridge's token is still its check). The config is read again when it
+changes: `AgentContainers.refreshEgress` writes it at a wake, a pane's
+adoption and a change of the allowed hosts (`AgentContainerEgressFacts`,
+`installAgentContainerEgressSettings`). `wake` starts the egress first;
+`stop`, `remove` and the launch sweep take it and the network with the
+agent's container (`leftovers` by `overterm.agent-egress`). A tool that
+ignores `HTTPS_PROXY` has no network; plain DNS answers nothing outside.
+
+**Codex.** The image installs Codex's CLI (`CODEX_VERSION`, the musl
+release for the build's architecture, checked against its pinned SHA-256
+before it is unpacked). Its home is a second volume a repository
+(`codexVolumeName`, `CODEX_HOME=/home/agent/.codex`): `codex login
+--device-auth` once, never this Mac's `~/.codex`. Codex's own sandbox on
+Linux is bubblewrap, which needs user and mount namespaces that Docker's
+default seccomp profile refuses a container with no capabilities — so the
+container is its sandbox: `containerAgentLine` adds `--sandbox
+danger-full-access` (`AgentContainerLaunch.added`) unless the person's
+arguments chose a sandbox themselves; approvals stay with the permission
+mode. The bridge is Codex's `-c mcp_servers…url="$OVERTERM_MCP_URL"`, the
+URL the exec passes.
+
+Not built: the setup-token path (spike 3 needs the owner's account). Tests:
+`AgentContainerTaskTests`, `AgentContainerRuntimeTests`,
+`AgentContainerNetworkTests` (the create requests per mode, the egress's,
+`egress.py` decided and run on 127.0.0.1, Codex's line read back through
+zsh); the `docker` scenario's `agentContainerTaskChecks`,
+`agentContainerRuntimeChecks` and `agentContainerNetworkChecks`.
 
 ## Usage
 
