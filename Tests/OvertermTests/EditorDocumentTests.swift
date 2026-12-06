@@ -123,6 +123,18 @@ final class EditorDocumentTests: XCTestCase {
         XCTAssertNotNil(output.saveAsRefusal)
     }
 
+    /// EDIT-G13: a tab's file in another checkout is named on its tab.
+    func testAFileOutsideTheTabsCheckoutSaysWhoseItIs() {
+        let elsewhere = EditorHeaderView.elsewhere
+        XCTAssertEqual(elsewhere("/w/feature/a.swift", "/w/main", "/w/feature"), "feature")
+        XCTAssertNil(elsewhere("/w/main/a.swift", "/w/main", "/w/main"), "the tab's own")
+        XCTAssertNil(elsewhere("/w/main/sub/a.swift", "/w/main", "/w/main/sub"), "a submodule under it is the tab's")
+        XCTAssertNil(elsewhere("/w/mainline/a.swift", "/w/main", nil), "a folder that only starts alike, in no checkout")
+        XCTAssertEqual(elsewhere("/w/mainline/a.swift", "/w/main", "/w/mainline"), "mainline", "a prefix is not a parent")
+        XCTAssertNil(elsewhere("/tmp/a.txt", "/w/main", nil), "in no checkout: nothing to say")
+        XCTAssertNil(elsewhere("/w/feature/a.swift", nil, "/w/feature"), "no tab's checkout known")
+    }
+
     func testLineEndings() {
         XCTAssertEqual(LineEnding.of("a\nb\n" as NSString), .lf)
         XCTAssertEqual(LineEnding.of("a\r\nb\r\n" as NSString), .crlf)

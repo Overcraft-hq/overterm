@@ -99,6 +99,9 @@ package final class EditorBuffer {
 
     /// Read only: a pane's output (TERM-N5) — nothing typed into it.
     package var isReadOnly = false
+    /// The checkout its file is in, read once for that file: a walk up
+    /// the folders for `.git` (`EditorViewController.checkoutRoot(of:)`).
+    package var checkoutRoot: (url: URL, root: URL?)?
 
     package var url: URL? { document.url }
     package var name: String { document.name }

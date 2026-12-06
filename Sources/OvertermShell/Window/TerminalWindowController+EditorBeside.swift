@@ -22,6 +22,14 @@ extension TerminalWindowController {
             .combineLatest(diff.$root)
             .sink { [weak self] files, root in self?.tree.setChanges(files, root: root) }
             .store(in: &cancellables)
+        // Another tab's checkout: the editor's files outside it say so
+        // (EDIT-G13). Read once the new root has landed — @Published emits
+        // before it does, and `workspaceRoot` reads it back.
+        diff.$root
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.editor?.checkoutChanged() } }
+            .store(in: &cancellables)
         // The tree follows the file showing — only while it is on screen.
         let changed = editor.onActiveChanged
         editor.onActiveChanged = { [weak self] url in
