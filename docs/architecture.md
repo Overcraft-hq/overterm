@@ -3747,6 +3747,37 @@ driving it are in the same window as the code.
   host's addresses without their query, and one request's headers by its
   id — bodies never, only its tab's pages (the pane's own workspace, the
   bridge's per-pane token) on a host the gate allows.
+- **Agents' tools at Safari's level** (Stage 9, `BrowserAgentTools`, pure;
+  `BrowserMCP+AgentTools`, `BrowserSession+AgentTools`,
+  `BrowserWorkspace+AgentTools`): Safari's `safaridriver --mcp` is the
+  yardstick, run on script and WebKit's delegates only — no automation
+  session. `browser_wait` (a selector, text, an address or network idle
+  from the network log; 10 s by default, 30 at most, ended by a dialog),
+  `browser_scroll`, `browser_hover`, `browser_press_key` and
+  `browser_select` act through the page's own script events
+  (`dispatchEvent`, untrusted to the page, never OS-level input — the tool
+  descriptions say so). Their scripts, the snapshot's, click's and type's
+  run in a content world of the app's own (`BrowserAgentWorld`; on macOS 27
+  it reads closed shadow roots, `allowAccessingClosedShadowRoots`); the
+  snapshot goes through open shadow roots and same-origin frames (bounded:
+  depth 12, 300 controls, 8,000 characters), gives each control's states
+  and a select's options, and names the cross-origin frames it did not
+  read. Dialogs: while an agent's call holds the guard, an alert, confirm
+  or prompt is parked for it (`BrowserAgentPage`, 60 s, then cancelled) and
+  shown as a sheet where the page shows; the script waiting on it ends
+  with the dialog's description, other tools say the page is paused, and
+  `browser_dialog` reads or answers it. `browser_cookies` gives names and
+  flags of the page's cookies, never a value, HttpOnly ones not listed;
+  `browser_storage` lists localStorage/sessionStorage keys, their values
+  only once `BrowserStorageGate` has asked for the origin (once a run;
+  every time on a tab pinned to production; a no sticks), secret-named
+  keys' values always masked; `browser_storage_set` is asked every time.
+  `browser_evaluate` naming `document.cookie`, `localStorage`,
+  `sessionStorage`, `indexedDB` or `caches` is asked as a storage read
+  first, and every answer is checked after: cookie values are masked
+  always, stored values unless the origin was allowed, so storage reached
+  under another name still leaves masked. No viewport or emulated-media
+  tool: an agent that asks is told there is no device mode (decision 8).
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
   simulator's toolbars each have one. The browser's takes the page, masked
   (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,

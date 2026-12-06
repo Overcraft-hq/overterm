@@ -37,6 +37,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// `onAgentBlocked` hears of it.
     package var agentGuard: ((URL) -> Bool)?
     package var onAgentBlocked: ((BlockedNavigation) -> Void)?
+    /// While an agent's call acts on this page (`BrowserWorkspace`'s
+    /// guard): a dialog it opens on a parked page waits for the agent.
+    package var agentActing: () -> Bool = { false }
+    /// Its JavaScript dialogs and an agent's scripts in flight (Stage 9).
+    package let agentPage = BrowserAgentPage()
 
     private var watcher: KeyValueWatcher?
     private var loads: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
@@ -116,6 +121,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "overterm", contentWorld: .page)
         webView.removeFromSuperview()
         failLoads(CancellationError())
+        // WebKit waits on every dialog: each is answered, as cancelled.
+        agentPage.closeAll()
     }
 
     // MARK: Navigation
@@ -265,18 +272,14 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         decisionHandler(.allow)
     }
 
+    // JavaScript's dialogs: `presentDialog` (Stage 9) — a sheet when the
+    // page shows, else the agent's whose step opened it.
     package func webView(
         _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping @MainActor @Sendable () -> Void
     ) {
         log("info", "alert: \(message)")
-        let alert = NSAlert()
-        alert.messageText = message
-        if let window = webView.window, !BrowserParking.shared.holds(webView) {
-            alert.beginSheetModal(for: window) { _ in completionHandler() }
-        } else {
-            completionHandler()
-        }
+        presentDialog(BrowserAgentTools.Dialog(kind: .alert, message: message, host: frame.securityOrigin.host)) { _, _ in completionHandler() }
     }
 
     package func webView(
@@ -284,14 +287,16 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         completionHandler: @escaping @MainActor @Sendable (Bool) -> Void
     ) {
         log("info", "confirm: \(message)")
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
-        if let window = webView.window, !BrowserParking.shared.holds(webView) {
-            alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
-        } else {
-            completionHandler(true)
+        presentDialog(BrowserAgentTools.Dialog(kind: .confirm, message: message, host: frame.securityOrigin.host)) { accept, _ in completionHandler(accept) }
+    }
+
+    package func webView(
+        _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable (String?) -> Void
+    ) {
+        log("info", "prompt: \(prompt)")
+        presentDialog(BrowserAgentTools.Dialog(kind: .prompt, message: prompt, defaultText: defaultText ?? "", host: frame.securityOrigin.host)) {
+            accept, text in completionHandler(accept ? (text ?? defaultText ?? "") : nil)
         }
     }
 
@@ -326,7 +331,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// and each control it can act on, with a ref (`e3`) to click or type
     /// into — refs hold until the next snapshot.
     package func snapshot() async throws -> String {
-        let raw = try await webView.callAsyncJavaScript(Self.snapshotScript, arguments: [:], in: nil, contentWorld: .page)
+        let raw = try await agentRun(Self.snapshotScript)
         guard let json = raw as? String, let data = json.data(using: .utf8),
             let page = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { throw BrowserError.script("The page didn't answer.") }
@@ -349,12 +354,30 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
                 let role = element["role"] as? String ?? ""
                 let name = element["name"] as? String ?? ""
                 var line = "- [\(element["ref"] as? String ?? "")] \(role) “\(name)”"
+                if let states = element["states"] as? [String], !states.isEmpty { line += " (" + states.joined(separator: ", ") + ")" }
                 if let value = element["value"] as? String, !value.isEmpty {
                     let secret = element["secret"] as? Bool == true || role.contains("[password]") || isSecretField(name: name)
                     line += " value=“\(secret ? secretMask : value)”"
                 }
+                if let options = element["options"] as? [String], !options.isEmpty {
+                    line += " options: " + options.map { "“\($0)”" }.joined(separator: " | ")
+                }
+                switch element["place"] as? String {
+                case "shadow": line += " · in a shadow root"
+                case "frame": line += " · in a frame"
+                default: break
+                }
                 out += line + "\n"
             }
+            if page["full"] as? Bool == true { out += "(the first 300 controls)\n" }
+        }
+        let shadows = (page["shadows"] as? NSNumber)?.intValue ?? 0
+        let frames = (page["frames"] as? NSNumber)?.intValue ?? 0
+        if shadows > 0 || frames > 0 {
+            out += "\nRead through \(shadows) shadow root\(shadows == 1 ? "" : "s") and \(frames) same-origin frame\(frames == 1 ? "" : "s").\n"
+        }
+        if let unread = page["unread"] as? [String], !unread.isEmpty {
+            out += "\nNot read: \(unread.count) cross-origin frame\(unread.count == 1 ? "" : "s") (\(unread.joined(separator: ", "))).\n"
         }
         out += "\nText:\n\(page["text"] as? String ?? "")"
         return out
@@ -367,56 +390,28 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     }
 
     package func click(ref: String) async throws {
-        let answer = try await webView.callAsyncJavaScript(
-            """
-            const el = document.querySelector(`[data-overterm-ref="${ref}"]`);
-            if (!el) return 'missing';
-            el.scrollIntoView({block: 'center'});
-            if (el.focus) el.focus();
-            el.click();
-            return 'ok';
-            """, arguments: ["ref": ref], in: nil, contentWorld: .page)
+        let answer = try await agentRun(BrowserAgentScripts.click, ["ref": ref])
         guard answer as? String == "ok" else { throw BrowserError.noElement(ref) }
     }
 
     /// Types `text` into a field (replacing what is there) the way a
     /// framework notices — its own value setter, then input and change.
     package func type(ref: String, text: String, submit: Bool) async throws {
-        let answer = try await webView.callAsyncJavaScript(
-            """
-            const el = document.querySelector(`[data-overterm-ref="${ref}"]`);
-            if (!el) return 'missing';
-            el.focus();
-            if (el.isContentEditable) {
-              el.textContent = text;
-            } else {
-              const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype
-                : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-              const setter = Object.getOwnPropertyDescriptor(proto, 'value');
-              if (setter && setter.set) { setter.set.call(el, text); } else { el.value = text; }
-            }
-            el.dispatchEvent(new Event('input', {bubbles: true}));
-            el.dispatchEvent(new Event('change', {bubbles: true}));
-            if (submit) {
-              const enter = {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true};
-              el.dispatchEvent(new KeyboardEvent('keydown', enter));
-              el.dispatchEvent(new KeyboardEvent('keyup', enter));
-              if (el.form) { el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); }
-            }
-            return 'ok';
-            """, arguments: ["ref": ref, "text": text, "submit": submit], in: nil, contentWorld: .page)
+        let answer = try await agentRun(BrowserAgentScripts.type, ["ref": ref, "text": text, "submit": submit])
         guard answer as? String == "ok" else { throw BrowserError.noElement(ref) }
     }
 
-    /// Runs JavaScript in the page; its value (JSON for objects) as text.
+    /// Runs JavaScript in the page's own world; its value (JSON for
+    /// objects) as text. Ended at once when the page opens a dialog.
     package func evaluate(_ script: String) async throws -> String {
-        let value = try await webView.callAsyncJavaScript(
+        let value = try await agentPage.run(
+            webView,
             """
             const value = await (async () => { return eval(source); })();
             if (value === undefined) return 'undefined';
             if (typeof value === 'string') return value;
             try { return JSON.stringify(value, null, 2); } catch (e) { return String(value); }
-            """, arguments: ["source": script], in: nil, contentWorld: .page)
+            """, arguments: ["source": script], world: .page)
         return value as? String ?? String(describing: value ?? "undefined")
     }
 
@@ -514,35 +509,10 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         })();
         """
 
-    package static let snapshotScript = """
-        document.querySelectorAll('[data-overterm-ref]').forEach(e => e.removeAttribute('data-overterm-ref'));
-        const selector = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=tab],[role=menuitem],[role=switch],[onclick],[contenteditable=true]';
-        const elements = [];
-        let n = 0;
-        for (const el of document.querySelectorAll(selector)) {
-          const r = el.getBoundingClientRect();
-          const style = getComputedStyle(el);
-          if (r.width === 0 || r.height === 0 || style.visibility === 'hidden' || style.display === 'none') continue;
-          if (el.type === 'hidden') continue;
-          const ref = 'e' + (++n);
-          el.setAttribute('data-overterm-ref', ref);
-          let role = el.getAttribute('role') || el.tagName.toLowerCase();
-          if (el.type && el.tagName !== 'BUTTON') role += '[' + el.type + ']';
-          const name = (el.getAttribute('aria-label') || el.innerText || el.placeholder || el.title || el.getAttribute('href') || el.name || '')
-            .trim().replace(/\\s+/g, ' ').slice(0, 80);
-          // A password, a one-time code, a card: only whether it is filled.
-          const auto = (el.getAttribute('autocomplete') || '').toLowerCase();
-          const said = [el.name, el.id, el.getAttribute('aria-label'), el.placeholder].filter(Boolean).join(' ');
-          const secret = el.type === 'password' || /password|one-time-code|cc-number|cc-csc|cc-exp/.test(auto)
-            || /pass(word|code|phrase)?\\b|\\bpwd|\\botp\\b|one.?time|\\bcvc|\\bcvv|card.?number|security.?code|\\bpin\\b|secret|token|api.?key/i.test(said);
-          const raw = ('value' in el && el.tagName !== 'BUTTON' && el.type !== 'submit') ? String(el.value) : '';
-          const value = secret ? (raw ? '‹hidden›' : '') : raw.slice(0, 80);
-          elements.push({ref, role, name, value, secret});
-          if (elements.length >= 300) break;
-        }
-        const text = (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n').slice(0, 8000);
-        return JSON.stringify({title: document.title, url: location.href, text, elements});
-        """
+    /// The snapshot's script (`BrowserAgentScripts.snapshot`): controls
+    /// with refs and states, and text, through shadow roots and
+    /// same-origin frames.
+    package static var snapshotScript: String { BrowserAgentScripts.snapshot }
 
     private static func errorPage(_ message: String) -> String {
         let escaped = message.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
