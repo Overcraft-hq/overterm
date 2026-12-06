@@ -154,6 +154,20 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertNil(DockerPageMemory.read(AppEnvironment.defaults, key: "docker.page.none." + UUID().uuidString))
     }
 
+    // MARK: DOCK-U10
+
+    func testARemoteEngineIsMarkedAndALocalOneIsNot() {
+        let ssh = DockerEndpoint(address: .ssh(DockerSSHTarget(host: "build-box", port: 22, socket: "/var/run/docker.sock")), source: "context remote")
+        let tcp = DockerEndpoint(address: .tcp(host: "10.0.0.5", port: 2375), source: "DOCKER_HOST")
+        let local = DockerEndpoint(address: .tcp(host: "127.0.0.1", port: 2375), source: "DOCKER_HOST")
+        let socket = DockerEndpoint(address: .unix("/var/run/docker.sock"), source: "default")
+        XCTAssertEqual(ssh.remoteHost, "build-box")
+        XCTAssertEqual(tcp.remoteHost, "10.0.0.5")
+        XCTAssertNil(local.remoteHost, "a VM's port on this Mac is no remote engine")
+        XCTAssertNil(socket.remoteHost)
+        XCTAssertTrue(DockerEngineMark.remoteHelp(host: "build-box").contains("build-box"))
+    }
+
     func testBuildsAndModelsAreFiltered() {
         let builds = [
             DockerBuildRecord(

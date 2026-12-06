@@ -162,6 +162,7 @@ package struct DockerPageView: View {
             HStack(spacing: 6) {
                 DockerStatusDot(engineStatus, idle: theme.text3)
                 Text(verbatim: docker.runtime.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
+                remoteMark
                 Spacer(minLength: 0)
                 Menu {
                     ForEach([DockerRuntime.Action.start, .stop, .restart], id: \.self) { action in
@@ -199,22 +200,38 @@ package struct DockerPageView: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.rowHover.opacity(0.6)))
+        // A remote engine's card is outlined: the page acts over there.
+        .overlay {
+            if docker.endpoint?.remoteHost != nil { RoundedRectangle(cornerRadius: 8).stroke(theme.orangeText.opacity(0.55)) }
+        }
     }
 
     /// The CLI's contexts: one picked is Overterm's alone (`docker.context`).
+    /// A picker (DOCK-U10): the menu ticks the one in use itself.
     @ViewBuilder private var contexts: some View {
-        let chosen = Settings.shared.dockerContext
-        Button {
-            Settings.shared.set("docker.context", nil)
-        } label: {
-            Text(chosen.isEmpty ? "✓ The CLI's Current Context" : "The CLI's Current Context")
+        Picker(
+            "Context",
+            selection: Binding(
+                get: { Settings.shared.dockerContext },
+                set: { name in Settings.shared.set("docker.context", name.isEmpty ? nil : SettingValue.string(name)) })
+        ) {
+            Text("The CLI's Current Context").tag("")
+            ForEach(DockerEndpoint.contexts().map(\.name), id: \.self) { name in Text(verbatim: name).tag(name) }
         }
-        ForEach(DockerEndpoint.contexts().map(\.name), id: \.self) { name in
-            Button {
-                Settings.shared.set("docker.context", .string(name))
-            } label: {
-                Text(chosen == name ? "✓ \(name)" : name)
-            }
+        .pickerStyle(.inline)
+        .accessibilityIdentifier("docker.contexts")
+    }
+
+    /// A remote engine's mark on the card (DOCK-U10): every verb on the
+    /// page reaches that host, not this Mac.
+    @ViewBuilder private var remoteMark: some View {
+        if let host = docker.endpoint?.remoteHost {
+            Text("Remote").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.orangeText)
+                .padding(.horizontal, 5).frame(height: 16)
+                .background(Capsule().stroke(theme.orangeText.opacity(0.6)))
+                .help(DockerEngineMark.remoteHelp(host: host))
+                .accessibilityLabel(Text(verbatim: DockerEngineMark.remoteHelp(host: host)))
+                .accessibilityIdentifier("docker.engine.remote")
         }
     }
 
@@ -513,5 +530,12 @@ package struct DockerPageView: View {
         ) {
             page.cheatSheet = false
         }
+    }
+}
+
+/// What the engine card says of a remote engine (DOCK-U10). Pure.
+package enum DockerEngineMark {
+    package static func remoteHelp(host: String) -> String {
+        "A remote engine on \(host): every verb on this page reaches it there, not this Mac"
     }
 }

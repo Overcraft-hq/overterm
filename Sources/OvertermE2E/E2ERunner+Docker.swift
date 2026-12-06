@@ -3529,6 +3529,13 @@ extension E2ERunner {
             "\(docker.runtime) \(docker.publishedHost ?? "nil")")
         check(
             "its ports open on the host", docker.container(web).flatMap { docker.ports(of: $0).first?.url?.absoluteString } == "http://127.0.0.1:58080")
+        // DOCK-U10: the engine card says it is remote.
+        if app.store.showingOverlay == .docker, let view = app.pages.view(.docker) {
+            Self.accessibilityTree(true)
+            let marked = await eventually(5) { Self.accessibilityElement("docker.engine.remote", in: view)?.text.contains("127.0.0.1") == true }
+            Self.accessibilityTree(false)
+            check("the engine card marks a remote engine", marked)
+        }
         if let tab = app.store.tabs.first(where: { $0.workingDirectory == folder.path }) {
             app.updateContainerPorts(of: tab)
             check("and aren't the checkout's own servers", tab.containerPorts.isEmpty, "\(tab.containerPorts)")
@@ -3543,6 +3550,12 @@ extension E2ERunner {
         let forwarded = DockerSSHForward.localSocket(for: target)
         check("switched away, its ssh is closed", await eventually(3) { !FileManager.default.fileExists(atPath: forwarded) })
         check("and the local engine is back", await eventually(5) { docker.connection.isRunning && docker.publishedHost == nil })
+        if app.store.showingOverlay == .docker, let view = app.pages.view(.docker) {
+            Self.accessibilityTree(true)
+            let unmarked = await eventually(5) { Self.accessibilityElement("docker.engine.remote", in: view) == nil }
+            Self.accessibilityTree(false)
+            check("and its card no longer says remote", unmarked)
+        }
     }
 
     /// A container that couldn't start because a server in a tab holds its
