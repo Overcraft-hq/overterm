@@ -69,7 +69,7 @@ final class AgentContainerTaskTests: XCTestCase {
         let context = URL(fileURLWithPath: "/Applications/Overterm Dev.app/Contents/Resources/agent-container")
         XCTAssertEqual(
             AgentContainers.buildCommand(context: context),
-            "docker build -t overterm/agent:1 '/Applications/Overterm Dev.app/Contents/Resources/agent-container'")
+            "docker build -t overterm/agent:2 '/Applications/Overterm Dev.app/Contents/Resources/agent-container'")
         let fake = FakeDockerEngine(socket: "/tmp/ot-unused-\(UUID().uuidString.prefix(6)).sock")
         fake.addImage("debian:trixie-slim", size: 1)
         XCTAssertFalse(AgentContainers.isBuilt(among: fake.allImages))

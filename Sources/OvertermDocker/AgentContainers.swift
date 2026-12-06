@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The Engine API's calls for an agent's container (`AgentContainerSpec`).
@@ -33,9 +34,17 @@ package struct AgentContainerRecord: Codable, Equatable, Sendable {
     package var image: String
     package var task: String
     package var created: Date
+    /// Claude Code's identity volume, when it was made with one; nil for a
+    /// container made before (its sign-in goes with it).
+    package var identityVolume: String?
+    /// The ports published at the same number on the Mac (its port block).
+    package var ports: [Int]?
 
     /// `created` to the second, as the file keeps it.
-    package init(name: String, id: String, worktree: String, repository: String, image: String, task: String, created: Date = Date()) {
+    package init(
+        name: String, id: String, worktree: String, repository: String, image: String, task: String, created: Date = Date(),
+        identityVolume: String? = nil, ports: [Int]? = nil
+    ) {
         self.name = name
         self.id = id
         self.worktree = worktree
@@ -43,6 +52,8 @@ package struct AgentContainerRecord: Codable, Equatable, Sendable {
         self.image = image
         self.task = task
         self.created = Date(timeIntervalSince1970: created.timeIntervalSince1970.rounded(.down))
+        self.identityVolume = identityVolume
+        self.ports = ports
     }
 }
 
@@ -83,8 +94,18 @@ package enum AgentContainers {
     package static var folder: URL { AppEnvironment.supportDirectory.appendingPathComponent("agent-containers", isDirectory: true) }
 
     /// The image Overterm's Dockerfile builds (`Resources/agent-container`),
-    /// locally, never pushed.
-    package static let image = "overterm/agent:1"
+    /// locally, never pushed. `:2` made `~/.claude` the agent's, for the
+    /// identity volume to take its owner from.
+    package static let image = "overterm/agent:2"
+
+    /// This app's mark on what it makes (`AgentContainerSpec.ownerLabel`):
+    /// its support folder, hashed — Overterm and Overterm Dev, or an
+    /// isolated run, never sweep each other's containers.
+    package static var owner: String { owner(of: AppEnvironment.supportDirectory.path) }
+
+    package static func owner(of folder: String) -> String {
+        SHA256.hash(data: Data(folder.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+    }
 
     /// The image's build context in the app: its Dockerfile and gitconfig.
     package static var buildContext: URL? { Bundle.main.resourceURL?.appendingPathComponent("agent-container", isDirectory: true) }
@@ -253,7 +274,8 @@ package enum AgentContainers {
             throw error
         }
         let record = AgentContainerRecord(
-            name: spec.name, id: id, worktree: spec.checkout.worktree, repository: spec.checkout.repository, image: spec.image, task: spec.task)
+            name: spec.name, id: id, worktree: spec.checkout.worktree, repository: spec.checkout.repository, image: spec.image, task: spec.task,
+            identityVolume: spec.claudeVolume, ports: spec.ports.isEmpty ? nil : spec.ports)
         var records = store.load().filter { $0.name != spec.name }
         records.append(record)
         try store.save(records)
@@ -270,5 +292,154 @@ package enum AgentContainers {
         let left = store.load().filter { $0.name != record.name }
         try store.save(left)
         if !left.contains(where: { $0.worktree == record.worktree }) { registry.unregister(record.worktree) }
+    }
+}
+
+// MARK: Waking, the launch sweep
+
+extension AgentContainers {
+    /// Running again: a paused one (a suspended tab's, left so at a quit)
+    /// unpaused, else started — `start` refuses a paused container.
+    package static func wake(_ id: String, on engine: DockerEngine) async throws {
+        if (try? await engine.container(id))?.State.Paused == true {
+            try await engine.perform(.unpause, on: id)
+        } else {
+            try await engine.start(agentContainer: id)
+        }
+    }
+
+    /// What the launch sweep does with the engine's list: the containers
+    /// this app made (its `owner` label) that no record wants — none
+    /// names them, or the one that does has lost its worktree — removed.
+    /// Another app's, an unlabelled one, a record whose container is gone:
+    /// left. Pure.
+    package static func leftovers(
+        _ listed: [ContainerSummary], records: [AgentContainerRecord], owner: String, worktreeExists: (String) -> Bool
+    ) -> [ContainerSummary] {
+        listed.filter { container in
+            let labels = container.labels
+            guard labels[AgentContainerSpec.label] == "1", labels[AgentContainerSpec.ownerLabel] == owner else { return false }
+            guard let record = records.first(where: { $0.id == container.Id || $0.name == container.name }) else { return true }
+            return !worktreeExists(record.worktree)
+        }
+    }
+
+    /// At launch, where this app has ever made one (`folder` is there):
+    /// the containers whose worktree is gone, then the leftovers of a crash
+    /// between a create and its record, removed. Docker not answering is
+    /// no failure: the next launch sweeps. The identity volumes stay — they
+    /// are the point. Returns the names removed.
+    @discardableResult
+    package static func sweepAtLaunch(
+        on engine: DockerEngine?, store: AgentContainerStore = AgentContainerStore(), registry: ContainerWorktrees = .shared,
+        owner: String = owner
+    ) async -> [String] {
+        guard let engine, FileManager.default.fileExists(atPath: store.file.deletingLastPathComponent().path) else { return [] }
+        guard (try? await engine.info()) != nil else { return [] }
+        var removed = await pruneGone(on: engine, store: store, registry: registry).removed
+        guard let listed = try? await engine.containers(all: true) else { return removed }
+        for container in leftovers(listed, records: store.load(), owner: owner, worktreeExists: { FileManager.default.fileExists(atPath: $0) }) {
+            do {
+                try await engine.remove(agentContainer: container.Id)
+                if let record = store.load().first(where: { $0.id == container.Id || $0.name == container.name }) {
+                    forget(record, store: store, registry: registry)
+                }
+                removed.append(container.name)
+            } catch {}
+        }
+        return removed
+    }
+}
+
+// MARK: What runs and listens inside
+
+/// What a container's `/proc/net/tcp` and `tcp6` say listens there (spike
+/// 6 read them so): a published port is reachable from the Mac only where
+/// it is bound to every address — one bound to the container's own
+/// loopback isn't, and Docker's DNS at 127.0.0.11 is no one's. Pure.
+package enum AgentContainerListening {
+    package struct Listener: Equatable, Sendable {
+        package var port: Int
+        /// Bound to 127.0.0.1 or ::1 alone: unreachable through publishing.
+        package var loopbackOnly: Bool
+
+        package init(port: Int, loopbackOnly: Bool) {
+            self.port = port
+            self.loopbackOnly = loopbackOnly
+        }
+    }
+
+    /// What reads them: one exec, no shell.
+    package static let command = ["cat", "/proc/net/tcp", "/proc/net/tcp6"]
+
+    /// Each listening port once, sorted; reachable wins over loopback-only
+    /// when both are bound.
+    package static func parse(_ text: String) -> [Listener] {
+        var found: [Int: Bool] = [:]
+        for line in text.split(separator: "\n") {
+            let fields = line.split(separator: " ", omittingEmptySubsequences: true)
+            // sl local_address rem_address st …
+            guard fields.count > 3, fields[3] == "0A" else { continue }
+            let local = fields[1].split(separator: ":")
+            guard local.count == 2, let port = Int(local[1], radix: 16), port > 0 else { continue }
+            let address = String(local[0])
+            if address == "0B00007F" { continue }
+            let loopback = address == "0100007F" || address == "00000000000000000000000001000000"
+            found[port] = (found[port] ?? true) && loopback
+        }
+        return found.keys.sorted().map { Listener(port: $0, loopbackOnly: found[$0] ?? false) }
+    }
+
+    /// Of `listeners`, the published ones the Mac reaches. Pure.
+    package static func reachable(_ listeners: [Listener], published: [Int]) -> [Int] {
+        let published = Set(published)
+        return listeners.filter { !$0.loopbackOnly && published.contains($0.port) }.map(\.port)
+    }
+
+    /// Published, listened on, but only on the container's own loopback:
+    /// the Mac can't reach it — said, so a dev server's `localhost` default
+    /// isn't a mystery. Pure.
+    package static func loopbackOnly(_ listeners: [Listener], published: [Int]) -> [Int] {
+        let published = Set(published)
+        return listeners.filter { $0.loopbackOnly && published.contains($0.port) }.map(\.port)
+    }
+}
+
+/// `docker top`'s answer as Tab Info's rows: the process id, its user and
+/// its command, by the titles the engine sent (ps's columns differ by
+/// options). Pure.
+package struct AgentContainerTop: Equatable, Sendable, Identifiable {
+    package struct Process: Equatable, Sendable, Identifiable {
+        package var pid: String
+        package var user: String
+        package var command: String
+        package var id: String { pid }
+    }
+
+    package var container: String
+    package var processes: [Process]
+    /// Why it couldn't be read, or nil.
+    package var problem: String?
+    package var id: String { container }
+
+    package init(container: String, processes: [Process], problem: String? = nil) {
+        self.container = container
+        self.processes = processes
+        self.problem = problem
+    }
+
+    package init(container: String, titles: [String], rows: [[String]]) {
+        func column(_ names: [String]) -> Int? { titles.firstIndex { names.contains($0.uppercased()) } }
+        let pid = column(["PID"])
+        let user = column(["USER", "UID"])
+        let command = column(["CMD", "COMMAND", "ARGS"])
+        self.container = container
+        processes = rows.compactMap { row in
+            guard let pid, row.indices.contains(pid) else { return nil }
+            return Process(
+                pid: row[pid], user: user.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? "",
+                command: command.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? row.last ?? "")
+        }
+        problem = nil
     }
 }

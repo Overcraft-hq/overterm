@@ -139,7 +139,7 @@ extension E2ERunner {
         app.dockerPage.actions?.run = run ?? { _, _ in }
         check(
             "Build Image hands docker build of the app's context to a tab",
-            handed && built.count == 1 && built[0].hasPrefix("DOCKER_HOST=") && built[0].contains("docker build -t overterm/agent:1 ")
+            handed && built.count == 1 && built[0].hasPrefix("DOCKER_HOST=") && built[0].contains("docker build -t overterm/agent:2 ")
                 && built[0].contains("/agent-container"), built.joined(separator: " | "))
         fake.addImage(AgentContainers.image, size: 300 << 20)
         let ready = await TerminalWindowController.agentContainerOffer()
@@ -174,7 +174,9 @@ extension E2ERunner {
                 && line.contains("OVERTERM_MCP_CONFIG=/home/agent/.overterm/mcp/$OVERTERM_TAB_ID.json") && !line.contains(token), line)
         check(
             "its pane knows its container, its tab its agent, and the session keeps both",
-            pane.sandbox == .contained(AgentContainerPane(name: record.name, worktree: record.worktree, image: AgentContainers.image, agent: .claude))
+            pane.sandbox
+                == .contained(
+                    AgentContainerPane(name: record.name, worktree: record.worktree, image: AgentContainers.image, agent: .claude, identityVolume: record.identityVolume, ports: record.ports ?? []))
                 && tab.agent == .claude && tab.resume(of: pane)?.isolation == .container, "\(pane.sandbox)")
         check("the chip says the network is open", AgentSandbox.said(pane.sandbox)?.text == "container · network: open, this Mac's local services too")
         if wasShowing != nil { app.hideOverlay(focus: false) }
@@ -213,7 +215,10 @@ extension E2ERunner {
         let split = tab.terminals.first { $0 !== pane }
         check(
             "a split execs into the same container, a shell",
-            split.map { $0.sandbox == .contained(AgentContainerPane(name: record.name, worktree: record.worktree, image: AgentContainers.image)) } == true
+            split.map {
+                $0.sandbox
+                    == .contained(AgentContainerPane(name: record.name, worktree: record.worktree, image: AgentContainers.image, identityVolume: record.identityVolume, ports: record.ports ?? []))
+            } == true
                 && split?.containerCommand?.hasSuffix(" \(record.name) bash -lc 'bash -l; true' && exit") == true
                 && AgentContainerPanes.shared.count(in: record.name) == 2, split?.containerCommand ?? "no split")
         if let split { app.removePane(split, from: tab) }
