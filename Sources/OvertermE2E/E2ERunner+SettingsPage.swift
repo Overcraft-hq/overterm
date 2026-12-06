@@ -58,14 +58,16 @@ extension E2ERunner {
         check(
             "a missing Ghostty config is said, not made",
             page.ghosttyConfigMissing && !FileManager.default.fileExists(atPath: page.ghosttyConfig.path) && app.store.settingsShowing)
-        if let view = app.settingsView {
-            Self.accessibilityTree(true)
-            check(
-                "with Create offered",
-                await eventually(3) { Self.accessibilityElement("settings.ghosttyConfig.missing", in: view)?.text.contains("doesn't exist yet") == true })
-            Self.accessibilityTree(false)
-        }
-        page.createGhosttyConfig()
+        guard let view = app.settingsView else { return check("the Settings page", false) }
+        Self.accessibilityTree(true)
+        check(
+            "with Create offered",
+            await eventually(3) { Self.accessibilityElement("settings.ghosttyConfig.missing", in: view)?.text.contains("doesn't exist yet") == true })
+        // Create pressed as a person would, never the model's call: a prompt
+        // that lost its button would still say the file is missing.
+        let offered = await eventually(3) { Self.accessibilityPress("settings.ghosttyConfig.create", in: view, press: false) }
+        check("its Create presses", offered && Self.accessibilityPress("settings.ghosttyConfig.create", in: view))
+        Self.accessibilityTree(false)
         let path = page.ghosttyConfig.standardizedFileURL.path
         check(
             "Create makes it and opens it in Overterm's editor",

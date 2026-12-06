@@ -1344,6 +1344,7 @@ private struct GhosttyNote: View {
                     Text(verbatim: "\((model.ghosttyConfig.path as NSString).abbreviatingWithTildeInPath) doesn't exist yet.")
                         .font(.caption).foregroundStyle(theme.dimText)
                     Button("Create") { model.createGhosttyConfig() }
+                        .accessibilityIdentifier("settings.ghosttyConfig.create")
                     Button("Cancel") { model.ghosttyConfigMissing = false }
                 }
                 .accessibilityElement(children: .contain)
