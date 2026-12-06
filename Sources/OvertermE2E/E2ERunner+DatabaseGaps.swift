@@ -11,6 +11,31 @@ extension E2ERunner {
         await databaseLoadMoreChecks(console)
         await databaseStructureChecks(connection)
         await databaseParameterChecks(console)
+        databaseGroupChecks(connection)
+    }
+
+    /// DB-G13: pasted URLs become connections, their passwords not in the
+    /// file; a group lists its connections together, folded by its header.
+    func databaseGroupChecks(_ connection: DatabaseConnection) {
+        let model = DatabaseModel.shared
+        let before = Set(model.store.connections.map(\.id))
+        var reports: [String] = []
+        DatabasePanelView.importConnections(
+            "postgres://app:e2e-secret@db.example.test:5433/imported nonsense", store: model.store, report: { reports.append($0.localizedDescription) })
+        let added = model.store.connections.filter { !before.contains($0.id) }
+        defer { for connection in added { try? model.delete(connection) } }
+        check("a pasted URL becomes a connection", added.map(\.name) == ["imported on db.example.test"], "\(added.map(\.name))")
+        check("…what wasn't read is said by count", reports.last?.contains("1 not read") == true, "\(reports)")
+        let saved = (try? String(contentsOf: model.store.file, encoding: .utf8)) ?? ""
+        check("…its password not in the file", !saved.contains("e2e-secret"))
+        guard var grouped = added.first else { return }
+        grouped.group = "Imported"
+        try? model.store.save(grouped)
+        model.collapsedGroups.insert("Imported")
+        defer { model.collapsedGroups.remove("Imported") }
+        check("a folded group's connections aren't walked by the keyboard", !model.keyRows().contains { $0.connection.id == grouped.id })
+        model.collapsedGroups.remove("Imported")
+        check("…and are once it opens", model.keyRows().contains { $0.connection.id == grouped.id })
     }
 
     /// DB-G7: a `:name` is asked for, written in as a value, and its value

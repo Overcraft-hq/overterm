@@ -102,13 +102,19 @@ package struct DatabasePanelView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(store.connections.filter(model.shows)) { connection in
-                                if connection.kind.isStorage {
-                                    StorageTree(
-                                        connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
-                                } else {
-                                    ConnectionTree(
-                                        connection: connection, session: model.session(connection), model: model, theme: theme, actions: actions)
+                            // Its groups, each folded by its header (DB-G13).
+                            ForEach(DatabaseConnectionGroups.sections(store.connections.filter(model.shows))) { section in
+                                if let title = section.title { groupHeader(title, count: section.connections.count) }
+                                if section.title.map(model.collapsedGroups.contains) != true {
+                                    ForEach(section.connections) { connection in
+                                        if connection.kind.isStorage {
+                                            StorageTree(
+                                                connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
+                                        } else {
+                                            ConnectionTree(
+                                                connection: connection, session: model.session(connection), model: model, theme: theme, actions: actions)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -202,6 +208,57 @@ package struct DatabasePanelView: View {
                     Button(kind.title) { actions.edit(nil, kind) }
                 }
             }
+        }
+        Divider()
+        // Plain text only: URLs pasted, never another client's files (DB-G13).
+        Button("Import Connection URLs…") { importURLs() }
+    }
+
+    /// A group's header: its name and count, a click folding it.
+    private func groupHeader(_ title: String, count: Int) -> some View {
+        let folded = model.collapsedGroups.contains(title)
+        return HStack(spacing: 4) {
+            Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(8), weight: .semibold)).frame(width: 10)
+            Text(verbatim: title.uppercased()).font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                .foregroundStyle(title == DatabaseConnectionGroups.production ? Color(nsColor: WriteConfirmation.productionRed) : theme.text3)
+            Text(verbatim: "\(count)").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if folded { model.collapsedGroups.remove(title) } else { model.collapsedGroups.insert(title) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("databaseGroup-\(title)")
+    }
+
+    private func importURLs() {
+        actions.prompt(
+            "Import Connection URLs", "Paste postgres://, mysql://, mariadb://, redshift:// or clickhouse:// URLs — any number, separated by spaces or commas. A password in one goes to the keychain."
+        ) { text in
+            DatabasePanelView.importConnections(text, store: store, report: actions.report)
+        }
+    }
+
+    /// The URLs' connections saved, each password to the keychain; what
+    /// couldn't be read said by count, never echoed.
+    package static func importConnections(_ text: String, store: DatabaseStore, report: (Error) -> Void) {
+        let (found, skipped) = DatabaseURLImport.parse(text, existing: store.connections.map(\.name))
+        for item in found {
+            do {
+                try store.save(item.connection, password: item.password)
+            } catch {
+                report(error)
+            }
+        }
+        if !skipped.isEmpty {
+            report(
+                DatabaseError.failed(
+                    "\(found.count) connection\(found.count == 1 ? "" : "s") added; \(skipped.count) not read — Overterm reads postgres://, mysql://, mariadb://, redshift:// and clickhouse:// URLs."))
         }
     }
 }

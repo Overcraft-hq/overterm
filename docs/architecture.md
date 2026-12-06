@@ -4303,6 +4303,14 @@ destroying statement are there too).
   remembered by the console in memory only, written in by the
   connection's `SQLDialect`: a plain number as it is, NULL, else a string
   literal.
+- **Groups and import** (DB-G13, `DatabaseConnectionGroups`,
+  `DatabaseURLImport`, pure): a connection's `group` (its form), else
+  Production for a production one, lists it under a header the panel folds
+  (`DatabaseModel.collapsedGroups`, the keyboard's rows too); Move Up and
+  Move Down reorder within a group (`DatabaseStore.move`). Import
+  Connection URLs… reads pasted `ServerURL`s only — never another client's
+  files — a password in one to the keychain, what wasn't read said by
+  count, never echoed.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
