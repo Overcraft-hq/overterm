@@ -400,6 +400,47 @@ package final class SQLConsole: ObservableObject {
         }
     }
 
+    // MARK: Refresh (Prometheus, DB-G12)
+
+    /// A PromQL graph asked again this often — only while the console shows
+    /// and its window runs up to now: a Custom one doesn't move.
+    @Published package var refreshEvery = ObservabilityRefresh.off {
+        didSet { restartRefresh() }
+    }
+    /// Whether the console is on screen: the view says so.
+    package var visible = false {
+        didSet { if visible != oldValue { restartRefresh() } }
+    }
+    private var refresher: Task<Void, Never>?
+
+    /// Whether the shown run is refreshed now. Pure over the console's state.
+    package var refreshes: Bool {
+        visible && refreshEvery.seconds != nil && connection?.kind == .prometheus && session?.range.isCustom == false
+    }
+
+    private func restartRefresh() {
+        refresher?.cancel()
+        refresher = nil
+        guard refreshes, let seconds = refreshEvery.seconds else { return }
+        refresher = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled, let self, self.refreshes else { return }
+                guard !self.isRunning, let run = self.current, case .series? = run.result?.payload else { continue }
+                await self.reread(run.id)
+            }
+        }
+    }
+
+    /// A graph's dragged span as the window (DB-G12): the session's range
+    /// Custom, the run asked again over it.
+    package func zoom(_ run: Run, from start: Date, to end: Date) {
+        guard let session, !isRunning else { return }
+        session.range = .between(start, end)
+        restartRefresh()
+        Task { await reread(run.id) }
+    }
+
     // MARK: Live (Loki)
 
     /// The run whose lines are followed: new ones polled every two seconds

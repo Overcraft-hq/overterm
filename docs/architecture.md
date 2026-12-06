@@ -4420,6 +4420,13 @@ destroying statement are there too).
   Connection URLs… reads pasted `ServerURL`s only — never another client's
   files — a password in one to the keychain, what wasn't read said by
   count, never echoed.
+- **Observability's windows** (DB-G12): `TimeRange` has `.custom(start:end:)`
+  beside the last-so-longs — the range menu's Custom… (two date pickers),
+  or a span dragged across a series graph (`SQLConsole.zoom`, the run asked
+  again over it); every driver takes it as before, `window()` fixed for a
+  Custom one. A Prometheus console's refresh (`ObservabilityRefresh`,
+  `SQLConsole.refreshEvery`) asks the shown graph again only while the
+  console shows (`visible`) and its window runs up to now.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
