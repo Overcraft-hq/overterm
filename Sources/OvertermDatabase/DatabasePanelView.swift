@@ -219,7 +219,7 @@ private struct ConnectionTree: View {
     var body: some View {
         TreeRow(
             depth: 0, open: model.isOpen(key), symbol: connection.kind.symbol, title: connection.name, detail: connection.summary,
-            dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
+            dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor, production: connection
         ) {
             model.press(key)
             toggle(key) { await session.open() }
@@ -349,6 +349,8 @@ package struct TreeRow: View {
     /// The keyboard stands on it (DB-U1): outlined, and where `m` opens its menu.
     package var keyed = false
     package var anchor: RowMenuAnchor.Holder? = nil
+    /// A production connection's row: its label after the name (DB-G2).
+    package var production: DatabaseConnection? = nil
     package let action: () -> Void
     @State private var hovering = false
 
@@ -359,6 +361,7 @@ package struct TreeRow: View {
             Image(systemName: symbol).font(.system(size: ChromeMetrics.text(10.5))).frame(width: 14)
             Text(verbatim: title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                 .layoutPriority(1)
+            if let production, production.isProduction { DatabaseProductionLabel(production, compact: true) }
             if let dot { dot }
             if let detail {
                 // A short one whole — "3…es" said nothing about 34 bytes; a long
@@ -406,7 +409,8 @@ private struct StorageTree: View {
     var body: some View {
         TreeRow(
             depth: 0, open: model.isOpen(key), symbol: connection.kind == .gcs ? "cloud" : "externaldrive.connected.to.line.below",
-            title: connection.name, detail: connection.summary, dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
+            title: connection.name, detail: connection.summary, dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor,
+            production: connection
         ) {
             model.press(key)
             if model.isOpen(key) {

@@ -68,6 +68,11 @@ package enum DatabaseMCP {
                 guard !target.readOnly || (target.kind == .duckdb && DuckText.onlyReads(statement)) else {
                     throw BrowserMCP.ToolError.result(message: "“\(target.name)” is read-only.")
                 }
+                // Production: off for agents unless the user allows it; then
+                // asked every time, the connection's name typed.
+                if let refusal = productionRefusal(target, allowed: Settings.shared.databaseAgentWritesOnProduction) {
+                    throw BrowserMCP.ToolError.result(message: refusal)
+                }
                 // A reset's EXECUTE, a Connect config's UPDATE or REPLACE: asked with what its preview read — each partition's or key's old → new.
                 var preview: QueryResult?
                 if let read = target.kind.preview(of: statement) {
@@ -187,24 +192,43 @@ package enum DatabaseMCP {
     /// unless they say so.
     package static func allow(_ statement: String, on connection: DatabaseConnection, preview: QueryResult? = nil) async throws -> Bool {
         if let answer = askOverride { return answer(statement) }
-        // The one confirmation every write is asked with: all of the
-        // statement, every character visible, and who asks (MCPAsker) —
-        // the calling pane's sheet or Inbox card (MCPApprovals).
-        // A DROP or a TRUNCATE leaves Return on Don't Run (D-1).
+        let confirmation = question(statement, on: connection, preview: preview, asker: await MCPAsker.current())
+        let typed: String?
+        if let answer = questionOverride { typed = answer(confirmation) } else { typed = try await MCPApprovals.shared.ask(confirmation) }
+        return DatabaseProduction.accepts(typed, for: confirmation)
+    }
+
+    /// The one confirmation every write an agent wants is asked with (pure):
+    /// the connection by name and where it is, all of the statement with
+    /// every character visible, and who asks (MCPAsker) — the calling
+    /// pane's sheet or Inbox card (MCPApprovals). A DROP or a TRUNCATE
+    /// leaves Return on Don't Run (D-1); on production the scope is red and
+    /// the connection's name is typed (`DatabaseProduction.guarded`).
+    package static func question(_ statement: String, on connection: DatabaseConnection, preview: QueryResult? = nil, asker: String?) -> WriteConfirmation {
         let danger = connection.kind.danger(of: statement)
         // What a DuckDB statement reads outside the database, said beside it.
         let note = danger ?? (connection.kind == .duckdb ? DuckText.outside(statement) : nil)
         // A Kafka topic's delete: its name typed, as in the console.
         let name = connection.kind.typedName(of: statement)
         let confirmation = WriteConfirmation(
-            title: "An agent wants to run this on “\(connection.name)”",
+            title: "An agent wants to run this on “\(connection.name)”", scope: "\(connection.kind.title) · \(connection.summary)",
             detail: VisibleText.displayed(statement) + (note.map { "\n\n\($0)" } ?? "") + (preview.map { "\n\n" + connection.kind.previewText($0) } ?? "")
                 + (name.map { "\n\nType “\($0)” to run it." } ?? ""),
-            button: "Run It", cancel: "Don't Run", typedName: name, critical: name != nil, asker: await MCPAsker.current(), destroys: danger != nil || preview != nil)
-        let typed = try await MCPApprovals.shared.ask(confirmation)
-        guard let name else { return typed != nil }
-        return typed?.trimmingCharacters(in: .whitespacesAndNewlines) == name
+            button: "Run It", cancel: "Don't Run", typedName: name, critical: name != nil, asker: asker, destroys: danger != nil || preview != nil)
+        return DatabaseProduction.guarded(confirmation, on: connection)
     }
+
+    /// Why an agent's write on `connection` is refused before it is asked:
+    /// production, while `database.agentWritesOnProduction` is off. Pure.
+    package static func productionRefusal(_ connection: DatabaseConnection, allowed: Bool) -> String? {
+        guard connection.isProduction, !allowed else { return nil }
+        return "“\(connection.name)” is production (\(connection.productionReason ?? "Production")). Agents don't write to production connections here; "
+            + "the user can allow it in Settings ▸ Database, and each write is then asked with the connection's name typed."
+    }
+
+    /// Set by the E2E runner: answers the confirmation instead of the
+    /// sheet — what was typed, nil for Don't Run.
+    package static var questionOverride: ((WriteConfirmation) -> String?)?
 
     /// Set by tests and the E2E runner: answers instead of the alert.
     package static var askOverride: ((String) -> Bool)?
@@ -220,6 +244,7 @@ package enum DatabaseMCP {
             var line = "- \(connection.name): \(connection.kind.title)"
             if !connection.database.isEmpty { line += storage ? ", bucket \(connection.database)" : ", \(connection.database)" }
             if connection.readOnly { line += " (read-only)" }
+            if connection.isProduction { line += " (production)" }
             return line
         }.joined(separator: "\n")
     }

@@ -5403,6 +5403,35 @@ Character in Swift). The session closes its tunnel; the app closes every
 one on quit. Tested against an Alpine sshd beside PostgreSQL
 (`SSHTunnelTests`, the `databaseTunnel` scenario).
 
+### Production connections
+
+A connection can be production (issue #20, DB-G2; decision D-3's option
+b, Kubernetes' model). Its name, host, database, project, file, SSH host or
+AWS profile suggests it through the shared rule (`ProductionNames`, in
+OvertermCore: `prod`, `prd`, `production` or `live` as a word, a digit run
+allowed after it — Terraform's default pattern too); the form's Production
+switch raises a connection the names don't, and is greyed on where they
+do — a hand change only raises. The flag (`DatabaseConnection.production`)
+is kept in connections.json beside the rest, never a secret. A production
+connection is labelled on its panel row (`TreeRow`'s `production`), in its
+console's toolbar and on each result tab (`DatabaseProductionLabel`). Its
+writes are not locked; they are asked with its name typed
+(`DatabaseProduction.guarded`, the sheet's button greyed until the name
+matches — `DestructiveKeys.enables`): a statement that destroys (always,
+whatever `database.confirmDestructive` says), a preview's write, a Save of
+edited rows and a session's cancel or end on the Server page. A question
+that already asks a name (a Kafka topic's delete) keeps it. Elsewhere
+nothing changes: the same questions, no name. The console's destroying
+statement is asked as an agent's is (DB-U2, `SQLConsole.destructiveQuestion`):
+the connection by name, its kind and server, every character of the
+statement. An agent's write on production is refused unless
+`database.agentWritesOnProduction` allows it (held when edited outside,
+off by default; `DatabaseMCP.productionRefusal`), and then asked every
+time with the tab and agent (`MCPAsker`), the connection named and typed
+(`DatabaseMCP.question`); `db_connections` says which are production. The
+`database` and `databaseAgent` scenarios check the labels, the typed name
+and the agent's refusal.
+
 ### Agents (DatabaseMCP)
 
 On the MCP server the browser's tools are on (BrowserBridge), with

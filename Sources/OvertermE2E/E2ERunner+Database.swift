@@ -122,6 +122,7 @@ extension E2ERunner {
             check("the sidebar", false)
         }
 
+        await databaseProductionChecks(connection, console: console, editor: editor)
         await databaseStopChecks(console)
         await databaseLostChecks(connection, console: console)
         await databaseTreeKeyChecks(connection)

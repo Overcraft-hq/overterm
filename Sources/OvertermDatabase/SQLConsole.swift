@@ -29,7 +29,8 @@ package final class SQLConsole: ObservableObject {
     package var confirm: (_ sql: String, _ why: String) async -> Bool = { _, _ in true }
     /// Asked with a name to type (a Kafka topic's delete): what was typed, nil if cancelled.
     package var confirmNamed: (WriteConfirmation) async -> String? = { _ in nil }
-    /// Asked before a Save of edited rows, its statements shown: true to run them.
+    /// Asked before a Save of edited rows, its statements shown: true to run
+    /// them — on production only with the connection's name typed.
     package var confirmWrite: (WriteConfirmation) async -> Bool = { _ in false }
     /// Asked before rows edited and not saved are lost (a result's tab or
     /// the console closed): true to discard them.
@@ -109,7 +110,8 @@ package final class SQLConsole: ObservableObject {
                     await session.run([preview], limit: Settings.shared.databaseRowLimit) { _, outcome in answer = outcome }
                     switch answer {
                     case .success(let result)?:
-                        guard await confirmWrite(Self.previewQuestion(sql, preview: result, on: session.connection)) else { return }
+                        guard await confirmWrite(DatabaseProduction.guarded(Self.previewQuestion(sql, preview: result, on: session.connection), on: session.connection))
+                        else { return }
                     case .failure(let error)?:
                         runs.append(Run(sql: sql, error: error.localizedDescription))
                         selected = runs.last?.id
@@ -120,12 +122,20 @@ package final class SQLConsole: ObservableObject {
                     continue
                 }
                 if let name = session.connection.kind.typedName(of: sql), !session.connection.readOnly {
-                    let typed = await confirmNamed(Self.namedQuestion(sql, name: name, why: session.connection.kind.danger(of: sql), on: session.connection))
-                    guard typed?.trimmingCharacters(in: .whitespacesAndNewlines) == name else { return }
+                    let question = DatabaseProduction.guarded(
+                        Self.namedQuestion(sql, name: name, why: session.connection.kind.danger(of: sql), on: session.connection), on: session.connection)
+                    guard DatabaseProduction.accepts(await confirmNamed(question), for: question) else { return }
                     continue
                 }
-                if Settings.shared.databaseConfirmDestructive, let why = session.connection.kind.danger(of: sql), !(await confirm(sql, why)) {
-                    return
+                if let why = session.connection.kind.danger(of: sql) {
+                    if session.connection.isProduction {
+                        // Production: always asked, whatever Settings ▸
+                        // Database says, and only with its name typed.
+                        let question = DatabaseProduction.guarded(Self.destructiveQuestion(sql, why: why, on: session.connection), on: session.connection)
+                        guard DatabaseProduction.accepts(await confirmNamed(question), for: question) else { return }
+                    } else if Settings.shared.databaseConfirmDestructive, !(await confirm(sql, why)) {
+                        return
+                    }
                 }
             }
             isRunning = true
