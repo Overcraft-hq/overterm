@@ -544,6 +544,7 @@ package final class Settings: ObservableObject {
     package var browserLinks: BrowserLinks.Policy { browserEnabled ? BrowserLinks.Policy(rawValue: string("browser.openLinks")) ?? .local : .none }
     /// Cookies and site data: one store, or one per checkout (BROW-G8).
     package var browserIsolation: BrowserIsolation { BrowserIsolation(rawValue: string("browser.isolation")) ?? .shared }
+    package var browserDownloadsAsk: Bool { browserEnabled && bool("browser.downloadsAsk") }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
     package var browserAgentControl: Bool { browserEnabled && bool("browser.agentControl") }
     /// Agents' screenshots masked (`ScreenshotMask`): on unless turned off.
