@@ -4036,7 +4036,11 @@ Gemini CLI's `~/.gemini/settings.json` (`mcpServers`: `httpUrl`, `url`,
 `command`; `$VAR` and `${VAR}`, an unset one left as written).
 Servers added here are Overterm's (`MCPAddedServers`, `API/MCPServers.json`
 in its folder), their headers' and env's values in the keychain — and
-nothing goes into a Bruno collection, which has no MCP request.
+nothing goes into a Bruno collection, which has no MCP request. The
+client offers roots when there is a checkout and answers `roots/list`
+with it; a server's `notifications/*/list_changed` reads the inspected
+server's lists again (API-G14). Sampling and elicitation, answered by
+hand, and OAuth are later steps; any other request is refused.
 
 `MCPClient` (an actor) is JSON-RPC 2.0 over stdio (a process run with the
 user's shell environment, ended at quit), Streamable HTTP (its
