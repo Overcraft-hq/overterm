@@ -308,6 +308,42 @@ package struct AgentContainerSpec: Equatable, Sendable {
         ["TERM=xterm-256color", "TERM_PROGRAM=ghostty", "COLORTERM=truecolor", "OVERTERM_MCP_CONFIG=\(mcpMount)/\(paneTag).json"]
     }
 
+    /// The pane's tag as its host shell knows it (`OVERTERM_TAB_ID`, in
+    /// every pane's environment): the line names it, so the same line is
+    /// right in any pane and no tag is typed.
+    package static let paneTagReference = "$OVERTERM_TAB_ID"
+
+    /// What a container pane's host shell runs: `docker exec -it` into
+    /// `container`, in `worktree`, with `execEnvironment` — the pane's MCP
+    /// config by its tag, the bridge's token passed by name only (`-e
+    /// NAME`: Docker's CLI takes the value from the shell's environment,
+    /// so it is never on the line) — then a login bash. `script` (the
+    /// setup command and the agent's launch) runs first in that bash's
+    /// place, single-quoted whole so this Mac's shell expands nothing of
+    /// it, and a login shell follows it: the agent leaving leaves the
+    /// person in the container. The exec ends 0 whenever the container was
+    /// reached, and the pane's shell then exits with it (`&& exit`); a
+    /// refusal of Docker's stays on screen. Each word quoted for zsh. Pure.
+    package static func execLine(
+        container: String, worktree: String, script: String? = nil, passing names: [String] = [], endpoint: DockerEndpoint? = nil
+    ) -> String {
+        var words = ["docker", "exec", "-it", "-w", quote(worktree)]
+        for entry in execEnvironment(paneTag: paneTagReference) {
+            // The one word this Mac's shell expands: the tag, in double quotes.
+            words += ["-e", entry.contains(paneTagReference) ? "\"" + entry + "\"" : quote(entry)]
+        }
+        for name in names where isVariableName(name) { words += ["-e", name] }
+        words.append(quote(container))
+        let inner = [script?.trimmingCharacters(in: .whitespacesAndNewlines), "bash -l", "true"].compactMap { $0 }.filter { !$0.isEmpty }
+        words += ["bash", "-lc", "'" + inner.joined(separator: "; ").replacingOccurrences(of: "'", with: #"'\''"#) + "'"]
+        return DockerCommands.prefix(for: endpoint) + words.joined(separator: " ") + " && exit"
+    }
+
+    private static func isVariableName(_ name: String) -> Bool {
+        guard let first = name.unicodeScalars.first, first.isASCII, CharacterSet.letters.contains(first) || first == "_" else { return false }
+        return name.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "_") }
+    }
+
     /// The bridge from inside: its loopback port at Docker Desktop's name
     /// for the Mac (spike 1).
     package static func bridgeURL(port: Int, paneTag: String) -> String { "http://host.docker.internal:\(port)/mcp/\(paneTag)" }
