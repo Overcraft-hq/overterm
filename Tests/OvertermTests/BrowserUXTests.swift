@@ -183,7 +183,7 @@ final class BrowserUXTests: XCTestCase {
         let menu = try XCTUnwrap(browser.tabMenu(for: 0))
         XCTAssertEqual(
             menu.items.filter { !$0.isSeparatorItem }.map(\.title),
-            ["Reload", "Duplicate", "Copy Address", "Open in Your Browser", "Close Tab", "Close Other Tabs", "Reopen Closed Tab"])
+            ["Reload", "Reload When Files Are Saved", "Duplicate", "Copy Address", "Open in Your Browser", "Close Tab", "Close Other Tabs", "Reopen Closed Tab"])
         XCTAssertNil(browser.tabMenu(for: 5), "no such tab: no menu")
     }
 }

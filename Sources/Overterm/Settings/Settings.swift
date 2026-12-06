@@ -545,6 +545,10 @@ package final class Settings: ObservableObject {
     /// Cookies and site data: one store, or one per checkout (BROW-G8).
     package var browserIsolation: BrowserIsolation { BrowserIsolation(rawValue: string("browser.isolation")) ?? .shared }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
+    /// The files whose change reloads a page (BROW-G10); empty: any.
+    package var browserReloadPatterns: [String] {
+        (value("browser.reloadPatterns")?.list ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
     package var browserAgentControl: Bool { browserEnabled && bool("browser.agentControl") }
     /// Agents' screenshots masked (`ScreenshotMask`): on unless turned off.
     package var browserAgentScreenshotMasking: Bool { bool("browser.agentScreenshotMasking") }
