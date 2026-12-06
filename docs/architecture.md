@@ -4420,6 +4420,17 @@ destroying statement are there too).
   Custom one. A Prometheus console's refresh (`ObservabilityRefresh`,
   `SQLConsole.refreshEvery`) asks the shown graph again only while the
   console shows (`visible`) and its window runs up to now.
+- **Signing in** (DB-G10): an AWS profile with no key in
+  `~/.aws/credentials` — SSO, `credential_process`, a role — is resolved by
+  the user's own `aws configure export-credentials --profile … --format
+  process` (`AWSProfile.prepare`, `AWSProfileExport.swift`: a `Git.run`
+  child, 30 s; never in an isolated run or a unit test), its answer held in
+  memory until a minute before it expires; S3, DynamoDB and
+  OpenSearch's SigV4 ask it before signing. The profile lists read
+  `~/.aws/config`'s `[profile …]` too. PostgreSQL, Redshift, MySQL and
+  MariaDB's Verify Full takes a CA bundle (`DatabaseTLSFiles`), named,
+  never copied. A client certificate for them, and RDS IAM tokens, are
+  still to come.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
