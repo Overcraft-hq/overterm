@@ -46,11 +46,18 @@ package protocol AgentBrowser: AnyObject {
     func follow(_ blocked: BlockedNavigation, timeout: TimeInterval) async throws
     /// The page's `fetch` and XHR requests, a line each, masked (BROW-G6).
     func networkText(errorsOnly: Bool, limit: Int) -> String
+    /// A key pressed on a control by ref, or on what has the focus (BROW-G7).
+    func press(key: String, ref: String?) async throws
+    /// Waits until `text` shows or `selector` matches a control that shows;
+    /// false when `timeout` passed first (BROW-G7).
+    func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool
 }
 
 extension AgentBrowser {
     /// A browser that keeps no requests (the tests' fakes) has none to say.
     package func networkText(errorsOnly: Bool, limit: Int) -> String { "" }
+    package func press(key: String, ref: String?) async throws { throw BrowserError.script("This browser can't press keys.") }
+    package func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool { false }
 }
 
 /// The Model Context Protocol, as Overterm's browser server speaks it:
@@ -290,6 +297,26 @@ package enum BrowserMCP {
             let ref = try string("ref")
             try await onAllowedHost(submit ? "type into the page and submit it" : "type into the page")
             return try await settledSnapshot { try await browser.type(ref: ref, text: text, submit: submit) }
+        case "browser_press":
+            let key = try string("key")
+            guard BrowserKeys.event(for: key) != nil else { throw ToolError(message: BrowserKeys.unknown(key)) }
+            let ref = (arguments["ref"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            try await onAllowedHost("press a key on the page")
+            return try await settledSnapshot { try await browser.press(key: key, ref: ref) }
+        case "browser_wait":
+            let text = (arguments["text"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let selector = (arguments["selector"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            guard text != nil || selector != nil else { throw ToolError(message: "browser_wait needs “text” or “selector”.") }
+            let timeout = min(max((arguments["timeout"] as? NSNumber)?.doubleValue ?? 10, 0.5), 30)
+            try await onAllowedHost("read the page")
+            let seen = try await browser.waitFor(text: text, selector: selector, timeout: timeout)
+            // The page may have gone elsewhere meanwhile: its host again before it is read.
+            try await onAllowedHost("read the page")
+            guard seen else {
+                let what = text.map { "“\($0)”" } ?? "a control matching \(selector ?? "")"
+                throw ToolError.result(message: "Didn't see \(what) within \(Int(timeout.rounded())) s.")
+            }
+            return textResult(try await browser.snapshot())
         case "browser_screenshot":
             try await onAllowedHost("take a screenshot of the page")
             if browser.isProductionPinned {
@@ -482,6 +509,21 @@ package enum BrowserMCP {
                 "text": ["type": "string", "description": "What to type."],
                 "submit": ["type": "boolean", "description": "Press Enter after typing."],
             ], required: ["ref", "text"]),
+        tool(
+            "browser_press",
+            "Press a key on a control by ref, or on what has the focus; returns the snapshot after. The page's handlers hear it; of the browser's own actions only Enter (submit a field's form, press a button or link) and Space on a button happen.",
+            [
+                "key": ["type": "string", "description": "Enter, Escape, Tab, Backspace, Delete, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, or one character."],
+                "ref": ["type": "string", "description": "A ref from browser_snapshot to press it on. Optional."],
+            ], required: ["key"]),
+        tool(
+            "browser_wait",
+            "Wait until text shows on the page or a CSS selector matches something visible (shadow roots and same-origin frames too); returns the snapshot, or an error after the timeout.",
+            [
+                "text": ["type": "string", "description": "Text to wait for."],
+                "selector": ["type": "string", "description": "A CSS selector to wait for."],
+                "timeout": ["type": "number", "description": "Seconds, up to 30. Default 10."],
+            ]),
         tool(
             "browser_screenshot",
             "A screenshot of what the browser shows (PNG). Password and secret fields, token-shaped text and the tab's secret env values are boxed out; the reply says how many regions.",

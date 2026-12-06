@@ -3824,9 +3824,25 @@ driving it are in the same window as the code.
   be. Each pane gets `OVERTERM_MCP_CONFIG`, a Claude Code
   config file (0600) written for it, and Overterm starts `claude` with
   `--mcp-config "$OVERTERM_MCP_CONFIG"`. Tools: navigate, snapshot (text and
-  the controls, each with a ref), click, type, screenshot, console,
-  evaluate, back, reload, and the tabs (list, new, select, close). Ask
-  Agent (✦) sends a page's address, errors and a screenshot the ⌘L way.
+  the controls, each with a ref), click, type, press, wait, screenshot,
+  console, network, evaluate, back, reload, and the tabs (list, new,
+  select, close). Ask Agent (✦) sends a page's address, errors and a
+  screenshot the ⌘L way.
+- **The snapshot** (BROW-G7): `BrowserSession.rootsScript` walks the
+  document, each open shadow root and each same-origin frame (a frame
+  from another site counted and said unread; 200 roots, 30,000 elements
+  at most), and refs are found in all of them (`overtermFind`). Each
+  control says its state — checked, mixed, pressed, selected,
+  expanded/collapsed, open/closed, disabled, read-only, required, invalid,
+  in a component, in a frame — and a select its first 20 choices, the
+  chosen marked (never a secret field's). Past 300 controls the rest are
+  counted ("N more controls not listed"), and text past 8,000 characters
+  says it was cut. `browser_press` (`BrowserKeys`, pure) dispatches a
+  key's events on a ref or the focused control — a script's events carry
+  no default action, so only Enter's (submit a field's form, press a
+  button or link) and Space's on a button are done by hand.
+  `browser_wait` looks every 200 ms (`BrowserSession.waitFor`) for text or
+  a selector matching something visible, up to 30 s, through loads.
 - **How a call that gets no answer ends** (MCP-U6): one rule for every
   feature. A call the agent made wrong — a missing or malformed argument,
   an unknown tool — is a JSON-RPC error (-32602); what the tool decided —
