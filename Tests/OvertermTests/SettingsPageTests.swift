@@ -89,6 +89,27 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(settings.confirmClose, .whenRunning)
     }
 
+    /// A Save whose write fails says so: the draft stays edited, so the
+    /// page isn't closed over it and nothing typed is lost.
+    func testASaveThatCantWriteKeepsTheDraft() throws {
+        let dir = scratch()
+        // A folder where the file goes: the write fails.
+        let blocked = dir.appendingPathComponent("settings.json")
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+        let settings = Settings(url: blocked, watch: false)
+        let keys = Keybindings(url: dir.appendingPathComponent("keybindings.json"), ghosttyDefault: { _ in nil }, watch: false)
+        let page = SettingsPageModel()
+        page.show(.general)
+        page.follow(saved: "{\n}\n")
+        page.draft = "{\n  \"general.confirmClose\": \"whenRunning\"\n}\n"
+        XCTAssertFalse(settings.save(text: page.draft!))
+        XCTAssertFalse(page.saveDraft(settings: settings, keybindings: keys))
+        XCTAssertTrue(page.draftEdited)
+        XCTAssertNotEqual(settings.confirmClose, .whenRunning, "nothing applied")
+        XCTAssertFalse(settings.set("general.confirmClose", .string("whenRunning")))
+        XCTAssertNotEqual(settings.confirmClose, .whenRunning, "nothing applied")
+    }
+
     func testTheQuestionSaysWhatEachAnswerDoes() {
         let plain = SettingsPageModel.draftQuestion(file: "settings.json", conflict: false)
         XCTAssertEqual(plain.message, "Save your changes to settings.json?")

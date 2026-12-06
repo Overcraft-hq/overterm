@@ -63,7 +63,10 @@ extension SettingsPageModel {
     /// gallery's pick is — a row in the search's list remembered for Back
     /// too —, any other straight to the settings.
     package func setSetting(_ key: String, _ value: SettingValue?, settings: Settings) {
-        guard let slot = ThemeSlot.allCases.first(where: { $0.key == key }) else { return settings.set(key, value) }
+        guard let slot = ThemeSlot.allCases.first(where: { $0.key == key }) else {
+            settings.set(key, value)
+            return
+        }
         setTheme(value?.string, in: slot, settings: settings)
     }
 

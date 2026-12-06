@@ -664,12 +664,19 @@ package final class Keybindings: ObservableObject {
 
     package func resetAll() { save(text: Self.text(of: [])) }
 
-    /// The JSON view's Save.
-    package func save(text: String) {
+    /// The JSON view's Save. False when the file couldn't be written:
+    /// nothing applied.
+    @discardableResult
+    package func save(text: String) -> Bool {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? text.write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            return false
+        }
         knownText = text
         apply(text)
+        return true
     }
 
     package static func text(of entries: [Entry]) -> String {

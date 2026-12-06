@@ -155,10 +155,13 @@ package final class SettingsPageModel: ObservableObject {
     @discardableResult
     package func saveDraft(settings: Settings, keybindings: Keybindings) -> Bool {
         guard let draft, !draftConflict else { return false }
+        // A write that failed keeps the draft edited, its base the file's:
+        // the page stays open with it, nothing lost.
+        let written = section == .shortcuts ? keybindings.save(text: draft) : settings.save(text: draft)
+        guard written else { return false }
         // What is written is the base now: the file's change it makes
         // settles the draft rather than asking about itself.
         draftBase = draft
-        if section == .shortcuts { keybindings.save(text: draft) } else { settings.save(text: draft) }
         return true
     }
 
@@ -198,7 +201,8 @@ package final class SettingsPageModel: ObservableObject {
             case .save:
                 // Asked, and Save chosen: the change under it is answered.
                 self.draftConflict = false
-                guard self.saveDraft(settings: settings, keybindings: keybindings) else { return }
+                // Not written: the page stays, the draft with it.
+                guard self.saveDraft(settings: settings, keybindings: keybindings) else { return NSSound.beep() }
                 then()
             case .discard:
                 self.dropDraft()
@@ -1309,7 +1313,8 @@ private struct SettingFontField: View {
         guard name != current else { return problem = nil }
         if name.isEmpty {
             problem = nil
-            return settings.set(spec.key, nil)
+            settings.set(spec.key, nil)
+            return
         }
         switch SettingsPageModel.fontFamily(name, installed: NSFontManager.shared.availableFontFamilies) {
         case .success(let family):
