@@ -64,4 +64,50 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertTrue(shown.contains("abcdefghijkl"), "the connection allows it")
         XCTAssertFalse(shown.contains("A guess"), shown)
     }
+
+    // MARK: DB-G5
+
+    func testExplainsStatementByKind() throws {
+        XCTAssertEqual(try QueryPlan.statement(for: "SELECT 1;  ", kind: .postgres, analyze: false), "EXPLAIN SELECT 1")
+        XCTAssertEqual(try QueryPlan.statement(for: "SELECT 1", kind: .postgres, analyze: true), "EXPLAIN (ANALYZE, BUFFERS) SELECT 1")
+        XCTAssertEqual(try QueryPlan.statement(for: "SELECT 1", kind: .mysql, analyze: false), "EXPLAIN FORMAT=TREE SELECT 1")
+        XCTAssertEqual(try QueryPlan.statement(for: "SELECT 1", kind: .mariadb, analyze: true), "ANALYZE SELECT 1")
+        XCTAssertEqual(try QueryPlan.statement(for: "SELECT 1", kind: .sqlite, analyze: false), "EXPLAIN QUERY PLAN SELECT 1")
+        XCTAssertEqual(try QueryPlan.statement(for: "SELECT 1", kind: .clickhouse, analyze: false), "EXPLAIN SELECT 1")
+        XCTAssertThrowsError(try QueryPlan.statement(for: "SELECT 1", kind: .sqlite, analyze: true), "SQLite has no Analyze")
+        XCTAssertThrowsError(try QueryPlan.statement(for: "explain SELECT 1", kind: .postgres, analyze: false), "not twice")
+        XCTAssertThrowsError(try QueryPlan.statement(for: "GET k", kind: .redis, analyze: false), "not a SQL kind of these")
+        XCTAssertTrue(QueryPlan.fromSlowQuery("SELECT * FROM t WHERE id = $1").contains("$1 or ?"))
+    }
+
+    func testAPlanIsReadAsATree() {
+        // SQLite: by parent.
+        let sqlite = QueryResult(
+            columns: ["id", "parent", "notused", "detail"],
+            rows: [["2", "0", "0", "SCAN orders"], ["4", "2", "0", "SEARCH items USING INDEX i (id=?)"], ["7", "0", "0", "USE TEMP B-TREE FOR ORDER BY"]])
+        XCTAssertEqual(QueryPlan.parse(sqlite, analyzed: false).nodes.map(\.depth), [0, 1, 0])
+        // PostgreSQL: by indentation, `->` dropped.
+        let postgres = QueryResult(
+            columns: ["QUERY PLAN"],
+            rows: [["Sort  (cost=1.05..1.06 rows=3)"], ["  Sort Key: total"], ["  ->  Seq Scan on orders  (cost=0.00..1.04 rows=3)"], ["        Filter: (total > 5)"]])
+        let plan = QueryPlan.parse(postgres, analyzed: true)
+        XCTAssertEqual(plan.nodes.map(\.depth), [0, 1, 1, 2])
+        XCTAssertEqual(plan.nodes[2].text, "Seq Scan on orders  (cost=0.00..1.04 rows=3)")
+        XCTAssertTrue(plan.analyzed)
+        // MySQL's tree: one row, lines in it.
+        let mysql = QueryResult(columns: ["EXPLAIN"], rows: [["-> Filter: (t.a > 1)\n    -> Table scan on t"]])
+        XCTAssertEqual(QueryPlan.parse(mysql, analyzed: false).text, "Filter: (t.a > 1)\n  Table scan on t")
+        // MariaDB's table: a row a line.
+        let mariadb = QueryResult(columns: ["id", "table", "type"], rows: [["1", "t", "ALL"]])
+        XCTAssertEqual(QueryPlan.parse(mariadb, analyzed: false).nodes.first?.text, "id: 1 · table: t · type: ALL")
+    }
+
+    func testExplainAnalyzeIsAskedAndAWriteSaysSo() {
+        let connection = DatabaseConnection(name: "shop", kind: .postgres)
+        let read = QueryPlan.analyzeQuestion("SELECT 1", writes: false, on: connection)
+        XCTAssertFalse(read.destroys)
+        let write = QueryPlan.analyzeQuestion("DELETE FROM t", writes: true, on: connection)
+        XCTAssertTrue(write.destroys)
+        XCTAssertTrue(write.detail.contains("it writes"), write.detail)
+    }
 }

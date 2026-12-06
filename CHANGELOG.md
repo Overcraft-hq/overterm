@@ -354,6 +354,7 @@ version is tagged `v<version>`.
 - API client: a request with AWS Sig v4 auth is signed and sent — access key, secret, session token, service and region — instead of saying to run it with bru; Copy as cURL carries the same signature
 - API client: Update from OpenAPI reads a document again against its collection — its new operations added, no request written over, the ones that differ or are gone listed
 - Database: each connection's form says what agents may do there — off, schema only, read, or ask every time (production asks unless set) — and whether they see columns named like secrets, masked otherwise
+- Database: Explain in the console shows the statement's plan as a tree on PostgreSQL, MySQL, MariaDB, SQLite and ClickHouse; Explain Analyze asks first, since it runs the statement, and a Slow Queries row has Explain in Console
 
 ## 1.6.8 — 2026-11-26
 

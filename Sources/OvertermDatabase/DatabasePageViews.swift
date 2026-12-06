@@ -7,10 +7,16 @@ package struct DatabaseSlotActions {
     /// button, with what was typed (when a name was asked, the caller checks it).
     package var confirm: (_ confirmation: WriteConfirmation, _ then: @escaping (_ typed: String) -> Void) -> Void
     package var close: () -> Void
+    /// A statement put in the connection's console, for Explain (DB-G5).
+    package var toConsole: (_ connection: DatabaseConnection, _ sql: String) -> Void
 
-    package init(confirm: @escaping (_ confirmation: WriteConfirmation, _ then: @escaping (_ typed: String) -> Void) -> Void, close: @escaping () -> Void) {
+    package init(
+        confirm: @escaping (_ confirmation: WriteConfirmation, _ then: @escaping (_ typed: String) -> Void) -> Void, close: @escaping () -> Void,
+        toConsole: @escaping (_ connection: DatabaseConnection, _ sql: String) -> Void = { _, _ in }
+    ) {
         self.confirm = confirm
         self.close = close
+        self.toConsole = toConsole
     }
 }
 
@@ -291,7 +297,13 @@ package struct DatabaseServerView: View {
                                 .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.dimText)
                             }
                             .padding(.horizontal, 12).padding(.vertical, 5)
-                            .contextMenu { Button("Copy Statement") { RedisChrome(theme: theme).copy(OpsText.maskSecrets(query.statement)) } }
+                            .contextMenu {
+                                Button("Copy Statement") { RedisChrome(theme: theme).copy(OpsText.maskSecrets(query.statement)) }
+                                // The server's text, normalized: its values may need putting back (DB-G5).
+                                if let connection = model.session?.connection, QueryPlan.kinds.contains(connection.kind) {
+                                    Button("Explain in Console") { actions.toConsole(connection, QueryPlan.fromSlowQuery(query.statement)) }
+                                }
+                            }
                         }
                     }
                 }
