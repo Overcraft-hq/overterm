@@ -1152,6 +1152,22 @@ the shell beside it in a split. Until the light tick has read a tab, the
 agent it was opened for stands. A new tab opens with New Task's agent
 (`agents.newTaskAgent`), and ⌘L with nothing selected says so.
 
+**A terminal's text leaving the pane is masked by shape** (masking stage
+3): `Secrets.maskTokens` (pure, beside `Secrets.scrub`) masks every token
+of `Secrets.tokenShapes` whole — JWTs, GitHub's, OpenAI's and Anthropic's
+`sk-` keys, Stripe's, AWS access keys, Slack's, GitLab's, private keys
+(their armour kept, one cut short by the scrollback to the end) — with
+`Secrets.mask`'s `••••••`, styled text's escapes parting words as spaces.
+Every path calls it: the agent gate (`AgentText.scrub`, so ⌘L, a command's
+Ask an Agent, every brief and every MCP reply — the sheet's "N values
+masked" counts them, Send unmasked at the person's word), the saved
+scrollback (`savedText`: the session, the autosave, a closed tab), Save
+Output and Open Output in Editor and an agent's notification
+(`paneTextLeaving`), and text put in today's note. The pane itself, Copy
+and VoiceOver keep what was printed. The shapes are strict: a bare `sk-`
+needs an upper- and a lowercase letter and a digit, so a git SHA, a UUID,
+a digest, base64 output or a kebab-case name passes.
+
 **Ask Another Agent to Review…** (AGT-N6, an agent tab's menu) hands one
 agent's work to another without a copy and paste
 (`TerminalWindowController+AgentReview`, `AgentReviewBrief`, pure). The
@@ -2755,7 +2771,7 @@ tests). Its flags go before Settings' arguments (`Settings.launchArguments`);
 opencode and pi have none to pick, said beside the field.
 
 **The agent's own sandbox** (stage 1 of docs/design/sandbox/macos-analysis.md,
-Claude Code's half; `Sources/Overterm/Tabs/AgentSandbox.swift`, pure but
+Claude Code's and Codex's halves; `Sources/Overterm/Tabs/AgentSandbox.swift`, pure but
 for the checkout's few file reads). A task has one Isolation choice
 (`AgentIsolation`, Decision Y15: none or the agent's own sandbox; the Linux
 container joins it later), off unless New Task picks it (Y2). For Claude
@@ -2781,9 +2797,31 @@ and tests run outside, asked, for a macOS project), and the census's
 agent takes a sandbox is read from `AgentLaunch.make` itself
 (`AgentSandbox.added`): New Task offers the picker only then, saying why
 not otherwise, and Settings ▸ Agents' Isolation row is made the same way
-(Y13). Codex's half comes next (Section 11's D shape, through a permission
-profile in `-c` overrides; its seam is `AgentLaunch.Facts` and
-`AgentLaunchFiles.facts`' `.codex` case); Gemini
+(Y13). For Codex the same profile, read further — the shared git folder
+and, in a linked worktree, its own gitdir (`gitDirectories`) — becomes a
+permission profile of Overterm's in four `-c` overrides after the
+bridge's, nothing written (`AgentSandbox.codexOverrides`, pure; Section
+11's D shape, checked with Codex 0.174.0): `permissions.overterm.extends=
+":workspace"`, its `filesystem` granting the shared `.git` and the
+gitdir `write` and their `config`, `hooks`, `info` `read`
+(`codexFilesystem`; in the main checkout its `.git` is the gitdir, granted
+once with the same three read; outside a repository plain `:workspace`),
+`network.enabled` and `default_permissions="overterm"`. The paths are
+TOML basic strings (`tomlString`: `"`, `\` and control characters
+escaped) inside one single-quoted shell word each. Codex's network is all
+or nothing without its experimental managed proxy (Y5), so
+`agents.sandboxLoopback` turns its whole network on or off and its chip
+says "network open"/"network closed", never "loopback". `TMPDIR` stays in
+the pane (Codex's builds need it, H4). Arguments that pick Codex's sandbox
+themselves — `-s`/`--sandbox`, `--full-auto`, `--yolo`,
+`--dangerously-bypass-approvals-and-sandbox`, a `-c` of `sandbox_mode`,
+`sandbox_workspace_write`, `default_permissions` or `permissions.*`, in
+the permission mode, Settings ▸ Agents' arguments or the task's
+(`codexOwnSandbox`) — make the launch `.conflicting(flag)`: Overterm's
+profile isn't added (which would win was never checked), the chip says "no
+sandbox · <flag>", New Task says it in red under the picker and Settings ▸
+Agents' row says it for Settings' own arguments; a restore still asks for
+the sandbox. Gemini
 CLI is stage 3; opencode and pi have none (Y3). Try with several agents
 starts them unsandboxed. Scenario: `agents`' `sandboxChecks`.
 
@@ -3436,7 +3474,7 @@ driving it are in the same window as the code.
   seconds (kept while the pointer is on it): dragged, it hands over the
   file; clicked, it opens in its app, its foot saying how many regions
   were hidden ("Not masked" for an ⌥-click). The simulator's picture is
-  not masked. Recording and full-page capture are not here.
+  masked by OCR (below). Recording and full-page capture are not here.
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a
@@ -3467,6 +3505,25 @@ driving it are in the same window as the code.
   on a tab pinned to production (its red context badge) each one is asked
   first through `MCPApprovals` (`BrowserMCP.screenshotAsk`), naming the tab
   and agent; the ✦ that hands the page to an agent masks as the tool does.
+- **Screenshot masking by OCR** (`ScreenshotOCR`, stage 2): the
+  simulator's picture has no DOM behind it, so its text is read off the
+  pixels — `VNRecognizeTextRequest` on the device, accurate, without
+  language correction (tokens aren't words), three readings a line, off
+  the main thread — and every recognized string holding a token shape or
+  one of the selected tab's secret env values (`SimulatorViewController.secretValues`,
+  `ScreenshotMask.secretValues(of:)`) is boxed with stage 1's opaque
+  boxes: the match's own rectangle where Vision gives one for the range
+  (`boundingBox(for:)`), else its line's, padded by a fifth of its height.
+  Best effort, and said so: the caption is "N regions hidden · read by OCR,
+  may miss some" (a captioned thumbnail is never narrower than 120 pt, so
+  the words wrap under a phone's portrait picture). When recognition
+  fails, no picture leaves and why is said; ⌥-click takes it unmasked.
+  No agent tool takes the simulator's picture yet; one would go through
+  `ScreenshotOCR.masked` under `browser.agentScreenshotMasking`. The
+  `simulator` scenario feeds a rendered picture to the camera's own
+  `keepScreenshot`, since no device need be booted; CI's virtual Macs
+  can't recognize text, so `ScreenshotOCRTests`' rendered picture skips
+  there (the picture refused, as the rule says) and runs on a real Mac.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
   while the browser has the keyboard — and ⌘F ⌘G ⇧⌘G, a find bar over

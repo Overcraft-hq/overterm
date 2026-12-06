@@ -6,9 +6,10 @@ import GhosttyKit
 /// stays as a file the user can drag out, in this run's own folder
 /// (`AppEnvironment.screenshotsDirectory`), removed when the app quits.
 ///
-/// The browser's is masked by default (`ScreenshotMask`; ⌥-click for the
-/// page as it shows), its thumbnail saying how many regions; the
-/// simulator's is what its screen shows.
+/// Both are masked by default (⌥-click for the picture as it shows), their
+/// thumbnails saying how many regions: the browser's by the page's own
+/// places (`ScreenshotMask`), the simulator's by what OCR reads in its
+/// pixels (`ScreenshotOCR`).
 package enum PaneScreenshot {
     /// "Browser 2026-12-06 at 14.03.22.png" — macOS's own screenshots'
     /// shape, with the pane's name in front. Pure.
@@ -81,16 +82,19 @@ package final class ScreenshotThumbnailView: NSView, NSDraggingSource {
     @discardableResult
     package static func show(_ image: NSImage, file: URL, in pane: NSView, caption: String? = nil) -> ScreenshotThumbnailView {
         pane.subviews.compactMap { $0 as? ScreenshotThumbnailView }.forEach { $0.removeFromSuperview() }
-        let thumbnail = ScreenshotThumbnailView(image: image, file: file, caption: caption)
-        thumbnail.translatesAutoresizingMaskIntoConstraints = false
-        pane.addSubview(thumbnail, positioned: .above, relativeTo: nil)
         let size = image.size
         let longest: CGFloat = 120
         let scale = size.width > 0 && size.height > 0 ? min(longest / size.width, longest / size.height) : 1
+        // A captioned one is never narrower than its caption can wrap in
+        // (a phone's portrait screen): the picture letterboxed.
+        let width = max(caption == nil ? 40 : longest, (size.width * scale).rounded())
+        let thumbnail = ScreenshotThumbnailView(image: image, file: file, caption: caption, width: width)
+        thumbnail.translatesAutoresizingMaskIntoConstraints = false
+        pane.addSubview(thumbnail, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
             thumbnail.trailingAnchor.constraint(equalTo: pane.trailingAnchor, constant: -12),
             thumbnail.bottomAnchor.constraint(equalTo: pane.bottomAnchor, constant: -12),
-            thumbnail.widthAnchor.constraint(equalToConstant: max(40, (size.width * scale).rounded())),
+            thumbnail.widthAnchor.constraint(equalToConstant: width),
             thumbnail.heightAnchor.constraint(equalToConstant: max(40, (size.height * scale).rounded())),
         ])
         thumbnail.scheduleDismissal()
@@ -100,7 +104,7 @@ package final class ScreenshotThumbnailView: NSView, NSDraggingSource {
     /// What it says over its foot: how many regions were hidden, or "Not masked".
     package let caption: String?
 
-    private init(image: NSImage, file: URL, caption: String?) {
+    private init(image: NSImage, file: URL, caption: String?, width: CGFloat) {
         self.image = image
         self.file = file
         self.caption = caption
@@ -108,6 +112,7 @@ package final class ScreenshotThumbnailView: NSView, NSDraggingSource {
         wantsLayer = true
         layer?.contents = image
         layer?.contentsGravity = .resizeAspect
+        layer?.backgroundColor = NSColor.black.cgColor
         layer?.cornerRadius = 6
         layer?.masksToBounds = true
         layer?.borderWidth = 1
@@ -118,11 +123,12 @@ package final class ScreenshotThumbnailView: NSView, NSDraggingSource {
         setAccessibilityRole(.image)
         setAccessibilityLabel("Screenshot \(file.lastPathComponent)" + (caption.map { ", \($0)" } ?? ""))
         if let caption {
-            let label = NSTextField(labelWithString: caption)
+            let label = NSTextField(wrappingLabelWithString: caption)
             label.font = .systemFont(ofSize: 10, weight: .medium)
             label.textColor = .white
             label.alignment = .center
-            label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 3
+            label.preferredMaxLayoutWidth = width
             label.drawsBackground = true
             label.backgroundColor = NSColor.black.withAlphaComponent(0.7)
             label.translatesAutoresizingMaskIntoConstraints = false

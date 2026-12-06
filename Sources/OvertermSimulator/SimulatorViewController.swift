@@ -74,7 +74,9 @@ package final class SimulatorViewController: NSViewController {
         homeButton.isEnabled = false
         button(deviceMenuButton, "iphone", "Device — Lock, App Switcher, Appearance", #selector(showDeviceMenu(_:)), id: "simulatorDeviceMenu")
         deviceMenuButton.isEnabled = false
-        button(cameraButton, "camera", "Take a Screenshot — copied, and kept to drag out", #selector(takeScreenshot), id: "simulatorScreenshot")
+        button(
+            cameraButton, "camera", "Take a Screenshot — text that looks secret boxed out, read by OCR; ⌥-click for it unmasked. Copied, and kept to drag out", #selector(takeScreenshot as () -> Void),
+            id: "simulatorScreenshot")
         cameraButton.isEnabled = false
         let again = NSButton()
         button(again, "arrow.clockwise", "Look Again", #selector(lookAgain), id: "simulatorReconnect")
@@ -483,20 +485,57 @@ package final class SimulatorViewController: NSViewController {
         }
     }
 
-    /// The camera: the booted device's screen at its own resolution, to
-    /// the clipboard and kept as a file to drag out (`PaneScreenshot`).
-    /// The file the picture went to, when there was one — the scenario's.
+    /// The camera: the booted device's screen at its own resolution, masked
+    /// by what OCR reads in it (`ScreenshotOCR`: token shapes and the
+    /// selected tab's secret env values boxed) — ⌥-click for it unmasked —,
+    /// to the clipboard and kept as a file to drag out (`PaneScreenshot`).
+    /// When the text can't be read, nothing is kept: the reason is said.
     @objc package func takeScreenshot() {
+        takeScreenshot(masked: !(NSApp.currentEvent?.modifierFlags.contains(.option) ?? false))
+    }
+
+    package func takeScreenshot(masked: Bool) {
         guard let device = selected, device.isBooted else { return }
         cameraButton.isEnabled = false
+        let values = masked ? secretValues() : nil
         Task { [weak self] in
             let png = await SimulatorControl.screenshotPNG(device.udid)
             guard let self else { return }
             self.cameraButton.isEnabled = self.mirror.status == .live || self.mirror.status == .polling
             guard let png else { return NSSound.beep() }
-            self.lastScreenshot = PaneScreenshot.keep(png, source: device.name, showingIn: self.display)
+            await self.keepScreenshot(png, source: device.name, masking: values)
         }
     }
+
+    /// What the camera does with the device's picture: masked when
+    /// `values` (the tab's secret env values) are given, then kept — or,
+    /// when masking fails, nothing kept and why said. The scenario feeds
+    /// it a rendered picture where no device is booted.
+    package func keepScreenshot(_ png: Data, source: String, masking values: [String]?) async {
+        do {
+            let shot = try await ScreenshotOCR.masked(png, values: values)
+            lastScreenshotError = nil
+            lastShot = shot
+            lastScreenshot = PaneScreenshot.keep(shot.png, source: source, showingIn: display, caption: shot.caption)
+        } catch {
+            NSSound.beep()
+            lastScreenshotError = error.localizedDescription
+            if let window = view.window, !AppEnvironment.isIsolated {
+                let alert = NSAlert()
+                alert.messageText = "No screenshot was taken"
+                alert.informativeText = error.localizedDescription
+                alert.beginSheetModal(for: window, completionHandler: nil)
+            }
+        }
+    }
+
+    /// The secret values of the tab the column is showing for: its
+    /// environment's (`ScreenshotMask.secretValues(of:)`), set by the window.
+    package var secretValues: () -> [String] = { [] }
+    /// The last camera press's picture and what it hid.
+    package private(set) var lastShot: PictureScreenshot?
+    /// Why the last camera press kept nothing.
+    package private(set) var lastScreenshotError: String?
 
     /// Where the last camera press's picture went.
     package private(set) var lastScreenshot: URL?

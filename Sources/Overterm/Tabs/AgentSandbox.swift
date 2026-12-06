@@ -36,9 +36,17 @@ package enum AgentIsolation: String, Codable, CaseIterable, Identifiable, Sendab
 ///   it). The unsandboxed retry is left as the CLI has it: asked through
 ///   its permissions (Y11) — a stricter `allowUnsandboxedCommands: false`
 ///   of the user's own stays theirs.
-/// - **Codex**: next (Section 11: the D shape, through a permission
-///   profile in `-c` overrides). Its seam is
-///   `AgentLaunch.Facts` and `AgentLaunchFiles.facts`' `.codex` case.
+/// - **Codex**: a permission profile of Overterm's in four `-c` overrides
+///   for that launch (Section 11's D shape, checked with Codex 0.174.0;
+///   `codexOverrides`): `permissions.overterm.extends=":workspace"`, its
+///   `filesystem` granting the shared git folder and a linked worktree's
+///   own gitdir writes and their `config`, `hooks`, `info` reads (Y4),
+///   `network.enabled` — all or nothing (Y5): on when local ports are
+///   wanted (Y6), said "network open" —, and `default_permissions`
+///   picking it. The user's `~/.codex` is never written. Arguments that
+///   pick Codex's sandbox themselves (`-s`, `--full-auto`, `--yolo`…) win
+///   over nothing silently: the sandbox isn't added and the pane says why
+///   (`codexOwnSandbox`, `Launch.conflicting`).
 /// - **Gemini CLI**: stage 3, after Spike H8.
 /// - **opencode, pi**: no sandbox of their own (Y3): said, never offered.
 ///
@@ -52,14 +60,24 @@ package enum AgentSandbox {
         /// The main repository's `.git/info`, denied writes (Y4); nil
         /// outside a repository.
         package var gitInfo: String?
+        /// The repository's shared git folder (the main `.git`), written
+        /// by git in any of its worktrees; nil outside a repository.
+        package var gitCommon: String?
+        /// A linked worktree's own gitdir (`.git/worktrees/<name>`), its
+        /// index and `HEAD`; nil in the main checkout.
+        package var gitWorktree: String?
         /// Local ports open: listening, and reaching every local service (Y6).
         package var loopback: Bool
         /// A `Package.swift` or an Xcode project at the checkout's top:
         /// its builds and tests fail inside (H4), so they run outside, asked (Y12).
         package var macOSProject: Bool
 
-        package init(gitInfo: String? = nil, loopback: Bool = true, macOSProject: Bool = false) {
+        package init(
+            gitInfo: String? = nil, gitCommon: String? = nil, gitWorktree: String? = nil, loopback: Bool = true, macOSProject: Bool = false
+        ) {
             self.gitInfo = gitInfo
+            self.gitCommon = gitCommon
+            self.gitWorktree = gitWorktree
             self.loopback = loopback
             self.macOSProject = macOSProject
         }
@@ -73,19 +91,27 @@ package enum AgentSandbox {
         case sandboxed(Profile)
         /// Asked, but the agent has none Overterm can turn on: why.
         case notPossible(String)
+        /// Asked, but the launch's own arguments pick the agent's sandbox
+        /// (the flag named): Overterm's isn't added, and the pane says so.
+        case conflicting(String)
 
-        /// What the session keeps, so a restored pane comes back sandboxed.
+        /// What the session keeps, so a restored pane comes back sandboxed
+        /// — a conflicting one asks again, and is sandboxed once the
+        /// arguments no longer pick their own.
         package var isolation: AgentIsolation? {
-            if case .sandboxed = self { return .sandbox }
-            return nil
+            switch self {
+            case .sandboxed, .conflicting: .sandbox
+            case .none, .notPossible: nil
+            }
         }
     }
 
     /// `facts` with every agent's sandbox switch set, for reading what a
-    /// sandboxed launch adds (`added`). Only Claude Code's exists yet.
+    /// sandboxed launch adds (`added`): Claude Code's and Codex's.
     package static func asked(_ facts: AgentLaunch.Facts) -> AgentLaunch.Facts {
         var asked = facts
         if asked.claudeSandboxSettings == nil { asked.claudeSandboxSettings = "<sandbox settings>" }
+        if asked.codexSandbox == nil { asked.codexSandbox = Profile() }
         return asked
     }
 
@@ -95,10 +121,13 @@ package enum AgentSandbox {
     package static func added(_ agent: Agent, facts: AgentLaunch.Facts = .init()) -> String? {
         var plain = facts
         plain.claudeSandboxSettings = nil
+        plain.codexSandbox = nil
         let with = AgentLaunch.make(agent, asked(plain))
         let without = AgentLaunch.make(agent, plain)
         guard with != without else { return nil }
-        return AgentCapabilities.added(with, over: without) ?? "its launch"
+        let word = AgentCapabilities.added(with, over: without) ?? "its launch"
+        // Codex's are all `-c`: named by what they make.
+        return word == "-c" ? "a permission profile in -c overrides" : word
     }
 
     /// Whether New Task offers the sandbox for `agent`.
@@ -108,17 +137,34 @@ package enum AgentSandbox {
     package static func whyNot(_ agent: Agent) -> String {
         switch agent {
         case .claude: "Claude Code takes its sandbox for one launch"
-        case .codex: "Not yet — Codex's sandbox comes next (a linked worktree needs its git folders granted)"
+        case .codex: "Codex takes its sandbox for one launch, as a permission profile"
         case .gemini: "Not yet — Gemini CLI's sandbox comes after a check of how it relaunches itself"
         case .opencode: "No sandbox — opencode has none of its own"
         case .pi: "No sandbox — pi has none of its own"
         }
     }
 
-    /// The launch a pane gets when `isolation` is asked for `agent`.
-    package static func launch(for agent: Agent, isolation: AgentIsolation, profile: Profile) -> Launch {
+    /// The launch a pane gets when `isolation` is asked for `agent`;
+    /// `arguments`: everything else on its line — the permission mode's
+    /// flags, Settings ▸ Agents' and the task's arguments.
+    package static func launch(for agent: Agent, isolation: AgentIsolation, profile: Profile, arguments: String = "") -> Launch {
         guard isolation == .sandbox else { return .none }
-        return offered(agent) ? .sandboxed(profile) : .notPossible(whyNot(agent))
+        guard offered(agent) else { return .notPossible(whyNot(agent)) }
+        if let flag = conflict(agent, arguments: arguments) { return .conflicting(flag) }
+        return .sandboxed(profile)
+    }
+
+    /// The flag in `arguments` that picks `agent`'s sandbox itself; nil
+    /// when none does. Only Codex's are read: Claude Code's sandbox has no
+    /// flag of its own, and its settings merge.
+    package static func conflict(_ agent: Agent, arguments: String) -> String? {
+        agent == .codex ? codexOwnSandbox(arguments) : nil
+    }
+
+    /// Why a conflicting launch has no sandbox, in the pane's, New Task's
+    /// and Settings' words.
+    package static func conflictNote(_ agent: Agent, flag: String) -> String {
+        "\(agent.productName)'s arguments pick its sandbox themselves (\(flag)), so Overterm's isn't added and \(agent.productName) runs as they say — remove it from the permission mode, Settings ▸ Agents' arguments or the task's to have it"
     }
 
     // MARK: Claude Code
@@ -152,6 +198,95 @@ package enum AgentSandbox {
         return "claude-sandbox-\(digest).json"
     }
 
+    // MARK: Codex
+
+    /// The permission profile's name, Overterm's in the launch's overrides.
+    package static let codexProfileName = "overterm"
+
+    /// Codex's flags that pick its sandbox, or none: with any of them the
+    /// profile isn't added — which one wins over `default_permissions` was
+    /// never checked, and a silent loser would say "sandbox" falsely.
+    package static let codexSandboxFlags = ["-s", "--sandbox", "--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo"]
+    /// Config keys a `-c` of the user's may set that pick or shape it.
+    package static let codexSandboxKeys = ["sandbox_mode", "sandbox_workspace_write", "default_permissions", "permissions."]
+
+    /// The first word of `arguments` that picks Codex's sandbox itself:
+    /// a flag of `codexSandboxFlags` (`--sandbox=…`, `-sread-only` too),
+    /// or a `-c`/`--config` setting one of `codexSandboxKeys`. Pure.
+    package static func codexOwnSandbox(_ arguments: String) -> String? {
+        let words = arguments.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'\"")) }
+        func picksKey(_ value: String) -> Bool {
+            let key = value.trimmingCharacters(in: CharacterSet(charactersIn: "'\"")).prefix { $0 != "=" }.trimmingCharacters(in: .whitespaces)
+            return codexSandboxKeys.contains { $0.hasSuffix(".") ? key.hasPrefix($0) : key == $0 || key.hasPrefix($0 + ".") }
+        }
+        for (index, word) in words.enumerated() {
+            if word == "--" { return nil }
+            if codexSandboxFlags.contains(word) { return word }
+            if word.hasPrefix("--sandbox=") { return "--sandbox" }
+            if word.hasPrefix("-s"), !word.hasPrefix("--"), word.count > 2 { return "-s" }
+            if word == "-c" || word == "--config", index + 1 < words.count, picksKey(words[index + 1]) {
+                return word + " " + words[index + 1].prefix { $0 != "=" }
+            }
+            for prefix in ["--config=", "-c="] where word.hasPrefix(prefix) {
+                let value = String(word.dropFirst(prefix.count))
+                if picksKey(value) { return prefix.dropLast() + " " + value.prefix { $0 != "=" } }
+            }
+            if word.hasPrefix("-c"), !word.hasPrefix("--"), word.count > 2, !word.hasPrefix("-c="), picksKey(String(word.dropFirst(2))) {
+                return "-c " + word.dropFirst(2).prefix { $0 != "=" }
+            }
+        }
+        return nil
+    }
+
+    /// One TOML basic string: `"` and `\` escaped, control characters as
+    /// `\uXXXX`. Pure.
+    package static func tomlString(_ text: String) -> String {
+        var out = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case _ where scalar.value < 0x20 || scalar.value == 0x7F: out += String(format: "\\u%04X", scalar.value)
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        return out + "\""
+    }
+
+    /// The profile's `filesystem` entries, in order: the shared git folder
+    /// and a linked worktree's own gitdir written — the index, `HEAD`,
+    /// objects and refs, without which no commit works (H2, columns A–C)
+    /// — and the shared folder's `config`, `hooks` and `info` read (Y4,
+    /// column D). In the main checkout (no gitdir of its own) its `.git`
+    /// is the gitdir: granted once, the same three read. Outside a
+    /// repository, none: plain `:workspace`.
+    package static func codexFilesystem(_ profile: Profile) -> [(path: String, access: String)] {
+        guard let common = profile.gitCommon else { return [] }
+        var entries = [(path: common, access: "write")]
+        if let own = profile.gitWorktree, own != common { entries.append((own, "write")) }
+        let base = URL(fileURLWithPath: common, isDirectory: true)
+        for name in ["config", "hooks", "info"] { entries.append((base.appendingPathComponent(name).path, "read")) }
+        return entries
+    }
+
+    /// The `-c` overrides of a sandboxed Codex launch, each one shell
+    /// word: the profile extending `:workspace`, its filesystem, its
+    /// network (open when local ports are wanted — Codex has no
+    /// loopback-only switch without its experimental proxy, Y5), and
+    /// `default_permissions` picking it. Paths are TOML strings inside a
+    /// single-quoted word. Pure.
+    package static func codexOverrides(_ profile: Profile) -> String {
+        let name = codexProfileName
+        var values = ["permissions.\(name).extends=\":workspace\""]
+        let entries = codexFilesystem(profile)
+        if !entries.isEmpty {
+            values.append("permissions.\(name).filesystem={" + entries.map { tomlString($0.path) + "=" + tomlString($0.access) }.joined(separator: ",") + "}")
+        }
+        values.append("permissions.\(name).network.enabled=\(profile.loopback)")
+        values.append("default_permissions=\"\(name)\"")
+        return values.map { "-c " + AgentLaunch.quoted($0) }.joined(separator: " ")
+    }
+
     // MARK: The chip
 
     /// The pane chip's words and its help; nil when nothing was asked.
@@ -161,22 +296,46 @@ package enum AgentSandbox {
             return nil
         case .notPossible(let why):
             return ("no sandbox", why + ".")
+        case .conflicting(let flag):
+            return ("no sandbox · \(flag)", conflictNote(agent ?? .codex, flag: flag) + ".")
         case .sandboxed(let profile):
             let name = agent?.productName ?? "The agent"
+            let codex = agent == .codex
             var help = [
-                "\(name)'s own sandbox, turned on for this launch by Overterm's settings file: its shell commands write only in this checkout, temp and the repository's shared .git — never its config, hooks or info",
-                profile.loopback
-                    ? "Local ports open: a dev server can listen, and every local service — another worktree's server, a database, Overterm's bridge — can be reached (agents.sandboxLoopback)"
-                    : "Local ports closed: nothing can listen or reach a local service (agents.sandboxLoopback)",
-                "Docker's socket and SSH's agent are out of reach; the Keychain asks before giving anything",
-                "The agent itself, its MCP tools and its hooks run outside the sandbox",
+                codex
+                    ? "\(name)'s own sandbox, turned on for this launch by a permission profile in -c overrides: its shell commands write only in this worktree, temp and the repository's shared .git — never its config, hooks or info"
+                    : "\(name)'s own sandbox, turned on for this launch by Overterm's settings file: its shell commands write only in this checkout, temp and the repository's shared .git — never its config, hooks or info",
+                networkNote(agent, loopback: profile.loopback),
+                codex
+                    ? "Docker's socket and SSH's agent are out of reach"
+                    : "Docker's socket and SSH's agent are out of reach; the Keychain asks before giving anything",
+                codex ? "Codex itself and its MCP tools run outside the sandbox" : "The agent itself, its MCP tools and its hooks run outside the sandbox",
                 "A command that fails inside may be retried outside: \(name) asks first",
             ]
             if profile.macOSProject { help.append(buildsNote) }
-            var text = "sandbox · " + (profile.loopback ? "loopback open" : "loopback closed")
+            var text = "sandbox · " + networkWords(agent, loopback: profile.loopback)
             if profile.macOSProject { text += " · builds outside" }
             return (text, help.joined(separator: ". ") + ".")
         }
+    }
+
+    /// The chip's network words: Claude Code opens local ports alone;
+    /// Codex can only open the whole network (Y5), so it says so.
+    package static func networkWords(_ agent: Agent?, loopback: Bool) -> String {
+        agent == .codex ? (loopback ? "network open" : "network closed") : (loopback ? "loopback open" : "loopback closed")
+    }
+
+    /// What the network setting means for `agent`, in the chip's help and
+    /// New Task's note.
+    package static func networkNote(_ agent: Agent?, loopback: Bool) -> String {
+        if agent == .codex {
+            return loopback
+                ? "The network is open: Codex has no switch for local ports alone, so a dev server can listen, and every local service — another worktree's server, a database, Overterm's bridge — and the internet can be reached; the Keychain asks before giving anything (agents.sandboxLoopback)"
+                : "The network is closed: nothing listens, nothing local or remote is reached — installs from a registry and the Keychain fail inside (agents.sandboxLoopback)"
+        }
+        return loopback
+            ? "Local ports open: a dev server can listen, and every local service — another worktree's server, a database, Overterm's bridge — can be reached (agents.sandboxLoopback)"
+            : "Local ports closed: nothing can listen or reach a local service (agents.sandboxLoopback)"
     }
 
     /// Y12, said wherever a macOS project's sandbox is.
@@ -185,12 +344,17 @@ package enum AgentSandbox {
 
     // MARK: The checkout
 
-    /// `folder`'s profile: its repository's `.git/info`, whether it is a
-    /// macOS project, and the loopback setting.
+    /// `folder`'s profile: its repository's shared git folder and
+    /// `.git/info`, a linked worktree's own gitdir, whether it is a macOS
+    /// project, and the loopback setting.
     package static func profile(in folder: URL, loopback: Bool) -> Profile {
         let top = checkoutTop(of: folder)
-        let info = top.flatMap { gitCommonDirectory(of: $0) }?.appendingPathComponent("info", isDirectory: true).standardizedFileURL.path
-        return Profile(gitInfo: info, loopback: loopback, macOSProject: isMacOSProject(top ?? folder))
+        let dirs = top.flatMap { gitDirectories(of: $0) }
+        let common = dirs?.common.standardizedFileURL
+        let own = dirs.flatMap { $0.gitdir.standardizedFileURL == $0.common.standardizedFileURL ? nil : $0.gitdir.standardizedFileURL }
+        return Profile(
+            gitInfo: common?.appendingPathComponent("info", isDirectory: true).standardizedFileURL.path, gitCommon: common?.path,
+            gitWorktree: own?.path, loopback: loopback, macOSProject: isMacOSProject(top ?? folder))
     }
 
     /// The checkout `folder` is in: the nearest folder up holding `.git`
@@ -208,23 +372,26 @@ package enum AgentSandbox {
     /// The repository's shared git folder for a checkout's top: `.git`
     /// itself, or — a linked worktree — the main `.git` its gitdir's
     /// `commondir` names. Files only, no git run.
-    package static func gitCommonDirectory(of top: URL) -> URL? {
+    package static func gitCommonDirectory(of top: URL) -> URL? { gitDirectories(of: top)?.common.standardizedFileURL }
+
+    /// A checkout's gitdir (its `.git` folder, or the one its `.git` file
+    /// names) and the shared folder (`commondir`, else the gitdir).
+    package static func gitDirectories(of top: URL) -> (gitdir: URL, common: URL)? {
         let dotGit = top.appendingPathComponent(".git")
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dotGit.path, isDirectory: &isDirectory) else { return nil }
-        if isDirectory.boolValue { return dotGit.standardizedFileURL }
+        if isDirectory.boolValue { return (dotGit.standardizedFileURL, dotGit.standardizedFileURL) }
         guard let text = try? String(contentsOf: dotGit, encoding: .utf8),
             let line = text.split(separator: "\n").first(where: { $0.hasPrefix("gitdir:") })
         else { return nil }
         let path = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
-        let gitdir = path.hasPrefix("/") ? URL(fileURLWithPath: path, isDirectory: true) : top.appendingPathComponent(path, isDirectory: true)
-        guard let common = try? String(contentsOf: gitdir.appendingPathComponent("commondir"), encoding: .utf8) else {
-            return gitdir.standardizedFileURL
-        }
+        let gitdir = (path.hasPrefix("/") ? URL(fileURLWithPath: path, isDirectory: true) : top.appendingPathComponent(path, isDirectory: true))
+            .standardizedFileURL
+        guard let common = try? String(contentsOf: gitdir.appendingPathComponent("commondir"), encoding: .utf8) else { return (gitdir, gitdir) }
         let named = common.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !named.isEmpty else { return gitdir.standardizedFileURL }
+        guard !named.isEmpty else { return (gitdir, gitdir) }
         let url = named.hasPrefix("/") ? URL(fileURLWithPath: named, isDirectory: true) : gitdir.appendingPathComponent(named, isDirectory: true)
-        return url.standardizedFileURL
+        return (gitdir, url.standardizedFileURL)
     }
 
     /// A `Package.swift`, an `.xcodeproj` or an `.xcworkspace` at `top`.

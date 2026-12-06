@@ -27,10 +27,13 @@ package struct AgentText: Sendable, Equatable {
 
     package var isEmpty: Bool { text.isEmpty }
 
-    /// `Secrets`' rules for what an agent reads, in Terraform's order.
+    /// `Secrets`' rules for what an agent reads, in Terraform's order —
+    /// then the token shapes a terminal's text may carry with no name
+    /// beside them (`Secrets.maskTokens`: an OpenAI or Anthropic key, a
+    /// private key cut short), as every other text leaving a pane gets.
     package static func scrub(_ text: String) -> String {
         guard !text.isEmpty else { return text }
-        return Secrets.maskURLs(in: Secrets.scrubCredentials(text))
+        return Secrets.maskURLs(in: Secrets.maskTokens(in: Secrets.scrubCredentials(text)).text)
     }
 
     /// A JSON-RPC reply on its way back over the MCP bridge with every text

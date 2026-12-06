@@ -88,6 +88,77 @@ extension E2ERunner {
         await shotChecks("simulator", taken: { simulator.lastScreenshot }, pane: simulator.view, wait: 25)
     }
 
+    /// Screenshot masking, stage 2: the simulator's camera masks by OCR.
+    /// No device need be booted: a picture rendered here, with a token and
+    /// the tab's secret env value in it, goes through the same function the
+    /// camera hands the device's screen to (`keepScreenshot`).
+    func simulatorMaskChecks(_ simulator: SimulatorViewController, tab: Tab) async {
+        let secret = "sim-secret-value-5678"
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+        tab.terminal.kubePodEnv = [(key: "SIM_API_TOKEN", value: secret)]
+        defer { tab.terminal.kubePodEnv = [] }
+        let values = simulator.secretValues()
+        check("the simulator's camera reads the selected tab's secret env values", values.contains(secret))
+        check(
+            "…and its help says it reads by OCR and ⌥-click takes it unmasked", simulator.cameraButton.toolTip?.contains("OCR") == true && simulator.cameraButton.toolTip?.contains("⌥-click") == true)
+
+        let (png, parts) = Self.renderLines([["Token", token], ["Env", secret], ["Nothing", "secret", "here"]])
+        await simulator.keepScreenshot(png, source: "Rendered device", masking: values)
+        guard let file = simulator.lastScreenshot, let shot = simulator.lastShot else {
+            return check("the rendered picture is kept, masked", false, simulator.lastScreenshotError ?? "")
+        }
+        let image = (try? Data(contentsOf: file)).flatMap { NSBitmapImageRep(data: $0)?.cgImage }
+        let bytes = image.map(ScreenshotMask.rgba) ?? []
+        func boxed(_ rect: CGRect) -> Bool { ScreenshotMask.isBox(bytes, width: image?.width ?? 0, x: Int(rect.midX), y: Int(rect.midY)) }
+        let seen = [boxed(parts[0][1]), boxed(parts[1][1]), boxed(parts[0][0]), parts[2].contains(where: boxed)]
+        check("the token and the env value are boxed by what OCR read — the words beside them and the plain line not", seen == [true, true, false, false], "\(seen)")
+        check("…counted", shot.masked && shot.hidden == 2, shot.caption)
+        let thumbnail = Self.find(ScreenshotThumbnailView.self, in: simulator.view) { _ in true }
+        check("…its thumbnail says how many and that OCR may miss some", thumbnail?.caption == "2 regions hidden · read by OCR, may miss some", thumbnail?.caption ?? "none")
+        thumbnail?.removeFromSuperview()
+
+        await simulator.keepScreenshot(png, source: "Rendered device", masking: nil)
+        check("⌥-click: the screen as it shows, nothing boxed", simulator.lastShot?.masked == false && simulator.lastShot?.png == png)
+        Self.find(ScreenshotThumbnailView.self, in: simulator.view) { _ in true }?.removeFromSuperview()
+
+        let before = simulator.lastScreenshot
+        await simulator.keepScreenshot(Data("not a picture".utf8), source: "Rendered device", masking: values)
+        check("a picture OCR can't read never leaves, and why is said", simulator.lastScreenshot == before && simulator.lastScreenshotError != nil)
+    }
+
+    /// Black text on white, a row each line; where each word is (pixels,
+    /// top-left origin).
+    static func renderLines(_ lines: [[String]], width: Int = 1400, rowHeight: Int = 120) -> (png: Data, parts: [[CGRect]]) {
+        let height = rowHeight * (lines.count + 1)
+        guard
+            let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return (Data(), []) }
+        context.setFillColor(.white)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 44, weight: .regular), .foregroundColor: NSColor.black]
+        let space = NSAttributedString(string: " ", attributes: attributes).size().width
+        var parts: [[CGRect]] = []
+        for (row, words) in lines.enumerated() {
+            var x: CGFloat = 40
+            let baseline = CGFloat(height - rowHeight * (row + 1))
+            var rects: [CGRect] = []
+            for word in words {
+                let text = NSAttributedString(string: word, attributes: attributes)
+                let size = text.size()
+                text.draw(at: CGPoint(x: x, y: baseline))
+                rects.append(CGRect(x: x, y: CGFloat(height) - baseline - size.height, width: size.width, height: size.height))
+                x += size.width + space
+            }
+            parts.append(rects)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return (context.makeImage().flatMap(ScreenshotMask.png) ?? Data(), parts)
+    }
+
     private func shotChecks(_ name: String, taken: @escaping () -> URL?, pane: NSView, wait: Double = 5) async {
         let arrived = await eventually(wait) { taken() != nil }
         guard arrived, let file = taken() else { return check("the \(name)'s camera takes a picture", false) }

@@ -228,12 +228,10 @@ package struct NewTaskView: View {
                         )
                         .accessibilityIdentifier("newTask.isolation")
                         if isolation == .sandbox {
-                            fieldNote(
-                                (
-                                    Settings.shared.agentSandboxLoopback
-                                        ? "Local ports stay open: a dev server works, and every local service is reachable (Settings ▸ Agents)."
-                                        : "Local ports closed: nothing listens, nothing local is reached (Settings ▸ Agents).", false
-                                ))
+                            fieldNote((AgentSandbox.networkNote(agent, loopback: Settings.shared.agentSandboxLoopback) + ".", false))
+                            if let flag = AgentSandbox.conflict(agent, arguments: sandboxArguments(agent)) {
+                                fieldNote((AgentSandbox.conflictNote(agent, flag: flag) + ".", true)).accessibilityIdentifier("newTask.isolationConflict")
+                            }
                             if macOSProject { fieldNote((AgentSandbox.buildsNote + ".", false)).accessibilityIdentifier("newTask.isolationBuilds") }
                         }
                     } else {
@@ -446,6 +444,13 @@ package struct NewTaskView: View {
     package nonisolated static func startingAgent(_ preferred: Agent?, _ agents: [Agent: AgentFinder.Result]) -> Agent? {
         guard let preferred, agents[preferred]?.isNotFound != true else { return nil }
         return preferred
+    }
+
+    /// What the launch's line would carry besides the sandbox: the mode's
+    /// flags, Settings ▸ Agents' and this task's arguments.
+    private func sandboxArguments(_ agent: Agent) -> String {
+        [Settings.shared.launchArguments(for: agent, mode: permissionMode), TaskPreset.argumentsLine(arguments)].filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 
     private func fieldNote(_ note: (text: String, isProblem: Bool)) -> some View {
