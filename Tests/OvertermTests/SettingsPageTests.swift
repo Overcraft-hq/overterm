@@ -267,6 +267,15 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertTrue(inside.candidates.contains { $0.label == "appearance.fontSize" })
     }
 
+    /// Accepted with the caret inside a key, the word's tail is replaced
+    /// too (no `appearance.fontSizeSize`); the quote and colon past it stay.
+    func testACompletionReplacesTheWordsRestAfterTheCaret() {
+        XCTAssertEqual(SettingsJSONCompletion.rest("Size\": 13,"), "Size")
+        XCTAssertEqual(SettingsJSONCompletion.rest("\": 13,"), "")
+        XCTAssertEqual(SettingsJSONCompletion.rest("ue,"), "ue")
+        XCTAssertEqual(SettingsJSONCompletion.rest(""), "")
+    }
+
     /// A choice's values in its string, a toggle's true and false bare.
     func testValuesCompleteFromTheKeysKind() throws {
         let confirm = try XCTUnwrap(SettingsJSONCompletion.complete("  \"general.confirmClose\": \"wh", keybindings: false))

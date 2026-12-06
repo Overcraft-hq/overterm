@@ -55,6 +55,12 @@ package enum SettingsJSONCompletion {
         return Answer(typed: place.typed, candidates: found)
     }
 
+    /// The rest of the word after the caret (`Size` in `"appearance.font|Size"`):
+    /// a completion replaces it too, never the closing quote or colon past it.
+    package static func rest(_ after: String) -> String {
+        String(after.prefix(while: isWord))
+    }
+
     enum Slot: Equatable {
         case key
         /// After `"key":` — in a string (`quoted`) or bare (a toggle's).
@@ -175,16 +181,21 @@ extension EditorViewController {
         let lineStart = text.lineRange(for: NSRange(location: caret, length: 0)).location
         let before = text.substring(with: NSRange(location: lineStart, length: caret - lineStart))
         guard let answer = SettingsJSONCompletion.complete(before, keybindings: keybindings) else { return false }
+        let lineEnd = NSMaxRange(text.lineRange(for: NSRange(location: caret, length: 0)))
+        let rest = SettingsJSONCompletion.rest(text.substring(with: NSRange(location: caret, length: lineEnd - caret)))
         let keyColor = theme.style(for: "property")?.color ?? theme.info
         let valueColor = theme.style(for: "string")?.color ?? theme.hint
+        let anchor = caret - (answer.typed as NSString).length
+        // The whole word, the part after the caret too: accepted with the
+        // caret inside a key, its tail isn't left behind it.
+        let word = LSP.Range(start: lspPosition(of: anchor), end: lspPosition(of: caret + (rest as NSString).length))
         let candidates = answer.candidates.map { found in
             CompletionState.Candidate(
                 label: found.label, filterText: found.label, insertText: found.label, isSnippet: false, badge: found.badge,
-                badgeColor: found.badge == "key" ? keyColor : valueColor, detail: found.detail, edit: nil, additionalEdits: [], sortText: found.label,
-                fromServer: false)
+                badgeColor: found.badge == "key" ? keyColor : valueColor, detail: found.detail, edit: LSP.TextEdit(range: word, newText: found.label),
+                additionalEdits: [], sortText: found.label, fromServer: false)
         }
         completionRequests += 1
-        let anchor = caret - (answer.typed as NSString).length
         var state = CompletionState(anchor: anchor, requestedAt: caret, buffer: buffer, candidates: candidates, generation: completionRequests)
         state.shown = Array(candidates.indices)
         completion = state
