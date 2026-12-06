@@ -440,6 +440,10 @@ package enum KeyCommands {
         .init("notes.livePreview", "Live Preview", group: "Panels"),
         // NOTE-N4: no key by default; bindable.
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
+        // NOTE-G12: a drawing as a picture; no key by default (D-21), bindable.
+        .init("notes.copyDrawingPNG", "Copy Drawing as PNG", group: "Panels"),
+        .init("notes.copyDrawingSVG", "Copy Drawing as SVG", group: "Panels"),
+        .init("notes.exportDrawing", "Export Drawing…", group: "Panels"),
         // NOTE-G13: no key by default (⌘P is Go to File); bindable.
         .init("notes.print", "Print Note…", group: "Panels"),
         .init("notes.exportPDF", "Export Note as PDF…", group: "Panels"),

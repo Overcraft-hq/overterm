@@ -1,5 +1,6 @@
 #if E2E
 import AppKit
+import GhosttyKit
 
 /// Notes ▸ New Drawing: an Excalidraw canvas in the editor, written as
 /// Obsidian Excalidraw writes it — elements drawn are in the file, the
@@ -86,6 +87,20 @@ extension E2ERunner {
             await pause(0.2)
         }
         check("reopened, the canvas shows what was drawn", count >= 3, "\(count) elements")
+
+        // NOTE-G12: the drawing as a picture — Export Drawing… and Copy as PNG.
+        let svgFile = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-e2e-drawing-\(UUID().uuidString).svg")
+        defer { try? FileManager.default.removeItem(at: svgFile) }
+        var exported: Bool?
+        app.exportDrawing(reopened, to: svgFile) { exported = $0 }
+        _ = await eventually(10) { exported != nil }
+        let svgText = (try? String(contentsOf: svgFile, encoding: .utf8)) ?? ""
+        check("Export Drawing… writes a non-empty SVG", exported == true && svgText.hasPrefix("<svg") && svgText.contains("<path"), String(svgText.prefix(200)))
+        var copied: Bool?
+        app.copyDrawing(svg: false) { copied = $0 }
+        _ = await eventually(10) { copied != nil }
+        let png = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD)?.data(forType: .png)
+        check("Copy Drawing as PNG puts a picture on the clipboard", copied == true && png?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true, "\(png?.count ?? 0) bytes")
 
         // Somebody else's edit (Obsidian, an agent): the canvas follows it.
         if let text = try? String(contentsOf: url, encoding: .utf8), let file = DrawingFile.parse(text, markdown: true) {

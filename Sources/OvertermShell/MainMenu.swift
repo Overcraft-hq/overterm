@@ -258,6 +258,9 @@ package enum MainMenu {
         notes.addItem(.separator())
         command(notes, "Print Note…", #selector(TerminalWindowController.printNote(_:)), "notes.print")
         command(notes, "Export Note as PDF…", #selector(TerminalWindowController.exportNoteAsPDF(_:)), "notes.exportPDF")
+        command(notes, "Copy Drawing as PNG", #selector(TerminalWindowController.copyDrawingAsPNG(_:)), "notes.copyDrawingPNG")
+        command(notes, "Copy Drawing as SVG", #selector(TerminalWindowController.copyDrawingAsSVG(_:)), "notes.copyDrawingSVG")
+        command(notes, "Export Drawing…", #selector(TerminalWindowController.exportDrawing(_:)), "notes.exportDrawing")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 
