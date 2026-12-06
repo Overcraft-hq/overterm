@@ -10,6 +10,40 @@ extension E2ERunner {
         await searchResultsChecks()
         valueFieldChecks()
         await ghosttyConfigChecks()
+        await jsonEditorChecks()
+    }
+
+    /// SET-U11: the JSON view is the app's embedded editor — JSON's grammar,
+    /// the draft both ways, the schema's keys completed, ⌘S the page's Save.
+    private func jsonEditorChecks() async {
+        let settings = Settings.shared
+        let page = app.settingsPage
+        let before = settings.fileText
+        app.openSettings(.general)
+        page.mode = .json
+        check(
+            "the JSON view is the app's editor, showing the page's buffer",
+            await eventually(3) { page.madeJSONEditor?.active === page.jsonBuffer && page.jsonBuffer.storage.string == settings.fileText })
+        guard let editor = page.madeJSONEditor else { return }
+        check("coloured as JSON", page.jsonBuffer.language?.id == "json", page.jsonBuffer.language?.id ?? "nil")
+        let typed = "{\n  \"general.confirmClose\": \"whenRunning\",\n  \"appearance.font"
+        EditorViewController.replaceWhole(page.jsonBuffer, with: typed)
+        check("what the editor holds is the draft", page.draft == typed && page.draftEdited)
+        editor.textView.setSelectedRange(NSRange(location: (typed as NSString).length, length: 0))
+        let offered = editor.updateSettingsJSONCompletion(keybindings: false)
+        check(
+            "a key completes from the schema", offered && editor.completion?.candidates.contains { $0.label == "appearance.fontSize" } == true,
+            editor.completion?.candidates.prefix(5).map(\.label).joined(separator: ", ") ?? "nil")
+        editor.dismissCompletion()
+        page.reload(saved: settings.fileText)
+        check("a reload reaches the editor", page.jsonBuffer.storage.string == settings.fileText && !page.draftEdited)
+        let saved = settings.fileText + "// saved with ⌘S\n"
+        EditorViewController.replaceWhole(page.jsonBuffer, with: saved)
+        editor.saveDocument(nil)
+        check("⌘S in the editor is the page's Save", await eventually(3) { settings.fileText == saved && !page.draftEdited }, settings.fileText)
+        settings.save(text: before)
+        _ = await eventually(3) { settings.fileText == before }
+        page.show(.general)
     }
 
     /// SET-U13: Ghostty's config opens in Overterm's editor; missing, it is

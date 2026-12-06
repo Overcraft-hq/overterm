@@ -5326,6 +5326,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 if !editorKeys.isEmpty {
                     self.editor?.applySettings(editorKeys)
                     self.kubernetesPage.madeYAMLEditor?.applySettings(editorKeys)
+                    self.settingsPage.madeJSONEditor?.applySettings(editorKeys)
                 }
             }
             .store(in: &cancellables)
@@ -5384,6 +5385,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // its own vocabulary for them (EditorTheme).
         editor?.applyTerminalColors()
         kubernetesPage.madeYAMLEditor?.applyTerminalColors()
+        settingsPage.madeJSONEditor?.applyTerminalColors()
     }
 
     /// The overrides file from both files; Ghostty reloads only when it changed.

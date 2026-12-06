@@ -213,4 +213,49 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(opened, [page.ghosttyConfig])
         XCTAssertTrue((try? String(contentsOf: page.ghosttyConfig, encoding: .utf8))?.hasPrefix("# Ghostty config") == true)
     }
+
+    // MARK: SET-U11
+
+    /// Keys complete from the schema inside a key's string.
+    func testKeysCompleteFromTheSchema() throws {
+        let answer = try XCTUnwrap(SettingsJSONCompletion.complete("  \"appearance.font", keybindings: false))
+        XCTAssertEqual(answer.typed, "appearance.font")
+        XCTAssertTrue(answer.candidates.contains { $0.label == "appearance.fontSize" && $0.badge == "key" })
+        XCTAssertTrue(answer.candidates.allSatisfy { $0.label.lowercased().contains("appearance.font") })
+        // After a comma or a brace on the line, too; all of them with nothing typed.
+        XCTAssertNotNil(SettingsJSONCompletion.complete("{ \"a\": 1, \"general.", keybindings: false))
+        XCTAssertEqual(SettingsJSONCompletion.complete("  \"", keybindings: false)?.candidates.count, min(200, SettingsSchema.all.count))
+        // Something only inside the word: found, after those that start with it.
+        let inside = try XCTUnwrap(SettingsJSONCompletion.complete("  \"fontSize", keybindings: false))
+        XCTAssertTrue(inside.candidates.contains { $0.label == "appearance.fontSize" })
+    }
+
+    /// A choice's values in its string, a toggle's true and false bare.
+    func testValuesCompleteFromTheKeysKind() throws {
+        let confirm = try XCTUnwrap(SettingsJSONCompletion.complete("  \"general.confirmClose\": \"wh", keybindings: false))
+        XCTAssertEqual(confirm.typed, "wh")
+        XCTAssertEqual(confirm.candidates.map(\.label), ["whenRunning"])
+        let toggle = try XCTUnwrap(SettingsSchema.all.first { if case .toggle = $0.kind { return $0.defaultValue != nil } else { return false } })
+        let bools = try XCTUnwrap(SettingsJSONCompletion.complete("  \"\(toggle.key)\": ", keybindings: false))
+        XCTAssertEqual(bools.candidates.map(\.label), ["true", "false"])
+        XCTAssertNil(SettingsJSONCompletion.complete("  \"\(toggle.key)\": \"", keybindings: false), "a toggle isn't a string")
+        XCTAssertNil(SettingsJSONCompletion.complete("  \"no.such.key\": \"", keybindings: false))
+    }
+
+    /// keybindings.json: its two fields, and a command's id in "command".
+    func testCommandsCompleteInKeybindings() throws {
+        let command = try XCTUnwrap(SettingsJSONCompletion.complete("  { \"key\": \"cmd+y\", \"command\": \"tabs.n", keybindings: true))
+        XCTAssertTrue(command.candidates.contains { $0.label == "tabs.new" && $0.detail == "New Tab" })
+        XCTAssertEqual(SettingsJSONCompletion.complete("  { \"", keybindings: true)?.candidates.map(\.label), ["key", "command"])
+        XCTAssertNil(SettingsJSONCompletion.complete("  { \"key\": \"cmd", keybindings: true), "a key is pressed, not completed")
+    }
+
+    /// Nothing offered in a comment, past a value, or for what is typed whole.
+    func testNothingIsOfferedOutsideAKeyOrValue() {
+        XCTAssertNil(SettingsJSONCompletion.complete("  // \"appearance.", keybindings: false))
+        XCTAssertNil(SettingsJSONCompletion.complete("  \"a\": 1 // \"appearance.", keybindings: false))
+        XCTAssertNil(SettingsJSONCompletion.complete("  \"general.confirmClose\": \"whenRunning\",", keybindings: false))
+        XCTAssertNil(SettingsJSONCompletion.complete("  \"general.confirmClose\": \"whenRunning", keybindings: false))
+        XCTAssertNil(SettingsJSONCompletion.complete("  \"has space ", keybindings: false))
+    }
 }

@@ -22,6 +22,13 @@ extension TerminalWindowController {
     /// page shown for the question (SET-U2) — then drops the draft.
     package func settingsWorkspacePage() -> WorkspacePage {
         settingsPage.hostWindow = { [weak self] in self?.window }
+        // The JSON view's editor: the app's, embedded (SET-U11).
+        settingsPage.makeJSONEditor = { [weak self] in
+            guard let self, let theme = self.theme else { return nil }
+            let runtime = GhosttyRuntime.shared
+            return EditorViewController(
+                theme: theme, background: runtime.backgroundColor, foreground: runtime.foregroundColor, opener: self.opener, embedded: true)
+        }
         // A file the page opens (Ghostty's config): the editor, uncovered.
         settingsPage.openFile = { [weak self] url in
             self?.hideOverlay(focus: false)

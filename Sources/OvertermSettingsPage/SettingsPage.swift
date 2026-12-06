@@ -6,7 +6,43 @@ import UniformTypeIdentifiers
 /// What the Settings page shows.
 @MainActor
 package final class SettingsPageModel: ObservableObject {
-    package init() {}
+    package init() {
+        // Typed in the embedded editor: the draft (SET-U11).
+        jsonBuffer.relay.onEdit = { [weak self] in
+            guard let self, self.madeJSONEditor != nil, self.draft != nil else { return }
+            let text = self.jsonBuffer.storage.string
+            if self.draft != text { self.draft = text }
+        }
+        SettingsJSONEditing.register(self)
+    }
+
+    /// The JSON view's text in the app's editor (SET-U11): one buffer,
+    /// never a file of its own — Save writes the draft through the page.
+    package let jsonBuffer = EditorBuffer()
+    /// Made by the window (its theme, its opener); nil until it is.
+    package var makeJSONEditor: (() -> EditorViewController?)?
+    package private(set) var madeJSONEditor: EditorViewController?
+    package var jsonEditor: EditorViewController? {
+        if let made = madeJSONEditor { return made }
+        guard let made = makeJSONEditor?() else { return nil }
+        madeJSONEditor = made
+        pushDraftToBuffer()
+        return madeJSONEditor
+    }
+    /// The file a section's JSON is, by which the buffer is named and coloured.
+    package var jsonFileURL: (SettingsSection) -> URL = { $0 == .shortcuts ? Keybindings.shared.url : Settings.shared.url }
+
+    /// The draft into the editor's buffer, when it was set from outside it
+    /// (the file followed, Reload, another section's file).
+    package func pushDraftToBuffer() {
+        guard madeJSONEditor != nil, let draft else { return }
+        let url = jsonFileURL(section)
+        if jsonBuffer.document.url != url {
+            jsonBuffer.loadVirtual(url, text: draft, attributes: [.font: EditorViewController.font])
+        } else if jsonBuffer.storage.string != draft {
+            EditorViewController.replaceWhole(jsonBuffer, with: draft)
+        }
+    }
 
     package enum Mode: String { case ui, json }
 
@@ -18,7 +54,7 @@ package final class SettingsPageModel: ObservableObject {
     @Published package private(set) var focusRequest = 0
     @Published package var mode: Mode = .ui
     /// The JSON view's text, as typed; nil until the view opens.
-    @Published package var draft: String?
+    @Published package var draft: String? { didSet { pushDraftToBuffer() } }
     /// The file's text the draft began from (SET-U1): while the draft is
     /// untouched it follows the file; edited, a change to the file asks.
     @Published package var draftBase: String?
@@ -1264,9 +1300,20 @@ private struct SettingsJSONView: View {
                 .font(.caption)
                 .accessibilityIdentifier("settings.json.changed")
             }
-            JSONTextView(text: Binding(get: { model.draft ?? saved }, set: { model.draft = $0 }), theme: theme)
-                .background(RoundedRectangle(cornerRadius: 8).fill(theme.selected.opacity(0.35)))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.dimText.opacity(0.2)))
+            Group {
+                // The app's editor: JSON's colours, line numbers, the schema's
+                // keys completed (SET-U11). A page no window made one for
+                // keeps the plain view.
+                if model.draft != nil, let editor = model.jsonEditor {
+                    SettingsEmbeddedEditor(editor: editor, buffer: model.jsonBuffer)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityIdentifier("settings.json.editor")
+                } else {
+                    JSONTextView(text: Binding(get: { model.draft ?? saved }, set: { model.draft = $0 }), theme: theme)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(theme.selected.opacity(0.35)))
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.dimText.opacity(0.2)))
             Group {
                 if let typingError {
                     Label(typingError, systemImage: "xmark.octagon").foregroundStyle(.red)
@@ -1277,8 +1324,8 @@ private struct SettingsJSONView: View {
                 }
                 Text(
                     isKeybindings
-                        ? "Command ids are in Keyboard Shortcuts' UI view, under each name. Comments (//) are fine."
-                        : "Only what differs from the defaults is here; every key is under its setting in the UI view. Comments (//) are fine."
+                        ? "Command ids complete as you type in \"command\" (⌃Space lists them); they are in the UI view too, under each name. Comments (//) are fine."
+                        : "Only what differs from the defaults is here. Keys and their choices complete as you type (⌃Space lists them). Comments (//) are fine."
                 )
                 .foregroundStyle(theme.dimText)
             }
