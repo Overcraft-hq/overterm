@@ -12,6 +12,31 @@ extension E2ERunner {
         await ghosttyConfigChecks()
         await jsonEditorChecks()
         await sectionResetChecks()
+        await pageKeysChecks()
+    }
+
+    /// SET-G4: Keyboard Shortcuts lists the pages' own keys, read only,
+    /// under each page's heading; a search for one finds it there.
+    private func pageKeysChecks() async {
+        let page = app.settingsPage
+        app.openSettings(.shortcuts)
+        page.mode = .ui
+        guard let view = app.settingsView else { return check("the settings view", false) }
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        // Searched, so the rows are near the top rather than below every command.
+        page.search = "docker page"
+        check(
+            "the pages' keys are listed, said to be read only",
+            await eventually(3) { Self.accessibilityPress("settings.pageKeys.note", in: view, press: false) })
+        check(
+            "Docker's selection keys under its heading",
+            await eventually(3) { Self.accessibilityPress("settings.pageKeys.Docker page · The selection", in: view, press: false) })
+        page.search = "cordon"
+        check(
+            "a search finds Kubernetes' cordon key",
+            SettingsSection.shortcuts.matches("cordon") && SettingsSection.pageKeyRows("cordon").contains { $0.heading.hasPrefix("Kubernetes page") })
+        page.search = ""
     }
 
     /// SET-G7: a section's Reset Section… names every setting it takes

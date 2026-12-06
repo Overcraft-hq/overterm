@@ -69,6 +69,15 @@ package enum KubeKeySheet {
         }
     }
 
+    /// The page's own keys as Settings ▸ Keyboard Shortcuts lists them
+    /// (SET-G4): every group but the window's commands, which are rows of
+    /// their own there.
+    package static var pageGroups: [KeySheetGroup] {
+        groups { _ in nil }.filter { $0.group != .window }.map { group in
+            KeySheetGroup(title: group.title, rows: group.rows.map { KeySheetRow(key: $0.key, title: $0.title) })
+        }
+    }
+
     /// What closes the sheet without doing anything else: Esc, or `?` again.
     package static func closes(_ characters: String) -> Bool { characters == "\u{1B}" || characters == KubernetesKey.help.key }
 
