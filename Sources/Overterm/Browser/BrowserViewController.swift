@@ -42,6 +42,23 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private let consolePanel = NSScrollView()
     private let consoleText = NSTextView()
     private var consoleHeight: NSLayoutConstraint!
+    /// The console's chips and filter (BROW-U6), and what of the page's
+    /// log is in its text: each line's entry id and length, in order.
+    package private(set) var consoleFilter = BrowserConsoleFilter()
+    private var shownConsole: [(id: Int, length: Int)] = []
+    private var consoleSession: ObjectIdentifier?
+    private let consoleControls = NSStackView()
+    private var levelChips: [BrowserConsoleFilter.Level: NSButton] = [:]
+    private let consoleFilterField = NSSearchField()
+    private let preserveLog = NSButton(checkboxWithTitle: "Preserve Log", target: nil, action: nil)
+    private let consoleHandle = BrowserConsoleHandle()
+    private var dragStartHeight: CGFloat = 0
+    /// How tall the console opens: as it was last dragged.
+    package private(set) var openConsoleHeight: CGFloat = {
+        let kept = AppEnvironment.defaults.double(forKey: BrowserViewController.consoleHeightKey)
+        return kept >= 60 ? CGFloat(kept) : 160
+    }()
+    package nonisolated static let consoleHeightKey = "browser.consoleHeight"
     package private(set) var isConsoleOpen = false
     package private(set) var zoomButton = NSButton()
     /// Find in the page (BROW-U12): ⌘F shows it, ⌘G ⇧⌘G go on, Esc hides.
@@ -138,7 +155,49 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let clear = NSButton()
         EditorHeaderView.style(clear, "trash", tip: "Clear the Console", color: text, target: self, action: #selector(clearConsole), size: 10)
         let strip = BrowserBackground(color: chrome.stripNS)
-        for view in [consoleButton, clear] as [NSView] {
+        for level in BrowserConsoleFilter.Level.allCases {
+            let chip = NSButton(title: level.rawValue, target: self, action: #selector(toggleLevel(_:)))
+            chip.setButtonType(.pushOnPushOff)
+            chip.bezelStyle = .recessed
+            chip.controlSize = .mini
+            chip.font = .systemFont(ofSize: 10)
+            chip.state = .on
+            chip.identifier = NSUserInterfaceItemIdentifier("browserConsoleLevel-\(level.rawValue)")
+            chip.toolTip = "Show \(level.rawValue.lowercased())"
+            levelChips[level] = chip
+            consoleControls.addArrangedSubview(chip)
+        }
+        consoleFilterField.placeholderString = "Filter"
+        consoleFilterField.controlSize = .mini
+        consoleFilterField.font = .systemFont(ofSize: 10)
+        consoleFilterField.delegate = self
+        consoleFilterField.identifier = NSUserInterfaceItemIdentifier("browserConsoleFilter")
+        consoleFilterField.setAccessibilityLabel("Filter the console")
+        consoleFilterField.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        consoleControls.addArrangedSubview(consoleFilterField)
+        preserveLog.target = self
+        preserveLog.action = #selector(togglePreserveLog)
+        preserveLog.controlSize = .mini
+        preserveLog.font = .systemFont(ofSize: 10)
+        preserveLog.state = BrowserSession.preservesLog ? .on : .off
+        preserveLog.identifier = NSUserInterfaceItemIdentifier("browserConsolePreserve")
+        preserveLog.toolTip = "Keep the log when the page goes somewhere else, a line between pages"
+        consoleControls.addArrangedSubview(preserveLog)
+        consoleControls.orientation = .horizontal
+        consoleControls.spacing = 4
+        consoleControls.isHidden = true
+        consoleHandle.onStart = { [weak self] in
+            guard let self else { return }
+            self.dragStartHeight = self.consoleHeight.constant
+        }
+        consoleHandle.onDrag = { [weak self] dragged in self?.setConsoleHeight((self?.dragStartHeight ?? 0) + dragged) }
+        consoleHandle.onEnd = { [weak self] in
+            guard let self else { return }
+            AppEnvironment.defaults.set(Double(self.openConsoleHeight), forKey: Self.consoleHeightKey)
+        }
+        consoleHandle.isHidden = true
+        consoleHandle.setAccessibilityElement(false)
+        for view in [consoleButton, consoleControls, clear] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
         }
@@ -178,7 +237,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             findBar.addSubview(view)
         }
 
-        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, strip] as [NSView] {
+        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, strip, consoleHandle] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -255,6 +314,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             consoleButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             clear.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -10),
             clear.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            consoleControls.leadingAnchor.constraint(equalTo: consoleButton.trailingAnchor, constant: 12),
+            consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: clear.leadingAnchor, constant: -8),
+            consoleControls.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            consoleHandle.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            consoleHandle.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            consoleHandle.centerYAnchor.constraint(equalTo: consolePanel.topAnchor),
+            consoleHandle.heightAnchor.constraint(equalToConstant: 6),
         ])
         for view in [back, forward, reload, cameraButton, ask, inspect, siteData, external, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
@@ -320,11 +386,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             session.$progress.receive(on: DispatchQueue.main)
                 .sink { [weak self] value in self?.updateProgress(value) }
                 .store(in: &observers)
+            // Another page's log: its own ids, so the text starts again.
+            if consoleSession != ObjectIdentifier(session) { resetConsoleText() }
+            consoleSession = ObjectIdentifier(session)
             session.$console.receive(on: DispatchQueue.main)
                 .sink { [weak self] entries in self?.updateConsole(entries) }
                 .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
+            consoleSession = nil
+            resetConsoleText()
             updateConsole([])
         }
         let showsEmpty = session?.url == nil
@@ -482,7 +553,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     package func controlTextDidChange(_ notification: Notification) {
-        guard (notification.object as? NSSearchField) === findField else { return }
+        let field = notification.object as? NSSearchField
+        if field === consoleFilterField {
+            var filter = consoleFilter
+            filter.text = consoleFilterField.stringValue
+            return setConsoleFilter(filter)
+        }
+        guard field === findField else { return }
         find(backwards: false)
     }
 
@@ -528,16 +605,93 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
         consoleButton.attributedTitle = title
         consoleButton.setAccessibilityLabel("Console: \(errors) errors, \(warnings) warnings")
-        guard isConsoleOpen else { return }
-        let text = NSMutableAttributedString()
-        let mono = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-        for entry in entries.suffix(300) {
-            let color = entry.level == "error" ? theme.error : entry.level == "warn" ? theme.warning : theme.text.withAlphaComponent(0.8)
-            text.append(
-                NSAttributedString(string: "\(entry.level.uppercased().padding(toLength: 5, withPad: " ", startingAt: 0)) \(entry.message)\n", attributes: [.font: mono, .foregroundColor: color]))
+        guard isConsoleOpen, let storage = consoleText.textStorage else { return }
+        // New lines at the end, lines the log let go off the top; the text
+        // is built again only when the page or the filter changed.
+        let shownIDs = shownConsole.map { $0.id }
+        switch consoleFilter.update(shown: shownIDs, entries: entries) {
+        case .rebuild(let all):
+            resetConsoleText()
+            appendConsole(all)
+        case .edit(let drop, let added):
+            if drop > 0 {
+                let length = shownConsole.prefix(drop).reduce(0) { $0 + $1.length }
+                storage.deleteCharacters(in: NSRange(location: 0, length: min(length, storage.length)))
+                shownConsole.removeFirst(drop)
+            }
+            appendConsole(added)
         }
-        consoleText.textStorage?.setAttributedString(text)
+    }
+
+    private func resetConsoleText() {
+        shownConsole = []
+        consoleText.textStorage?.setAttributedString(NSAttributedString())
+    }
+
+    private func appendConsole(_ entries: [BrowserSession.ConsoleEntry]) {
+        guard !entries.isEmpty, let storage = consoleText.textStorage else { return }
+        let text = NSMutableAttributedString()
+        for entry in entries {
+            let line = consoleLine(entry)
+            shownConsole.append((entry.id, line.length))
+            text.append(line)
+        }
+        storage.append(text)
         consoleText.scrollToEndOfDocument(nil)
+    }
+
+    private static let consoleTime: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm:ss.SSS"
+        return formatter
+    }()
+
+    /// One line: its time, its level and what it said — or, between two
+    /// pages' logs, the line naming the new one.
+    private func consoleLine(_ entry: BrowserSession.ConsoleEntry) -> NSAttributedString {
+        let mono = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        if entry.level == BrowserSession.navigationLevel {
+            return NSAttributedString(string: "──── \(entry.message) ────\n", attributes: [.font: mono, .foregroundColor: theme.info])
+        }
+        let color = entry.level == "error" ? theme.error : entry.level == "warn" ? theme.warning : theme.text.withAlphaComponent(0.8)
+        let line = NSMutableAttributedString(
+            string: Self.consoleTime.string(from: entry.time) + " ", attributes: [.font: mono, .foregroundColor: theme.text.withAlphaComponent(0.4)])
+        line.append(
+            NSAttributedString(
+                string: "\(entry.level.uppercased().padding(toLength: 5, withPad: " ", startingAt: 0)) \(entry.message)\n",
+                attributes: [.font: mono, .foregroundColor: color]))
+        return line
+    }
+
+    /// What the console's text holds now — the scenario's.
+    package var consoleShownText: String { consoleText.string }
+
+    /// The chips and the filter: the text built again under them.
+    package func setConsoleFilter(_ filter: BrowserConsoleFilter) {
+        consoleFilter = filter
+        for (level, chip) in levelChips { chip.state = filter.levels.contains(level) ? .on : .off }
+        if consoleFilterField.stringValue != filter.text { consoleFilterField.stringValue = filter.text }
+        resetConsoleText()
+        updateConsole(session?.console ?? [])
+    }
+
+    @objc private func toggleLevel(_ sender: NSButton) {
+        guard let level = levelChips.first(where: { $0.value === sender })?.key else { return }
+        var filter = consoleFilter
+        if sender.state == .on { filter.levels.insert(level) } else { filter.levels.remove(level) }
+        setConsoleFilter(filter)
+    }
+
+    @objc private func togglePreserveLog() { BrowserSession.preservesLog = preserveLog.state == .on }
+
+    /// The console as tall as `height`, within what leaves the page room;
+    /// remembered as the height it opens at.
+    package func setConsoleHeight(_ height: CGFloat) {
+        guard isConsoleOpen else { return }
+        let room = max(60, view.bounds.height - 38 - 30 - 24 - 80)
+        consoleHeight.constant = min(max(60, height), room)
+        openConsoleHeight = consoleHeight.constant
     }
 
     package func setZoomed(_ zoomed: Bool) {
@@ -573,6 +727,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             }
             return false
         }
+        guard control === address else { return false }
         if selector == #selector(NSResponder.insertNewline(_:)) {
             if let url = BrowserLinks.url(fromTyped: address.stringValue) {
                 open(url)
@@ -637,7 +792,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     @objc package func toggleConsole() {
         isConsoleOpen.toggle()
-        consoleHeight.constant = isConsoleOpen ? 160 : 0
+        consoleHeight.constant = isConsoleOpen ? openConsoleHeight : 0
+        consoleControls.isHidden = !isConsoleOpen
+        consoleHandle.isHidden = !isConsoleOpen
+        preserveLog.state = BrowserSession.preservesLog ? .on : .off
+        resetConsoleText()
         updateConsole(session?.console ?? [])
     }
 

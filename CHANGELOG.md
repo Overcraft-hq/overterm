@@ -313,6 +313,7 @@ version is tagged `v<version>`.
 - Browser: a link clicked in the terminal no longer replaces the page you are on — it loads there only on the same host and port, else in that site's open page, else in a new one
 - Simulator: the device you pick stays picked — with two booted, the picker no longer jumps back to the first every three seconds — and is remembered across launches
 - Browser: ⌘F finds in the page (⌘G and ⇧⌘G go on, Esc hides), and ⌘+, ⌘− and ⌘0 zoom it — remembered per site, shown in the address field while it isn't 100%
+- Browser: the console has level chips, a text filter, a time on every line and a height you drag; Preserve Log keeps the log across page loads with a line between pages, and new lines are added rather than the whole log redrawn
 
 ## 1.6.8 — 2026-11-26
 

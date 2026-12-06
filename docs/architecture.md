@@ -3398,6 +3398,15 @@ driving it are in the same window as the code.
   followed while it shows (`followPorts(of:)`, BROW-U4).
 - **Console**: an injected script reports console calls, uncaught errors
   and rejections; the strip at the bottom counts errors and opens the log.
+  Open, it has level chips (Errors, Warnings, Info, Debug) and a text
+  filter (`BrowserConsoleFilter`, pure), each line's time, a height dragged
+  by its top edge (`BrowserConsoleHandle`, kept in `AppEnvironment.defaults`)
+  and Preserve Log (`BrowserSession.preservesLog`): a new page's log goes
+  on under a line naming it rather than starting empty. The page's 500
+  newest lines are kept; a change reaches the text as lines added at the
+  end and lines let go off the top (`BrowserConsoleFilter.update`), built
+  again only when the filter or the page changes (BROW-U6). No JavaScript
+  prompt: Web Inspector has one.
 - **Reload on save** (off by default): an editor save, or the checkout's
   files changing under an agent, reloads a local page.
 - **Agents** (`BrowserBridge`, `BrowserMCP`): an MCP server (streamable

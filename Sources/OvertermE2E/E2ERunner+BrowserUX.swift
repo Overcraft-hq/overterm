@@ -105,5 +105,49 @@ extension E2ERunner {
         browser.zoomPage(0)
         check("⌘0 is actual size again, and forgotten", session.webView.pageZoom == 1 && BrowserZoom.zoom(for: site) == 1)
     }
+
+    /// BROW-U6: the console's timestamps, chips, filter, height and
+    /// Preserve Log, and a new line added to what is shown.
+    func browserConsoleChecks(session: BrowserSession) async {
+        guard let browser = app.browser else { return check("a browser", false) }
+        if !browser.isConsoleOpen { browser.toggleConsole() }
+        defer { if browser.isConsoleOpen { browser.toggleConsole() } }
+        check(
+            "the console shows the page's log, each line with its time",
+            await eventually(3) {
+                browser.consoleShownText.contains("boom on load")
+                    && browser.consoleShownText.range(of: #"\d\d:\d\d:\d\d\.\d\d\d ERROR"#, options: .regularExpression) != nil
+            }, browser.consoleShownText)
+        browser.setConsoleFilter(BrowserConsoleFilter(levels: [.warnings]))
+        check("a level's chip hides the others", !browser.consoleShownText.contains("boom on load"), browser.consoleShownText)
+        browser.setConsoleFilter(BrowserConsoleFilter(text: "BOOM"))
+        check("the filter keeps the lines that say it", browser.consoleShownText.contains("boom on load"), browser.consoleShownText)
+        browser.setConsoleFilter(BrowserConsoleFilter())
+        _ = try? await session.evaluate("console.log('a line logged later'); 1")
+        check(
+            "a new line is added to what shows", await eventually(3) { browser.consoleShownText.hasSuffix("a line logged later\n") },
+            String(browser.consoleShownText.suffix(120)))
+        browser.setConsoleHeight(240)
+        check("the console is as tall as it is dragged", abs(browser.openConsoleHeight - 240) < 0.5, "\(browser.openConsoleHeight)")
+        browser.setConsoleHeight(160)
+
+        BrowserSession.preservesLog = true
+        session.reload()
+        check(
+            "with Preserve Log a new page's log goes on under a line naming it",
+            await eventually(5) {
+                !session.isLoading && session.console.contains { $0.level == BrowserSession.navigationLevel }
+                    && session.console.count { $0.message.contains("boom on load") } >= 2
+            }, session.consoleText())
+        check("…and the line shows", await eventually(3) { browser.consoleShownText.contains("──── Navigated to") }, String(browser.consoleShownText.suffix(160)))
+        BrowserSession.preservesLog = false
+        session.reload()
+        check(
+            "without it, the new page's log starts empty",
+            await eventually(5) {
+                !session.isLoading && !session.console.contains { $0.level == BrowserSession.navigationLevel }
+                    && session.console.contains { $0.message.contains("boom on load") }
+            }, session.consoleText())
+    }
 }
 #endif

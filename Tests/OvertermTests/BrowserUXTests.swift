@@ -94,4 +94,32 @@ final class BrowserUXTests: XCTestCase {
         BrowserZoom.remember(1, for: "localhost", in: defaults)
         XCTAssertNil(defaults.dictionary(forKey: BrowserZoom.key)?["localhost"], "100% is no entry")
     }
+
+    /// BROW-U6: the console's chips and filter, and new lines added rather
+    /// than the text built again.
+    func testTheConsoleFiltersAndOnlyAddsWhatIsNew() {
+        func entry(_ id: Int, _ level: String, _ message: String) -> BrowserSession.ConsoleEntry {
+            BrowserSession.ConsoleEntry(id: id, level: level, message: message, time: Date(timeIntervalSince1970: 0))
+        }
+        let boom = entry(1, "error", "Boom on load"), note = entry(2, "log", "ready"), slow = entry(3, "warn", "slow request")
+        let line = entry(4, BrowserSession.navigationLevel, "Navigated to http://localhost:3000/")
+        var filter = BrowserConsoleFilter()
+        XCTAssertTrue([boom, note, slow, line].allSatisfy(filter.passes), "everything, by default")
+        filter.levels = [.warnings]
+        XCTAssertEqual([boom, note, slow, line].filter(filter.passes).map(\.id), [3, 4], "a chip, and the line between pages always")
+        filter = BrowserConsoleFilter(text: "BOOM")
+        XCTAssertEqual([boom, note, slow].filter(filter.passes).map(\.id), [1], "the text, case aside")
+        XCTAssertEqual(BrowserConsoleFilter.level(of: entry(5, "info", "")), .info)
+        XCTAssertEqual(BrowserConsoleFilter.level(of: entry(6, "debug", "")), .debug)
+
+        let all = BrowserConsoleFilter()
+        XCTAssertEqual(all.update(shown: [], entries: [boom, note]), .rebuild([boom, note]), "nothing shown: built")
+        XCTAssertEqual(all.update(shown: [1, 2], entries: [boom, note, slow]), .edit(dropFirst: 0, append: [slow]), "a new line: added at the end")
+        XCTAssertEqual(all.update(shown: [1, 2, 3], entries: [note, slow]), .edit(dropFirst: 1, append: []), "the log let its oldest go: off the top")
+        XCTAssertEqual(all.update(shown: [1, 2], entries: []), .rebuild([]), "cleared")
+        XCTAssertEqual(all.update(shown: [1, 2], entries: [slow]), .edit(dropFirst: 2, append: [slow]), "a new page's log: the old lines go")
+        XCTAssertEqual(
+            BrowserConsoleFilter(levels: [.errors]).update(shown: [1], entries: [boom, note, slow]), .edit(dropFirst: 0, append: []),
+            "a new line the chips hide: nothing added")
+    }
 }

@@ -40,6 +40,17 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     private var loads: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
     private var nextEntry = 0
     package static let consoleLimit = 500
+    /// The level of the line Preserve Log draws between one page's log and
+    /// the next's (BROW-U6).
+    package nonisolated static let navigationLevel = "navigation"
+    /// The console's Preserve Log: a new page's log goes on under the last
+    /// one's, a line between them, rather than starting empty. The column's
+    /// own state, kept as the console's height is, not a setting.
+    package static var preservesLog: Bool {
+        get { AppEnvironment.defaults.bool(forKey: preserveLogKey) }
+        set { AppEnvironment.defaults.set(newValue, forKey: preserveLogKey) }
+    }
+    package static let preserveLogKey = "browser.consolePreserveLog"
 
     /// `configuration`: WebKit's, for a page another one opened (its
     /// opener's store comes with it). `dataStore`: cookies and storage for
@@ -166,9 +177,14 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package func stop() { webView.stopLoading() }
 
     package func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        // A new page: its console is the one that matters.
-        console = []
+        // A new page: its console is the one that matters — kept under a
+        // line naming the new page when Preserve Log is on.
         errorCount = 0
+        if Self.preservesLog, !console.isEmpty {
+            log(Self.navigationLevel, "Navigated to \(webView.url?.absoluteString ?? "a new page")")
+        } else {
+            console = []
+        }
     }
 
     package func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

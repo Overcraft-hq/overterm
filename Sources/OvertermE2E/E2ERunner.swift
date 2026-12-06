@@ -1233,6 +1233,7 @@ package final class E2ERunner {
         }
         check("the address bar shows it", app.browser?.address.stringValue.hasSuffix("page.html") == true)
         await browserFindAndZoomChecks(session: session)
+        await browserConsoleChecks(session: session)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             app.browser?.toggleConsole()
             await pause(0.4)
