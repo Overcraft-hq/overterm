@@ -10,6 +10,6 @@ package enum DockerFeature {
                 handles: { $0.hasPrefix("docker_") }, enabled: { $0.dockerAgentAccess },
                 unavailable: "Docker isn't available to agents — Settings ▸ Docker.",
                 tools: { DockerMCP.tools }, instructions: { _ in DockerMCP.instructions },
-                call: { name, arguments, _ in try await DockerMCP.call(name, arguments, docker: DockerModel.shared) }))
+                call: { name, arguments, context in try await DockerMCP.call(name, arguments, docker: DockerModel.shared, pane: context.pane) }))
     }
 }

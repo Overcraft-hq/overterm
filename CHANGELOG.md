@@ -372,6 +372,7 @@ version is tagged `v<version>`.
 - Notes: the backlinks pane lists what the note links to too, with Create on a note not written yet
 - Notes: the vault's tasks can be filtered, and a task shows its due, scheduled or done date as the Tasks plugin and Dataview write it
 - Notes: in a note's properties block, keys the vault uses and tags are completed as you type
+- Docker: an agent's container list says which containers are its checkout's and which another's, and the question for an agent's stop, change, exec or compose on another checkout's says so in its title
 
 ## 1.6.8 — 2026-11-26
 
