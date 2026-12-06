@@ -55,11 +55,20 @@ extension TerminalWindowController {
                 DispatchQueue.main.async { self?.showSelectedBrowser() }
             }
             .store(in: &browserObservers)
-        editor?.onSaved = { [weak self] in self?.reloadAfterSave() }
+        editor?.onSaved = { [weak self] in
+            guard let self else { return }
+            self.reloadAfterSave(changed: self.editor?.lastSaved.map { [$0.path] } ?? [])
+        }
+        // What moved in the changes since the last read: the files a reload's patterns are asked about (BROW-G10).
+        var previousFiles = diff.files
         diff.$files
             .dropFirst()
             .debounce(for: .milliseconds(600), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in self?.reloadAfterSave() }
+            .sink { [weak self] files in
+                let changed = BrowserReload.changedPaths(from: previousFiles, to: files)
+                previousFiles = files
+                self?.reloadAfterSave(changed: changed)
+            }
             .store(in: &browserObservers)
     }
 
@@ -375,8 +384,12 @@ extension TerminalWindowController {
     /// Settings ▸ Browser ▸ Reload on save: a save in the editor, or the
     /// checkout changing under an agent, reloads the page showing in the
     /// selected tab's browser — a local one only.
-    package func reloadAfterSave() {
-        guard Settings.shared.browserReloadOnSave, let tab = store.selected, let page = browserWorkspaces[tab.id]?.active,
+    /// The showing page reloads after a save: its own switch, else the
+    /// setting (BROW-G10); only for the files the setting's patterns name.
+    package func reloadAfterSave(changed: [String] = []) {
+        guard Settings.shared.browserEnabled, let tab = store.selected, let page = browserWorkspaces[tab.id]?.active,
+            BrowserReload.reloads(page: page.reloadsOnSave, setting: Settings.shared.browserReloadOnSave),
+            BrowserReload.shouldReload(changed: changed, patterns: Settings.shared.browserReloadPatterns),
             let url = page.url, BrowserLinks.isLocal(url) || url.isFileURL, !page.isLoading
         else { return }
         page.reload()

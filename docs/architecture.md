@@ -3668,7 +3668,13 @@ driving it are in the same window as the code.
   stand-ins (`promptStandIn`, `signInStandIn`, `filesStandIn`,
   `downloadStandIn`), never a sheet.
 - **Reload on save** (off by default): an editor save, or the checkout's
-  files changing under an agent, reloads a local page.
+  files changing under an agent, reloads a local page. A page's tab menu
+  turns it on or off for that page alone (`BrowserSession.reloadsOnSave`,
+  memory only), and `browser.reloadPatterns` names the files that matter
+  (`BrowserReload`, pure: a name pattern, or a path matched at its end;
+  the files are the saved one, or those whose entry in the changes moved
+  since the last read, `changedPaths`). Only the showing page of the
+  selected tab reloads; a dev server's own hot reload isn't detected.
 - **Agents** (`BrowserBridge`, `BrowserMCP`): an MCP server (streamable
   HTTP, JSON answers) on 127.0.0.1, a random port, one path per pane —
   `/mcp/<the pane's OVERTERM_TAB_ID>` — so an agent reaches its own tab's

@@ -31,6 +31,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     @Published package private(set) var failedRequests = 0
     /// A link to another app's scheme (mailto:, tel:) — handed to the system.
     package var onOpenExternally: ((URL) -> Void)?
+    /// Reload on save for this page alone (BROW-G10): nil follows
+    /// Settings ▸ Browser, else the page's tab menu set it.
+    package var reloadsOnSave: Bool?
     /// Where the page's file picker opens: its tab's checkout (BROW-G1).
     package var fileFolder: () -> URL? = { nil }
     /// Where the last download was saved, once it finished (BROW-G1).

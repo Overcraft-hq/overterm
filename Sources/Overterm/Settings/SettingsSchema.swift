@@ -854,6 +854,11 @@ package enum SettingsSchema {
             help: "For a server without hot reload: a save in the editor, or an agent's edit in the checkout.", kind: .toggle,
             defaultValue: .bool(false), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.reloadPatterns", section: .browser, group: "Browser", title: "Files whose save reloads the page",
+            help:
+                "Files whose change reloads the page: a name pattern (*.html) or a path (templates/*). Empty: any file. A page's tab menu turns reload on save on or off for that page alone.",
+            kind: .list(placeholder: "*.html, *.css, templates/*"), defaultValue: .list([]), requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.isolation", section: .browser, group: "Browser", title: "Cookies and site data",
             help:
                 "One store per checkout keeps two checkouts of the same app on the same address signed in apart; a tab outside any checkout uses the shared one. A page already open keeps its store. The browser's toolbar clears a site's data, or all of it.",
