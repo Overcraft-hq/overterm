@@ -569,6 +569,39 @@ package enum MCPContent {
 /// choices, a switch for a boolean, a field for text and numbers, the
 /// required ones marked. Every change is a change to the arguments' JSON,
 /// which Call sends and the JSON view shows.
+/// A text or number field over one argument. What is typed is kept while
+/// it says the value stored ("1." is 1 on its way to 1.5): shown from the
+/// JSON on every keystroke, a decimal point vanished as it was typed.
+/// Changed elsewhere — the JSON view, another tool picked — the stored
+/// value shows again.
+private struct MCPArgumentTextField: View {
+    @ObservedObject var inspector: MCPInspector
+    let field: MCPArgumentForm.Field
+    let placeholder: String
+    @ObservedObject var theme: ChromeTheme
+    @State private var draft: String?
+
+    var body: some View {
+        let stored = MCPArgumentForm.object(of: inspector.toolArguments)[field.name]
+        let shown = draft.flatMap { MCPArgumentForm.says($0, stored, as: field) ? $0 : nil } ?? MCPArgumentForm.display(stored)
+        TextField(
+            placeholder,
+            text: Binding(
+                get: { shown },
+                set: {
+                    draft = $0
+                    inspector.setArgument(field, $0)
+                })
+        )
+        .textFieldStyle(.plain)
+        .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+        .foregroundStyle(theme.text)
+        .padding(.horizontal, 6)
+        .frame(height: ChromeMetrics.row(22))
+        .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowHover.opacity(0.6)))
+    }
+}
+
 private struct MCPArgumentFormView: View {
     @ObservedObject var inspector: MCPInspector
     let form: MCPArgumentForm
@@ -616,13 +649,7 @@ private struct MCPArgumentFormView: View {
                     .fixedSize()
                     Spacer()
                 case .string, .integer, .number:
-                    TextField(placeholder(field), text: text)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
-                        .foregroundStyle(theme.text)
-                        .padding(.horizontal, 6)
-                        .frame(height: ChromeMetrics.row(22))
-                        .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowHover.opacity(0.6)))
+                    MCPArgumentTextField(inspector: inspector, field: field, placeholder: placeholder(field), theme: theme)
                 }
             }
             if !field.description.isEmpty {

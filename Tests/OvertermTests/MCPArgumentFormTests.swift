@@ -72,6 +72,24 @@ final class MCPArgumentFormTests: XCTestCase {
         XCTAssertEqual(MCPArgumentForm.problems(in: text, schema: schema(flat)), ["“limit” must be a whole number."])
     }
 
+    /// A number typed a character at a time keeps its point and its
+    /// trailing zeros while they say the value stored.
+    func testWhatIsTypedIsKeptWhileItSaysTheStoredValue() throws {
+        let form = try XCTUnwrap(MCPArgumentForm.make(schema(flat)))
+        let ratio = try XCTUnwrap(form.fields.first { $0.name == "ratio" })
+        var text = "{}"
+        for typed in ["1", "1.", "1.5", "1.50"] {
+            text = MCPArgumentForm.setting(ratio, to: typed, in: text)
+            let stored = MCPArgumentForm.object(of: text)["ratio"]
+            XCTAssertTrue(MCPArgumentForm.says(typed, stored, as: ratio), "“\(typed)” is kept over \(String(describing: stored))")
+        }
+        XCTAssertEqual(MCPArgumentForm.object(of: text)["ratio"], .double(1.5), "and the value sent is the number")
+        XCTAssertFalse(MCPArgumentForm.says("1.5", .int(2), as: ratio), "changed in the JSON: the stored value shows")
+        let query = try XCTUnwrap(form.fields.first { $0.name == "query" })
+        XCTAssertTrue(MCPArgumentForm.says("cats", .string("cats"), as: query))
+        XCTAssertFalse(MCPArgumentForm.says("cat", .string("cats"), as: query))
+    }
+
     func testTheArgumentsAreCheckedBeforeCall() {
         let s = schema(flat)
         XCTAssertEqual(MCPArgumentForm.problems(in: "{", schema: s), ["The arguments aren't JSON."])

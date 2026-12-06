@@ -111,6 +111,19 @@ package struct MCPArgumentForm: Equatable, Sendable {
         return JSONValue.object(object).pretty
     }
 
+    /// Whether `typed` already says `stored` — "1." and "1.50" say 1 and
+    /// 1.5 — so a field being typed into keeps what was typed instead of
+    /// showing the stored value over it (which made "1.5" typed "15").
+    package static func says(_ typed: String, _ stored: JSONValue?, as field: Field) -> Bool {
+        let parsed = object(of: setting(field, to: typed, in: "{}"))[field.name]
+        switch (parsed, stored) {
+        case (.int(let a)?, .int(let b)?): return a == b
+        case (.int(let a)?, .double(let b)?), (.double(let b)?, .int(let a)?): return Double(a) == b
+        case (.double(let a)?, .double(let b)?): return a == b
+        default: return parsed == stored
+        }
+    }
+
     // MARK: Checked before Call
 
     /// What is wrong with the arguments for `schema`, in a person's words:
