@@ -173,4 +173,40 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertTrue(write.destroys)
         XCTAssertTrue(write.detail.contains("it writes"), write.detail)
     }
+
+    // MARK: DB-G6
+
+    func testFetchedRowsAreSearchedByEveryWord() {
+        let rows: [[String?]] = [["1", "Ada Quokka", nil], ["2", "Grace", "admin"], ["3", "ada", "admin"]]
+        XCTAssertEqual(ResultSearch.matching(rows, ""), [0, 1, 2])
+        XCTAssertEqual(ResultSearch.matching(rows, "ADA"), [0, 2])
+        XCTAssertEqual(ResultSearch.matching(rows, "ada admin"), [2], "every word, in any of the row's cells")
+        XCTAssertEqual(ResultSearch.matching(rows, "nobody"), [])
+    }
+
+    func testASelectionIsCountedAndItsNumbersSummed() {
+        let columns = ["id", "total", "note"]
+        let rows: [[String?]] = [["1", "9.5", "a"], ["2", "20", nil], ["3", nil, "c"]]
+        XCTAssertNil(ResultSelection(columns: columns, rows: [], column: 1).summary)
+        XCTAssertEqual(ResultSelection(columns: columns, rows: [rows[0]], column: 1).summary, "1 row selected")
+        XCTAssertEqual(ResultSelection(columns: columns, rows: rows, column: 1).summary, "3 rows selected · total: Σ 29.5 · mean 14.75", "NULL left out")
+        XCTAssertEqual(ResultSelection(columns: columns, rows: rows, column: 2).summary, "3 rows selected", "text isn't summed")
+        XCTAssertEqual(ResultSelection.number(1234567), "1234567", "no locale's separators")
+        XCTAssertEqual(ResultSelection.number(1.0 / 3.0), "0.3333")
+    }
+
+    func testAValueIsInspectedWhole() {
+        let laid = ValueInspector.pretty(#"{"b":1,"a":[1,2]}"#)
+        XCTAssertTrue(laid.contains("\n") && laid.contains("\"a\""), laid)
+        XCTAssertLessThan(laid.range(of: "\"a\"")!.lowerBound, laid.range(of: "\"b\"")!.lowerBound, "keys sorted")
+        XCTAssertEqual(ValueInspector.pretty("plain text"), "plain text")
+        XCTAssertEqual(ValueInspector.pretty("{not json"), "{not json")
+        XCTAssertTrue(ValueInspector.isJSON("[1]"))
+    }
+
+    func testACutReadIsRunAgainForAnotherLimitsWorth() {
+        XCTAssertEqual(SQLConsole.nextLimit(after: nil, step: 500), 1000)
+        XCTAssertEqual(SQLConsole.nextLimit(after: 1000, step: 500), 1500)
+        XCTAssertEqual(SQLConsole.nextLimit(after: SQLConsole.allRowsCap, step: 500), SQLConsole.allRowsCap)
+    }
 }

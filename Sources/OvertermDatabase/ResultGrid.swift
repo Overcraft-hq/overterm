@@ -23,6 +23,10 @@ package struct ResultGrid: NSViewRepresentable {
     package var editable: EditableResult? = nil
     /// Whose SQL Copy as INSERT writes (DB-U8); nil: plain names.
     package var kind: DatabaseKind? = nil
+    /// Words the fetched rows are searched for (DB-G6): only matching rows show.
+    package var search = ""
+    /// The selection as it changes: the status bar's count and sum, the inspector's row.
+    package var selectionChanged: ((ResultSelection) -> Void)? = nil
 
     package func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -61,7 +65,9 @@ package struct ResultGrid: NSViewRepresentable {
         context.coordinator.theme = theme
         context.coordinator.tableName = table
         context.coordinator.kind = kind
+        context.coordinator.selectionChanged = selectionChanged
         context.coordinator.update(result, editor: editor, edits: edits ?? PendingEdits(), editable: editable)
+        context.coordinator.apply(search: search)
     }
 
     @MainActor
@@ -74,8 +80,12 @@ package struct ResultGrid: NSViewRepresentable {
         package private(set) var columns: [String] = []
         /// The result's rows, as read.
         package private(set) var source: [[String?]] = []
-        /// The rows' order on screen: indexes into `source`.
+        /// The rows' order on screen: indexes into `source`, those the search keeps.
         package private(set) var order: [Int] = []
+        /// The rows' order, sorted, before the search.
+        private var sorted: [Int] = []
+        package private(set) var search = ""
+        package var selectionChanged: ((ResultSelection) -> Void)?
         private weak var editor: ResultEditor?
         package private(set) var edits = PendingEdits()
         package private(set) var editable: EditableResult?
@@ -107,7 +117,8 @@ package struct ResultGrid: NSViewRepresentable {
             shown = result
             columns = result.columns
             source = result.rows
-            order = Array(result.rows.indices)
+            sorted = Array(result.rows.indices)
+            order = searched(sorted)
             for column in table.tableColumns.reversed() { table.removeTableColumn(column) }
             let font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
             for (index, name) in result.columns.enumerated() {
@@ -163,8 +174,37 @@ package struct ResultGrid: NSViewRepresentable {
 
         package func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
             guard let descriptor = tableView.sortDescriptors.first, let column = descriptor.key.flatMap(Int.init) else { return }
-            order = ResultExport.sortedIndexes(source, by: column, ascending: descriptor.ascending)
+            sorted = ResultExport.sortedIndexes(source, by: column, ascending: descriptor.ascending)
+            order = searched(sorted)
             tableView.reloadData()
+        }
+
+        // MARK: Search and selection (DB-G6)
+
+        private func searched(_ indexes: [Int]) -> [Int] {
+            guard !search.trimmingCharacters(in: .whitespaces).isEmpty else { return indexes }
+            let kept = Set(ResultSearch.matching(source, search))
+            return indexes.filter(kept.contains)
+        }
+
+        /// Only the rows holding `text` shown; the selection goes with a change.
+        package func apply(search text: String) {
+            guard text != search, editing == nil else { return }
+            search = text
+            order = searched(sorted)
+            table?.deselectAll(nil)
+            table?.reloadData()
+            report()
+        }
+
+        package func tableViewSelectionDidChange(_ notification: Notification) { report() }
+
+        /// The selected rows as they stand, and the column last clicked — told after this turn.
+        private func report() {
+            guard let table, let selectionChanged else { return }
+            let rows = table.selectedRowIndexes.compactMap { row in place(row).map { place in columns.indices.map { value(place, column: $0)?.text } } }
+            let selection = ResultSelection(columns: columns, rows: rows, column: keyColumn)
+            Task { @MainActor in selectionChanged(selection) }
         }
 
         // MARK: Copying
@@ -266,6 +306,7 @@ package struct ResultGrid: NSViewRepresentable {
         @objc package func clicked(_ sender: Any?) {
             guard let table, table.clickedColumn >= 0 else { return }
             keyColumn = Int(table.tableColumns[table.clickedColumn].identifier.rawValue)
+            report()
         }
 
         // MARK: Keys (DB-U1)

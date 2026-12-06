@@ -8,6 +8,26 @@ extension E2ERunner {
         await databaseProductionChecks(connection, console: console)
         await databaseAgentAccessChecks(connection)
         await databaseExplainChecks(console)
+        await databaseLoadMoreChecks(console)
+    }
+
+    /// DB-G6: a read cut at the row limit runs again for another limit's
+    /// worth, until it isn't cut.
+    func databaseLoadMoreChecks(_ console: SQLConsole) async {
+        let limit = Settings.shared.databaseRowLimit
+        Settings.shared.set("database.rowLimit", .int(100))
+        defer { Settings.shared.set("database.rowLimit", .int(limit)) }
+        console.run(["WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 250) SELECT x FROM c"])
+        check(
+            "a read is cut at the row limit", await eventually(5) { console.current?.result?.truncated == true && console.current?.result?.rows.count == 100 },
+            "\(console.current?.result?.rows.count ?? -1)")
+        guard let id = console.current?.id else { return }
+        console.loadMore(id)
+        check("Load More runs it again for twice as many", await eventually(5) { !console.isRunning && console.current?.result?.rows.count == 200 })
+        console.loadMore(id)
+        check(
+            "…until it isn't cut", await eventually(5) { !console.isRunning && console.current?.result?.truncated == false },
+            "\(console.current?.result?.rows.count ?? -1)")
     }
 
     /// DB-G5: Explain shows SQLite's plan as a tree in a tab of its own;
