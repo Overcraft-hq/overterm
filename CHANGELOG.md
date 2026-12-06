@@ -237,6 +237,7 @@ version is tagged `v<version>`.
 - Search: a list cut short says so — the scope's chip shows "50+", All's row "N+ in Files", and Files and Notes end with "More matches — refine the search"; the Files scope reads the checkout wider (100 names, 10 lines a file, 300 lines), as Notes does its vault
 - Search: the Files and Notes scopes say why they show nothing — "Searching…", "No files or lines match" (Notes: "No notes or lines match"), or "Not a git checkout" — instead of an empty space under the chips
 - Settings: the JSON button shows a dot while edits aren't saved, and switching section or closing the Settings tab asks Save, Discard or Cancel instead of dropping them
+- Settings: a shortcut's conflict is written in its row, and recording a key another command has asks Reassign, Keep Both or Cancel before anything is saved
 
 ## 1.6.8 — 2026-11-26
 

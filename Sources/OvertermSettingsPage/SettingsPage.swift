@@ -139,6 +139,48 @@ package final class SettingsPageModel: ObservableObject {
         }
     }
 
+    /// A key recorded for `command` that another command has: the row
+    /// asks Reassign / Keep Both / Cancel before anything is written (SET-U8).
+    package struct ShortcutClash: Equatable {
+        package let command: String
+        package let key: KeyCombo
+        package let holders: [String]
+    }
+
+    @Published package var shortcutClash: ShortcutClash?
+
+    package enum ClashAnswer: Equatable { case reassign, keepBoth, cancel }
+
+    /// A key pressed in a shortcut's recorder: written at once unless
+    /// another command has it, then asked in the row.
+    package func record(_ command: KeyCommand, _ key: KeyCombo, keybindings: Keybindings) {
+        let holders = keybindings.holders(of: key, besides: command)
+        guard !holders.isEmpty, keybindings.key(for: command) != key else {
+            shortcutClash = nil
+            return keybindings.set(command, to: key)
+        }
+        shortcutClash = ShortcutClash(command: command.id, key: key, holders: holders.map(\.id))
+    }
+
+    /// The row's answer: Reassign takes the key from the others, Keep
+    /// Both binds it beside them, Cancel writes nothing.
+    package func answerClash(_ answer: ClashAnswer, keybindings: Keybindings) {
+        guard let clash = shortcutClash else { return }
+        shortcutClash = nil
+        guard let command = KeyCommands.byID[clash.command] else { return }
+        switch answer {
+        case .reassign: keybindings.reassign(command, to: clash.key, from: clash.holders.compactMap { KeyCommands.byID[$0] })
+        case .keepBoth: keybindings.set(command, to: clash.key)
+        case .cancel: break
+        }
+    }
+
+    /// "⌘T is already New Tab" — the row's question. Pure.
+    package nonisolated static func clashText(key: String, holders: [String]) -> String {
+        let names = holders.count <= 2 ? holders.joined(separator: " and ") : holders.dropLast().joined(separator: ", ") + " and " + holders.last!
+        return "\(key) is already \(names)"
+    }
+
     /// A section picked in the list: edits in the JSON view asked about
     /// first (SET-U2), never dropped silently.
     package func select(_ section: SettingsSection, settings: Settings, keybindings: Keybindings) {
@@ -316,7 +358,7 @@ package struct SettingsPageView: View {
     @ViewBuilder private var sectionBody: some View {
         switch model.section {
         case .shortcuts:
-            ShortcutsSettings(keybindings: keybindings, theme: theme, filter: $model.search)
+            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme, filter: $model.search)
         case .about:
             SpecRows(section: .about, model: model, settings: settings, theme: theme)
             AboutSettings(updates: .shared, theme: theme)
@@ -1024,6 +1066,7 @@ private struct JSONTextView: NSViewRepresentable {
 // MARK: Keyboard shortcuts
 
 private struct ShortcutsSettings: View {
+    @ObservedObject var model: SettingsPageModel
     @ObservedObject var keybindings: Keybindings
     @ObservedObject var theme: ChromeTheme
     @Binding var filter: String
@@ -1042,7 +1085,7 @@ private struct ShortcutsSettings: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(group).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
                     ForEach(commands) { command in
-                        ShortcutRow(command: command, keybindings: keybindings, theme: theme, recording: $recording)
+                        ShortcutRow(command: command, model: model, keybindings: keybindings, theme: theme, recording: $recording)
                         Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
                     }
                 }
@@ -1065,32 +1108,70 @@ private struct ShortcutsSettings: View {
 
 private struct ShortcutRow: View {
     let command: KeyCommand
+    @ObservedObject var model: SettingsPageModel
     @ObservedObject var keybindings: Keybindings
     @ObservedObject var theme: ChromeTheme
     @Binding var recording: String?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            row
+            if let clash = model.shortcutClash, clash.command == command.id { question(clash) }
+        }
+        .padding(.vertical, 7)
+    }
+
+    /// A key another command has, recorded: asked here before anything is
+    /// written (SET-U8).
+    private func question(_ clash: SettingsPageModel.ShortcutClash) -> some View {
+        HStack(spacing: 8) {
+            Label(
+                SettingsPageModel.clashText(key: clash.key.display, holders: clash.holders.map { KeyCommands.byID[$0]?.title ?? $0 }),
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .foregroundStyle(.orange)
+            Spacer()
+            Button("Reassign") { model.answerClash(.reassign, keybindings: keybindings) }
+                .help("This command takes the key; the other loses it")
+            Button("Keep Both") { model.answerClash(.keepBoth, keybindings: keybindings) }
+                .help("Both on the key: the first one in the menus wins")
+            Button("Cancel") { model.answerClash(.cancel, keybindings: keybindings) }
+                .keyboardShortcut(.cancelAction)
+        }
+        .font(.callout)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.shortcut.clash.\(command.id)")
+    }
+
+    private var row: some View {
         let key = keybindings.key(for: command)
         let clashes = keybindings.conflicts(for: command)
-        HStack(spacing: 12) {
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(command.title).foregroundStyle(theme.text)
                 Text(verbatim: command.id).font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.dimText.opacity(0.7))
+                // The clash said in the row, not only in a tooltip (SET-U8).
+                if !clashes.isEmpty {
+                    Label(
+                        "Also " + clashes.map(\.title).joined(separator: ", ") + " — the first one in the menus wins",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings.shortcut.conflict.\(command.id)")
+                }
             }
             Spacer()
-            if !clashes.isEmpty {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .help("Also " + clashes.map(\.title).joined(separator: ", ") + " — the first one in the menus wins")
-            }
             if recording == command.id {
                 KeyRecorder(
                     onKey: { combo in
                         recording = nil
-                        keybindings.set(command, to: combo)
+                        model.record(command, combo, keybindings: keybindings)
                     },
                     onClear: {
                         recording = nil
+                        model.shortcutClash = nil
                         keybindings.set(command, to: nil)
                     }, onCancel: { recording = nil }
                 )
@@ -1123,7 +1204,6 @@ private struct ShortcutRow: View {
             .opacity(keybindings.isChanged(command) ? 1 : 0)
             .disabled(!keybindings.isChanged(command))
         }
-        .padding(.vertical, 7)
     }
 }
 

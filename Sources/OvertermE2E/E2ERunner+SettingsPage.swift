@@ -6,6 +6,54 @@ import AppKit
 extension E2ERunner {
     func settingsPageChecks() async {
         await unsavedDraftChecks()
+        await shortcutClashChecks()
+    }
+
+    /// SET-U8: a key another command has is asked about in the row —
+    /// Reassign / Keep Both / Cancel — before anything is written.
+    private func shortcutClashChecks() async {
+        let keys = Keybindings.shared
+        let page = app.settingsPage
+        keys.resetAll()
+        guard let split = KeyCommands.byID["splits.right"], let newTab = KeyCommands.byID["tabs.new"], let taken = keys.key(for: newTab)
+        else { return check("the commands", false) }
+        app.openSettings(.shortcuts)
+        let before = keys.fileText
+        page.record(split, taken, keybindings: keys)
+        check("a taken key asks in its row", page.shortcutClash?.holders == ["tabs.new"] && keys.fileText == before, keys.fileText)
+        if let view = app.settingsView {
+            Self.accessibilityTree(true)
+            check(
+                "the row says whose it is, with Reassign, Keep Both and Cancel",
+                await eventually(3) { Self.accessibilityElement("settings.shortcut.clash.splits.right", in: view)?.text.contains("is already New Tab") == true },
+                Self.accessibilityElement("settings.shortcut.clash.splits.right", in: view)?.text ?? "nil")
+            Self.accessibilityTree(false)
+        }
+        page.answerClash(.cancel, keybindings: keys)
+        check("Cancel writes nothing", page.shortcutClash == nil && keys.fileText == before)
+        page.record(split, taken, keybindings: keys)
+        page.answerClash(.keepBoth, keybindings: keys)
+        check("Keep Both binds it beside the other", keys.key(for: split) == taken && keys.key(for: newTab) == taken)
+        if let view = app.settingsView {
+            Self.accessibilityTree(true)
+            check(
+                "and the row says the conflict in words",
+                await eventually(3) { Self.accessibilityPress("settings.shortcut.conflict.splits.right", in: view, press: false) })
+            Self.accessibilityTree(false)
+        }
+        page.record(split, taken, keybindings: keys)
+        check("recording the key it has asks nothing", page.shortcutClash == nil)
+        keys.resetAll()
+        page.record(split, taken, keybindings: keys)
+        page.answerClash(.reassign, keybindings: keys)
+        let menus = await eventually(3) {
+            self.menuItem("tabs.new")?.keyEquivalent == "" && self.menuItem("splits.right")?.keyEquivalent.lowercased() == "t"
+        }
+        check(
+            "Reassign moves it: the menu item loses its key", keys.key(for: split) == taken && keys.key(for: newTab) == nil && menus,
+            "\(menuItem("tabs.new")?.keyEquivalent ?? "nil") \(menuItem("splits.right")?.keyEquivalent ?? "nil")")
+        keys.resetAll()
+        _ = await eventually(3) { self.menuItem("tabs.new")?.keyEquivalent.lowercased() == "t" }
     }
 
     /// SET-U2: edits in the JSON view are marked by the JSON button, and

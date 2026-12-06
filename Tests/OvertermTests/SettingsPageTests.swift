@@ -87,4 +87,67 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(SettingsPageModel.draftAnswer(.alertSecondButtonReturn), .cancel)
         XCTAssertEqual(SettingsPageModel.draftAnswer(.alertThirdButtonReturn), .discard)
     }
+
+    // MARK: SET-U8
+
+    private func keybindings() -> Keybindings {
+        Keybindings(url: scratch().appendingPathComponent("keybindings.json"), ghosttyDefault: { _ in nil }, watch: false)
+    }
+
+    /// A taken key is asked about in the row; nothing is written first.
+    func testATakenKeyIsAskedBeforeItIsWritten() throws {
+        let keys = keybindings()
+        let page = SettingsPageModel()
+        let split = try XCTUnwrap(KeyCommands.byID["splits.right"])
+        let newTab = try XCTUnwrap(KeyCommands.byID["tabs.new"])
+        let taken = try XCTUnwrap(keys.key(for: newTab))
+        XCTAssertEqual(keys.holders(of: taken, besides: split).map(\.id), ["tabs.new"])
+        page.record(split, taken, keybindings: keys)
+        XCTAssertEqual(page.shortcutClash?.holders, ["tabs.new"])
+        XCTAssertTrue(keys.entries.isEmpty, "nothing written while asked")
+        page.answerClash(.cancel, keybindings: keys)
+        XCTAssertNil(page.shortcutClash)
+        XCTAssertTrue(keys.entries.isEmpty)
+        // A free key is written at once.
+        let free = try XCTUnwrap(KeyCombo("ctrl+alt+cmd+f9"))
+        page.record(split, free, keybindings: keys)
+        XCTAssertNil(page.shortcutClash)
+        XCTAssertEqual(keys.key(for: split), free)
+    }
+
+    /// Reassign: the key moves and the other loses only it; Keep Both:
+    /// both on it, said in the row as a conflict.
+    func testReassignTakesTheKeyAndKeepBothShares() throws {
+        let split = try XCTUnwrap(KeyCommands.byID["splits.right"])
+        let newTab = try XCTUnwrap(KeyCommands.byID["tabs.new"])
+        let reassigned = keybindings()
+        let page = SettingsPageModel()
+        let taken = try XCTUnwrap(reassigned.key(for: newTab))
+        page.record(split, taken, keybindings: reassigned)
+        page.answerClash(.reassign, keybindings: reassigned)
+        XCTAssertEqual(reassigned.key(for: split), taken)
+        XCTAssertNil(reassigned.key(for: newTab))
+        XCTAssertTrue(reassigned.conflicts(for: split).isEmpty)
+
+        // A key someone gave: taken back, the other falls back to its default.
+        let given = keybindings()
+        let other = try XCTUnwrap(KeyCombo("ctrl+alt+cmd+f8"))
+        given.set(newTab, to: other)
+        given.reassign(split, to: other, from: [newTab])
+        XCTAssertEqual(given.key(for: split), other)
+        XCTAssertEqual(given.key(for: newTab), newTab.defaultKey.flatMap(KeyCombo.init))
+
+        let shared = keybindings()
+        page.record(split, taken, keybindings: shared)
+        page.answerClash(.keepBoth, keybindings: shared)
+        XCTAssertEqual(shared.key(for: split), taken)
+        XCTAssertEqual(shared.key(for: newTab), taken)
+        XCTAssertEqual(shared.conflicts(for: split).map(\.id), ["tabs.new"])
+    }
+
+    func testTheClashIsSaidWithItsHolders() {
+        XCTAssertEqual(SettingsPageModel.clashText(key: "⌘T", holders: ["New Tab"]), "⌘T is already New Tab")
+        XCTAssertEqual(SettingsPageModel.clashText(key: "⌘T", holders: ["A", "B"]), "⌘T is already A and B")
+        XCTAssertEqual(SettingsPageModel.clashText(key: "⌘T", holders: ["A", "B", "C"]), "⌘T is already A, B and C")
+    }
 }

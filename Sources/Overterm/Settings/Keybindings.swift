@@ -585,7 +585,10 @@ package final class Keybindings: ObservableObject {
     ]
 
     /// The key that does it now: the file's last word on it, else the default.
-    package func key(for command: KeyCommand) -> KeyCombo? {
+    package func key(for command: KeyCommand) -> KeyCombo? { key(for: command, in: entries) }
+
+    /// The key `entries` would give it.
+    private func key(for command: KeyCommand, in entries: [Entry]) -> KeyCombo? {
         var key = defaultKey(command)
         for entry in entries {
             if entry.command == command.id {
@@ -614,9 +617,34 @@ package final class Keybindings: ObservableObject {
 
     // MARK: Writing
 
+    /// The commands on `key` now besides `command`, in its scope (the
+    /// editor's keys are their own): who a key being recorded is taken
+    /// from (SET-U8).
+    package func holders(of key: KeyCombo, besides command: KeyCommand) -> [KeyCommand] {
+        KeyCommands.all.filter { $0.id != command.id && $0.editor == command.editor && self.key(for: $0) == key }
+    }
+
     /// Binds `key` to `command`; nil leaves it without one.
     package func set(_ command: KeyCommand, to key: KeyCombo?) {
         guard parses else { return }
+        save(text: Self.text(of: binding(command, to: key, in: entries)))
+    }
+
+    /// Binds `key` to `command` and takes it from `others`, in one write:
+    /// each of them keeps its other key — its default, when the key taken
+    /// was one it was given — and only loses this one (Reassign, SET-U8).
+    package func reassign(_ command: KeyCommand, to key: KeyCombo, from others: [KeyCommand]) {
+        guard parses else { return }
+        var kept = binding(command, to: key, in: entries)
+        for other in others where other.id != command.id {
+            kept.removeAll { $0.command == other.id && KeyCombo($0.key) == key }
+            if self.key(for: other, in: kept) == key { kept.append(Entry(key: key.text, command: "-" + other.id)) }
+        }
+        save(text: Self.text(of: kept))
+    }
+
+    /// `entries` with `command` on `key` (nil: none), as few lines as say it.
+    private func binding(_ command: KeyCommand, to key: KeyCombo?, in entries: [Entry]) -> [Entry] {
         var kept = entries.filter { $0.command != command.id && $0.command != "-" + command.id }
         let fallback = defaultKey(command)
         if key != fallback {
@@ -626,7 +654,7 @@ package final class Keybindings: ObservableObject {
                 kept.append(Entry(key: fallback.text, command: "-" + command.id))
             }
         }
-        save(text: Self.text(of: kept))
+        return kept
     }
 
     package func reset(_ command: KeyCommand) {

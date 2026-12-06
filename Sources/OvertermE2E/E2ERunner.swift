@@ -6106,7 +6106,7 @@ package final class E2ERunner {
         settings.save(text: "{\n}\n")
     }
 
-    private func menuItem(_ id: String) -> NSMenuItem? {
+    func menuItem(_ id: String) -> NSMenuItem? {
         func find(_ menu: NSMenu?) -> NSMenuItem? {
             for item in menu?.items ?? [] {
                 if item.identifier?.rawValue == id { return item }
