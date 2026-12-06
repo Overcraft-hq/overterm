@@ -238,6 +238,7 @@ version is tagged `v<version>`.
 - Search: the Files and Notes scopes say why they show nothing — "Searching…", "No files or lines match" (Notes: "No notes or lines match"), or "Not a git checkout" — instead of an empty space under the chips
 - Docker: each section of the page keeps its own filter — words typed on Containers no longer empty Images — and every list says "Nothing matches …" when its filter leaves nothing; Builds and Models are filtered too
 - Docker: Images, Volumes and Networks are tables like Containers — Used By, Size, Created (a network's Subnet) columns, sorted by a click on a title, biggest first a click away; their filter knows is:unused, is:used, is:dangling, is:anonymous, is:builtin and project:, and an empty list says what would fill it (Volumes offers Import Into a New Volume…)
+- Docker: the page opens where it was left — its section, Running only, the order, folded projects, each detail's tab, each list's selection and order — kept across launches (never the filter)
 
 ## 1.6.8 — 2026-11-26
 

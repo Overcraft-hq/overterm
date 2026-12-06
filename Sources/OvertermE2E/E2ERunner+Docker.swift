@@ -289,6 +289,10 @@ extension E2ERunner {
 
         page.press("3")
         check("3 is Volumes, with their sizes", await eventually(5) { docker.volumes.count == 2 && docker.volumes.allSatisfy { $0.UsageData != nil } })
+        // DOCK-U8: where the page is, kept in this run's own defaults.
+        check(
+            "the page remembers its section", await eventually(3) { DockerPageMemory.read(AppEnvironment.defaults)?.section == "volumes" },
+            DockerPageMemory.read(AppEnvironment.defaults)?.section ?? "nothing kept")
         check("an anonymous one goes by its start", docker.volumes.last?.shortName == String(repeating: "f", count: 12))
         check("what mounts one is known", docker.volumes.first.map { docker.containers(mounting: $0).map(\.Id) } == [old])
 

@@ -106,6 +106,54 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertEqual(DockerResourceLists.users([]), "unused")
     }
 
+    // MARK: DOCK-U8
+
+    @MainActor
+    func testThePageRemembersWhereItWasButNotItsFilter() async throws {
+        let defaults = AppEnvironment.defaults
+        let key = "docker.page.test." + UUID().uuidString
+        defer { defaults.removeObject(forKey: key) }
+        let page = DockerPageModel(docker: DockerModel(endpoint: { nil }))
+        page.remember(in: defaults, key: key)
+        page.section = .volumes
+        page.filter = "is:unused"
+        page.runningOnly = true
+        page.sort = .memory
+        page.collapsed = [DockerPageModel.projectTag("shop"), DockerPageModel.sessionTag("run-1")]
+        page.detailTab = .stats
+        page.volumeTab = .files
+        page.selection = ["web-1"]
+        page.volumeSelection = ["shop_data"]
+        page.imageSort = ResourceSort(column: "size", ascending: false)
+        try await Task.sleep(for: .milliseconds(900))
+        let saved = try XCTUnwrap(DockerPageMemory.read(defaults, key: key), "written a moment after the last change")
+
+        let again = DockerPageModel(docker: DockerModel(endpoint: { nil }))
+        again.apply(saved)
+        XCTAssertEqual(again.section, .volumes)
+        XCTAssertEqual(again.filter, "", "the filter is never kept")
+        XCTAssertTrue(again.runningOnly)
+        XCTAssertEqual(again.sort, .memory)
+        XCTAssertEqual(again.collapsed, [DockerPageModel.projectTag("shop")], "a test run folds itself")
+        XCTAssertEqual(again.detailTab, .stats)
+        XCTAssertEqual(again.volumeTab, .files)
+        XCTAssertEqual(again.selection, ["web-1"])
+        XCTAssertEqual(again.volumeSelection, ["shop_data"])
+        XCTAssertEqual(again.imageSort, ResourceSort(column: "size", ascending: false))
+        XCTAssertNil(again.volumeSort)
+    }
+
+    @MainActor
+    func testAMemoryNamingNothingKnownChangesNothing() throws {
+        let page = DockerPageModel(docker: DockerModel(endpoint: { nil }))
+        let json = #"{"section":"gone","detailTab":"nope","future":1}"#
+        let memory = try JSONDecoder().decode(DockerPageMemory.self, from: Data(json.utf8))
+        page.apply(memory)
+        XCTAssertEqual(page.section, .containers)
+        XCTAssertEqual(page.detailTab, .overview)
+        XCTAssertNil(DockerPageMemory.read(AppEnvironment.defaults, key: "docker.page.none." + UUID().uuidString))
+    }
+
     func testBuildsAndModelsAreFiltered() {
         let builds = [
             DockerBuildRecord(

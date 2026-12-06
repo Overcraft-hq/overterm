@@ -550,7 +550,8 @@ extension TerminalWindowController {
             // The emitted value: `showingOverlay` isn't set yet.
             self?.updateDockerPageHold(pageShowing: visible)
         }
-        page.closed = { [weak self] in self?.dockerPage.selection = [] }
+        // Closed, it keeps its selection for the next opening (DOCK-U8): the
+        // detail reads nothing while the page is hidden (`visible`).
         page.hasList = true
         page.press = { [weak self] characters in self?.dockerPage.press(characters) ?? false }
         // ⌘L over the page means the selected container that failed (lines
@@ -569,6 +570,8 @@ extension TerminalWindowController {
 
     /// The page declared, and its list given the keyboard when it asks.
     package func wireDockerPage() {
+        // Where it was left (DOCK-U8): an isolated run's defaults are its own.
+        dockerPage.remember(in: AppEnvironment.defaults)
         declarePage(dockerWorkspacePage())
         dockerPage.$focusList
             .dropFirst()

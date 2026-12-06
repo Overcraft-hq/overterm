@@ -190,6 +190,8 @@ package final class DockerPageModel: ObservableObject {
     @Published package var imageSort: ResourceSort?
     @Published package var volumeSort: ResourceSort?
     @Published package var networkSort: ResourceSort?
+    /// Where the page is, written as it moves (`remember(in:)`).
+    package var remembering: AnyCancellable?
     /// The filter of the section on screen.
     package var filter: String {
         get { filters[section] ?? "" }
