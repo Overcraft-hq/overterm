@@ -43,6 +43,9 @@ package struct QueryPlan: Equatable, Sendable {
         guard kinds.contains(kind) else { throw DatabaseError.failed("Explain is for PostgreSQL, MySQL, MariaDB, SQLite and ClickHouse.") }
         let body = trimmed(sql)
         guard !body.isEmpty else { throw DatabaseError.failed("Put the caret in a statement first.") }
+        guard statementCount(body, kind: kind) == 1 else {
+            throw DatabaseError.failed("Explain takes one statement: the selection holds several, and the server would run every one. Select one statement.")
+        }
         let first = body.split(whereSeparator: \.isWhitespace).first.map { $0.uppercased() }
         guard first != "EXPLAIN", !(kind == .mariadb && first == "ANALYZE") else {
             throw DatabaseError.failed("It is an Explain already: Run it.")
@@ -55,6 +58,14 @@ package struct QueryPlan: Equatable, Sendable {
         case .sqlite: return "EXPLAIN QUERY PLAN \(body)"
         default: return "EXPLAIN \(body)"
         }
+    }
+
+    /// How many statements `body` holds as `kind`'s server would split
+    /// them. `#` begins a comment only in MySQL and MariaDB: elsewhere a
+    /// `;` after one still ends a statement, so it isn't let hide one. Pure.
+    package static func statementCount(_ body: String, kind: DatabaseKind) -> Int {
+        let hashIsComment = kind == .mysql || kind == .mariadb
+        return SQLText.statements(in: hashIsComment ? body : body.replacingOccurrences(of: "#", with: " ")).count
     }
 
     /// What came back, as a tree. SQLite's rows by their parent; a plan

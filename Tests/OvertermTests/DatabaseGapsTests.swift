@@ -77,6 +77,11 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertThrowsError(try QueryPlan.statement(for: "SELECT 1", kind: .sqlite, analyze: true), "SQLite has no Analyze")
         XCTAssertThrowsError(try QueryPlan.statement(for: "explain SELECT 1", kind: .postgres, analyze: false), "not twice")
         XCTAssertThrowsError(try QueryPlan.statement(for: "GET k", kind: .redis, analyze: false), "not a SQL kind of these")
+        XCTAssertThrowsError(try QueryPlan.statement(for: "SELECT 1; DELETE FROM orders", kind: .postgres, analyze: false), "two statements are never sent")
+        XCTAssertThrowsError(try QueryPlan.statement(for: "SELECT 1 # 2; DELETE FROM orders", kind: .postgres, analyze: true), "# is no comment in PostgreSQL")
+        XCTAssertThrowsError(try QueryPlan.statement(for: "SELECT 1;\nDROP TABLE t;", kind: .mysql, analyze: false))
+        XCTAssertEqual(try QueryPlan.statement(for: "SELECT ';' AS s;", kind: .postgres, analyze: false), "EXPLAIN SELECT ';' AS s", "a ; in a string ends nothing")
+        XCTAssertEqual(QueryPlan.statementCount("SELECT 1 # x; y", kind: .mysql), 1, "MySQL's # comments the rest of the line")
         XCTAssertTrue(QueryPlan.fromSlowQuery("SELECT * FROM t WHERE id = $1").contains("$1 or ?"))
     }
 
