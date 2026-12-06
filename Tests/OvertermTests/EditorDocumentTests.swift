@@ -46,7 +46,7 @@ final class EditorDocumentTests: XCTestCase {
     }
 
     @MainActor
-    func testBinaryAndNonUTF8AreNotEditable() throws {
+    func testBinaryIsNotEditableAndNonUTF8IsReadAsLatin1ReadOnly() throws {
         let bin = dir.appendingPathComponent("logo.png")
         try Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x01]).write(to: bin)
         let doc = EditorDocument()
@@ -55,10 +55,101 @@ final class EditorDocumentTests: XCTestCase {
         doc.markEdited()
         XCTAssertFalse(doc.isDirty, "nothing to edit")
 
+        // EDIT-G9: shown as Latin-1, and never written in another encoding.
         let latin = dir.appendingPathComponent("old.txt")
-        try Data([0x63, 0x61, 0x66, 0xE9]).write(to: latin)
+        let bytes = Data([0x63, 0x61, 0x66, 0xE9])
+        try bytes.write(to: latin)
         doc.load(latin)
-        XCTAssertEqual(doc.unavailable, "Not UTF-8 text.")
+        XCTAssertNil(doc.unavailable)
+        XCTAssertEqual(doc.text, "café")
+        XCTAssertEqual(doc.encoding, .latin1)
+        XCTAssertNotNil(doc.encodingRefusal)
+        XCTAssertThrowsError(try doc.save("cafe"))
+        XCTAssertEqual(try Data(contentsOf: latin), bytes, "the file is left as it was")
+
+        doc.load(dir.appendingPathComponent("logo.png"))
+        XCTAssertEqual(doc.encoding, .utf8, "a load starts over")
+    }
+
+    @MainActor
+    func testUTF16WithItsMarkOpensAndSavesBackTheSameWay() throws {
+        let url = dir.appendingPathComponent("win.txt")
+        try (Data([0xFF, 0xFE]) + "hi\r\n".data(using: .utf16LittleEndian)!).write(to: url)
+        let doc = EditorDocument()
+        doc.load(url)
+        XCTAssertNil(doc.unavailable, "its NULs are UTF-16's, not a binary file's")
+        XCTAssertEqual(doc.text, "hi\r\n")
+        XCTAssertEqual(doc.encoding, .utf16LittleEndian)
+        try doc.save("ho\r\n")
+        XCTAssertEqual(try Data(contentsOf: url), Data([0xFF, 0xFE]) + "ho\r\n".data(using: .utf16LittleEndian)!)
+
+        let big = dir.appendingPathComponent("mac.txt")
+        try (Data([0xFE, 0xFF]) + "ok".data(using: .utf16BigEndian)!).write(to: big)
+        doc.load(big)
+        XCTAssertEqual(doc.text, "ok")
+        XCTAssertEqual(doc.encoding.name, "UTF-16 BE")
+        XCTAssertNil(FileTextEncoding.decode(Data([0x61, 0x00, 0x62, 0x00])), "UTF-16 without its mark reads as binary, as git does")
+    }
+
+    @MainActor
+    func testSaveAsWritesTheNewFileAndFollowsIt() throws {
+        let url = dir.appendingPathComponent("a.txt")
+        try "one\n".write(to: url, atomically: true, encoding: .utf8)
+        let doc = EditorDocument()
+        doc.load(url)
+        doc.markEdited()
+        let copy = dir.appendingPathComponent("b.md")
+        try doc.save("two\n", as: copy)
+        XCTAssertEqual(doc.url, copy)
+        XCTAssertFalse(doc.isDirty)
+        XCTAssertFalse(doc.changedOnDisk)
+        XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), "two\n")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "one\n", "the old file is left as it was")
+
+        // A link at the new name stays a link: its target is written.
+        let real = dir.appendingPathComponent("real.txt")
+        try "old\n".write(to: real, atomically: true, encoding: .utf8)
+        let link = dir.appendingPathComponent("link.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        try doc.save("three\n", as: link)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), real.path, "still a link")
+        XCTAssertEqual(try String(contentsOf: real, encoding: .utf8), "three\n")
+
+        // Never text that is no file's, nor one read as Latin-1.
+        let virtual = EditorDocument()
+        virtual.loadVirtual(dir.appendingPathComponent("pod.yaml"), text: "kind: Pod\n")
+        XCTAssertNotNil(virtual.saveAsRefusal)
+        XCTAssertThrowsError(try virtual.save("kind: Pod\n", as: dir.appendingPathComponent("leak.yaml")))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("leak.yaml").path))
+        let output = EditorDocument()
+        output.load(url)
+        output.unsaveable = "A pane's output"
+        XCTAssertEqual(output.saveAsRefusal, "A pane's output")
+        let latin = dir.appendingPathComponent("old.txt")
+        try Data([0xE9]).write(to: latin)
+        output.unsaveable = nil
+        output.load(latin)
+        XCTAssertNotNil(output.saveAsRefusal)
+    }
+
+    /// EDIT-G13: a tab's file in another checkout is named on its tab.
+    func testAFileOutsideTheTabsCheckoutSaysWhoseItIs() {
+        let elsewhere = EditorHeaderView.elsewhere
+        XCTAssertEqual(elsewhere("/w/feature/a.swift", "/w/main", "/w/feature"), "feature")
+        XCTAssertNil(elsewhere("/w/main/a.swift", "/w/main", "/w/main"), "the tab's own")
+        XCTAssertNil(elsewhere("/w/main/sub/a.swift", "/w/main", "/w/main/sub"), "a submodule under it is the tab's")
+        XCTAssertNil(elsewhere("/w/mainline/a.swift", "/w/main", nil), "a folder that only starts alike, in no checkout")
+        XCTAssertEqual(elsewhere("/w/mainline/a.swift", "/w/main", "/w/mainline"), "mainline", "a prefix is not a parent")
+        XCTAssertNil(elsewhere("/tmp/a.txt", "/w/main", nil), "in no checkout: nothing to say")
+        XCTAssertNil(elsewhere("/w/feature/a.swift", nil, "/w/feature"), "no tab's checkout known")
+    }
+
+    func testLineEndings() {
+        XCTAssertEqual(LineEnding.of("a\nb\n" as NSString), .lf)
+        XCTAssertEqual(LineEnding.of("a\r\nb\r\n" as NSString), .crlf)
+        XCTAssertEqual(LineEnding.of("a\r\nb\n" as NSString), .mixed)
+        XCTAssertNil(LineEnding.of("one line" as NSString))
+        XCTAssertEqual(LineEnding.of("\n" as NSString), .lf)
     }
 
     @MainActor

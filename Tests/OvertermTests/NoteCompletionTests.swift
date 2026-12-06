@@ -54,4 +54,32 @@ final class NoteCompletionTests: XCTestCase {
         let tags = NoteCompletion.candidates(.tag(query: "wo", start: 0), index: index, source: "Ideas.md", settings: settings)
         XCTAssertEqual(tags.map(\.insert), ["work", "work/overterm"])
     }
+
+    /// NOTE-G11: the properties block completes keys the vault uses and
+    /// tags in `tags:`, links still; `#` and `/` there are YAML's.
+    func testThePropertiesBlockCompletesKeysAndTags() {
+        XCTAssertEqual(NoteCompletion.context(before: "sta", inFrontmatter: true), .property(query: "sta", start: 0))
+        XCTAssertNil(NoteCompletion.context(before: "", inFrontmatter: true), "an empty line asks nothing")
+        XCTAssertEqual(NoteCompletion.context(before: "tags: [work, pro", inFrontmatter: true), .propertyTag(query: "pro", start: 13))
+        XCTAssertEqual(NoteCompletion.context(before: "tags: wo", inFrontmatter: true), .propertyTag(query: "wo", start: 6))
+        XCTAssertEqual(NoteCompletion.context(before: "up: \"[[Pla", inFrontmatter: true), .link(query: "Pla", start: 7))
+        XCTAssertNil(NoteCompletion.context(before: "status: draft #com", inFrontmatter: true), "a comment, not a tag")
+        XCTAssertNil(NoteCompletion.context(before: "/pa", inFrontmatter: true))
+        XCTAssertNil(NoteCompletion.context(before: "sta"), "outside it, a word is nothing to complete")
+
+        let text = "---\nstatus: draft\nta\n---\nbody" as NSString
+        XCTAssertTrue(NoteCompletion.isInFrontmatter(text, at: 20))
+        XCTAssertFalse(NoteCompletion.isInFrontmatter(text, at: 2), "the opening line itself")
+        XCTAssertFalse(NoteCompletion.isInFrontmatter(text, at: text.length), "past the closing line")
+        XCTAssertTrue(NoteCompletion.isInFrontmatter("---\nsta" as NSString, at: 7), "one still being written")
+        XCTAssertFalse(NoteCompletion.isInFrontmatter("# Title\nsta" as NSString, at: 10))
+
+        var index = NotesIndex()
+        index.set("A.md", text: "---\nstatus: draft\ntags: [work]\n---\n", modified: Date())
+        index.set("B.md", text: "---\nstatus: done\nstarted: 2026-01-01\n---\n", modified: Date())
+        let keys = NoteCompletion.candidates(.property(query: "sta", start: 0), index: index, source: "C.md", settings: ObsidianSettings())
+        XCTAssertEqual(keys.map(\.insert), ["status: ", "started: "], "the most used first")
+        let tags = NoteCompletion.candidates(.propertyTag(query: "wo", start: 0), index: index, source: "C.md", settings: ObsidianSettings())
+        XCTAssertEqual(tags.map(\.insert), ["work"])
+    }
 }

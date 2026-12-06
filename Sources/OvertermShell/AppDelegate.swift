@@ -242,17 +242,44 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         alert.messageText =
             tabs.count == 1
             ? "Quit Overterm?" : windows > 1 ? "Quit Overterm and close \(tabs.count) tabs in \(windows) windows?" : "Quit Overterm and close \(tabs.count) tabs?"
+        // What goes on running is named: it may be why this asks (D-16);
+        // a checkbox each, by tab (ACT-G1).
+        let groups = TerminalWindowController.survivorsByTab(tabs)
+        let said = TerminalWindowController.survivorsSaid(groups)
         alert.informativeText =
             TerminalWindowController.closeWarning(for: tabs, quitting: true) + " Tabs come back on the next launch; agents resume their conversation."
-            + {
-                // What goes on running is named: it may be why this asks (D-16).
-                let listed = TerminalWindowController.survivorsListed(tabs.flatMap(\.terminals))
-                return listed.isEmpty ? "" : "\n\n" + listed
-            }()
+            + (said.isEmpty ? "" : "\n\n" + said)
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
-        return alert.runModal() == .alertFirstButtonReturn ? quitting() : .terminateCancel
+        let boxes = TerminalWindowController.survivorBoxes(groups)
+        alert.accessoryView = boxes?.0
+        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        let reply = quitting()
+        guard reply == .terminateNow, let boxes else { return reply }
+        TerminalWindowController.keepUnticked(boxes.1)
+        guard boxes.1.contains(where: { $0.0.state == .on }), let controller = open.first(where: { !$0.store.tabs.isEmpty }) else { return reply }
+        stopTickedThenQuit(boxes.1, by: controller)
+        return .terminateLater
+    }
+
+    /// How long the quit waits for what was ticked to be read again.
+    package static let quitStopLimit: Duration = .seconds(3)
+
+    /// The ticked stopped before the app goes (ACT-G1): read again and
+    /// asked of the policy by `controller`, sent, then the quit goes on.
+    /// No census within `quitStopLimit`: nothing is sent, and it quits.
+    private func stopTickedThenQuit(_ boxes: [(NSButton, ActivitySurvivors.Survivor)], by controller: TerminalWindowController) {
+        let deadline = ContinuousClock.now + Self.quitStopLimit
+        let replied = QuitReply()
+        Task { @MainActor in
+            _ = await controller.stopTicked(boxes, before: deadline)
+            replied.once()
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.quitStopLimit + .milliseconds(200))
+            replied.once()
+        }
     }
 
     package func applicationWillTerminate(_ notification: Notification) {
@@ -397,5 +424,17 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
 
     package func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+}
+
+/// The answer to a quit held with `.terminateLater`, given once.
+@MainActor
+private final class QuitReply {
+    private var given = false
+
+    func once() {
+        guard !given else { return }
+        given = true
+        NSApp.reply(toApplicationShouldTerminate: true)
     }
 }

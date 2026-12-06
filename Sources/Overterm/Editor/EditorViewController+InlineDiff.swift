@@ -217,10 +217,19 @@ extension EditorViewController {
         inlineDiffBarHeight.constant = show ? EditorInlineDiffBar.height : 0
     }
 
+    /// What Next/Previous Change and Revert Hunk act on: the inline diff's
+    /// hunks while it shows, else the gutter's against HEAD (EDIT-G10) —
+    /// the base the gutter already read, no second git call. Nil: nothing
+    /// to compare with (no commit has the file, or the gutter is off).
+    package func changeHunks(_ buffer: EditorBuffer) -> (hunks: [InlineDiffHunk], base: String, baseName: String)? {
+        if let state = buffer.inlineDiff, let base = state.baseText { return (currentInlineHunks(buffer), base, state.baseName) }
+        guard buffer.inlineDiff == nil, let base = buffer.gitBase else { return nil }
+        return (InlineDiff.hunks(base: base, current: buffer.storage.string), base, InlineDiff.Base.head.title)
+    }
+
     /// The caret to the previous or next change, round the file.
     package func stepInlineDiff(forward: Bool) {
-        guard let buffer = active else { return NSSound.beep() }
-        let hunks = currentInlineHunks(buffer)
+        guard let buffer = active, let hunks = changeHunks(buffer)?.hunks else { return NSSound.beep() }
         guard let index = InlineDiff.step(fromLine: caretLine, forward: forward, in: hunks) else { return NSSound.beep() }
         let text = textView.string as NSString
         let starts = LineIndex.starts(of: text)
@@ -232,12 +241,19 @@ extension EditorViewController {
     /// Revert Hunk: asked, then the change at the caret put back as the
     /// base has it — one edit, ⌘Z brings it back. The file isn't saved.
     package func revertInlineHunk() {
-        guard let buffer = active, !buffer.isReadOnly, let state = buffer.inlineDiff, let base = state.baseText else { return NSSound.beep() }
-        let hunks = currentInlineHunks(buffer)
-        guard let index = InlineDiff.current(atLine: caretLine, in: hunks) else { return NSSound.beep() }
-        let hunk = hunks[index]
+        guard let buffer = active, let hunks = changeHunks(buffer)?.hunks,
+            let index = InlineDiff.current(atLine: caretLine, in: hunks)
+        else { return NSSound.beep() }
+        revertHunk(hunks[index])
+    }
+
+    /// `hunk` reverted, asked first: Revert Hunk's, and the gutter's
+    /// popover's (EDIT-G10).
+    package func revertHunk(_ hunk: InlineDiffHunk) {
+        guard let buffer = active, !buffer.isReadOnly, textView.isEditable, let source = changeHunks(buffer) else { return NSSound.beep() }
+        let base = source.base
         let version = buffer.version
-        let question = InlineDiff.revertQuestion(hunk, against: state.baseName)
+        let question = InlineDiff.revertQuestion(hunk, against: source.baseName)
         let ask = askInlineRevert ?? { [weak self] title, detail, answer in self?.askRevertSheet(title: title, detail: detail, answer: answer) }
         ask(question.title, question.detail) { [weak self, weak buffer] yes in
             guard yes, let self, let buffer, buffer === self.active, buffer.version == version,

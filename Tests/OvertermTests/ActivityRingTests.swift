@@ -297,6 +297,36 @@ final class ActivityRingTests: XCTestCase {
         XCTAssertTrue(focused?.history.hasDetail(.process(made.loop)) ?? false)
     }
 
+    /// ACT-G3: Tab Info's and an Agents card's strips are fed at the light
+    /// level a tab's readers ask for, Activity's page hidden; a tab nobody
+    /// reads has none — drawn as nothing, never as zeros.
+    func testTheLightLevelFeedsATabsAndItsAgentsStrips() throws {
+        let sampler = ActivitySampler(kernel: kernel)
+        let tab = UUID()
+        add(1, parent: 0, uid: 0, name: "launchd")
+        add(app, parent: 1, name: "Overterm")
+        let login = add(1100, parent: app, uid: 0, name: "login")
+        add(1101, parent: 1100, name: "zsh")
+        let agent = add(1102, parent: 1101, name: "node", words: ["claude"])
+        let context = ActivityContext(panes: [ActivityContext.Pane(tag: "fake-pane", tab: tab, login: login)], appPID: app)
+        var last: ActivitySnapshot?
+        for _ in 0..<4 {
+            kernel.advance(2 * second)
+            burn(1102, 1_000_000_000)
+            last = sampler.tickNow(ActivityDemand(.light(tabs: [tab])), context: context)
+        }
+        let history = try XCTUnwrap(last).history
+        let strip = try XCTUnwrap(history.cpuStrip(.tab(tab)))
+        XCTAssertEqual(strip.count, ActivityRing.cellCount)
+        XCTAssertEqual(strip.last.flatMap { $0 } ?? 0, 50, accuracy: 0.5)
+        XCTAssertTrue(strip.dropLast(2).allSatisfy { $0 == nil }, "the cells before the first read are gaps")
+        XCTAssertNotNil(history.cpuStrip(.agent(agent)))
+        XCTAssertNil(history.cpuStrip(.tab(UUID())))
+        XCTAssertTrue(CPUStripView.summary(strip).hasPrefix("CPU, the last 15 min in 15 s cells: 50% now, peak 50%"))
+        XCTAssertTrue(CPUStripView.summary(strip).contains("of 60 cells not sampled"))
+        XCTAssertEqual(CPUStripView.summary([nil, nil]), "CPU, the last 15 min in 15 s cells: nothing sampled yet — 100% is one core")
+    }
+
     /// Sixty agent and tab keys, more than the detail holds: the keys are
     /// picked once a merge — the agents, then the busiest tabs —, the same
     /// each tick, so none is lost and made again: every kept one has every

@@ -4,6 +4,7 @@ import Foundation
 /// `port_` and `proc_` reads, offered last.
 package enum ActivityFeature {
     package static func install() {
+        KeySheet.pageKeysStorage.append(KeySheet.PageKeys(page: "Activity") { KeySheet.groups(of: ActivityKey.self) })
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(
                 handles: { ActivityMCP.handles($0) }, enabled: { $0.activityAgentAccess },

@@ -65,7 +65,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         if title.lowercased().contains(query.lowercased()) { return true }
         if self == .shortcuts {
             let rows = Self.shortcutRows(query)
-            return !rows.commands.isEmpty || !rows.mouse.isEmpty
+            return !rows.commands.isEmpty || !rows.mouse.isEmpty || !Self.pageKeyRows(query).isEmpty
         }
         if self == .about, Self.aboutWordsMatch(query) { return true }
         return SettingsSchema.specs(in: self).contains { $0.matches(query) }
@@ -95,6 +95,23 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         return (KeyCommands.all.filter { titled || $0.matches(query) }, Shortcuts.mouse.filter { titled || $0.matches(query) })
     }
 
+    /// The pages' own keys Keyboard Shortcuts lists, read only (SET-G4): a
+    /// heading for each page's group of keys ("Docker page · Keys in the
+    /// list"), the rows a search finds — every one of a group whose
+    /// heading matches, or when the section's own title does.
+    @MainActor package static func pageKeyRows(_ query: String, pages: [KeySheet.PageKeys] = KeySheet.pageKeys) -> [PageKeyGroup] {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        let titled = !query.isEmpty && SettingsSection.shortcuts.title.lowercased().contains(query.lowercased())
+        return pages.flatMap { page in
+            page.groups().compactMap { group in
+                let heading = "\(page.page) page · \(group.title)"
+                let all = titled || query.isEmpty || heading.lowercased().contains(query.lowercased())
+                let rows = group.rows.map { Shortcut(title: $0.title, keys: $0.key) }.filter { all || $0.matches(query) }
+                return rows.isEmpty ? nil : PageKeyGroup(heading: heading, rows: rows)
+            }
+        }
+    }
+
     /// How many rows a search shows here (SET-U5): its settings — every one
     /// when the section's own title matches —, Keyboard Shortcuts' commands
     /// and gestures, and About's page as one when only its words match. 0
@@ -105,9 +122,16 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         let titled = title.lowercased().contains(query.lowercased())
         if self == .shortcuts {
             let rows = Self.shortcutRows(query)
-            return rows.commands.count + rows.mouse.count
+            return rows.commands.count + rows.mouse.count + Self.pageKeyRows(query).reduce(0) { $0 + $1.rows.count }
         }
         let rows = SettingsSchema.specs(in: self).filter { titled || $0.matches(query) }.count
         return rows + (aboutPageOnly(query) ? 1 : 0)
     }
+}
+
+/// One page's group of keys as Keyboard Shortcuts lists them, read only (SET-G4).
+package struct PageKeyGroup: Identifiable, Equatable {
+    package let heading: String
+    package let rows: [Shortcut]
+    package var id: String { heading }
 }

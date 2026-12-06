@@ -76,7 +76,10 @@ package enum APIExecution {
         }
     }
 
-    package static func run(_ setup: Setup, client: APIClient, scripts: APIScriptRuntime = .shared) async -> Result {
+    /// - Parameter onEvent: an event stream's events as they come (API-G11).
+    package static func run(
+        _ setup: Setup, client: APIClient, scripts: APIScriptRuntime = .shared, onEvent: (@Sendable (APIStreamEvent) -> Void)? = nil
+    ) async -> Result {
         var result = Result(runtime: setup.runtime, runtimeJSON: setup.runtimeJSON)
         result.environmentName = setup.environmentName
         var file = setup.file
@@ -170,7 +173,7 @@ package enum APIExecution {
         result.plan = plan
         var response: APIResponse
         do {
-            response = try await client.send(plan, options: options)
+            response = try await client.send(plan, options: options, onEvent: onEvent)
         } catch is CancellationError {
             result.error = "Cancelled."
             return result

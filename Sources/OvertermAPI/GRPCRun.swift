@@ -114,8 +114,8 @@ package enum GRPCSchemaState: Equatable, Sendable {
 }
 
 extension APIWorkspace {
-    private func grpcContext(_ file: BruFile, at url: URL) -> (APIRequestPlan.Context, BrunoCollection?) {
-        let setup = setup(for: url, file: file)
+    private func grpcContext(_ file: BruFile, at url: URL, environment: EnvironmentChoice) -> (APIRequestPlan.Context, BrunoCollection?) {
+        let setup = setup(for: url, file: file, environment: environment)
         var context = APIRequestPlan.Context()
         context.collectionRoot = setup.collectionRoot
         context.collectionFile = setup.collectionFile
@@ -126,8 +126,8 @@ extension APIWorkspace {
         return (context, collection(containing: url))
     }
 
-    package func grpcPlan(_ file: BruFile, at url: URL) throws -> GRPCPlan {
-        let (context, collection) = grpcContext(file, at: url)
+    package func grpcPlan(_ file: BruFile, at url: URL, environment: EnvironmentChoice = .panel) throws -> GRPCPlan {
+        let (context, collection) = grpcContext(file, at: url, environment: environment)
         return try GRPCPlan.make(file, context: context, collection: collection)
     }
 
@@ -174,15 +174,17 @@ extension APIWorkspace {
 
     package func grpcResult(for url: URL) -> GRPCResult? { grpcResults[Self.key(url)] }
 
-    /// Sends it: its schema read (or reused), its messages encoded by the
-    /// method's input type, the replies shown as they arrive.
-    package func sendGRPC(_ file: BruFile, at url: URL) {
+    /// Sends it, unasked — `sendGRPC` asks first on production: its schema
+    /// read (or reused), its messages encoded by the method's input type,
+    /// the replies shown as they arrive. `environment`: the one a
+    /// production question was asked about, else the panel's pick.
+    func dispatchGRPC(_ file: BruFile, at url: URL, environment: EnvironmentChoice = .panel) {
         let key = Self.key(url)
         grpcTasks[key]?.cancel()
         var result = GRPCResult(method: file.grpcMethod, running: true)
         let plan: GRPCPlan
         do {
-            plan = try grpcPlan(file, at: url)
+            plan = try grpcPlan(file, at: url, environment: environment)
         } catch {
             result.running = false
             result.error = error.localizedDescription

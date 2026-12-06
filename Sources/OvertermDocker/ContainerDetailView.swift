@@ -21,6 +21,9 @@ package struct ContainerDetailView: View {
     package let verbs: () -> [ResourceVerb]
     /// Its log's options, Save As and ⌘F: the page's or the panel's (`DockerLogPaneParts`).
     package var logs = DockerLogPaneParts()
+    /// The secret env values shown now, by name (DOCK-G11): this view's
+    /// alone, masked again after a few seconds.
+    @State private var revealed: Set<String> = []
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -58,6 +61,7 @@ package struct ContainerDetailView: View {
             case .files: DockerFilesPane(container: container, session: session, theme: theme, actions: actions)
             case .inspect: DockerInspectPane(session: session, theme: theme, actions: actions)
             case .stats: DockerStatsPane(container: container, session: session, theme: theme)
+            case .events: DockerEventsPane(log: docker.eventLog, scope: .container(container.Id), theme: theme)
             }
         }
         .accessibilityIdentifier("docker.detail")
@@ -224,22 +228,29 @@ package struct ContainerDetailView: View {
                 if let memory = detail.HostConfig?.Memory, memory > 0 { row("Memory limit", DockerBytes.string(memory, memory: true)) }
                 if let cpus = DockerContainerSettings.Current(detail.HostConfig).cpus { row("CPUs", DockerContainerSettings.number(cpus)) }
                 if let policy = detail.HostConfig?.RestartPolicy?.Name, !policy.isEmpty, policy != "no" { row("Restart", policy) }
+                if let restarts = DockerHealthHistory.restarts(detail.RestartCount) { row("Restarts", restarts) }
                 if let started = detail.State.StartedAt, container.state.isUp { row("Started", Self.date(started)) }
                 if let finished = detail.State.FinishedAt, !container.state.isUp, !finished.hasPrefix("0001") {
                     row("Finished", Self.date(finished) + (detail.State.ExitCode.map { " — exit \($0)" } ?? ""))
                 }
                 if detail.State.OOMKilled == true { row("Memory", "killed: out of memory") }
             }
-            if let probes = detail.State.Health?.Log, let last = probes.last {
+            if let health = detail.State.Health, health.Log?.isEmpty == false {
+                // The checks the engine keeps, newest first, masked (DOCK-G9).
                 block("Health") {
-                    row("Status", detail.State.Health?.Status ?? "")
-                    if let output = last.Output?.trimmingCharacters(in: .whitespacesAndNewlines), !output.isEmpty { row("Last check", output) }
+                    row("Status", health.Status ?? "")
+                    if let streak = DockerHealthHistory.streak(health) { row("Failing", streak) }
+                    ForEach(Array(DockerHealthHistory.rows(health, env: detail.env).enumerated()), id: \.offset) { _, probe in
+                        row(probe.start.isEmpty ? "Check" : Self.date(probe.start), probe.result)
+                            .accessibilityIdentifier(probe.passed ? "docker.health.passed" : "docker.health.failed")
+                    }
                 }
+                .accessibilityIdentifier("docker.health")
             }
             if let mounts = detail.Mounts, !mounts.isEmpty {
                 block("Mounts") {
                     ForEach(Array(mounts.enumerated()), id: \.offset) { _, mount in
-                        row(mount.Destination, [mount.Name ?? mount.Source ?? "", mount.RW == false ? "read-only" : nil].compactMap { $0 }.joined(separator: " — "))
+                        mountRow(mount)
                     }
                 }
             }
@@ -251,13 +262,63 @@ package struct ContainerDetailView: View {
             let env = detail.env
             if !env.isEmpty {
                 block("Environment") {
+                    let refusal = DockerSecretReveal.refusal(remoteHost: docker.endpoint?.remoteHost, production: docker.engineGuard?.isProduction == true)
                     ForEach(Array(env.enumerated()), id: \.offset) { _, entry in
-                        row(entry.key, DockerSecrets.masked(entry.key, entry.value), copy: DockerSecrets.isSecret(entry.key) ? nil : entry.value)
+                        if DockerSecrets.isSecret(entry.key) {
+                            secretRow(entry.key, entry.value, refusal: refusal)
+                        } else {
+                            row(entry.key, DockerSecrets.masked(entry.key, entry.value), copy: entry.value)
+                        }
                     }
                 }
             }
         } else if session.error == nil {
             ProgressView().controlSize(.small)
+        }
+    }
+
+    /// A mount: its path or volume copied, a bind mount's host folder in
+    /// Finder or Files on an engine on this Mac, a volume on its section
+    /// (DOCK-G8).
+    private func mountRow(_ mount: DockerMountPoint) -> some View {
+        let offer = DockerMountPlace.offer(mount, remote: docker.endpoint?.remoteHost != nil)
+        let value = [mount.Name ?? mount.Source ?? "", mount.RW == false ? "read-only" : nil].compactMap { $0 }.joined(separator: " — ")
+        return row(mount.Destination, value, copy: offer.copy) {
+            if let local = offer.local {
+                Button("Reveal in Finder") { actions.revealInFinder(local) }
+                Button("Show in Files") { actions.showInFiles(local) }
+            }
+            if let volume = offer.volume { Button("Show Volume") { actions.showVolume(volume) } }
+        }
+        .accessibilityIdentifier("docker.mount")
+    }
+
+    /// A secret's row (DOCK-G11): masked; Show unmasks it for
+    /// `DockerSecretReveal.seconds`, Copy Value copies it — in memory
+    /// only, never on a remote or production engine.
+    private func secretRow(_ key: String, _ value: String, refusal: String?) -> some View {
+        let shown = revealed.contains(key) && refusal == nil
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            row(key, shown ? value : DockerSecrets.masked(key, value)) {
+                if refusal == nil { Button("Copy Value") { actions.copy(value) } }
+            }
+            Button(shown ? "Hide" : "Show") { toggleReveal(key) }
+                .buttonStyle(.borderless).font(.system(size: ChromeMetrics.text(11)))
+                .disabled(refusal != nil)
+                .help(refusal ?? (shown ? "Mask it again" : "Show its value for \(DockerSecretReveal.seconds) seconds, here only"))
+                .accessibilityIdentifier("docker.env.show")
+        }
+    }
+
+    private func toggleReveal(_ key: String) {
+        guard !revealed.contains(key) else {
+            revealed.remove(key)
+            return
+        }
+        revealed.insert(key)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(DockerSecretReveal.seconds))
+            revealed.remove(key)
         }
     }
 
@@ -269,6 +330,11 @@ package struct ContainerDetailView: View {
     }
 
     private func row(_ key: String, _ value: String, copy: String? = nil) -> some View {
+        row(key, value, copy: copy) { EmptyView() }
+    }
+
+    /// `more`: the row menu's items after Copy.
+    private func row<More: View>(_ key: String, _ value: String, copy: String? = nil, @ViewBuilder more: () -> More) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: key).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).frame(width: 120, alignment: .leading).lineLimit(1)
                 .truncationMode(.middle)
@@ -277,6 +343,7 @@ package struct ContainerDetailView: View {
         }
         .contextMenu {
             if let copy { Button("Copy") { actions.copy(copy) } }
+            more()
         }
     }
 

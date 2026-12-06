@@ -53,6 +53,42 @@ package final class SpotlightModel: ObservableObject {
         }
     }
 
+    /// How a row is taken (EDIT-G12): ↩ opens it in the editor; on a file
+    /// or a line, ⌥↩ types its path into the terminal and ⌘↩ opens it in
+    /// the app picked for files (Open With). Other rows open as ↩.
+    package enum Choice: Equatable, Sendable { case open, insertPath, openExternally }
+
+    /// A file row's path in the checkout, and the line for a line's row.
+    package struct FileTarget: Equatable, Sendable {
+        package let path: String
+        package let line: Int?
+
+        package init(path: String, line: Int? = nil) {
+            self.path = path
+            self.line = line
+        }
+    }
+
+    /// What ⌥↩ and ⌘↩ act on: a file's or a line's row, nil for the rest
+    /// (the terminal, a note, a pane, more, refine). Pure.
+    package nonisolated static func fileTarget(of row: Row) -> FileTarget? {
+        switch row {
+        case .file(let path): FileTarget(path: path)
+        case .content(let match): FileTarget(path: match.path, line: match.line)
+        case .terminal, .note, .pane, .more, .refine: nil
+        }
+    }
+
+    /// What ⌥↩ types: the path as the shell's folder reaches it, `:line`
+    /// after it for a line, shell-quoted as the file tree's Insert Path
+    /// quotes, and a space so the next word can follow. Pure.
+    package nonisolated static func insertion(relativePath: String, line: Int?) -> String {
+        ShellPaths.shellQuoted(relativePath + (line.map { ":\($0)" } ?? "")) + " "
+    }
+
+    /// The keys a file's or a line's row takes beyond ↩, for the hint row.
+    package nonisolated static let fileKeysHint = "⌥↩ Insert Path · ⌘↩ Open in App"
+
     /// A selection as a query (EDIT-U4): trimmed, one line and not too long
     /// to be one — else nil, and the search opens empty. Pure.
     package nonisolated static func needle(fromSelection text: String) -> String? {
@@ -122,6 +158,12 @@ package final class SpotlightModel: ObservableObject {
     @Published package var query = "" {
         didSet { if query != oldValue { search() } }
     }
+    /// How the checkout's contents are searched — Match Case, Whole Word,
+    /// Regular Expression (EDIT-G5). The window's, kept while it is open;
+    /// file names stay fuzzy, the terminal and the notes literal.
+    @Published package var options = CheckoutSearch.Options() {
+        didSet { if options != oldValue { search() } }
+    }
     @Published package private(set) var rows: [Row] = []
     @Published package var selectedIndex = 0
     @Published package private(set) var root: URL?
@@ -147,7 +189,11 @@ package final class SpotlightModel: ObservableObject {
     private var contentsCut = false
     /// The last content search failed (git did), rather than found nothing.
     private var contentsFailed = false
+    /// git refused the last search's regular expression, in its words.
+    private var contentsRefused: String?
     private var notesCut = false
+    /// The vault's notes the last search couldn't look in: only in iCloud.
+    private var notesNotDownloaded = 0
     private var paneRows: [PaneMatch] = []
     /// The window's other panes, their text read once an open — on the
     /// first query long enough to look for (`panes`).
@@ -171,6 +217,7 @@ package final class SpotlightModel: ObservableObject {
         namesCut = false
         contentsCut = false
         contentsFailed = false
+        contentsRefused = nil
         notesCut = false
         paneRows = []
         paneSources = nil
@@ -233,10 +280,12 @@ package final class SpotlightModel: ObservableObject {
         let query = self.query
         let files = self.files
         let root = self.root
+        let options = self.options
         if query.count < 2 {
             contents = []
             contentsCut = false
             contentsFailed = false
+            contentsRefused = nil
         }
         let vault = notes?()
         hasVault = vault != nil
@@ -254,6 +303,7 @@ package final class SpotlightModel: ObservableObject {
         let noteNamesCut = foundNames.count > nameLimit
         noteRows = noteNames ?? []
         notesCut = noteNamesCut
+        notesNotDownloaded = 0
         // The Files tab reads the checkout further than All does.
         let limits: CheckoutSearch.Limits = scope == .files ? .wide : .all
         if query.count < 2 { paneRows = [] }
@@ -278,17 +328,20 @@ package final class SpotlightModel: ObservableObject {
                 self.rebuild()
             }
             if let root {
-                let found = await CheckoutSearch.search(query, in: root, limits: limits)
-                guard !Task.isCancelled, self.query == query else { return }
+                let found = await CheckoutSearch.search(query, in: root, limits: limits, options: options)
+                guard !Task.isCancelled, self.query == query, self.options == options else { return }
                 self.contents = found.items
                 self.contentsCut = found.cut
                 self.contentsFailed = found.failed
+                self.contentsRefused = found.refused
                 self.searching.remove(.files)
                 self.rebuild()
             }
             if let vault {
-                let lines = await vault.lines(query, limit: lineLimit + 1)
+                let found = await vault.search(query, limit: lineLimit + 1)
+                let lines = found.lines
                 guard !Task.isCancelled, self.query == query else { return }
+                self.notesNotDownloaded = found.notDownloaded
                 self.noteRows = (noteNames ?? []) + lines.prefix(lineLimit)
                 self.notesCut = noteNamesCut || lines.count > lineLimit
                 self.searching.remove(.notes)
@@ -312,7 +365,9 @@ package final class SpotlightModel: ObservableObject {
         let looking = searching.contains(scope) || (scope == .files && listing == .reading)
         let failure: String? =
             scope != .files ? nil : listing == .failed ? Self.listingFailed : contentsFailed ? Self.searchFailed : nil
-        status = Self.status(scope: scope, query: query, rows: rows, searching: looking, unavailable: unavailable, failure: failure)
+        status = Self.status(
+            scope: scope, query: query, rows: rows, searching: looking, unavailable: unavailable, failure: failure, refused: contentsRefused,
+            notDownloaded: notesNotDownloaded)
     }
 
     /// Files' line when git failed in a checkout: its list, or its search.
@@ -321,16 +376,33 @@ package final class SpotlightModel: ObservableObject {
 
     /// The line under the chips (EDIT-U6): only Files and Notes, only with
     /// a query and nothing to show — nothing to search in, still looking,
-    /// git failed (`failure`, Files' line for it), or nothing matched. Pure.
+    /// git failed (`failure`, Files' line for it), or nothing matched. A
+    /// regular expression git refused (`refused`, EDIT-G5) is said on All
+    /// and Files whatever else shows: the names still match, the lines
+    /// can't. Notes' line says too what it couldn't look in
+    /// (`notDownloaded`, notes only in iCloud — NOTE-G7). Pure.
     package nonisolated static func status(
-        scope: Scope, query: String, rows: [Row], searching: Bool, unavailable: Bool, failure: String? = nil
+        scope: Scope, query: String, rows: [Row], searching: Bool, unavailable: Bool, failure: String? = nil, refused: String? = nil,
+        notDownloaded: Int = 0
     ) -> String? {
+        if let refused, !query.isEmpty, scope == .all || scope == .files { return refused }
+        if scope == .notes, !query.isEmpty, !searching, !unavailable, let skipped = notDownloadedLine(notDownloaded) {
+            return rows.isEmpty ? "No notes or lines match — " + skipped : skipped
+        }
         guard !query.isEmpty, rows.isEmpty else { return nil }
         switch scope {
         case .files: return unavailable ? "Not a git checkout" : searching ? "Searching…" : failure ?? "No files or lines match"
         case .notes: return unavailable ? "No notes to search" : searching ? "Searching…" : "No notes or lines match"
         case .all, .terminal, .tabs: return nil
         }
+    }
+
+    /// The notes iCloud hasn't put on this Mac, said; nil for none.
+    package nonisolated static func notDownloadedLine(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count == 1
+            ? "1 note in iCloud isn't downloaded on this Mac, so it wasn't searched"
+            : "\(count) notes in iCloud aren't downloaded on this Mac, so they weren't searched"
     }
 
     /// The rows a tab shows. Pure: the tabs are tested without a terminal.
@@ -369,4 +441,13 @@ package protocol SpotlightNotes {
     func names(matching query: String, limit: Int) -> [String]
     /// Off the main thread.
     func lines(_ query: String, limit: Int) async -> [ContentMatch]
+    /// `lines`, and how many notes iCloud hasn't put on this Mac — not
+    /// searched, never fetched for it (NOTE-G7).
+    func search(_ query: String, limit: Int) async -> (lines: [ContentMatch], notDownloaded: Int)
+}
+
+extension SpotlightNotes {
+    package func search(_ query: String, limit: Int) async -> (lines: [ContentMatch], notDownloaded: Int) {
+        (await lines(query, limit: limit), 0)
+    }
 }

@@ -128,6 +128,7 @@ extension E2ERunner {
         check("it shows as kept running when its tab closed — never Left Behind", keptRow)
         check("nor in Left Behind's section", !page.content.leftBehind.contains { if case .process(let row) = $0 { row.identity == kept } else { false } })
         app.toggleActivityPage(nil)
+        await windowCloseSurvivorChecks(detached: detached, own: own, alive: alive)
 
         // 3. After a crash (D-29): Activity stops one of the run's own and
         // the writer puts it in the file, beside the kept one; the next
@@ -180,6 +181,49 @@ extension E2ERunner {
         // Suspended and resumed by Activity: its shell won't hang it up.
         gate.unregister(sleeper)
         await endOwn([sleeper])
+    }
+
+    /// ACT-G1: a window's close ticks too — a second window whose tab
+    /// leaves a detached server: the sheet lists it under a checkbox,
+    /// unticked; ticked, it is stopped by its identity before the window
+    /// closes.
+    private func windowCloseSurvivorChecks(
+        detached: (URL) -> String, own: (URL) -> ActivityProcessID?, alive: (ActivityProcessID) -> Bool
+    ) async {
+        let before = WindowList.controllers.count
+        (NSApp.delegate as? AppDelegate)?.newWindow(nil)
+        guard await eventually(5, { WindowList.controllers.count == before + 1 }), let other = WindowList.controllers.last, other !== app,
+            let otherWindow = other.window, let tab = other.store.tabs.first
+        else { return check("a second window to close", false) }
+        check("the second window's shell is up", await eventually(15) { tab.terminal.shellReported })
+        let file = out("left-behind-window")
+        tab.terminal.insertText(detached(file))
+        tab.terminal.pressReturn()
+        _ = await eventually(15) { own(file) != nil }
+        guard let server = own(file) else { return check("a survivor in the second window", false) }
+        ActivitySignalGate.shared.register(server)
+        defer { ActivitySignalGate.shared.unregister(server) }
+        let tag = tab.terminal.processTag
+        check(
+            "the census places it with the second window's tab",
+            await eventually(15) { ActivityMonitor.shared.snapshot?.pane(tag)?.tagged.contains(server) == true })
+        check("closing the window asks", !other.windowShouldClose(otherWindow) && otherWindow.attachedSheet != nil)
+        var boxes: [NSButton] = []
+        var texts: [String] = []
+        func walk(_ view: NSView) {
+            if let button = view as? NSButton, button.title.hasPrefix("Also stop ") { boxes.append(button) }
+            if let field = view as? NSTextField, !field.stringValue.isEmpty { texts.append(field.stringValue) }
+            view.subviews.forEach(walk)
+        }
+        if let root = otherWindow.attachedSheet?.contentView { walk(root) }
+        check(
+            "the window's close names it, a checkbox, unticked",
+            texts.joined(separator: " ").contains("Will keep running: ") && boxes.count == 1 && boxes[0].title.contains("(pid \(server.pid))")
+                && boxes[0].state == .off, "\(boxes.map(\.title))")
+        boxes.first?.state = .on
+        if let sheet = otherWindow.attachedSheet { otherWindow.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
+        check("the ticked one is stopped by its identity", await eventually(10) { !alive(server) })
+        check("and the window closes", await eventually(5) { WindowList.controllers.count == before })
     }
 
     /// The close sheet's checkboxes.

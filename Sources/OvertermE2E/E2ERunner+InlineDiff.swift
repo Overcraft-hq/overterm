@@ -91,6 +91,40 @@ extension E2ERunner {
         check("…which shows it", await eventually(10) { buffer.inlineDiff?.hunks.count == 1 && !editor.inlineDiffBar.isOffer })
         editor.toggleInlineDiff()
         check("and off again", editor.inlineDiffBar.isHidden)
+        await gutterChangeChecks(repo: repo, editor: editor, file: file)
+    }
+
+    /// EDIT-G10: with the inline diff off, Next Change follows the gutter's
+    /// marks; a press on a mark shows the change with Revert… and Show in
+    /// Changes; a press where there is none selects the line as before.
+    private func gutterChangeChecks(repo: URL, editor: EditorViewController, file: URL) async {
+        guard let buffer = editor.active, let textView = editor.textView else { return check("the gutter's file is open", false) }
+        // Committed: one\ntwo\nthree\nfour\n — the text now adds "seven".
+        check("the gutter marks the added line", await eventually(5) { buffer.gitBase != nil && !editor.gutter.gitMarks.isEmpty })
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        editor.perform("editor.nextChange")
+        let added = ("one\ntwo\nthree\nfour\n" as NSString).length
+        check(
+            "Next Change goes to the gutter's change with the inline diff off", buffer.inlineDiff == nil && textView.selectedRange().location == added,
+            "\(textView.selectedRange())")
+        check("a press where nothing changed shows nothing", !editor.showChange(atLine: 0, from: .zero) && editor.changePopover == nil)
+        check("a press on the mark shows its change", editor.showChange(atLine: 4, from: .zero) && editor.changePopover?.isShown == true)
+        let content = editor.changePopover?.contentViewController as? EditorChangePopoverController
+        if app.diff.root?.standardizedFileURL.path == repo.standardizedFileURL.path {
+            content?.onShowInChanges?()
+            check(
+                "Show in Changes opens the changes pane on the file",
+                await eventually(3) { self.app.diff.revealed?.path == "notes.txt" && self.app.diffItem?.isCollapsed == false },
+                "\(app.diff.revealed?.path ?? "none")")
+            app.toggleDiff(nil)
+        }
+        _ = editor.showChange(atLine: 4, from: .zero)
+        editor.askInlineRevert = { _, _, answer in answer(true) }
+        (editor.changePopover?.contentViewController as? EditorChangePopoverController)?.onRevert?()
+        editor.askInlineRevert = nil
+        check("its Revert… puts HEAD's text back, asked", textView.string == "one\ntwo\nthree\nfour\n", textView.string.debugDescription)
+        editor.changePopover?.close()
+        editor.saveDocument(nil)
     }
 }
 #endif

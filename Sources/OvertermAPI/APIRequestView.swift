@@ -135,6 +135,19 @@ package struct APIRequestView: View {
                 if let workspace = model.workspace {
                     Divider()
                     Button("Clear Runtime Variables") { workspace.clearRuntimeVariables() }
+                    // The collection's cookies this session (API-G6): by
+                    // name and domain, never their values; one at a time or all.
+                    let root = model.collection?.root
+                    let cookies = workspace.cookies(for: root)
+                    Menu("Cookies") {
+                        if cookies.isEmpty {
+                            Text("No cookies kept for this collection")
+                        }
+                        ForEach(cookies, id: \.self) { cookie in
+                            Button("Delete \(cookie.name) — \(cookie.domain)" as String) { workspace.deleteCookie(cookie, for: root) }
+                        }
+                    }
+                    Button("Clear Cookies") { workspace.clearCookies(for: root) }.disabled(cookies.isEmpty)
                 }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: ChromeMetrics.text(12)))
@@ -646,7 +659,7 @@ package struct APIBodyEditor: View {
                 .fixedSize()
                 .accessibilityIdentifier("apiBodyMode")
                 Spacer()
-                if model.file.bodyMode == .json {
+                if model.file.bodyMode == .json || model.file.bodyMode == .graphql {
                     if let problem = model.prettifyProblem {
                         // Beside the button, in JSONSerialization's words.
                         Label {
@@ -789,6 +802,15 @@ package struct APIAuthEditor: View {
                     Text("Query Params").tag("queryparams")
                 }
                 .fixedSize()
+            case .awsv4:
+                // Signed over the request as it goes (API-G4).
+                field("Access Key ID", "accessKeyId", mode: .awsv4)
+                field("Secret Access Key", "secretAccessKey", mode: .awsv4, secure: true, revealable: true)
+                field("Session Token", "sessionToken", mode: .awsv4, secure: true, revealable: true)
+                field("Service", "service", mode: .awsv4)
+                field("Region", "region", mode: .awsv4)
+                field("Profile Name", "profileName", mode: .awsv4)
+                note("A profile isn't read from ~/.aws: use {{variables}} from the environment's secrets for the keys. Service unset: execute-api; region unset: us-east-1.")
             default:
                 note("\(model.authMode.title) is kept in the file as it is; Overterm doesn't send it yet — run this request with bru.")
             }

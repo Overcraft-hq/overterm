@@ -38,6 +38,12 @@ package actor SQLiteDriver: DatabaseCancelling {
         db = nil
     }
 
+    /// SQLite's own word (DB-G8): not in autocommit is in a transaction.
+    package func inTransaction() -> Bool {
+        guard let db else { return false }
+        return sqlite3_get_autocommit(db) == 0
+    }
+
     /// Stop: `sqlite3_interrupt`, from outside the actor — a statement holds
     /// it while it steps; the step then ends with SQLITE_INTERRUPT (DB-U3).
     package nonisolated func cancelRunning() async throws {

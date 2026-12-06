@@ -260,7 +260,8 @@ final class SettingsPageTests: XCTestCase {
             SettingsSection.editor.matchCount("theme"), SettingsSchema.specs(in: .editor).filter { $0.matches("theme") }.count)
         XCTAssertEqual(
             SettingsSection.shortcuts.matchCount("split"),
-            KeyCommands.all.filter { $0.matches("split") }.count + Shortcuts.mouse.filter { $0.matches("split") }.count)
+            KeyCommands.all.filter { $0.matches("split") }.count + Shortcuts.mouse.filter { $0.matches("split") }.count
+                + SettingsSection.pageKeyRows("split").reduce(0) { $0 + $1.rows.count })
         XCTAssertEqual(SettingsSection.about.matchCount("changelog"), 1, "About's page, when only its words match")
         XCTAssertTrue(SettingsSection.about.aboutPageOnly("changelog"), "and the list shows that one line")
         XCTAssertFalse(SettingsSection.about.aboutPageOnly("updates"), "a setting of its own matches: its rows, no extra line")
@@ -278,7 +279,9 @@ final class SettingsPageTests: XCTestCase {
         let rows = SettingsSection.shortcutRows("  split ")
         XCTAssertEqual(rows.commands.map(\.id), SettingsSection.shortcutRows("split").commands.map(\.id))
         XCTAssertFalse(rows.commands.isEmpty)
-        XCTAssertEqual(SettingsSection.shortcuts.matchCount("  split "), rows.commands.count + rows.mouse.count)
+        XCTAssertEqual(
+            SettingsSection.shortcuts.matchCount("  split "),
+            rows.commands.count + rows.mouse.count + SettingsSection.pageKeyRows("  split ").reduce(0) { $0 + $1.rows.count })
         let titled = SettingsSection.shortcutRows(" keyboard ")
         XCTAssertEqual(titled.commands.count, KeyCommands.all.count, "its title matches: every command")
         XCTAssertEqual(titled.mouse.count, Shortcuts.mouse.count, "and every gesture")
@@ -450,5 +453,53 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(edit.moved(to: 0.8, saved: 0.7), 0.8)
         XCTAssertNil(edit.held)
         XCTAssertNil(edit.moved(to: 0.8, saved: 0.8))
+    }
+
+    // MARK: SET-G7
+
+    /// Reset Section… is offered where a section is rows of settings; its
+    /// question names every setting it takes back, by title and key.
+    func testASectionsResetNamesWhatItTakesBack() {
+        XCTAssertTrue(SettingsPageModel.offersSectionReset(.general))
+        XCTAssertTrue(SettingsPageModel.offersSectionReset(.kubernetes))
+        XCTAssertFalse(SettingsPageModel.offersSectionReset(.shortcuts), "its own Reset All")
+        XCTAssertFalse(SettingsPageModel.offersSectionReset(.themes), "picked through the gallery")
+        XCTAssertFalse(SettingsPageModel.offersSectionReset(.about))
+        let one = SettingsPageModel.sectionResetQuestion(section: "General", settings: [("Close asks", "general.confirmClose")])
+        XCTAssertEqual(one.title, "Reset General to Its Defaults?")
+        XCTAssertTrue(one.detail.hasPrefix("This setting goes back to the default"))
+        XCTAssertTrue(one.detail.contains("• Close asks (general.confirmClose)"))
+        let two = SettingsPageModel.sectionResetQuestion(section: "Editor", settings: [("A", "editor.a"), ("B", "editor.b")])
+        XCTAssertTrue(two.detail.hasPrefix("These 2 settings go back"))
+        XCTAssertTrue(two.detail.contains("• A (editor.a)\n• B (editor.b)"))
+    }
+
+    /// What it would take back: the section's settings the file sets, in
+    /// the section's order — never another section's.
+    func testASectionsResetTakesOnlyItsOwnSetSettings() {
+        let settings = Settings(url: scratch().appendingPathComponent("settings.json"), watch: false)
+        let page = SettingsPageModel()
+        XCTAssertTrue(page.resettable(in: .general, settings: settings).isEmpty)
+        settings.set("general.confirmClose", .string("whenRunning"))
+        settings.set("editor.fontSize", .int(15))
+        XCTAssertEqual(page.resettable(in: .general, settings: settings).map(\.key), ["general.confirmClose"])
+        XCTAssertEqual(page.resettable(in: .editor, settings: settings).map(\.key), ["editor.fontSize"])
+    }
+
+    /// A security setting is never taken back by a section's Reset — its
+    /// default can turn an agent's access back on —; the question names it
+    /// as left.
+    func testASectionsResetLeavesSecuritySettings() {
+        let settings = Settings(url: scratch().appendingPathComponent("settings.json"), watch: false)
+        let page = SettingsPageModel()
+        settings.set("database.agentAccess", .bool(false))
+        settings.set("database.enabled", .bool(true))
+        XCTAssertFalse(page.resettable(in: .database, settings: settings).map(\.key).contains("database.agentAccess"))
+        XCTAssertEqual(page.keptOnReset(in: .database, settings: settings).map(\.key), ["database.agentAccess"])
+        let question = SettingsPageModel.sectionResetQuestion(
+            section: "Database", settings: [("On", "database.enabled")], kept: [("Agents can read the databases and buckets", "database.agentAccess")])
+        XCTAssertTrue(question.detail.contains("Left as they are"), question.detail)
+        XCTAssertTrue(question.detail.hasSuffix("• Agents can read the databases and buckets (database.agentAccess)"), question.detail)
+        XCTAssertFalse(SettingsPageModel.sectionResetQuestion(section: "General", settings: [("A", "a")]).detail.contains("Left as they are"))
     }
 }

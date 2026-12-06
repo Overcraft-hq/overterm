@@ -36,7 +36,9 @@ package actor GCSClient: StorageClient {
     /// An object's name in a URL path: every `/` encoded too.
     package static func encode(_ key: String) -> String { S3Signer.encode(key) }
 
-    private func send(_ method: String, _ address: String, body: Data? = nil, headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
+    private func send(
+        _ method: String, _ address: String, body: Data? = nil, headers: [String: String] = [:], accepting: Set<Int> = []
+    ) async throws -> (Data, HTTPURLResponse) {
         guard let url = URL(string: address) else { throw DatabaseError.failed("Not a valid bucket or name.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -45,7 +47,7 @@ package actor GCSClient: StorageClient {
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw DatabaseError.failed("No answer.") }
-        guard (200..<300).contains(http.statusCode) else { throw Self.failure(data, http.statusCode) }
+        guard (200..<300).contains(http.statusCode) || accepting.contains(http.statusCode) else { throw Self.failure(data, http.statusCode) }
         return (data, http)
     }
 
@@ -134,6 +136,11 @@ package actor GCSClient: StorageClient {
             etag: json["etag"] as? String)
     }
 
+    package func exists(bucket: String, key: String) async throws -> Bool {
+        let (_, response) = try await send("GET", "\(Self.api)/b/\(Self.encode(bucket))/o/\(Self.encode(key))", accepting: [404])
+        return response.statusCode != 404
+    }
+
     package func download(bucket: String, key: String, to destination: URL, progress report: @escaping @Sendable (Double) -> Void) async throws {
         guard let url = URL(string: "\(Self.api)/b/\(Self.encode(bucket))/o/\(Self.encode(key))?alt=media") else {
             throw DatabaseError.failed("Not a valid bucket or name.")
@@ -173,6 +180,22 @@ package actor GCSClient: StorageClient {
                 continue
             }
         }
+    }
+
+    /// The objects' rewrite, asked again with its token until done — a
+    /// large object takes several calls (DB-G11).
+    package func copy(bucket: String, key: String, toBucket: String, key newKey: String) async throws {
+        var token: String?
+        for _ in 0..<1000 {
+            var address = "\(Self.api)/b/\(Self.encode(bucket))/o/\(Self.encode(key))/rewriteTo/b/\(Self.encode(toBucket))/o/\(Self.encode(newKey))"
+            if let token { address += "?rewriteToken=\(S3Signer.encode(token))" }
+            let (data, _) = try await send("POST", address, body: Data("{}".utf8), headers: ["Content-Type": "application/json"])
+            let answer = Self.json(data)
+            if answer["done"] as? Bool == true { return }
+            guard let next = answer["rewriteToken"] as? String else { return }
+            token = next
+        }
+        throw DatabaseError.failed("GCS didn't finish copying \(key).")
     }
 
     /// The Cloud console's page for it (signed URLs need the key's own signature).

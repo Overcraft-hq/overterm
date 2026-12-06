@@ -19,6 +19,13 @@ package final class E2EMCPServer: @unchecked Sendable {
             tools/list) r='{"tools":[{"name":"echo","description":"Says it back","inputSchema":{"type":"object","properties":{"text":{"type":"string"},"times":{"type":"integer"}},"required":["text"]},"annotations":{"readOnlyHint":true}}]}';;
             tools/call)
               text=$(printf '%s' "$line" | sed -n 's/.*"text":"\([^"]*\)".*/\1/p')
+              # "changed": its tool list said changed first; "roots": the client asked for its roots.
+              if [ "$text" = "changed" ]; then echo '{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}'; fi
+              if [ "$text" = "roots" ]; then
+                echo '{"jsonrpc":"2.0","id":900,"method":"roots/list"}'
+                IFS= read -r answer
+                text="roots $(printf '%s' "$answer" | sed -n 's/.*"uri":"\([^"]*\)".*/\1/p')"
+              fi
               r="{\"content\":[{\"type\":\"text\",\"text\":\"echo: $text\"}]}";;
             resources/list) r='{"resources":[{"uri":"file:///readme","name":"readme","mimeType":"text/plain"}]}';;
             resources/templates/list) r='{"resourceTemplates":[{"uriTemplate":"file:///{name}","name":"a file"}]}';;

@@ -29,6 +29,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     @Published package private(set) var errorCount = 0
     /// A link opening another window, or a download — handed to the window.
     package var onOpenExternally: ((URL) -> Void)?
+    /// Reload on save for this page alone (BROW-G10): nil follows
+    /// Settings ▸ Browser, else the page's tab menu set it.
+    package var reloadsOnSave: Bool?
+    /// Where the page's file chooser opens: its tab's checkout (BROW-G1).
+    package var fileFolder: () -> URL? = { nil }
     /// target=_blank, window.open: a new page in the same browser (its tab
     /// strip), made with WebKit's configuration so the opener can talk to it.
     package var onOpenPage: ((WKWebViewConfiguration, URL?) -> WKWebView?)?
@@ -388,16 +393,34 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
                 let role = element["role"] as? String ?? ""
                 let name = element["name"] as? String ?? ""
                 var line = "- [\(element["ref"] as? String ?? "")] \(role) “\(name)”"
+                let secret = element["secret"] as? Bool == true || role.contains("[password]") || isSecretField(name: name)
                 if let value = element["value"] as? String, !value.isEmpty {
-                    let secret = element["secret"] as? Bool == true || role.contains("[password]") || isSecretField(name: name)
                     line += " value=“\(secret ? secretMask : value)”"
+                }
+                // Checked, disabled, expanded… (BROW-G7).
+                if let states = element["states"] as? [String], !states.isEmpty { line += " (\(states.joined(separator: ", ")))" }
+                // A select's choices, the chosen marked; never a secret field's.
+                if !secret, let options = element["options"] as? [[String: Any]], !options.isEmpty {
+                    let said = options.map { option -> String in
+                        let text = option["t"] as? String ?? ""
+                        return option["s"] as? Bool == true ? "“\(text)” (selected)" : "“\(text)”"
+                    }
+                    line += " options: " + said.joined(separator: ", ")
+                    if let more = element["moreOptions"] as? Int, more > 0 { line += " and \(more) more" }
                 }
                 out += line + "\n"
             }
         }
+        // What the snapshot left out, said rather than dropped (BROW-G7).
+        if let more = page["more"] as? Int, more > 0 { out += "(\(more) more controls not listed)\n" }
+        if let unread = page["unread"] as? Int, unread > 0 { out += "(\(unread) frames from other sites not read)\n" }
         out += "\nText:\n\(page["text"] as? String ?? "")"
+        if let total = page["textCut"] as? Int, total > 0 { out += "\n(text cut at \(snapshotTextLimit) of \(total) characters)" }
         return out
     }
+
+    /// The most of the page's text a snapshot gives.
+    package static let snapshotTextLimit = 8000
 
     /// A field's name that says it holds a secret.
     package static func isSecretField(name: String) -> Bool {
@@ -407,14 +430,14 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
 
     package func click(ref: String) async throws {
         let answer = try await pageScript(
-            """
-            const el = document.querySelector(`[data-overterm-ref="${ref}"]`);
-            if (!el) return 'missing';
-            el.scrollIntoView({block: 'center'});
-            if (el.focus) el.focus();
-            el.click();
-            return 'ok';
-            """, arguments: ["ref": ref])
+            Self.rootsScript + """
+                const el = overtermFind(ref);
+                if (!el) return 'missing';
+                el.scrollIntoView({block: 'center'});
+                if (el.focus) el.focus();
+                el.click();
+                return 'ok';
+                """, arguments: ["ref": ref])
         guard answer == "ok" else { throw BrowserError.noElement(ref) }
     }
 
@@ -422,29 +445,111 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// framework notices — its own value setter, then input and change.
     package func type(ref: String, text: String, submit: Bool) async throws {
         let answer = try await pageScript(
-            """
-            const el = document.querySelector(`[data-overterm-ref="${ref}"]`);
-            if (!el) return 'missing';
-            el.focus();
-            if (el.isContentEditable) {
-              el.textContent = text;
-            } else {
-              const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype
-                : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-              const setter = Object.getOwnPropertyDescriptor(proto, 'value');
-              if (setter && setter.set) { setter.set.call(el, text); } else { el.value = text; }
-            }
-            el.dispatchEvent(new Event('input', {bubbles: true}));
-            el.dispatchEvent(new Event('change', {bubbles: true}));
-            if (submit) {
-              const enter = {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true};
-              el.dispatchEvent(new KeyboardEvent('keydown', enter));
-              el.dispatchEvent(new KeyboardEvent('keyup', enter));
-              if (el.form) { el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); }
-            }
-            return 'ok';
-            """, arguments: ["ref": ref, "text": text, "submit": submit])
+            Self.rootsScript + """
+                const el = overtermFind(ref);
+                if (!el) return 'missing';
+                const view = el.ownerDocument.defaultView || window;
+                el.focus();
+                if (el.isContentEditable) {
+                  el.textContent = text;
+                } else {
+                  const proto = el.tagName === 'TEXTAREA' ? view.HTMLTextAreaElement.prototype
+                    : el.tagName === 'SELECT' ? view.HTMLSelectElement.prototype : view.HTMLInputElement.prototype;
+                  const setter = Object.getOwnPropertyDescriptor(proto, 'value');
+                  if (setter && setter.set) { setter.set.call(el, text); } else { el.value = text; }
+                }
+                el.dispatchEvent(new Event('input', {bubbles: true}));
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+                if (submit) {
+                  const enter = {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true};
+                  el.dispatchEvent(new KeyboardEvent('keydown', enter));
+                  el.dispatchEvent(new KeyboardEvent('keyup', enter));
+                  if (el.form) { el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); }
+                }
+                return 'ok';
+                """, arguments: ["ref": ref, "text": text, "submit": submit])
         guard answer == "ok" else { throw BrowserError.noElement(ref) }
+    }
+
+    /// A key pressed in the page (BROW-G7): on `ref`'s control, else on
+    /// what has the focus. The page's own handlers hear keydown and keyup;
+    /// of the browser's own actions only Enter's (a field's form submitted,
+    /// a button or link pressed) and Space's on a button are done, since
+    /// a script's key events carry none.
+    package func press(key: String, ref: String?) async throws {
+        guard let spec = BrowserKeys.event(for: key) else { throw BrowserError.script(BrowserKeys.unknown(key)) }
+        let answer = try await pageScript(
+            Self.rootsScript + """
+                let el = ref ? overtermFind(ref) : null;
+                if (ref && !el) return 'missing';
+                if (el) { el.scrollIntoView({block: 'center'}); if (el.focus) el.focus(); }
+                if (!el) {
+                  el = document.activeElement || document.body;
+                  while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+                  try { while (el && el.contentDocument && el.contentDocument.activeElement) el = el.contentDocument.activeElement; } catch (e) {}
+                }
+                if (!el) return 'missing';
+                const init = {key: spec.key, code: spec.code, keyCode: spec.keyCode, which: spec.keyCode, bubbles: true, cancelable: true, composed: true};
+                const go = el.dispatchEvent(new KeyboardEvent('keydown', init));
+                if (go && spec.key.length === 1) el.dispatchEvent(new KeyboardEvent('keypress', init));
+                el.dispatchEvent(new KeyboardEvent('keyup', init));
+                if (go) {
+                  const tag = el.tagName;
+                  const pressable = tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY' || el.getAttribute('role') === 'button'
+                    || (tag === 'INPUT' && ['button', 'submit', 'reset', 'checkbox', 'radio'].includes(el.type));
+                  if (spec.key === 'Enter' && pressable) el.click();
+                  else if (spec.key === 'Enter' && el.form && tag === 'INPUT') { el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); }
+                  else if (spec.key === ' ' && pressable && tag !== 'A') el.click();
+                }
+                return 'ok';
+                """, arguments: ["ref": ref ?? "", "spec": ["key": spec.key, "code": spec.code, "keyCode": spec.keyCode] as [String: Any]])
+        guard answer == "ok" else { throw BrowserError.noElement(ref ?? "focused") }
+    }
+
+    /// Whether `text` shows on the page, or `selector` matches a control
+    /// that shows — the document, open shadow roots and same-origin frames
+    /// alike (BROW-G7). One look; `waitFor` asks again until it does.
+    package func shows(text: String?, selector: String?) async throws -> Bool {
+        let answer = try await pageScript(
+            Self.rootsScript + """
+                const roots = overtermEach().roots;
+                if (text) {
+                  for (const root of roots) {
+                    const body = root.body || root;
+                    if ((body.innerText || body.textContent || '').includes(text)) return 'yes';
+                  }
+                }
+                if (selector) {
+                  for (const root of roots) {
+                    let found;
+                    try { found = root.querySelectorAll(selector); } catch (e) { return 'bad selector'; }
+                    for (const el of found) {
+                      const r = el.getBoundingClientRect();
+                      if (r.width > 0 && r.height > 0) return 'yes';
+                    }
+                  }
+                }
+                return 'no';
+                """, arguments: ["text": text ?? "", "selector": selector ?? ""])
+        if answer == "bad selector" { throw BrowserError.script("Not a CSS selector: \(selector ?? "")") }
+        return answer == "yes"
+    }
+
+    /// Asks `shows` every 200 ms until it does or `timeout` passes; a
+    /// page loading in between is waited through.
+    package func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            do {
+                if try await shows(text: text, selector: selector) { return true }
+            } catch let error as BrowserError {
+                throw error
+            } catch {
+                // The page went away under the look (a navigation): look again.
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        } while Date() < deadline
+        return false
     }
 
     /// Runs JavaScript in the page; its value (JSON for objects) as text.
@@ -553,35 +658,99 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         })();
         """
 
-    package static let snapshotScript = """
-        document.querySelectorAll('[data-overterm-ref]').forEach(e => e.removeAttribute('data-overterm-ref'));
-        const selector = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=tab],[role=menuitem],[role=switch],[onclick],[contenteditable=true]';
-        const elements = [];
-        let n = 0;
-        for (const el of document.querySelectorAll(selector)) {
-          const r = el.getBoundingClientRect();
-          const style = getComputedStyle(el);
-          if (r.width === 0 || r.height === 0 || style.visibility === 'hidden' || style.display === 'none') continue;
-          if (el.type === 'hidden') continue;
-          const ref = 'e' + (++n);
-          el.setAttribute('data-overterm-ref', ref);
-          let role = el.getAttribute('role') || el.tagName.toLowerCase();
-          if (el.type && el.tagName !== 'BUTTON') role += '[' + el.type + ']';
-          const name = (el.getAttribute('aria-label') || el.innerText || el.placeholder || el.title || el.getAttribute('href') || el.name || '')
-            .trim().replace(/\\s+/g, ' ').slice(0, 80);
-          // A password, a one-time code, a card: only whether it is filled.
-          const auto = (el.getAttribute('autocomplete') || '').toLowerCase();
-          const said = [el.name, el.id, el.getAttribute('aria-label'), el.placeholder].filter(Boolean).join(' ');
-          const secret = el.type === 'password' || /password|one-time-code|cc-number|cc-csc|cc-exp/.test(auto)
-            || /pass(word|code|phrase)?\\b|\\bpwd|\\botp\\b|one.?time|\\bcvc|\\bcvv|card.?number|security.?code|\\bpin\\b|secret|token|api.?key/i.test(said);
-          const raw = ('value' in el && el.tagName !== 'BUTTON' && el.type !== 'submit') ? String(el.value) : '';
-          const value = secret ? (raw ? '‹hidden›' : '') : raw.slice(0, 80);
-          elements.push({ref, role, name, value, secret});
-          if (elements.length >= 300) break;
-        }
-        const text = (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n').slice(0, 8000);
-        return JSON.stringify({title: document.title, url: location.href, text, elements});
+    /// Every root a snapshot reads (BROW-G7): the document, each open
+    /// shadow root, each frame of the page's origin — a frame from another
+    /// site counted as unread. `overtermFind` finds a ref in any of them.
+    /// Bounded: 200 roots, 30,000 elements looked at.
+    package static let rootsScript = """
+        const overtermEach = () => {
+          const roots = [document];
+          let unread = 0, seen = 0;
+          for (let i = 0; i < roots.length && roots.length < 200; i++) {
+            let all;
+            try { all = roots[i].querySelectorAll('*'); } catch (e) { continue; }
+            for (const el of all) {
+              if (++seen > 30000) break;
+              if (el.shadowRoot) roots.push(el.shadowRoot);
+              if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+                try { if (el.contentDocument) roots.push(el.contentDocument); else unread++; } catch (e) { unread++; }
+              }
+            }
+          }
+          return {roots, unread};
+        };
+        const overtermFind = ref => {
+          for (const root of overtermEach().roots) {
+            const el = root.querySelector('[data-overterm-ref="' + CSS.escape(ref) + '"]');
+            if (el) return el;
+          }
+          return null;
+        };
+
         """
+
+    package static let snapshotScript =
+        rootsScript + """
+            const {roots, unread} = overtermEach();
+            for (const root of roots) root.querySelectorAll('[data-overterm-ref]').forEach(e => e.removeAttribute('data-overterm-ref'));
+            const selector = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],'
+              + '[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option],[role=switch],[role=combobox],[role=slider],'
+              + '[role=textbox],[role=searchbox],[role=treeitem],[onclick],[contenteditable=true]';
+            const elements = [];
+            let n = 0, more = 0;
+            for (const root of roots) {
+              for (const el of root.querySelectorAll(selector)) {
+                const view = el.ownerDocument.defaultView || window;
+                const r = el.getBoundingClientRect();
+                const style = view.getComputedStyle(el);
+                if (r.width === 0 || r.height === 0 || style.visibility === 'hidden' || style.display === 'none') continue;
+                if (el.type === 'hidden') continue;
+                if (elements.length >= 300) { more++; continue; }
+                const ref = 'e' + (++n);
+                el.setAttribute('data-overterm-ref', ref);
+                let role = el.getAttribute('role') || el.tagName.toLowerCase();
+                if (el.type && el.tagName !== 'BUTTON') role += '[' + el.type + ']';
+                const name = (el.getAttribute('aria-label') || el.innerText || el.placeholder || el.title || el.getAttribute('href') || el.name || '')
+                  .trim().replace(/\\s+/g, ' ').slice(0, 80);
+                // A password, a one-time code, a card: only whether it is filled.
+                const auto = (el.getAttribute('autocomplete') || '').toLowerCase();
+                const said = [el.name, el.id, el.getAttribute('aria-label'), el.placeholder].filter(Boolean).join(' ');
+                const secret = el.type === 'password' || /password|one-time-code|cc-number|cc-csc|cc-exp/.test(auto)
+                  || /pass(word|code|phrase)?\\b|\\bpwd|\\botp\\b|one.?time|\\bcvc|\\bcvv|card.?number|security.?code|\\bpin\\b|secret|token|api.?key/i.test(said);
+                const raw = ('value' in el && el.tagName !== 'BUTTON' && el.type !== 'submit') ? String(el.value) : '';
+                const value = secret ? (raw ? '‹hidden›' : '') : raw.slice(0, 80);
+                // Its state, as the page says it.
+                const aria = k => el.getAttribute(k);
+                const states = [];
+                if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) states.push('checked'); if (el.indeterminate) states.push('mixed'); }
+                else if (aria('aria-checked') === 'true') states.push('checked');
+                else if (aria('aria-checked') === 'mixed') states.push('mixed');
+                if (aria('aria-pressed') === 'true') states.push('pressed');
+                if (aria('aria-selected') === 'true') states.push('selected');
+                if (aria('aria-expanded') === 'true') states.push('expanded');
+                else if (aria('aria-expanded') === 'false') states.push('collapsed');
+                if (el.tagName === 'SUMMARY' && el.parentElement && el.parentElement.tagName === 'DETAILS') states.push(el.parentElement.open ? 'open' : 'closed');
+                if (el.disabled || aria('aria-disabled') === 'true') states.push('disabled');
+                if (el.readOnly || aria('aria-readonly') === 'true') states.push('read-only');
+                if (el.required || aria('aria-required') === 'true') states.push('required');
+                if (aria('aria-invalid') === 'true') states.push('invalid');
+                if (el.ownerDocument !== document) states.push('in a frame');
+                else if (el.getRootNode() !== document) states.push('in a component');
+                const entry = {ref, role, name, value, secret, states};
+                if (el.tagName === 'SELECT' && !secret) {
+                  const all = Array.from(el.options);
+                  entry.options = all.slice(0, 20).map(o => ({t: (o.text || o.value).trim().replace(/\\s+/g, ' ').slice(0, 40), s: o.selected}));
+                  entry.moreOptions = Math.max(0, all.length - 20);
+                }
+                elements.push(entry);
+              }
+            }
+            const texts = [];
+            for (const root of roots) if (root.body) texts.push(root.body.innerText);
+            const full = texts.join('\\n\\n').replace(/\\n{3,}/g, '\\n\\n');
+            const textCut = full.length > 8000 ? full.length : 0;
+            return JSON.stringify({title: document.title, url: location.href, text: full.slice(0, 8000), textCut, elements, more, unread});
+            """
 
     private static func errorPage(_ message: String) -> String {
         let escaped = message.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")

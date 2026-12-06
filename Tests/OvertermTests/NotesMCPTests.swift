@@ -76,4 +76,24 @@ final class NotesMCPTests: XCTestCase {
             XCTAssertTrue(result.hasPrefix("# Projects/Plan.md"), "\(limit)")
         }
     }
+
+    /// NOTE-G5: a note's text lands in the agent's transcript — what looks
+    /// like a credential in it is masked, in a read, a search's lines and
+    /// a branch note's tasks alike; the rest of the note as written.
+    func testWhatLooksSecretIsMaskedOnTheWayToAnAgent() async throws {
+        try "# Deploy\naws key AKIAIOSFODNN7EXAMPLE here\npassword: hunter2\n- [ ] rotate token=abcdef123456\nplain words".write(
+            to: dir.appendingPathComponent("Deploy.md"), atomically: true, encoding: .utf8)
+        let notes = NotesModel(vault: NotesVault(root: dir))
+        let read = text(try await NotesMCP.call("notes_read", ["note": "Deploy"], notes: notes))
+        XCTAssertFalse(read.contains("AKIAIOSFODNN7EXAMPLE"), read)
+        XCTAssertFalse(read.contains("hunter2"), read)
+        XCTAssertFalse(read.contains("abcdef123456"), read)
+        XCTAssertTrue(read.contains(Secrets.credentialMask) && read.contains("plain words"), read)
+        let found = text(try await NotesMCP.call("notes_search", ["query": "aws key"], notes: notes))
+        XCTAssertTrue(found.contains("Deploy.md:2:"), found)
+        XCTAssertFalse(found.contains("AKIAIOSFODNN7EXAMPLE"), found)
+        let index = notes.index
+        let branch = NotesMCP.branchText(path: "Deploy.md", branch: "main", text: "", index: index)
+        XCTAssertFalse(branch.contains("abcdef123456"), branch)
+    }
 }

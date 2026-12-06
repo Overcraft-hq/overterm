@@ -113,3 +113,22 @@ table.notes-table th, table.notes-table td { border: 1px solid var(--border, #88
 table.notes-table th { font-weight: 600; opacity: .85; }
 .notes-table-error, .notes-table-empty { font-size: .85em; opacity: .75; margin: .4em 0; }
 .notes-table-error { color: var(--warning, #c80); }
+
+/* The vault's audio and video, embedded (NOTE-G4). */
+.embed.media video { display: block; max-width: 100%; border-radius: 4px; }
+.embed.media audio { display: block; width: 100%; max-width: 32em; }
+
+/* Print… and Export as PDF… (NOTE-G13): ink on paper, whatever the theme —
+   the colours are set inline from Swift, so these must be important. */
+@media print {
+  :root {
+    --bg: #fff !important; --fg: #1d1d1f !important; --muted: #6e6e73 !important; --accent: #0b5cad !important;
+    --border: rgba(0,0,0,.18) !important; --surface: rgba(0,0,0,.05) !important; --mark: rgba(255,214,10,.4) !important;
+    color-scheme: light;
+  }
+  main { max-width: none; padding: 0; }
+  pre { white-space: pre-wrap; overflow: visible; }
+  h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+  pre, img, table, .callout { break-inside: avoid; }
+  button.run-block { display: none; }
+}

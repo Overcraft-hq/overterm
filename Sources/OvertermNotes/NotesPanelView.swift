@@ -9,6 +9,11 @@ package struct NotesActions {
     /// A new Excalidraw drawing in a folder (nil: where Obsidian
     /// Excalidraw's settings say), opened.
     package var newDrawing: (URL?) -> Void = { _ in }
+    /// A note a link names that isn't written yet, made and opened — the
+    /// name as written, the note that links to it (NOTE-G1).
+    package var createLinked: (String, URL) -> Void = { _, _ in }
+    /// A new note started from this template (NOTE-G9), its name asked.
+    package var newNoteFromTemplate: (URL) -> Void = { _ in }
     package var newFolder: (URL?) -> Void
     /// Today's note, made from the daily template if it isn't there yet.
     package var dailyNote: () -> Void
@@ -193,6 +198,15 @@ package struct NotesPanelView: View {
             // A note or a drawing: the + asks which.
             Menu {
                 Button("New Note") { actions.newNote(nil) }
+                // The templates folder's notes, from the index (NOTE-G9).
+                let templates = model.templateNotes
+                if !templates.isEmpty {
+                    Menu("New Note from Template") {
+                        ForEach(templates, id: \.self) { template in
+                            Button(template.deletingPathExtension().lastPathComponent) { actions.newNoteFromTemplate(template) }
+                        }
+                    }
+                }
                 Button("New Drawing") { actions.newDrawing(nil) }
             } label: {
                 Image(systemName: "square.and.pencil").font(.system(size: ChromeMetrics.text(11))).frame(width: 22, height: 22)

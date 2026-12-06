@@ -424,9 +424,18 @@ package struct ActivityPageView: View {
             case .reading, .unavailable, .blind, .failed: return "Nothing of yours listens on a port."
             }
         case .leftBehind:
+            // ACT-G7: an orphan whose terminal closed and group leader died
+            // is placed by its folder, read only for agents and the selection.
             return "Nothing was left behind: no closed tab's, ended agent's or earlier Overterm's process runs."
+                + " " + leftBehindFolderCaveat
         }
     }
+
+    /// What Left Behind's empty sentence owns up to (ACT-G7): a process
+    /// launchd took after its terminal closed is found by its folder,
+    /// which isn't read for every process.
+    package nonisolated static let leftBehindFolderCaveat =
+        "A process with no terminal whose group's leader ended is found only when its folder was read — select it in Processes to read it."
 
     // MARK: Cells' words
 
