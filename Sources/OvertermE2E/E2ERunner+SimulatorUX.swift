@@ -39,5 +39,28 @@ extension E2ERunner {
         check("…and Appearance is there for a booted device", item("simulatorMenuDark")?.isEnabled == true && item("simulatorMenuLight")?.isEnabled == true)
         check("the toolbar's Device button is live", simulator.deviceMenuButton.isEnabled)
     }
+
+    /// BROW-U2: presenting shuts the column even on the simulator — and
+    /// with the browser switched off — and brings the simulator back after.
+    func simulatorPresentationChecks(_ column: BrowserColumnController) async {
+        app.toggleSimulator(nil)
+        check("the simulator is up to present over", await eventually(3) { self.app.browserItem?.isCollapsed == false && column.mode == .simulator })
+        app.togglePresentation(nil)
+        check(
+            "presenting shuts the column, the simulator with it",
+            await eventually(3) { self.app.browserItem?.isCollapsed == true && !column.simulator.isActive }, "\(column.mode)")
+        app.togglePresentation(nil)
+        check(
+            "…and the simulator comes back after, not the browser",
+            await eventually(3) { self.app.browserItem?.isCollapsed == false && column.mode == .simulator && column.simulator.isActive })
+        Settings.shared.set("browser.enabled", .bool(false))
+        app.togglePresentation(nil)
+        check("with the browser off, presenting still shuts the simulator", await eventually(3) { self.app.browserItem?.isCollapsed == true })
+        app.togglePresentation(nil)
+        check("…and brings it back", await eventually(3) { self.app.browserItem?.isCollapsed == false && column.mode == .simulator })
+        Settings.shared.set("browser.enabled", nil)
+        app.toggleSimulator(nil)
+        _ = await eventually(3) { self.app.browserItem?.isCollapsed == true }
+    }
 }
 #endif

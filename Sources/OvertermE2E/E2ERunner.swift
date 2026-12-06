@@ -2326,6 +2326,7 @@ package final class E2ERunner {
         check(
             "the phone again shuts the column, and the reading with it",
             app.browserItem?.isCollapsed == true && !simulator.isActive && simulator.mirrorStatus == .stopped)
+        await simulatorPresentationChecks(column)
 
         // Each has its own switch in Settings ▸ Browser, and its button goes with it.
         app.toggleSimulator(nil)

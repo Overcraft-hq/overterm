@@ -221,6 +221,28 @@ extension TerminalWindowController {
         showSelectedBrowser()
     }
 
+    /// Presentation Mode's (BROW-U2): the column shut, whatever it shows,
+    /// without giving the slot to what it took it from; what it showed is
+    /// the answer, nil when it was shut already.
+    package func shutBrowserColumn() -> BrowserColumnController.Mode? {
+        guard browserItem?.isCollapsed == false else { return nil }
+        let mode = browserColumn?.mode ?? .web
+        hideBrowserColumn()
+        return mode
+    }
+
+    /// …and opened again on what it showed, if that is still switched on.
+    package func reopenBrowserColumn(_ mode: BrowserColumnController.Mode) {
+        switch mode {
+        case .web:
+            guard Settings.shared.browserEnabled else { return }
+            browserColumn?.show(.web)
+            showBrowserColumn()
+        case .simulator:
+            showSimulator()
+        }
+    }
+
     package func closeBrowser() {
         hideBrowserColumn()
         focusSelectedTerminal()
