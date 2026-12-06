@@ -349,6 +349,7 @@ version is tagged `v<version>`.
 - API client: the response's Headers tab says its headers are sorted by name as Foundation reports them, without the server's order, case or repeats
 - API client: a gRPC server's gzip-compressed messages are read instead of failing the call
 - API client: Prettify lays out a GraphQL query — a field a line, arguments on the field's line — and indents its variables
+- API client: the Runner can stop at the first failure, pause between requests and go round several times, and Copy Report gives a run as Markdown or JUnit XML, secrets masked
 
 ## 1.6.8 — 2026-11-26
 
