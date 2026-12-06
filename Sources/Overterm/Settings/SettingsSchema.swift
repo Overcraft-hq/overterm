@@ -336,8 +336,9 @@ package enum SettingsSchema {
     package nonisolated(unsafe) static var entryFieldsStorage: [String: [SettingField]] = [:]
 
     /// The names that make a root production when its settings say
-    /// nothing (`TerraformClassifier.defaultPattern`).
-    package static let terraformDefaultProductionPattern = #"(^|[-_/.:@])(prod|prd|production|live)\d*([-_/.:@]|$)"#
+    /// nothing (`TerraformClassifier.defaultPattern`): the shared rule,
+    /// `ProductionNames.pattern`.
+    package static let terraformDefaultProductionPattern = ProductionNames.pattern
 
     package static let all: [SettingSpec] =
         general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + notifications
