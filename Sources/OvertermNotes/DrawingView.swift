@@ -84,6 +84,32 @@ package final class DrawingView: NSView, WKNavigationDelegate, WKUIDelegate, WKS
         }
     }
 
+    /// The drawing as a picture (NOTE-G12) — Excalidraw's own export, light,
+    /// with its background: an SVG's text, or a PNG's bytes. Nil for an empty
+    /// canvas or a page not ready.
+    package func exportImage(svg: Bool) async -> Data? {
+        guard ready else { return nil }
+        let value: Any?
+        do {
+            value = try await webView.callAsyncJavaScript(
+                "return await OT.exportImage(kind)", arguments: ["kind": svg ? "svg" : "png"], in: nil, contentWorld: .page)
+        } catch {
+            lastLog = "exportImage: \(error)"
+            return nil
+        }
+        guard let text = value as? String else { return nil }
+        return Self.imageData(text, svg: svg)
+    }
+
+    /// The page's answer as a file's bytes: an SVG's text as it is, a PNG's
+    /// `data:image/png;base64,…` decoded; nil for anything else. Pure.
+    package nonisolated static func imageData(_ answer: String, svg: Bool) -> Data? {
+        if svg { return answer.hasPrefix("<svg") ? Data(answer.utf8) : nil }
+        let prefix = "data:image/png;base64,"
+        guard answer.hasPrefix(prefix) else { return nil }
+        return Data(base64Encoded: String(answer.dropFirst(prefix.count)))
+    }
+
     /// What is on the canvas — for checks.
     package struct State: Sendable {
         package var ready = false
