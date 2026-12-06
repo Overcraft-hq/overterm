@@ -239,6 +239,7 @@ version is tagged `v<version>`.
 - Settings: the JSON button shows a dot while edits aren't saved, and switching section or closing the Settings tab asks Save, Discard or Cancel instead of dropping them
 - Settings: a shortcut's conflict is written in its row, and recording a key another command has asks Reassign, Keep Both or Cancel before anything is saved
 - Settings: a search lists every matching setting under its section in one scrolling list, and the section list shows how many each has
+- Settings: a number can be typed beside its stepper, checked against its range; a slider saves when let go; a font can be typed by name, and one not installed is said
 
 ## 1.6.8 — 2026-11-26
 

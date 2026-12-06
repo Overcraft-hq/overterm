@@ -8,6 +8,20 @@ extension E2ERunner {
         await unsavedDraftChecks()
         await shortcutClashChecks()
         await searchResultsChecks()
+        valueFieldChecks()
+    }
+
+    /// SET-U10: a number typed is checked against its setting's range, and
+    /// a font typed against this Mac's fonts.
+    private func valueFieldChecks() {
+        guard let size = SettingsSchema.all.first(where: { $0.key == "editor.fontSize" }), case .integer(let range, _, _) = size.kind else {
+            return check("editor.fontSize is an integer", false)
+        }
+        check("a font size typed inside the range is taken", SettingsPageModel.integer("\(range.upperBound)", in: range) == .success(range.upperBound))
+        check("one outside it is refused, said", (try? SettingsPageModel.integer("\(range.upperBound + 1)", in: range).get()) == nil)
+        let installed = NSFontManager.shared.availableFontFamilies
+        check("an installed font typed in any case is found", (try? SettingsPageModel.fontFamily("menlo", installed: installed).get()) == "Menlo")
+        check("a missing one is said", (try? SettingsPageModel.fontFamily("No Such Font 86", installed: installed).get()) == nil)
     }
 
     /// SET-U5: a search shows every match under its section in one list,

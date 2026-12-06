@@ -179,4 +179,21 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertEqual(page.revealRequest, 1)
         XCTAssertNotEqual(SettingsPageModel.resultsAnchor(.themes), SettingsPageModel.resultsAnchor(.editor))
     }
+
+    // MARK: SET-U10
+
+    func testATypedIntegerIsCheckedAgainstTheRange() {
+        XCTAssertEqual(SettingsPageModel.integer(" 14 ", in: 9...28), .success(14))
+        XCTAssertEqual(SettingsPageModel.integer("40", in: 9...28), .failure(.init(message: "40 is outside 9–28.")))
+        XCTAssertEqual(SettingsPageModel.integer("big", in: 9...28), .failure(.init(message: "“big” isn't a whole number.")))
+        XCTAssertEqual(SettingsPageModel.integer("1.5", in: 0...3), .failure(.init(message: "“1.5” isn't a whole number.")))
+    }
+
+    func testATypedFontIsOneInstalled() {
+        let installed = ["Menlo", "JetBrains Mono", "Helvetica"]
+        XCTAssertEqual(SettingsPageModel.fontFamily("jetbrains mono", installed: installed), .success("JetBrains Mono"))
+        XCTAssertEqual(SettingsPageModel.fontFamily("Helvetica", installed: installed), .success("Helvetica"), "any family, not only fixed-pitch")
+        guard case .failure(let refused) = SettingsPageModel.fontFamily("Comic Code", installed: installed) else { return XCTFail("installed?") }
+        XCTAssertTrue(refused.message.contains("“Comic Code”") && refused.message.contains("isn't saved"))
+    }
 }

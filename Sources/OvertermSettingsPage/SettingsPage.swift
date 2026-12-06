@@ -181,6 +181,30 @@ package final class SettingsPageModel: ObservableObject {
         return "\(key) is already \(names)"
     }
 
+    /// A value the page won't write, and why.
+    package struct Refused: Error, Equatable {
+        package let message: String
+    }
+
+    /// An integer typed beside its stepper, checked against the schema's
+    /// range (SET-U10). Pure.
+    package nonisolated static func integer(_ text: String, in range: ClosedRange<Int>) -> Result<Int, Refused> {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard let number = Int(text) else { return .failure(Refused(message: "“\(text)” isn't a whole number.")) }
+        guard range.contains(number) else {
+            return .failure(Refused(message: "\(number) is outside \(range.lowerBound)–\(range.upperBound)."))
+        }
+        return .success(number)
+    }
+
+    /// A font family typed by name, as installed (its own spelling), or
+    /// said missing (SET-U10). Pure.
+    package nonisolated static func fontFamily(_ name: String, installed: [String]) -> Result<String, Refused> {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        if let family = installed.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { return .success(family) }
+        return .failure(Refused(message: "No font named “\(name)” is installed on this Mac, so it isn't saved."))
+    }
+
     /// A section picked in the list: edits in the JSON view asked about
     /// first (SET-U2), never dropped silently.
     package func select(_ section: SettingsSection, settings: Settings, keybindings: Keybindings) {
@@ -676,6 +700,11 @@ private struct SettingRow: View {
             }
             .labelsHidden()
             .fixedSize()
+        case .dynamicChoice(.monospacedFonts):
+            // Typed by name as well as picked (SET-U10).
+            SettingFontField(
+                spec: spec, settings: settings, theme: theme, families: model.monospacedFamilies,
+                placeholder: spec.defaultValue == nil ? unsetLabel : "The system's monospaced font")
         case .dynamicChoice(let source):
             Picker("", selection: optionalString) {
                 Text(unsetLabel).tag(String?.none)
@@ -688,23 +717,25 @@ private struct SettingRow: View {
             // Unset: what Ghostty uses, when it can be read (padding can't).
             let known = settings.number(spec.key) ?? spec.ghostty.flatMap(ghosttyNumber) ?? spec.defaultValue?.number
             let current = known ?? Double(range.lowerBound)
-            Stepper(value: Binding(get: { Int(current) }, set: { settings.set(spec.key, .int($0)) }), in: range, step: step) {
-                Group {
-                    if let known {
-                        Text(verbatim: settings.isSet(spec.key) || spec.defaultValue != nil ? "\(Int(known)) \(unit)" : "\(Int(known)) \(unit) (Ghostty)")
-                    } else {
-                        Text(unsetLabel)
+            // A value typed, checked against the range (SET-U10).
+            HStack(spacing: 8) {
+                SettingIntegerField(value: known.map { Int($0) }, range: range, theme: theme) { settings.set(spec.key, .int($0)) }
+                Stepper(value: Binding(get: { Int(current) }, set: { settings.set(spec.key, .int($0)) }), in: range, step: step) {
+                    Group {
+                        if let known {
+                            Text(verbatim: settings.isSet(spec.key) || spec.defaultValue != nil ? "\(Int(known)) \(unit)" : "\(Int(known)) \(unit) (Ghostty)")
+                        } else {
+                            Text(unsetLabel)
+                        }
                     }
+                    .monospacedDigit()
+                    .foregroundStyle(theme.text)
                 }
-                .monospacedDigit()
-                .foregroundStyle(theme.text)
+                .fixedSize()
             }
-            .fixedSize()
         case .number(let range, let step):
-            HStack {
-                Slider(value: Binding(get: { settings.number(spec.key) ?? range.lowerBound }, set: { settings.set(spec.key, .double(($0 / step).rounded() * step)) }), in: range)
-                    .frame(width: 180)
-                Text(verbatim: String(format: "%.2f", settings.number(spec.key) ?? range.lowerBound)).monospacedDigit().foregroundStyle(theme.dimText)
+            SettingSlider(value: settings.number(spec.key) ?? range.lowerBound, range: range, step: step, theme: theme) {
+                settings.set(spec.key, .double($0))
             }
         case .text(let placeholder, let monospaced):
             SettingTextField(text: settings.string(spec.key), placeholder: placeholder, monospaced: monospaced) { settings.set(spec.key, .string($0)) }
@@ -988,6 +1019,140 @@ private struct SettingTextField: View {
             .onChange(of: text) { draft = $1 }
             .onSubmit { onCommit(draft) }
             .onChange(of: focused) { if !$1, draft != text { onCommit(draft) } }
+    }
+}
+
+/// An integer setting's value typed (SET-U10): saved on Return or when the
+/// field is left, only inside the schema's range — else said, not saved.
+private struct SettingIntegerField: View {
+    let value: Int?
+    let range: ClosedRange<Int>
+    @ObservedObject var theme: ChromeTheme
+    let onCommit: (Int) -> Void
+    @State private var draft = ""
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .frame(width: 64)
+            .focused($focused)
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(problem == nil ? Color.clear : Color.red))
+            .help(problem ?? "From \(range.lowerBound) to \(range.upperBound)")
+            .onAppear { draft = value.map(String.init) ?? "" }
+            .onChange(of: value) { _, value in
+                draft = value.map(String.init) ?? ""
+                problem = nil
+            }
+            .onSubmit(commit)
+            .onChange(of: focused) { if !$1 { commit() } }
+    }
+
+    private func commit() {
+        guard draft != (value.map(String.init) ?? "") else { return problem = nil }
+        switch SettingsPageModel.integer(draft, in: range) {
+        case .success(let number):
+            problem = nil
+            onCommit(number)
+        case .failure(let refused):
+            problem = refused.message
+        }
+    }
+}
+
+/// A number's slider, saved when it is let go (SET-U10): dragging writes
+/// settings.json once, not at every step.
+private struct SettingSlider: View {
+    let value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    @ObservedObject var theme: ChromeTheme
+    let onCommit: (Double) -> Void
+    @State private var dragged: Double?
+
+    var body: some View {
+        HStack {
+            Slider(
+                value: Binding(get: { dragged ?? value }, set: { dragged = ($0 / step).rounded() * step }), in: range,
+                onEditingChanged: { editing in
+                    guard !editing, let dragged else { return }
+                    self.dragged = nil
+                    if dragged != value { onCommit(dragged) }
+                }
+            )
+            .frame(width: 180)
+            Text(verbatim: String(format: "%.2f", dragged ?? value)).monospacedDigit().foregroundStyle(theme.dimText)
+        }
+    }
+}
+
+/// A font family: typed by name or picked from the fixed-pitch ones
+/// (SET-U10). A name typed is checked against the fonts installed — any
+/// family, not only those listed — and one that isn't is said, not saved.
+private struct SettingFontField: View {
+    let spec: SettingSpec
+    @ObservedObject var settings: Settings
+    @ObservedObject var theme: ChromeTheme
+    let families: [String]
+    let placeholder: String
+    @State private var draft = ""
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    private var current: String { settings.isSet(spec.key) ? settings.string(spec.key) : "" }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            HStack(spacing: 4) {
+                TextField("", text: $draft, prompt: Text(placeholder))
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focused)
+                    .onAppear { draft = current }
+                    .onChange(of: current) { _, current in
+                        draft = current
+                        problem = nil
+                    }
+                    .onSubmit { commit(draft) }
+                    .onChange(of: focused) { if !$1 { commit(draft) } }
+                Menu {
+                    Button(placeholder) { commit("") }
+                    Divider()
+                    ForEach(families, id: \.self) { family in Button(family) { commit(family) } }
+                } label: {
+                    Image(systemName: "chevron.up.chevron.down")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Pick a fixed-pitch font")
+            }
+            if let problem {
+                Text(verbatim: problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(width: 260)
+    }
+
+    private func commit(_ name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        draft = name
+        guard name != current else { return problem = nil }
+        if name.isEmpty {
+            problem = nil
+            return settings.set(spec.key, nil)
+        }
+        switch SettingsPageModel.fontFamily(name, installed: NSFontManager.shared.availableFontFamilies) {
+        case .success(let family):
+            problem = nil
+            draft = family
+            settings.set(spec.key, .string(family))
+        case .failure(let refused):
+            problem = refused.message
+        }
     }
 }
 
