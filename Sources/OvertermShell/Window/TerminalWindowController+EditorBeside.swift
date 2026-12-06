@@ -37,6 +37,7 @@ extension TerminalWindowController {
             self?.editorFileShown(url)
         }
         editor.onRevealInFiles = { [weak self] url in self?.revealInFiles(url) }
+        editor.onShowInChanges = { [weak self] url in self?.showEditorFileInChanges(url) }
         editor.onAskAgent = { [weak self] asked in self?.askAboutEditor(asked) }
     }
 
@@ -58,6 +59,17 @@ extension TerminalWindowController {
         if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
         if sidebarPanel.panel != .files { sidebarPanel.panel = .files }
         if !tree.reveal(url) { NSSound.beep() }
+    }
+
+    /// The gutter's Show in Changes (EDIT-G10): the changes pane open on
+    /// the uncommitted changes, the file's card unfolded and scrolled to.
+    /// A file outside the window's checkout has no card there: a beep.
+    package func showEditorFileInChanges(_ url: URL) {
+        guard let root = diff.root, let path = FileTreeMarks.relative(url.standardizedFileURL.path, to: root.standardizedFileURL.path)
+        else { return NSSound.beep() }
+        showChanges(nil)
+        // A turn later: the pane lays its cards out as it opens.
+        DispatchQueue.main.async { [weak self] in self?.diff.reveal(path) }
     }
 
     /// File ▸ Save All (EDIT-G8): every edited file in the editor, from any

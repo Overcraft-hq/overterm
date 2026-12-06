@@ -29,6 +29,9 @@ package final class EditorGutter: NSRulerView {
     package var gitMarks: [GitGutterMark] = [] {
         didSet { if gitMarks != oldValue { needsDisplay = true } }
     }
+    /// A press on the git bar at a 0-based line, the bar's rect there: true
+    /// when the editor showed that line's change (EDIT-G10).
+    package var onChangeMark: ((Int, NSRect) -> Bool)?
     /// Worst severity per 0-based line.
     package var problemLines: [Int: EditorDiagnostic.Severity] = [:] {
         didSet { if problemLines != oldValue { needsDisplay = true } }
@@ -141,6 +144,12 @@ package final class EditorGutter: NSRulerView {
             for: NSPoint(x: 0, y: inText.y - codeView.textContainerOrigin.y), in: container, fractionOfDistanceThroughGlyph: nil)
         let text = codeView.string as NSString
         let index = text.length == 0 ? 0 : layoutManager.characterIndexForGlyph(at: glyph)
+        // A press on the git bar (its last 8 points) shows that change
+        // (EDIT-G10), when the editor has one there; else the line is selected.
+        if point.x >= ruleThickness - 8, let onChangeMark {
+            let line = LineIndex.line(of: min(index, text.length), in: lineStarts) - 1
+            if onChangeMark(line, NSRect(x: ruleThickness - 6, y: point.y - 6, width: 6, height: 12)) { return }
+        }
         let lineRange = text.lineRange(for: NSRange(location: min(index, text.length), length: 0))
         codeView.window?.makeFirstResponder(codeView)
         codeView.setSelectedRange(lineRange)

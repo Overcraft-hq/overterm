@@ -46,6 +46,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var onRevealInFiles: ((URL) -> Void)?
     /// A problem's hover's Ask an Agent (EDIT-N1): the window's Ask Agent sheet.
     package var onAskAgent: ((EditorAsk) -> Void)?
+    /// The gutter's change popover's Show in Changes (EDIT-G10): the
+    /// window's changes pane, on this file.
+    package var onShowInChanges: ((URL) -> Void)?
+    /// The gutter's change popover, while it shows.
+    package var changePopover: NSPopover?
 
     package let chrome: ChromeTheme
     package private(set) var theme: EditorTheme
@@ -281,6 +286,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         scrollView.backgroundColor = theme.background
         let gutter = EditorGutter(textView: textView)
         gutter.theme = theme
+        gutter.onChangeMark = { [weak self] line, rect in self?.showChange(atLine: line, from: rect) ?? false }
         scrollView.verticalRulerView = gutter
         scrollView.hasVerticalRuler = true
         scrollView.rulersVisible = true
