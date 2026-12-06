@@ -181,6 +181,37 @@ final class DockerModelTests: XCTestCase {
         session.close()
     }
 
+    /// A detail off screen — its page closed, its selection kept for the
+    /// next opening — reads nothing at the engine's events or the list's
+    /// changes; shown again, it is read at once. One made while hidden
+    /// reads nothing until it shows.
+    func testAHiddenDetailReadsNothingUntilItShowsAgain() async throws {
+        let id = fake.add(name: "api")
+        model.start()
+        try await eventually("the container") { model.container(id) != nil }
+        func inspects() -> Int { fake.requests.filter { $0.hasPrefix("GET") && $0.contains("/containers/\(id)/json") }.count }
+        let session = ContainerSession(id: id, docker: model)
+        defer { session.close() }
+        try await eventually("its detail") { session.detail != nil }
+        session.follow(.overview, shown: false)
+        let before = inspects()
+        let engine = try XCTUnwrap(model.engine)
+        try await engine.update(container: id, .init(Memory: 512 << 20, MemorySwap: 1 << 30))
+        fake.set(id, state: .exited, exitCode: 1)
+        try await eventually("the list says it stopped") { model.container(id)?.state == .exited }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(inspects(), before, "hidden: no inspect read")
+        XCTAssertNotEqual(session.detail?.HostConfig?.Memory, 512 << 20, "nothing read while hidden")
+        session.follow(.overview, shown: true)
+        try await eventually("read again as it shows") { session.detail?.HostConfig?.Memory == 512 << 20 }
+        let hidden = ContainerSession(id: id, docker: model, shown: false)
+        defer { hidden.close() }
+        let made = inspects()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(inspects(), made, "made hidden: nothing read")
+        XCTAssertNil(hidden.detail)
+    }
+
     /// Stats hidden and shown again at once (Stats, Logs, Stats): the first
     /// sampling ends after the second began, and mustn't take the second's
     /// handle with it — or hiding again couldn't stop it, and its stream

@@ -57,11 +57,19 @@ package final class ContainerSession: ObservableObject {
     private var lastState: String?
     private var wantsLogs = false
     private var wantsStats = false
+    /// Off screen (`follow(_:shown: false)`: its page hidden, its slot
+    /// closed, the selection kept for the next opening): the list's changes
+    /// and the engine's events read nothing — no inspect, no port search —
+    /// until it shows again, when it is read at once.
+    private var hidden = false
 
-    package init(id: String, docker: DockerModel = .shared) {
+    /// `shown`: whether it is on screen as it is made — a page hidden with
+    /// its selection restored makes one that reads nothing yet.
+    package init(id: String, docker: DockerModel = .shared, shown: Bool = true) {
         self.id = id
         self.docker = docker
-        load()
+        hidden = !shown
+        if shown { load() }
         // A list that says something else (started, exited, renamed) is a
         // reason to read the rest again — and to follow the log again.
         watching = docker.$containers
@@ -69,7 +77,7 @@ package final class ContainerSession: ObservableObject {
             .removeDuplicates()
             .dropFirst()
             .sink { [weak self] state in
-                guard let self, state != nil, state != self.lastState else { return }
+                guard let self, !self.hidden, state != nil, state != self.lastState else { return }
                 self.lastState = state
                 self.load()
             }
@@ -80,7 +88,8 @@ package final class ContainerSession: ObservableObject {
         starts = docker.events
             .filter { $0.Actor.ID == id && ["start", "restart", "unpause", "update"].contains($0.verb) }
             .sink { [weak self] event in
-                if event.verb == "update" { self?.load() } else { self?.started() }
+                guard let self, !self.hidden else { return }
+                if event.verb == "update" { self.load() } else { self.started() }
             }
     }
 
@@ -134,8 +143,18 @@ package final class ContainerSession: ObservableObject {
     }
 
     /// Logs read only while Logs shows, stats while Stats does — on
-    /// screen. Its owner calls this as those change.
+    /// screen; off screen, nothing at all (`hidden`), and read again when it
+    /// shows again. Its owner calls this as those change.
     package func follow(_ tab: ContainerTab, shown: Bool) {
+        if shown == hidden {
+            hidden = !shown
+            if shown {
+                load()
+            } else {
+                loading?.cancel()
+                loading = nil
+            }
+        }
         if shown && tab == .logs { showLogs() } else { hideLogs() }
         if shown && tab == .stats { showStats() } else { hideStats() }
         if shown && tab == .files && folder == nil { open(detail?.Config.WorkingDir.flatMap { $0.isEmpty ? nil : $0 } ?? "/") }

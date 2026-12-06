@@ -218,7 +218,7 @@ package final class DockerPanelModel: ObservableObject {
     package func session(for id: String) -> ContainerSession {
         if let session, session.id == id { return session }
         session?.close()
-        let made = ContainerSession(id: id, docker: docker)
+        let made = ContainerSession(id: id, docker: docker, shown: slotVisible)
         session = made
         return made
     }
