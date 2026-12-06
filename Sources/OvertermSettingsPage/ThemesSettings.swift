@@ -103,6 +103,8 @@ package struct ThemesSettings: View {
     @FocusState private var focusedTheme: String?
     /// The gallery's width, for how many cards a row holds (↑ ↓ move a row).
     @State private var galleryWidth: CGFloat = 0
+    /// The page's scroll view, which the gallery is inside: the arrows scroll it.
+    @Environment(\.settingsScroll) private var pageScroll
 
     /// Where ⌘K's Themes settings land: the block that holds them, marked.
     package static let currentID = "themes.current"
@@ -361,7 +363,7 @@ package struct ThemesSettings: View {
     /// An arrow on a card: the next one along, or a row up or down —
     /// scrolled to first, so a card the lazy grid hadn't made yet is there
     /// to take the keyboard.
-    private func move(from index: Int, _ direction: MoveCommandDirection, proxy: ScrollViewProxy) {
+    private func move(from index: Int, _ direction: MoveCommandDirection) {
         let move: ThemeGallery.Move
         switch direction {
         case .left: move = .left
@@ -373,12 +375,24 @@ package struct ThemesSettings: View {
         let list = shown
         guard let next = ThemeGallery.target(from: index, move, columns: ThemeGallery.columns(width: galleryWidth), count: list.count) else { return }
         let id = list[next].id
-        proxy.scrollTo(id)
-        DispatchQueue.main.async { focusedTheme = id }
+        pageScroll?.scrollTo(id)
+        focusCard(id)
+    }
+
+    /// The keyboard onto card `id` once the grid has made it: tried again
+    /// shortly while a card scrolled into view isn't there yet, never for long.
+    private func focusCard(_ id: String, attempts: Int = 6) {
+        DispatchQueue.main.async {
+            focusedTheme = id
+            guard attempts > 1 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                if focusedTheme != id { focusCard(id, attempts: attempts - 1) }
+            }
+        }
     }
 
     private var gallery: some View {
-        ScrollViewReader { proxy in
+        Group {
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: ThemeGallery.minimumWidth, maximum: 280), spacing: ThemeGallery.spacing)], alignment: .leading,
                 spacing: ThemeGallery.spacing
@@ -398,7 +412,7 @@ package struct ThemesSettings: View {
                         pick(entry)
                         return .handled
                     }
-                    .onMoveCommand { direction in move(from: index, direction, proxy: proxy) }
+                    .onMoveCommand { direction in move(from: index, direction) }
                 }
             }
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { galleryWidth = $0 })

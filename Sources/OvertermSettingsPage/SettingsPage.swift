@@ -549,6 +549,9 @@ package struct SettingsPageView: View {
                         // controls is unreadable that wide.
                         .frame(maxWidth: model.section == .themes ? 1240 : 760, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        // The page's scroll view, for what inside it scrolls
+                        // (the themes gallery's arrows): a reader inside it can't.
+                        .environment(\.settingsScroll, proxy)
                     }
                     // Opened on a setting (⌘K): its row brought into view.
                     .onAppear { scroll(proxy) }
@@ -1896,5 +1899,17 @@ private struct ChangelogView: View {
             }
             .onAppear { if let focus { proxy.scrollTo(focus, anchor: .top) } }
         }
+    }
+}
+
+private struct SettingsScrollKey: EnvironmentKey {
+    static var defaultValue: ScrollViewProxy? { nil }
+}
+
+extension EnvironmentValues {
+    /// The Settings page's scroll view, for a view inside it to scroll it.
+    var settingsScroll: ScrollViewProxy? {
+        get { self[SettingsScrollKey.self] }
+        set { self[SettingsScrollKey.self] = newValue }
     }
 }
