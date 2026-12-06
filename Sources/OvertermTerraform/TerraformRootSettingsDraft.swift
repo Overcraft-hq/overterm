@@ -126,6 +126,13 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
         changes("writable") && entry?["writable"]?.bool == false && (writable ?? true)
     }
 
+    /// Whether the name typed is the root's: both trimmed — a display name
+    /// " Prod " is typed as "Prod" —, then matched exactly. Save's check
+    /// and the sheet's button both.
+    package var nameTyped: Bool {
+        typedName.trimmingCharacters(in: .whitespaces) == rootName.trimmingCharacters(in: .whitespaces)
+    }
+
     /// Whether the sheet asks for the name: Save found it less strict
     /// against the entry it read (`checkedEntry`), and it still is.
     package var asksForName: Bool { confirmingLessStrict && lessStrict(entry: checkedEntry) }
@@ -150,7 +157,7 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
     package func applied(roots: SettingValue?) -> Result<SettingValue, Refusal> {
         var entries = roots?.entries ?? [:]
         var fields = entries[key] ?? [:]
-        if lessStrict(entry: entries[key]), typedName.trimmingCharacters(in: .whitespaces) != rootName {
+        if lessStrict(entry: entries[key]), !nameTyped {
             return .failure(Refusal(reason: "\(rootName) is production: making it less strict needs its name typed. Nothing was written."))
         }
         var said: [String: SettingValue] = [:]

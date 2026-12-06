@@ -151,6 +151,20 @@ final class TerraformRootSettingsDraftTests: XCTestCase {
         guard case .failure = draft.applied(roots: roots) else { return XCTFail("made writable without the name") }
     }
 
+    /// A display name with spaces around it (" Prod ") is typed without
+    /// them; anything else still doesn't match.
+    func testTheNameTypedIsMatchedTrimmedOnBothSides() throws {
+        let roots = SettingValue.entries(["envs/prod": ["class": .string("production"), "displayName": .string(" Prod ")]])
+        var draft = TerraformRootSettingsDraft(card: card(name: " Prod ", reason: "set by hand in terraform.roots"), roots: roots)
+        draft.rootClass = .remote
+        draft.typedName = "prod"
+        XCTAssertFalse(draft.nameTyped)
+        guard case .failure = draft.applied(roots: roots) else { return XCTFail("written with the wrong name") }
+        draft.typedName = "Prod"
+        XCTAssertTrue(draft.nameTyped)
+        XCTAssertEqual(try draft.applied(roots: roots).get().entries?["envs/prod"]?["class"], .string("remote"))
+    }
+
     func testAFieldTheFormLeavesIsNeverCountedAsLowered() {
         // The file holds class: production; the form changes only the name, so class isn't written.
         let roots = SettingValue.entries(["envs/prod": ["class": .string("production"), "writable": .bool(false)]])

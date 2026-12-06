@@ -103,7 +103,7 @@ package struct TerraformRootSettingsSheetView: View {
                 Button(lessStrict ? "Make It Less Strict" : "Save") { panel.saveRootSettings() }
                     .keyboardShortcut(.defaultAction)
                     // Return acts once the name matches (docs/vocabulary.md, 7).
-                    .disabled(lessStrict && draft.typedName.trimmingCharacters(in: .whitespaces) != draft.rootName)
+                    .disabled(lessStrict && !draft.nameTyped)
                     .accessibilityIdentifier("terraform.rootSettings.save")
             }
             .padding(.top, 4)
