@@ -314,7 +314,8 @@ extension EditorViewController {
         let caret = textView.selectedRange().location
         let lineStart = text.lineRange(for: NSRange(location: caret, length: 0)).location
         let before = text.substring(with: NSRange(location: lineStart, length: caret - lineStart))
-        guard let context = NoteCompletion.context(before: before) else { return false }
+        let inFrontmatter = NoteCompletion.isInFrontmatter(text, at: caret)
+        guard let context = NoteCompletion.context(before: before, inFrontmatter: inFrontmatter) else { return false }
         // `/` in code or frontmatter is code's own.
         if case .slash = context {
             if NoteWriting.isInFence(text, at: lineStart) { return false }
@@ -322,7 +323,8 @@ extension EditorViewController {
         }
         let start: Int
         switch context {
-        case .link(_, let at), .heading(_, _, let at), .tag(_, let at), .slash(_, let at): start = lineStart + at
+        case .link(_, let at), .heading(_, _, let at), .tag(_, let at), .slash(_, let at), .property(_, let at), .propertyTag(_, let at):
+            start = lineStart + at
         }
         let found = NoteCompletion.candidates(context, index: notes.index, source: notes.path(of: url), settings: notes.vault.settings)
         guard !found.isEmpty else {
@@ -334,8 +336,9 @@ extension EditorViewController {
         switch context {
         case .link: badge = "[["
         case .heading: badge = "#"
-        case .tag: badge = "tag"
+        case .tag, .propertyTag: badge = "tag"
         case .slash: badge = "/"
+        case .property: badge = "key"
         }
         let candidates = found.map {
             CompletionState.Candidate(

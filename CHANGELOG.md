@@ -371,6 +371,7 @@ version is tagged `v<version>`.
 - Notes: a drawing can be copied as PNG or SVG, or exported to a file, from View ▸ Notes
 - Notes: the backlinks pane lists what the note links to too, with Create on a note not written yet
 - Notes: the vault's tasks can be filtered, and a task shows its due, scheduled or done date as the Tasks plugin and Dataview write it
+- Notes: in a note's properties block, keys the vault uses and tags are completed as you type
 
 ## 1.6.8 — 2026-11-26
 
