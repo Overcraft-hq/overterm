@@ -782,7 +782,7 @@ private struct SettingRow: View {
 
     private var reset: some View {
         Button {
-            settings.set(spec.key, nil)
+            model.setSetting(spec.key, nil, settings: settings)
         } label: {
             Image(systemName: "arrow.uturn.backward").font(.system(size: ChromeMetrics.text(11)))
         }
@@ -879,8 +879,13 @@ private struct SettingRow: View {
                 return value.string
             },
             set: { new in
-                guard let new else { return settings.set(spec.key, nil) }
-                if case .toggle = spec.kind { settings.set(spec.key, .bool(new == "true")) } else { settings.set(spec.key, .string(new)) }
+                // A theme's row through the gallery's pick, so Back follows (SET-U6).
+                guard let new else { return model.setSetting(spec.key, nil, settings: settings) }
+                if case .toggle = spec.kind {
+                    model.setSetting(spec.key, .bool(new == "true"), settings: settings)
+                } else {
+                    model.setSetting(spec.key, .string(new), settings: settings)
+                }
             })
     }
 

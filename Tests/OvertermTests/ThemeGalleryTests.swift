@@ -67,6 +67,24 @@ final class ThemeGalleryTests: XCTestCase {
         XCTAssertEqual(settings.value("appearance.theme")?.string, "Nord", "and Back undoes it")
     }
 
+    /// A theme picked in a row — the search's list of Themes — is a pick
+    /// as the gallery's is: Back offered after it.
+    @MainActor func testAThemeSetInARowIsRememberedForBack() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("theme-row-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let settings = Settings(url: dir.appendingPathComponent("settings.json"), watch: false)
+        let model = SettingsPageModel()
+        model.setSetting("appearance.theme", .string("Dracula"), settings: settings)
+        model.setSetting("appearance.theme", .string("Nord"), settings: settings)
+        XCTAssertEqual(model.themeHistory.previous(in: .dark), "Dracula")
+        model.setSetting("appearance.themeLight", .string("Catppuccin Latte"), settings: settings)
+        XCTAssertEqual(model.themeHistory.previous(in: .light), "")
+        XCTAssertEqual(settings.value("appearance.themeLight")?.string, "Catppuccin Latte")
+        model.setSetting("appearance.theme", nil, settings: settings)
+        XCTAssertEqual(model.themeHistory.previous(in: .dark), "Nord", "the row's reset is a pick too")
+    }
+
     func testACardIsSaidByNameKindAndWhetherItIsPicked() {
         XCTAssertEqual(ThemeGallery.spokenLabel(name: "Dracula", isDark: true, isSelected: true, isYours: false), "Dracula, dark, selected")
         XCTAssertEqual(ThemeGallery.spokenLabel(name: "Claude Light", isDark: false, isSelected: false, isYours: false), "Claude Light, light")

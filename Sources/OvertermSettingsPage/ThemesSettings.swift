@@ -59,6 +59,14 @@ extension SettingsPageModel {
         settings.set(slot.key, name.flatMap { $0.isEmpty ? nil : .string($0) })
     }
 
+    /// A setting's row written: a theme's key through `setTheme`, as the
+    /// gallery's pick is — a row in the search's list remembered for Back
+    /// too —, any other straight to the settings.
+    package func setSetting(_ key: String, _ value: SettingValue?, settings: Settings) {
+        guard let slot = ThemeSlot.allCases.first(where: { $0.key == key }) else { return settings.set(key, value) }
+        setTheme(value?.string, in: slot, settings: settings)
+    }
+
     /// Back in `slot`: the theme before the last pick, itself a pick.
     package func themeBack(in slot: ThemeSlot, settings: Settings) {
         guard let previous = themeHistory.previous(in: slot) else { return }
