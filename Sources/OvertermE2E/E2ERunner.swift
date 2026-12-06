@@ -2241,6 +2241,7 @@ package final class E2ERunner {
             column.mode == .simulator && column.browser.view.isHidden && !simulator.view.isHidden)
         check("…and lights in the title bar", app.browserButton.isOpen && app.browserButton.isSimulator)
         check("…and it looks for the devices", simulator.isActive)
+        if let tab = app.store.selected { await simulatorMaskChecks(simulator, tab: tab) }
         // Xcode is on the machines this runs on, but a booted simulator is
         // nobody's promise: both answers are right, each with its own face.
         let listed = await eventually(20) { !simulator.devices.isEmpty }

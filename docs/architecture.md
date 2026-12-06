@@ -3474,7 +3474,7 @@ driving it are in the same window as the code.
   seconds (kept while the pointer is on it): dragged, it hands over the
   file; clicked, it opens in its app, its foot saying how many regions
   were hidden ("Not masked" for an ⌥-click). The simulator's picture is
-  not masked. Recording and full-page capture are not here.
+  masked by OCR (below). Recording and full-page capture are not here.
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a
@@ -3505,6 +3505,25 @@ driving it are in the same window as the code.
   on a tab pinned to production (its red context badge) each one is asked
   first through `MCPApprovals` (`BrowserMCP.screenshotAsk`), naming the tab
   and agent; the ✦ that hands the page to an agent masks as the tool does.
+- **Screenshot masking by OCR** (`ScreenshotOCR`, stage 2): the
+  simulator's picture has no DOM behind it, so its text is read off the
+  pixels — `VNRecognizeTextRequest` on the device, accurate, without
+  language correction (tokens aren't words), three readings a line, off
+  the main thread — and every recognized string holding a token shape or
+  one of the selected tab's secret env values (`SimulatorViewController.secretValues`,
+  `ScreenshotMask.secretValues(of:)`) is boxed with stage 1's opaque
+  boxes: the match's own rectangle where Vision gives one for the range
+  (`boundingBox(for:)`), else its line's, padded by a fifth of its height.
+  Best effort, and said so: the caption is "N regions hidden · read by OCR,
+  may miss some" (a captioned thumbnail is never narrower than 120 pt, so
+  the words wrap under a phone's portrait picture). When recognition
+  fails, no picture leaves and why is said; ⌥-click takes it unmasked.
+  No agent tool takes the simulator's picture yet; one would go through
+  `ScreenshotOCR.masked` under `browser.agentScreenshotMasking`. The
+  `simulator` scenario feeds a rendered picture to the camera's own
+  `keepScreenshot`, since no device need be booted; CI's virtual Macs
+  can't recognize text, so `ScreenshotOCRTests`' rendered picture skips
+  there (the picture refused, as the rule says) and runs on a real Mac.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
   while the browser has the keyboard; target=_blank and window.open open a
