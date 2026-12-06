@@ -9,11 +9,50 @@ package struct APIRequestView: View {
     @ObservedObject package var theme: ChromeTheme
 
     package var body: some View {
-        if model.file.isGRPC, let workspace = model.workspace {
+        if model.kind != .request {
+            settingsForm
+        } else if model.file.isGRPC, let workspace = model.workspace {
             GRPCRequestView(model: model, workspace: workspace, theme: theme)
         } else {
             http
         }
+    }
+
+    /// A folder's or the collection's settings (API-U10): the request's own
+    /// tabs where they apply — headers, auth, vars, scripts, tests, docs —
+    /// with nothing to send.
+    private var settingsForm: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: settingsTitle).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
+                    .lineLimit(1)
+                Text(
+                    model.kind == .folder
+                        ? "What every request in this folder gets, unless the request says otherwise."
+                        : "What every request in the collection gets, unless a folder or the request says otherwise."
+                )
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Rectangle().fill(theme.border).frame(height: 1)
+            requestPane
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+        .background(theme.term)
+    }
+
+    private var settingsTitle: String {
+        if model.kind == .folder {
+            let name = model.file.value("name", in: "meta") ?? model.url.deletingLastPathComponent().lastPathComponent
+            return "Folder Settings — \(name)"
+        }
+        let name = model.workspace?.collection(containing: model.url)?.name ?? model.url.deletingLastPathComponent().lastPathComponent
+        return "Collection Settings — \(name)"
     }
 
     private var http: some View {
@@ -711,13 +750,13 @@ package struct APIAuthEditor: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("", selection: Binding(get: { model.file.authMode }, set: { mode in model.update { $0.authMode = mode } })) {
-                ForEach(BruFile.AuthMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+            Picker("", selection: Binding(get: { model.authMode }, set: { mode in model.setAuthMode(mode) })) {
+                ForEach(model.authModes, id: \.self) { mode in Text(mode.title).tag(mode) }
             }
             .labelsHidden()
             .fixedSize()
             .accessibilityIdentifier("apiAuthMode")
-            switch model.file.authMode {
+            switch model.authMode {
             case .none:
                 note("No auth is sent.")
             case .inherit:
@@ -743,7 +782,7 @@ package struct APIAuthEditor: View {
                 }
                 .fixedSize()
             default:
-                note("\(model.file.authMode.title) is kept in the file as it is; Overterm doesn't send it yet — run this request with bru.")
+                note("\(model.authMode.title) is kept in the file as it is; Overterm doesn't send it yet — run this request with bru.")
             }
             Spacer()
         }
@@ -756,7 +795,17 @@ package struct APIAuthEditor: View {
         }
         // The collection's and folders' files only — not setup(for:), which
         // reads the environment and the keychain, on every draw of the tab.
-        let folders = collection.folders(containing: model.url).compactMap(BrunoCollection.folderFile)
+        var folderURLs = collection.folders(containing: model.url)
+        if model.kind == .folder {
+            // A folder inherits from the folders above it, not from itself.
+            if !folderURLs.isEmpty { folderURLs.removeLast() }
+            let above = folderURLs.compactMap(BrunoCollection.folderFile)
+            let mode =
+                above.reversed().first { $0.has("auth") && $0.defaultAuthMode != .inherit }?.defaultAuthMode
+                ?? (collection.collectionFile.flatMap { $0.has("auth") ? $0.defaultAuthMode : nil } ?? .none)
+            return mode == .none ? "Inherits — and nothing above it sets auth." : "Inherits \(mode.title) from the folder or collection above it."
+        }
+        let folders = folderURLs.compactMap(BrunoCollection.folderFile)
         let (_, mode) = APIRequestPlan.effectiveAuth(
             model.file,
             context: APIRequestPlan.Context(collectionRoot: collection.root, collectionFile: collection.collectionFile, folderFiles: folders))

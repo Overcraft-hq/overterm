@@ -7,6 +7,11 @@ extension EditorBuffer {
         get { requestPart as? APIRequestModel }
         set { requestPart = newValue }
     }
+
+    /// The file a request's or an environment's form was made for.
+    package var apiPartURL: URL? {
+        (requestPart as? APIRequestModel)?.url ?? (requestPart as? APIEnvironmentModel)?.url
+    }
 }
 
 extension EditorViewController {
@@ -25,7 +30,10 @@ package enum APIFeature {
     package static func install() {
         EditorViewController.hooksStorage.attach.append { editor, buffer in editor.attachRequest(buffer) }
         EditorViewController.hooksStorage.requestView.append { editor, buffer in
-            buffer.request.map { AnyView(APIRequestView(model: $0, theme: editor.chrome)) }
+            if let environment = buffer.requestPart as? APIEnvironmentModel {
+                return AnyView(APIEnvironmentView(model: environment, theme: editor.chrome))
+            }
+            return buffer.request.map { AnyView(APIRequestView(model: $0, theme: editor.chrome)) }
         }
         EditorViewController.hooksStorage.draft.append { editor, buffer, done in
             guard editor.isDraft(buffer) else { return false }

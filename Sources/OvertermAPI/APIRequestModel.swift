@@ -33,6 +33,9 @@ package final class APIRequestModel: ObservableObject {
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?
+    /// A request, or a folder's or the collection's settings (`folder.bru`,
+    /// `collection.bru`): the same tabs, where they apply (API-U10).
+    package let kind: APIFileKind
     private var cancellables: Set<AnyCancellable> = []
 
     package enum RequestTab: String, CaseIterable, Identifiable {
@@ -47,13 +50,15 @@ package final class APIRequestModel: ObservableObject {
         package var title: String { rawValue.capitalized }
     }
 
-    package init(url: URL, text: String, workspace: APIWorkspace?) {
+    package init(url: URL, text: String, workspace: APIWorkspace?, kind: APIFileKind = .request) {
         self.url = url
         self.workspace = workspace
+        self.kind = kind
         let file = BruFile(parsing: text)
         self.file = file
-        // Open on what the request has: a body to edit, else its params.
-        requestTab = file.bodyMode != .none ? .body : .params
+        // Open on what the request has: a body to edit, else its params; a
+        // folder or the collection on its headers.
+        requestTab = kind != .request ? .headers : file.bodyMode != .none ? .body : .params
         // What is undefined, worked out again a moment after what it depends
         // on changes: the text (each keystroke), the environment picked, a
         // run's runtime variables. The first comes at once, from $file.
@@ -218,7 +223,7 @@ package final class APIRequestModel: ObservableObject {
     package var isSending: Bool { workspace?.isSending(url) == true }
 
     package func send() {
-        guard let workspace else { return }
+        guard let workspace, kind == .request else { return }
         if file.isGRPC {
             if workspace.grpcResult(for: url)?.running == true { workspace.cancelGRPC(url) } else { workspace.sendGRPC(file, at: url) }
             return
@@ -476,8 +481,28 @@ package final class APIRequestModel: ObservableObject {
     /// A GraphQL request: its Schema tab, its query completed from it.
     package var isGraphQL: Bool { file.requestType == "graphql" || file.bodyMode == .graphql }
 
-    /// The tabs this request has: Schema only for GraphQL.
-    package var tabs: [RequestTab] { RequestTab.allCases.filter { $0 != .schema || isGraphQL } }
+    /// The tabs this request has: Schema only for GraphQL. A folder's and the
+    /// collection's settings have what Bruno gives them: headers, auth, vars,
+    /// scripts, tests and docs.
+    package var tabs: [RequestTab] {
+        guard kind == .request else { return [.headers, .auth, .vars, .script, .tests, .docs] }
+        return RequestTab.allCases.filter { $0 != .schema || isGraphQL }
+    }
+
+    // MARK: Auth, where the file keeps it
+
+    /// A request's is its method block's `auth:`; a folder's and the
+    /// collection's, `auth { mode: }`.
+    package var authMode: BruFile.AuthMode { kind == .request ? file.authMode : file.defaultAuthMode }
+
+    package func setAuthMode(_ mode: BruFile.AuthMode) {
+        update { file in
+            if kind == .request { file.authMode = mode } else { file.defaultAuthMode = mode }
+        }
+    }
+
+    /// The collection has nothing above it to inherit from.
+    package var authModes: [BruFile.AuthMode] { BruFile.AuthMode.allCases.filter { kind != .collection || $0 != .inherit } }
 
     /// What may finish the word at the caret in the GraphQL query, from the schema.
     package func graphQLCompletions(before text: String) -> [String] {

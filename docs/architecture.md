@@ -3447,7 +3447,12 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   its text, through the text view, so ⌘S, undo, the unsaved mark and an
   agent's rewrite on disk work as for any file. The URL's query and the
   params are kept in step; `:name` segments are the path params.
-  `folder.bru`, `collection.bru` and environments open as text.
+  `folder.bru` and `collection.bru` open as the request's tabs that apply
+  (`APIRequestModel.kind`, `APIFileKind`: headers, auth in `auth { mode: }`,
+  vars, scripts, tests, docs), an environment as a table
+  (`APIEnvironmentModel`, `APIEnvironmentTable`, pure): a variable marked
+  secret has its value moved to the keychain store at once and only its
+  name in `vars:secret`; the eye shows the text of each.
   The response's body is shown by what it is (`APIResponse.bodyKind`: the
   media type, else the first bytes) — text with AppKit's find bar
   (`APICodeView.findable`, Edit ▸ Find…), an image, a PDF (PDFKit), or a
