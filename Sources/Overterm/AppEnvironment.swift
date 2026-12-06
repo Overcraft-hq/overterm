@@ -82,6 +82,19 @@ package enum AppEnvironment {
             .appendingPathComponent("\(bundleIdentifier)/Drops", isDirectory: true)
     }()
 
+    /// Screenshots taken with a pane's camera button (the browser's, the
+    /// simulator's): files to drag out, kept until the app quits
+    /// (`PaneScreenshot.removeAll`, at the end of the run). This run's own
+    /// folder in the temporary directory, so two Overterms never remove
+    /// each other's; an isolated run keeps them in its support directory.
+    package static let screenshotsDirectory: URL = {
+        if isIsolated || env["OVERTERM_SUPPORT_DIR"] != nil {
+            return supportDirectory.appendingPathComponent("Screenshots", isDirectory: true)
+        }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(bundleIdentifier).screenshots-\(getpid())", isDirectory: true)
+    }()
+
     /// Claude Code's session transcripts: ~/.claude/projects, or
     /// $CLAUDE_CONFIG_DIR/projects. An isolated run gets an empty one of its
     /// own — the changes pane reads transcripts, and a scenario must never
@@ -128,6 +141,16 @@ package enum AppEnvironment {
     /// an isolated run — a scenario must not depend on what the user has.
     package static var ghosttyConfigFile: URL? {
         ghosttyConfigFiles.first { file in FileManager.default.fileExists(atPath: file.path) }
+    }
+
+    /// The Ghostty config Settings opens ("Open Your Ghostty Config") and
+    /// makes only on Create: the first of `ghosttyConfigFiles` that is
+    /// there, else XDG's `ghostty/config`. An isolated run's is a file in
+    /// its own support folder — never the user's, opened or made.
+    package static var editableGhosttyConfig: URL {
+        if isIsolated { return supportDirectory.appendingPathComponent("ghostty-config/config") }
+        return ghosttyConfigFile ?? ghosttyConfigFiles.first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ghostty/config")
     }
 
     /// Every file libghostty loads by default (`ghostty_config_load_default_files`),

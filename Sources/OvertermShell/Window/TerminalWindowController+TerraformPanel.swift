@@ -126,6 +126,7 @@ extension TerminalWindowController {
         actions.query = { [weak self] card in self?.queryTerraformRoot(card) }
         actions.lint = { [weak self] card in self?.lintTerraformRoot(card) }
         actions.openUnitTerminal = { [weak self] folder, name in self?.openTerraformTerminal(in: folder, name: name) }
+        actions.rootSettings = { [weak self] card in self?.terraformPanel.openRootSettings(card) }
         return actions
     }
 

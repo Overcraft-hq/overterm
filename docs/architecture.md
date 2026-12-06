@@ -3321,6 +3321,19 @@ driving it are in the same window as the code.
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
+  simulator's toolbars each have one. The browser's takes the page as it
+  shows — `BrowserSession.screenshot()`, the picture `browser_screenshot`
+  gives agents — and the simulator's the booted device's screen at its own
+  resolution (`SimulatorControl.screenshotPNG`, `simctl io … screenshot
+  --type png`). The PNG goes to the clipboard as an image and as the file
+  (an isolated run's own clipboard, `GhosttyRuntime.pasteboard`), and is
+  written to this run's folder, `AppEnvironment.screenshotsDirectory`
+  (`$TMPDIR/<bundle id>.screenshots-<pid>`), removed at quit (`endRun`).
+  `ScreenshotThumbnailView` shows it small in the pane's corner for eight
+  seconds (kept while the pointer is on it): dragged, it hands over the
+  file; clicked, it opens in its app. Nothing in the picture is masked —
+  it is what the pane shows. Recording and full-page capture are not here.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
   while the browser has the keyboard; target=_blank and window.open open a

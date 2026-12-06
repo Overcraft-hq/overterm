@@ -29,6 +29,7 @@ version is tagged `v<version>`.
 - Release notes: the first open spelled out — Done, then Privacy & Security's Open Anyway, or `xattr` — and that a permission such as the microphone may be asked again after an update
 - Inbox: the strip's chip, the Inbox, the Agents overview and the menu bar's tooltip count what waits in the same words — "2 waiting · 1 failed · 1 finished"
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
+- Browser and simulator: a camera in each toolbar takes a screenshot of the page or the device's screen — copied to the clipboard, and shown small in the corner to drag out as a file (kept until Overterm quits)
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - ⌘K over the Docker, Kubernetes and Activity pages lists the selected row's actions first, as its right-click menu has them: the ones that can't be done now dimmed with why, a write asked first as from the menu
@@ -237,6 +238,16 @@ version is tagged `v<version>`.
 - Search: Edit ▸ Search Terminal & Files… has a key of its own, ⌥⌘F, that works from the editor and any other focus — the editor's selection becomes the query (⌘F in the terminal is unchanged; ⇧⌘F stays Ghostty's)
 - Search: a list cut short says so — the scope's chip shows "50+", All's row "N+ in Files", and Files and Notes end with "More matches — refine the search"; the Files scope reads the checkout wider (100 names, 10 lines a file, 300 lines), as Notes does its vault
 - Search: the Files and Notes scopes say why they show nothing — "Searching…", "No files or lines match" (Notes: "No notes or lines match"), or "Not a git checkout" — instead of an empty space under the chips
+- Settings: the JSON button shows a dot while edits aren't saved, and switching section or closing the Settings tab asks Save, Discard or Cancel instead of dropping them
+- Settings: a shortcut's conflict is written in its row, and recording a key another command has asks Reassign, Keep Both or Cancel before anything is saved
+- Settings: a search lists every matching setting under its section in one scrolling list, and the section list shows how many each has
+- Settings: a number can be typed beside its stepper, checked against its range; a slider saves when let go; a font can be typed by name, and one not installed is said
+- Settings: Open Your Ghostty Config opens it in Overterm's editor, and a config that doesn't exist yet is said, with Create, instead of being made
+- Settings: the JSON view is Overterm's editor — JSON's colours, line numbers, and settings' keys, their choices and command ids completed as you type
+- Settings ▸ Themes: the gallery works from the keyboard — Tab onto a card, the arrows move between them, Return picks — each card has a "…" menu with Duplicate, Edit and Delete, and VoiceOver says it as "Dracula, dark, selected"
+- Settings ▸ Themes: "Back to <theme>" under the current card goes to the theme you had before your last pick, and a second press comes forward again
+- Terraform: a root's card has Root Settings… — its shown name, a class set by hand and plan only or writable, written to settings.json in place; making a production root less strict asks for its name
+- Settings ▸ About: when updates can't be checked because gh isn't installed or signed in, it says so once beside the switch; an Overterm installed with Homebrew offers Upgrade in a Tab, which types brew upgrade --cask overterm without running it
 
 ## 1.6.8 — 2026-11-26
 

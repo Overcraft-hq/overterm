@@ -225,6 +225,30 @@ extension E2ERunner {
         check(
             "the card says plan only",
             await eventually(5) { Self.accessibilityElement("terraform.panel.planOnly", in: root)?.text.contains("Plan only") == true }, "")
+        // SET-U9: the root's entry in a form on its card, not only as JSON —
+        // plan only made writable on production asks for the name first.
+        check("the card offers Root Settings…", Self.accessibilityElement("terraform.panel.rootSettings", in: root) != nil)
+        if let prodCard = panel.roots.first(where: { $0.path == "envs/prod" }) {
+            panel.openRootSettings(prodCard, settings: settings)
+            check("the form opens on its entry", panel.rootSettingsDraft?.writable == false && panel.rootSettingsDraft?.key == "envs/prod")
+            panel.rootSettingsDraft?.writable = nil
+            panel.saveRootSettings(settings: settings)
+            check(
+                "made writable, production asks for its name before anything is written",
+                panel.rootSettingsDraft?.confirmingLessStrict == true && settings.terraformRoots["envs/prod"]?.writable == false)
+            panel.rootSettingsDraft?.typedName = "envs/prod"
+            panel.saveRootSettings(settings: settings)
+            // `writable` taken off left the entry empty, so it went: writable, the default.
+            check(
+                "its name typed, settings.json is written",
+                panel.rootSettingsDraft == nil && (settings.terraformRoots["envs/prod"]?.writable ?? true)
+                    && settings.fileValue("terraform.roots")?.entries?["envs/prod"] == nil)
+            check(
+                "and the card no longer says plan only",
+                await eventually(5) { Self.accessibilityElement("terraform.panel.planOnly", in: root) == nil }, "")
+        } else {
+            check("production's card", false, "\(panel.roots.map(\.path))")
+        }
         settings.set("terraform.roots", nil)
         check(
             "its entry gone: no plan-only line, production's name asked instead — nothing to turn on",

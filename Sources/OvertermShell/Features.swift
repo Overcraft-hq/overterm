@@ -15,6 +15,7 @@ package final class OvertermFeatures: NSObject {
         KubernetesFeature.install()
         TerraformFeature.install()
         ActivityFeature.install()
+        SettingsPageFeature.install()
         GitMCP.install()
         AgentCoordinationMCP.install()
         AgentHandBackMCP.install()

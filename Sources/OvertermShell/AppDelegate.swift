@@ -274,6 +274,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         NSApp.windows.compactMap { $0.windowController as? TerminalWindowController }.forEach { $0.removeDockerReadCopies() }
         // shutdown/exit to each language server, so none outlives the app.
         LanguageServers.shared.stopAll()
+        // The camera buttons' screenshots were kept to be dragged out until now.
+        PaneScreenshot.removeAll()
         // Each database tunnel's ssh, or it outlives the app.
         SSHTunnel.closeAll()
         MCPClient.terminateAll()

@@ -6,7 +6,97 @@ import UniformTypeIdentifiers
 /// What the Settings page shows.
 @MainActor
 package final class SettingsPageModel: ObservableObject {
-    package init() {}
+    package init() {
+        // Typed in the embedded editor: the draft (SET-U11).
+        jsonBuffer.relay.onEdit = { [weak self] in
+            guard let self, self.madeJSONEditor != nil, self.draft != nil else { return }
+            let text = self.jsonBuffer.storage.string
+            if self.draft != text { self.draft = text }
+        }
+        SettingsJSONEditing.register(self)
+    }
+
+    /// The JSON view's text in the app's editor (SET-U11): one buffer,
+    /// never a file of its own — Save writes the draft through the page.
+    package let jsonBuffer = EditorBuffer()
+    /// Made by the window (its theme, its opener); nil until it is.
+    package var makeJSONEditor: (() -> EditorViewController?)?
+    package private(set) var madeJSONEditor: EditorViewController?
+    package var jsonEditor: EditorViewController? {
+        if let made = madeJSONEditor { return made }
+        guard let made = makeJSONEditor?() else { return nil }
+        madeJSONEditor = made
+        pushDraftToBuffer()
+        return madeJSONEditor
+    }
+    /// Where `key` is set in `text`: its quoted name before a colon. Pure.
+    package nonisolated static func keyRange(_ key: String, in text: String) -> NSRange? {
+        let pattern = "\"" + NSRegularExpression.escapedPattern(for: key) + "\"\\s*:"
+        let found = (text as NSString).range(of: pattern, options: .regularExpression)
+        guard found.location != NSNotFound else { return nil }
+        return NSRange(location: found.location, length: (key as NSString).length + 2)
+    }
+
+    /// A setting's entries' "Edit in settings.json" (SET-U9): the JSON view,
+    /// at the key — or at the top when the file doesn't set it yet. The
+    /// key's own file: a search's result from another section's file
+    /// (Terraform's, found from Keyboard Shortcuts) settles this file's
+    /// edits first, then shows its section; the same file keeps the draft.
+    package func editInJSON(_ key: String, settings: Settings = .shared, keybindings: Keybindings = .shared) {
+        let target = SettingsSchema.byKey[key]?.section ?? section
+        guard target.file == section.file else {
+            return settleDraft(settings: settings, keybindings: keybindings) { [weak self] in
+                guard let self else { return }
+                self.dropDraft()
+                self.section = target
+                self.openJSON(at: key, settings: settings, keybindings: keybindings)
+            }
+        }
+        openJSON(at: key, settings: settings, keybindings: keybindings)
+    }
+
+    private func openJSON(at key: String, settings: Settings, keybindings: Keybindings) {
+        mode = .json
+        // The draft from the file now, as the JSON view's onAppear would
+        // set it — the editor has its text before the key is looked for.
+        if draft == nil { follow(saved: section == .shortcuts ? keybindings.fileText : settings.fileText) }
+        pendingJSONKey = key
+        revealPendingJSONKey()
+    }
+
+    /// The key "Edit in settings.json" asked for, until the editor shows it.
+    package private(set) var pendingJSONKey: String?
+
+    /// The pending key revealed once the JSON view's editor shows the
+    /// page's buffer with the draft in it — tried again shortly while it
+    /// is still being laid out, never for long.
+    package func revealPendingJSONKey(attempts: Int = 40) {
+        guard let key = pendingJSONKey, mode == .json, let draft else { return pendingJSONKey = nil }
+        if let editor = madeJSONEditor ?? jsonEditor, editor.isViewLoaded, editor.active === jsonBuffer,
+            jsonBuffer.storage.string == draft, editor.textView.string == draft
+        {
+            pendingJSONKey = nil
+            if let range = Self.keyRange(key, in: draft) { editor.reveal(range) }
+            return
+        }
+        guard attempts > 0 else { return pendingJSONKey = nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.revealPendingJSONKey(attempts: attempts - 1) }
+    }
+
+    /// The file a section's JSON is, by which the buffer is named and coloured.
+    package var jsonFileURL: (SettingsSection) -> URL = { $0 == .shortcuts ? Keybindings.shared.url : Settings.shared.url }
+
+    /// The draft into the editor's buffer, when it was set from outside it
+    /// (the file followed, Reload, another section's file).
+    package func pushDraftToBuffer() {
+        guard madeJSONEditor != nil, let draft else { return }
+        let url = jsonFileURL(section)
+        if jsonBuffer.document.url != url {
+            jsonBuffer.loadVirtual(url, text: draft, attributes: [.font: EditorViewController.font])
+        } else if jsonBuffer.storage.string != draft {
+            EditorViewController.replaceWhole(jsonBuffer, with: draft)
+        }
+    }
 
     package enum Mode: String { case ui, json }
 
@@ -18,10 +108,10 @@ package final class SettingsPageModel: ObservableObject {
     @Published package private(set) var focusRequest = 0
     @Published package var mode: Mode = .ui
     /// The JSON view's text, as typed; nil until the view opens.
-    @Published package var draft: String?
+    @Published package var draft: String? { didSet { pushDraftToBuffer() } }
     /// The file's text the draft began from (SET-U1): while the draft is
     /// untouched it follows the file; edited, a change to the file asks.
-    package var draftBase: String?
+    @Published package var draftBase: String?
     /// The file changed under an edited draft: Save waits for Reload or
     /// Keep Mine.
     @Published package var draftConflict = false
@@ -57,13 +147,252 @@ package final class SettingsPageModel: ObservableObject {
         draftBase = saved
         draftConflict = false
     }
+
+    /// The draft differs from the file it began from: edits not saved
+    /// (SET-U2) — the dot by JSON, and a question before they would go.
+    package var draftEdited: Bool {
+        guard let draft, let draftBase else { return false }
+        return draft != draftBase
+    }
+
+    /// The JSON view's draft as the window's close and the app's quit name
+    /// it among unsaved changes; nil while it has no edits.
+    package var unsavedDraftName: String? { draftEdited ? "\(section.file) in Settings" : nil }
+
+    /// The draft forgotten: the tab closed, another section shown.
+    package func dropDraft() {
+        draft = nil
+        draftBase = nil
+        draftConflict = false
+    }
+
+    /// The JSON view's Save: the draft written to its section's file.
+    /// Refused while the file changed under it and nobody chose yet.
+    @discardableResult
+    package func saveDraft(settings: Settings, keybindings: Keybindings) -> Bool {
+        guard let draft, !draftConflict else { return false }
+        // A write that failed keeps the draft edited, its base the file's:
+        // the page stays open with it, nothing lost.
+        let written = section == .shortcuts ? keybindings.save(text: draft) : settings.save(text: draft)
+        guard written else { return false }
+        // What is written is the base now: the file's change it makes
+        // settles the draft rather than asking about itself.
+        draftBase = draft
+        return true
+    }
+
+    /// The window the page is in, for its questions; set by the window.
+    package var hostWindow: (() -> NSWindow?)?
+
+    package enum DraftAnswer: Equatable { case save, discard, cancel }
+
+    /// The question about unsaved edits is on the window now.
+    package private(set) var draftQuestionOpen = false
+
+    /// What the question about unsaved edits says. Pure.
+    package nonisolated static func draftQuestion(file: String, conflict: Bool) -> (message: String, detail: String) {
+        (
+            "Save your changes to \(file)?",
+            conflict
+                ? "\(file) changed since you began typing: Save writes yours over that change, Discard keeps the file as it is now."
+                : "Your edits in the JSON view aren't saved. Discard drops them; the file stays as it is."
+        )
+    }
+
+    /// `then`, once edits in the JSON view are saved or dropped — asked
+    /// Save / Discard / Cancel on the window first, as the editor asks
+    /// before a file with changes closes. Nothing edited: `then` at once.
+    /// No window to ask on: nothing done, so nothing is lost unasked.
+    package func settleDraft(settings: Settings, keybindings: Keybindings, then: @escaping @MainActor () -> Void) {
+        guard draftEdited else { return then() }
+        // One question at a time: a second ⌘W while it is up is ignored,
+        // never a second sheet that would act on a page already closed.
+        guard !draftQuestionOpen, let window = hostWindow?() else { return }
+        draftQuestionOpen = true
+        // The file as the question saw it: Save answers for that, not for
+        // a change written while the sheet was up.
+        let asked = section == .shortcuts ? keybindings.fileText : settings.fileText
+        let question = Self.draftQuestion(file: section.file, conflict: draftConflict)
+        let alert = NSAlert()
+        alert.messageText = question.message
+        alert.informativeText = question.detail
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Discard").hasDestructiveAction = true
+        Task { @MainActor [weak self] in
+            let response = await alert.beginSheetModal(for: window)
+            guard let self else { return }
+            self.draftQuestionOpen = false
+            switch Self.draftAnswer(response) {
+            case .save:
+                self.saveAnswered(asked: asked, settings: settings, keybindings: keybindings, then: then)
+            case .discard:
+                self.dropDraft()
+                then()
+            case .cancel:
+                break
+            }
+        }
+    }
+
+    /// Save chosen in the question asked over the file as `asked`: the
+    /// change it named is answered. The file changed again since — another
+    /// window wrote it while the sheet was up —: the draft kept, the
+    /// conflict as it is now, and asked again before anything is written.
+    package func saveAnswered(asked: String, settings: Settings, keybindings: Keybindings, then: @escaping @MainActor () -> Void) {
+        let now = section == .shortcuts ? keybindings.fileText : settings.fileText
+        guard now == asked else {
+            follow(saved: now)
+            return settleDraft(settings: settings, keybindings: keybindings, then: then)
+        }
+        draftConflict = false
+        // Not written: the page stays, the draft with it.
+        guard saveDraft(settings: settings, keybindings: keybindings) else { return NSSound.beep() }
+        then()
+    }
+
+    package nonisolated static func draftAnswer(_ response: NSApplication.ModalResponse) -> DraftAnswer {
+        switch response {
+        case .alertFirstButtonReturn: .save
+        case .alertThirdButtonReturn: .discard
+        default: .cancel
+        }
+    }
+
+    /// A key recorded for `command` that another command has: the row
+    /// asks Reassign / Keep Both / Cancel before anything is written (SET-U8).
+    package struct ShortcutClash: Equatable {
+        package let command: String
+        package let key: KeyCombo
+        package let holders: [String]
+    }
+
+    @Published package var shortcutClash: ShortcutClash?
+
+    package enum ClashAnswer: Equatable { case reassign, keepBoth, cancel }
+
+    /// A key pressed in a shortcut's recorder: written at once unless
+    /// another command has it, then asked in the row.
+    package func record(_ command: KeyCommand, _ key: KeyCombo, keybindings: Keybindings) {
+        let holders = keybindings.holders(of: key, besides: command)
+        guard !holders.isEmpty, keybindings.key(for: command) != key else {
+            shortcutClash = nil
+            return keybindings.set(command, to: key)
+        }
+        shortcutClash = ShortcutClash(command: command.id, key: key, holders: holders.map(\.id))
+    }
+
+    /// The row's answer: Reassign takes the key from the others, Keep
+    /// Both binds it beside them, Cancel writes nothing.
+    package func answerClash(_ answer: ClashAnswer, keybindings: Keybindings) {
+        guard let clash = shortcutClash else { return }
+        shortcutClash = nil
+        guard let command = KeyCommands.byID[clash.command] else { return }
+        switch answer {
+        case .reassign:
+            // keybindings.json reloaded while the row asked: Reassign takes
+            // the key only from those it named — others holding it now are
+            // asked about first, none left and it is simply bound.
+            let now = keybindings.holders(of: clash.key, besides: command)
+            guard Set(now.map(\.id)) == Set(clash.holders) else {
+                return record(command, clash.key, keybindings: keybindings)
+            }
+            keybindings.reassign(command, to: clash.key, from: now)
+        case .keepBoth: keybindings.set(command, to: clash.key)
+        case .cancel: break
+        }
+    }
+
+    /// "⌘T is already New Tab" — the row's question. Pure.
+    package nonisolated static func clashText(key: String, holders: [String]) -> String {
+        let names = holders.count <= 2 ? holders.joined(separator: " and ") : holders.dropLast().joined(separator: ", ") + " and " + holders.last!
+        return "\(key) is already \(names)"
+    }
+
+    /// Ghostty's config, which "Open Your Ghostty Config" opens: through
+    /// `AppEnvironment`, so an isolated run never opens or makes the user's.
+    package var ghosttyConfig = AppEnvironment.editableGhosttyConfig
+    /// It was asked for and isn't there: Create offered.
+    @Published package var ghosttyConfigMissing = false
+    /// Opens a file in the window's editor (`openInEditor`); set by the window.
+    package var openFile: ((URL) -> Void)?
+
+    /// Ghostty's config in Overterm's own editor (SET-U13); not there, said
+    /// and offered — never made unasked.
+    package func openGhosttyConfig() {
+        guard FileManager.default.fileExists(atPath: ghosttyConfig.path) else {
+            ghosttyConfigMissing = true
+            return
+        }
+        ghosttyConfigMissing = false
+        openFile?(ghosttyConfig)
+    }
+
+    /// Create: the file made with a line saying where its options are, then opened.
+    package func createGhosttyConfig() {
+        try? FileManager.default.createDirectory(at: ghosttyConfig.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: ghosttyConfig.path) {
+            FileManager.default.createFile(atPath: ghosttyConfig.path, contents: Data("# Ghostty config: https://ghostty.org/docs/config\n".utf8))
+        }
+        openGhosttyConfig()
+    }
+
+    /// A value the page won't write, and why.
+    package struct Refused: Error, Equatable {
+        package let message: String
+    }
+
+    /// An integer typed beside its stepper, checked against the schema's
+    /// range (SET-U10). Pure.
+    package nonisolated static func integer(_ text: String, in range: ClosedRange<Int>) -> Result<Int, Refused> {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard let number = Int(text) else { return .failure(Refused(message: "“\(text)” isn't a whole number.")) }
+        guard range.contains(number) else {
+            return .failure(Refused(message: "\(number) is outside \(range.lowerBound)–\(range.upperBound)."))
+        }
+        return .success(number)
+    }
+
+    /// A font family typed by name, as installed (its own spelling), or
+    /// said missing (SET-U10). Pure.
+    package nonisolated static func fontFamily(_ name: String, installed: [String]) -> Result<String, Refused> {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        if let family = installed.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { return .success(family) }
+        return .failure(Refused(message: "No font named “\(name)” is installed on this Mac, so it isn't saved."))
+    }
+
+    /// A section picked in the list: edits in the JSON view asked about
+    /// first (SET-U2), never dropped silently.
+    package func select(_ section: SettingsSection, settings: Settings, keybindings: Keybindings) {
+        settleDraft(settings: settings, keybindings: keybindings) { [weak self] in self?.show(section) }
+    }
     /// Themes: the gallery's own search and filter, and — when a theme
     /// follows macOS — which of the two a pick goes to.
     @Published package var themeSearch = ""
     @Published package var themeShowing: ThemeCatalog.Showing = .popular
     @Published package var themeSlot: ThemeSlot = .dark
+    /// The theme each slot had before the last pick, this session: Back's (SET-U6).
+    @Published package var themeHistory = ThemeHistory()
+    /// The window's: a line typed into a new tab and left there, no Return (SET-U12).
+    package var typeInNewTab: (String) -> Void = { _ in }
 
     package var sections: [SettingsSection] { SettingsSection.allCases.filter { $0.matches(search) } }
+
+    /// A search with text: every matching row, under its section, in one
+    /// list (SET-U5).
+    package var searching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// A section picked in the list while searching: its matches scrolled to.
+    @Published package private(set) var revealed: SettingsSection?
+    @Published package private(set) var revealRequest = 0
+
+    package func reveal(_ section: SettingsSection) {
+        revealed = section
+        revealRequest += 1
+    }
+
+    /// The anchor of a section's header in the search's list.
+    package nonisolated static func resultsAnchor(_ section: SettingsSection) -> String { "settings.results.\(section.rawValue)" }
 
     /// Fixed-pitch font families, for the font picker.
     package lazy var monospacedFamilies: [String] = NSFontManager.shared.availableFontFamilies.filter { family in
@@ -92,9 +421,7 @@ package final class SettingsPageModel: ObservableObject {
         // A search that would hide the row is cleared.
         if let key, let spec = SettingsSchema.all.first(where: { $0.key == key }), !spec.matches(search) { search = "" }
         mode = .ui
-        draft = nil
-        draftBase = nil
-        draftConflict = false
+        dropDraft()
     }
 }
 
@@ -121,10 +448,10 @@ package struct SettingsPageView: View {
         }
         .background(Color(nsColor: GhosttyRuntime.shared.backgroundColor))
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
-        .onChange(of: model.search) { _, _ in
-            if let first = model.sections.first, !model.sections.contains(model.section) { model.show(first) }
-        }
     }
+
+    /// The search's list instead of one section: while it has text, in the UI view.
+    private var showsResults: Bool { model.searching && model.mode == .ui }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -140,17 +467,34 @@ package struct SettingsPageView: View {
             .padding(.bottom, 8)
             ForEach(model.sections) { section in
                 Button {
-                    model.show(section)
+                    // Searching: its matches in the list, nothing left.
+                    if showsResults { model.reveal(section) } else { model.select(section, settings: settings, keybindings: keybindings) }
                 } label: {
-                    Label(section.title, systemImage: section.symbol)
-                        .foregroundStyle(model.section == section ? theme.text : theme.dimText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .frame(height: ChromeMetrics.row(30))
-                        .background(RoundedRectangle(cornerRadius: 7).fill(model.section == section ? theme.selected : .clear))
-                        .contentShape(Rectangle())
+                    HStack {
+                        Label(section.title, systemImage: section.symbol)
+                        Spacer(minLength: 4)
+                        // The count's room; the count itself is laid over the button.
+                        if model.searching { matchCount(section).hidden() }
+                    }
+                    .foregroundStyle(model.section == section ? theme.text : theme.dimText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .frame(height: ChromeMetrics.row(30))
+                    .background(RoundedRectangle(cornerRadius: 7).fill(model.section == section ? theme.selected : .clear))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // Its own element: inside the button's label SwiftUI folds
+                // it into the button's one, its identifier gone.
+                .overlay(alignment: .trailing) {
+                    if model.searching {
+                        matchCount(section)
+                            .foregroundStyle(model.section == section ? theme.text : theme.dimText)
+                            .padding(.trailing, 10)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("settings.matchCount.\(section.rawValue)")
+                    }
+                }
             }
             Spacer()
         }
@@ -158,12 +502,24 @@ package struct SettingsPageView: View {
         .frame(width: 240)
     }
 
+    private func matchCount(_ section: SettingsSection) -> some View {
+        Text(verbatim: "\(section.matchCount(model.search))").monospacedDigit().font(.caption)
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(model.section.title).font(.system(size: ChromeMetrics.text(22), weight: .semibold)).foregroundStyle(theme.text)
+                Text(verbatim: showsResults ? "Matches for “\(model.search.trimmingCharacters(in: .whitespaces))”" : model.section.title)
+                    .font(.system(size: ChromeMetrics.text(22), weight: .semibold)).foregroundStyle(theme.text)
                 Spacer()
-                if model.section != .about {
+                if model.section != .about && !showsResults {
+                    // Edits in the JSON view not saved yet (SET-U2).
+                    if model.draftEdited {
+                        Circle().fill(theme.accent).frame(width: 7, height: 7)
+                            .help("\(model.section.file): edits not saved" as String)
+                            .accessibilityLabel(Text(verbatim: "\(model.section.file): edits not saved"))
+                            .accessibilityIdentifier("settings.json.unsaved")
+                    }
                     Picker("", selection: $model.mode) {
                         Text("UI").tag(SettingsPageModel.Mode.ui)
                         Text("JSON").tag(SettingsPageModel.Mode.json)
@@ -176,7 +532,9 @@ package struct SettingsPageView: View {
             .padding(.horizontal, 32)
             .padding(.top, 24)
             .padding(.bottom, 12)
-            if model.mode == .json && model.section != .about {
+            if showsResults {
+                results
+            } else if model.mode == .json && model.section != .about {
                 SettingsJSONView(model: model, settings: settings, keybindings: keybindings, theme: theme)
             } else {
                 ScrollViewReader { proxy in
@@ -191,6 +549,9 @@ package struct SettingsPageView: View {
                         // controls is unreadable that wide.
                         .frame(maxWidth: model.section == .themes ? 1240 : 760, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        // The page's scroll view, for what inside it scrolls
+                        // (the themes gallery's arrows): a reader inside it can't.
+                        .environment(\.settingsScroll, proxy)
                     }
                     // Opened on a setting (⌘K): its row brought into view.
                     .onAppear { scroll(proxy) }
@@ -200,10 +561,70 @@ package struct SettingsPageView: View {
         }
     }
 
+    /// Every matching row under its section's header, one scrolling list
+    /// (SET-U5); a header opens its section.
+    private var results: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    if model.sections.isEmpty {
+                        Text(verbatim: "No setting or shortcut matches.").foregroundStyle(theme.dimText)
+                    }
+                    ForEach(model.sections) { section in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Label(section.title, systemImage: section.symbol)
+                                    .font(.system(size: ChromeMetrics.text(17), weight: .semibold)).foregroundStyle(theme.text)
+                                Spacer()
+                                Button("Open \(section.title)" as String) {
+                                    model.search = ""
+                                    model.select(section, settings: settings, keybindings: keybindings)
+                                }
+                                .buttonStyle(.link)
+                            }
+                            .id(SettingsPageModel.resultsAnchor(section))
+                            .accessibilityIdentifier(SettingsPageModel.resultsAnchor(section))
+                            matches(in: section)
+                        }
+                    }
+                }
+                .padding(.horizontal, 32)
+                .padding(.bottom, 32)
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: model.revealRequest) { _, _ in
+                guard let section = model.revealed else { return }
+                withMotion { proxy.scrollTo(SettingsPageModel.resultsAnchor(section), anchor: .top) }
+            }
+            .onAppear { scroll(proxy) }
+            .onChange(of: model.focusRequest) { _, _ in scroll(proxy) }
+        }
+    }
+
+    /// A section's rows the search found: its settings, or its commands.
+    /// Themes' gallery and About's page stay on their own pages.
+    @ViewBuilder private func matches(in section: SettingsSection) -> some View {
+        switch section {
+        case .shortcuts:
+            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme, filter: $model.search)
+        case .about:
+            SpecRows(section: section, model: model, settings: settings, theme: theme)
+            // Only its words matched: its page, the one row counted.
+            if section.aboutPageOnly(model.search) {
+                Text(verbatim: "Overterm's version, its updates and what each release changed are on About.")
+                    .foregroundStyle(theme.dimText)
+                    .accessibilityIdentifier("settings.results.about.page")
+            }
+        default:
+            SpecRows(section: section, model: model, settings: settings, theme: theme)
+        }
+    }
+
     private func scroll(_ proxy: ScrollViewProxy) {
         guard let key = model.focus else { return }
         // Themes draws its settings as one block, not a row each.
-        let anchor = model.section == .themes ? ThemesSettings.currentID : key
+        let anchor = model.section == .themes && !showsResults ? ThemesSettings.currentID : key
         DispatchQueue.main.async { withMotion { proxy.scrollTo(anchor, anchor: .center) } }
     }
 
@@ -224,15 +645,16 @@ package struct SettingsPageView: View {
     @ViewBuilder private var sectionBody: some View {
         switch model.section {
         case .shortcuts:
-            ShortcutsSettings(keybindings: keybindings, theme: theme, filter: $model.search)
+            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme, filter: $model.search)
         case .about:
             SpecRows(section: .about, model: model, settings: settings, theme: theme)
+            UpdateNotes(updates: .shared, model: model, theme: theme)
             AboutSettings(updates: .shared, theme: theme)
         case .themes:
             ThemesSettings(model: model, settings: settings, catalog: .shared, theme: theme)
         default:
             SpecRows(section: model.section, model: model, settings: settings, theme: theme)
-            if model.section == .appearance || model.section == .terminal { GhosttyNote(theme: theme) }
+            if model.section == .appearance || model.section == .terminal { GhosttyNote(model: model, theme: theme) }
             if model.section == .agents {
                 AgentCapabilitiesTable(settings: settings, theme: theme)
                 AgentToolsOverview(settings: settings, theme: theme)
@@ -342,7 +764,8 @@ private struct SpecRows: View {
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        let specs = SettingsSchema.specs(in: section).filter { $0.matches(model.search) || section.title.lowercased().contains(model.search.lowercased()) }
+        let query = model.search.trimmingCharacters(in: .whitespaces).lowercased()
+        let specs = SettingsSchema.specs(in: section).filter { $0.matches(query) || section.title.lowercased().contains(query) }
         let groups = specs.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
         ForEach(groups, id: \.self) { group in
             VStack(alignment: .leading, spacing: 0) {
@@ -425,7 +848,7 @@ private struct SettingRow: View {
 
     private var reset: some View {
         Button {
-            settings.set(spec.key, nil)
+            model.setSetting(spec.key, nil, settings: settings)
         } label: {
             Image(systemName: "arrow.uturn.backward").font(.system(size: ChromeMetrics.text(11)))
         }
@@ -462,6 +885,11 @@ private struct SettingRow: View {
             }
             .labelsHidden()
             .fixedSize()
+        case .dynamicChoice(.monospacedFonts):
+            // Typed by name as well as picked (SET-U10).
+            SettingFontField(
+                spec: spec, settings: settings, theme: theme, families: model.monospacedFamilies,
+                placeholder: spec.defaultValue == nil ? unsetLabel : "The system's monospaced font")
         case .dynamicChoice(let source):
             Picker("", selection: optionalString) {
                 Text(unsetLabel).tag(String?.none)
@@ -474,23 +902,25 @@ private struct SettingRow: View {
             // Unset: what Ghostty uses, when it can be read (padding can't).
             let known = settings.number(spec.key) ?? spec.ghostty.flatMap(ghosttyNumber) ?? spec.defaultValue?.number
             let current = known ?? Double(range.lowerBound)
-            Stepper(value: Binding(get: { Int(current) }, set: { settings.set(spec.key, .int($0)) }), in: range, step: step) {
-                Group {
-                    if let known {
-                        Text(verbatim: settings.isSet(spec.key) || spec.defaultValue != nil ? "\(Int(known)) \(unit)" : "\(Int(known)) \(unit) (Ghostty)")
-                    } else {
-                        Text(unsetLabel)
+            // A value typed, checked against the range (SET-U10).
+            HStack(spacing: 8) {
+                SettingIntegerField(value: known.map { Int($0) }, range: range, theme: theme) { settings.set(spec.key, .int($0)) }
+                Stepper(value: Binding(get: { Int(current) }, set: { settings.set(spec.key, .int($0)) }), in: range, step: step) {
+                    Group {
+                        if let known {
+                            Text(verbatim: settings.isSet(spec.key) || spec.defaultValue != nil ? "\(Int(known)) \(unit)" : "\(Int(known)) \(unit) (Ghostty)")
+                        } else {
+                            Text(unsetLabel)
+                        }
                     }
+                    .monospacedDigit()
+                    .foregroundStyle(theme.text)
                 }
-                .monospacedDigit()
-                .foregroundStyle(theme.text)
+                .fixedSize()
             }
-            .fixedSize()
         case .number(let range, let step):
-            HStack {
-                Slider(value: Binding(get: { settings.number(spec.key) ?? range.lowerBound }, set: { settings.set(spec.key, .double(($0 / step).rounded() * step)) }), in: range)
-                    .frame(width: 180)
-                Text(verbatim: String(format: "%.2f", settings.number(spec.key) ?? range.lowerBound)).monospacedDigit().foregroundStyle(theme.dimText)
+            SettingSlider(value: settings.number(spec.key) ?? range.lowerBound, range: range, step: step, theme: theme) {
+                settings.set(spec.key, .double($0))
             }
         case .text(let placeholder, let monospaced):
             SettingTextField(text: settings.string(spec.key), placeholder: placeholder, monospaced: monospaced) { settings.set(spec.key, .string($0)) }
@@ -515,8 +945,13 @@ private struct SettingRow: View {
                 return value.string
             },
             set: { new in
-                guard let new else { return settings.set(spec.key, nil) }
-                if case .toggle = spec.kind { settings.set(spec.key, .bool(new == "true")) } else { settings.set(spec.key, .string(new)) }
+                // A theme's row through the gallery's pick, so Back follows (SET-U6).
+                guard let new else { return model.setSetting(spec.key, nil, settings: settings) }
+                if case .toggle = spec.kind {
+                    model.setSetting(spec.key, .bool(new == "true"), settings: settings)
+                } else {
+                    model.setSetting(spec.key, .string(new), settings: settings)
+                }
             })
     }
 
@@ -656,7 +1091,7 @@ private struct SettingEntriesSummary: View {
                     Text(verbatim: summary(set[name] ?? [:])).font(.caption).foregroundStyle(theme.dimText)
                 }
             }
-            Button("Edit in settings.json") { model.mode = .json }
+            Button("Edit in settings.json") { model.editInJSON(spec.key, settings: settings) }
         }
         .frame(width: 420, alignment: .leading)
     }
@@ -777,8 +1212,173 @@ private struct SettingTextField: View {
     }
 }
 
+/// An integer setting's value typed (SET-U10): saved on Return or when the
+/// field is left, only inside the schema's range — else said, not saved.
+private struct SettingIntegerField: View {
+    let value: Int?
+    let range: ClosedRange<Int>
+    @ObservedObject var theme: ChromeTheme
+    let onCommit: (Int) -> Void
+    @State private var draft = ""
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .frame(width: 64)
+            .focused($focused)
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(problem == nil ? Color.clear : Color.red))
+            .help(problem ?? "From \(range.lowerBound) to \(range.upperBound)")
+            .onAppear { draft = value.map(String.init) ?? "" }
+            .onChange(of: value) { _, value in
+                draft = value.map(String.init) ?? ""
+                problem = nil
+            }
+            .onSubmit(commit)
+            .onChange(of: focused) { if !$1 { commit() } }
+    }
+
+    private func commit() {
+        guard draft != (value.map(String.init) ?? "") else { return problem = nil }
+        switch SettingsPageModel.integer(draft, in: range) {
+        case .success(let number):
+            problem = nil
+            onCommit(number)
+        case .failure(let refused):
+            problem = refused.message
+        }
+    }
+}
+
+/// A number's slider, saved when it is let go (SET-U10): dragging writes
+/// settings.json once, not at every step.
+private struct SettingSlider: View {
+    let value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    @ObservedObject var theme: ChromeTheme
+    let onCommit: (Double) -> Void
+    @State private var edit = SliderEdit()
+
+    var body: some View {
+        HStack {
+            Slider(
+                value: Binding(
+                    get: { edit.held ?? value },
+                    set: { if let moved = edit.moved(to: ($0 / step).rounded() * step, saved: value) { onCommit(moved) } }), in: range,
+                onEditingChanged: { editing in
+                    if let released = edit.editingChanged(editing, saved: value) { onCommit(released) }
+                }
+            )
+            .frame(width: 180)
+            Text(verbatim: String(format: "%.2f", edit.held ?? value)).monospacedDigit().foregroundStyle(theme.dimText)
+        }
+    }
+}
+
+/// A slider's value as it moves (SET-U10): held while it is dragged and
+/// written on release; moved with no drag going — arrow keys, VoiceOver's
+/// increment — written at once, since no release will come. Pure.
+package struct SliderEdit: Equatable {
+    package private(set) var editing = false
+    /// The value dragged to, not written yet.
+    package private(set) var held: Double?
+
+    package init() {}
+
+    /// The slider moved to `value`: what to write now, if anything.
+    package mutating func moved(to value: Double, saved: Double) -> Double? {
+        if editing {
+            held = value
+            return nil
+        }
+        held = nil
+        return value != saved ? value : nil
+    }
+
+    /// A drag began or ended: on release, the value it ended at, if it changed.
+    package mutating func editingChanged(_ editing: Bool, saved: Double) -> Double? {
+        self.editing = editing
+        guard !editing, let held else { return nil }
+        self.held = nil
+        return held != saved ? held : nil
+    }
+}
+
+/// A font family: typed by name or picked from the fixed-pitch ones
+/// (SET-U10). A name typed is checked against the fonts installed — any
+/// family, not only those listed — and one that isn't is said, not saved.
+private struct SettingFontField: View {
+    let spec: SettingSpec
+    @ObservedObject var settings: Settings
+    @ObservedObject var theme: ChromeTheme
+    let families: [String]
+    let placeholder: String
+    @State private var draft = ""
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    private var current: String { settings.isSet(spec.key) ? settings.string(spec.key) : "" }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            HStack(spacing: 4) {
+                TextField("", text: $draft, prompt: Text(placeholder))
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focused)
+                    .onAppear { draft = current }
+                    .onChange(of: current) { _, current in
+                        draft = current
+                        problem = nil
+                    }
+                    .onSubmit { commit(draft) }
+                    .onChange(of: focused) { if !$1 { commit(draft) } }
+                Menu {
+                    Button(placeholder) { commit("") }
+                    Divider()
+                    ForEach(families, id: \.self) { family in Button(family) { commit(family) } }
+                } label: {
+                    Image(systemName: "chevron.up.chevron.down")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Pick a fixed-pitch font")
+            }
+            if let problem {
+                Text(verbatim: problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(width: 260)
+    }
+
+    private func commit(_ name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        draft = name
+        guard name != current else { return problem = nil }
+        if name.isEmpty {
+            problem = nil
+            settings.set(spec.key, nil)
+            return
+        }
+        switch SettingsPageModel.fontFamily(name, installed: NSFontManager.shared.availableFontFamilies) {
+        case .success(let family):
+            problem = nil
+            draft = family
+            settings.set(spec.key, .string(family))
+        case .failure(let refused):
+            problem = refused.message
+        }
+    }
+}
+
 /// Where Appearance and Terminal's values go, and what Ghostty says about them.
 private struct GhosttyNote: View {
+    @ObservedObject var model: SettingsPageModel
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
@@ -790,13 +1390,19 @@ private struct GhosttyNote: View {
             ForEach(GhosttyRuntime.shared.configDiagnostics, id: \.self) {
                 Label($0, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
-            Button("Open Your Ghostty Config") {
-                let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ghostty/config")
-                if !FileManager.default.fileExists(atPath: config.path) {
-                    try? FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    FileManager.default.createFile(atPath: config.path, contents: Data("# Ghostty config: https://ghostty.org/docs/config\n".utf8))
+            Button("Open Your Ghostty Config") { model.openGhosttyConfig() }
+                .help("In Overterm's editor")
+            // Not there: said, and made only when asked (SET-U13).
+            if model.ghosttyConfigMissing {
+                HStack(spacing: 8) {
+                    Text(verbatim: "\((model.ghosttyConfig.path as NSString).abbreviatingWithTildeInPath) doesn't exist yet.")
+                        .font(.caption).foregroundStyle(theme.dimText)
+                    Button("Create") { model.createGhosttyConfig() }
+                        .accessibilityIdentifier("settings.ghosttyConfig.create")
+                    Button("Cancel") { model.ghosttyConfigMissing = false }
                 }
-                NSWorkspace.shared.open(config)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("settings.ghosttyConfig.missing")
             }
         }
     }
@@ -817,6 +1423,15 @@ private struct SettingsJSONView: View {
     private var saved: String { isKeybindings ? keybindings.fileText : settings.fileText }
     private var url: URL { isKeybindings ? keybindings.url : settings.url }
 
+    /// What the view says of completion, with Show Completions' key as it
+    /// is bound now (DISC-U4) — none said while it has no key.
+    private var completionNote: String {
+        let lists = KeyHints.key("editor.complete", keys: keybindings).map { " (\($0) lists them)" } ?? ""
+        return isKeybindings
+            ? "Command ids complete as you type in \"command\"\(lists); they are in the UI view too, under each name. Comments (//) are fine."
+            : "Only what differs from the defaults is here. Keys and their choices complete as you type\(lists). Comments (//) are fine."
+    }
+
     /// A parse error in the text as typed, before it is saved.
     private var typingError: String? {
         guard let draft = model.draft else { return nil }
@@ -836,7 +1451,8 @@ private struct SettingsJSONView: View {
                 Spacer()
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 Button("Revert") { model.reload(saved: saved) }.disabled(model.draft == saved)
-                Button("Save") { save() }.keyboardShortcut("s").disabled(model.draft == saved || model.draftConflict)
+                Button("Save") { model.saveDraft(settings: settings, keybindings: keybindings) }.keyboardShortcut("s")
+                    .disabled(model.draft == saved || model.draftConflict)
             }
             if model.draftConflict {
                 HStack(spacing: 10) {
@@ -851,9 +1467,20 @@ private struct SettingsJSONView: View {
                 .font(.caption)
                 .accessibilityIdentifier("settings.json.changed")
             }
-            JSONTextView(text: Binding(get: { model.draft ?? saved }, set: { model.draft = $0 }), theme: theme)
-                .background(RoundedRectangle(cornerRadius: 8).fill(theme.selected.opacity(0.35)))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.dimText.opacity(0.2)))
+            Group {
+                // The app's editor: JSON's colours, line numbers, the schema's
+                // keys completed (SET-U11). A page no window made one for
+                // keeps the plain view.
+                if model.draft != nil, let editor = model.jsonEditor {
+                    SettingsEmbeddedEditor(editor: editor, buffer: model.jsonBuffer)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityIdentifier("settings.json.editor")
+                } else {
+                    JSONTextView(text: Binding(get: { model.draft ?? saved }, set: { model.draft = $0 }), theme: theme)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(theme.selected.opacity(0.35)))
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.dimText.opacity(0.2)))
             Group {
                 if let typingError {
                     Label(typingError, systemImage: "xmark.octagon").foregroundStyle(.red)
@@ -862,12 +1489,8 @@ private struct SettingsJSONView: View {
                         Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 }
-                Text(
-                    isKeybindings
-                        ? "Command ids are in Keyboard Shortcuts' UI view, under each name. Comments (//) are fine."
-                        : "Only what differs from the defaults is here; every key is under its setting in the UI view. Comments (//) are fine."
-                )
-                .foregroundStyle(theme.dimText)
+                Text(verbatim: completionNote)
+                    .foregroundStyle(theme.dimText)
             }
             .font(.caption)
         }
@@ -881,14 +1504,6 @@ private struct SettingsJSONView: View {
         .onChange(of: model.section) { _, section in
             model.reload(saved: section == .shortcuts ? keybindings.fileText : settings.fileText)
         }
-    }
-
-    private func save() {
-        guard let draft = model.draft, !model.draftConflict else { return }
-        // What is written is the base now: the file's change it makes
-        // settles the draft rather than asking about itself.
-        model.draftBase = draft
-        if isKeybindings { keybindings.save(text: draft) } else { settings.save(text: draft) }
     }
 }
 
@@ -939,40 +1554,49 @@ private struct JSONTextView: NSViewRepresentable {
 // MARK: Keyboard shortcuts
 
 private struct ShortcutsSettings: View {
+    @ObservedObject var model: SettingsPageModel
     @ObservedObject var keybindings: Keybindings
     @ObservedObject var theme: ChromeTheme
     @Binding var filter: String
     @State private var recording: String?
 
     var body: some View {
-        HStack {
-            Text("Click a shortcut, then press the keys. Esc cancels; ⌫ removes it.")
-                .font(.caption).foregroundStyle(theme.dimText)
-            Spacer()
-            Button("Reset All") { keybindings.resetAll() }.disabled(keybindings.entries.isEmpty)
+        // One list for the rows and the search's count, the query trimmed.
+        let rows = SettingsSection.shortcutRows(filter)
+        let searching = !filter.trimmingCharacters(in: .whitespaces).isEmpty
+        // Searching, a header shows only over rows of its own.
+        if !searching || !rows.commands.isEmpty {
+            HStack {
+                Text("Click a shortcut, then press the keys. Esc cancels; ⌫ removes it.")
+                    .font(.caption).foregroundStyle(theme.dimText)
+                Spacer()
+                Button("Reset All") { keybindings.resetAll() }.disabled(keybindings.entries.isEmpty)
+            }
         }
         ForEach(KeyCommands.groups, id: \.self) { group in
-            let commands = KeyCommands.all.filter { $0.group == group && ($0.matches(filter) || "keyboard shortcuts".contains(filter.lowercased())) }
+            let commands = rows.commands.filter { $0.group == group }
             if !commands.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(group).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
                     ForEach(commands) { command in
-                        ShortcutRow(command: command, keybindings: keybindings, theme: theme, recording: $recording)
+                        ShortcutRow(command: command, model: model, keybindings: keybindings, theme: theme, recording: $recording)
                         Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
                     }
                 }
             }
         }
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Mouse and dropping").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
-            ForEach(Shortcuts.mouse.filter { $0.matches(filter) || filter.isEmpty }) { shortcut in
-                HStack {
-                    Text(verbatim: shortcut.title).foregroundStyle(theme.text)
-                    Spacer()
-                    Text(verbatim: shortcut.keys).foregroundStyle(theme.dimText)
+        if !rows.mouse.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Mouse and dropping").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
+                ForEach(rows.mouse) { shortcut in
+                    HStack {
+                        Text(verbatim: shortcut.title).foregroundStyle(theme.text)
+                        Spacer()
+                        Text(verbatim: shortcut.keys).foregroundStyle(theme.dimText)
+                    }
+                    .padding(.vertical, 8)
+                    Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
                 }
-                .padding(.vertical, 8)
-                Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
             }
         }
     }
@@ -980,32 +1604,70 @@ private struct ShortcutsSettings: View {
 
 private struct ShortcutRow: View {
     let command: KeyCommand
+    @ObservedObject var model: SettingsPageModel
     @ObservedObject var keybindings: Keybindings
     @ObservedObject var theme: ChromeTheme
     @Binding var recording: String?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            row
+            if let clash = model.shortcutClash, clash.command == command.id { question(clash) }
+        }
+        .padding(.vertical, 7)
+    }
+
+    /// A key another command has, recorded: asked here before anything is
+    /// written (SET-U8).
+    private func question(_ clash: SettingsPageModel.ShortcutClash) -> some View {
+        HStack(spacing: 8) {
+            Label(
+                SettingsPageModel.clashText(key: clash.key.display, holders: clash.holders.map { KeyCommands.byID[$0]?.title ?? $0 }),
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .foregroundStyle(.orange)
+            Spacer()
+            Button("Reassign") { model.answerClash(.reassign, keybindings: keybindings) }
+                .help("This command takes the key; the other loses it")
+            Button("Keep Both") { model.answerClash(.keepBoth, keybindings: keybindings) }
+                .help("Both on the key: the first one in the menus wins")
+            Button("Cancel") { model.answerClash(.cancel, keybindings: keybindings) }
+                .keyboardShortcut(.cancelAction)
+        }
+        .font(.callout)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.shortcut.clash.\(command.id)")
+    }
+
+    private var row: some View {
         let key = keybindings.key(for: command)
         let clashes = keybindings.conflicts(for: command)
-        HStack(spacing: 12) {
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(command.title).foregroundStyle(theme.text)
                 Text(verbatim: command.id).font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.dimText.opacity(0.7))
+                // The clash said in the row, not only in a tooltip (SET-U8).
+                if !clashes.isEmpty {
+                    Label(
+                        "Also " + clashes.map(\.title).joined(separator: ", ") + " — the first one in the menus wins",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings.shortcut.conflict.\(command.id)")
+                }
             }
             Spacer()
-            if !clashes.isEmpty {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .help("Also " + clashes.map(\.title).joined(separator: ", ") + " — the first one in the menus wins")
-            }
             if recording == command.id {
                 KeyRecorder(
                     onKey: { combo in
                         recording = nil
-                        keybindings.set(command, to: combo)
+                        model.record(command, combo, keybindings: keybindings)
                     },
                     onClear: {
                         recording = nil
+                        model.shortcutClash = nil
                         keybindings.set(command, to: nil)
                     }, onCancel: { recording = nil }
                 )
@@ -1038,7 +1700,6 @@ private struct ShortcutRow: View {
             .opacity(keybindings.isChanged(command) ? 1 : 0)
             .disabled(!keybindings.isChanged(command))
         }
-        .padding(.vertical, 7)
     }
 }
 
@@ -1166,7 +1827,10 @@ private struct AboutSettings: View {
             Text(verbatim: "Opened \(dmg.lastPathComponent) — drag Overterm to Applications, then relaunch.")
                 .foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
         case .failed(let message):
-            Text(verbatim: message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            // gh missing or signed out is said once, beside the switch (`UpdateNotes`).
+            if let said = UpdateChecker.failureSaid(message, problemNow: updates.ghProblemNow) {
+                Text(verbatim: said).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -1235,5 +1899,17 @@ private struct ChangelogView: View {
             }
             .onAppear { if let focus { proxy.scrollTo(focus, anchor: .top) } }
         }
+    }
+}
+
+private struct SettingsScrollKey: EnvironmentKey {
+    static var defaultValue: ScrollViewProxy? { nil }
+}
+
+extension EnvironmentValues {
+    /// The Settings page's scroll view, for a view inside it to scroll it.
+    var settingsScroll: ScrollViewProxy? {
+        get { self[SettingsScrollKey.self] }
+        set { self[SettingsScrollKey.self] = newValue }
     }
 }

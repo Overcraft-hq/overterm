@@ -62,4 +62,14 @@ package enum SimulatorControl {
         defer { try? FileManager.default.removeItem(at: file) }
         return try? Data(contentsOf: file)
     }
+
+    /// The device's screen as a PNG, at its own resolution: the camera
+    /// button's picture (`SimulatorViewController.takeScreenshot`).
+    package static func screenshotPNG(_ udid: String) async -> Data? {
+        let file = scratch.appendingPathComponent("overterm-sim-\(udid)-\(UUID().uuidString).png")
+        guard (try? await Git.run(xcrun, ["simctl", "io", udid, "screenshot", "--type", "png", file.path], in: scratch, timeout: 20)) != nil
+        else { return nil }
+        defer { try? FileManager.default.removeItem(at: file) }
+        return try? Data(contentsOf: file)
+    }
 }
