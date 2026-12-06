@@ -4265,7 +4265,9 @@ one (below).
   an iCloud placeholder was indexed without. A closed note is answered as a
   missing one and never named in search results or a note's "Links to" and
   "Linked from" lists (an open note's own text goes as written, its
-  `[[links]]` too); a volume that is case-sensitive is compared exactly; `notes_branch` asks the folder
+  `[[links]]` too, but what looks like a credential masked —
+  `NotesMCP.masked`, `notes_add`'s masking — in a read, a search's lines and
+  a branch note's tasks); a volume that is case-sensitive is compared exactly; `notes_branch` asks the folder
   before the index; `notes_draw` writes only into an open folder, the drawing's own path
   checked before it is converted and again once named. `*` is
   the whole vault — the setting's default, so an install from before keeps
