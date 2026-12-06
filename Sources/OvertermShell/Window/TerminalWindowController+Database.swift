@@ -191,14 +191,17 @@ extension TerminalWindowController {
         let detail =
             (files.count > 1 ? files.prefix(5).joined(separator: "\n") + (files.count > 5 ? "\n…" : "") + "\n\n" : "")
             + "From \(session.client.path(bucket: bucket, key: "")). This can't be undone."
-        // The shared sheet: Return on Cancel, Delete takes a click (CON-U2).
-        WriteConfirmation(title: title, scope: session.client.path(bucket: bucket, key: ""), detail: detail, button: "Delete", destroys: true)
-            .present(on: window) { _ in
-                Task {
-                    await session.delete(keys, in: bucket, refreshing: prefix)
-                    done?()
-                }
+        // The shared sheet: Return on Cancel, Delete takes a click (CON-U2);
+        // on production the connection's name typed.
+        let question = DatabaseProduction.guarded(
+            WriteConfirmation(title: title, scope: session.client.path(bucket: bucket, key: ""), detail: detail, button: "Delete", destroys: true), on: session.connection)
+        question.present(on: window) { typed in
+            guard DatabaseProduction.accepts(typed, for: question) else { return }
+            Task {
+                await session.delete(keys, in: bucket, refreshing: prefix)
+                done?()
             }
+        }
     }
 
     package func uploadToStorage(_ session: StorageSession, _ bucket: String, _ prefix: String) {
