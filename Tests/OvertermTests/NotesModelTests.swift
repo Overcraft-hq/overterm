@@ -51,6 +51,111 @@ final class NotesModelTests: XCTestCase {
         XCTAssertEqual(text, "# Plan\n07.03.2026 09:05 Saturday W10 {{other}}")
     }
 
+    /// NOTE-G9: a branch note from the vault's template — the branch, repo
+    /// and checkout filled in, then Templates' own; Overterm's text without one.
+    func testABranchNoteStartsFromTheTemplateTheSettingNames() throws {
+        var settings = ObsidianSettings()
+        settings.templateDateFormat = "YYYY-MM-DD"
+        let utc = Locale(identifier: "en_US_POSIX")
+        NSTimeZone.default = TimeZone(identifier: "UTC")!
+        defer { NSTimeZone.default = .current }
+        let filled = BranchNote.text(
+            repo: "overterm", branch: "fix/notes", checkout: "/tmp/wt", date: date,
+            template: "# {{branch}} in {{ Repo }}\nat {{checkout}}, {{date}} — {{title}} {{other}}", settings: settings, locale: utc)
+        XCTAssertEqual(filled, "# fix/notes in overterm\nat /tmp/wt, 2026-03-07 — fix/notes {{other}}")
+        XCTAssertEqual(
+            BranchNote.text(repo: "r", branch: "b", checkout: "/tmp/wt", date: date, template: nil, settings: settings),
+            BranchNote.text(repo: "r", branch: "b", checkout: "/tmp/wt", date: date), "no template: Overterm's own")
+        try write("Templates/Branch.md", "# {{branch}}")
+        let vault = NotesVault(root: dir)
+        XCTAssertEqual(vault.branchTemplate("Templates/Branch"), "# {{branch}}")
+        XCTAssertNil(vault.branchTemplate("Templates/Missing"))
+        XCTAssertNil(vault.branchTemplate(""))
+        XCTAssertNil(vault.branchTemplate("../outside"), "never a file outside the vault")
+    }
+
+    /// NOTE-G9: New Note from Template — the name asked, the template filled
+    /// in as Insert Template fills it; the + menu lists the templates folder
+    /// from the index.
+    func testANewNoteCanStartFromATemplate() async throws {
+        try write(".obsidian/templates.json", #"{"folder": "Templates"}"#)
+        try write("Templates/Meeting.md", "# {{title}}\n- [ ] ")
+        try write("Templates/Old/Nested.md", "")
+        try write("Plan.md", "")
+        let model = NotesModel(vault: NotesVault(root: dir))
+        await withCheckedContinuation { continuation in model.whenLoaded { continuation.resume() } }
+        XCTAssertEqual(model.templateNotes.map(\.lastPathComponent), ["Meeting.md"])
+        let template = try XCTUnwrap(model.templateNotes.first)
+        let url = try model.newNote(named: "Standup", in: dir, template: template)
+        XCTAssertEqual(try NoteFiles.read(url), "# Standup\n- [ ] ")
+        XCTAssertThrowsError(
+            try model.newNote(named: "Nothing", in: dir, template: dir.appendingPathComponent("Templates/Gone.md")),
+            "a template that can't be read makes no note")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Nothing.md").path))
+    }
+
+    /// NOTE-G8: which notes are daily notes, by the folder and format —
+    /// strictly — and the one before or after a day.
+    func testDailyNotesAreFoundByTheirDayAndStepped() {
+        var settings = ObsidianSettings()
+        settings.dailyFolder = "Daily/"
+        settings.dailyFormat = "YYYY/MM-DD"
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let paths = ["Daily/2026/03-07.md", "Daily/2026/03-01.md", "Daily/2026/3-9.md", "Daily/notes.md", "Other/2026/03-04.md", "Daily/2026/03-12.md"]
+        let days = DailyNotes.all(in: paths, settings: settings, calendar: calendar)
+        XCTAssertEqual(days.map(\.path), ["Daily/2026/03-01.md", "Daily/2026/03-07.md", "Daily/2026/03-12.md"], "strict, in the folder, oldest first")
+        let seventh = DailyNotes.day(of: "Daily/2026/03-07.md", settings: settings, calendar: calendar)
+        XCTAssertEqual(seventh, date.addingTimeInterval(-(9 * 3600 + 5 * 60)))
+        XCTAssertNil(DailyNotes.day(of: "daily/2026/03-07.txt", settings: settings, calendar: calendar))
+        let day = seventh ?? date
+        XCTAssertEqual(DailyNotes.neighbour(of: day, forward: false, in: days), "Daily/2026/03-01.md")
+        XCTAssertEqual(DailyNotes.neighbour(of: day, forward: true, in: days), "Daily/2026/03-12.md")
+        XCTAssertNil(DailyNotes.neighbour(of: days[0].day, forward: false, in: days), "none earlier")
+        let between = day.addingTimeInterval(2 * 86400)
+        XCTAssertEqual(DailyNotes.neighbour(of: between, forward: false, in: days), "Daily/2026/03-07.md", "from a day with no note: the nearest")
+    }
+
+    /// NOTE-G1: Create on a link not written yet makes it where a click on
+    /// the link would — never over one there, never outside the vault.
+    func testALinkedNoteNotWrittenYetIsMadeWhereAClickWouldMakeIt() throws {
+        try write("Projects/Plan.md", "[[Later]]")
+        let model = NotesModel(vault: NotesVault(root: dir))
+        let source = dir.appendingPathComponent("Projects/Plan.md")
+        let made = try model.createLinkedNote("Later", from: source)
+        XCTAssertEqual(made.standardizedFileURL, model.vault.folderForNewNote(beside: source).appendingPathComponent("Later.md").standardizedFileURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: made.path))
+        try "kept".write(to: made, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try model.createLinkedNote("Later", from: source), made, "one there is answered")
+        XCTAssertEqual(try NoteFiles.read(made), "kept", "and never written over")
+        let nested = try model.createLinkedNote("Area/Sub", from: source)
+        XCTAssertEqual(model.vault.relativePath(of: nested), "Area/Sub.md", "a name with a folder: from the vault's top")
+        XCTAssertThrowsError(try model.createLinkedNote("../Outside", from: source))
+    }
+
+    /// `.obsidian/` is read, never written: a link, New Note (from a
+    /// template too), a drawing or a folder made there is refused, said.
+    func testNothingIsMadeInObsidiansFolder() throws {
+        try write(".obsidian/app.json", "{}")
+        try write("Templates/T.md", "# {{title}}")
+        let model = NotesModel(vault: NotesVault(root: dir))
+        let source = dir.appendingPathComponent("Plan.md")
+        let refusal = NotesVault.WriteRefusal(message: NotesVault.obsidianFolderRefusal)
+        XCTAssertThrowsError(try model.createLinkedNote(".obsidian/plugins/x/main", from: source)) {
+            XCTAssertEqual($0 as? NotesVault.WriteRefusal, refusal)
+        }
+        XCTAssertThrowsError(try model.createLinkedNote(".Obsidian/workspace", from: source), "the disk ignores case")
+        let config = dir.appendingPathComponent(".obsidian", isDirectory: true)
+        XCTAssertThrowsError(try model.newNote(named: "T", in: config, template: dir.appendingPathComponent("Templates/T.md")))
+        XCTAssertThrowsError(try model.newFolder(in: config))
+        XCTAssertThrowsError(try model.newDrawing(in: config))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: config.appendingPathComponent("plugins").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: config.appendingPathComponent("T.md").path))
+        try FileManager.default.createSymbolicLink(at: dir.appendingPathComponent("Settings"), withDestinationURL: config)
+        XCTAssertFalse(model.vault.writable(dir.appendingPathComponent("Settings/new.md")), "nor through a link")
+        XCTAssertTrue(model.vault.writable(dir.appendingPathComponent("Area/obsidian notes.md")))
+    }
+
     func testTodaysNoteIsMadeFromTheTemplateOnce() throws {
         try write(".obsidian/daily-notes.json", #"{"folder": "Daily/", "format": "YYYY/MM-DD", "template": "Templates/Day"}"#)
         try write("Templates/Day.md", "# {{title}}\n- [ ] ")
@@ -247,6 +352,30 @@ final class NotesSearchTests: XCTestCase {
         XCTAssertEqual(NotesSearch.lines("release", in: NotesVault(root: dir), paths: ["A.md"], perNote: 5).map(\.line), [2, 4])
         XCTAssertTrue(NotesSearch.lines("x", in: NotesVault(root: dir), paths: ["A.md"]).isEmpty)
     }
+
+    /// NOTE-G7: a note only in iCloud (its `.Name.md.icloud` placeholder) is
+    /// counted and said, never read or fetched — and every one is counted,
+    /// even once the lines are full.
+    func testNotesOnlyInICloudAreCountedNotSkippedSilently() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("search-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "ship it".write(to: dir.appendingPathComponent("A.md"), atomically: true, encoding: .utf8)
+        try Data().write(to: dir.appendingPathComponent(".Away.md.icloud"))
+        try Data().write(to: dir.appendingPathComponent(".Gone.md.icloud"))
+        let vault = NotesVault(root: dir)
+        XCTAssertTrue(NoteFiles.isNotDownloaded(dir.appendingPathComponent("Away.md")))
+        XCTAssertFalse(NoteFiles.isNotDownloaded(dir.appendingPathComponent("A.md")))
+        XCTAssertNil(NoteFiles.readIfDownloaded(dir.appendingPathComponent("Away.md")))
+        XCTAssertEqual(NoteFiles.readIfDownloaded(dir.appendingPathComponent("A.md")), "ship it")
+        let found = NotesSearch.search("ship", in: vault, paths: ["A.md", "Away.md", "Gone.md"], limit: 1)
+        XCTAssertEqual(found.lines.map(\.path), ["A.md"])
+        XCTAssertEqual(found.notDownloaded, 2)
+        XCTAssertEqual(
+            NotesSearch.notDownloadedNote(found.notDownloaded), "2 notes in iCloud aren't downloaded on this Mac, so they weren't searched")
+        XCTAssertNil(NotesSearch.notDownloadedNote(0))
+        XCTAssertEqual(NotesSearch.notDownloadedNote(1), "1 note in iCloud isn't downloaded on this Mac, so it wasn't searched")
+    }
 }
 
 /// Terminal text in a note: under its time and command, fenced.
@@ -288,6 +417,56 @@ final class NotesTaskGroupsTests: XCTestCase {
         XCTAssertEqual(groups.map(\.title), ["New", "Old plan"])
         XCTAssertEqual(groups.first?.folder, "Work")
         XCTAssertEqual(groups.first?.tasks.map(\.text), ["b"])
+    }
+
+    /// NOTE-G10: the vault's tasks narrowed by their words, or by their
+    /// note's title or path — a note left with none goes.
+    func testTheVaultsTasksAreFilteredByWordsOrNote() {
+        var index = NotesIndex()
+        index.set("Work/Plan.md", text: "# Release\n- [ ] ship the Café build\n- [ ] write notes", modified: Date(timeIntervalSince1970: 2))
+        index.set("Home.md", text: "- [ ] buy milk", modified: Date(timeIntervalSince1970: 1))
+        let all = NotesTaskGroups.all(index)
+        XCTAssertEqual(NotesTaskGroups.filtered(all, by: "  "), all)
+        let ship = NotesTaskGroups.filtered(all, by: "cafe SHIP")
+        XCTAssertEqual(ship.map(\.path), ["Work/Plan.md"])
+        XCTAssertEqual(ship.first?.tasks.map(\.text), ["ship the Café build"], "only the tasks that match")
+        XCTAssertEqual(NotesTaskGroups.filtered(all, by: "release").first?.tasks.count, 2, "the note's title: every task in it")
+        XCTAssertEqual(NotesTaskGroups.filtered(all, by: "work/").map(\.path), ["Work/Plan.md"], "its path too")
+        XCTAssertTrue(NotesTaskGroups.filtered(all, by: "nothing").isEmpty)
+    }
+
+    /// NOTE-G10: a task's dates as the Tasks plugin and Dataview write them,
+    /// taken off its text; due before today is overdue.
+    func testATasksDatesAreRead() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let day = { (text: String) -> Date in
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd"
+            return formatter.date(from: text)!
+        }
+        let tasks = NoteTaskDates("ship it 📅 2026-03-07 ⏳ 2026-03-05 ✅ 2026-03-06", calendar: calendar)
+        XCTAssertEqual(tasks.due, day("2026-03-07"))
+        XCTAssertEqual(tasks.scheduled, day("2026-03-05"))
+        XCTAssertEqual(tasks.done, day("2026-03-06"))
+        XCTAssertEqual(tasks.text, "ship it")
+        let dataview = NoteTaskDates("call [due:: 2026-01-02] back (scheduled:: 2026-01-01)", calendar: calendar)
+        XCTAssertEqual(dataview.due, day("2026-01-02"))
+        XCTAssertEqual(dataview.scheduled, day("2026-01-01"))
+        XCTAssertEqual(dataview.text, "call back")
+        let plain = NoteTaskDates("nothing dated 2026-03-07", calendar: calendar)
+        XCTAssertNil(plain.due)
+        XCTAssertEqual(plain.text, "nothing dated 2026-03-07")
+        let today = day("2026-03-07").addingTimeInterval(3600)
+        XCTAssertFalse(tasks.isOverdue(today: today, calendar: calendar), "due today isn't overdue")
+        XCTAssertTrue(tasks.isOverdue(today: today.addingTimeInterval(86400), calendar: calendar))
+        XCTAssertEqual(tasks.label(done: false, today: today, calendar: calendar), "due today")
+        XCTAssertEqual(tasks.label(done: true, today: today, calendar: calendar), "done Mar 6")
+        XCTAssertEqual(dataview.label(done: false, today: today, calendar: calendar), "due Jan 2")
+        XCTAssertNil(plain.label(done: false, today: today, calendar: calendar))
     }
 
     func testATasksMarkdownReadsAsText() {

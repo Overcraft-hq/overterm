@@ -530,4 +530,41 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(SettingsSection.kubernetes.matches("kubeconfig"))
         XCTAssertTrue(SettingsSection.kubernetes.matches("kubernetes.pinnedContexts"))
     }
+
+    /// SET-G7: several settings back to their defaults in one write, each
+    /// line taken out in place — comments and other settings kept.
+    func testAResetTakesSeveralBackInPlace() throws {
+        try write(
+            """
+            {
+              // mine
+              "general.confirmClose": "whenRunning",
+              "appearance.fontSize": 14, // big
+              "general.newTabDirectory": "home"
+            }
+
+            """)
+        let settings = Settings(url: url, watch: false)
+        var changed: Set<String> = []
+        let sink = settings.changes.sink { changed.formUnion($0) }
+        defer { sink.cancel() }
+        XCTAssertTrue(settings.reset(["general.confirmClose", "general.newTabDirectory", "no.such.key"]))
+        XCTAssertEqual(settings.confirmClose, .always)
+        XCTAssertEqual(settings.newTabDirectory, .current)
+        XCTAssertEqual(settings.number("appearance.fontSize"), 14)
+        XCTAssertTrue(text().contains("// mine") && text().contains("\"appearance.fontSize\": 14"), text())
+        XCTAssertFalse(text().contains("confirmClose") || text().contains("newTabDirectory"), text())
+        XCTAssertTrue(changed.isSuperset(of: ["general.confirmClose", "general.newTabDirectory"]), "\(changed)")
+        XCTAssertEqual(Settings(url: url, watch: false).number("appearance.fontSize"), 14, "still parses")
+        XCTAssertTrue(settings.reset(["general.confirmClose"]), "nothing set: nothing to do, not a failure")
+    }
+
+    /// A file that doesn't parse is never reset over.
+    func testAResetLeavesABrokenFileAlone() throws {
+        let broken = "{\n  \"general.confirmClose\": \"whenRunning\",\n  oops\n"
+        try write(broken)
+        let settings = Settings(url: url, watch: false)
+        XCTAssertFalse(settings.reset(["general.confirmClose"]))
+        XCTAssertEqual(text(), broken)
+    }
 }

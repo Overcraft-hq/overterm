@@ -289,7 +289,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The title bar's globe.
     package let browserButton = BrowserButtonState()
     /// Which column fills the window, and how the others were.
-    private var columnZoom: (column: ZoomedColumn, restore: [(item: NSSplitViewItem, collapsed: Bool)])?
+    /// The zoomed column, what the others were, and its own width before (0: it was shut).
+    private var columnZoom: (column: ZoomedColumn, restore: [(item: NSSplitViewItem, collapsed: Bool)], width: CGFloat)?
     /// Which of the two right-hand panes gave up the slot to the other, so
     /// it comes back when that one closes (`RightSlot`).
     package var displacedSlot: RightSlot?
@@ -757,7 +758,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let spotlightView = NSHostingView(
             rootView: SpotlightView(
                 model: spotlight, theme: theme,
-                onChoose: { [weak self] in self?.chooseSpotlight($0) },
+                onChoose: { [weak self] in self?.chooseSpotlight($0, $1) },
                 onDismiss: { [weak self] in self?.hideSpotlight(keepTerminalSearch: false) }))
         // Hidden, its 640 pt card still held the terminal's column at that
         // width (the column's own minimum is 240): it asks for no size.
@@ -2622,7 +2623,23 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         focusSelectedTerminal()
     }
 
-    private func chooseSpotlight(_ row: SpotlightModel.Row) {
+    package func chooseSpotlight(_ row: SpotlightModel.Row, _ choice: SpotlightModel.Choice = .open) {
+        // ⌥↩ and ⌘↩ on a file or a line (EDIT-G12).
+        if choice != .open, let target = SpotlightModel.fileTarget(of: row), let root = spotlight.root {
+            let url = root.appendingPathComponent(target.path)
+            let terminal = spotlight.terminal
+            hideSpotlight(keepTerminalSearch: false)
+            switch choice {
+            case .insertPath:
+                guard let terminal = terminal ?? store.selected?.terminal else { return }
+                terminal.insertText(SpotlightModel.insertion(relativePath: relativePath(url), line: target.line))
+            case .openExternally:
+                openExternally(url)
+            case .open:
+                break
+            }
+            return
+        }
         switch row {
         case .terminal:
             // Keep the highlights; step through them with the compact bar.
@@ -3101,16 +3118,53 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// at a time: zooming the browser first gives the editor's back.
     package func setZoomed(_ column: ZoomedColumn?) {
         guard let terminalColumn, columnZoom?.column != column else { return }
+        // The browser's column narrows (leaving wide) or shuts (the editor
+        // wide): a docked Web Inspector is closed first (browser Stage 1),
+        // opened again by `inspectorPlaceDidChange` where it fits.
+        if columnZoom?.column == .browser || column == .editor { browser?.inspectorPlaceWillChange() }
         if let current = columnZoom {
             columnZoom = nil
+            // The column given back holds least while the others come back:
+            // the terminal's column holds least of all (250), so uncollapsing
+            // it could take nothing from the wide column (255) and the split
+            // view grew the window instead — 1400 to 2140 pt, with or without
+            // a Web Inspector (browser Stage 1). The window keeps its frame
+            // whatever happens.
+            let frame = window?.frame
+            let zoomed = current.column == .editor ? editorItem : browserItem
+            let holding = zoomed?.holdingPriority
+            zoomed?.holdingPriority = NSLayoutConstraint.Priority(Float(NSLayoutConstraint.Priority.defaultLow.rawValue) - 2)
+            // …and goes back to its width before, the others around it: its
+            // maximum held there for these layouts. A constraint of our own
+            // lost to the split view's preferred size for the item (its wide
+            // width, at 255) as soon as it went, and moving the divider
+            // opened the collapsed column beside it.
+            let maximum = zoomed?.maximumThickness
+            if current.width > 0 { zoomed?.maximumThickness = current.width }
             for (item, collapsed) in current.restore { item.isCollapsed = collapsed }
+            split.splitView.layoutSubtreeIfNeeded()
+            if let frame, let window, window.frame.width > frame.width + 0.5 {
+                window.setFrame(frame, display: false)
+                split.splitView.layoutSubtreeIfNeeded()
+            }
+            // The split view takes its items' sizes as preferred only when a
+            // divider moves: the sidebar's, set where it is while the column
+            // is still held at its width, so its wide width stops being what
+            // it holds to.
+            if let first = split.splitViewItems.first, !first.isCollapsed {
+                let sidebar = first.viewController.view
+                split.splitView.setPosition(sidebar.convert(sidebar.bounds, to: split.splitView).maxX, ofDividerAt: 0)
+            }
+            if let holding { zoomed?.holdingPriority = holding }
+            if let maximum { zoomed?.maximumThickness = maximum }
+            split.splitView.layoutSubtreeIfNeeded()
             terminalColumn.canCollapse = false
         }
         if let column, let target = column == .editor ? editorItem : browserItem {
             // The sidebar stays: files are opened from it, and a click there
             // shouldn't make it vanish under the pointer.
             let others = [terminalColumn, editorItem, browserItem, inboxItem, diffItem].compactMap { $0 }.filter { $0 !== target }
-            columnZoom = (column, others.map { ($0, $0.isCollapsed) })
+            columnZoom = (column, others.map { ($0, $0.isCollapsed) }, target.isCollapsed ? 0 : target.viewController.view.frame.width)
             terminalColumn.canCollapse = true
             if target.isCollapsed { target.isCollapsed = false }
             for item in others { item.isCollapsed = true }
@@ -3119,6 +3173,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         editor?.isZoomed = columnZoom?.column == .editor
         browser?.setZoomed(columnZoom?.column == .browser)
         browserColumn?.simulator.setZoomed(columnZoom?.column == .browser)
+        browser?.inspectorPlaceDidChange()
     }
 
     package var zoomedColumn: ZoomedColumn? { columnZoom?.column }
@@ -5265,6 +5320,29 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
     }
 
+    /// A window's close, confirmed (ACT-G1): the unticked kept, the ticked
+    /// stopped first — the controller may be gone once it closes; what
+    /// wasn't stopped is said on the window — then it closes. Here, as
+    /// `closeConfirmed` is set only in this file.
+    package func closeWindow(_ window: NSWindow, settling boxes: [(NSButton, ActivitySurvivors.Survivor)]) {
+        Self.keepUnticked(boxes)
+        let close: @MainActor @Sendable () -> Void = { [weak self] in
+            self?.closeConfirmed = true
+            window.close()
+        }
+        guard boxes.contains(where: { $0.0.state == .on }) else { return close() }
+        Task { @MainActor [weak self] in
+            guard let self else { return close() }
+            let unsent = await self.stopTicked(boxes)
+            if unsent?.isEmpty == true { return close() }
+            let alert = NSAlert()
+            alert.messageText = unsent == nil ? "Not sent" : "Not every ticked process was stopped"
+            alert.informativeText = unsent?.joined(separator: "\n") ?? "The processes couldn't be read again: nothing was sent."
+            alert.addButton(withTitle: "Close Window")
+            alert.beginSheetModal(for: window) { _ in close() }
+        }
+    }
+
     /// The box's words: how many the strip hides, where, and how many of
     /// them still run something.
     package func hiddenBoxTitle(_ hidden: [Tab]) -> String {
@@ -6090,16 +6168,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         let alert = NSAlert()
         alert.messageText = store.tabs.count == 1 ? "Close the window?" : "Close the window and its \(store.tabs.count) tabs?"
-        // What goes on running is named: under "only when something is running" it may be why this asks (D-16).
-        alert.informativeText = [Self.closeWarning(for: store.tabs, quitting: last), Self.survivorsListed(store.tabs.flatMap(\.terminals))]
+        // What goes on running is named: under "only when something is running" it may be why this asks (D-16);
+        // a checkbox each, by tab (ACT-G1).
+        let groups = Self.survivorsByTab(store.tabs)
+        alert.informativeText = [Self.closeWarning(for: store.tabs, quitting: last), Self.survivorsSaid(groups)]
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
         alert.addButton(withTitle: "Close Window")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
+        let boxes = Self.survivorBoxes(groups)
+        alert.accessoryView = boxes?.0
         alert.beginSheetModal(for: sender) { [weak self] response in
-            guard response == .alertFirstButtonReturn else { return }
-            self?.closeConfirmed = true
-            sender.close()
+            guard response == .alertFirstButtonReturn, let self else { return }
+            self.closeWindow(sender, settling: boxes?.1 ?? [])
         }
         return false
     }
@@ -6215,6 +6296,11 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.browserEnabled
         }
         if menuItem.action == #selector(focusBrowserAddress(_:)) { return Settings.shared.browserEnabled }
+        let inspector: [Selector] = [#selector(toggleWebInspector(_:)), #selector(showWebConsole(_:)), #selector(startElementSelection(_:))]
+        if let action = menuItem.action, inspector.contains(action) {
+            if action == #selector(toggleWebInspector(_:)) { menuItem.state = browser?.isInspectorOpen == true ? .on : .off }
+            return isBrowserPageShowing
+        }
         if menuItem.action == #selector(toggleDiff(_:)) {
             menuItem.state = diffItem?.isCollapsed == false ? .on : .off
         }
@@ -6257,6 +6343,8 @@ extension TerminalWindowController: NSMenuItemValidation {
             return store.showingOverlay == .kubernetes && kubernetesPage.canExport
         }
         if menuItem.action == #selector(exportShownList(_:)) { return canExportShownList }
+        if menuItem.action == #selector(saveAllEditorFiles(_:)) { return editor?.editedFiles.isEmpty == false }
+        if menuItem.action == #selector(saveEditorFileAs(_:)) { return editor?.canSaveAs == true }
         if menuItem.action == #selector(toggleTabPeek(_:)) {
             menuItem.state = peek.isOpen ? .on : .off
             return store.tabs.count > 1 || peek.isOpen

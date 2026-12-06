@@ -68,8 +68,55 @@ final class APIRequestTests: XCTestCase {
         XCTAssertEqual(keyed.url.absoluteString, "http://x?api_key=k")
         XCTAssertNil(keyed.header("Authorization"))
         XCTAssertNil(try plan("get {\n  url: http://x\n  auth: none\n}\n", context: context).header("Authorization"))
-        XCTAssertThrowsError(try plan("get {\n  url: http://x\n  auth: awsv4\n}\n")) { error in
-            XCTAssertEqual(error as? APIRequestPlan.Problem, .unsupportedAuth("AWS Sig v4"))
+        XCTAssertNil(try plan("get {\n  url: http://x\n  auth: awsv4\n}\n").header("Authorization"), "AWS Sig v4 with no key: left unsigned")
+        XCTAssertThrowsError(try plan("get {\n  url: http://x\n  auth: digest\n}\n")) { error in
+            XCTAssertEqual(error as? APIRequestPlan.Problem, .unsupportedAuth("Digest Auth"))
+        }
+    }
+
+    /// API-G4: AWS Sig v4 signs the request as it goes — the same each
+    /// time at the same moment, so Copy as cURL is what Send sends.
+    func testAWSSigV4SignsTheRequestAsItGoes() throws {
+        var context = APIRequestPlan.Context()
+        context.variables.environment = ["secret": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"]
+        context.signedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let text = """
+            post {
+              url: https://abc.execute-api.eu-west-1.amazonaws.com/prod/a%20b?x=1
+              body: json
+              auth: awsv4
+            }
+
+            body:json {
+              {"n": 1}
+            }
+
+            auth:awsv4 {
+              accessKeyId: AKIDEXAMPLE
+              secretAccessKey: {{secret}}
+              sessionToken: tok
+              service: execute-api
+              region: eu-west-1
+              profileName:
+            }
+
+            """
+        let made = try plan(text, context: context)
+        let authorization = try XCTUnwrap(made.header("Authorization"))
+        XCTAssertTrue(authorization.hasPrefix("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20231114/eu-west-1/execute-api/aws4_request, "), authorization)
+        XCTAssertTrue(authorization.contains("SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token,"), authorization)
+        XCTAssertEqual(made.header("x-amz-date"), "20231114T221320Z")
+        XCTAssertEqual(made.header("x-amz-security-token"), "tok")
+        XCTAssertEqual(made.header("x-amz-content-sha256"), S3Signer.sha256(Data(#"{"n": 1}"#.utf8)))
+        XCTAssertEqual(try plan(text, context: context).header("Authorization"), authorization, "the same moment, the same signature")
+        XCTAssertFalse(authorization.contains("wJalr"), "the secret signs, it isn't sent")
+        // Every service but S3 signs the path encoded twice.
+        let url = try XCTUnwrap(URL(string: "https://x/prod/a%20b"))
+        XCTAssertEqual(S3Signer.canonicalPath(url, encodedTwice: true), "/prod/a%2520b")
+        XCTAssertEqual(S3Signer.canonicalPath(url), "/prod/a%20b")
+        // A profile isn't read from ~/.aws.
+        XCTAssertThrowsError(try plan("get {\n  url: http://x\n  auth: awsv4\n}\n\nauth:awsv4 {\n  profileName: work\n}\n")) { error in
+            XCTAssertEqual(error as? APIRequestPlan.Problem, .awsProfile("work"))
         }
     }
 
@@ -319,6 +366,40 @@ final class APIRequestTests: XCTestCase {
         XCTAssertEqual(other.text, "")
         client.clearCookies()
         XCTAssertEqual(client.cookies, [])
+    }
+
+    /// API-G6: the Cookie the session added is said with the response,
+    /// and a collection's cookies are listed and deleted one at a time.
+    /// API-G7: the headers come as Foundation's dictionary — listed by
+    /// name, and the Headers tab says what that loses.
+    func testHeadersAreListedByNameAndTheTabSaysWhy() async throws {
+        let response = try await APIClient().send(try plan("get {\n  url: \(server.baseURL)/echo\n}\n"))
+        let names = response.headers.map { $0.name.lowercased() }
+        XCTAssertEqual(names, names.sorted())
+        for words in ["sorted by name", "order", "case", "twice"] {
+            XCTAssertTrue(APIResponseView.headersNote.contains(words), words)
+        }
+    }
+
+    @MainActor
+    func testTheCookiesSentAreSaidAndCanBeDeleted() async throws {
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cookies-\(UUID().uuidString)")
+        let client = workspace.client(for: root)
+        let first = try await client.send(try plan("get {\n  url: \(server.baseURL)/cookie/set?session=s1\n}\n"))
+        XCTAssertNil(first.sentCookie, "none kept yet")
+        _ = try await client.send(try plan("get {\n  url: \(server.baseURL)/cookie/set?theme=dark\n}\n"))
+        let back = try await client.send(try plan("get {\n  url: \(server.baseURL)/cookie/get\n}\n"))
+        XCTAssertEqual(back.sentCookie.map { Set($0.components(separatedBy: "; ")) }, ["session=s1", "theme=dark"])
+        XCTAssertEqual(workspace.cookies(for: root).map(\.name), ["session", "theme"])
+        let session = try XCTUnwrap(workspace.cookies(for: root).first { $0.name == "session" })
+        workspace.deleteCookie(session, for: root)
+        XCTAssertEqual(workspace.cookies(for: root).map(\.name), ["theme"])
+        let after = try await client.send(try plan("get {\n  url: \(server.baseURL)/cookie/get\n}\n"))
+        XCTAssertEqual(after.text, "theme=dark")
+        workspace.clearCookies(for: root)
+        XCTAssertTrue(workspace.cookies(for: root).isEmpty)
+        XCTAssertTrue(workspace.cookies(for: nil).isEmpty, "another collection's are its own")
     }
 
     func testANetworkErrorIsThrown() async throws {

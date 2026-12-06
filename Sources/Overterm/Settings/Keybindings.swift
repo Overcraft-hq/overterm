@@ -215,10 +215,16 @@ package struct KeyCommand: Identifiable, Sendable {
     /// the editor takes the key before the menu and the terminal never sees
     /// it, so ⌘D can select the next match there and split a pane here.
     package let editor: Bool
+    /// Only while the browser has the keyboard (Web Inspector's ⌥⌘I, ⌥⌘C,
+    /// ⇧⌘C, Safari's): `BrowserViewController.handleKey` takes the key
+    /// before the menu. Its menu item carries no key — elsewhere the key is
+    /// another command's (⌥⌘C New Claude Tab, ⇧⌘C Copy Output) or Ghostty's
+    /// (⌥⌘I, its own inspector), and Ghostty is never told to let go of it.
+    package let browser: Bool
 
     package init(
         _ id: String, _ title: String, group: String, key: String? = nil, ghostty: String? = nil, menu: Bool = true,
-        editor: Bool = false
+        editor: Bool = false, browser: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -227,7 +233,15 @@ package struct KeyCommand: Identifiable, Sendable {
         self.ghostty = ghostty
         self.menu = editor ? false : menu
         self.editor = editor
+        self.browser = browser
     }
+
+    /// Commands in one scope may not share a key; across scopes they do by
+    /// design (⌘W: the editor's Close File, the window's Close).
+    package func sharesScope(with other: KeyCommand) -> Bool { editor == other.editor && browser == other.browser }
+
+    /// The key its menu item carries: none for a browser-scoped command.
+    package func menuKey(_ key: KeyCombo?) -> KeyCombo? { browser ? nil : key }
 
     package func matches(_ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -428,6 +442,9 @@ package enum KeyCommands {
         .init("terraform.page", "Terraform: Every Checkout's Roots", group: "Panels"),
         .init("notes.daily", "Today’s Note", group: "Panels", key: "alt+cmd+t"),
         .init("notes.graph", "Graph View", group: "Panels", key: "alt+cmd+k"),
+        // NOTE-G8: no key by default (D-21); bindable.
+        .init("notes.previousDaily", "Previous Daily Note", group: "Panels"),
+        .init("notes.nextDaily", "Next Daily Note", group: "Panels"),
         // NOTE-U5: the notes' commands that were only ⌘K's rows, in the
         // menu and bindable; no key by default (D-21).
         .init("notes.new", "New Note…", group: "Panels"),
@@ -437,6 +454,13 @@ package enum KeyCommands {
         .init("notes.livePreview", "Live Preview", group: "Panels"),
         // NOTE-N4: no key by default; bindable.
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
+        // NOTE-G12: a drawing as a picture; no key by default (D-21), bindable.
+        .init("notes.copyDrawingPNG", "Copy Drawing as PNG", group: "Panels"),
+        .init("notes.copyDrawingSVG", "Copy Drawing as SVG", group: "Panels"),
+        .init("notes.exportDrawing", "Export Drawing…", group: "Panels"),
+        // NOTE-G13: no key by default (⌘P is Go to File); bindable.
+        .init("notes.print", "Print Note…", group: "Panels"),
+        .init("notes.exportPDF", "Export Note as PDF…", group: "Panels"),
         .init("changes.toggle", "Changes", group: "Panels", key: "alt+cmd+d"),
         .init("review.branch", "Review Branch", group: "Panels", key: "shift+cmd+r"),
         // No key by default: it opens a pull request (asked), bindable.
@@ -467,6 +491,13 @@ package enum KeyCommands {
         // BROW-U3: the address field from anywhere, the column opened if it
         // isn't. No key by default (D-21): bindable.
         .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels"),
+        // Web Inspector (docs/design/browser/analysis.md, 4.7): Safari's
+        // keys, only while a browser has the keyboard — ⌥⌘I stays Ghostty's
+        // inspector in the terminal, ⌥⌘C New Claude Tab and ⇧⌘C Copy Output
+        // everywhere else.
+        .init("browser.inspector", "Show Web Inspector", group: "Panels", key: "alt+cmd+i", browser: true),
+        .init("browser.console", "Show JavaScript Console", group: "Panels", key: "alt+cmd+c", browser: true),
+        .init("browser.selectElement", "Start Element Selection", group: "Panels", key: "shift+cmd+c", browser: true),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),
@@ -492,6 +523,11 @@ package enum KeyCommands {
         // and the arrows).
         .init("search.files", "Search Terminal & Files", group: "Editing", key: "alt+cmd+f"),
         .init("file.save", "Save (the editor)", group: "Editing", key: "cmd+s"),
+        // EDIT-G8. ⌥⌘S is free here and among Ghostty's macOS defaults (⌥⌘
+        // only W, I and the arrows), VS Code's Save All; Save As… gets no
+        // key (D-21: ⇧⌘S is not checked free), bindable.
+        .init("file.saveAll", "Save All (the editor)", group: "Editing", key: "alt+cmd+s"),
+        .init("file.saveAs", "Save As… (the editor)", group: "Editing"),
         // Terminal
         .init("terminal.clear", "Clear the Screen", group: "Terminal", key: "shift+cmd+k", ghostty: "clear_screen", menu: false),
         .init("terminal.fontBigger", "Bigger Text", group: "Terminal", ghostty: "increase_font_size:1", menu: false),
@@ -533,6 +569,8 @@ package enum KeyCommands {
         .init("editor.conflictPanes", "Toggle Three-Pane Conflict View", group: "Editor", editor: true),
         .init("editor.showHover", "Show Hover", group: "Editor", key: "alt+f1", editor: true),
         .init("editor.complete", "Show Completions", group: "Editor", key: "ctrl+space", editor: true),
+        // EDIT-G4: they come up as a call is typed; no default key (D-21), bindable.
+        .init("editor.parameterHints", "Show Parameter Hints", group: "Editor", editor: true),
         .init("editor.format", "Format Document", group: "Editor", key: "shift+alt+f", editor: true),
         .init("editor.toggleComment", "Toggle Line Comment", group: "Editor", key: "cmd+/", editor: true),
         .init("editor.moveLineUp", "Move Line Up", group: "Editor", key: "alt+up", editor: true),
@@ -550,6 +588,12 @@ package enum KeyCommands {
         .init("editor.toggleSoftWrap", "Toggle Soft Wrap", group: "Editor", key: "alt+z", editor: true),
         .init("editor.toggleZoom", "Zoom Editor", group: "Editor", key: "shift+escape", editor: true),
         .init("editor.markdownPreview", "Toggle Markdown Preview", group: "Editor", key: "shift+cmd+v", editor: true),
+        // NOTE-G3: Markdown's writing aids, the editor's alone. No key by
+        // default (D-21): ⌘B is Toggle Sidebar; bound, an editor key takes
+        // it only while the editor has the keyboard.
+        .init("editor.markdownBold", "Bold (Markdown)", group: "Editor", editor: true),
+        .init("editor.markdownItalic", "Italic (Markdown)", group: "Editor", editor: true),
+        .init("editor.markdownToggleTask", "Toggle Task (Markdown)", group: "Editor", editor: true),
         // No default keys: bindable in Settings ▸ Keyboard Shortcuts.
         .init("editor.inlineDiff", "Toggle Inline Diff", group: "Editor", editor: true),
         .init("editor.nextChange", "Next Change", group: "Editor", editor: true),
@@ -650,7 +694,7 @@ package final class Keybindings: ObservableObject {
     package func conflicts(for command: KeyCommand) -> [KeyCommand] {
         guard let key = key(for: command) else { return [] }
         return KeyCommands.all.filter { other in
-            other.id != command.id && other.editor == command.editor && self.key(for: other) == key
+            other.id != command.id && other.sharesScope(with: command) && self.key(for: other) == key
                 && (isChanged(command) || isChanged(other))
         }
     }
@@ -663,7 +707,7 @@ package final class Keybindings: ObservableObject {
     /// editor's keys are their own): who a key being recorded is taken
     /// from (SET-U8).
     package func holders(of key: KeyCombo, besides command: KeyCommand) -> [KeyCommand] {
-        KeyCommands.all.filter { $0.id != command.id && $0.editor == command.editor && self.key(for: $0) == key }
+        KeyCommands.all.filter { $0.id != command.id && $0.sharesScope(with: command) && self.key(for: $0) == key }
     }
 
     /// Binds `key` to `command`; nil leaves it without one.
@@ -795,7 +839,8 @@ package final class Keybindings: ObservableObject {
             KeyCommands.all.filter { !$0.menu && $0.ghostty != nil }.compactMap { key(for: $0)?.ghostty })
         var lines: [String] = []
         var binds: [String] = []
-        for command in KeyCommands.all {
+        // A browser-scoped key is neither the menu's nor Ghostty's.
+        for command in KeyCommands.all where !command.browser {
             let new = key(for: command)
             // Ghostty lets go of its own key for an action we have moved.
             // Asked of Ghostty directly rather than through `isChanged`:
@@ -828,7 +873,7 @@ package final class Keybindings: ObservableObject {
         for item in menu.items {
             apply(to: item.submenu)
             guard let id = item.identifier?.rawValue, let command = KeyCommands.byID[id] else { continue }
-            if let key = key(for: command) {
+            if let key = command.menuKey(key(for: command)) {
                 let (equivalent, modifiers) = key.menuKey
                 item.keyEquivalent = equivalent
                 item.keyEquivalentModifierMask = modifiers

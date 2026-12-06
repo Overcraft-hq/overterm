@@ -41,6 +41,14 @@ extension E2ERunner {
         check(
             "the new tab's column is the empty one", await eventually(3) { self.app.browser?.workspace == nil && self.app.browser?.offeredPorts.isEmpty == true },
             "\(app.browser?.offeredPorts ?? [])")
+        // Opening the column that way puts the keyboard in the address field
+        // (asked again a turn later): the command below is the terminal's,
+        // or it is typed into the address and searched for on the web.
+        await pause(0.2)
+        _ = app.focusColumn(.terminal)
+        check(
+            "the terminal has the keyboard back", await eventually(3) { self.window.firstResponder === tab.terminal },
+            "\(window.firstResponder.map { "\(Swift.type(of: $0))" } ?? "nothing")")
         let port = Self.freePort()
         await runAndExpect(
             "nc -l 127.0.0.1 \(port) >/dev/null 2>&1 & echo up > \(out("browser-port").path)", file: out("browser-port"), content: "up",
@@ -162,6 +170,12 @@ extension E2ERunner {
             }
             NSApp.sendAction(action, to: item.target, from: item)
         }
+        // BROW-G10: the page's own reload on save, over the setting (off by default).
+        let reloadItem = menu.items.first { $0.identifier?.rawValue == "browserTabReloadOnSave" }
+        check("the tab menu shows the page's reload on save as the setting's", reloadItem?.state == (Settings.shared.browserReloadOnSave ? .on : .off))
+        choose("browserTabReloadOnSave")
+        check("…and turns it the other way for this page alone", session.reloadsOnSave == !Settings.shared.browserReloadOnSave, "\(session.reloadsOnSave as Any)")
+        session.reloadsOnSave = nil
         choose("browserTabCopy")
         check("Copy Address puts the page's address on the clipboard", ImagePaste.pasteboard.string(forType: .string) == url.absoluteString)
         choose("browserTabDuplicate")

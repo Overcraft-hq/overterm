@@ -21,6 +21,8 @@ import XCTest
 /// server and its root; and a whole session with a fake server
 /// (Fixtures/fake-lsp.py): requests, diagnostics, timeouts, a crash.
 final class LanguageServerTests: XCTestCase {
+    private typealias Span = LSP.SignatureHelp.Span
+
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
     }
@@ -120,6 +122,65 @@ final class LanguageServerTests: XCTestCase {
         XCTAssertNil(try decode(LSP.Hover?.self, "null"))
     }
 
+    // MARK: EDIT-G4, parameter hints
+
+    func testSignatureHelpPlacesParametersByTextAndByOffsets() throws {
+        let help = try XCTUnwrap(
+            decode(
+                LSP.SignatureHelp?.self,
+                #"{"activeSignature":0,"activeParameter":1,"signatures":[{"label":"f(a: Int, b: Int)","documentation":{"kind":"markdown","value":"Adds."},"parameters":[{"label":"a: Int"},{"label":"Int","documentation":"The second."}]},{"label":"f(_ x: [5, 9])","parameters":[{"label":[2,8]},{"label":[40,50]}]},{"nonsense":true}]}"#
+            ))
+        XCTAssertEqual(help.signatures.count, 2, "one a server got wrong is dropped, not the answer")
+        XCTAssertEqual(help.signatures[0].documentation, "Adds.")
+        XCTAssertEqual(help.signatures[0].parameters[0].span, Span(location: 2, length: 6))
+        // The second "Int" is b's: looked for after a's.
+        XCTAssertEqual(help.signatures[0].parameters[1].span, Span(location: 13, length: 3))
+        XCTAssertEqual(help.currentParameter?.documentation, "The second.")
+        XCTAssertEqual(help.signatures[1].parameters[0].span, Span(location: 2, length: 6))
+        XCTAssertNil(help.signatures[1].parameters[1].span, "offsets past the label place nothing")
+        XCTAssertEqual(help.counter, "1/2")
+        XCTAssertNil(try decode(LSP.SignatureHelp?.self, "null"))
+    }
+
+    func testSignatureHelpsActiveSignatureAndParameterAreKeptInRange() throws {
+        let past = try decode(LSP.SignatureHelp.self, #"{"activeSignature":7,"signatures":[{"label":"g()"},{"label":"g(x)","parameters":[{"label":"x"}]}]}"#)
+        XCTAssertEqual(past.current?.label, "g(x)")
+        XCTAssertNil(past.currentParameter, "no active parameter said")
+        // A signature's own active parameter wins over the answer's.
+        let own = try decode(
+            LSP.SignatureHelp.self, #"{"activeParameter":0,"signatures":[{"label":"h(a, b)","activeParameter":1,"parameters":[{"label":"a"},{"label":"b"}]}]}"#)
+        XCTAssertEqual(own.currentParameter?.span, Span(location: 5, length: 1))
+        XCTAssertNil(own.counter)
+        XCTAssertNil(try decode(LSP.SignatureHelp.self, #"{"signatures":[]}"#).current)
+    }
+
+    func testSignatureHelpTextEmphasizesTheParameterAndKeepsNotesShort() throws {
+        let help = try decode(
+            LSP.SignatureHelp.self,
+            #"{"activeParameter":0,"signatures":[{"label":"open(path, mode)","documentation":"Opens a file.\n\nLong story.","parameters":[{"label":"path","documentation":{"kind":"markdown","value":"```go\nx\n```\nThe **file**'s `path`."}},{"label":"mode"}]},{"label":"open()"}]}"#
+        )
+        let text = try XCTUnwrap(SignatureHelpText(help))
+        XCTAssertEqual(text.signature, "open(path, mode)  1/2")
+        XCTAssertEqual(text.emphasis, NSRange(location: 5, length: 4))
+        XCTAssertEqual(text.notes, ["The file's path.", "Opens a file."])
+        let long = LSP.SignatureHelp(signatures: [.init(label: "x()", documentation: String(repeating: "a", count: 500))])
+        XCTAssertEqual(SignatureHelpText(long)?.notes.first?.count, SignatureHelpText.noteLimit)
+        XCTAssertNil(SignatureHelpText(LSP.SignatureHelp(signatures: [])))
+    }
+
+    func testParameterHintsGoWhenTheCaretLeavesTheCall() {
+        let text = "f(a, b)\nnext" as NSString
+        let left = { (caret: Int, length: Int, carets: Int) in
+            EditorViewController.signatureHelpLeft(anchor: 2, selection: NSRange(location: caret, length: length), carets: carets, in: text)
+        }
+        XCTAssertFalse(left(2, 0, 1), "where they were asked")
+        XCTAssertFalse(left(7, 0, 1), "the line's end")
+        XCTAssertTrue(left(1, 0, 1), "before the call's start")
+        XCTAssertTrue(left(9, 0, 1), "another line")
+        XCTAssertTrue(left(4, 2, 1), "a selection")
+        XCTAssertTrue(left(4, 0, 2), "several carets")
+    }
+
     func testDocumentSymbolsFlattenWithDepth() throws {
         let symbols = try decode(
             LSP.Symbols.self,
@@ -185,6 +246,11 @@ final class LanguageServerTests: XCTestCase {
         XCTAssertFalse(numeric.references)
         XCTAssertFalse(numeric.formatting)
         XCTAssertEqual(numeric.completionTriggerCharacters, ["."])
+        XCTAssertFalse(numeric.signatureHelp)
+        let signature = LanguageServer.Capabilities(json: ["signatureHelpProvider": ["triggerCharacters": ["(", ","], "retriggerCharacters": [")"]]])
+        XCTAssertTrue(signature.signatureHelp)
+        XCTAssertEqual(signature.signatureHelpTriggerCharacters, ["(", ","])
+        XCTAssertEqual(signature.signatureHelpRetriggerCharacters, [")"])
 
         let object = LanguageServer.Capabilities(json: ["textDocumentSync": ["openClose": true, "change": 1, "save": true]])
         XCTAssertEqual(object.textDocumentSync, 1)
@@ -567,6 +633,16 @@ final class LanguageServerTests: XCTestCase {
         XCTAssertEqual(hover?.contents, "```go\nfunc Println(a ...any)\n```\n\nPrints.")
         XCTAssertEqual(hover?.range, range(1, 4, 1, 11))
 
+        // Parameter hints: the trigger and the retrigger said as LSP's context.
+        let signature = try await server.signatureHelp(fake.file, at: LSP.Position(line: 1, character: 7), trigger: "(")
+        XCTAssertEqual(signature?.current?.label, "func Printf(format string, a ...any)")
+        XCTAssertEqual(signature?.currentParameter?.span, Span(location: 27, length: 8))
+        XCTAssertEqual(signature?.signatures.first?.parameters.first?.documentation, "The `format`.")
+        let outside = try await server.signatureHelp(fake.file, at: LSP.Position(line: 50, character: 0), isRetrigger: true)
+        XCTAssertNil(outside, "out of any call: no hints")
+        XCTAssertTrue(capabilities.signatureHelp)
+        XCTAssertEqual(capabilities.signatureHelpTriggerCharacters, ["(", ","])
+
         let definition = try await server.definition(fake.file, at: LSP.Position(line: 1, character: 6))
         XCTAssertEqual(definition, [LSP.Location(url: URL(fileURLWithPath: "/tmp/fake dir/def.go"), range: range(10, 5, 10, 12))])
 
@@ -602,6 +678,8 @@ final class LanguageServerTests: XCTestCase {
         XCTAssertTrue(log.contains("change 2 [{\"text\": \"package main\\n\"}]\n"), log)
         XCTAssertTrue(log.contains("save package main\n"), log)
         XCTAssertTrue(log.contains("format 4 False\n"), log)
+        XCTAssertTrue(log.contains("signature 2 ( False\n"), log)
+        XCTAssertTrue(log.contains("signature 3 - True\n"), log)
         XCTAssertTrue(server.stderrLines.contains("fake-lsp: started"), "\(server.stderrLines)")
         // initialize must come first, initialized before any document.
         let methods = log.split(separator: "\n").filter { !$0.hasPrefix("rootUri") }

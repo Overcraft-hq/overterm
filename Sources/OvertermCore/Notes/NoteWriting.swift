@@ -77,6 +77,94 @@ package enum NoteWriting {
         return open != nil
     }
 
+    /// A task's box at the line's start: indent, marker, spacing, `[c]`.
+    private static let taskPattern = #"^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[([^\]\n])\]"#
+    /// A list item's marker without a box.
+    private static let itemPattern = #"^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+"#
+
+    /// Toggle Task (NOTE-G3), as Obsidian's "Toggle checkbox status": on
+    /// every line a selection touches, a task's box ticked or, ticked (or
+    /// any other status), emptied; a list item given an empty box; any
+    /// other line made a task. A selection's blank lines are left — but a
+    /// caret on one makes it a task. Selections carried through. Pure.
+    package static func toggleTask(in text: NSString, selections: [NSRange]) -> TextEdit? {
+        let sorted = selections.sorted { $0.location < $1.location || ($0.location == $1.location && $0.length < $1.length) }
+        guard !sorted.isEmpty, sorted.allSatisfy({ NSMaxRange($0) <= text.length }) else { return nil }
+        var starts: [Int] = []
+        for selection in sorted {
+            // A selection ending at a line's start doesn't take that line.
+            var covered = selection
+            if covered.length > 0, text.character(at: NSMaxRange(covered) - 1) == 0x0A { covered.length -= 1 }
+            let lines = text.lineRange(for: covered)
+            if lines.length == 0 {
+                if starts.last != lines.location { starts.append(lines.location) }
+                continue
+            }
+            var position = lines.location
+            while position < NSMaxRange(lines) {
+                let line = text.lineRange(for: NSRange(location: position, length: 0))
+                if starts.last != line.location, !starts.contains(line.location) { starts.append(line.location) }
+                position = max(NSMaxRange(line), position + 1)
+            }
+        }
+        starts.sort()
+        let single = starts.count == 1
+        var changes: [TextChange] = []
+        for start in starts {
+            var end = start
+            while end < text.length, ![0x0A, 0x0D].contains(text.character(at: end)) { end += 1 }
+            let line = text.substring(with: NSRange(location: start, length: end - start))
+            let all = NSRange(location: 0, length: (line as NSString).length)
+            if let task = cache.regex(taskPattern, []), let m = task.firstMatch(in: line, range: all) {
+                let status = m.range(at: 2)
+                let ticked = (line as NSString).substring(with: status) != " "
+                changes.append(TextChange(range: NSRange(location: start + status.location, length: status.length), replacement: ticked ? " " : "x"))
+            } else if let item = cache.regex(itemPattern, []), let m = item.firstMatch(in: line, range: all) {
+                changes.append(TextChange(range: NSRange(location: start + m.range.length, length: 0), replacement: "[ ] "))
+            } else {
+                let blank = line.trimmingCharacters(in: .whitespaces).isEmpty
+                if blank && !single { continue }
+                let indent = line.prefix { $0 == " " || $0 == "\t" }.utf16.count
+                changes.append(TextChange(range: NSRange(location: start + indent, length: 0), replacement: "- [ ] "))
+            }
+        }
+        guard !changes.isEmpty else { return nil }
+        return TextEdit(changes: changes, selections: EditCommands.mapSelections(sorted, through: changes))
+    }
+
+    /// Bold (`**`) or italic (`_`) around each selection (NOTE-G3): a
+    /// selection already between the marks — or holding them at both ends —
+    /// has them taken off; a caret gets an empty pair with the caret in it.
+    /// The selection stays on the same words. Pure.
+    package static func emphasis(_ mark: String, in text: NSString, selections: [NSRange]) -> TextEdit? {
+        let sorted = EditCommands.merged(selections)
+        guard !mark.isEmpty, !sorted.isEmpty, sorted.allSatisfy({ NSMaxRange($0) <= text.length }) else { return nil }
+        let m = (mark as NSString).length
+        var changes: [TextChange] = []
+        var after: [NSRange] = []
+        var delta = 0
+        func has(_ at: Int) -> Bool { at >= 0 && at + m <= text.length && text.substring(with: NSRange(location: at, length: m)) == mark }
+        for selection in sorted {
+            let selected = text.substring(with: selection)
+            if selection.length > 0, has(selection.location - m), has(NSMaxRange(selection)) {
+                changes.append(TextChange(range: NSRange(location: selection.location - m, length: m), replacement: ""))
+                changes.append(TextChange(range: NSRange(location: NSMaxRange(selection), length: m), replacement: ""))
+                after.append(NSRange(location: selection.location - m + delta, length: selection.length))
+                delta -= 2 * m
+            } else if selection.length >= 2 * m, selected.hasPrefix(mark), selected.hasSuffix(mark) {
+                let inner = (selected as NSString).substring(with: NSRange(location: m, length: selection.length - 2 * m))
+                changes.append(TextChange(range: selection, replacement: inner))
+                after.append(NSRange(location: selection.location + delta, length: selection.length - 2 * m))
+                delta -= 2 * m
+            } else {
+                changes.append(TextChange(range: selection, replacement: mark + selected + mark))
+                after.append(NSRange(location: selection.location + m + delta, length: selection.length))
+                delta += 2 * m
+            }
+        }
+        return TextEdit(changes: changes, selections: after)
+    }
+
     /// A URL pasted over a selection within one line: `[selection](url)`,
     /// the caret after it. nil when either isn't so.
     package static func linkPaste(_ pasted: String, over selection: NSRange, in text: NSString) -> TextEdit? {

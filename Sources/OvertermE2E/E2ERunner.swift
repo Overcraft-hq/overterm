@@ -995,6 +995,11 @@ package final class E2ERunner {
             second.send()
             check("it is answered 404", await eventually(5) { second.result != earlier && second.result?.response?.status == 404 })
             check("and its assertion fails", second.result?.failed == 1 && second.result?.succeeded == false)
+            // Sent twice (the tree's ⌘↩, then here): both kept, the earlier comparable (API-G3).
+            let kept = second.history
+            check(
+                "each response is kept for the session, newest first, the earlier comparable",
+                kept.count >= 2 && kept.first?.status == 404 && second.difference(from: kept[1]) != nil, "\(kept.map(\.title))")
         }
         check("the panel marks both as sent", api.result(for: echo) != nil && api.result(for: missing) != nil)
 
@@ -1038,7 +1043,24 @@ package final class E2ERunner {
             check(
                 "one passes, one fails", api.runner.passedCount == 1 && api.runner.failedCount == 1,
                 "\(api.runner.entries.map { "\($0.name): \($0.result?.response?.status ?? 0)" })")
+            // Its report, masked as agents are told it (API-G8).
+            let report = APIRunReport.markdown(api.runner.report, secrets: api.allSecretValues())
+            check("the run copies as a report", report.hasPrefix("# Run: \(collection.name)") && report.contains("1 passed, 1 failed"), report)
         }
+        // An event stream: its events shown as they come, Stop keeping them (API-G11).
+        let ticks = root.appendingPathComponent("Ticks.bru")
+        let ticksFile = BruFile.newRequest(name: "Ticks", url: "{{baseUrl}}/events?n=2&gap=150&open=1", seq: 9)
+        write("Ticks.bru", ticksFile.text)
+        api.ensureLoaded(for: ticks)
+        api.send(ticksFile, at: ticks)
+        check("a stream's events show before it ends", await eventually(5) { (api.liveEvents(for: ticks)?.count ?? 0) >= 2 })
+        api.cancel(ticks)
+        check(
+            "Stop ends it, keeping what came",
+            await eventually(5) { api.result(for: ticks)?.response?.streamEnd == "Stopped" && api.result(for: ticks)?.response?.events?.count == 2 },
+            "\(api.result(for: ticks)?.response?.streamEnd ?? api.result(for: ticks)?.error ?? "-")")
+        try? FileManager.default.removeItem(at: ticks)
+
         // A 404 its assertion expects: passed, in the run and in the panel.
         let gone = root.appendingPathComponent("Users/Gone.bru")
         write("Users/Gone.bru", BruFile.newRequest(name: "Gone", url: "{{baseUrl}}/status/404", seq: 2).text + "\nassert {\n  res.status: eq 404\n}\n")
@@ -1227,18 +1249,9 @@ package final class E2ERunner {
         // private hook that does nothing at all unless developer extras
         // are switched on in the configuration — the button looked dead
         // for exactly that reason, and nothing here would have said so.
-        app.browser?.showInspector()
-        check(
-            "the hammer opens the Web Inspector",
-            await eventually(5) { (session.webView.value(forKey: "_isBeingInspected") as? Bool) == true },
-            "\(session.webView.value(forKey: "_isBeingInspected") as Any)")
-        // Shut again: an inspector window left open would sit over
-        // everything the rest of this scenario does.
-        if let inspector = session.webView.perform(NSSelectorFromString("_inspector"))?.takeUnretainedValue() as? NSObject,
-            inspector.responds(to: NSSelectorFromString("close"))
-        {
-            inspector.perform(NSSelectorFromString("close"))
-        }
+        // Browser Stage 1: docked in the column and wide, parked, the
+        // window kept (E2ERunner+BrowserInspector).
+        await browserInspectorChecks(tab: tab, session: session)
         check("the address bar shows it", app.browser?.address.stringValue.hasSuffix("page.html") == true)
         await browserFindAndZoomChecks(session: session)
         await browserConsoleChecks(session: session)
@@ -1458,7 +1471,8 @@ package final class E2ERunner {
     }
 
     /// The file tree's New File…, Rename… and Move to Trash…, each through
-    /// its sheet, with the editor following.
+    /// its sheet, with the editor following; then a drop's move and copy
+    /// and Duplicate (EDIT-G7).
     private func fileActionsScenario() async {
         let dir = scratch.appendingPathComponent("files")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -1511,6 +1525,7 @@ package final class E2ERunner {
                 !FileManager.default.fileExists(atPath: readme.path) && self.app.editor?.buffers.contains { $0.url?.lastPathComponent == "README.md" } != true
             })
         await destructiveSheetChecks()
+        await fileTreeTransferChecks()
     }
 
     /// The editor as Zed's: zoomed, tabs, tree-sitter (markdown too), Zed's
@@ -1586,6 +1601,26 @@ package final class E2ERunner {
         textView.insertText("(", replacementRange: NSRange(location: NSNotFound, length: 0))
         check("( closes itself", textView.string.contains("println(\"hi\")()\n"), textView.string)
         check("…with the caret between", textView.selectedRange().location == lineEnd + 1)
+        // EDIT-G4: the ( asks for the call's signature; the parameter being
+        // typed is emphasized (the fake's answer: the caret's column's).
+        check(
+            "( shows the server's parameter hints over the caret",
+            await eventually(5) { editor.signaturePopup.isVisible && editor.signaturePopup.shown?.signature.hasPrefix("func Printf(") == true },
+            (try? String(contentsOf: serverLog, encoding: .utf8)) ?? "no server log")
+        check(
+            "…the parameter being typed emphasized, the signature's documentation under it",
+            editor.signaturePopup.shown?.emphasis == NSRange(location: 27, length: 8)
+                && editor.signaturePopup.shown?.notes == ["Printf formats."],
+            "\(String(describing: editor.signaturePopup.shown))")
+        if let escape = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+            isARepeat: false, keyCode: 53)
+        {
+            check(
+                "…and Esc puts them away",
+                editor.codeTextView(textView, handleKey: escape, equivalent: false) && !editor.signaturePopup.isVisible && !editor.signatureHelpActive)
+        }
         check("the gutter marks the line changed since the commit", await eventually(3) { editor.gutter.gitMarks.contains { $0.kind == .modified } })
         editor.active?.undo.undo()
         check("undo takes it back", !textView.string.contains("()\n"), textView.string)
@@ -2329,6 +2364,7 @@ package final class E2ERunner {
         }
 
         if listed { await simulatorBootChecks(simulator) }
+        await simulatorAppVerbChecks(simulator)
         check(
             "↗'s tip says where taps go", simulator.openButton.toolTip == SimulatorViewController.openTip(takesInput: simulator.takesInput),
             simulator.openButton.toolTip ?? "none")
@@ -4192,6 +4228,11 @@ package final class E2ERunner {
             check(
                 "a tab that isn't selected has its CPU measured at every refresh", held,
                 drops > 0 ? "\(drops) readings at 10% or less after one above" : "never read above 10%")
+            // ACT-G3: the Total row's strip, from Activity's ring.
+            check(
+                "Tab Info's Total has the tab's CPU strip, its newest cell busy",
+                await eventually(5) { (model.cpuStrip?.last ?? nil).map { $0 > 10 } ?? false },
+                model.cpuStrip.map { "\($0.count { $0 != nil }) cells sampled" } ?? "no strip")
         } else {
             check("Tab Info opens on the other tab, with its busy loop", false)
         }
@@ -4557,9 +4598,11 @@ package final class E2ERunner {
         if let i = app.spotlight.rows.firstIndex(of: .file("notes.md")) { app.spotlight.selectedIndex = i }
         pressReturn()
         check("Return on a file opens it", await eventually(3) { self.app.editor?.document.url?.lastPathComponent == "notes.md" })
+        await spotlightFileKeysChecks(from: tab)
         await searchFromTheEditorChecks()
         await cutShortChecks(from: tab)
         await whyNothingShowsChecks(from: tab, repo: repo)
+        await searchSwitchesChecks(from: tab, repo: repo)
 
         app.showSpotlight(for: tab.terminal, needle: "needleword")
         check("a needle can come in", app.spotlight.query == "needleword")
@@ -4601,6 +4644,56 @@ package final class E2ERunner {
         key(53, "\u{1b}")
         check("Escape closes the overlay", await eventually(2) { self.app.spotlightView?.isHidden == true })
         await searchAllTabsChecks(from: tab)
+    }
+
+    /// EDIT-G12: on a line's row ⌥↩ types its path and line into the
+    /// terminal, Return left to you; on a file's row ⌘↩ opens it in the app
+    /// picked — an isolated run's stand-in, which only records.
+    private func spotlightFileKeysChecks(from tab: Tab) async {
+        app.showSpotlight(for: tab.terminal, needle: "needleword")
+        let isLine: (SpotlightModel.Row) -> Bool = {
+            if case .content(let m) = $0 { return m.path == "src/main.swift" }; return false
+        }
+        guard await eventually(5, { self.app.spotlight.rows.contains(where: isLine) }), let line = app.spotlight.rows.firstIndex(where: isLine) else {
+            return check("⌘F finds the line", false, app.spotlight.rows.map(\.id).joined(separator: " | "))
+        }
+        app.spotlight.selectedIndex = line
+        await eventually(2) { self.spotlightHasKeyboard }
+        key(36, "\r", modifiers: .option)
+        check("⌥↩ closes the overlay", await eventually(2) { self.app.spotlightView?.isHidden == true })
+        check(
+            "and types the line's path and line into the terminal",
+            await eventually(5) { (tab.terminal.visibleText ?? "").contains("src/main.swift:3") }, String((tab.terminal.visibleText ?? "").suffix(80)).debugDescription)
+        tab.terminal.pressControlC()
+
+        guard let apps = app.opener.apps as? IsolatedApps else { return check("an isolated run has stand-in apps", false) }
+        let installed = apps.installed
+        let remembered = AppEnvironment.defaults.string(forKey: OpenWith.rememberedKey)
+        let viewer = ExternalApp(bundleID: "e2e.overterm.spotlight", name: "Viewer", url: scratch.appendingPathComponent("SpotlightViewer.app"))
+        apps.installed = installed + [viewer]
+        AppEnvironment.defaults.set(viewer.bundleID, forKey: OpenWith.rememberedKey)
+        defer {
+            apps.installed = installed
+            AppEnvironment.defaults.set(remembered, forKey: OpenWith.rememberedKey)
+        }
+        app.showSpotlight(for: tab.terminal, needle: "notes")
+        guard await eventually(5, { self.app.spotlight.rows.contains(.file("notes.md")) }), let file = app.spotlight.rows.firstIndex(of: .file("notes.md")) else {
+            return check("⌘F finds the file", false, app.spotlight.rows.map(\.id).joined(separator: " | "))
+        }
+        app.spotlight.selectedIndex = file
+        await eventually(2) { self.spotlightHasKeyboard }
+        let before = apps.opened.count
+        // ⌘↩ is a key equivalent: through the app's own event path, as a key press arrives.
+        NSApp.sendEvent(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
+                keyCode: 36)!)
+        check(
+            "⌘↩ opens the file in the app picked",
+            await eventually(3) { apps.opened.count == before + 1 }
+                && apps.opened.last?.bundleID == viewer.bundleID && apps.opened.last?.file.lastPathComponent == "notes.md", "\(apps.opened)")
+        check("and closes the overlay", app.spotlightView?.isHidden == true)
     }
 
     /// EDIT-U4: Search Terminal & Files has a key of its own in the menu,
@@ -4663,6 +4756,40 @@ package final class E2ERunner {
             "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
         app.spotlight.scope = .all
         check("All has no such line: the terminal row is always there", app.spotlight.status == nil, app.spotlight.status ?? "nil")
+        app.spotlight.close(keepTerminalSearch: false)
+    }
+
+    /// EDIT-G5: the content search's switches — Match Case, Whole Word,
+    /// Regular Expression — and a regular expression git can't read said
+    /// under the chips. Asked of the model, as the line above is.
+    private func searchSwitchesChecks(from tab: Tab, repo: URL) async {
+        func lines() -> [ContentMatch] {
+            app.spotlight.rows.compactMap {
+                if case .content(let m) = $0 { return m }; return nil
+            }
+        }
+        app.spotlight.scope = .files
+        app.spotlight.options = .init()
+        app.spotlight.open(root: repo, terminal: tab.terminal, needle: "NEEDLEWORD")
+        check("without Match Case the line is found", await eventually(5) { lines().contains { $0.path == "src/main.swift" } }, "\(app.spotlight.rows.map(\.id))")
+        app.spotlight.options.matchCase = true
+        check(
+            "with Match Case it isn't", await eventually(5) { self.app.spotlight.status == "No files or lines match" },
+            "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.options = .init(regex: true)
+        app.spotlight.query = "let needle.ord ="
+        check("a regular expression finds the line", await eventually(5) { lines().contains { $0.path == "src/main.swift" && $0.line == 3 } }, "\(app.spotlight.rows.map(\.id))")
+        app.spotlight.query = "needle(word"
+        check(
+            "one git can't read says so", await eventually(5) { self.app.spotlight.status?.hasPrefix("Not a regular expression git can read") == true },
+            app.spotlight.status ?? "nil")
+        app.spotlight.options = .init(wholeWord: true)
+        app.spotlight.query = "needle"
+        check(
+            "Whole Word leaves out a word that only starts so", await eventually(5) { self.app.spotlight.status == "No files or lines match" },
+            "\(app.spotlight.status ?? "nil") \(app.spotlight.rows.map(\.id))")
+        app.spotlight.options = .init()
+        app.spotlight.scope = .all
         app.spotlight.close(keepTerminalSearch: false)
     }
 
@@ -6414,6 +6541,10 @@ package final class E2ERunner {
                 "Download fetches its DMG",
                 updates.state == .downloaded(downloads.appendingPathComponent("Overterm-99.0.0.dmg"))
                     && FileManager.default.fileExists(atPath: downloads.appendingPathComponent("Overterm-99.0.0.dmg").path), "\(updates.state)")
+            // SET-G3: this release publishes no SHA-256, so it opens said unchecked.
+            check(
+                "a release with no SHA-256 opens, said unchecked", updates.downloadCheck == .unpublished,
+                String(describing: updates.downloadCheck))
         }
 
         try? "none".write(to: mode, atomically: true, encoding: .utf8)

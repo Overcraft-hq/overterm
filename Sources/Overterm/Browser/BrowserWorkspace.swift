@@ -27,6 +27,8 @@ package final class BrowserWorkspace: ObservableObject {
     package var onProblem: ((BrowserSession, String) -> Void)?
     /// A page's Ask an Agent About This Element… (Stage 8 (d)).
     package var onAskAboutElement: ((BrowserSession) -> Void)?
+    /// Where a page's file chooser opens: its terminal tab's checkout or folder (BROW-G1).
+    package var fileFolder: () -> URL? = { nil }
     /// A page, its title or its address changed: the strip redraws.
     package let changed = PassthroughSubject<Void, Never>()
     private var pageObservers: [ObjectIdentifier: AnyCancellable] = [:]
@@ -43,6 +45,7 @@ package final class BrowserWorkspace: ObservableObject {
             self.onProblem?(page, text)
         }
         page.onAskAboutElement = { [weak self] in self?.onAskAboutElement?($0) }
+        page.fileFolder = { [weak self] in self?.fileFolder() }
         // An agent's call holds the page it acts on and those that page
         // opens (`holdAgentGuard`) — never the person's other pages.
         let id = ObjectIdentifier(page)
@@ -172,6 +175,10 @@ extension BrowserWorkspace: AgentBrowser {
     package func click(ref: String) async throws { try await current.click(ref: ref) }
     package func type(ref: String, text: String, submit: Bool) async throws { try await current.type(ref: ref, text: text, submit: submit) }
     package func evaluate(_ script: String) async throws -> String { try await current.evaluate(script) }
+    package func press(key: String, ref: String?) async throws { try await current.press(key: key, ref: ref) }
+    package func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool {
+        try await current.waitFor(text: text, selector: selector, timeout: timeout)
+    }
     package func screenshot(masked: Bool) async throws -> PageScreenshot {
         try await current.screenshot(masking: masked ? secretValues() : nil)
     }

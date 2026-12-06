@@ -31,7 +31,8 @@ extension DatabaseModel {
     /// read — never a read of its own: a closed connection is one row.
     package func keyRows() -> [DatabaseTreeRow] {
         var rows: [DatabaseTreeRow] = []
-        for connection in store.connections {
+        // In the panel's order: its groups, a collapsed one's left out (DB-G13).
+        for connection in DatabaseConnectionGroups.shown(store.connections, collapsed: collapsedGroups) {
             let key = connection.id.uuidString
             guard shows(connection) else { continue }
             rows.append(DatabaseTreeRow(key: key, parent: nil, connection: connection, role: .connection, expandable: true))

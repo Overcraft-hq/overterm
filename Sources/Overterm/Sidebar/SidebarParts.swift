@@ -24,13 +24,21 @@ package struct FileTreeActions {
     package var rename: (URL) -> Void = { _ in }
     /// Moves it to the Trash, after asking.
     package var trash: (URL) -> Void = { _ in }
+    /// A row dropped on a folder (EDIT-G7): moved into it, or copied when
+    /// the third is true (⌥ held at the drop).
+    package var transfer: (URL, URL, Bool) -> Void = { _, _, _ in }
+    /// A copy beside it, named as Finder names one.
+    package var duplicate: (URL) -> Void = { _ in }
 
     package init(
         insertPath: @escaping (URL) -> Void, openInEditor: @escaping (URL) -> Void, openExternally: @escaping (URL) -> Void, newTab: @escaping (URL) -> Void, relativePath: @escaping (URL) -> String,
         newFile: @escaping (URL) -> Void = { _ in }, newFolder: @escaping (URL) -> Void = { _ in }, rename: @escaping (URL) -> Void = { _ in }, trash: @escaping (URL) -> Void = { _ in },
-        fileHistory: @escaping (URL) -> Void = { _ in }
+        fileHistory: @escaping (URL) -> Void = { _ in }, transfer: @escaping (URL, URL, Bool) -> Void = { _, _, _ in },
+        duplicate: @escaping (URL) -> Void = { _ in }
     ) {
         self.fileHistory = fileHistory
+        self.transfer = transfer
+        self.duplicate = duplicate
         self.insertPath = insertPath
         self.openInEditor = openInEditor
         self.openExternally = openExternally

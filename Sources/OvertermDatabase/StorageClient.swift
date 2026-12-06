@@ -40,12 +40,18 @@ package protocol StorageClient: Actor {
     func keys(bucket: String, prefix: String) async throws -> [String]
     func read(bucket: String, key: String, range: ClosedRange<Int64>?) async throws -> Data
     func head(bucket: String, key: String) async throws -> StorageMetadata
+    /// Whether a file is at the key: false only on the store's 404 — a
+    /// refusal or a failure throws, never says "not there".
+    func exists(bucket: String, key: String) async throws -> Bool
     /// The whole file to `destination`, through a file on disk — never in
     /// memory; its progress reported, stopped when its Task is cancelled.
     func download(bucket: String, key: String, to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws
     func upload(bucket: String, key: String, file: URL, contentType: String?, progress: @escaping @Sendable (Double) -> Void) async throws
     func put(bucket: String, key: String, data: Data, contentType: String?) async throws
     func delete(bucket: String, keys: [String]) async throws
+    /// One file copied on the server, into a bucket and key of the same
+    /// store (DB-G11): S3's CopyObject, GCS's rewrite. Nothing is downloaded.
+    func copy(bucket: String, key: String, toBucket: String, key newKey: String) async throws
     /// A link that opens the file in a browser: presigned (S3), or the
     /// console's (GCS) — nil when there is none.
     func link(bucket: String, key: String, expires: TimeInterval) async throws -> URL?
@@ -198,15 +204,19 @@ package enum AWSProfile {
         let profile = name.isEmpty ? "default" : name
         let credentials = ini((try? String(contentsOf: home.appendingPathComponent(".aws/credentials"), encoding: .utf8)) ?? "")
         let config = ini((try? String(contentsOf: home.appendingPathComponent(".aws/config"), encoding: .utf8)) ?? "")
+        // No key in the file: what the AWS CLI exported for it, while it holds (DB-G10).
         guard let section = credentials[profile], let key = section["aws_access_key_id"], let secret = section["aws_secret_access_key"]
-        else { return nil }
+        else { return cached(profile) }
         let settings = config[profile == "default" ? "default" : "profile \(profile)"] ?? config[profile] ?? [:]
         return Credentials(accessKey: key, secretKey: secret, sessionToken: section["aws_session_token"], region: settings["region"])
     }
 
-    /// The profiles ~/.aws/credentials has.
+    /// The profiles ~/.aws/credentials has, and ~/.aws/config's — an SSO
+    /// one is only there (DB-G10).
     package static func names(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
-        ini((try? String(contentsOf: home.appendingPathComponent(".aws/credentials"), encoding: .utf8)) ?? "").keys.sorted()
+        let credentials = ini((try? String(contentsOf: home.appendingPathComponent(".aws/credentials"), encoding: .utf8)) ?? "").keys
+        let config = configProfiles(ini((try? String(contentsOf: home.appendingPathComponent(".aws/config"), encoding: .utf8)) ?? ""))
+        return Array(Set(credentials).union(config)).sorted()
     }
 
     package static func ini(_ text: String) -> [String: [String: String]] {

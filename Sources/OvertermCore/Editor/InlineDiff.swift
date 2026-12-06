@@ -75,6 +75,28 @@ package enum InlineDiff {
         hunk.lines.isEmpty ? hunk.lines.lowerBound == line : hunk.lines.contains(line)
     }
 
+    /// The hunk a press on the gutter's bar at `line` (0-based) means
+    /// (EDIT-G10): one whose lines hold it, or a deletion's mark — drawn on
+    /// the edge between the line above and `lines.lowerBound` — on either
+    /// side of that edge. Nil: no mark there.
+    package static func hunk(pressedAt line: Int, in hunks: [InlineDiffHunk]) -> Int? {
+        if let index = hunks.firstIndex(where: { !$0.lines.isEmpty && $0.lines.contains(line) }) { return index }
+        return hunks.firstIndex { $0.lines.isEmpty && ($0.lines.lowerBound == line || $0.lines.lowerBound == line + 1) }
+    }
+
+    /// What the gutter's popover says of `hunk`, the `index`th of `count`
+    /// against `base`: its title, and the base's lines it replaced — at
+    /// most `limit`, then how many more. Pure.
+    package static func popover(_ hunk: InlineDiffHunk, index: Int, count: Int, against base: String, limit: Int = 12) -> (title: String, body: String) {
+        let title = "Change \(index + 1) of \(count) against \(base)"
+        guard !hunk.removed.isEmpty else {
+            return (title, hunk.lines.count == 1 ? "A new line: \(base) has nothing here." : "\(hunk.lines.count) new lines: \(base) has nothing here.")
+        }
+        var lines = Array(hunk.removed.prefix(limit))
+        if hunk.removed.count > limit { lines.append("… \(hunk.removed.count - limit) more") }
+        return (title, lines.joined(separator: "\n"))
+    }
+
     /// The previous or next hunk from the caret's line, round the file.
     package static func step(fromLine line: Int, forward: Bool, in hunks: [InlineDiffHunk]) -> Int? {
         guard !hunks.isEmpty else { return nil }

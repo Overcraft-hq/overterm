@@ -101,7 +101,7 @@ extension E2ERunner {
         }
         var shownSources: [BrowserSession] = []
         let showSources = TerminalWindowController.showSources
-        TerminalWindowController.showSources = { shownSources.append($0) }
+        TerminalWindowController.showSources = { _, page in shownSources.append(page) }
         defer { TerminalWindowController.showSources = showSources }
         if let frame = BrowserSourceLink.frames(in: vendorError.message).first(where: { $0.url.path == "/vendor.js" }) {
             let outcome = await app.openBrowserFrame(frame, of: session)

@@ -108,6 +108,25 @@ extension E2ERunner {
         check("and opens", await eventually(3) { editor.active?.url?.standardizedFileURL == daily.standardizedFileURL })
         check("the tree picks up what was written", await eventually(5) { notes.tree?.allNotes.count == 4 }, "\(notes.tree?.allNotes.map(\.name) ?? [])")
 
+        // NOTE-G8: Previous and Next Daily Note step from the one open, to the nearest the vault has.
+        let earlier = notes.vault.dailyNote(for: Date().addingTimeInterval(-3 * 86400))
+        try? FileManager.default.createDirectory(at: earlier.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? "earlier\n".write(to: earlier, atomically: true, encoding: .utf8)
+        notes.reload()
+        _ = await eventually(5) { notes.index.paths.contains(notes.vault.relativePath(of: earlier)) }
+        app.openPreviousDailyNote(nil)
+        check(
+            "Previous Daily Note opens the nearest earlier one",
+            await eventually(3) { editor.active?.url?.standardizedFileURL == earlier.standardizedFileURL }, editor.active?.url?.path ?? "none")
+        app.openNextDailyNote(nil)
+        check("and Next Daily Note today's again", await eventually(3) { editor.active?.url?.standardizedFileURL == daily.standardizedFileURL })
+        editor.closeBuffers(editor.buffers.filter { $0.url?.standardizedFileURL == earlier.standardizedFileURL }, showing: editor.active)
+        try? FileManager.default.removeItem(at: earlier)
+        notes.reload()
+        _ = await eventually(5) { notes.tree?.allNotes.count == 4 }
+
+        await outgoingLinkChecks(notes: notes, root: root)
+        await taskFilterChecks(notes: notes)
         await readingView(notes: notes, root: root)
 
         // Renamed: every link to it written again, the open tab following.
@@ -330,6 +349,51 @@ extension E2ERunner {
 
     /// A note read as Obsidian draws it: links, embeds, callouts, math,
     /// mermaid; a link followed, a task ticked in the text.
+    /// NOTE-G1: the backlinks pane's Links to — the notes a note reaches,
+    /// then what isn't written yet, its Create writing and opening it.
+    private func outgoingLinkChecks(notes: NotesModel, root: URL) async {
+        guard let editor = app.editor else { return }
+        let linker = root.appendingPathComponent("Linker.md")
+        try? "See [[Welcome]], [[Welcome]] again, [[E2E Unwritten]] and ![[missing.png]].\n".write(to: linker, atomically: true, encoding: .utf8)
+        let unwritten = notes.vault.folderForNewNote(beside: linker).appendingPathComponent("E2E Unwritten.md")
+        defer {
+            let made = [linker, unwritten].map(\.standardizedFileURL)
+            editor.closeBuffers(editor.buffers.filter { $0.url.map { made.contains($0.standardizedFileURL) } ?? false }, showing: nil)
+            try? FileManager.default.removeItem(at: linker)
+            try? FileManager.default.removeItem(at: unwritten)
+            notes.reload()
+        }
+        notes.reload()
+        _ = await eventually(5) { notes.index.notes["Linker.md"] != nil }
+        let outgoing = notes.index.outgoing(of: "Linker.md")
+        check(
+            "Links to lists the notes a note reaches and the ones not written yet",
+            outgoing.written == ["Welcome.md"] && outgoing.unwritten == ["E2E Unwritten"], "\(outgoing)")
+        app.notesActions.createLinked("E2E Unwritten", linker)
+        check(
+            "Create writes a note not written yet, and opens it",
+            await eventually(3) { editor.active?.url?.standardizedFileURL == unwritten.standardizedFileURL }, editor.active?.url?.path ?? "none")
+    }
+
+    /// NOTE-G10: the vault's tasks have a filter field over them.
+    private func taskFilterChecks(notes: NotesModel) async {
+        let detail = notes.detail
+        let inVault = notes.tasksInVault
+        defer {
+            notes.detail = detail
+            notes.tasksInVault = inVault
+        }
+        app.showNotes(nil)
+        notes.detail = .tasks
+        notes.tasksInVault = true
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        guard let sidebar = app.sidebarItem?.viewController.view else { return check("the sidebar", false) }
+        check(
+            "the vault's tasks have a filter field",
+            await eventually(5) { Self.accessibilityElement("notesTasksFilter", in: sidebar) != nil })
+    }
+
     private func readingView(notes: NotesModel, root: URL) async {
         guard let editor = app.editor else { return }
         let rich = root.appendingPathComponent("Rich.md")
@@ -369,6 +433,8 @@ extension E2ERunner {
 
         ![[dot.png]]
 
+        ![[clip.m4a]]
+
         ![logo](https://images.example.test/logo.png)
         """.write(to: rich, atomically: true, encoding: .utf8)
         let dot = NSImage(size: NSSize(width: 6, height: 6))
@@ -379,6 +445,7 @@ extension E2ERunner {
         if let tiff = dot.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
             try? png.write(to: root.appendingPathComponent("dot.png"))
         }
+        try? Data(repeating: 0, count: 64).write(to: root.appendingPathComponent("clip.m4a"))
         notes.reload()
         _ = await eventually(3) { notes.index.notes["Rich.md"] != nil }
         app.openNote(rich)
@@ -398,6 +465,20 @@ extension E2ERunner {
         check("mermaid draws its diagram", await eventually(8) { reader.mermaidDrawn == 1 }, "\(reader.mermaidDrawn)")
         await readerFindChecks(reader)
         await remoteImageChecks(reader)
+        // NOTE-G4: the vault's audio embedded is a player, from the vault.
+        var player = ""
+        reader.webView.evaluateJavaScript("[...document.querySelectorAll('audio[controls]')].map(a => a.getAttribute('src')).join(' ')") { value, _ in
+            player = value as? String ?? ""
+        }
+        check("an embedded audio file is a player", await eventually(3) { player.hasPrefix("overterm-note://vault/") && player.hasSuffix("clip.m4a") }, player)
+        // NOTE-G13: Export Note as PDF… — the reading view printed to a file, in pages.
+        let pdf = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-e2e-note-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: pdf) }
+        var printed: Bool?
+        editor.printNote(saveTo: pdf) { printed = $0 }
+        check("Export Note as PDF… prints the reading view", await eventually(15) { printed != nil } && printed == true, "\(String(describing: printed))")
+        let head = (try? Data(contentsOf: pdf))?.prefix(5)
+        check("to a PDF file", await eventually(5) { (try? Data(contentsOf: pdf))?.starts(with: Data("%PDF-".utf8)) == true }, "\(head.map { Array($0) } ?? [])")
         var hasMath = false
         reader.webView.evaluateJavaScript("document.querySelectorAll('.katex').length") { value, _ in
             hasMath = (value as? Int ?? 0) > 0

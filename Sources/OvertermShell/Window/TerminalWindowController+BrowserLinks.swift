@@ -44,17 +44,10 @@ extension TerminalWindowController {
     // MARK: (a) A stack frame → the editor
 
     /// How the Web Inspector's Sources is opened when a frame isn't placed
-    /// in the checkout: WebKit's own `_inspector`; a scenario's stand-in.
-    package static var showSources: @MainActor (BrowserSession) -> Void = { page in
-        let selector = NSSelectorFromString("_inspector")
-        guard page.webView.responds(to: selector), let inspector = page.webView.perform(selector)?.takeUnretainedValue() as? NSObject else { return }
-        let sources = NSSelectorFromString("showResources")
-        let show = NSSelectorFromString("show")
-        if inspector.responds(to: sources) {
-            inspector.perform(sources)
-        } else if inspector.responds(to: show) {
-            inspector.perform(show)
-        }
+    /// in the checkout: the browser's own inspector, docked as its key
+    /// docks it; a scenario's stand-in.
+    package static var showSources: @MainActor (TerminalWindowController, BrowserSession) -> Void = { window, _ in
+        window.browser?.showInspectorSources()
     }
 
     /// The frame followed by `BrowserSourceLink`'s rule: the file opened at
@@ -72,7 +65,7 @@ extension TerminalWindowController {
             openInEditor(url, line: line, column: column)
         case .inspector(let reason):
             browser?.say(reason + " The Web Inspector's Sources shows it.")
-            Self.showSources(page)
+            Self.showSources(self, page)
         }
         return outcome
     }

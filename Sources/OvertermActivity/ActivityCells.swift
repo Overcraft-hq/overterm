@@ -86,7 +86,9 @@ package enum ActivityCells {
         case "address":
             return text(
                 row.reach, row.scope == .thisMac && row.forwardedBy == nil ? .text2 : .signal,
-                help: row.scope == .network ? "Anything that can route to this Mac reaches it — over IPv6 that may be the internet" : nil)
+                help: row.forwardedBy != nil
+                    ? ActivityPortRow.publishedHelp
+                    : row.scope == .network ? "Anything that can route to this Mac reaches it — over IPv6 that may be the internet" : nil)
         case "families": return text(row.familyWords, .text3)
         case "owner": return text(row.ownerText, row.portOwner == .pane ? .text2 : .text)
         case "process": return text(row.processText, row.kind == .connection ? .text2 : .text)

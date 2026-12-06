@@ -275,16 +275,64 @@ package final class NoteResources: NSObject, WKURLSchemeHandler {
     }
 
     private func answer(_ task: WKURLSchemeTask, url: URL, file: URL) {
+        let type = Self.mimeType(file.pathExtension)
+        // A medium is read by ranges (NOTE-G4): a player asks for one part
+        // at a time and plays nothing from a server that can't say which.
+        let size = try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int
+        if let size, let range = Self.byteRange(task.request.value(forHTTPHeaderField: "Range"), size: size) {
+            guard let handle = try? FileHandle(forReadingFrom: file) else {
+                task.didFailWithError(URLError(.fileDoesNotExist))
+                return
+            }
+            defer { try? handle.close() }
+            guard (try? handle.seek(toOffset: UInt64(range.lowerBound))) != nil,
+                let data = try? handle.read(upToCount: range.count)
+            else {
+                task.didFailWithError(URLError(.cannotOpenFile))
+                return
+            }
+            let response = HTTPURLResponse(
+                url: url, statusCode: 206, httpVersion: "HTTP/1.1",
+                headerFields: [
+                    "Content-Type": type, "Content-Length": "\(data.count)", "Accept-Ranges": "bytes",
+                    "Content-Range": "bytes \(range.lowerBound)-\(range.lowerBound + data.count - 1)/\(size)",
+                ])!
+            task.didReceive(response)
+            task.didReceive(data)
+            task.didFinish()
+            return
+        }
         guard let data = try? Data(contentsOf: file) else {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
         }
         let response = HTTPURLResponse(
             url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": Self.mimeType(file.pathExtension), "Content-Length": "\(data.count)"])!
+            headerFields: ["Content-Type": type, "Content-Length": "\(data.count)", "Accept-Ranges": "bytes"])!
         task.didReceive(response)
         task.didReceive(data)
         task.didFinish()
+    }
+
+    /// A `Range: bytes=a-b` header's bytes in a file of `size`: `a-`, `a-b`
+    /// and `-n` (the last n); nil for none, several, or one outside the
+    /// file — the whole file is answered then. Pure.
+    package static func byteRange(_ header: String?, size: Int) -> Range<Int>? {
+        guard let header, size > 0 else { return nil }
+        let spec = header.trimmingCharacters(in: .whitespaces)
+        guard spec.lowercased().hasPrefix("bytes="), !spec.contains(",") else { return nil }
+        let parts = spec.dropFirst(6).split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        guard parts.count == 2 else { return nil }
+        if parts[0].isEmpty {
+            guard let last = Int(parts[1]), last > 0 else { return nil }
+            return max(0, size - last)..<size
+        }
+        guard let start = Int(parts[0]), start >= 0, start < size else { return nil }
+        if parts[1].isEmpty { return start..<size }
+        guard let end = Int(parts[1]), end >= start else { return nil }
+        return start..<min(end + 1, size)
     }
 
     package func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { stopped.insert(ObjectIdentifier(task)) }
@@ -324,6 +372,11 @@ package final class NoteResources: NSObject, WKURLSchemeHandler {
         case "mp3": "audio/mpeg"
         case "m4a": "audio/mp4"
         case "wav": "audio/wav"
+        case "aac": "audio/aac"
+        case "flac": "audio/flac"
+        case "ogg": "audio/ogg"
+        case "webm": "video/webm"
+        case "ogv": "video/ogg"
         default: "application/octet-stream"
         }
     }

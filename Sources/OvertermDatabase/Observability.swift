@@ -5,14 +5,53 @@ import Foundation
 /// (series, log lines, traces, a trace's spans) parsed from each API's
 /// JSON, and a console's text as queries.
 
-/// The window a query looks at: the last so long, up to now.
-package enum TimeRange: String, CaseIterable, Identifiable, Sendable {
-    case m5 = "5m", m15 = "15m", m30 = "30m", h1 = "1h", h3 = "3h", h6 = "6h", h12 = "12h", d1 = "24h", d2 = "2d", d7 = "7d"
+/// The window a query looks at: the last so long, up to now — or, Custom,
+/// from one time to another (DB-G12).
+package enum TimeRange: Hashable, Identifiable, Sendable {
+    case m5, m15, m30, h1, h3, h6, h12, d1, d2, d7
+    case custom(start: Date, end: Date)
 
-    package var id: String { rawValue }
+    /// The menu's: every last-so-long.
+    package static let allCases: [TimeRange] = [.m5, .m15, .m30, .h1, .h3, .h6, .h12, .d1, .d2, .d7]
+
+    package var id: String {
+        switch self {
+        case .custom(let start, let end): "custom-\(Int(start.timeIntervalSince1970))-\(Int(end.timeIntervalSince1970))"
+        default: rawValue
+        }
+    }
+
+    /// A last-so-long's short name: `5m`, `1h`, `7d`.
+    package var rawValue: String {
+        switch self {
+        case .m5: "5m"
+        case .m15: "15m"
+        case .m30: "30m"
+        case .h1: "1h"
+        case .h3: "3h"
+        case .h6: "6h"
+        case .h12: "12h"
+        case .d1: "24h"
+        case .d2: "2d"
+        case .d7: "7d"
+        case .custom: "custom"
+        }
+    }
+
+    package var isCustom: Bool {
+        if case .custom = self { return true }
+        return false
+    }
+
+    /// A window from `start` to `end`, the earlier first, a second at least. Pure.
+    package static func between(_ start: Date, _ end: Date) -> TimeRange {
+        let (from, to) = start <= end ? (start, end) : (end, start)
+        return .custom(start: from, end: max(to, from.addingTimeInterval(1)))
+    }
 
     package var seconds: TimeInterval {
         switch self {
+        case .custom(let start, let end): max(1, end.timeIntervalSince(start))
         case .m5: 300
         case .m15: 900
         case .m30: 1800
@@ -38,13 +77,66 @@ package enum TimeRange: String, CaseIterable, Identifiable, Sendable {
         case .d1: "Last 24 hours"
         case .d2: "Last 2 days"
         case .d7: "Last 7 days"
+        case .custom(let start, let end): Self.span(start, end)
         }
     }
 
-    package func window(now: Date = Date()) -> (start: Date, end: Date) { (now.addingTimeInterval(-seconds), now) }
+    /// As a sentence says it: "the last hour", "from … to …".
+    package var phrase: String {
+        isCustom ? "window from \(title.replacingOccurrences(of: " – ", with: " to "))" : title.lowercased()
+    }
+
+    /// `2026-12-05 14:00 – 15:30`, the day said once when it is one; in
+    /// this Mac's time zone, never its locale's digits. Pure over `zone`.
+    package static func span(_ start: Date, _ end: Date, zone: TimeZone = .current) -> String {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.timeZone = zone
+        day.dateFormat = "yyyy-MM-dd HH:mm"
+        let time = DateFormatter()
+        time.locale = Locale(identifier: "en_US_POSIX")
+        time.timeZone = zone
+        time.dateFormat = "HH:mm"
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let sameDay = calendar.isDate(start, inSameDayAs: end)
+        return day.string(from: start) + " – " + (sameDay ? time.string(from: end) : day.string(from: end))
+    }
+
+    package func window(now: Date = Date()) -> (start: Date, end: Date) {
+        if case .custom(let start, let end) = self { return (start, end) }
+        return (now.addingTimeInterval(-seconds), now)
+    }
 
     /// A graph's resolution: about 300 points, never under a second.
     package var step: Int { max(1, Int(seconds / 300)) }
+}
+
+/// How often a PromQL graph is asked again while its console shows (DB-G12).
+package enum ObservabilityRefresh: String, CaseIterable, Identifiable, Sendable {
+    case off, s10, s30, m1, m5
+
+    package var id: String { rawValue }
+
+    package var seconds: Int? {
+        switch self {
+        case .off: nil
+        case .s10: 10
+        case .s30: 30
+        case .m1: 60
+        case .m5: 300
+        }
+    }
+
+    package var title: String {
+        switch self {
+        case .off: "Off"
+        case .s10: "Every 10 seconds"
+        case .s30: "Every 30 seconds"
+        case .m1: "Every minute"
+        case .m5: "Every 5 minutes"
+        }
+    }
 }
 
 // MARK: What came back

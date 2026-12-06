@@ -366,6 +366,10 @@ private struct AgentCard: View {
             Text(verbatim: "\(InfoText.cpu(usage.cpu)) · \(InfoText.memory(usage.footprint))")
                 .help("Its agent and every process under it: CPU (100% is one core) and memory, as Activity Monitor counts it")
                 .accessibilityIdentifier("overview.usage")
+            // Its last 15 minutes beside the number (6.12, ACT-G3).
+            if let strip = usage.strip {
+                CPUStripView(percents: strip, dark: theme.isDark, track: theme.text3, identifier: "overview.cpuStrip")
+            }
             ForEach(usage.servers.prefix(4)) { server in
                 Button {
                     if let url = server.url { onOpen?(url) }

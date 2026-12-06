@@ -259,6 +259,8 @@ final class ActivityRowsTests: XCTestCase {
         XCTAssertTrue(ActivityPageView.reading(hasRead: true, rated), "processes left for a later tick")
         XCTAssertEqual(
             ActivityPageView.emptySentence(.listening, scopedToRun: false), "Nothing of yours listens on a port. Other users' listeners aren't read.")
+        // ACT-G7: an empty Left Behind says what it can miss.
+        XCTAssertTrue(ActivityPageView.emptySentence(.leftBehind, scopedToRun: false).hasSuffix(ActivityPageView.leftBehindFolderCaveat))
         // The sentence follows the setting and what was read (ACT-U11).
         let read = Date(timeIntervalSince1970: 1_700_000_000)
         XCTAssertEqual(
