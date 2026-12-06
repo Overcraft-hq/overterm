@@ -4078,8 +4078,8 @@ extension E2ERunner {
         // the inspect its detail read names it still.
         fake.supersedeImage(of: pgID)
         let byID = await eventually(5) { docker.container(pgID).map(DockerClient.listsImageByID) == true }
-        let kept = docker.container(pgID).map { page.verbs(for: $0).contains { $0.label == "psql" } } == true
-        check("an image listed by its ID keeps its client", byID && kept, docker.container(pgID)?.Image ?? "gone")
+        let keepsClient = docker.container(pgID).map { page.verbs(for: $0).contains { $0.label == "psql" } } == true
+        check("an image listed by its ID keeps its client", byID && keepsClient, docker.container(pgID)?.Image ?? "gone")
         clients.removeAll()
         _ = page.press("q")
         check("and q opens it still", await eventually(5) { clients.last == psql }, clients.last ?? "nothing")
