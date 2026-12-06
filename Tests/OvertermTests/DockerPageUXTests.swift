@@ -223,6 +223,51 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertEqual(DockerStatsPane.span(stats), "last 1 min")
     }
 
+    // MARK: DOCK-U13
+
+    private func inspectText() throws -> String {
+        let object: [String: Any] = [
+            "Id": "abc", "Config": ["Env": ["A=1", "NGINX_PORT=80"], "Labels": [String: String](), "Image": "nginx"], "State": ["Status": "running"],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func testInspectFoldsByItsStructure() throws {
+        let outline = try DockerInspectOutline(inspectText())
+        let all = outline.visible(folded: [])
+        XCTAssertEqual(all.map(\.text), outline.lines, "nothing folded: every line")
+        let top = outline.visible(folded: outline.folds(deeperThan: 1))
+        let config = try XCTUnwrap(top.first { $0.text.contains("\"Config\"") })
+        XCTAssertTrue(config.text.hasSuffix("{ … },"), config.text)
+        XCTAssertNotNil(config.hidden)
+        XCTAssertFalse(top.contains { $0.text.contains("NGINX_PORT") })
+        XCTAssertEqual(top.first?.text, "{", "the outer object never folds at depth 1")
+        let state = try XCTUnwrap(top.first { $0.text.contains("\"State\"") })
+        XCTAssertTrue(state.text.hasSuffix("{ … }"), "the last key has no comma: \(state.text)")
+        XCTAssertEqual(outline.visible(folded: outline.folds(deeperThan: nil)).count, outline.lines.count)
+    }
+
+    func testASearchOpensTheFoldsAroundItsMatches() throws {
+        let outline = try DockerInspectOutline(inspectText())
+        let folded = outline.folds(deeperThan: 1)
+        XCTAssertEqual(outline.matches("nginx_port").count, 1, "any case")
+        let shown = outline.visible(folded: folded, query: "nginx_port")
+        XCTAssertTrue(shown.contains { $0.text.contains("NGINX_PORT=80") })
+        XCTAssertTrue(shown.contains { $0.text.contains("\"State\"") && $0.hidden != nil }, "a fold without a match stays folded")
+        XCTAssertEqual(outline.matches(""), [])
+    }
+
+    func testADoubleClickFindsItsLine() {
+        let starts = [0, 10, 25, 40]
+        XCTAssertEqual(DockerInspectText.Coordinator.line(at: 0, starts: starts), 0)
+        XCTAssertEqual(DockerInspectText.Coordinator.line(at: 9, starts: starts), 0)
+        XCTAssertEqual(DockerInspectText.Coordinator.line(at: 10, starts: starts), 1)
+        XCTAssertEqual(DockerInspectText.Coordinator.line(at: 39, starts: starts), 2)
+        XCTAssertEqual(DockerInspectText.Coordinator.line(at: 400, starts: starts), 3)
+        XCTAssertNil(DockerInspectText.Coordinator.line(at: 3, starts: []))
+    }
+
     func testBuildsAndModelsAreFiltered() {
         let builds = [
             DockerBuildRecord(

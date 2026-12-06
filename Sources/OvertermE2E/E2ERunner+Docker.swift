@@ -3805,6 +3805,21 @@ extension E2ERunner {
         check("CPU as docker stats works it out", abs((page.session?.usage?.cpuPercent ?? 0) - 8) < 0.01, "\(page.session?.usage?.cpuPercent ?? -1)")
         page.press("y")
         check("y opens Inspect, the engine's JSON — every page's raw view", await eventually(5) { page.session?.json?.contains("\"Config\"") == true })
+        // DOCK-U13: a text view with AppKit's find bar, foldable by the JSON's levels.
+        func inspectText() -> NSTextView? { Self.find(NSTextView.self, in: app.dockerView) { $0.accessibilityIdentifier() == "docker.inspect.text" } }
+        check(
+            "Inspect is searchable text", await eventually(5) { inspectText()?.string.contains("\"Config\"") == true && inspectText()?.usesFindBar == true },
+            inspectText().map { String($0.string.prefix(80)) } ?? "no text view")
+        if let json = page.session?.json {
+            let outline = DockerInspectOutline(json)
+            let top = outline.visible(folded: outline.folds(deeperThan: 1))
+            check(
+                "folded to its top-level keys, Config is one line", top.contains { $0.text.contains("\"Config\" : {") && $0.hidden != nil } && top.count < outline.lines.count,
+                "\(top.count) of \(outline.lines.count)")
+            check(
+                "a search opens the fold around its match",
+                outline.visible(folded: outline.folds(deeperThan: 1), query: "NGINX_PORT").contains { $0.text.contains("NGINX_PORT") })
+        }
         page.detailTab = .overview
         check("i, its key before, still does", page.press("i") && page.detailTab == .inspect)
         check("with its secrets hidden", page.session?.json?.contains("s3cr3t-value") == false && page.session?.json?.contains("API_TOKEN") == true)

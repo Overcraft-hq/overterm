@@ -85,32 +85,117 @@ package struct DockerFilesPane: View {
     }
 }
 
-/// The Inspect tab: the engine's JSON, secrets taken out.
+/// The Inspect tab: the engine's JSON, secrets taken out — searched and
+/// folded by its structure (DOCK-U13). The find field marks the lines that
+/// hold it and ↩ goes to the next; a fold opens around a match. A
+/// double-click on an object's or array's first line folds or unfolds it;
+/// Fold folds every level past the one picked. The text is an NSTextView's,
+/// so ⌘F in it is AppKit's find bar too.
 package struct DockerInspectPane: View {
     @ObservedObject package var session: ContainerSession
     @ObservedObject package var theme: ChromeTheme
     package let actions: DockerActions
+    @State private var query = ""
+    /// The openers folded, by the text's line.
+    @State private var folded: Set<Int> = []
+    /// The match ↩ last went to, among the matches.
+    @State private var current = 0
+    @State private var scrollToken = 0
 
     package var body: some View {
+        let outline = session.json.map(DockerInspectOutline.init)
+        let matches = outline?.matches(query) ?? []
         VStack(spacing: 0) {
-            HStack {
-                Text("As the engine says it, secrets hidden").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-                Spacer()
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                    TextField("Find in Inspect", text: $query)
+                        .textFieldStyle(.plain).font(.system(size: ChromeMetrics.text(11.5)))
+                        .onSubmit { next(matches) }
+                        .onChange(of: query) { _, _ in
+                            current = 0
+                            scrollToken += 1
+                        }
+                        .accessibilityLabel("Find in Inspect")
+                        .accessibilityIdentifier("docker.inspect.find")
+                    if !query.isEmpty {
+                        Text(verbatim: matches.isEmpty ? "none" : "\(min(current, matches.count - 1) + 1) of \(matches.count)")
+                            .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                            .accessibilityIdentifier("docker.inspect.matches")
+                    }
+                }
+                .padding(.horizontal, 7)
+                .frame(height: 22)
+                .background(RoundedRectangle(cornerRadius: 5).fill(theme.rowHover.opacity(0.7)))
+                .help("Lines holding it are marked; ↩ goes to the next")
+                Spacer(minLength: 4)
+                Menu("Fold") {
+                    Button("Top-Level Keys Only") { if let outline { folded = outline.folds(deeperThan: 1) } }
+                    Button("Two Levels") { if let outline { folded = outline.folds(deeperThan: 2) } }
+                    Button("Unfold All") { folded = [] }
+                }
+                .menuStyle(.borderlessButton).fixedSize().font(.system(size: ChromeMetrics.text(11.5)))
+                .disabled(outline == nil)
+                .help("Fold the JSON by its levels — or double-click an object's first line")
+                .accessibilityIdentifier("docker.inspect.fold")
                 Button("Copy") { if let json = session.json { actions.copy(json) } }.font(.system(size: ChromeMetrics.text(11.5))).disabled(session.json == nil)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Rectangle().fill(theme.border).frame(height: 1)
-            if let json = session.json {
-                let lines = json.split(separator: "\n", omittingEmptySubsequences: false)
-                LogTextView(
-                    count: lines.count, revision: json.hashValue, render: { range in lines[range].map { Self.line(String($0), theme: theme) } },
-                    wrap: false, follow: false, identifier: "docker.text")
+            if let outline {
+                let shown = outline.visible(folded: folded, query: query)
+                let target = matches.isEmpty ? nil : matches[min(current, matches.count - 1)]
+                DockerInspectText(
+                    lines: shown, render: { line in Self.line(line, query: query, current: line.source == target, theme: theme) },
+                    revision: Self.revision(shown, query: query, target: target, dark: theme.isDark),
+                    scrollTo: target.flatMap { source in shown.firstIndex { $0.source == source } }, scrollToken: scrollToken,
+                    toggle: { source in
+                        guard outline.blocks[source] != nil else { return }
+                        if folded.contains(source) { folded.remove(source) } else { folded.insert(source) }
+                    })
             } else {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onAppear { session.loadJSON() }
+    }
+
+    /// ↩: the next match, round again after the last.
+    private func next(_ matches: [Int]) {
+        guard !matches.isEmpty else { return }
+        current = (min(current, matches.count - 1) + 1) % matches.count
+        scrollToken += 1
+    }
+
+    private static func revision(_ shown: [DockerInspectOutline.Line], query: String, target: Int?, dark: Bool) -> Int {
+        var hasher = Hasher()
+        hasher.combine(shown.count)
+        for line in shown {
+            hasher.combine(line.source)
+            hasher.combine(line.hidden)
+        }
+        hasher.combine(shown.first?.text)
+        hasher.combine(query)
+        hasher.combine(target)
+        hasher.combine(dark)
+        return hasher.finalize()
+    }
+
+    /// A shown line: a fold's hidden count dimmed after it, a match marked,
+    /// the one ↩ went to more so.
+    package static func line(_ line: DockerInspectOutline.Line, query: String, current: Bool, theme: ChromeTheme) -> NSAttributedString {
+        let out = NSMutableAttributedString(attributedString: Self.line(line.text, theme: theme))
+        if let hidden = line.hidden {
+            out.append(
+                NSAttributedString(
+                    string: "  \(hidden) lines", attributes: [.font: LogStyle.font, .foregroundColor: theme.textNS.withAlphaComponent(0.4)]))
+        }
+        if DockerInspectOutline.holds(line.text, query) {
+            out.addAttribute(
+                .backgroundColor, value: NSColor.systemYellow.withAlphaComponent(current ? 0.45 : 0.18), range: NSRange(location: 0, length: out.length))
+        }
+        return out
     }
 
     /// A key in the text colour, its value dimmer.

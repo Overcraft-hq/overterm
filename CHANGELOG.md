@@ -243,6 +243,7 @@ version is tagged `v<version>`.
 - Docker: the engine menu's contexts are a real choice, the one in use ticked by the menu, and a remote engine's card is outlined and marked Remote, its host named
 - Docker: an empty Containers list offers Run an Image… (the Run window, as n) and Pull an Image… (Images) instead of only a sentence
 - Docker: a container's Stats keep the last 15 minutes while its detail is open and draw CPU, memory against its limit, network and disk as rates with the app's time charts — one cursor, values on hover, Copy Values as CSV — still read only while the tab shows
+- Docker: a container's Inspect can be searched — matching lines marked, ↩ to the next, AppKit's find bar on ⌘F in the text — and folded by the JSON's structure: Fold to the top-level keys or two levels, or double-click an object's first line; a fold opens around a match
 
 ## 1.6.8 — 2026-11-26
 
