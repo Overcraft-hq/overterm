@@ -5,7 +5,8 @@ import Foundation
 /// The request view's words before and after a send (issue-tracker#82):
 /// what Copy as cURL and Prettify say when they can't, the environment in
 /// the address bar and the response's summary, the undefined variables
-/// under it, a token typed into the file moved to the keychain, asked of
+/// under it, a token typed into the file moved to the keychain, a
+/// request's own timeout and redirects and a host's certificate, asked of
 /// the model
 /// the view draws from — never a keystroke. Each check puts the request
 /// back as it found it.
@@ -69,6 +70,39 @@ extension E2ERunner {
         }
         model.update { $0.authMode = .none }
         model.update { $0.remove("auth:bearer") }
+
+        // API-U7: the request's own timeout and redirects, in Bruno's settings block.
+        if let workspace = model.workspace {
+            model.update { file in
+                file.requestTimeout = 4000
+                file.followsRedirects = false
+            }
+            check(
+                "a request's timeout and redirects are Bruno's settings keys",
+                model.file.text.contains("  timeout: 4000\n") && model.file.text.contains("  followRedirects: false\n"), model.file.text)
+            let options = workspace.setup(for: model.url, file: model.file).options
+            check("…and Send uses them over the app's", options.timeout == 4 && !options.followRedirects, "\(options)")
+            model.update { file in
+                file.requestTimeout = nil
+                file.followsRedirects = nil
+            }
+            check("…back to the app's, the keys go", !model.file.text.contains("timeout:") && !model.file.text.contains("followRedirects"))
+
+            // A host's certificate let through for this collection, said beside the URL.
+            model.setURL("https://dev.overterm.test/echo")
+            check("the HTTPS host is known before Send", await eventually(3) { model.secureHost == "dev.overterm.test" }, "\(model.resolvedURL?.absoluteString ?? "none")")
+            check("its certificate is checked by default", !model.hostExcepted && model.certificateUnchecked == !Settings.shared.apiVerifyTLS)
+            model.setHostExcepted(true)
+            check("let through, it is said beside the URL", model.hostExcepted && model.certificateUnchecked)
+            check(
+                "…kept in Overterm's folder, not the collection's",
+                FileManager.default.fileExists(atPath: workspace.tls.file.path) && workspace.tls.file.path.hasPrefix(AppEnvironment.supportDirectory.path),
+                workspace.tls.file.path)
+            check("…and Send takes it unchecked", workspace.setup(for: model.url, file: model.file).options.trusts("dev.overterm.test"))
+            model.setHostExcepted(false)
+            check("checked again", !model.hostExcepted)
+            model.setURL("{{baseUrl}}/echo")
+        }
 
         // API-U9: said inline, never a beep alone.
         model.update { $0.authMode = .digest }

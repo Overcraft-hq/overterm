@@ -872,7 +872,8 @@ package enum SettingsSchema {
             requires: "api.enabled"),
         SettingSpec(
             key: "api.verifyTLS", section: .api, group: "Requests", title: "Check TLS certificates",
-            help: "Off: a server with a self-signed certificate (a local HTTPS dev server, say) answers too.", kind: .toggle,
+            help: "Off: a self-signed certificate (a local HTTPS dev server) is taken too. One host of a collection: a request's Settings tab.",
+            kind: .toggle,
             defaultValue: .bool(true), requires: "api.enabled"),
         SettingSpec(
             key: "api.discoverServers", section: .api, group: "Importing", title: "Look for an API the selected tab is serving",

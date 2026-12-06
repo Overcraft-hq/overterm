@@ -56,6 +56,8 @@ package final class APIWorkspace: ObservableObject {
     /// The last collection or folder run, for the right-hand pane.
     package let runner = APIRunner()
     package let secrets: APISecretStore
+    /// The hosts each collection lets through unchecked (API-U7).
+    package let tls: APITLSExceptions
     package let scripts: APIScriptRuntime
     /// What runs leave behind for the next — runtime variables, setEnvVar
     /// values, cookies — shared by every workspace of the window (APISession).
@@ -68,8 +70,9 @@ package final class APIWorkspace: ObservableObject {
 
     package init(
         secrets: APISecretStore = AppEnvironment.makeSecretStore(), scripts: APIScriptRuntime = .shared,
-        personalRoot: URL? = APIWorkspace.defaultPersonalRoot, session: APISession = APISession()
+        personalRoot: URL? = APIWorkspace.defaultPersonalRoot, session: APISession = APISession(), tls: APITLSExceptions? = nil
     ) {
+        self.tls = tls ?? APITLSExceptions()
         self.session = session
         self.secrets = secrets
         self.scripts = scripts
@@ -527,10 +530,21 @@ package final class APIWorkspace: ObservableObject {
 
     // MARK: Sending
 
+    /// The app's: Settings ▸ API Client.
     package var options: APIClient.Options {
         APIClient.Options(
             timeout: TimeInterval(Settings.shared.apiTimeout), followRedirects: Settings.shared.apiFollowRedirects,
             verifyTLS: Settings.shared.apiVerifyTLS)
+    }
+
+    /// A request's: its own `settings` block's timeout and redirects over
+    /// the app's, and the hosts its collection lets through unchecked.
+    package func requestOptions(for file: BruFile, collection root: URL?) -> APIClient.Options {
+        var options = self.options
+        if let timeout = file.requestTimeout { options.timeout = TimeInterval(timeout) / 1000 }
+        if let follow = file.followsRedirects { options.followRedirects = follow }
+        options.unverifiedHosts = tls.relaxed(in: root)
+        return options
     }
 
     /// Which environment a run uses. Spelled out, because nil meant two
@@ -587,10 +601,11 @@ package final class APIWorkspace: ObservableObject {
     {
         var setup = APIExecution.Setup(file: file)
         setup.requestName = file.name
-        setup.options = options
+        setup.options = requestOptions(for: file, collection: nil)
         var processEnv = ProcessInfo.processInfo.environment
         if let url { ensureLoaded(for: url) }
         if let url, let collection = collection(containing: url) {
+            setup.options = requestOptions(for: file, collection: collection.root)
             setup.collectionName = collection.name
             setup.collectionRoot = collection.root
             setup.collectionFile = collection.collectionFile

@@ -59,6 +59,19 @@ package struct APIRequestView: View {
                 .foregroundStyle(theme.text)
                 .onSubmit { model.send() }
                 .accessibilityIdentifier("apiURL")
+            if model.certificateUnchecked {
+                // Relaxed: said where the address is, every time.
+                Image(systemName: "lock.slash")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(APIResponseView.statusColor(400))
+                    .help(
+                        model.hostExcepted
+                            ? "\(model.secureHost ?? "This host")'s certificate isn't checked — this collection's exception, on this Mac (Settings tab)"
+                            : "TLS certificates aren't checked — Settings ▸ API Client"
+                    )
+                    .accessibilityLabel(Text("Certificate not checked"))
+                    .accessibilityIdentifier("apiTLSUnchecked")
+            }
             environmentChip
             Button {
                 model.send()
@@ -242,16 +255,86 @@ package struct APIRequestView: View {
     }
 
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle("Encode the URL", isOn: Binding(get: { model.file.encodesURL }, set: { value in model.update { $0.encodesURL = value } }))
-                .toggleStyle(.checkbox)
-                .font(.system(size: ChromeMetrics.text(12)))
-                .foregroundStyle(theme.text)
-            Text("Spaces and characters a URL can't hold are percent-encoded before it is sent.")
-                .font(.system(size: ChromeMetrics.text(11)))
-                .foregroundStyle(theme.text3)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Encode the URL", isOn: Binding(get: { model.file.encodesURL }, set: { value in model.update { $0.encodesURL = value } }))
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: ChromeMetrics.text(12)))
+                    .foregroundStyle(theme.text)
+                settingNote("Spaces and characters a URL can't hold are percent-encoded before it is sent.")
+                // Bruno's own keys in the file's settings block: `timeout`
+                // (ms) and `followRedirects`; empty or "App's", none written.
+                HStack(spacing: 8) {
+                    Text("Timeout").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).frame(width: 110, alignment: .leading)
+                    TextField(
+                        String("App's — \(Settings.shared.apiTimeout) s"),
+                        text: Binding(
+                            get: { model.file.requestTimeout.map { String($0) } ?? "" },
+                            set: { text in
+                                let digits = text.filter(\.isNumber)
+                                model.update { $0.requestTimeout = Int(digits) }
+                            })
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+                    .frame(width: 140)
+                    .accessibilityIdentifier("apiTimeout")
+                    Text("ms").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                }
+                HStack(spacing: 8) {
+                    Text("Redirects").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).frame(width: 110, alignment: .leading)
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { model.file.followsRedirects.map { $0 ? 1 : 0 } ?? -1 },
+                            set: { pick in model.update { $0.followsRedirects = pick < 0 ? nil : pick == 1 } })
+                    ) {
+                        Text(Settings.shared.apiFollowRedirects ? "App's — follow" : "App's — don't follow").tag(-1)
+                        Text("Follow").tag(1)
+                        Text("Don't follow").tag(0)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("apiRedirects")
+                }
+                settingNote("Kept in the file's settings block, as Bruno keeps them; empty, the app's from Settings ▸ API Client.")
+                Divider().padding(.vertical, 4)
+                certificateSetting
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(12)
+    }
+
+    /// The host's certificate: checked, or let through for this collection
+    /// — Overterm's own folder, never the collection's files.
+    @ViewBuilder private var certificateSetting: some View {
+        if let host = model.secureHost, model.collection != nil {
+            Toggle(
+                "Don't check \(host)'s TLS certificate in this collection",
+                isOn: Binding(get: { model.hostExcepted }, set: { model.setHostExcepted($0) })
+            )
+            .toggleStyle(.checkbox)
+            .font(.system(size: ChromeMetrics.text(12)))
+            .foregroundStyle(theme.text)
+            .accessibilityIdentifier("apiTLSException")
+            settingNote(
+                Settings.shared.apiVerifyTLS
+                    ? "For a server with a self-signed certificate. Kept on this Mac, not in the collection; every other host is checked."
+                    : "Settings ▸ API Client checks no certificate at all now.")
+            if let problem = model.tlsProblem {
+                APINoticeLine(text: problem, symbol: "exclamationmark.triangle.fill", color: APIResponseView.statusColor(500), theme: theme)
+            }
+        } else {
+            settingNote("TLS certificates are checked as Settings ▸ API Client says; an HTTPS host can be let through here, for this collection.")
+        }
+    }
+
+    private func settingNote(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: ChromeMetrics.text(11)))
+            .foregroundStyle(theme.text3)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func binding(_ path: WritableKeyPath<BruFile, [BruPair]>) -> Binding<[BruPair]> {

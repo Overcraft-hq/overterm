@@ -240,6 +240,7 @@ version is tagged `v<version>`.
 - API client: the request's address bar has an environment chip that opens the panel's environment menu, and the response's summary names the environment it was sent with
 - API client: a line under the address bar names the {{variables}} nothing defines — in the environment picked, or with none picked — before the request is sent
 - API client: a request's Token and API key fields are masked with a show/hide button, and a credential typed there as it is can be moved to a secret of the environment — {{name}} in the file, the value in the keychain
+- API client: a request's Settings tab sets its own timeout and redirects (Bruno's `timeout` and `followRedirects` keys) over the app's, and lets one HTTPS host of a collection through with its certificate unchecked — kept on this Mac, shown beside the URL
 
 ## 1.6.8 — 2026-11-26
 

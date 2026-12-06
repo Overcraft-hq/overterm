@@ -250,8 +250,55 @@ package final class APIRequestModel: ObservableObject {
     /// Works out `undefinedVariables` now: the plan's `unresolved`, made
     /// even when the plan itself would be refused.
     package func refreshUndefined() {
-        let names = APIRequestPlan.unresolved(file, context: planContext())
+        let context = planContext()
+        let names = APIRequestPlan.unresolved(file, context: context)
         if names != undefinedVariables { undefinedVariables = names }
+        // Where it goes, variables filled in: whose certificate the
+        // Settings tab and the address bar speak of.
+        let address = (try? APIRequestPlan.make(file, context: context))?.url
+        if address != resolvedURL { resolvedURL = address }
+    }
+
+    // MARK: TLS
+
+    /// The URL Send would reach, as last worked out with the undefined
+    /// variables (`refreshUndefined`); nil while it can't be made.
+    @Published package private(set) var resolvedURL: URL?
+    /// Why the last change to the host's certificate check wasn't kept.
+    @Published package var tlsProblem: String?
+
+    /// The HTTPS host Send would reach, lowercased.
+    package var secureHost: String? {
+        guard let url = resolvedURL, ["https", "wss"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { return nil }
+        return host.lowercased()
+    }
+
+    /// Whether that host's certificate would be taken unchecked — Settings
+    /// off for every request, or this collection's exception for the host.
+    /// Said beside the URL.
+    package var certificateUnchecked: Bool {
+        guard let host = secureHost, let workspace else { return false }
+        return workspace.requestOptions(for: file, collection: collection?.root).trusts(host)
+    }
+
+    /// Whether the collection lets this host through unchecked — its own
+    /// exception, not Settings'.
+    package var hostExcepted: Bool {
+        guard let host = secureHost, let workspace else { return false }
+        return workspace.tls.isRelaxed(host, in: collection?.root)
+    }
+
+    /// Lets the host through unchecked for this collection, or checks it
+    /// again — kept in Overterm's folder, never the collection's files.
+    package func setHostExcepted(_ excepted: Bool) {
+        guard let host = secureHost, let workspace, let collection else { return }
+        do {
+            try workspace.tls.set(excepted, host: host, in: collection.root)
+            tlsProblem = nil
+        } catch {
+            tlsProblem = error.localizedDescription
+        }
+        objectWillChange.send()
     }
 
     /// The request, what came back and how the tests went, to an agent —

@@ -219,4 +219,60 @@ final class APIRequestViewModelTests: XCTestCase {
         let collection = try XCTUnwrap(workspace.collection)
         XCTAssertEqual(workspace.environmentFile("Local", in: collection)?.variables.first?.value, "someone-elses-value")
     }
+
+    // MARK: API-U7 — a request's own timeout and redirects, a host's certificate
+
+    /// Bruno's own settings block, as its writer lays it out
+    /// (bruno-lang's settings fixtures).
+    func testBrunosSettingsKeysAreReadAndWrittenBackByteForByte() {
+        let text = "get {\n  url: http://x/\n}\n\nsettings {\n  encodeUrl: true\n  followRedirects: false\n  maxRedirects: 0\n  timeout: 60000\n}\n"
+        var file = BruFile(parsing: text)
+        XCTAssertEqual(file.text, text, "read and written back, the same bytes")
+        XCTAssertEqual(file.requestTimeout, 60000)
+        XCTAssertEqual(file.followsRedirects, false)
+        file.requestTimeout = 5000
+        XCTAssertEqual(file.text, text.replacingOccurrences(of: "timeout: 60000", with: "timeout: 5000"), "only the value changed")
+        XCTAssertEqual(BruFile(parsing: file.text).text, file.text)
+        file.followsRedirects = nil
+        file.requestTimeout = nil
+        XCTAssertEqual(file.text, "get {\n  url: http://x/\n}\n\nsettings {\n  encodeUrl: true\n  maxRedirects: 0\n}\n", "back to the app's: the keys go")
+        XCTAssertEqual(file.followsRedirects, false, "maxRedirects: 0 is Bruno's \"don't\" too")
+    }
+
+    func testInheritAndZeroAreTheAppsTimeout() {
+        XCTAssertNil(BruFile(parsing: "settings {\n  timeout: inherit\n}\n").requestTimeout)
+        XCTAssertNil(BruFile(parsing: "settings {\n  timeout: 0\n}\n").requestTimeout)
+        XCTAssertNil(BruFile(parsing: "get {\n  url: x\n}\n").followsRedirects)
+        var file = BruFile(parsing: "get {\n  url: x\n}\n")
+        file.requestTimeout = 1500
+        file.followsRedirects = true
+        XCTAssertEqual(file.text, "get {\n  url: x\n}\n\nsettings {\n  timeout: 1500\n  followRedirects: true\n}\n")
+        file.requestTimeout = nil
+        file.followsRedirects = nil
+        XCTAssertEqual(file.text, "get {\n  url: x\n}\n", "the block goes with its last key")
+    }
+
+    func testARequestsOptionsAreItsOwnOverTheApps() throws {
+        let tls = APITLSExceptions(file: dir.appendingPathComponent("support/API/RelaxedTLS.json"))
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil, tls: tls)
+        let root = dir.appendingPathComponent("c", isDirectory: true)
+        let file = BruFile(parsing: "get {\n  url: https://dev.local/\n}\n\nsettings {\n  timeout: 2500\n  followRedirects: false\n}\n")
+        var options = workspace.requestOptions(for: file, collection: root)
+        XCTAssertEqual(options.timeout, 2.5)
+        XCTAssertFalse(options.followRedirects)
+        XCTAssertEqual(workspace.requestOptions(for: BruFile(parsing: "get {\n  url: x\n}\n"), collection: root), workspace.options, "none: the app's")
+        try tls.set(true, host: "Dev.Local", in: root)
+        options = workspace.requestOptions(for: file, collection: root)
+        XCTAssertTrue(options.trusts("dev.local"))
+        XCTAssertEqual(options.trusts("api.example.com"), !Settings.shared.apiVerifyTLS, "every other host as Settings says")
+        XCTAssertFalse(workspace.requestOptions(for: file, collection: dir.appendingPathComponent("other")).unverifiedHosts.contains("dev.local"), "another collection's own")
+        // Kept on this Mac, in Overterm's folder: read again by the next.
+        XCTAssertTrue(APITLSExceptions(file: tls.file).isRelaxed("dev.local", in: root))
+        try tls.set(false, host: "dev.local", in: root)
+        XCTAssertFalse(APITLSExceptions(file: tls.file).isRelaxed("dev.local", in: root))
+    }
+
+    func testTheExceptionIsNeverInTheCollectionsFiles() {
+        XCTAssertTrue(APITLSExceptions.defaultFile.path.hasPrefix(AppEnvironment.supportDirectory.path))
+    }
 }

@@ -179,12 +179,19 @@ package final class APIClient: Sendable {
         package var timeout: TimeInterval = 30
         package var followRedirects = true
         package var verifyTLS = true
+        /// Hosts whose certificates aren't checked though `verifyTLS` is on:
+        /// the collection's own exceptions (APITLSExceptions), lowercased.
+        package var unverifiedHosts: Set<String> = []
 
-        package init(timeout: TimeInterval = 30, followRedirects: Bool = true, verifyTLS: Bool = true) {
+        package init(timeout: TimeInterval = 30, followRedirects: Bool = true, verifyTLS: Bool = true, unverifiedHosts: Set<String> = []) {
             self.timeout = timeout
             self.followRedirects = followRedirects
             self.verifyTLS = verifyTLS
+            self.unverifiedHosts = unverifiedHosts
         }
+
+        /// Whether `host`'s certificate is taken as it is.
+        package func trusts(_ host: String) -> Bool { !verifyTLS || unverifiedHosts.contains(host.lowercased()) }
     }
 
     private let session: URLSession
@@ -265,7 +272,7 @@ package final class APITaskDelegate: NSObject, URLSessionTaskDelegate, @unchecke
         _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
         completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
-        if !options.verifyTLS, challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+        if options.trusts(challenge.protectionSpace.host), challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
             let trust = challenge.protectionSpace.serverTrust
         {
             completionHandler(.useCredential, URLCredential(trust: trust))
