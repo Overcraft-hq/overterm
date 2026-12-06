@@ -366,6 +366,44 @@ package final class SettingsPageModel: ObservableObject {
     package func select(_ section: SettingsSection, settings: Settings, keybindings: Keybindings) {
         settleDraft(settings: settings, keybindings: keybindings) { [weak self] in self?.show(section) }
     }
+    // MARK: A section's Reset (SET-G7)
+
+    /// Whether a section's header offers Reset Section…: those drawn as
+    /// rows of settings. Keyboard Shortcuts has its own Reset All, Themes
+    /// picks through its gallery (and Back), About's are a few switches. Pure.
+    package nonisolated static func offersSectionReset(_ section: SettingsSection) -> Bool {
+        ![.shortcuts, .themes, .about].contains(section)
+    }
+
+    /// The settings Reset would take back: those the file sets, and any
+    /// held — in the section's order.
+    package func resettable(in section: SettingsSection, settings: Settings) -> [SettingSpec] {
+        SettingsSchema.specs(in: section).filter { settings.isSet($0.key) || settings.held[$0.key] != nil }
+    }
+
+    /// What the question says: the section, then every setting it takes
+    /// back by title and key, so nothing goes unnamed. Pure.
+    package nonisolated static func sectionResetQuestion(section: String, settings: [(title: String, key: String)]) -> (title: String, detail: String) {
+        let count = settings.count == 1 ? "This setting goes" : "These \(settings.count) settings go"
+        let lines = settings.map { "• \($0.title) (\($0.key))" }
+        return (
+            "Reset \(section) to Its Defaults?",
+            "\(count) back to the default, taken out of settings.json; the file's other lines and comments stay.\n\n" + lines.joined(separator: "\n")
+        )
+    }
+
+    /// Reset Section…: asked on the window, every setting named, then
+    /// taken back in one write. Nothing set: nothing asked.
+    package func askSectionReset(_ section: SettingsSection, settings: Settings) {
+        let specs = resettable(in: section, settings: settings)
+        guard !specs.isEmpty, let window = hostWindow?() else { return }
+        let question = Self.sectionResetQuestion(section: section.title, settings: specs.map { ($0.title, $0.key) })
+        let keys = specs.map(\.key)
+        WriteConfirmation(title: question.title, detail: question.detail, button: "Reset", destroys: true).present(on: window) { _ in
+            settings.reset(keys)
+        }
+    }
+
     /// Themes: the gallery's own search and filter, and — when a theme
     /// follows macOS — which of the two a pick goes to.
     @Published package var themeSearch = ""
@@ -519,6 +557,18 @@ package struct SettingsPageView: View {
                             .help("\(model.section.file): edits not saved" as String)
                             .accessibilityLabel(Text(verbatim: "\(model.section.file): edits not saved"))
                             .accessibilityIdentifier("settings.json.unsaved")
+                    }
+                    if model.mode == .ui && SettingsPageModel.offersSectionReset(model.section) {
+                        let count = model.resettable(in: model.section, settings: settings).count
+                        Button("Reset Section…") { model.askSectionReset(model.section, settings: settings) }
+                            .buttonStyle(.link)
+                            .disabled(count == 0)
+                            .help(
+                                count == 0
+                                    ? "Every setting here is at its default" as String
+                                    : "Put the \(count) settings changed here back to their defaults — asked first" as String
+                            )
+                            .accessibilityIdentifier("settings.resetSection")
                     }
                     Picker("", selection: $model.mode) {
                         Text("UI").tag(SettingsPageModel.Mode.ui)
