@@ -3700,6 +3700,35 @@ driving it are in the same window as the code.
 
 - **WebKit, the system's**: a WKWebView per page — nothing bundled. Web
   Inspector is the toolbar's 🔨 (or a right-click).
+- **Web Inspector, first-class** (`BrowserInspector`, browser Stage 1;
+  docs/design/browser/spikes.md, Section 2): Safari's own, through
+  WebKit's private `_inspector` — every call guarded by `responds(to:)`,
+  nothing from a "for testing" header, never `attach` or `detach` (they
+  write the dock side into the app's defaults). ⌥⌘I, ⌥⌘C (its Console) and
+  ⇧⌘C (element selection) are `KeyCommand`s scoped to the browser
+  (`KeyCommand.browser`): `BrowserViewController.handleKey` takes them
+  before the menu while the browser has the keyboard, View ▸ Web Inspector's
+  items carry no key, and Ghostty keeps ⌥⌘I in the terminal. The page's
+  web view sits in a frame-based container (`pageContainer`) named with
+  `_setInspectorAttachmentView:`, so WebKit docks the inspector beside it
+  in the page area; the side and the size are WebKit's, one for the app,
+  set by the inspector's own buttons and divider. Open or shut is the
+  page's (`BrowserSession.inspectorWanted`): read from the inspector when
+  the page leaves the screen — parked, the column shut, narrowed or given
+  to the simulator — then closed, and opened again when the page shows if
+  it fits (`BrowserInspectorMemory`); `setZoomed` closes it before the
+  column narrows. Leaving wide grew the window (1400 → 2140 pt), which
+  Spike P1 put down to the docked inspector; measured again it grew with
+  none: the terminal's column holds least (250), so uncollapsing it could
+  take nothing from the wide column (255) and the split view widened the
+  window. `setZoomed` now drops the zoomed column's holding priority below
+  every other while the rest come back, holds it at its width from before
+for that one layout, and keeps the window's frame. Room is
+  `BrowserInspectorPlace`: under 500 pt WebKit only opens its own window,
+  so the person's press widens the column first; after `show`, a page left
+  under 320 × 160 widens it too. Without `_setInspectorAttachmentView:`
+  WebKit docks where it likes or opens its window; without `_inspector`
+  the right-click's Inspect Element is the way in.
 - **Cookies and site data** (`BrowserDataStores`, BROW-G8): one store
   shared by every page — WebKit's default, as before — or, with
   Settings ▸ Browser ▸ Cookies and site data (`browser.isolation`), one

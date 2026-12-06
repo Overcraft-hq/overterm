@@ -59,7 +59,11 @@ package final class BrowserColumnController: NSViewController {
 
     private func apply() {
         guard isViewLoaded else { return }
+        // The simulator taking the column, or the column shutting: the
+        // page's inspector closed first; back on the page, opened again.
+        if mode != .web || !isColumnOpen { browser.inspectorPlaceWillChange() }
         browser.view.isHidden = mode != .web
+        if mode == .web, isColumnOpen { browser.inspectorPlaceDidChange() }
         simulator.view.isHidden = mode != .simulator
         if mode == .simulator && isColumnOpen {
             simulator.activate()

@@ -37,6 +37,13 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// `onAgentBlocked` hears of it.
     package var agentGuard: ((URL) -> Bool)?
     package var onAgentBlocked: ((BlockedNavigation) -> Void)?
+    /// Its Web Inspector was open when the page last left the screen: it
+    /// opens again when the page shows (`BrowserInspectorMemory`). Whether
+    /// it docks below or to a side, and how big, is WebKit's, for the app.
+    package var inspectorWanted = false
+    /// Wanted, but closed by Overterm, not by the person: the page went off
+    /// screen, or its place had no room for it.
+    package var inspectorHeld = false
     /// View ▸ Develop's switches for this page alone (`BrowserDevelop.swift`).
     package var develop = BrowserDevelopSettings()
 
@@ -188,6 +195,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         } else {
             webView.load(URLRequest(url: url))
         }
+        // Where the page is going, now: WebKit's own URL reaches `url` a
+        // turn later (`KeyValueWatcher`), and a second link opened in that
+        // turn saw a page with no address — the link to another site took
+        // the place of the first instead of a page of its own (BROW-U5).
+        stoppedAt = nil
+        if self.url != url { self.url = url }
     }
 
     /// Loads `url` and waits for it (or `timeout`): what an agent's
