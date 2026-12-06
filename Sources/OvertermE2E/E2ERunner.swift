@@ -1227,18 +1227,9 @@ package final class E2ERunner {
         // private hook that does nothing at all unless developer extras
         // are switched on in the configuration — the button looked dead
         // for exactly that reason, and nothing here would have said so.
-        app.browser?.showInspector()
-        check(
-            "the hammer opens the Web Inspector",
-            await eventually(5) { (session.webView.value(forKey: "_isBeingInspected") as? Bool) == true },
-            "\(session.webView.value(forKey: "_isBeingInspected") as Any)")
-        // Shut again: an inspector window left open would sit over
-        // everything the rest of this scenario does.
-        if let inspector = session.webView.perform(NSSelectorFromString("_inspector"))?.takeUnretainedValue() as? NSObject,
-            inspector.responds(to: NSSelectorFromString("close"))
-        {
-            inspector.perform(NSSelectorFromString("close"))
-        }
+        // Browser Stage 1: docked in the column and wide, parked, the
+        // window kept (E2ERunner+BrowserInspector).
+        await browserInspectorChecks(tab: tab, session: session)
         check("the address bar shows it", app.browser?.address.stringValue.hasSuffix("page.html") == true)
         await browserFindAndZoomChecks(session: session)
         await browserConsoleChecks(session: session)

@@ -29,6 +29,7 @@ extension TerminalWindowController {
             guard let self else { return }
             self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)
         }
+        browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
         if let simulator = browserColumn?.simulator {
@@ -155,6 +156,17 @@ extension TerminalWindowController {
         }
     }
 
+    /// View ▸ Web Inspector's items: the showing page's inspector (the keys
+    /// act only while the browser has the keyboard, `KeyCommand.browser`).
+    @objc package func toggleWebInspector(_ sender: Any?) { browser?.performBrowserCommand("browser.inspector") }
+    @objc package func showWebConsole(_ sender: Any?) { browser?.performBrowserCommand("browser.console") }
+    @objc package func startElementSelection(_ sender: Any?) { browser?.performBrowserCommand("browser.selectElement") }
+
+    /// The column is up, on the browser, with a page in it.
+    package var isBrowserPageShowing: Bool {
+        Settings.shared.browserEnabled && browserItem?.isCollapsed == false && browserColumn?.mode == .web && browser?.session != nil
+    }
+
     /// Focus the Browser's Address (BROW-U3): the keyboard in the address
     /// field from anywhere — the terminal too — the column opened on the
     /// browser first if it is shut or on the simulator. Unlike ⇧⌘B it never
@@ -260,6 +272,8 @@ extension TerminalWindowController {
 
     /// The column goes, without saying what takes its place.
     private func hideBrowserColumn() {
+        // Its page's inspector closed first, opened again with the column.
+        browser?.inspectorPlaceWillChange()
         if zoomedColumn == .browser { setZoomed(nil) }
         browserItem.map { Motion.shared.setCollapsed($0, true) }
         browserButton.isOpen = false
