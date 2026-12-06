@@ -291,6 +291,19 @@ final class APIRequestViewModelTests: XCTestCase {
         XCTAssertEqual(one.relaxed(in: root), ["api.local", "third.local"])
     }
 
+    /// A kept-alive connection was trusted when it was made: the client
+    /// makes a new one when trust is taken back, and only then.
+    func testTrustTakenBackIsTold() {
+        var ledger = APIClient.TrustLedger()
+        XCTAssertFalse(ledger.revokes(.init()), "nothing trusted before")
+        XCTAssertFalse(ledger.revokes(.init(unverifiedHosts: ["dev.local"])), "one more trusted")
+        XCTAssertFalse(ledger.revokes(.init(unverifiedHosts: ["dev.local", "api.local"])))
+        XCTAssertTrue(ledger.revokes(.init(unverifiedHosts: ["api.local"])), "an exception taken off")
+        XCTAssertFalse(ledger.revokes(.init(unverifiedHosts: ["api.local"])), "told once")
+        XCTAssertFalse(ledger.revokes(.init(verifyTLS: false)), "Settings checks none: nothing taken back")
+        XCTAssertTrue(ledger.revokes(.init(unverifiedHosts: ["api.local"])), "Settings checks again")
+    }
+
     func testTheExceptionIsNeverInTheCollectionsFiles() {
         XCTAssertTrue(APITLSExceptions.defaultFile.path.hasPrefix(AppEnvironment.supportDirectory.path))
     }
