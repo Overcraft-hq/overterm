@@ -126,6 +126,7 @@ extension E2ERunner {
         _ = await eventually(5) { notes.tree?.allNotes.count == 4 }
 
         await outgoingLinkChecks(notes: notes, root: root)
+        await taskFilterChecks(notes: notes)
         await readingView(notes: notes, root: root)
 
         // Renamed: every link to it written again, the open tab following.
@@ -372,6 +373,25 @@ extension E2ERunner {
         check(
             "Create writes a note not written yet, and opens it",
             await eventually(3) { editor.active?.url?.standardizedFileURL == unwritten.standardizedFileURL }, editor.active?.url?.path ?? "none")
+    }
+
+    /// NOTE-G10: the vault's tasks have a filter field over them.
+    private func taskFilterChecks(notes: NotesModel) async {
+        let detail = notes.detail
+        let inVault = notes.tasksInVault
+        defer {
+            notes.detail = detail
+            notes.tasksInVault = inVault
+        }
+        app.showNotes(nil)
+        notes.detail = .tasks
+        notes.tasksInVault = true
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        guard let sidebar = app.sidebarItem?.viewController.view else { return check("the sidebar", false) }
+        check(
+            "the vault's tasks have a filter field",
+            await eventually(5) { Self.accessibilityElement("notesTasksFilter", in: sidebar) != nil })
     }
 
     private func readingView(notes: NotesModel, root: URL) async {
