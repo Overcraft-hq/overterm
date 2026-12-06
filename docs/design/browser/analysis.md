@@ -774,8 +774,10 @@ not part of this plan.
 
 ### 4.9 Open design questions
 
-Recommended answers are built unless the owner says otherwise; only
-these three are worth a word before code.
+Decided on 2026-12-06 by the owner: all three as recommended. The
+Browser Page's pages are the window's; an address opened from the rail
+goes beside the terminal by default (`browser.opensIn`); the existing
+`browser.isolation` setting is left alone.
 
 - **Q1. The Browser Page's pages: the window's, or the app's?**
   Recommended: the window's (4.1). The app's would follow Docker's
