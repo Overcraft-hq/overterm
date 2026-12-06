@@ -5944,9 +5944,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Close Anyway")
             alert.beginSheetModal(for: sender) { [weak self] response in
-                guard response == .alertSecondButtonReturn else { return }
+                guard response == .alertSecondButtonReturn, let self else { return }
+                // This question was the window's close question; a terraform
+                // write in a pane still asks its own (4.8) before anything closes.
+                let guarded = self.terraformCloseGuard(tabs: self.store.tabs, path: .window) { [weak self] in
+                    self?.closeConfirmed = true
+                    sender.close()
+                }
+                if guarded { return }
                 // Asked: the quit that follows the last window asks nothing again.
-                self?.closeConfirmed = true
+                self.closeConfirmed = true
                 sender.close()
             }
             return false
