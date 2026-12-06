@@ -42,7 +42,7 @@ extension TerminalWindowController {
         let model = DatabaseModel.shared
         switch row.role {
         case .connection, .saved, .schema, .table, .folder:
-            model.setOpen(row, !model.expanded.contains(row.key))
+            model.setOpen(row, !model.isOpen(row.key))
         case .savedQuery(let query):
             insertInDatabaseConsole(row.connection, query.text)
         case .column:

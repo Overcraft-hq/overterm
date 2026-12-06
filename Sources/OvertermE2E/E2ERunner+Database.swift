@@ -126,6 +126,7 @@ extension E2ERunner {
         await databaseLostChecks(connection, console: console)
         await databaseTreeKeyChecks(connection)
         await databaseSavedQueryChecks(connection, editor: editor)
+        await databaseFilterChecks(connection)
         await duckdbChecks()
         await kafkaRESTChecks()
         await kafkaChecks()

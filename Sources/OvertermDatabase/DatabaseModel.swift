@@ -344,7 +344,14 @@ package final class DatabaseModel: ObservableObject {
     package var storageSessions: [UUID: StorageSession] = [:]
     /// Open folders of the tree: connection ids, `id/schema`, `id/schema/table`.
     @Published package var expanded: Set<String> = []
-    @Published package var filter = ""
+    /// The panel's filter (DB-U11): connections and saved queries by name,
+    /// and what is already read — tables, columns, listed files — opened
+    /// to show a match; nothing read for it.
+    @Published package var filter = "" {
+        didSet { revealed = reveals(filter) }
+    }
+    /// The folders open to show a match of the filter, beside `expanded`.
+    @Published package private(set) var revealed: Set<String> = []
     /// The row the keyboard stands on (DB-U1), by its tree key: ↑↓ move
     /// it, → ← open and close, ↩ does the row's click, `m` its menu.
     @Published package var keyRow: String?

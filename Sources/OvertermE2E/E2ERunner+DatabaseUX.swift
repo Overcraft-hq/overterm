@@ -119,6 +119,25 @@ extension E2ERunner {
             editor.textView.string)
     }
 
+    /// DB-U11: the filter finds a column already read and opens the tree
+    /// down to it; nothing matching shows nothing.
+    func databaseFilterChecks(_ connection: DatabaseConnection) async {
+        let model = DatabaseModel.shared
+        let session = model.session(connection)
+        await session.open()
+        await session.loadTables("main")
+        await session.loadColumns("main")
+        let key = connection.id.uuidString
+        model.collapse(key)
+        model.filter = "note"
+        let column = "\(key)/main/orders#note"
+        check("a column already read is found, the tree opened to it", model.keyRows().contains { $0.key == column }, "\(model.keyRows().map(\.key))")
+        model.filter = "nothing-is-called-this"
+        check("nothing matching: no rows", model.keyRows().isEmpty, "\(model.keyRows().map(\.key))")
+        model.filter = ""
+        check("cleared: every connection again", model.keyRows().filter { $0.parent == nil }.count == model.store.connections.count)
+    }
+
     /// DB-U1: the grid's keys and the console's bindable commands, on an
     /// editable result.
     func databaseGridKeyChecks(editor: EditorViewController, console: SQLConsole, rows: ResultEditor) async {

@@ -93,10 +93,16 @@ package struct DatabasePanelView: View {
                 empty
             } else {
                 filterField
+                if !model.filter.isEmpty {
+                    // What it searches, said while it does (DB-U11).
+                    Text(verbatim: DatabaseModel.filterNote).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                        .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 4)
+                        .accessibilityIdentifier("databaseFilterNote")
+                }
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(store.connections) { connection in
+                            ForEach(store.connections.filter(model.shows)) { connection in
                                 if connection.kind.isStorage {
                                     StorageTree(
                                         connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
@@ -212,7 +218,7 @@ private struct ConnectionTree: View {
 
     var body: some View {
         TreeRow(
-            depth: 0, open: model.expanded.contains(key), symbol: connection.kind.symbol, title: connection.name, detail: connection.summary,
+            depth: 0, open: model.isOpen(key), symbol: connection.kind.symbol, title: connection.name, detail: connection.summary,
             dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
             model.press(key)
@@ -221,7 +227,7 @@ private struct ConnectionTree: View {
         .id(key)
         .contextMenu { RowMenuEntries(DatabaseRowMenus.connection(connection, session: session, model: model, actions: actions)) }
         .accessibilityIdentifier("connection-\(connection.name)")
-        if model.expanded.contains(key) {
+        if model.isOpen(key) {
             SavedQueriesTree(connection: connection, model: model, theme: theme, actions: actions)
             switch session.state {
             case .connecting:
@@ -262,7 +268,7 @@ private struct ConnectionTree: View {
     @ViewBuilder private func schemaTree(_ schema: String) -> some View {
         let key = "\(self.key)/\(schema)"
         TreeRow(
-            depth: 1, open: model.expanded.contains(key), symbol: "folder", title: schema,
+            depth: 1, open: model.isOpen(key), symbol: "folder", title: schema,
             detail: session.schema == schema ? "default" : nil, dot: nil, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
             model.press(key)
@@ -273,9 +279,9 @@ private struct ConnectionTree: View {
         }
         .id(key)
         .contextMenu { RowMenuEntries(DatabaseRowMenus.schema(schema, connection: connection, session: session, actions: actions)) }
-        if model.expanded.contains(key) {
+        if model.isOpen(key) {
             if let tables = session.tables[schema] {
-                let shown = model.shownTables(tables)
+                let shown = model.shownTables(tables, session: session)
                 if shown.isEmpty { note(tables.isEmpty ? "No tables" : "Nothing matches", depth: 2) }
                 ForEach(shown, id: \.self) { table in tableTree(table) }
             } else {
@@ -287,7 +293,7 @@ private struct ConnectionTree: View {
     @ViewBuilder private func tableTree(_ table: CatalogTable) -> some View {
         let key = "\(self.key)/\(table.schema)/\(table.name)"
         TreeRow(
-            depth: 2, open: model.expanded.contains(key), symbol: table.isView ? "eye" : "tablecells", title: table.name, detail: table.detail,
+            depth: 2, open: model.isOpen(key), symbol: table.isView ? "eye" : "tablecells", title: table.name, detail: table.detail,
             dot: nil, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
             model.press(key)
@@ -295,7 +301,7 @@ private struct ConnectionTree: View {
         }
         .id(key)
         .contextMenu { RowMenuEntries(DatabaseRowMenus.table(table, connection: connection, actions: actions)) }
-        if model.expanded.contains(key) {
+        if model.isOpen(key) {
             let columns = session.columns(of: table.name, in: table.schema)
             ForEach(columns, id: \.self) { column in
                 let columnKey = DatabaseModel.columnKey(key, column)
@@ -310,8 +316,8 @@ private struct ConnectionTree: View {
     }
 
     private func toggle(_ key: String, load: @escaping () async -> Void) {
-        if model.expanded.contains(key) {
-            model.expanded.remove(key)
+        if model.isOpen(key) {
+            model.collapse(key)
         } else {
             open(key, load: load)
         }
@@ -399,12 +405,12 @@ private struct StorageTree: View {
 
     var body: some View {
         TreeRow(
-            depth: 0, open: model.expanded.contains(key), symbol: connection.kind == .gcs ? "cloud" : "externaldrive.connected.to.line.below",
+            depth: 0, open: model.isOpen(key), symbol: connection.kind == .gcs ? "cloud" : "externaldrive.connected.to.line.below",
             title: connection.name, detail: connection.summary, dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
             model.press(key)
-            if model.expanded.contains(key) {
-                model.expanded.remove(key)
+            if model.isOpen(key) {
+                model.collapse(key)
             } else {
                 model.expanded.insert(key)
                 Task { await session.open() }
@@ -413,7 +419,7 @@ private struct StorageTree: View {
         .id(key)
         .contextMenu { RowMenuEntries(DatabaseRowMenus.storageConnection(connection, session: session, model: model, actions: actions)) }
         .accessibilityIdentifier("connection-\(connection.name)")
-        if model.expanded.contains(key) {
+        if model.isOpen(key) {
             switch session.state {
             case .connecting: note("Connecting…", depth: 1)
             case .failed(let message): note(message, depth: 1, error: true)
@@ -460,12 +466,12 @@ private struct StorageFolder: View {
 
     var body: some View {
         TreeRow(
-            depth: depth, open: model.expanded.contains(treeKey), symbol: prefix.isEmpty ? "archivebox" : "folder", title: title,
+            depth: depth, open: model.isOpen(treeKey), symbol: prefix.isEmpty ? "archivebox" : "folder", title: title,
             detail: nil, dot: nil, theme: theme, targeted: targeted, keyed: model.keyRow == treeKey, anchor: model.keyAnchor
         ) {
             model.press(treeKey)
-            if model.expanded.contains(treeKey) {
-                model.expanded.remove(treeKey)
+            if model.isOpen(treeKey) {
+                model.collapse(treeKey)
             } else {
                 model.expanded.insert(treeKey)
                 Task { await session.load(bucket, prefix) }
@@ -484,15 +490,15 @@ private struct StorageFolder: View {
             RowMenuEntries(DatabaseRowMenus.folder(bucket: bucket, prefix: prefix, treeKey: treeKey, session: session, model: model, actions: actions))
         }
         .help(session.client.path(bucket: bucket, key: prefix) + (session.connection.readOnly ? "" : " — drop files here to upload"))
-        if model.expanded.contains(treeKey) {
+        if model.isOpen(treeKey) {
             if let listing = session.listing(bucket, prefix) {
                 if listing.folders.isEmpty, listing.objects.isEmpty { StorageNote(text: "Empty", depth: depth + 1, theme: theme) }
-                ForEach(listing.folders, id: \.self) { folder in
+                ForEach(model.shownFolders(listing, bucket: bucket, key: treeKey), id: \.self) { folder in
                     StorageFolder(
                         bucket: bucket, prefix: folder, depth: depth + 1, session: session, model: model, theme: theme, actions: actions,
                         treeKey: treeKey + "/" + folder)
                 }
-                ForEach(listing.objects, id: \.key) { object in
+                ForEach(model.shownObjects(listing), id: \.key) { object in
                     StorageFile(
                         bucket: bucket, object: object, depth: depth + 1, session: session, model: model, theme: theme, actions: actions, parent: prefix,
                         treeKey: DatabaseModel.objectKey(treeKey, object))
@@ -613,19 +619,19 @@ private struct SavedQueriesTree: View {
     let actions: DatabaseActions
 
     var body: some View {
-        let queries = model.saved(for: connection.id)
+        let queries = model.shownSaved(connection)
         if !queries.isEmpty {
             let key = "\(connection.id.uuidString)/saved"
             TreeRow(
-                depth: 1, open: model.expanded.contains(key), symbol: "bookmark", title: "Saved", detail: "\(queries.count)", dot: nil, theme: theme,
+                depth: 1, open: model.isOpen(key), symbol: "bookmark", title: "Saved", detail: "\(queries.count)", dot: nil, theme: theme,
                 keyed: model.keyRow == key, anchor: model.keyAnchor
             ) {
                 model.press(key)
-                if model.expanded.contains(key) { model.expanded.remove(key) } else { model.expanded.insert(key) }
+                if model.isOpen(key) { model.collapse(key) } else { model.expanded.insert(key) }
             }
             .id(key)
             .accessibilityIdentifier("saved-\(connection.name)")
-            if model.expanded.contains(key) {
+            if model.isOpen(key) {
                 ForEach(queries) { query in
                     let queryKey = DatabaseModel.savedQueryKey(query)
                     TreeRow(

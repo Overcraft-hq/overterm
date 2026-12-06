@@ -33,8 +33,9 @@ extension DatabaseModel {
         var rows: [DatabaseTreeRow] = []
         for connection in store.connections {
             let key = connection.id.uuidString
+            guard shows(connection) else { continue }
             rows.append(DatabaseTreeRow(key: key, parent: nil, connection: connection, role: .connection, expandable: true))
-            guard expanded.contains(key) else { continue }
+            guard isOpen(key) else { continue }
             if connection.kind.isStorage {
                 guard let storage = storageSessions[connection.id], storage.isOpen else { continue }
                 for bucket in storage.buckets {
@@ -42,11 +43,11 @@ extension DatabaseModel {
                 }
                 continue
             }
-            let queries = saved(for: connection.id)
+            let queries = shownSaved(connection)
             if !queries.isEmpty {
                 let savedKey = "\(key)/saved"
                 rows.append(DatabaseTreeRow(key: savedKey, parent: key, connection: connection, role: .saved, expandable: true))
-                if expanded.contains(savedKey) {
+                if isOpen(savedKey) {
                     for query in queries {
                         rows.append(
                             DatabaseTreeRow(
@@ -58,11 +59,11 @@ extension DatabaseModel {
             for schema in session.schemas {
                 let schemaKey = "\(key)/\(schema)"
                 rows.append(DatabaseTreeRow(key: schemaKey, parent: key, connection: connection, role: .schema(schema), expandable: true))
-                guard expanded.contains(schemaKey), let tables = session.tables[schema] else { continue }
-                for table in shownTables(tables) {
+                guard isOpen(schemaKey), let tables = session.tables[schema] else { continue }
+                for table in shownTables(tables, session: session) {
                     let tableKey = "\(key)/\(table.schema)/\(table.name)"
                     rows.append(DatabaseTreeRow(key: tableKey, parent: schemaKey, connection: connection, role: .table(table), expandable: true))
-                    guard expanded.contains(tableKey) else { continue }
+                    guard isOpen(tableKey) else { continue }
                     for column in session.columns(of: table.name, in: table.schema) {
                         rows.append(
                             DatabaseTreeRow(key: Self.columnKey(tableKey, column), parent: tableKey, connection: connection, role: .column(column), expandable: false))
@@ -77,11 +78,11 @@ extension DatabaseModel {
         _ rows: inout [DatabaseTreeRow], connection: DatabaseConnection, storage: StorageSession, bucket: String, prefix: String, key: String, parent: String
     ) {
         rows.append(DatabaseTreeRow(key: key, parent: parent, connection: connection, role: .folder(bucket: bucket, prefix: prefix), expandable: true))
-        guard expanded.contains(key), let listing = storage.listing(bucket, prefix) else { return }
-        for folder in listing.folders {
+        guard isOpen(key), let listing = storage.listing(bucket, prefix) else { return }
+        for folder in shownFolders(listing, bucket: bucket, key: key) {
             appendFolder(&rows, connection: connection, storage: storage, bucket: bucket, prefix: folder, key: key + "/" + folder, parent: key)
         }
-        for object in listing.objects {
+        for object in shownObjects(listing) {
             rows.append(
                 DatabaseTreeRow(
                     key: Self.objectKey(key, object), parent: key, connection: connection, role: .object(bucket: bucket, object: object, parent: prefix),
@@ -89,9 +90,94 @@ extension DatabaseModel {
         }
     }
 
-    /// The tables a schema shows under the filter.
-    package func shownTables(_ tables: [CatalogTable]) -> [CatalogTable] {
-        filter.isEmpty ? tables : tables.filter { $0.name.localizedCaseInsensitiveContains(filter) }
+    // MARK: The filter (DB-U11)
+
+    /// Whether a name matches the filter; every name does with none.
+    package func matches(_ name: String) -> Bool { filter.isEmpty || name.localizedCaseInsensitiveContains(filter) }
+
+    /// Open in the tree: by hand, or to show a match of the filter.
+    package func isOpen(_ key: String) -> Bool { expanded.contains(key) || revealed.contains(key) }
+
+    /// Closed by hand: neither open nor held open by the filter.
+    package func collapse(_ key: String) {
+        expanded.remove(key)
+        revealed.remove(key)
+    }
+
+    /// A connection shows when its name matches, or something already read under it does.
+    package func shows(_ connection: DatabaseConnection) -> Bool {
+        matches(connection.name) || revealed.contains(connection.id.uuidString)
+    }
+
+    /// A connection's saved queries under the filter: all of them when its
+    /// own name matches, else those whose names do.
+    package func shownSaved(_ connection: DatabaseConnection) -> [SavedQuery] {
+        let queries = saved(for: connection.id)
+        return filter.isEmpty || connection.name.localizedCaseInsensitiveContains(filter) ? queries : queries.filter { matches($0.name) }
+    }
+
+    /// A schema's tables under the filter: by name, or by a column already read.
+    package func shownTables(_ tables: [CatalogTable], session: DatabaseSession? = nil) -> [CatalogTable] {
+        guard !filter.isEmpty else { return tables }
+        return tables.filter { table in
+            matches(table.name) || (session?.columns(of: table.name, in: table.schema).contains { matches($0.name) } ?? false)
+        }
+    }
+
+    /// A folder's subfolders under the filter: by name, or held open to show a match.
+    package func shownFolders(_ listing: StorageListing, bucket: String, key: String) -> [String] {
+        guard !filter.isEmpty else { return listing.folders }
+        return listing.folders.filter { matches(Self.folderName($0)) || revealed.contains(key + "/" + $0) }
+    }
+
+    /// A folder's own name: `b` of `a/b/`.
+    package static func folderName(_ prefix: String) -> String { prefix.split(separator: "/").last.map(String.init) ?? prefix }
+
+    /// A folder's listed files under the filter — only those listed: a page not read isn't searched.
+    package func shownObjects(_ listing: StorageListing) -> [StorageObject] {
+        guard !filter.isEmpty else { return listing.objects }
+        return listing.objects.filter { matches($0.name) }
+    }
+
+    /// What the filter can't see, said under it while it filters.
+    package static let filterNote = "Matches connection and saved query names, and what is already read: tables, columns and listed files."
+
+    /// The folders to open so that every match already read shows. Pure
+    /// over what is in memory: nothing is read for it.
+    package func reveals(_ filter: String) -> Set<String> {
+        guard !filter.isEmpty else { return [] }
+        func hit(_ name: String) -> Bool { name.localizedCaseInsensitiveContains(filter) }
+        var keys = Set<String>()
+        for connection in store.connections {
+            let key = connection.id.uuidString
+            if saved(for: connection.id).contains(where: { hit($0.name) }) { keys.formUnion([key, "\(key)/saved"]) }
+            if let session = sessions[connection.id], session.isOpen, !connection.kind.isRedis, !connection.kind.isObservability {
+                for (schema, tables) in session.tables {
+                    for table in tables {
+                        let columnHit = session.columns(of: table.name, in: schema).contains { hit($0.name) }
+                        if hit(table.name) || columnHit { keys.formUnion([key, "\(key)/\(schema)"]) }
+                        if columnHit { keys.insert("\(key)/\(schema)/\(table.name)") }
+                    }
+                }
+            }
+            if let storage = storageSessions[connection.id], storage.isOpen {
+                for (place, listing) in storage.listings where listing.objects.contains(where: { hit($0.name) }) || listing.folders.contains(where: { hit(Self.folderName($0)) }) {
+                    guard let slash = place.firstIndex(of: "/") else { continue }
+                    let bucket = String(place[..<slash])
+                    let prefix = String(place[place.index(after: slash)...])
+                    var folderKey = "\(key)/\(bucket)"
+                    keys.formUnion([key, folderKey])
+                    // Each level down to the listing: `a/`, then `a/b/`.
+                    var walked = ""
+                    for part in prefix.split(separator: "/") {
+                        walked += String(part) + "/"
+                        folderKey += "/" + walked
+                        keys.insert(folderKey)
+                    }
+                }
+            }
+        }
+        return keys
     }
 
     package static func savedQueryKey(_ query: SavedQuery) -> String { "\(query.connection.uuidString)/saved/\(query.id.uuidString)" }
@@ -119,7 +205,7 @@ extension DatabaseModel {
     package func expandKey() {
         guard let row = keyedRow else { return moveKey(by: 1) }
         guard row.expandable else { return }
-        if !expanded.contains(row.key) {
+        if !isOpen(row.key) {
             setOpen(row, true)
         } else if let child = keyRows().first(where: { $0.parent == row.key }) {
             keyRow = child.key
@@ -129,7 +215,7 @@ extension DatabaseModel {
     /// ←: an open folder closed, else the row above it in the tree.
     package func collapseKey() {
         guard let row = keyedRow else { return }
-        if row.expandable, expanded.contains(row.key) {
+        if row.expandable, isOpen(row.key) {
             setOpen(row, false)
         } else if let parent = row.parent {
             keyRow = parent
@@ -139,7 +225,7 @@ extension DatabaseModel {
     /// A folder opened — read as a click reads it — or closed.
     package func setOpen(_ row: DatabaseTreeRow, _ open: Bool) {
         guard open else {
-            expanded.remove(row.key)
+            collapse(row.key)
             return
         }
         expanded.insert(row.key)

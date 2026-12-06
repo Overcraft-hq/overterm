@@ -378,6 +378,38 @@ final class DatabaseUXTests: XCTestCase {
         await session.close()
     }
 
+    // MARK: DB-U11
+
+    func testTheFilterMatchesConnectionsAndSavedQueriesAndReadsNothing() throws {
+        let store = DatabaseStore(file: file, secrets: MemoryDatabaseSecrets())
+        let shop = DatabaseConnection(name: "Shop", kind: .postgres)
+        let logs = DatabaseConnection(name: "Logs", kind: .postgres)
+        try store.save(shop, password: nil)
+        try store.save(logs, password: nil)
+        let model = DatabaseModel(store: store)
+        for query in model.saved { model.remove(query) }
+        defer { for query in model.saved { model.remove(query) } }
+        model.save("weekly revenue", text: "SELECT 1", on: shop.id)
+        model.save("orders", text: "SELECT 2", on: shop.id)
+
+        model.filter = "revenue"
+        XCTAssertTrue(model.shows(shop), "a saved query's name shows its connection")
+        XCTAssertFalse(model.shows(logs))
+        XCTAssertTrue(model.isOpen(shop.id.uuidString) && model.isOpen("\(shop.id.uuidString)/saved"), "opened to show it")
+        XCTAssertEqual(model.shownSaved(shop).map(\.name), ["weekly revenue"])
+        XCTAssertEqual(model.keyRows().map(\.key).last, DatabaseModel.savedQueryKey(model.saved(for: shop.id).first { $0.name == "weekly revenue" }!))
+        XCTAssertTrue(model.sessions.isEmpty, "no connection was opened to search it")
+
+        model.filter = "logs"
+        XCTAssertTrue(model.shows(logs) && !model.shows(shop))
+        model.filter = "shop"
+        XCTAssertEqual(model.shownSaved(shop).count, 2, "its own name matching: all its queries")
+        model.filter = ""
+        XCTAssertTrue(model.revealed.isEmpty)
+        XCTAssertTrue(model.shows(shop) && model.shows(logs))
+        XCTAssertEqual(DatabaseModel.folderName("a/b/"), "b")
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]
