@@ -479,6 +479,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         let hasAddress = page.url != nil
         item("Reload", #selector(reloadTab(_:)), enabled: hasAddress, id: "browserTabReload")
+        // This page's own reload on save (BROW-G10), over Settings ▸ Browser's.
+        item("Reload When Files Are Saved", #selector(toggleReloadOnSave(_:)), id: "browserTabReloadOnSave")
+        menu.items.last?.state = BrowserReload.reloads(page: page.reloadsOnSave, setting: Settings.shared.browserReloadOnSave) ? .on : .off
         item("Duplicate", #selector(duplicateTab(_:)), enabled: hasAddress, id: "browserTabDuplicate")
         item("Copy Address", #selector(copyTabAddress(_:)), enabled: hasAddress, id: "browserTabCopy")
         item("Open in Your Browser", #selector(openTabExternally(_:)), enabled: page.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false, id: "browserTabExternal")
@@ -496,6 +499,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     @objc private func reloadTab(_ sender: NSMenuItem) { page(sender)?.reload() }
+
+    /// The page's reload on save turned the other way from what it does now.
+    @objc private func toggleReloadOnSave(_ sender: NSMenuItem) {
+        guard let page = page(sender) else { return }
+        page.reloadsOnSave = !BrowserReload.reloads(page: page.reloadsOnSave, setting: Settings.shared.browserReloadOnSave)
+    }
     @objc private func duplicateTab(_ sender: NSMenuItem) { workspace?.duplicate(sender.tag) }
     @objc private func closeTab(_ sender: NSMenuItem) { closePage(sender.tag) }
     @objc private func closeOtherTabs(_ sender: NSMenuItem) { workspace?.closeOthers(sender.tag) }
