@@ -108,6 +108,78 @@ package enum SQLText {
         return close.location == NSNotFound ? ns.length : NSMaxRange(close)
     }
 
+    // MARK: Parameters (DB-G7)
+
+    /// A `:name` in a statement, where it is.
+    package struct Placeholder: Equatable, Sendable {
+        package var name: String
+        package var range: NSRange
+    }
+
+    /// The `:name` placeholders of `text`, in order — outside strings,
+    /// quoted names, comments and `$tag$` bodies. Never PostgreSQL's
+    /// `::type` cast, MySQL's `:=`, an array slice's `[1:n]`, nor `$1` or
+    /// `?`: `$1` is a function body's own, `?` an operator. Pure.
+    package static func placeholders(in text: String) -> [Placeholder] {
+        let ns = text as NSString
+        let length = ns.length
+        var found: [Placeholder] = []
+        func isNameStart(_ c: unichar) -> Bool { (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x5F }
+        func isNameChar(_ c: unichar) -> Bool { isNameStart(c) || (c >= 0x30 && c <= 0x39) }
+        var i = 0
+        while i < length {
+            let c = ns.character(at: i)
+            switch c {
+            case 0x27, 0x22, 0x60:  // ' " `
+                i = skipQuoted(ns, from: i, quote: c)
+                continue
+            case 0x2D where i + 1 < length && ns.character(at: i + 1) == 0x2D:  // --
+                i = skipLine(ns, from: i)
+                continue
+            case 0x23:  // #
+                i = skipLine(ns, from: i)
+                continue
+            case 0x2F where i + 1 < length && ns.character(at: i + 1) == 0x2A:  // /*
+                let close = ns.range(of: "*/", options: [], range: NSRange(location: i + 2, length: length - i - 2))
+                i = close.location == NSNotFound ? length : NSMaxRange(close)
+                continue
+            case 0x24:  // $tag$ … $tag$
+                if let end = skipDollarQuoted(ns, from: i) {
+                    i = end
+                    continue
+                }
+            case 0x3A:  // :
+                // `::` is a cast: both colons passed over.
+                if i + 1 < length, ns.character(at: i + 1) == 0x3A {
+                    i += 2
+                    continue
+                }
+                let before = i > 0 ? ns.character(at: i - 1) : 0x20
+                guard i + 1 < length, isNameStart(ns.character(at: i + 1)), !isNameChar(before), before != 0x5D else { break }
+                var end = i + 1
+                while end < length, isNameChar(ns.character(at: end)) { end += 1 }
+                found.append(Placeholder(name: ns.substring(with: NSRange(location: i + 1, length: end - i - 1)), range: NSRange(location: i, length: end - i)))
+                i = end
+                continue
+            default:
+                break
+            }
+            i += 1
+        }
+        return found
+    }
+
+    /// `text` with each placeholder replaced by `value(name)`; one it
+    /// gives nil for kept. Pure.
+    package static func replacingPlaceholders(in text: String, _ value: (String) -> String?) -> String {
+        let ns = NSMutableString(string: text)
+        for placeholder in placeholders(in: text).reversed() {
+            guard let replacement = value(placeholder.name) else { continue }
+            ns.replaceCharacters(in: placeholder.range, with: replacement)
+        }
+        return ns as String
+    }
+
     // MARK: What a statement does
 
     /// Its first word, upper-cased, comments skipped: SELECT, INSERT, WITH…
