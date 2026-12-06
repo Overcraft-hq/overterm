@@ -347,6 +347,7 @@ version is tagged `v<version>`.
 - API client: Prettify lays out a GraphQL query — a field a line, arguments on the field's line — and indents its variables
 - API client: the Runner can stop at the first failure, pause between requests and go round several times, and Copy Report gives a run as Markdown or JUnit XML, secrets masked
 - MCP inspector: a server that says its tools, resources or prompts changed is read again, and one asking for its roots is told the checkout
+- API client: a request with AWS Sig v4 auth is signed and sent — access key, secret, session token, service and region — instead of saying to run it with bru; Copy as cURL carries the same signature
 
 ## 1.6.8 — 2026-11-26
 
