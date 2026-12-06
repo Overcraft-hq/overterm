@@ -757,6 +757,32 @@ private struct AgentToolsOverview: View {
     }
 }
 
+/// Beside an agent tool setting changed after a running agent read its
+/// tools (MCP-U4): that agent doesn't see the change until it connects
+/// again. Nothing while no agent's list is behind.
+private struct AgentToolsBehindNote: View {
+    let key: String
+    @ObservedObject var theme: ChromeTheme
+    @ObservedObject private var listings = MCPToolListings.shared
+
+    init(key: String, theme: ChromeTheme) {
+        self.key = key
+        self.theme = theme
+    }
+
+    var body: some View {
+        if listings.isBehind(key) {
+            Label {
+                Text(verbatim: MCPToolListings.note)
+            } icon: {
+                Image(systemName: "arrow.clockwise.circle")
+            }
+            .font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("settings.agentToolsBehind.\(key)")
+        }
+    }
+}
+
 /// A section's settings, grouped, as rows.
 private struct SpecRows: View {
     let section: SettingsSection
@@ -830,6 +856,9 @@ private struct SettingRow: View {
             if spec.heldWhenEditedOutside {
                 Text("Changed in settings.json outside this page, it waits for your Keep in a banner first.")
                     .font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
+            }
+            if AgentToolsSummary.keys.contains(spec.key) {
+                AgentToolsBehindNote(key: spec.key, theme: theme)
             }
             Text(verbatim: spec.key).font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.dimText.opacity(0.7))
         }

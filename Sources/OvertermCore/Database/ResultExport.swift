@@ -29,7 +29,58 @@ package enum ResultExport {
         }
     }
 
-    package static func text(_ format: Format, columns: [String], rows: [[String?]], table: String = "table_name", header: Bool = true) -> String {
+    /// How INSERT statements write a connection's names and values
+    /// (DB-U8): its own quoting, and each column's type deciding a number
+    /// — never the value's look ("007" is text in a text column).
+    package struct InsertStyle {
+        package var identifier: (String) -> String
+        package var literal: (String) -> String
+        /// Each column's type as the database names it; "" when unknown.
+        package var types: [String]
+
+        package init(identifier: @escaping (String) -> String, literal: @escaping (String) -> String, types: [String]) {
+            self.identifier = identifier
+            self.literal = literal
+            self.types = types
+        }
+
+        /// A table's name, each part quoted: `"shop"."orders"`.
+        package func table(_ name: String) -> String {
+            name.split(separator: ".").map { identifier(String($0)) }.joined(separator: ".")
+        }
+
+        package func value(_ value: String?, column: Int) -> String {
+            guard let value else { return "NULL" }
+            let type = column < types.count ? types[column] : ""
+            if ResultExport.isNumeric(type), Double(value) != nil { return value }
+            return literal(value)
+        }
+    }
+
+    /// A column type that holds a number, as the engines name theirs:
+    /// int4, BIGINT, Int64, UInt8, NUMERIC(10,2), Decimal(18, 4), FLOAT64,
+    /// double precision, REAL. Pure.
+    package static func isNumeric(_ type: String) -> Bool {
+        var name = type.lowercased().trimmingCharacters(in: .whitespaces)
+        // ClickHouse's wrappers: Nullable(Int32), LowCardinality(…).
+        for wrapper in ["nullable(", "lowcardinality("] where name.hasPrefix(wrapper) && name.hasSuffix(")") {
+            name = String(name.dropFirst(wrapper.count).dropLast())
+        }
+        if let paren = name.firstIndex(of: "(") { name = String(name[..<paren]).trimmingCharacters(in: .whitespaces) }
+        if name.hasSuffix(" unsigned") { name = String(name.dropLast(" unsigned".count)) }
+        let numeric: Set<String> = [
+            "int", "integer", "int2", "int4", "int8", "smallint", "bigint", "tinyint", "mediumint", "serial", "bigserial", "smallserial",
+            "decimal", "numeric", "number", "real", "float", "float4", "float8", "double", "double precision", "money",
+            "int16", "int32", "int64", "int128", "int256", "uint8", "uint16", "uint32", "uint64", "uint128", "uint256",
+            "float32", "float64", "decimal32", "decimal64", "decimal128", "decimal256", "bignumeric", "hugeint", "ubigint", "uinteger", "usmallint",
+            "utinyint",
+        ]
+        return numeric.contains(name)
+    }
+
+    package static func text(
+        _ format: Format, columns: [String], rows: [[String?]], table: String = "table_name", header: Bool = true, insert style: InsertStyle? = nil
+    ) -> String {
         switch format {
         case .tsv:
             let lines = rows.map { $0.map { ($0 ?? "").replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") } }
@@ -53,6 +104,13 @@ package enum ResultExport {
             lines += rows.map { "| " + $0.map(cell).joined(separator: " | ") + " |" }
             return lines.joined(separator: "\n")
         case .insert:
+            if let style {
+                let names = columns.map(style.identifier).joined(separator: ", ")
+                let into = style.table(table)
+                return rows.map { row in
+                    "INSERT INTO \(into) (\(names)) VALUES (\(row.enumerated().map { style.value($1, column: $0) }.joined(separator: ", ")));"
+                }.joined(separator: "\n")
+            }
             func literal(_ value: String?) -> String {
                 guard let value else { return "NULL" }
                 if Double(value) != nil, !value.hasPrefix("0") || value == "0" || value.hasPrefix("0.") { return value }

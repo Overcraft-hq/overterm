@@ -55,7 +55,8 @@ extension TerminalWindowController {
 
     /// Asks, then moves it to the Trash (so it can come back). Its tabs in
     /// the editor close — said in the question when one has unsaved edits.
-    package func trashItem(_ url: URL) {
+    /// `said`: more the question says — what a note's links lose (NOTE-U7).
+    package func trashItem(_ url: URL, said extra: String? = nil) {
         guard let window else { return }
         let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
         let path = url.standardizedFileURL.path
@@ -66,6 +67,7 @@ extension TerminalWindowController {
             }.map(\.name) ?? []
         var detail = isFolder ? "The folder and everything in it." : "You can put it back from the Trash."
         if !unsaved.isEmpty { detail += " Unsaved changes to \(unsaved.joined(separator: ", ")) will be lost." }
+        if let extra { detail += " " + extra }
         // The shared sheet, where it is as its scope, Return on Cancel (D-1).
         let asked = WriteConfirmation(
             title: "Move “\(url.lastPathComponent)” to the Trash?",

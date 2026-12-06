@@ -124,9 +124,11 @@ extension TerminalWindowController {
     /// back to the terminal. Files (`FileTreeKey`: Space types the path in,
     /// F2 renames, ⌘⌫ moves to the Trash after asking), Overgit (its
     /// worktrees too), Sessions (⇧↩ a new tab), Snippets (↩ types it in,
-    /// `r` runs, `e` edits, ⌫ deletes after asking), the API client's tree
+    /// `r` runs, `e` edits, ⌫ deletes after asking), Notes (Files' keys,
+    /// NOTE-U3), the API client's tree
     /// (`APITreeKey`: ⌘↩ sends, ⌫ moves to the Trash after asking) and
-    /// Terraform (`TerraformPanelKey`); the other panels Esc alone. Overgit's
+    /// Terraform (`TerraformPanelKey`), Database (`databasePanelKey`); the
+    /// other panels Esc alone. Overgit's
     /// Changes: Space stages, unstages or marks resolved, `c` goes to the
     /// commit message. `m` (⇧F10) opens the row's menu in every panel
     /// with keyboard rows (docs/vocabulary.md, rule 16). Only ever the
@@ -137,6 +139,10 @@ extension TerminalWindowController {
         }
         if sidebarPanel.panel == .api, let key = APITreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags) {
             return apiTreeKey(key)
+        }
+        // The Notes tree takes Files' own keys (NOTE-U3): Space, F2, ⌘⌫.
+        if sidebarPanel.panel == .notes, let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags) {
+            return notesTreeKey(key)
         }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         guard modifiers.isEmpty else { return false }
@@ -188,6 +194,10 @@ extension TerminalWindowController {
             }
         case .git:
             return overgitKey(key)
+        case .notes:
+            return notesKey(key)
+        case .database:
+            return databasePanelKey(key)
         case .api:
             let api = apiWorkspace
             switch key {
@@ -291,14 +301,14 @@ extension TerminalWindowController {
     /// right click's, from the same list (docs/vocabulary.md, rule 16) —
     /// at the row; nothing picked, a beep. `sidebarMenuRecorder` takes the
     /// titles instead in a scenario.
-    package func sidebarRowMenu(_ entries: [RowMenuEntry]?) -> Bool {
+    package func sidebarRowMenu(_ entries: [RowMenuEntry]?, anchor holder: RowMenuAnchor.Holder? = nil) -> Bool {
         guard let entries else {
             NSSound.beep()
             return true
         }
         if let recorder = sidebarMenuRecorder { return recorder(RowMenuEntry.titles(entries)) }
         let menu = RowMenuEntry.menu(entries)
-        if let anchor = sidebarPanel.keyAnchor.view, anchor.window != nil {
+        if let anchor = (holder ?? sidebarPanel.keyAnchor).view, anchor.window != nil {
             menu.popUp(positioning: nil, at: NSPoint(x: 24, y: anchor.bounds.maxY), in: anchor)
         } else if let view = sidebarKeyTarget?() {
             menu.popUp(positioning: nil, at: NSPoint(x: 24, y: view.bounds.maxY - 24), in: view)

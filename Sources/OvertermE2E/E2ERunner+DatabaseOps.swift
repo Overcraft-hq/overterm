@@ -90,6 +90,8 @@ extension E2ERunner {
         rows.discard()
         check("discarded: nothing left to ask", editor.unsavedNames.isEmpty && console.unsavedEdits() == 0, "\(editor.unsavedNames)")
         console.selected = run.id
+        await databaseGridKeyChecks(editor: editor, console: console, rows: rows)
+        console.selected = run.id
 
         // A join's rows aren't edited, and the bar says why.
         console.run(["SELECT o.id, count(*) FROM orders o GROUP BY o.id"])

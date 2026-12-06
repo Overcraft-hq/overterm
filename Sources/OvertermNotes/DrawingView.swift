@@ -190,7 +190,7 @@ package final class DrawingConverter {
         let view = self.view ?? DrawingView()
         self.view = view
         for _ in 0..<100 where !view.ready { try await Task.sleep(nanoseconds: 100_000_000) }
-        guard view.ready else { throw BrowserMCP.ToolError(message: "The drawing page didn't load.") }
+        guard view.ready else { throw BrowserMCP.ToolError.result(message: "The drawing page didn't load.") }
         let drawn: (scene: String, texts: [DrawingFile.Text])? = await withCheckedContinuation { continuation in
             view.call("convert", [skeletons, saveAs.rawValue] as [Any], spread: true) { value in
                 guard let answer = value as? [String: Any], let scene = answer["scene"] as? String else {

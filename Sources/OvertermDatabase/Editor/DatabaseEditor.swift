@@ -25,6 +25,21 @@ package enum DatabaseEditor {
         EditorViewController.hooksStorage.command.append { editor, id, buffer in
             id == "editor.insertLineBelow" && buffer.sqlConsole?.connection != nil ? editor.runConsoleStatement() : nil
         }
+        // The console's bindable commands (DB-U1): Run All, the result tabs, the grid.
+        EditorViewController.hooksStorage.command.append { editor, id, buffer in
+            guard id.hasPrefix("database.") else { return nil }
+            guard let console = buffer.sqlConsole else { return false }
+            switch id {
+            case "database.runAll":
+                guard console.connection != nil, !console.isRunning else { return false }
+                editor.runConsoleAll()
+                return true
+            case "database.nextResult": return console.selectResult(by: 1)
+            case "database.previousResult": return console.selectResult(by: -1)
+            case "database.focusResults": return editor.focusConsoleResults()
+            default: return nil
+            }
+        }
         EditorViewController.hooksStorage.typed.append { editor, buffer, text in
             guard buffer.sqlConsole?.session?.isOpen == true else { return false }
             if text.count == 1, text == "." || text.unicodeScalars.allSatisfy({ EditorViewController.isWordUnit(unichar(min($0.value, 0xFFFF))) }),

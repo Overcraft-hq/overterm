@@ -68,6 +68,24 @@ package protocol DatabaseDriver: Actor {
     func execute(_ sql: String, limit: Int, range: TimeRange) async throws -> QueryResult
 }
 
+/// A driver that stops its own running statement on the server (DB-U3):
+/// PostgreSQL's `pg_cancel_backend` and MySQL's `KILL QUERY` from a second,
+/// short-lived connection, ClickHouse's `KILL QUERY` by the query's id,
+/// SQLite's `sqlite3_interrupt`. Called while a statement runs — beside
+/// it, never queued behind it.
+package protocol DatabaseCancelling: DatabaseDriver {
+    /// Asks the server to stop what this connection runs now; throws what
+    /// it said when it couldn't.
+    func cancelRunning() async throws
+    /// True where nothing is sent: the server ends the statement when its
+    /// request's connection closes (ksqlDB's `/query` stream).
+    static var stopsWhenClosed: Bool { get }
+}
+
+extension DatabaseCancelling {
+    package static var stopsWhenClosed: Bool { false }
+}
+
 extension DatabaseDriver {
     package func execute(_ sql: String, limit: Int, range: TimeRange) async throws -> QueryResult {
         try await execute(sql, limit: limit)

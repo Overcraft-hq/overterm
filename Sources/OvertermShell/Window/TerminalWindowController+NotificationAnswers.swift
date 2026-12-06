@@ -26,13 +26,14 @@ extension TerminalWindowController {
     }
 
     /// The notification's words for `answers`: the question and the lines
-    /// above it, scrubbed as ⌘L's selection is (`askSelection`) — they
+    /// above it, scrubbed as ⌘L's selection is and its token shapes masked
+    /// (`paneTextLeaving`) — they
     /// show on the lock screen and stay in Notification Center.
     package func notificationBody(for tab: Tab, _ answers: NotificationAnswers) -> String {
         let note = tab.activity.note ?? "\(answers.agent.name) is waiting for you"
         guard let prompt = answers.prompt else { return note }
         let pane = tab.askingTerminal
-        let scrub = { (text: String) in self.askSelection(text, of: pane, in: tab).text }
+        let scrub = { (text: String) in self.paneTextLeaving(text, of: pane, in: tab) }
         let preview = prompt.preview.isEmpty ? [] : scrub(prompt.preview.joined(separator: "\n")).components(separatedBy: "\n")
         return NotificationAnswers.body(question: scrub(prompt.question), preview: preview, note: note)
     }

@@ -122,6 +122,12 @@ extension E2ERunner {
             check("the sidebar", false)
         }
 
+        await databaseStopChecks(console)
+        await databaseLostChecks(connection, console: console)
+        await databaseTreeKeyChecks(connection)
+        await databaseSavedQueryChecks(connection, editor: editor)
+        await databaseFilterChecks(connection)
+        await databaseHistoryChecks(connection)
         await duckdbChecks()
         await kafkaRESTChecks()
         await kafkaChecks()

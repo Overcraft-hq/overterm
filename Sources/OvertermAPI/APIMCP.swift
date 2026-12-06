@@ -44,7 +44,7 @@ package enum APIMCP {
             guard let environment else { return api.pickedEnvironment(for: collection).map(APIWorkspace.EnvironmentChoice.named) ?? .none }
             guard collection.environments.contains(where: { $0.name == environment }) else {
                 let known = collection.environments.map(\.name)
-                throw BrowserMCP.ToolError(
+                throw BrowserMCP.ToolError.result(
                     message: "“\(collection.name)” has no environment “\(environment)”"
                         + (known.isEmpty ? "." : ". It has: \(known.joined(separator: ", ")).")
                 )
@@ -57,10 +57,10 @@ package enum APIMCP {
         case "api_send":
             guard let target = string("request") else { throw BrowserMCP.ToolError(message: "api_send needs “request”: a path or a name from api_collections.") }
             guard let url = find(target, in: api) else {
-                throw BrowserMCP.ToolError(message: "No request “\(target)” — api_collections lists them.")
+                throw BrowserMCP.ToolError.result(message: "No request “\(target)” — api_collections lists them.")
             }
             guard let result = await api.runFile(url, environment: try choice(for: api.collection(containing: url))) else {
-                throw BrowserMCP.ToolError(message: "\(url.lastPathComponent) can't be read.")
+                throw BrowserMCP.ToolError.result(message: "\(url.lastPathComponent) can't be read.")
             }
             return redacted(report(result, limit: limit(arguments)))
         case "api_request":
@@ -83,12 +83,12 @@ package enum APIMCP {
                 ?? api.checkoutCollections.first
             return redacted(report(await api.runAdHoc(file, in: target, environment: try choice(for: target)), limit: limit(arguments)))
         case "api_run":
-            guard let collection = api.checkoutCollections.first else { throw BrowserMCP.ToolError(message: "This checkout has no Bruno collection.") }
+            guard let collection = api.checkoutCollections.first else { throw BrowserMCP.ToolError.result(message: "This checkout has no Bruno collection.") }
             var items = [collection.tree]
             var title = collection.name
             if let folder = string("folder") {
                 guard let found = findFolder(folder, in: collection) ?? collection.tree.findFolder(named: folder) else {
-                    throw BrowserMCP.ToolError(message: "No folder “\(folder)”.")
+                    throw BrowserMCP.ToolError.result(message: "No folder “\(folder)”.")
                 }
                 items = [found]
                 title = found.name

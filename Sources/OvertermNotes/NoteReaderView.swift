@@ -45,6 +45,11 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
     package private(set) var remoteImagesShown = 0
 
     package let webView: WKWebView
+    /// Find in the page (NOTE-U12), made the first time Find… asks.
+    package internal(set) var findBar: NoteFindBar?
+    /// Whether the last search found something; which search was last.
+    var lastFindFound: Bool?
+    var findGeneration = 0
     private let resources = NoteResources()
     private var ready = false
     private var pending: String?
@@ -55,7 +60,7 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(resources, forURLScheme: Self.scheme)
         configuration.websiteDataStore = .nonPersistent()
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = NoteWebView(frame: .zero, configuration: configuration)
         super.init(frame: .zero)
         configuration.userContentController.add(NoteMessageProxy(self), name: "note")
         webView.navigationDelegate = self
@@ -77,6 +82,12 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
         guard let undo = noteUndo?(), undo.canUndo else { return NSSound.beep() }
         undo.undo()
         onUndone?()
+    }
+
+    /// Edit ▸ Find… while the page shows: its own find bar, the editor's
+    /// text being hidden behind it (NOTE-U12).
+    package override func performTextFinderAction(_ sender: Any?) {
+        performFind(NoteFindAction(tag: (sender as? NSValidatedUserInterfaceItem)?.tag ?? NSTextFinder.Action.showFindInterface.rawValue))
     }
 
     @objc package func redo(_ sender: Any?) {
@@ -315,6 +326,15 @@ package final class NoteResources: NSObject, WKURLSchemeHandler {
         case "wav": "audio/wav"
         default: "application/octet-stream"
         }
+    }
+}
+
+/// The page's web view: Find… while it has the keyboard is the reading
+/// view's own find (NOTE-U12), whatever WebKit would answer for it.
+private final class NoteWebView: WKWebView {
+    override func performTextFinderAction(_ sender: Any?) {
+        guard let reader = superview as? NoteReaderView else { return }
+        reader.performTextFinderAction(sender)
     }
 }
 

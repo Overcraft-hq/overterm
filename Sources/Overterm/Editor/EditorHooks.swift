@@ -148,6 +148,8 @@ package protocol EditorNotes: AnyObject {
     /// A drawing in the preview's place (nil: none shown).
     func showDrawing(of buffer: EditorBuffer?, in editor: EditorViewController)
     func showNote(_ buffer: EditorBuffer, in editor: EditorViewController)
+    /// The note in front between Live Preview and its Markdown as written.
+    func toggleLivePreview(in editor: EditorViewController)
     func styleLive(_ target: NSMutableAttributedString, at location: Int, in buffer: EditorBuffer, editor: EditorViewController)
     func liveTypingAttributes(in editor: EditorViewController) -> [NSAttributedString.Key: Any]
     func liveClick(at index: Int, in editor: EditorViewController) -> Bool

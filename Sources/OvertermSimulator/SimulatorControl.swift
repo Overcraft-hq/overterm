@@ -33,9 +33,34 @@ package enum SimulatorControl {
     }
 
     /// Boots a device (and leaves it booted); `simctl` says so itself when
-    /// it is already up, which is not an error here.
-    package static func boot(_ udid: String) async {
-        _ = try? await Git.run(xcrun, ["simctl", "boot", udid], in: scratch, success: [0, 149, 164], timeout: 60)
+    /// it is already up, which is not an error here. What `simctl` said
+    /// when it couldn't, else nil (BROW-U10).
+    @discardableResult
+    package static func boot(_ udid: String) async -> String? {
+        do {
+            _ = try await Git.run(xcrun, ["simctl", "boot", udid], in: scratch, success: [0, 149, 164], timeout: 60)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// `simctl ui <device> appearance light|dark` — what Simulator.app's
+    /// Features ▸ Toggle Appearance does, in every Xcode that has `ui`.
+    /// Pure.
+    package static func appearanceArguments(_ udid: String, dark: Bool) -> [String] {
+        ["simctl", "ui", udid, "appearance", dark ? "dark" : "light"]
+    }
+
+    /// The device in light or dark appearance (BROW-U11); what `simctl`
+    /// said when it refused, else nil.
+    package static func setAppearance(_ udid: String, dark: Bool) async -> String? {
+        do {
+            _ = try await Git.run(xcrun, appearanceArguments(udid, dark: dark), in: scratch, timeout: 20)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// Simulator.app — the window we mirror is its.

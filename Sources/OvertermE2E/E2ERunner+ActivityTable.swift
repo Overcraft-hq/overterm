@@ -77,6 +77,13 @@ extension E2ERunner {
         let detailed = await eventually(5) { said("activity.detail.command")?.isEmpty == false }
         check("the selected process's detail, its masked command", page.detail?.row.id == server.id && detailed, "pid \(server.identity.pid)")
         check("its tree reaches up to the tab's shell", page.detail?.ancestors.isEmpty == false)
+        // ACT-U7: each relative a button VoiceOver names, saying where it goes.
+        if let parent = page.detail?.ancestors.first {
+            let words = await eventually(5) { said("activity.detail.relative.\(parent.pid)") != nil } ? said("activity.detail.relative.\(parent.pid)") : nil
+            check(
+                "its parent is a button that says where it goes", words?.contains(ActivityDetailView.relativeHelp(parent, kin: .ancestor)) == true,
+                words ?? "not found")
+        }
         // The structural keys, as on Docker's and Kubernetes' pages (CON-U1):
         // Esc closes the detail, ↩ opens it — the page stays —, Space toggles.
         check("Esc closes the detail", page.press("\u{1B}") && !page.showsDetail)

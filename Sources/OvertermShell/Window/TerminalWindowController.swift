@@ -278,6 +278,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A scenario's record of each follow's end and the tab it marked (K8S-N1).
     package var kubernetesFollowRecorder: ((KubeFollow, KubeFollowEnd, Tab) -> Void)?
     package var browserObservers: Set<AnyCancellable> = []
+    /// The selected tab's ports, followed for the empty browser column's
+    /// list (BROW-U4).
+    package var browserPortsObserver: AnyCancellable?
     /// The title bar's globe.
     package let browserButton = BrowserButtonState()
     /// Which column fills the window, and how the others were.
@@ -1683,9 +1686,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let profiles = AgentPolicy.applicable(
             on: on, reachesProductionCluster: on.contains(.productionClusterWrites) && agentReachesProductionCluster(pin: kubePin, lost: kubeLost))
         let policy = AgentPolicy.launch(for: agent, profiles: profiles, geminiAdminPolicies: admin)
-        let (made, sandbox) = sandboxedLaunch(for: agent, in: directory, mode: mode, isolation: isolation)
-        var agentLaunch = made
         let extra = TaskPreset.argumentsLine(arguments)
+        let (made, sandbox) = sandboxedLaunch(for: agent, in: directory, mode: mode, isolation: isolation, arguments: extra)
+        var agentLaunch = made
         if !extra.isEmpty { agentLaunch.arguments = (agentLaunch.arguments + " " + extra).trimmingCharacters(in: .whitespaces) }
         let command = base ?? agent.command(agentLaunch)
         var denials = AgentDenials()
@@ -1698,12 +1701,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// Settings' launch of `agent`, with its own sandbox for `directory`'s
     /// checkout when `isolation` asks and the agent takes one.
-    package func sandboxedLaunch(for agent: Agent, in directory: URL, mode: String? = nil, isolation: AgentIsolation) -> (
+    /// `arguments`: the task's own, after Settings': a flag among them that
+    /// picks the agent's sandbox itself makes the launch `.conflicting`.
+    package func sandboxedLaunch(for agent: Agent, in directory: URL, mode: String? = nil, isolation: AgentIsolation, arguments: String = "") -> (
         AgentLaunch, AgentSandbox.Launch
     ) {
         guard isolation == .sandbox else { return (Settings.shared.launch(for: agent, mode: mode), .none) }
         let profile = AgentSandbox.profile(in: directory, loopback: Settings.shared.agentSandboxLoopback)
-        let sandbox = AgentSandbox.launch(for: agent, isolation: isolation, profile: profile)
+        let line = [Settings.shared.launchArguments(for: agent, mode: mode), arguments].filter { !$0.isEmpty }.joined(separator: " ")
+        let sandbox = AgentSandbox.launch(for: agent, isolation: isolation, profile: profile, arguments: line)
         guard case .sandboxed = sandbox else { return (Settings.shared.launch(for: agent, mode: mode), sandbox) }
         return (Settings.shared.launch(for: agent, mode: mode, sandbox: profile), sandbox)
     }
@@ -2167,8 +2173,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// A pane's text as it is saved: with its colours, else plain.
+    /// Token shapes masked (`Secrets.maskTokens`): the file outlives the
+    /// pane, and a key it printed is no longer on its screen.
     package static func savedText(of pane: TerminalView) -> String? {
-        pane.styledScrollbackText ?? pane.scrollbackText
+        (pane.styledScrollbackText ?? pane.scrollbackText).map { Secrets.maskTokens(in: $0).text }
     }
 
     /// Each pane's agent as the session keeps it, in reading order — nil
@@ -3928,6 +3936,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// What ⌘L hands on of `text` selected in `pane`: a pod's or a pinned
     /// tab's output is the cluster's, and a pane that printed Terraform's
     /// secrets is as risky — scrubbed as the page's Logs tab is.
+    /// What leaves `pane` other than through the agent gate (`AgentText`,
+    /// which masks the same and says how many in the Ask Agent sheet): a
+    /// notification's words, Save Output, Open Output in Editor —
+    /// `askSelection`'s scrub, then every token shape (`Secrets.maskTokens`).
+    package func paneTextLeaving(_ text: String, of pane: TerminalView, in tab: Tab) -> String {
+        Secrets.maskTokens(in: askSelection(text, of: pane, in: tab).text).text
+    }
+
     package func askSelection(_ text: String, of pane: TerminalView, in tab: Tab) -> (text: String, command: CommandBlock?) {
         let pinned = pane.kubePin != nil || pane.kubePinLost != nil || terraformSensitive(pane)
         let env = pane.kubePodEnv
@@ -4619,17 +4635,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 // closing would take the field's.
                 DispatchQueue.main.async { self?.showQuickNote(nil) }
             },
-            PaletteItem(id: "a.newNote", group: .action, title: "New Note", subtitle: nil, symbol: "square.and.pencil") {
+            PaletteItem(id: "a.newNote", group: .action, title: "New Note", subtitle: nil, symbol: "square.and.pencil", command: "notes.new") {
                 [weak self] _, _ in self?.newNote(nil)
             },
             PaletteItem(id: "a.graph", group: .action, title: "Graph View", subtitle: "The notes and their links", symbol: "point.3.connected.trianglepath.dotted", command: "notes.graph") {
                 [weak self] _, _ in self?.showNotesGraph(nil)
             },
             PaletteItem(
-                id: "a.branchNote", group: .action, title: "Note for This Branch", subtitle: "Branches/<repo>/<branch> in the vault", symbol: "arrow.triangle.branch"
+                id: "a.branchNote", group: .action, title: "Note for This Branch", subtitle: "Branches/<repo>/<branch> in the vault", symbol: "arrow.triangle.branch",
+                command: "notes.branchNote"
             ) { [weak self] _, _ in self?.openBranchNote() },
             PaletteItem(
-                id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append"
+                id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append",
+                command: "notes.outputToDaily"
             ) { [weak self] _, _ in self?.lastOutputToNote(nil) },
             PaletteItem(
                 id: "a.sessionToNote", group: .action, title: SessionNote.commandTitle,
@@ -4642,14 +4660,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Obsidian's Insert template, while a note is open in the editor.
         if editor?.active?.isNote == true {
             items.append(
-                PaletteItem(id: "a.askNote", group: .action, title: "Ask an Agent About This Note", subtitle: "The selection in it, or all of it", symbol: "sparkles") {
+                PaletteItem(
+                    id: "a.askNote", group: .action, title: "Ask an Agent About This Note", subtitle: "The selection in it, or all of it", symbol: "sparkles",
+                    command: "notes.askAgent"
+                ) {
                     [weak self] _, _ in self?.askAgentAboutNote()
                 })
             let live = editor?.active?.livePreview == true
             items.append(
                 PaletteItem(
                     id: "a.livePreview", group: .action, title: live ? "Show the Note’s Markdown" : "Live Preview",
-                    subtitle: "This note as written, or as it reads while you edit it", symbol: "text.viewfinder"
+                    subtitle: "This note as written, or as it reads while you edit it", symbol: "text.viewfinder", command: "notes.livePreview"
                 ) { [weak self] _, _ in self?.editor?.toggleLivePreview() })
             items.append(
                 PaletteItem(
@@ -4733,6 +4754,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
         }
         items += branchPaletteItems()
+        items += browserPaletteItems()
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
@@ -4778,8 +4800,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     private func menuPaletteItems(skipping offered: [PaletteItem]) -> [PaletteItem] {
         guard let menu = NSApp.mainMenu else { return [] }
         let titles = Set(offered.filter { $0.group == .action }.map { PaletteCommands.normalized($0.title) })
+        // A row that names its command covers the item too, whatever its
+        // title says now ("Show the Note's Markdown" is Live Preview's).
+        let commands = Set(offered.compactMap(\.command))
         return PaletteCommands.commands(in: menu, skipping: titles).compactMap { found in
             let item = found.item
+            if let id = item.identifier?.rawValue, commands.contains(id) { return nil }
             // A feature switched off (Docker's Compose with Docker off) is
             // left out, as its hand-written rows are: the window's own
             // validation says so. What another responder answers (Save,
@@ -5549,6 +5575,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         broadcast.forget(tab)
         for pane in tab.terminals {
             MCPCallLog.shared.forget(pane: pane.processTag)
+            MCPToolListings.shared.forget(pane: pane.processTag)
             retireForLeftBehind(pane, of: tab)
             pane.close()
             pane.removeFromSuperview()
@@ -6114,6 +6141,7 @@ extension TerminalWindowController: NSMenuItemValidation {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
+        if let notes = validateNotesMenuItem(menuItem) { return notes }
         if menuItem.action == #selector(moveSelectedTabToNewWindow(_:)) { return store.selected.map { canMoveToNewWindow([$0]) } == true }
         if menuItem.action == #selector(moveSelectedGroupToNewWindow(_:)) {
             guard let tab = store.selected, let group = store.group(of: tab) else { return false }
@@ -6140,6 +6168,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = browserItem?.isCollapsed == false ? .on : .off
             return Settings.shared.browserEnabled
         }
+        if menuItem.action == #selector(focusBrowserAddress(_:)) { return Settings.shared.browserEnabled }
         if menuItem.action == #selector(toggleDiff(_:)) {
             menuItem.state = diffItem?.isCollapsed == false ? .on : .off
         }

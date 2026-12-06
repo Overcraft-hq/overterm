@@ -76,10 +76,12 @@ extension E2ERunner {
         workspace.select(workspace.pages.firstIndex { $0 === session } ?? 0)
 
         // The person's own browsing is never asked: 127.0.0.1 isn't listed.
-        app.openInBrowser(URL(string: "http://127.0.0.1:\(port)/echo?own=1")!, for: tab)
+        // In the address bar, the person's own load (a link would open
+        // another site in a page of its own, BROW-U5).
+        session.load(URL(string: "http://127.0.0.1:\(port)/echo?own=1")!)
         let yours = await eventually(5) { session.url?.host == "127.0.0.1" && !session.isLoading }
         check("your own navigation isn't held", yours && MCPApprovals.shared.pending.isEmpty, session.url?.absoluteString ?? "-")
-        app.openInBrowser(URL(string: "http://localhost:\(port)/echo")!, for: tab)
+        session.load(URL(string: "http://localhost:\(port)/echo")!)
         _ = await eventually(5) { session.url?.host == "localhost" && !session.isLoading }
 
         // The page's own navigation, set off by the agent's script: stopped

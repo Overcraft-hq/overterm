@@ -33,6 +33,12 @@ package struct DatabaseActions {
     package var deleteRedisKey: (DatabaseSession, Int, String) -> Void = { _, _, _ in }
     /// Asks for a new name (title, the current one), then gives it.
     package var rename: (_ title: String, _ current: String, _ done: @escaping (String) -> Void) -> Void = { _, _, _ in }
+    /// Says what went wrong, in the window (a Duplicate the keychain refused).
+    package var report: (Error) -> Void = { _ in }
+    /// A query into the connection's console at the caret, not run (a saved query's click).
+    package var insert: (DatabaseConnection, String) -> Void = { _, _ in }
+    /// Asks, then deletes the saved query.
+    package var deleteSaved: (DatabaseModel.SavedQuery) -> Void = { _ in }
 
     package init(
         edit: @escaping (DatabaseConnection?, DatabaseKind?) -> Void, delete: @escaping (DatabaseConnection) -> Void, console: @escaping (DatabaseConnection) -> Void,
@@ -87,19 +93,32 @@ package struct DatabasePanelView: View {
                 empty
             } else {
                 filterField
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(store.connections) { connection in
-                            if connection.kind.isStorage {
-                                StorageTree(
-                                    connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
-                            } else {
-                                ConnectionTree(
-                                    connection: connection, session: model.session(connection), model: model, theme: theme, actions: actions)
+                if !model.filter.isEmpty {
+                    // What it searches, said while it does (DB-U11).
+                    Text(verbatim: DatabaseModel.filterNote).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                        .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 4)
+                        .accessibilityIdentifier("databaseFilterNote")
+                }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(store.connections.filter(model.shows)) { connection in
+                                if connection.kind.isStorage {
+                                    StorageTree(
+                                        connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
+                                } else {
+                                    ConnectionTree(
+                                        connection: connection, session: model.session(connection), model: model, theme: theme, actions: actions)
+                                }
                             }
                         }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
+                    // The row the keyboard picks is brought into view.
+                    .onChange(of: model.keyRow) { _, picked in
+                        guard let picked else { return }
+                        proxy.scrollTo(picked)
+                    }
                 }
                 TransfersFooter(model: model, theme: theme)
             }
@@ -111,9 +130,7 @@ package struct DatabasePanelView: View {
     private var header: some View {
         PanelHeader(title: "Database", group: nil, theme: theme) {
             Menu {
-                ForEach(DatabaseKind.allCases) { kind in
-                    Button(kind.title) { actions.edit(nil, kind) }
-                }
+                kindMenu
             } label: {
                 Image(systemName: "plus").font(.system(size: ChromeMetrics.text(11))).frame(width: 22, height: 22)
             }
@@ -128,7 +145,9 @@ package struct DatabasePanelView: View {
                 action: {
                     for session in model.sessions.values where session.isOpen { Task { await session.reloadCatalog() } }
                     for storage in model.storageSessions.values where storage.isOpen { Task { await storage.refresh() } }
-                }, theme: theme)
+                }, theme: theme
+            )
+            .accessibilityLabel("Refresh")
         }
     }
 
@@ -147,9 +166,10 @@ package struct DatabasePanelView: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("No connections yet").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
-            Text("PostgreSQL, MySQL, SQLite, Redshift, ClickHouse, BigQuery, Redis, or Prometheus, Loki and Tempo — and S3 or Google Cloud Storage buckets. Passwords and keys stay in your keychain.")
+            // From the kinds' list, never a sentence that ages (DB-U4).
+            Text(verbatim: DatabaseKind.emptySentence)
                 .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
-            ForEach(DatabaseKind.allCases) { kind in
+            ForEach(DatabaseKind.featured) { kind in
                 Button {
                     actions.edit(nil, kind)
                 } label: {
@@ -158,10 +178,31 @@ package struct DatabasePanelView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.accentText)
             }
+            Menu {
+                kindMenu
+            } label: {
+                Label("More…", systemImage: "ellipsis.circle").font(.system(size: ChromeMetrics.text(11.5)))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .foregroundStyle(theme.accentText)
+            .accessibilityIdentifier("databaseMoreKinds")
             Spacer()
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
+    }
+
+    /// New Connection's kinds, a section a family.
+    @ViewBuilder private var kindMenu: some View {
+        ForEach(DatabaseKind.families) { entry in
+            Section(entry.family.title) {
+                ForEach(entry.kinds) { kind in
+                    Button(kind.title) { actions.edit(nil, kind) }
+                }
+            }
+        }
     }
 }
 
@@ -177,46 +218,29 @@ private struct ConnectionTree: View {
 
     var body: some View {
         TreeRow(
-            depth: 0, open: model.expanded.contains(key), symbol: connection.kind.symbol, title: connection.name, detail: connection.summary,
-            dot: dot, theme: theme
+            depth: 0, open: model.isOpen(key), symbol: connection.kind.symbol, title: connection.name, detail: connection.summary,
+            dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
+            model.press(key)
             toggle(key) { await session.open() }
         }
-        .contextMenu {
-            Button("New Console") { actions.console(connection) }
-            if connection.kind.isRedis {
-                Button("Server Info") { actions.redisServer(session) }
-            }
-            // Redis's own page is its Server Info: the shared one's reads are its agents'.
-            if connection.kind.features.contains(.monitoring), !connection.kind.isRedis { Button("Server") { actions.server(connection) } }
-            if connection.kind.features.contains(.users) { Button("Users & Roles") { actions.users(connection) } }
-            if session.isOpen {
-                Button("Disconnect") { model.disconnect(connection) }
-            } else {
-                Button("Connect") { open(key) }
-            }
-            Divider()
-            Button("Edit Connection…") { actions.edit(connection, nil) }
-            Button("Duplicate") {
-                var copy = connection
-                copy.id = UUID()
-                copy.name += " copy"
-                try? model.store.save(
-                    copy, password: model.store.secrets.value(.password, for: connection.id),
-                    serviceAccount: model.store.secrets.value(.serviceAccount, for: connection.id),
-                    sshSecret: model.store.secrets.value(.ssh, for: connection.id),
-                    secrets: DatabaseSession.otherSecrets(connection, model.store.secrets))
-            }
-            Button("Delete Connection…") { actions.delete(connection) }
-        }
+        .id(key)
+        .contextMenu { RowMenuEntries(DatabaseRowMenus.connection(connection, session: session, model: model, actions: actions)) }
         .accessibilityIdentifier("connection-\(connection.name)")
-        if model.expanded.contains(key) {
+        if model.isOpen(key) {
             SavedQueriesTree(connection: connection, model: model, theme: theme, actions: actions)
             switch session.state {
             case .connecting:
                 note("Connecting…", depth: 1)
             case .failed(let message):
                 note(message, depth: 1, error: true)
+                if session.lost {
+                    // The connection went while open (DB-U7): open it again here.
+                    Button("Reconnect") { Task { await session.reconnect() } }
+                        .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
+                        .padding(.leading, 28 + 14).padding(.vertical, 2)
+                        .accessibilityIdentifier("reconnect-\(connection.name)")
+                }
             case .open:
                 if connection.kind.isObservability {
                     ObservabilityTree(
@@ -244,41 +268,20 @@ private struct ConnectionTree: View {
     @ViewBuilder private func schemaTree(_ schema: String) -> some View {
         let key = "\(self.key)/\(schema)"
         TreeRow(
-            depth: 1, open: model.expanded.contains(key), symbol: "folder", title: schema,
-            detail: session.schema == schema ? "default" : nil, dot: nil, theme: theme
+            depth: 1, open: model.isOpen(key), symbol: "folder", title: schema,
+            detail: session.schema == schema ? "default" : nil, dot: nil, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
+            model.press(key)
             toggle(key) {
                 await session.loadTables(schema)
                 await session.loadColumns(schema)
             }
         }
-        .contextMenu {
-            if connection.kind == .kafka {
-                if schema == KafkaText.topicsSchema {
-                    // A write: asked in the console as any is; refused on a read-only connection.
-                    Button("Create Topic…") {
-                        actions.prompt("Create Topic", KafkaText.createPromptDetail) { name in
-                            actions.run(connection, KafkaText.statement(.createTopic(KafkaWire.NewTopic(name: name))))
-                        }
-                    }
-                    .disabled(connection.readOnly)
-                }
-                Button("New Console") { actions.console(connection) }
-            } else if connection.kind == .kafkaConnect {
-                Button("List Connectors") { actions.run(connection, ConnectText.statement(.connectors)) }
-                Button("Worker Info") { actions.run(connection, ConnectText.statement(.info)) }
-                Button("New Console") { actions.console(connection) }
-            } else if connection.kind == .ksqldb {
-                if let show = KsqlText.show(schema) { Button("Show \(schema.capitalized)" as String) { actions.run(connection, show) } }
-                Button("New Console") { actions.console(connection) }
-            } else {
-                Button("Use as Default Schema") { session.schema = schema }
-            }
-            Button("Copy Name") { copy(schema) }
-        }
-        if model.expanded.contains(key) {
+        .id(key)
+        .contextMenu { RowMenuEntries(DatabaseRowMenus.schema(schema, connection: connection, session: session, actions: actions)) }
+        if model.isOpen(key) {
             if let tables = session.tables[schema] {
-                let shown = model.filter.isEmpty ? tables : tables.filter { $0.name.localizedCaseInsensitiveContains(model.filter) }
+                let shown = model.shownTables(tables, session: session)
                 if shown.isEmpty { note(tables.isEmpty ? "No tables" : "Nothing matches", depth: 2) }
                 ForEach(shown, id: \.self) { table in tableTree(table) }
             } else {
@@ -290,126 +293,31 @@ private struct ConnectionTree: View {
     @ViewBuilder private func tableTree(_ table: CatalogTable) -> some View {
         let key = "\(self.key)/\(table.schema)/\(table.name)"
         TreeRow(
-            depth: 2, open: model.expanded.contains(key), symbol: table.isView ? "eye" : "tablecells", title: table.name, detail: table.detail,
-            dot: nil, theme: theme
+            depth: 2, open: model.isOpen(key), symbol: table.isView ? "eye" : "tablecells", title: table.name, detail: table.detail,
+            dot: nil, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
+            model.press(key)
             toggle(key) { await session.loadColumns(table.schema) }
         }
-        .contextMenu {
-            if connection.kind == .kafka, table.schema == KafkaText.topicsSchema {
-                Button("Peek Newest 100") { actions.run(connection, select(table, limit: 100)) }
-                // Its new records as they come, as no group (KAFKA-7).
-                Button("Follow New Messages") { actions.run(connection, KafkaText.statement(.tail(topic: table.name, partition: nil, from: .latest))) }
-                Button("Show Configs") { actions.run(connection, KafkaText.statement(.configs(table.name))) }
-                Button("New Console") { actions.console(connection) }
-                Divider()
-                // Its name typed in the question the console asks (`KafkaText.typedName`).
-                Button("Delete Topic…") { actions.run(connection, KafkaText.statement(.deleteTopic(table.name))) }
-                    .disabled(connection.readOnly)
-                Divider()
-                Button("Copy Name") { copy(table.name) }
-            } else if connection.kind == .kafka, table.schema == KafkaText.groupsSchema {
-                Button("Show Lag") { actions.run(connection, select(table, limit: 100)) }
-                Button("New Console") { actions.console(connection) }
-                Divider()
-                // Each asked with its old → new first (`KafkaText.preview`), and only while the group is empty.
-                Button("Reset Offsets to Earliest…") {
-                    actions.run(connection, KafkaText.statement(.resetOffsets(group: table.name, topic: nil, to: .earliest, execute: true)))
-                }
-                .disabled(connection.readOnly)
-                Button("Reset Offsets to Latest…") {
-                    actions.run(connection, KafkaText.statement(.resetOffsets(group: table.name, topic: nil, to: .latest, execute: true)))
-                }
-                .disabled(connection.readOnly)
-                Divider()
-                Button("Copy Name") { copy(table.name) }
-            } else if connection.kind == .kafkaConnect, table.schema == ConnectText.connectorsSchema {
-                let name = table.name
-                Button("Status") { actions.run(connection, ConnectText.statement(.status(name))) }
-                Button("Config") { actions.run(connection, ConnectText.statement(.config(name))) }
-                Button("New Console") { actions.console(connection) }
-                // Writes: run in the console as typed ones are; refused on a read-only connection.
-                Divider()
-                Button("Pause") { actions.run(connection, ConnectText.statement(.pause(name))) }.disabled(connection.readOnly)
-                Button("Resume") { actions.run(connection, ConnectText.statement(.resume(name))) }.disabled(connection.readOnly)
-                Button("Restart") { actions.run(connection, ConnectText.statement(.restart(name, task: nil, onlyFailed: false))) }
-                    .disabled(connection.readOnly)
-                Button("Restart Failed Tasks") { actions.run(connection, ConnectText.statement(.restart(name, task: nil, onlyFailed: true))) }
-                    .disabled(connection.readOnly)
-                Divider()
-                // Its name typed in the question the console asks (`ConnectText.typedName`).
-                Button("Delete Connector…") { actions.run(connection, ConnectText.statement(.delete(name))) }.disabled(connection.readOnly)
-                Divider()
-                Button("Copy Name") { copy(name) }
-            } else if connection.kind == .ksqldb {
-                if let browse = KsqlText.browse(table, limit: 100) {
-                    Button(KsqlText.browseTitle(table)) { actions.run(connection, browse) }
-                }
-                if table.schema == KsqlText.streamsSchema || table.schema == KsqlText.tablesSchema {
-                    Button("Describe") { actions.run(connection, "DESCRIBE \(KsqlText.identifier(table.name));") }
-                }
-                Button("New Console") { actions.console(connection) }
-                if table.schema == KsqlText.queriesSchema {
-                    Divider()
-                    // A write: asked as a destructive statement is; refused on a read-only connection.
-                    Button("Terminate…") { actions.run(connection, "TERMINATE \(table.name);") }.disabled(connection.readOnly)
-                }
-                Divider()
-                Button("Copy Name") { copy(table.name) }
-            } else if connection.kind == .kafkaConnect {
-                Button("Copy Class") { copy(table.name) }
-            } else if connection.kind.isMongo {
-                Button("Find First 100") { actions.run(connection, select(table, limit: 100)) }
-                Button("New Console") { actions.console(connection) }
-                Divider()
-                Button("Copy Name") { copy(table.name) }
-                Button("Copy Namespace") { copy("\(table.schema).\(table.name)") }
-                Button("Copy find()") { copy(select(table, limit: 100)) }
-            } else {
-                Button("Select Top 100") { actions.run(connection, select(table, limit: 100)) }
-                Button("New Console") { actions.console(connection) }
-                Divider()
-                Button("Copy Name") { copy(table.name) }
-                Button("Copy Qualified Name") { copy(qualified(table)) }
-                Button("Copy SELECT") { copy(select(table, limit: 100)) }
-            }
-        }
-        if model.expanded.contains(key) {
+        .id(key)
+        .contextMenu { RowMenuEntries(DatabaseRowMenus.table(table, connection: connection, actions: actions)) }
+        if model.isOpen(key) {
             let columns = session.columns(of: table.name, in: table.schema)
             ForEach(columns, id: \.self) { column in
-                TreeRow(depth: 3, open: nil, symbol: "line.3.horizontal", title: column.name, detail: column.type, dot: nil, theme: theme) {}
-                    .contextMenu { Button("Copy Name") { copy(column.name) } }
+                let columnKey = DatabaseModel.columnKey(key, column)
+                TreeRow(
+                    depth: 3, open: nil, symbol: "line.3.horizontal", title: column.name, detail: column.type, dot: nil, theme: theme,
+                    keyed: model.keyRow == columnKey, anchor: model.keyAnchor
+                ) { model.press(columnKey) }
+                .id(columnKey)
+                .contextMenu { RowMenuEntries(DatabaseRowMenus.column(column)) }
             }
         }
-    }
-
-    private func qualified(_ table: CatalogTable) -> String {
-        switch connection.kind {
-        case .elasticsearch, .opensearch: return table.name
-        case .sqlite: return quote(table.name)
-        case .bigquery: return "`\(connection.project).\(table.schema).\(table.name)`"
-        default: return "\(quote(table.schema)).\(quote(table.name))"
-        }
-    }
-
-    /// A name quoted only when it has to be.
-    private func quote(_ name: String) -> String {
-        let plain = name.range(of: #"^[a-z_][a-z0-9_]*$"#, options: .regularExpression) != nil
-        if plain { return name }
-        return [.mysql, .mariadb, .clickhouse].contains(connection.kind) ? "`\(name)`" : "\"\(name.replacingOccurrences(of: "\"", with: "\"\""))\""
-    }
-
-    private func select(_ table: CatalogTable, limit: Int) -> String {
-        if connection.kind.isMongo { return MongoText.find(table.name, in: table.schema, limit: limit) }
-        // An index's documents, as Kibana's Dev Tools asks for them — with
-        // their versions, which an edit of them is made on.
-        if connection.kind.isSearch { return "GET /\(table.name)/_search\n{\n  \"size\": \(limit),\n  \"seq_no_primary_term\": true\n}" }
-        return DatabaseKind.browseStatement(connection, table: table, limit: limit) ?? "SELECT * FROM \(qualified(table)) LIMIT \(limit);"
     }
 
     private func toggle(_ key: String, load: @escaping () async -> Void) {
-        if model.expanded.contains(key) {
-            model.expanded.remove(key)
+        if model.isOpen(key) {
+            model.collapse(key)
         } else {
             open(key, load: load)
         }
@@ -425,11 +333,6 @@ private struct ConnectionTree: View {
             .lineLimit(4).textSelection(.enabled)
             .padding(.leading, 28 + CGFloat(depth) * 14).padding(.trailing, 8).padding(.vertical, 3)
     }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
 }
 
 /// One row of the tree: its chevron (nil: a leaf), glyph, name, a detail.
@@ -443,6 +346,9 @@ package struct TreeRow: View {
     @ObservedObject package var theme: ChromeTheme
     /// Files from Finder held over it.
     package var targeted = false
+    /// The keyboard stands on it (DB-U1): outlined, and where `m` opens its menu.
+    package var keyed = false
+    package var anchor: RowMenuAnchor.Holder? = nil
     package let action: () -> Void
     @State private var hovering = false
 
@@ -470,8 +376,12 @@ package struct TreeRow: View {
             RoundedRectangle(cornerRadius: 5)
                 .fill(targeted ? theme.accentText.opacity(0.22) : (hovering ? theme.rowHover : .clear))
                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(targeted ? theme.accentText : .clear, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(theme.accentText.opacity(keyed ? 0.8 : 0), lineWidth: 1.5))
                 .padding(.horizontal, 4)
         )
+        .background {
+            if keyed, let anchor { RowMenuAnchor(anchor) }
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: action)
@@ -495,28 +405,21 @@ private struct StorageTree: View {
 
     var body: some View {
         TreeRow(
-            depth: 0, open: model.expanded.contains(key), symbol: connection.kind == .gcs ? "cloud" : "externaldrive.connected.to.line.below",
-            title: connection.name, detail: connection.summary, dot: dot, theme: theme
+            depth: 0, open: model.isOpen(key), symbol: connection.kind == .gcs ? "cloud" : "externaldrive.connected.to.line.below",
+            title: connection.name, detail: connection.summary, dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
-            if model.expanded.contains(key) {
-                model.expanded.remove(key)
+            model.press(key)
+            if model.isOpen(key) {
+                model.collapse(key)
             } else {
                 model.expanded.insert(key)
                 Task { await session.open() }
             }
         }
-        .contextMenu {
-            Button("Refresh") { Task { await session.refresh() } }
-            if !connection.readOnly {
-                Button("New Bucket…") { actions.prompt("New Bucket", "In \(connection.name)") { name in Task { await session.newBucket(name) } } }
-            }
-            Divider()
-            if session.isOpen { Button("Disconnect") { model.disconnect(connection) } }
-            Button("Edit Connection…") { actions.edit(connection, nil) }
-            Button("Delete Connection…") { actions.delete(connection) }
-        }
+        .id(key)
+        .contextMenu { RowMenuEntries(DatabaseRowMenus.storageConnection(connection, session: session, model: model, actions: actions)) }
         .accessibilityIdentifier("connection-\(connection.name)")
-        if model.expanded.contains(key) {
+        if model.isOpen(key) {
             switch session.state {
             case .connecting: note("Connecting…", depth: 1)
             case .failed(let message): note(message, depth: 1, error: true)
@@ -563,11 +466,12 @@ private struct StorageFolder: View {
 
     var body: some View {
         TreeRow(
-            depth: depth, open: model.expanded.contains(treeKey), symbol: prefix.isEmpty ? "archivebox" : "folder", title: title,
-            detail: nil, dot: nil, theme: theme, targeted: targeted
+            depth: depth, open: model.isOpen(treeKey), symbol: prefix.isEmpty ? "archivebox" : "folder", title: title,
+            detail: nil, dot: nil, theme: theme, targeted: targeted, keyed: model.keyRow == treeKey, anchor: model.keyAnchor
         ) {
-            if model.expanded.contains(treeKey) {
-                model.expanded.remove(treeKey)
+            model.press(treeKey)
+            if model.isOpen(treeKey) {
+                model.collapse(treeKey)
             } else {
                 model.expanded.insert(treeKey)
                 Task { await session.load(bucket, prefix) }
@@ -581,18 +485,23 @@ private struct StorageFolder: View {
             }
             return true
         }
-        .contextMenu { menu }
+        .id(treeKey)
+        .contextMenu {
+            RowMenuEntries(DatabaseRowMenus.folder(bucket: bucket, prefix: prefix, treeKey: treeKey, session: session, model: model, actions: actions))
+        }
         .help(session.client.path(bucket: bucket, key: prefix) + (session.connection.readOnly ? "" : " — drop files here to upload"))
-        if model.expanded.contains(treeKey) {
+        if model.isOpen(treeKey) {
             if let listing = session.listing(bucket, prefix) {
                 if listing.folders.isEmpty, listing.objects.isEmpty { StorageNote(text: "Empty", depth: depth + 1, theme: theme) }
-                ForEach(listing.folders, id: \.self) { folder in
+                ForEach(model.shownFolders(listing, bucket: bucket, key: treeKey), id: \.self) { folder in
                     StorageFolder(
                         bucket: bucket, prefix: folder, depth: depth + 1, session: session, model: model, theme: theme, actions: actions,
                         treeKey: treeKey + "/" + folder)
                 }
-                ForEach(listing.objects, id: \.key) { object in
-                    StorageFile(bucket: bucket, object: object, depth: depth + 1, session: session, theme: theme, actions: actions, parent: prefix)
+                ForEach(model.shownObjects(listing), id: \.key) { object in
+                    StorageFile(
+                        bucket: bucket, object: object, depth: depth + 1, session: session, model: model, theme: theme, actions: actions, parent: prefix,
+                        treeKey: DatabaseModel.objectKey(treeKey, object))
                 }
                 if listing.next != nil {
                     Button("Load more…") { Task { await session.load(bucket, prefix, more: true) } }
@@ -605,35 +514,6 @@ private struct StorageFolder: View {
         }
     }
 
-    @ViewBuilder private var menu: some View {
-        if !session.connection.readOnly {
-            Button("Upload Files…") { actions.upload(session, bucket, prefix) }
-            Button("New Folder…") {
-                actions.prompt("New Folder", "In \(session.client.path(bucket: bucket, key: prefix))") { name in
-                    model.expanded.insert(treeKey)
-                    Task { await session.newFolder(name, in: bucket, prefix: prefix) }
-                }
-            }
-        }
-        Button("Refresh") { Task { await session.refresh(bucket, prefix) } }
-        Divider()
-        Button("Copy Path") { copy(session.client.path(bucket: bucket, key: prefix)) }
-        if !prefix.isEmpty, !session.connection.readOnly {
-            Divider()
-            Button("Delete Folder…") {
-                Task {
-                    let keys = await session.keys(for: prefix, in: bucket)
-                    let parent = String(prefix.dropLast().split(separator: "/").dropLast().joined(separator: "/"))
-                    actions.deleteObjects(session, bucket, keys.isEmpty ? [prefix] : keys + [prefix], parent.isEmpty ? "" : parent + "/")
-                }
-            }
-        }
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
 }
 
 private struct StorageFile: View {
@@ -641,9 +521,11 @@ private struct StorageFile: View {
     let object: StorageObject
     let depth: Int
     @ObservedObject var session: StorageSession
+    @ObservedObject var model: DatabaseModel
     @ObservedObject var theme: ChromeTheme
     let actions: DatabaseActions
     let parent: String
+    let treeKey: String
 
     private var symbol: String {
         switch FilePreview.kind(of: object.name) {
@@ -656,23 +538,15 @@ private struct StorageFile: View {
     }
 
     var body: some View {
-        TreeRow(depth: depth, open: nil, symbol: symbol, title: object.name, detail: FilePreview.size(object.size), dot: nil, theme: theme) {
+        TreeRow(
+            depth: depth, open: nil, symbol: symbol, title: object.name, detail: FilePreview.size(object.size), dot: nil, theme: theme,
+            keyed: model.keyRow == treeKey, anchor: model.keyAnchor
+        ) {
+            model.press(treeKey)
             actions.openObject(session, bucket, object)
         }
-        .contextMenu {
-            Button("Open") { actions.openObject(session, bucket, object) }
-            Button("Download…") { actions.download(session, bucket, object) }
-            Divider()
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(session.client.path(bucket: bucket, key: object.key), forType: .string)
-            }
-            Button("Copy Link") { actions.copyLink(session, bucket, object.key) }
-            if !session.connection.readOnly {
-                Divider()
-                Button("Delete…") { actions.deleteObjects(session, bucket, [object.key], parent) }
-            }
-        }
+        .id(treeKey)
+        .contextMenu { RowMenuEntries(DatabaseRowMenus.object(object, bucket: bucket, parent: parent, session: session, actions: actions)) }
         .accessibilityIdentifier("object-\(object.key)")
     }
 }
@@ -690,21 +564,17 @@ private struct StorageNote: View {
     }
 }
 
-/// Uploads under way, at the panel's foot.
+/// Uploads and downloads, at the panel's foot — each session's drawn by
+/// its own view, which follows its transfers as they come.
 private struct TransfersFooter: View {
     @ObservedObject var model: DatabaseModel
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        let sessions = model.storageSessions.values.filter { !$0.transfers.isEmpty }
-        if !sessions.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Rectangle().fill(theme.border).frame(height: 1)
-                ForEach(Array(sessions), id: \.connection.id) { session in
-                    SessionTransfers(session: session, theme: theme)
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(model.storageSessions.values), id: \.connection.id) { session in
+                SessionTransfers(session: session, theme: theme)
             }
-            .padding(.bottom, 6)
         }
     }
 }
@@ -714,30 +584,63 @@ private struct SessionTransfers: View {
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        ForEach(session.transfers) { transfer in
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Image(systemName: transfer.error != nil ? "exclamationmark.triangle.fill" : (transfer.done ? "checkmark.circle.fill" : "arrow.up.circle"))
-                        .font(.system(size: ChromeMetrics.text(10)))
-                        .foregroundStyle(transfer.error != nil ? DiffColors.removed : (transfer.done ? TabStatusStyle.done : theme.text3))
-                    Text(verbatim: transfer.name).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    if transfer.error != nil {
-                        Button("OK") { session.dismissTransfers() }.buttonStyle(.plain).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.accentText)
+        if !session.transfers.isEmpty {
+            Rectangle().fill(theme.border).frame(height: 1)
+            ForEach(session.transfers) { transfer in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Image(systemName: Self.symbol(transfer)).font(.system(size: ChromeMetrics.text(10)))
+                            .foregroundStyle(transfer.error != nil ? DiffColors.removed : (transfer.done ? TabStatusStyle.done : theme.text3))
+                            .accessibilityLabel(Self.state(transfer))
+                        Text(verbatim: transfer.name).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        // Each transfer its own verbs (DB-U14).
+                        if transfer.running {
+                            link("Cancel") { session.cancel(transfer.id) }.accessibilityIdentifier("transferCancel-\(transfer.name)")
+                        } else {
+                            if transfer.done, transfer.direction == .down, let file = transfer.file {
+                                link("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                            }
+                            link(transfer.done ? "Done" : "OK") { session.dismiss(transfer.id) }
+                        }
+                    }
+                    if let error = transfer.error {
+                        Text(verbatim: error).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(DiffColors.removed).lineLimit(2)
+                    } else if transfer.cancelled {
+                        Text("Cancelled").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    } else if transfer.running {
+                        ProgressView(value: transfer.progress).controlSize(.mini)
                     }
                 }
-                if let error = transfer.error {
-                    Text(verbatim: error).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(DiffColors.removed).lineLimit(2)
-                } else if !transfer.done {
-                    ProgressView(value: transfer.progress).controlSize(.mini)
-                }
+                .padding(.horizontal, 12)
             }
-            .padding(.horizontal, 12)
+            Spacer().frame(height: 2)
         }
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(.plain).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.accentText)
+    }
+
+    /// The row's glyph: its way, or how it ended. Pure.
+    static func symbol(_ transfer: StorageSession.Transfer) -> String {
+        if transfer.error != nil { return "exclamationmark.triangle.fill" }
+        if transfer.done { return "checkmark.circle.fill" }
+        if transfer.cancelled { return "xmark.circle" }
+        return transfer.direction == .down ? "arrow.down.circle" : "arrow.up.circle"
+    }
+
+    /// The glyph's words, for VoiceOver.
+    static func state(_ transfer: StorageSession.Transfer) -> String {
+        if transfer.error != nil { return "Failed" }
+        if transfer.done { return "Done" }
+        if transfer.cancelled { return "Cancelled" }
+        return transfer.direction == .down ? "Downloading" : "Uploading"
     }
 }
 
-/// A connection's saved queries: a click runs one in its console.
+/// A connection's saved queries: a click puts one in its console at the caret, not run (DB-U10).
 private struct SavedQueriesTree: View {
     let connection: DatabaseConnection
     @ObservedObject var model: DatabaseModel
@@ -745,29 +648,31 @@ private struct SavedQueriesTree: View {
     let actions: DatabaseActions
 
     var body: some View {
-        let queries = model.saved(for: connection.id)
+        let queries = model.shownSaved(connection)
         if !queries.isEmpty {
             let key = "\(connection.id.uuidString)/saved"
-            TreeRow(depth: 1, open: model.expanded.contains(key), symbol: "bookmark", title: "Saved", detail: "\(queries.count)", dot: nil, theme: theme) {
-                if model.expanded.contains(key) { model.expanded.remove(key) } else { model.expanded.insert(key) }
+            TreeRow(
+                depth: 1, open: model.isOpen(key), symbol: "bookmark", title: "Saved", detail: "\(queries.count)", dot: nil, theme: theme,
+                keyed: model.keyRow == key, anchor: model.keyAnchor
+            ) {
+                model.press(key)
+                if model.isOpen(key) { model.collapse(key) } else { model.expanded.insert(key) }
             }
+            .id(key)
             .accessibilityIdentifier("saved-\(connection.name)")
-            if model.expanded.contains(key) {
+            if model.isOpen(key) {
                 ForEach(queries) { query in
-                    TreeRow(depth: 2, open: nil, symbol: "doc.text", title: query.name, detail: nil, dot: nil, theme: theme) {
-                        actions.run(connection, query.text)
+                    let queryKey = DatabaseModel.savedQueryKey(query)
+                    TreeRow(
+                        depth: 2, open: nil, symbol: "doc.text", title: query.name, detail: nil, dot: nil, theme: theme, keyed: model.keyRow == queryKey,
+                        anchor: model.keyAnchor
+                    ) {
+                        model.press(queryKey)
+                        actions.insert(connection, query.text)
                     }
+                    .id(queryKey)
                     .help(query.text)
-                    .contextMenu {
-                        Button("Run") { actions.run(connection, query.text) }
-                        Button("Copy Query") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(query.text, forType: .string)
-                        }
-                        Divider()
-                        Button("Rename…") { actions.rename("Rename Query", query.name) { model.rename(query, to: $0) } }
-                        Button("Delete") { model.remove(query) }
-                    }
+                    .contextMenu { RowMenuEntries(DatabaseRowMenus.savedQuery(query, connection: connection, model: model, actions: actions)) }
                     .accessibilityIdentifier("savedQuery-\(query.name)")
                 }
             }
@@ -782,7 +687,7 @@ package enum DatabaseStatusDot {
     package static func status(_ state: DatabaseSession.State) -> (kind: StatusDotKind, word: String)? {
         switch state {
         case .open: (.good, "Connected")
-        case .failed: (.failed, "Connection failed")
+        case .failed(let why): (.failed, why.hasPrefix(DatabaseSession.lostPrefix) ? "Connection lost" : "Connection failed")
         case .connecting: (.pending, "Connecting")
         case .closed: nil
         }

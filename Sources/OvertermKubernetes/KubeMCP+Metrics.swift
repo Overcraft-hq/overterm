@@ -229,7 +229,7 @@ extension KubeMCP {
             }
             if let container = question.container, !KubePodCharts.containers(of: read).contains(where: { $0.name == container }) {
                 let names = KubePodCharts.containers(of: read).map(\.name).joined(separator: ", ")
-                throw BrowserMCP.ToolError(message: "Pod \(name) has no container “\(container)”: it has \(names).")
+                throw BrowserMCP.ToolError.result(message: "Pod \(name) has no container “\(container)”: it has \(names).")
             }
             object = read
         case .workload:
@@ -297,12 +297,12 @@ extension KubeMCP {
         do {
             body = try await within { try await client.get(path).body }
         } catch {
-            throw BrowserMCP.ToolError(message: "\(what) couldn't be read: \(said(error))")
+            throw BrowserMCP.ToolError.result(message: "\(what) couldn't be read: \(said(error))")
         }
         guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
-            throw BrowserMCP.ToolError(message: "\(what): the answer isn't an object.")
+            throw BrowserMCP.ToolError.result(message: "\(what): the answer isn't an object.")
         }
-        guard !KubeObjectStrip.isSecret(json) else { throw BrowserMCP.ToolError(message: "A Secret has no usage.") }
+        guard !KubeObjectStrip.isSecret(json) else { throw BrowserMCP.ToolError.result(message: "A Secret has no usage.") }
         return json
     }
 

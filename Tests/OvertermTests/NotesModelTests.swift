@@ -154,6 +154,63 @@ final class NotesModelTests: XCTestCase {
         XCTAssertEqual(names("", [dir.appendingPathComponent("A").standardizedFileURL.path]), ["0A", "1B", "1One", "0Three"])
         XCTAssertEqual(names("two", []), ["0A", "1B", "2Two"])
     }
+
+    /// NOTE-U3: the tree walked by keyboard as Files' is.
+    func testTheTreeIsWalkedByKeyboard() throws {
+        try write("A/One.md")
+        try write("A/B/Two.md")
+        try write("Three.md")
+        let tree = NoteFiles.tree(of: NotesVault(root: dir))
+        let folder = dir.appendingPathComponent("A").standardizedFileURL.path
+        let closed = NotesPanelView.rows(tree, query: "", expanded: [])
+        let open = NotesPanelView.rows(tree, query: "", expanded: [folder])
+        func id(_ name: String, in rows: [NotesPanelView.Row]) -> String? { rows.first { $0.item.name == name }?.id }
+        func name(_ id: String?, in rows: [NotesPanelView.Row]) -> String? { rows.first { $0.id == id }?.item.name }
+
+        // ↓ from nothing is the first row, ↑ the last; the ends hold.
+        XCTAssertEqual(name(NotesKeyList.move(from: nil, by: 1, in: closed), in: closed), "A")
+        XCTAssertEqual(name(NotesKeyList.move(from: nil, by: -1, in: closed), in: closed), "Three")
+        XCTAssertEqual(name(NotesKeyList.move(from: id("Three", in: closed), by: 1, in: closed), in: closed), "Three")
+        XCTAssertEqual(name(NotesKeyList.move(from: id("A", in: open), by: 1, in: open), in: open), "B")
+
+        // → opens a closed folder, then steps in; on a note it does nothing.
+        XCTAssertEqual(NotesKeyList.expand(id("A", in: closed), in: closed), .open(folder))
+        XCTAssertEqual(NotesKeyList.expand(id("A", in: open), in: open), .step(try XCTUnwrap(id("B", in: open))))
+        XCTAssertEqual(NotesKeyList.expand(id("Three", in: closed), in: closed), .nothing)
+
+        // ← closes an open folder, else steps out to the folder it is in.
+        XCTAssertEqual(NotesKeyList.collapse(id("A", in: open), in: open, filtering: false), .close(folder))
+        XCTAssertEqual(NotesKeyList.collapse(id("One", in: open), in: open, filtering: false), .step(try XCTUnwrap(id("A", in: open))))
+        XCTAssertEqual(NotesKeyList.collapse(id("Three", in: closed), in: closed, filtering: false), .nothing)
+        // While filtering every folder stays open: ← only steps out.
+        let filtered = NotesPanelView.rows(tree, query: "two", expanded: [])
+        XCTAssertEqual(NotesKeyList.collapse(id("B", in: filtered), in: filtered, filtering: true), .step(try XCTUnwrap(id("A", in: filtered))))
+
+        // ↩ from the filter with nothing stood on opens the first match, not its folder.
+        XCTAssertEqual(NotesKeyList.target(nil, in: filtered)?.item.name, "Two")
+        XCTAssertEqual(NotesKeyList.target(id("Two", in: filtered), in: filtered)?.item.name, "Two")
+    }
+
+    /// NOTE-U3: a row's menu is one list — the right click's and `m`'s —
+    /// and VoiceOver says what a row is.
+    func testARowsMenuIsOneListAndSaysWhatItIs() throws {
+        try write("A/One.md")
+        let model = NotesModel(vault: NotesVault(root: dir))
+        let tree = NoteFiles.tree(of: NotesVault(root: dir))
+        let rows = NotesPanelView.rows(tree, query: "", expanded: [dir.appendingPathComponent("A").standardizedFileURL.path])
+        let actions = NotesActions(
+            open: { _ in }, newNote: { _ in }, newFolder: { _ in }, dailyNote: {}, rename: { _ in }, trash: { _ in }, insertPath: { _ in },
+            chooseVault: {})
+        let note = try XCTUnwrap(rows.first { $0.item.kind == .note })
+        let titles = RowMenuEntry.titles(NotesRowMenu.entries(note.item, model: model, actions: actions))
+        XCTAssertEqual(titles.first, "New Note")
+        XCTAssertTrue(titles.contains("Copy Link"))
+        XCTAssertEqual(titles.suffix(2), ["Rename…", "Move to Trash…"])
+        let folder = try XCTUnwrap(rows.first { $0.item.isFolder })
+        XCTAssertTrue(RowMenuEntry.titles(NotesRowMenu.entries(folder.item, model: model, actions: actions)).contains("New Tab Here"))
+        XCTAssertEqual(NotesRowMenu.accessibilityLabel(folder), "Folder A, expanded")
+        XCTAssertEqual(NotesRowMenu.accessibilityLabel(note), "Note One")
+    }
 }
 
 /// A pasted image's name and embed, as Obsidian writes them.
@@ -236,5 +293,123 @@ final class NotesTaskGroupsTests: XCTestCase {
     func testATasksMarkdownReadsAsText() {
         XCTAssertEqual(String(NotesTaskGroups.inline("Click **Run now** in `app` for [[Plan|the plan]]").characters), "Click Run now in app for the plan")
         XCTAssertEqual(String(NotesTaskGroups.inline("see [[Plan]]").characters), "see Plan")
+    }
+}
+
+/// NOTE-U12: Find… in the reading view — the menu's action read from its
+/// tag, and what the bar says.
+final class NoteReaderFindTests: XCTestCase {
+    func testTheFindActionIsReadFromTheMenusTag() {
+        XCTAssertEqual(NoteFindAction(tag: NSTextFinder.Action.showFindInterface.rawValue), .show)
+        XCTAssertEqual(NoteFindAction(tag: NSTextFinder.Action.nextMatch.rawValue), .next)
+        XCTAssertEqual(NoteFindAction(tag: NSTextFinder.Action.previousMatch.rawValue), .previous)
+        XCTAssertEqual(NoteFindAction(tag: NSTextFinder.Action.hideFindInterface.rawValue), .hide)
+        XCTAssertEqual(NoteFindAction(tag: 0), .show, "a sender with no tag shows the bar")
+    }
+
+    func testTheBarSaysOnlyWhatItDidntFind() {
+        XCTAssertEqual(NoteFindAction.status(query: "", found: false), "")
+        XCTAssertEqual(NoteFindAction.status(query: "word", found: nil), "")
+        XCTAssertEqual(NoteFindAction.status(query: "word", found: true), "")
+        XCTAssertEqual(NoteFindAction.status(query: "word", found: false), "Not found")
+    }
+}
+
+/// NOTE-U10: the vault's tasks say when the list holds notes back, and a
+/// tag's notes say their folder.
+@MainActor
+final class NotesListsTests: XCTestCase {
+    func testTheVaultsTasksSayWhatTheyHoldBack() {
+        var index = NotesIndex()
+        for i in 0..<3 { index.set("N\(i).md", text: "- [ ] task \(i)", modified: Date(timeIntervalSince1970: Double(i))) }
+        index.set("Done.md", text: "- [x] done", modified: Date())
+        XCTAssertEqual(NotesTaskGroups.all(index).count, 3, "a note with no open task isn't counted")
+        XCTAssertEqual(NotesTaskGroups.make(index, limit: 2).map(\.path), ["N2.md", "N1.md"])
+        XCTAssertEqual(NotesTaskGroups.more(shown: 2, of: 3), "1 more note with open tasks")
+        XCTAssertEqual(NotesTaskGroups.more(shown: 60, of: 75), "15 more notes with open tasks")
+        XCTAssertNil(NotesTaskGroups.more(shown: 3, of: 3))
+    }
+
+    func testATagsNotesSayTheirFolder() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("notes-tags-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for path in ["Work/Deep/Plan.md", "Top.md"] {
+            let url = dir.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "#tag".write(to: url, atomically: true, encoding: .utf8)
+        }
+        let tree = NoteFiles.tree(of: NotesVault(root: dir))
+        let tagged = Set(tree.allNotes.map { $0.url.standardizedFileURL.path })
+        let rows = NotesPanelView.rows(tree, query: "", expanded: [], tagged: tagged)
+        XCTAssertEqual(rows.map { "\($0.item.name) \($0.folder ?? "nil")" }, ["Plan Work/Deep", "Top "])
+        XCTAssertEqual(NotesRowMenu.accessibilityLabel(rows[0]), "Note Plan, in Work/Deep")
+        XCTAssertNil(NotesPanelView.rows(tree, query: "", expanded: []).first?.folder, "the tree says no folder: it is the tree")
+    }
+}
+
+/// NOTE-U11: what can't be done is said in a sentence, a drop's clashes
+/// in one.
+final class NotesSaidTests: XCTestCase {
+    func testWhatCantBeDoneIsSaid() {
+        XCTAssertTrue(NotesSaid.taskMoved("ship it", in: "Plan").hasPrefix("“ship it” is no longer in “Plan”"))
+        XCTAssertTrue(NotesSaid.taskMoved(nil, in: "Plan").hasPrefix("The task is no longer in “Plan”"))
+        XCTAssertTrue(NotesSaid.noBranch("repo").contains("detached"))
+        XCTAssertTrue(NotesSaid.imageNotSaved(in: "Attachments", because: "The disk is full.").hasSuffix("“Attachments”: The disk is full."))
+        XCTAssertTrue(NotesSaid.linkNotOpened(URL(string: "x-evil://run")!).contains("“x-evil”"))
+    }
+
+    func testADropsClashesAreSaidOnce() {
+        XCTAssertNil(NotesSaid.dropConflicts([], in: "Projects"))
+        XCTAssertEqual(NotesSaid.dropConflicts(["Plan.md"], in: "Projects"), "There is a “Plan.md” in “Projects” already; it wasn't moved.")
+        XCTAssertEqual(
+            NotesSaid.dropConflicts(["A.md", "B.md"], in: ""), "The vault's top already has “A.md” and “B.md”; they weren't moved.")
+        let many = (1...7).map { "N\($0).md" }
+        XCTAssertTrue(NotesSaid.dropConflicts(many, in: "X")?.contains("“N5.md” and 2 more") == true, NotesSaid.dropConflicts(many, in: "X") ?? "")
+    }
+}
+
+/// NOTE-U6: the eye says what it shows for each kind of file, and a note's
+/// mode is read from its two switches.
+final class NoteModeTests: XCTestCase {
+    func testTheEyeSaysEachKindInItsOwnWords() {
+        XCTAssertEqual(PreviewKind.markdown.title(showing: false), "Preview Markdown")
+        XCTAssertEqual(PreviewKind.note.title(showing: false), "Reading View")
+        XCTAssertEqual(PreviewKind.note.title(showing: true), "Back to Editing the Note")
+        XCTAssertEqual(PreviewKind.drawing.title(showing: false), "Show the Drawing")
+        XCTAssertEqual(PreviewKind.request.title(showing: false), "Back to the request")
+        for kind in [PreviewKind.note, .drawing] { XCTAssertFalse(kind.title(showing: false).contains("Markdown")) }
+    }
+
+    func testANotesModeComesFromItsSwitches() {
+        XCTAssertEqual(NoteMode.of(showsPreview: true, livePreview: true), .reading)
+        XCTAssertEqual(NoteMode.of(showsPreview: true, livePreview: false), .reading)
+        XCTAssertEqual(NoteMode.of(showsPreview: false, livePreview: true), .live)
+        XCTAssertEqual(NoteMode.of(showsPreview: false, livePreview: false), .source)
+        XCTAssertEqual(NoteMode.allCases.map(\.label), ["Source", "Live", "Reading"])
+    }
+}
+
+/// NOTE-U5: the notes' commands that were only ⌘K's rows are menu items
+/// and bindable commands, with no key by default.
+@MainActor
+final class NotesCommandsTests: XCTestCase {
+    func testTheNotesCommandsAreInTheMenuWithNoDefaultKey() {
+        _ = NSApplication.shared
+        let view = MainMenu.build().items.first { $0.submenu?.title == "View" }?.submenu
+        let notes = view?.items.first { $0.submenu?.title == "Notes" }?.submenu
+        func item(_ id: String) -> NSMenuItem? { notes?.items.first { $0.identifier?.rawValue == id } }
+        let expected: [(String, Selector)] = [
+            ("notes.new", #selector(TerminalWindowController.newNote(_:))),
+            ("notes.branchNote", #selector(TerminalWindowController.showBranchNote(_:))),
+            ("notes.outputToDaily", #selector(TerminalWindowController.lastOutputToNote(_:))),
+            ("notes.askAgent", #selector(TerminalWindowController.askAgentAboutNote(_:))),
+            ("notes.livePreview", #selector(TerminalWindowController.toggleNoteLivePreview(_:))),
+        ]
+        for (id, action) in expected {
+            XCTAssertEqual(item(id)?.action, action, id)
+            XCTAssertEqual(item(id)?.title, KeyCommands.byID[id]?.title, id)
+            XCTAssertNotNil(KeyCommands.byID[id], id)
+            XCTAssertNil(KeyCommands.byID[id]?.defaultKey, "\(id) takes no key by default (D-21)")
+        }
     }
 }

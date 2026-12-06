@@ -366,6 +366,53 @@ final class LeftBehindTests: XCTestCase {
         XCTAssertTrue(picked.refused.contains { $0.target.identity == apply && $0.reason.contains("terraform") })
     }
 
+    /// Several rows selected on the page (6.10, The sheet): each read again
+    /// and asked of the policy — picked by hand, so a kept or nohup'd one
+    /// may go; a terraform write never, with why; one sheet listing each.
+    func testASelectionVerbAsksThePolicyOfEachRow() throws {
+        var context = base()
+        context.retired = [retired("pane-gone")]
+        let server = add(1800, parent: 1, name: "acme-server", environment: ["OVERTERM_TAB_ID=pane-gone"])
+        let apply = add(1801, parent: 1, name: "terraform", words: ["terraform", "apply"], environment: ["OVERTERM_TAB_ID=pane-gone"])
+        let nohup = add(1802, parent: 1, name: "acme-worker", environment: ["OVERTERM_TAB_ID=pane-gone"], ignoresHangup: true)
+        let kept = add(1803, parent: 1, name: "acme-keep", environment: ["OVERTERM_TAB_ID=pane-gone"])
+        context.kept = [kept]
+        let snapshot = try snapshot(context)
+        let owners = owners(snapshot, context)
+        let ended = ActivitySignalTarget(ActivityProcessID(pid: 1899, start: 1), path: nil)
+        let targets = [server, apply, nohup, kept].map { ActivitySignalTarget($0, path: snapshot.facts[$0]?.path) } + [ended]
+        func check(_ verb: ActivitySelectionVerb) -> LeftBehindStop.Checked {
+            ActivitySelection.check(verb, targets, in: snapshot, owners: owners, known: ActivityVerbSubject.Known(appPID: app), user: 501)
+        }
+        let stop = check(.stop)
+        XCTAssertEqual(Set(stop.send.map(\.identity)), [server, nohup, kept])
+        let reasons = Dictionary(uniqueKeysWithValues: stop.refused.map { ($0.target.identity, $0.reason) })
+        XCTAssertTrue(reasons[apply]?.contains("terraform") == true, reasons[apply] ?? "")
+        XCTAssertEqual(reasons[ended.identity], LeftBehindStop.endedWords)
+        XCTAssertNotNil(check(.forceQuit).refused.first { $0.target.identity == apply }, "SIGKILL never to a terraform write")
+        XCTAssertEqual(Set(check(.forceQuit).send.map(\.identity)), [server, nohup, kept])
+        XCTAssertNotNil(check(.suspend).refused.first { $0.target.identity == apply })
+        // The sheet: what goes, what is left alone and why, the command.
+        let names = [server: "acme-server", nohup: "acme-worker", kept: "acme-keep"]
+        let question = try XCTUnwrap(ActivitySelection.question(.stop, stop, names: names))
+        XCTAssertEqual(question.title, "Stop 3 processes?")
+        XCTAssertEqual(question.button, "Stop 3 Processes")
+        XCTAssertFalse(question.critical)
+        XCTAssertNil(question.typedCount)
+        XCTAssertTrue(question.detail.contains("acme-server (pid 1800)"))
+        XCTAssertTrue(question.detail.contains("Left alone:\nterraform (pid 1801): "), question.detail)
+        XCTAssertTrue(question.detail.contains("kill -TERM 1800 1802 1803"), question.detail)
+        XCTAssertTrue(try XCTUnwrap(ActivitySelection.question(.forceQuit, check(.forceQuit), names: names)).critical, "Force Quit is critical")
+        XCTAssertNil(ActivitySelection.question(.stop, LeftBehindStop.Checked(refused: stop.refused), names: names), "nothing goes: no sheet")
+        // At the button: only what the sheet listed and the policy still sends.
+        var now = LeftBehindStop.Checked()
+        now.send = [ActivitySignalTarget(server, path: nil), ActivitySignalTarget(apply, path: nil)]
+        now.refused = [LeftBehindStop.Refused(target: ActivitySignalTarget(nohup, path: nil), name: "acme-worker", reason: LeftBehindStop.endedWords)]
+        let atButton = ActivitySelection.atButton(asked: stop, now: now)
+        XCTAssertEqual(atButton.send.map(\.identity), [server], "never one the sheet didn't list")
+        XCTAssertEqual(atButton.refused.map(\.target.identity), [nohup])
+    }
+
     // MARK: The section
 
     func testTheSectionGroupsByCheckoutAndCountsTheCertain() throws {

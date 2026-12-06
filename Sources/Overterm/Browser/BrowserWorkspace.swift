@@ -63,11 +63,20 @@ package final class BrowserWorkspace: ObservableObject {
         changed.send()
     }
 
+    /// The addresses of the pages closed last, newest last — ⇧⌘T opens
+    /// them again (BROW-U7). Memory only, ten at most.
+    package private(set) var closedPages: [URL] = []
+    package static let closedLimit = 10
+
     /// Closes a page; its neighbour shows. The last one closing leaves the
     /// browser empty (its ports to open, an address to type).
     package func close(_ index: Int) {
         guard pages.indices.contains(index) else { return }
         let page = pages.remove(at: index)
+        if let url = page.url, url.scheme != "about", url.scheme != "data" {
+            closedPages.append(url)
+            if closedPages.count > Self.closedLimit { closedPages.removeFirst(closedPages.count - Self.closedLimit) }
+        }
         pageObservers[ObjectIdentifier(page)] = nil
         page.close()
         if activeIndex >= pages.count { activeIndex = max(0, pages.count - 1) } else if index < activeIndex { activeIndex -= 1 }
@@ -76,6 +85,29 @@ package final class BrowserWorkspace: ObservableObject {
 
     package func closeAll() {
         while !pages.isEmpty { close(pages.count - 1) }
+    }
+
+    /// Every page but `index`'s closes (each remembered to reopen).
+    package func closeOthers(_ index: Int) {
+        guard pages.indices.contains(index) else { return }
+        let kept = pages[index]
+        for other in pages.indices.reversed() where pages[other] !== kept { close(other) }
+        select(pages.firstIndex { $0 === kept } ?? 0)
+    }
+
+    /// The page at `index` again, beside it, showing.
+    @discardableResult
+    package func duplicate(_ index: Int) -> BrowserSession? {
+        guard pages.indices.contains(index), let url = pages[index].url else { return nil }
+        select(index)
+        return newPage(url)
+    }
+
+    /// The page closed last, open again and showing; nil when none was.
+    @discardableResult
+    package func reopenClosed() -> BrowserSession? {
+        guard let url = closedPages.popLast() else { return nil }
+        return newPage(url)
     }
 
     // MARK: Site data (BROW-G8)

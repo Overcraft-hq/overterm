@@ -77,6 +77,8 @@ extension TerminalWindowController {
             stopAll: { [weak self] rows, group in self?.leftBehindStopAll(rows, group: group) })
         // A key whose verb can't be done now: beeped, its reason said (6.3).
         activityPage.actions.beep = { NSSound.beep() }
+        // Several rows: one sheet listing each (6.10).
+        activityPage.actions.actOnSelection = { [weak self] verb, rows in self?.activityActOnSelection(verb, rows) }
         activityPage.actions.save = { [weak self] name, text in
             self?.saveListFile(name, text) { [weak self] problem in self?.activityPage.exportProblem = problem }
         }

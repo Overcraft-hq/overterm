@@ -195,8 +195,11 @@ final class ActivityPageKeysTests: XCTestCase {
         page.tree = false
         page.processSort = ResourceSort(column: "pid")
         page.portSort = ResourceSort(column: "process", ascending: false)
+        page.section = .listening
         // The next launch's page builds them as they were left.
         let again = ActivityPageModel(monitor: monitor)
+        XCTAssertEqual(again.section, .listening, "the section too")
+        XCTAssertEqual(again.filter(.listening), "", "the filter is each opening's own")
         XCTAssertEqual(again.grouping, .agent)
         XCTAssertFalse(again.tree)
         XCTAssertEqual(again.processSort, ResourceSort(column: "pid"))
@@ -205,6 +208,7 @@ final class ActivityPageKeysTests: XCTestCase {
         XCTAssertNil(ActivityPageModel(monitor: monitor).processSort, "no sort is kept as none")
         ActivityPageModel.forgetView()
         let fresh = ActivityPageModel(monitor: monitor)
+        XCTAssertEqual(fresh.section, .processes)
         XCTAssertEqual(fresh.grouping, .checkout)
         XCTAssertTrue(fresh.tree)
         XCTAssertEqual(fresh.processSort, ResourceSort(column: "cpu", ascending: false))
@@ -228,6 +232,16 @@ final class ActivityPageKeysTests: XCTestCase {
         XCTAssertEqual(TabInfoModel.paneTag(holding: server, placed: placed), "pane-b")
         XCTAssertNil(TabInfoModel.paneTag(holding: ActivityProcessID(pid: 1102, start: 9), placed: placed), "a pid come round again holds nothing")
         XCTAssertEqual(TabInfoView.freeTitle(ListeningPort(pid: 1102, process: "acme-server", port: 5173, address: "127.0.0.1")), "Free…")
+    }
+
+    // MARK: ACT-U7: the detail's relatives
+
+    func testADetailRelativeSaysWhereItGoes() {
+        let parent = ActivityDetail.Relative(id: "p-1101", pid: 1101, name: "zsh")
+        XCTAssertEqual(ActivityDetailView.relativeHelp(parent, kin: .ancestor), "Show “zsh” (pid 1101), an ancestor, in Processes")
+        let child = ActivityDetail.Relative(id: "p-1103", pid: 1103, name: "acme\u{202E}evil")
+        XCTAssertFalse(ActivityDetailView.relativeHelp(child, kin: .child).contains("\u{202E}"), "every character visible")
+        XCTAssertTrue(ActivityDetailView.relativeHelp(child, kin: .child).hasSuffix("a child, in Processes"))
     }
 
     private func eventually(_ seconds: Double = 10, _ condition: @MainActor () -> Bool) async -> Bool {

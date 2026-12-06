@@ -14,7 +14,9 @@ extension TerminalWindowController {
         package var sidebar = false
         package var editor = false
         package var changes = false
-        package var browser = false
+        /// What the right-hand column showed — the browser or the
+        /// simulator — to show again (BROW-U2).
+        package var browser: BrowserColumnController.Mode?
         package var inbox = false
     }
 
@@ -42,10 +44,9 @@ extension TerminalWindowController {
             shut.changes = true
             toggleDiff(nil)
         }
-        if browserItem?.isCollapsed == false {
-            shut.browser = true
-            toggleBrowser(nil)
-        }
+        // Shut whatever it shows, the simulator too — even with the
+        // browser switched off — the slot kept for the way back.
+        shut.browser = shutBrowserColumn()
         if inboxItem?.isCollapsed == false {
             shut.inbox = true
             toggleInbox(nil)
@@ -66,7 +67,7 @@ extension TerminalWindowController {
         if shut.sidebar, sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
         if shut.editor { editorItem?.isCollapsed = false }
         if shut.changes, diffItem?.isCollapsed == true { toggleDiff(nil) }
-        if shut.browser, browserItem?.isCollapsed == true { toggleBrowser(nil) }
+        if let mode = shut.browser, browserItem?.isCollapsed == true { reopenBrowserColumn(mode) }
         if shut.inbox, inboxItem?.isCollapsed == true { toggleInbox(nil) }
         focusSelectedTerminal()
     }

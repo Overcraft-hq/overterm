@@ -30,6 +30,11 @@ final class ActivityPortHolderTests: XCTestCase {
     private let app: pid_t = 1000
     private let tab = UUID()
 
+    /// The section is kept across launches (9.5): a test's page leaves none.
+    override func tearDown() async throws {
+        ActivityPageModel.forgetView()
+    }
+
     private func row(
         _ owner: ActivityPortOwner, port: Int = 5432, proto: String = "tcp", holder: ActivityProcessID? = ActivityProcessID(pid: 4242, start: 4_242_000)
     ) -> ActivityPortRow {

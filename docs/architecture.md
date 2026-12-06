@@ -103,7 +103,7 @@ keeps its lines as they were.
 - **What VoiceOver is told, said in one place** (`Announcer`, `Sources/Overterm/Window/Announcer.swift`, A11Y-G4): `NSAccessibility.post(.announcementRequested)` with a priority, only while VoiceOver runs (`NSWorkspace.isVoiceOverEnabled`), app in front or not. A tab whose mark goes up to "needs you" (high) or "failed" (medium) is said from `notifyUnlessHeld`, after the focused island's hold — a finish is not; a Kubernetes write's end is said as the page shows it (`KubernetesPageModel.writeStatus`, `KubeWriteStatus.announcement`, a failure high). The words are short and masked (`spoken`: one line, no URL's password, 120 characters; a tab by its given name or its title's words through `Secrets.maskArguments`, `tabName`) — never a mark's note, which is the pane's or the agent's own text. The same words within 10 s are said once and medium ones at most three in 10 s (`admits`, pure); a high one is not held back by a burst. An isolated run or a unit test records instead of posting (`records`, `recorded` — `Motion`'s override in its place), which the `attention` scenario and `kubernetesVerbs` read.
 - **Settings ▸ Accessibility** (`AccessibilityOptions`, `Sources/Overterm/Settings/AccessibilityOptions.swift`, A11Y-N1): four `SettingsSchema` entries, each following macOS until set — `accessibility.motion` (system, reduced, full) is `Motion.preference`; `accessibility.contrast` (system, standard, high) is `IncreaseContrast.preference` (`Sources/OvertermCore/IncreaseContrast.swift`, `Motion`'s pattern over the system's Increase Contrast), which the window hands to `ChromeTheme.apply(highContrast:)` — the secondary and tertiary text floored at 7:1 and 4.5:1 (`ChromeContrast.floors(high:)`), the hairlines, edges and selected row heavier — and repaints on a change; `accessibility.statusShapes` (system, always) is `StatusShapes.always`; `accessibility.announceAgents` is `Announcer.announcesMarks` (a tab's mark said or not; a write's outcome always is). `AccessibilityOptions.start()` applies them at launch and on each change (`Settings.changes`); a test's or a scenario's `override` still wins. Nothing changes for anyone who leaves them, but that Increase Contrast, followed by default, now raises the chrome's too. The `settings` scenario finds and draws the section, `appearance` shows each effect (`E2ERunner+AccessibilitySettings`).
 - **Reduce Transparency is followed** (`ReduceTransparency`, `Sources/OvertermCore/ReduceTransparency.swift`, A11Y-G5; `IncreaseContrast`'s pattern — the other half of the item, Increase Contrast, is A11Y-N1's above): `NSWorkspace`'s `accessibilityDisplayShouldReduceTransparency`, followed through `accessibilityDisplayOptionsDidChangeNotification`, with an `override` a test or a scenario sets. On, the window is opaque whatever Settings ▸ Appearance ▸ Opacity says: `windowOpacity` is 1 (`ReduceTransparency.opacity`), so `ChromeTheme` paints its ground and the window its own background, and Ghostty's overrides leave `background-opacity` and its blur out (`Settings.windowLines(values:opaque:)`; a background image stays). The setting is kept and comes back when macOS lets it; a change rewrites the overrides and repaints the chrome. The `appearance` scenario turns it on and off over a translucent window.
-- **The drawn views say what they draw** (A11Y-G6): a commit row in Overgit is one element whose label is `CommitRowRefs.accessibilityLabel` (pure: subject, short SHA, author and age, HEAD, its branches, remotes and tags, and the graph beside it in words — a merge of N parents, N branches joining here, a branch's newest commit); its `GraphGutter` is hidden. The scroll map is one element, "Scrollback map", its value `CommandLedger.accessibilitySummary` (pure: "N commands, M failed", one running; "No commands yet"), hidden while the map is. The notes graph's canvas is hidden: dots without words say nothing, and the notes it links are in the panel's list and a note's backlinks. The time charts already carried a summary.
+- **The drawn views say what they draw** (A11Y-G6): a commit row in Overgit is one element whose label is `CommitRowRefs.accessibilityLabel` (pure: subject, short SHA, author and age, HEAD, its branches, remotes and tags, and the graph beside it in words — a merge of N parents, N branches joining here, a branch's newest commit); its `GraphGutter` is hidden. The scroll map is one element, "Scrollback map", its value `CommandLedger.accessibilitySummary` (pure: "N commands, M failed", one running; "No commands yet"), hidden while the map is. The notes graph's canvas offers its notes as elements of their own (NOTE-U9, `NotesGraph.spoken`, `accessibilityLabel`): the open note first, then what its filter finds, then the most linked, at most 200 — a press opens one. The time charts already carried a summary.
 - **The git rows are buttons, said in words** (GIT-U15): Overgit's change, conflict, branch, pull request, stash and plain rows, and a review's file row, are each one element with a button's trait — its press what a click does (`.accessibilityAction(.default, …)`), its label `GitRowSpeech`'s (pure, OvertermCore: the name first, then what a letter, a mark or a glyph only shows — "app.swift, modified, in Sources, 3 lines added, 1 removed"; a branch's ahead/behind and a gone upstream; a pull request's marks and CI), the stage box's state its value ("staged", "partly staged", "not staged"; a review row's "viewed"), its menu its named actions (`overgitRowActions`, `OvergitMenuEntry.actions`: a submenu's items as "Copy ▸ Path"). Icon buttons in the changes and Pull Request panes are named by their tooltip, not their symbol; `CIGlyph` and a check's glyph say passing, failing, running. The `overgit` scenario's `gitRowsAccessibilityChecks` and the review scenario's `reviewRowAccessibilityChecks` read them with `accessibilityTree(true)`.
 - **An accessibility audit as a scenario** (`AccessibilityAudit`, `Sources/OvertermCore/AccessibilityAudit.swift`, pure; scenario `accessibilityAudit`, A11Y-N2): the isolated app's window walked through each element's own accessibility methods — `accessibilityChildren` and visible subviews, a table's shown row views — on the terminal, each sidebar panel, Settings and the Docker, Kubernetes, Activity and Terraform pages; nothing pressed, posted or typed. It fails on a pressable element (button, checkbox, popup, menu button, link) that says nothing — a window's own buttons by their subrole, a stepper's arrows and a scroll bar's parts by their control —, a list row with no label, and something taking a click (`AXPress`) as a group, text or picture. Labels first: whether the app is a full VoiceOver target is decision D-16 (#38), and contrast has its own floor. What it can't judge, it says: a window that is never key — an E2E run's — builds no SwiftUI accessibility nodes, so SwiftUI's own content is out of reach, and the AppKit controls SwiftUI draws (a Toggle's switch, a Menu's popup cell, a split button's segment) carry their label on such a node: counted as not judged (`Report.unverified`), never passed as labelled. The image-only menus it found (Overgit's filter and More, the API, Notes and Database panels' headers, Docker's engine menu, the strip's +) and Settings' controls, whose own label is hidden, got `accessibilityLabel`s.
 - **Numbers are said as written** (A11Y-U7): a string literal with an interpolation given to SwiftUI as a title (`Text`, `Button`, `Label`, `.help`, `.accessibilityLabel`…) is a `LocalizedStringKey`, which formats its numbers for the locale — Redis's MONITOR note read "2.000 commands" in Turkish, a port "8.080", a pull request "#1.234". Overterm has no translations, so every such literal is `Text(verbatim:)` or `"…" as String` (a date by `.formatted(…)` inside it). `VerbatimTextTests` scans `Sources` and fails on a new one.
@@ -1151,6 +1151,22 @@ shell is a target too, and the prompt goes into the pane it runs in, never
 the shell beside it in a split. Until the light tick has read a tab, the
 agent it was opened for stands. A new tab opens with New Task's agent
 (`agents.newTaskAgent`), and ⌘L with nothing selected says so.
+
+**A terminal's text leaving the pane is masked by shape** (masking stage
+3): `Secrets.maskTokens` (pure, beside `Secrets.scrub`) masks every token
+of `Secrets.tokenShapes` whole — JWTs, GitHub's, OpenAI's and Anthropic's
+`sk-` keys, Stripe's, AWS access keys, Slack's, GitLab's, private keys
+(their armour kept, one cut short by the scrollback to the end) — with
+`Secrets.mask`'s `••••••`, styled text's escapes parting words as spaces.
+Every path calls it: the agent gate (`AgentText.scrub`, so ⌘L, a command's
+Ask an Agent, every brief and every MCP reply — the sheet's "N values
+masked" counts them, Send unmasked at the person's word), the saved
+scrollback (`savedText`: the session, the autosave, a closed tab), Save
+Output and Open Output in Editor and an agent's notification
+(`paneTextLeaving`), and text put in today's note. The pane itself, Copy
+and VoiceOver keep what was printed. The shapes are strict: a bare `sk-`
+needs an upper- and a lowercase letter and a digit, so a git SHA, a UUID,
+a digest, base64 output or a kebab-case name passes.
 
 **Ask Another Agent to Review…** (AGT-N6, an agent tab's menu) hands one
 agent's work to another without a copy and paste
@@ -2755,7 +2771,7 @@ tests). Its flags go before Settings' arguments (`Settings.launchArguments`);
 opencode and pi have none to pick, said beside the field.
 
 **The agent's own sandbox** (stage 1 of docs/design/sandbox/macos-analysis.md,
-Claude Code's half; `Sources/Overterm/Tabs/AgentSandbox.swift`, pure but
+Claude Code's and Codex's halves; `Sources/Overterm/Tabs/AgentSandbox.swift`, pure but
 for the checkout's few file reads). A task has one Isolation choice
 (`AgentIsolation`, Decision Y15: none or the agent's own sandbox; the Linux
 container joins it later), off unless New Task picks it (Y2). For Claude
@@ -2781,9 +2797,31 @@ and tests run outside, asked, for a macOS project), and the census's
 agent takes a sandbox is read from `AgentLaunch.make` itself
 (`AgentSandbox.added`): New Task offers the picker only then, saying why
 not otherwise, and Settings ▸ Agents' Isolation row is made the same way
-(Y13). Codex's half comes next (Section 11's D shape, through a permission
-profile in `-c` overrides; its seam is `AgentLaunch.Facts` and
-`AgentLaunchFiles.facts`' `.codex` case); Gemini
+(Y13). For Codex the same profile, read further — the shared git folder
+and, in a linked worktree, its own gitdir (`gitDirectories`) — becomes a
+permission profile of Overterm's in four `-c` overrides after the
+bridge's, nothing written (`AgentSandbox.codexOverrides`, pure; Section
+11's D shape, checked with Codex 0.174.0): `permissions.overterm.extends=
+":workspace"`, its `filesystem` granting the shared `.git` and the
+gitdir `write` and their `config`, `hooks`, `info` `read`
+(`codexFilesystem`; in the main checkout its `.git` is the gitdir, granted
+once with the same three read; outside a repository plain `:workspace`),
+`network.enabled` and `default_permissions="overterm"`. The paths are
+TOML basic strings (`tomlString`: `"`, `\` and control characters
+escaped) inside one single-quoted shell word each. Codex's network is all
+or nothing without its experimental managed proxy (Y5), so
+`agents.sandboxLoopback` turns its whole network on or off and its chip
+says "network open"/"network closed", never "loopback". `TMPDIR` stays in
+the pane (Codex's builds need it, H4). Arguments that pick Codex's sandbox
+themselves — `-s`/`--sandbox`, `--full-auto`, `--yolo`,
+`--dangerously-bypass-approvals-and-sandbox`, a `-c` of `sandbox_mode`,
+`sandbox_workspace_write`, `default_permissions` or `permissions.*`, in
+the permission mode, Settings ▸ Agents' arguments or the task's
+(`codexOwnSandbox`) — make the launch `.conflicting(flag)`: Overterm's
+profile isn't added (which would win was never checked), the chip says "no
+sandbox · <flag>", New Task says it in red under the picker and Settings ▸
+Agents' row says it for Settings' own arguments; a restore still asks for
+the sandbox. Gemini
 CLI is stage 3; opencode and pi have none (Y3). Try with several agents
 starts them unsandboxed. Scenario: `agents`' `sandboxChecks`.
 
@@ -3483,7 +3521,7 @@ driving it are in the same window as the code.
   seconds (kept while the pointer is on it): dragged, it hands over the
   file; clicked, it opens in its app, its foot saying how many regions
   were hidden ("Not masked" for an ⌥-click). The simulator's picture is
-  not masked. Recording and full-page capture are not here.
+  masked by OCR (below). Recording and full-page capture are not here.
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a
@@ -3514,18 +3552,58 @@ driving it are in the same window as the code.
   on a tab pinned to production (its red context badge) each one is asked
   first through `MCPApprovals` (`BrowserMCP.screenshotAsk`), naming the tab
   and agent; the ✦ that hands the page to an agent masks as the tool does.
+- **Screenshot masking by OCR** (`ScreenshotOCR`, stage 2): the
+  simulator's picture has no DOM behind it, so its text is read off the
+  pixels — `VNRecognizeTextRequest` on the device, accurate, without
+  language correction (tokens aren't words), three readings a line, off
+  the main thread — and every recognized string holding a token shape or
+  one of the selected tab's secret env values (`SimulatorViewController.secretValues`,
+  `ScreenshotMask.secretValues(of:)`) is boxed with stage 1's opaque
+  boxes: the match's own rectangle where Vision gives one for the range
+  (`boundingBox(for:)`), else its line's, padded by a fifth of its height.
+  Best effort, and said so: the caption is "N regions hidden · read by OCR,
+  may miss some" (a captioned thumbnail is never narrower than 120 pt, so
+  the words wrap under a phone's portrait picture). When recognition
+  fails, no picture leaves and why is said; ⌥-click takes it unmasked.
+  No agent tool takes the simulator's picture yet; one would go through
+  `ScreenshotOCR.masked` under `browser.agentScreenshotMasking`. The
+  `simulator` scenario feeds a rendered picture to the camera's own
+  `keepScreenshot`, since no device need be booted; CI's virtual Macs
+  can't recognize text, so `ScreenshotOCRTests`' rendered picture skips
+  there (the picture refused, as the rule says) and runs on a real Mac.
 - **Per terminal tab**: each tab has a `BrowserWorkspace`, its pages as the
   browser's own tabs (strip under the toolbar; ⌘T ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌘1…9
-  while the browser has the keyboard; target=_blank and window.open open a
+  while the browser has the keyboard — and ⌘F ⌘G ⇧⌘G, a find bar over
+  the page through WebKit's own find, and ⌘+ ⌘− ⌘0, the page's
+  `pageZoom` in Safari's steps, kept per site in `AppEnvironment.defaults`
+  (`BrowserZoom`, BROW-U12); target=_blank and window.open open a
   page, with WebKit's configuration so the opener keeps its handle). The
   column shows the selected tab's; a background tab's pages are parked in
   an off-screen window, so they keep running and an agent can still use
-  them. The session keeps every page's address (not file: pages).
+  them. The session keeps every page's address (not file: pages). A
+  page's tab, right-clicked, has Reload, Duplicate, Copy Address (an
+  isolated run's own clipboard), Open in Your Browser, Close Tab, Close
+  Other Tabs and Reopen Closed Tab; the last ten pages closed are kept,
+  memory only (`BrowserWorkspace.closedPages`), and ⇧⌘T while the browser
+  has the keyboard opens the newest again (BROW-U7). Tabs aren't
+  reordered by dragging yet.
 - **Links**: ⌘-click in the terminal, Tab Info's and a pane's ports open
   here or in your browser by `BrowserLinks.Policy` — localhost and private
-  addresses here by default. The empty column offers the tab's ports.
+  addresses here by default. Here, a link takes the page showing only when it is on
+  the link's scheme, host and port (or blank); else that site's open page
+  shows, else a new one — `BrowserLinks.placement`, pure (BROW-U5). The empty column offers the tab's ports,
+  followed while it shows (`followPorts(of:)`, BROW-U4).
 - **Console**: an injected script reports console calls, uncaught errors
   and rejections; the strip at the bottom counts errors and opens the log.
+  Open, it has level chips (Errors, Warnings, Info, Debug) and a text
+  filter (`BrowserConsoleFilter`, pure), each line's time, a height dragged
+  by its top edge (`BrowserConsoleHandle`, kept in `AppEnvironment.defaults`)
+  and Preserve Log (`BrowserSession.preservesLog`): a new page's log goes
+  on under a line naming it rather than starting empty. The page's 500
+  newest lines are kept; a change reaches the text as lines added at the
+  end and lines let go off the top (`BrowserConsoleFilter.update`), built
+  again only when the filter or the page changes (BROW-U6). No JavaScript
+  prompt: Web Inspector has one.
 - **Reload on save** (off by default): an editor save, or the checkout's
   files changing under an agent, reloads a local page.
 - **Agents** (`BrowserBridge`, `BrowserMCP`): an MCP server (streamable
@@ -3571,6 +3649,51 @@ driving it are in the same window as the code.
   the controls, each with a ref), click, type, screenshot, console,
   evaluate, back, reload, and the tabs (list, new, select, close). Ask
   Agent (✦) sends a page's address, errors and a screenshot the ⌘L way.
+- **How a call that gets no answer ends** (MCP-U6): one rule for every
+  feature. A call the agent made wrong — a missing or malformed argument,
+  an unknown tool — is a JSON-RPC error (-32602); what the tool decided —
+  the user declined or didn't answer, a setting refused it, nothing by that
+  name, the server didn't answer — is a result marked `isError` with the
+  sentence. `BrowserMCP.ToolError(message:)` is the first,
+  `ToolError.result(message:)` the second (`ToolError.kind`); any other
+  error a tool throws is an error result too.
+- **A setting changed under a running agent** (MCP-U4): an agent reads
+  `tools/list` once, when it connects, and the server says
+  `listChanged: false` — a switch turned off is refused at the call but
+  stays in its list; one turned on isn't seen until it connects again.
+  `MCPToolListings` (memory only) keeps when each open pane last read the
+  list and when each of `AgentToolsSummary.keys` last changed; a key
+  changed after the oldest pane's read shows a note beside its setting
+  (`MCPToolListings.note`) until every such pane has read the list again
+  or closed. Announcing the change itself — a GET stream and
+  `notifications/tools/list_changed` — is left for later.
+- **One name a concept** (MCP-U7, `MCPArgumentAliases`, pure): a text
+  filter, a count, a size and a statement had a name per group (`contains`,
+  `grep`, `filter`; `limit`, `tail`; `max_chars`, `max_body_chars`,
+  `max_bytes`; `sql`, `statement`). Before a call, another name of a group
+  is read as the one the tool's schema takes — its own wins when both are
+  given — and the server's instructions say so. Additive: no tool or
+  argument renamed. Not folded: "only errors" (`errors_only`,
+  `warnings_only`, `failing_only`, Docker's `level`), whose meanings
+  differ; one name for those would be a breaking change.
+- **The server's name** (MCP-U8): `overterm-browser` (`AgentLaunch.serverName`),
+  from when it carried only the browser. Kept: Claude Code names each tool
+  `mcp__overterm-browser__<tool>`, and people's permission rules and
+  agents' habits use those names; an alias would list every tool twice.
+  `initialize` gives `serverInfo.title` "Overterm", and the instructions
+  open with what it carries for the pane (`serverIntroduction`, the groups
+  `AgentToolsSummary` says are on; Activity's `port_`/`proc_` named).
+  Renaming it is the owner's call at a version boundary, with a CHANGELOG
+  line: the config key in `BrowserBridge`, the three agents' launch lines
+  and every tool's qualified name change with it.
+- **What a tool does to the world** (MCP-U9, `MCPToolAnnotations`, pure):
+  one table classes every tool — reads, reads outside (a page, a cloud,
+  GitHub), changes, destroys, acts outside — and `tools/list` lays MCP's
+  `readOnlyHint`, `destructiveHint` and `openWorldHint` on each. Hints,
+  not the guard: every write is still asked and refused by its setting.
+  A tool not in the table gets MCP's defaults, and
+  `MCPToolAnnotationsTests` fails until it is classed. The answers keep
+  their shapes (plain text; the database's tables; Activity's JSON).
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.
@@ -4036,6 +4159,13 @@ destroying statement are there too).
   the selection; elsewhere ⌘↩ inserts a line) and Run All; a tab a
   statement; the rows in `ResultGrid` (NSTableView — a SwiftUI list of
   thousands of rows doesn't scroll), sorted, copied (`ResultExport`).
+  Stop asks the server to stop the statement where the driver can
+  (`DatabaseCancelling`: PostgreSQL's `pg_cancel_backend` and MySQL's
+  `KILL QUERY` from a second, short-lived connection by the id read at
+  connect, ClickHouse's `KILL QUERY` by the query id each statement is
+  sent with, SQLite's `sqlite3_interrupt` from outside its actor,
+  ksqlDB's stream closed); the tab says which (`DatabaseSession.stopped`).
+  BigQuery's statement runs on — `jobs.query` names no job until done.
 - **SQL as text** (`SQLText`, `SQLCompletion`, pure): statements split
   outside strings, quoted names, comments and `$tag$` bodies; whether one
   only reads, whether it destroys; what the caret is writing — a table
@@ -13406,6 +13536,14 @@ clicks, drags, the wheel and the keyboard go to it.
   The toolbar's 🏠 is the device's own Home button
   (`ButtonEventSourceHomeButton` to the hardware service), which works on a
   device whose body hasn't had one since the iPhone X.
+- **Device ▸** (the toolbar's phone, BROW-U11): Home, Lock (the side
+  button, `SimulatorInput.Button.lock`) and App Switcher (Home pressed
+  twice, `doublePress`), live only while the device takes input; Light and
+  Dark Appearance through `simctl ui <device> appearance`, for any booted
+  device, a refusal said in the note line. Rotate and Shake are left out
+  until how to send them is settled. The screen is one VoiceOver element,
+  "simulator screen": the device's name, and whether it is live and takes
+  clicks or is a picture (`describeScreen`).
 - **From Xcode 27** (CoreSimulator 1155.4) the guest drops this input for
   the whole boot: the bytes arrive, correctly, and nothing happens (idb hit
   it first). `SimulatorHost.suppressesLegacyInput` is that rule, compared
@@ -13422,8 +13560,15 @@ clicks, drags, the wheel and the keyboard go to it.
   and the pane says which it got.
 - **The devices** are `simctl list devices --json`, parsed by
   `SimulatorList` (booted first, then the newest runtime, a runtime's own
-  devices together). The picker boots a device that is shut down — with
-  `simctl boot`, not Simulator.app, which this pane does not need. `simctl`
+  devices together). Which one shows is `SimulatorList.shown`, pure: the
+  one picked when it is up or being booted, else the first booted, else
+  the one picked, else the first listed — the pick, by UDID, kept in
+  `AppEnvironment.defaults` (`simulator.pickedDevice`, BROW-U9), so the
+  3 s re-read never takes it back. The picker boots a device that is shut down — with
+  `simctl boot`, not Simulator.app, which this pane does not need. While it
+  boots the pane says so — a spinner, "Booting <device>…", no Boot button —
+  and a boot `simctl` refuses is said in the note line in its own words
+  (`SimulatorControl.boot` answers them, `bootFailure`, BROW-U10). `simctl`
   runs through `Git.run`: a GCD thread, never the main one.
 - **Only while it shows**: the surface and its callbacks go when the column
   is collapsed or the browser takes it back — the rule the inbox and the

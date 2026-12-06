@@ -82,7 +82,10 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
         _ agent: Agent, facts: AgentLaunch.Facts, terraform: (Guard, String)?, kills: (Guard, String)? = nil, policy: (Guard, String)? = nil,
         loopback: Bool = true
     ) -> AgentCapabilities {
-        let loopbackWord = loopback ? "open (agents.sandboxLoopback)" : "closed (agents.sandboxLoopback)"
+        let networkWord =
+            agent == .codex
+            ? (loopback ? "the network open — Codex has no switch for local ports alone" : "the network closed") + " (agents.sandboxLoopback)"
+            : "local ports " + (loopback ? "open" : "closed") + " (agents.sandboxLoopback)"
         let kills = kills ?? AgentKillGuard.support(for: agent)
         let policy = policy ?? AgentPolicy.support(for: agent, on: AgentPolicyProfile.allCases)
         let launch = AgentLaunch.make(agent, facts)
@@ -120,9 +123,12 @@ package struct AgentCapabilities: Equatable, Sendable, Identifiable {
             waiting = "Nothing sent — Overterm reads its question off the screen"
         }
         let sandboxAdded = AgentSandbox.added(agent, facts: facts)
-        let sandboxHow =
-            sandboxAdded.map { "Yes — its own sandbox through \($0), when New Task's Isolation asks for it; local ports \(loopbackWord)" }
+        var sandboxHow =
+            sandboxAdded.map { "Yes — its own sandbox through \($0), when New Task's Isolation asks for it; \(networkWord)" }
             ?? AgentSandbox.whyNot(agent)
+        if sandboxAdded != nil, let flag = AgentSandbox.conflict(agent, arguments: facts.arguments) {
+            sandboxHow = "Not with these arguments — " + AgentSandbox.conflictNote(agent, flag: flag)
+        }
         let choices = choicesRead.contains(agent)
         let inbox = choices ? "Yes — its choices as buttons, or a reply typed" : "A reply typed — its choices aren't read"
         return AgentCapabilities(

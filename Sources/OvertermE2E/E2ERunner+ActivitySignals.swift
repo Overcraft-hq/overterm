@@ -267,6 +267,34 @@ extension E2ERunner {
             check("and sent", await ended(hup.identity))
         }
 
+        // Several rows (ACT-U6): `k` asks once, one sheet listing each, and
+        // each is read again and sent by its own identity at the button.
+        await atPrompt()
+        pane.insertText("/bin/sleep 163 & /bin/sleep 164 &")
+        pane.pressReturn()
+        if let first = await listed("/bin/sleep 163"), let second = await listed("/bin/sleep 164") {
+            if window.attachedSheet != nil {
+                answerActivitySheet(.alertSecondButtonReturn)
+                _ = await eventually(5) { self.window.attachedSheet == nil }
+            }
+            page.selection = [first.id, second.id]
+            let titles = page.verbs(for: page.selection) { _ in }.map(\.title)
+            check("two rows: Stop, Force Quit and Suspend over both", titles.starts(with: ["Stop 2 Processes…", "Force Quit 2 Processes…", "Suspend 2 Processes…"]), "\(titles)")
+            _ = page.press("k")
+            let sheet = await eventually(10) { self.window.attachedSheet != nil } ? activitySheet() : nil
+            check(
+                "one sheet lists each, with the command it equals",
+                sheet?.texts.contains("Stop 2 processes?") == true && saying(sheet, "(pid \(first.identity.pid))") && saying(sheet, "(pid \(second.identity.pid))")
+                    && saying(sheet, "kill -TERM") && sheet?.buttons.contains("Stop 2 Processes") == true, "\(sheet?.texts.first ?? "none")")
+            answerActivitySheet(.alertFirstButtonReturn)
+            let both = await ended(first.identity)
+            check("both end, each by its identity", await ended(second.identity) && both)
+            let said = await eventually(10) { page.freeing == "Stopped 2 processes" }
+            check("the header says what it did", said, page.freeing ?? "nothing said")
+        } else {
+            check("two background sleeps are listed", false)
+        }
+
         // Came back: a supervisor's loop starts it again.
         if let looped = await listed("/bin/sleep 157") {
             let sheet = await asked("Stop…", of: looped)

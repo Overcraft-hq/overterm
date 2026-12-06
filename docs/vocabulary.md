@@ -153,14 +153,19 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     ↑ ↓ move, Return opens, a key opens the row's menu; its content
     changing never takes the keyboard. The menu's key is `m` (⇧F10 too) in
     every panel that has keyboard rows — Files, Overgit, Sessions, Snippets,
-    Terraform's roots and Docker's rows — and it opens the right click's own
-    menu: each row's is one list (`RowMenuEntry`, `SidebarRowMenus`,
-    `TerraformRootMenu`; Docker's the page's `ResourceVerb`s) drawn by
+    Notes, Terraform's roots, Docker's rows and the Database tree — and it
+    opens the right click's own menu: each row's is one list
+    (`RowMenuEntry`, `SidebarRowMenus`, `NotesRowMenu`, `TerraformRootMenu`,
+    `DatabaseRowMenus`; Docker's the page's `ResourceVerb`s) drawn by
     SwiftUI for the click and by AppKit for the key. Docker's rows take the
-    page's letters for their verbs (`DockerPanelKey`, DOCK-U4). The API
-    panel's tree has keyboard rows but no `m` yet — its row menu is still
-    drawn only by SwiftUI; the Notes, Database and Kubernetes panels have no
-    keyboard rows yet (Esc alone) — A11Y-U2 (#58), P14 (#24). *Tested:* the
-    `keyboard` scenario (`m` in each, content changing),
-    `TerraformPanelKeyTests`, and `DockerPanelTests` with the `docker`
-    scenario.
+    page's letters for their verbs (`DockerPanelKey`, DOCK-U4). The Database
+    tree's → and ← open and close a connection, schema, table or folder
+    (DB-U1); Redis's keys and the observability kinds' names under a
+    connection stay the mouse's. The Notes tree takes Files' keys (Space,
+    F2, ⌘⌫) and its filter ↑↓, ↩ and Esc (NOTE-U3). The API panel's tree
+    has keyboard rows but no `m` yet — its row menu is still drawn only by
+    SwiftUI; the Kubernetes panel has no keyboard rows yet (Esc alone) —
+    A11Y-U2 (#58), P14 (#24). *Tested:* the `keyboard` scenario (`m` in
+    each, content changing), the `notes` scenario (`notesKeyboardChecks`),
+    `TerraformPanelKeyTests`, `DockerPanelTests` with the `docker` scenario,
+    and `DatabaseUXTests` with the `database` scenario.

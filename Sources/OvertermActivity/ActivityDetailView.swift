@@ -128,11 +128,11 @@ package struct ActivityDetailView: View {
     @ViewBuilder
     private var tree: some View {
         ForEach(Array(detail.ancestors.reversed().enumerated()), id: \.element.id) { index, parent in
-            relative(parent, depth: index, dim: true)
+            relative(parent, depth: index, dim: true, kin: .ancestor)
         }
-        relative(ActivityDetail.Relative(id: row.id, pid: row.identity.pid, name: row.name), depth: detail.ancestors.count, dim: false, own: true)
+        relative(ActivityDetail.Relative(id: row.id, pid: row.identity.pid, name: row.name), depth: detail.ancestors.count, dim: false, kin: nil)
         ForEach(detail.children, id: \.id) { child in
-            relative(child, depth: detail.ancestors.count + 1, dim: false)
+            relative(child, depth: detail.ancestors.count + 1, dim: false, kin: .child)
         }
         if detail.moreChildren > 0 {
             Text(verbatim: "+\(detail.moreChildren) more").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
@@ -140,15 +140,32 @@ package struct ActivityDetailView: View {
         }
     }
 
-    private func relative(_ relative: ActivityDetail.Relative, depth: Int, dim: Bool, own: Bool = false) -> some View {
-        HStack(spacing: 6) {
-            Text(verbatim: relative.name).foregroundStyle(own ? theme.text : dim ? theme.text3 : theme.text2).lineLimit(1).truncationMode(.middle)
+    /// A relative's row: its own a label; an ancestor or a child a button
+    /// that shows it in Processes — reached by Tab, said by VoiceOver as a
+    /// button, lit under the pointer, its tooltip saying where it goes
+    /// (ACT-U7). `kin` nil: the selection itself.
+    @ViewBuilder
+    private func relative(_ relative: ActivityDetail.Relative, depth: Int, dim: Bool, kin: ActivityRelativeKin?) -> some View {
+        let label = HStack(spacing: 6) {
+            Text(verbatim: relative.name).foregroundStyle(kin == nil ? theme.text : dim ? theme.text3 : theme.text2).lineLimit(1).truncationMode(.middle)
             Text(verbatim: "\(relative.pid)").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
         }
-        .font(.system(size: ChromeMetrics.text(11.5), weight: own ? .semibold : .regular))
-        .padding(.leading, CGFloat(min(depth, 10)) * 10)
-        .contentShape(Rectangle())
-        .onTapGesture { if !own { page.reveal(relative.id, in: .processes) } }
+        .font(.system(size: ChromeMetrics.text(11.5), weight: kin == nil ? .semibold : .regular))
+        if let kin {
+            ActivityRelativeButton(theme: theme, help: Self.relativeHelp(relative, kin: kin), depth: depth, action: { page.reveal(relative.id, in: .processes) }) {
+                label
+            }
+            .accessibilityIdentifier("activity.detail.relative.\(relative.pid)")
+        } else {
+            label.padding(.leading, CGFloat(min(depth, 10)) * 10)
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// What a relative's button says, to VoiceOver and as its tooltip. Pure.
+    package nonisolated static func relativeHelp(_ relative: ActivityDetail.Relative, kin: ActivityRelativeKin) -> String {
+        let whose = kin == .ancestor ? "an ancestor" : "a child"
+        return "Show “\(VisibleText.displayed(relative.name))” (pid \(relative.pid)), \(whose), in Processes"
     }
 
     @ViewBuilder
@@ -243,5 +260,43 @@ package struct ActivityDetailView: View {
             Text(title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             content()
         }
+    }
+}
+
+/// Which way a relative in the detail's tree is from the selection.
+package enum ActivityRelativeKin: Sendable {
+    case ancestor, child
+}
+
+/// A relative's button in the detail's tree: plain, lit under the pointer.
+private struct ActivityRelativeButton<Label: View>: View {
+    @ObservedObject var theme: ChromeTheme
+    let help: String
+    let depth: Int
+    let action: () -> Void
+    let label: () -> Label
+    @State private var hovered = false
+
+    init(theme: ChromeTheme, help: String, depth: Int, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+        self._theme = ObservedObject(wrappedValue: theme)
+        self.help = help
+        self.depth = depth
+        self.action = action
+        self.label = label
+    }
+
+    var body: some View {
+        Button(action: action) {
+            label()
+                .padding(.leading, CGFloat(min(depth, 10)) * 10)
+                .padding(.vertical, 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .background(RoundedRectangle(cornerRadius: 4).fill(hovered ? theme.hover : Color.clear))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .help(help)
+        .accessibilityLabel(Text(verbatim: help))
     }
 }
