@@ -1446,7 +1446,8 @@ package final class E2ERunner {
     }
 
     /// The file tree's New File…, Rename… and Move to Trash…, each through
-    /// its sheet, with the editor following.
+    /// its sheet, with the editor following; then a drop's move and copy
+    /// and Duplicate (EDIT-G7).
     private func fileActionsScenario() async {
         let dir = scratch.appendingPathComponent("files")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -1499,6 +1500,7 @@ package final class E2ERunner {
                 !FileManager.default.fileExists(atPath: readme.path) && self.app.editor?.buffers.contains { $0.url?.lastPathComponent == "README.md" } != true
             })
         await destructiveSheetChecks()
+        await fileTreeTransferChecks()
     }
 
     /// The editor as Zed's: zoomed, tabs, tree-sitter (markdown too), Zed's
