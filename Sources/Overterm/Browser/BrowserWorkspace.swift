@@ -42,6 +42,10 @@ package final class BrowserWorkspace: ObservableObject {
             return allows(url)
         }
         page.onAgentBlocked = { [weak self] in self?.blocked[id] = $0 }
+        page.agentActing = { [weak self] in
+            guard let self else { return false }
+            return self.guardHolds > 0 && self.guardedPages.contains(id)
+        }
         page.onOpenPage = { [weak self] configuration, url in
             // window.open hands the page its URL itself; a plain _blank link
             // has nothing to load until WebKit does.
@@ -198,6 +202,13 @@ extension BrowserWorkspace: AgentBrowser {
     }
 
     package var currentURL: URL? { active?.webView.url ?? active?.url }
+
+    package func networkLog(ofTab index: Int?) -> BrowserNetworkReading? {
+        let page: BrowserSession?
+        if let index { page = pages.indices.contains(index) ? pages[index] : nil } else { page = active }
+        guard let page else { return nil }
+        return BrowserNetworkReading(log: page.network.log, available: page.network.isAvailable, url: page.webView.url ?? page.url)
+    }
 
     package func takeBlockedNavigation() -> BlockedNavigation? {
         // The page the call acts on (a page it opened shows, so is this one too).

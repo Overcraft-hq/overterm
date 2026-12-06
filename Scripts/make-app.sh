@@ -184,6 +184,10 @@ cat > "$CONTENTS/Info.plist" <<PLIST
          /voice got no microphone. Worded as Ghostty's. -->
     <key>NSMicrophoneUsageDescription</key>
     <string>A program running within ${APP_NAME} would like to use your microphone.</string>
+    <!-- The browser's pages ask for the camera too (getUserMedia): the
+         person is asked per site first (BrowserMediaRequest), then macOS. -->
+    <key>NSCameraUsageDescription</key>
+    <string>A web page or a program running within ${APP_NAME} would like to use your camera.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>A program running within ${APP_NAME} would like to use speech recognition.</string>
     <key>NSAudioCaptureUsageDescription</key>

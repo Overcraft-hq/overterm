@@ -4,7 +4,8 @@ The three spikes that `analysis.md` (Sections 9 and 10.2) asks for before
 any code: P1 (the Web Inspector in Overterm's real layout), P2 (which of
 its tabs work, and what Safari's Develop menu offers for an Overterm
 page) and P4 (a proper web-extension host). No app code came of them;
-the programs were thrown away.
+the programs were thrown away. P3 (passkeys) was run a day later, after
+Stage 2, and is Section 6.
 
 ## Summary
 
@@ -47,6 +48,14 @@ the programs were thrown away.
   synthetic input.
 - **By hand, for the owner:** Section 4, twelve short items, about
   twenty minutes.
+- **P3, passkeys: not in an ad hoc signed app.** The page has the
+  API, but WebKit refuses every ceremony in 2 to 6 ms, with no sheet
+  and no authenticator asked: `navigator.credentials.get` and `create`
+  both end in `NotAllowedError`, and
+  `isUserVerifyingPlatformAuthenticatorAvailable()` says false. The two
+  entitlements that could change that can't be given to an ad hoc
+  signed app: signed with either, it is killed at launch. **[run]**
+  What it would take is a decision for the owner (Section 6.4).
 
 ## 0. How this was run
 
@@ -470,3 +479,104 @@ hammer does in the real layout), 3.1 and decision 5 (the dock choice
 is kept by WebKit; what the app can and cannot do), 3.4 and 3.8 (the
 extension host works), 4.2, Section 9's Stage 1 and Stage 10 rows,
 Section 10 (the results as R12 to R14, P1, P2 and P4 marked done).
+
+## 6. P3: passkeys in an ad hoc signed app
+
+Run on 2026-12-07, this Mac (macOS 27.2.1, the system's WebKit), from
+`origin/main` at `f5caece1` (Stage 2 merged). A throwaway program (Swift,
+`swiftc`) put in a minimal app bundle of its own (`dev.overterm-spike.*`
+identifiers), ad hoc signed as `Scripts/make-app.sh` signs Overterm
+(`codesign --force --deep --sign -`, no entitlements); one window, a
+non-persistent data store, a page from a local file server on
+`127.0.0.1` reached as `http://localhost:8765`, the server stopped by its
+own pid. No synthetic input; no account, real site or authenticator was
+used, and nothing was asked of the person. Every ceremony carried an
+`AbortController` set to 3 s, so a sheet, had one appeared, would have
+been taken down unanswered. The program and its bundles were thrown
+away.
+
+### 6.1 What the page sees
+
+| Probe | Answer |
+|---|---|
+| The origin | `http://localhost:8765`, `isSecureContext` true **[run]** |
+| `PublicKeyCredential`, `navigator.credentials` | Present **[run]** |
+| `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()` | `false` **[run]** |
+| `PublicKeyCredential.isConditionalMediationAvailable()` | `false` **[run]** |
+| `PublicKeyCredential.getClientCapabilities()` | Every capability `true` (`passkeyPlatformAuthenticator`, `userVerifyingPlatformAuthenticator`, `hybridTransport`, `conditionalGet`…) **[run]**: WebKit's list, not this app's, since the two calls above say no |
+| `document.featurePolicy` / `permissionsPolicy` | Not exposed, so `publickey-credentials-get` can't be read from script; the page is a top-level document, so no `allow` attribute is in play **[run]** |
+| `navigator.credentials.get` (`rpId: localhost`, no authenticator attachment) with the window not key | `NotAllowedError`: "The document is not focused", in 1 ms **[run]** |
+| The same, the window key and the web view first responder | `NotAllowedError` ("not allowed by the user agent or the platform in the current context"), in 6 ms **[run]** |
+| `navigator.credentials.create` (platform attachment, resident key), focused | The same error, in 2 ms **[run]** |
+
+WebKit refused before any authenticator was asked: 2 to 6 ms leaves no
+time for a sheet, and the `get` named no attachment, so it is not only
+the platform authenticator that is refused. A security key or a phone
+(hybrid) would go the same way. **[run]** (No key was plugged in. That
+none was looked for is inferred from the time.)
+
+### 6.2 What the app sees
+
+| Probe | Answer |
+|---|---|
+| `ASAuthorizationWebBrowserPublicKeyCredentialManager().authorizationStateForPlatformCredentials` | `notDetermined`. Read only; `requestAuthorizationForPublicKeyCredentials` was not called, because it asks the person **[run]** |
+| `ASAuthorizationWebBrowserPublicKeyCredentialManager.isDeviceConfiguredForPasskeys` (macOS 26.2) | `true`: this Mac can hold passkeys; the refusal is the app's, not the Mac's **[run]** |
+| Overterm's own signature | `Signature=adhoc`, `TeamIdentifier=not set`, no entitlements (`codesign -d` of the repository's `Overterm.app`; `Scripts/make-app.sh` line 269) **[run]** |
+| WebKit's public headers | No setting, preference or delegate method for WebAuthn; a web view has nothing to turn on **[read]** |
+| AuthenticationServices' headers | A browser's own path: `ASAuthorizationWebBrowserPublicKeyCredentialManager` (macOS 13.3), `ASAuthorizationWebBrowserPlatformPublicKeyCredentialProvider` (13.5: a registration or assertion request built from the page's client data), the `ASAuthorizationWebBrowser*SecurityKey*` requests. That these need the `com.apple.developer.web-browser.public-key-credential` entitlement is Apple's documentation, not read here **[unverified]** |
+
+### 6.3 The entitlements, ad hoc
+
+The same bundle, signed ad hoc with one entitlement each:
+
+| Entitlement | Result |
+|---|---|
+| `com.apple.developer.associated-domains` = `webcredentials:localhost` | Killed at launch: exit 137 (SIGKILL), before `main` printed anything **[run]** |
+| `com.apple.developer.web-browser.public-key-credential` = true | Killed at launch the same way **[run]** |
+
+The system log said nothing readable about either. That the kill is
+AMFI refusing a restricted entitlement with no provisioning profile is
+the usual cause **[unverified]**. Either way, neither entitlement can
+ride on an ad hoc signature. Associated domains would not be enough
+anyway: they let an app use passkeys for its own domains, and a browser
+column's sites are anybody's.
+
+### 6.4 What that means
+
+- **Today a site's passkey sign-in fails in Overterm's browser.** The
+  site gets `NotAllowedError` at once and usually falls back to a
+  password or says passkeys aren't supported. Nothing in Overterm
+  breaks, and nothing is asked of the person. No trivial fix exists in
+  the app: WebKit has no switch to flip, and the platform decides
+  before Overterm hears of it. So nothing in the app was changed.
+- **What would make it work:** a team signature (Developer ID, the
+  Apple Developer Program), a provisioning profile carrying
+  `com.apple.developer.web-browser.public-key-credential` (granted by
+  Apple to browsers on request **[unverified]**), and notarisation. Then
+  either WebKit allows the ceremony for the entitled app, or Overterm
+  bridges the page's request to AuthenticationServices' browser API
+  itself. Which of the two happens is **[unverified]**. Both are the
+  owner's call, since signing changes how every build is made and
+  distributed.
+- **Meanwhile:** the analysis's "Later" stands. The closest useful
+  thing is Open in Safari (or the default browser) for a page that
+  needs a passkey, which exists today (View ▸ Develop, and ⌘K).
+  Virtual authenticators for tests are still only in WebKit's
+  automation protocol (analysis, Section 3.5), which is not used.
+
+### 6.5 By hand, for the owner
+
+1. Decide whether a passkey-capable browser column is worth a team
+   signature, the browser entitlement request to Apple and notarisation
+   (Section 6.4).
+2. If yes, with a Developer ID build carrying the entitlement: open a
+   local page that calls `navigator.credentials.create` and then a real
+   test site (webauthn.io), and see whether the Touch ID sheet appears
+   and the ceremony completes. Only a person with the Mac's passkeys
+   can answer the sheet.
+3. Either way: sign in with a passkey on a site you use, in Overterm's
+   browser. Does the site fall back to a password, or does it say
+   nothing useful? That decides whether the browser should say
+   something itself, for example a console line or a "this page wanted
+   a passkey: Open in Safari" note.
+

@@ -146,6 +146,7 @@ package enum MainMenu {
         command(viewMenu, "Review Branch", #selector(TerminalWindowController.reviewBranch(_:)), "review.branch")
         command(viewMenu, "Usage", #selector(TerminalWindowController.showUsage(_:)), "usage.show")
         viewMenu.addItem(.separator())
+        developMenu(viewMenu)
 
         // GIT-U2: what Overgit's buttons do, in the checkout of the tab in
         // front — from the menu, ⌘K and a key, without opening the panel.
@@ -291,6 +292,46 @@ package enum MainMenu {
         NSApp.helpMenu = helpMenu
 
         return main
+    }
+
+    /// View ▸ Develop: Safari's Develop menu for the browser's page (browser
+    /// analysis, Stage 7). Always there, enabled while the selected tab's
+    /// browser shows a page (`validateDevelopMenuItem`). User Agent's
+    /// presets are Safari's list, not commands; Other… is.
+    private static func developMenu(_ viewMenu: NSMenu) {
+        let develop = submenu(viewMenu, "Develop")
+        let agents = submenu(develop, "User Agent")
+        let safari = BrowserUserAgents.installedSafariVersion
+        command(agents, "Default (Automatically Chosen)", #selector(TerminalWindowController.setBrowserUserAgent(_:)), "browser.userAgent.default")
+        for group in BrowserUserAgents.presets(safariVersion: safari) {
+            agents.addItem(.separator())
+            for preset in group {
+                let item = command(agents, preset.title, #selector(TerminalWindowController.setBrowserUserAgent(_:)), "browser.userAgent.\(preset.id)")
+                item.representedObject = preset.value
+                item.toolTip = preset.value
+            }
+        }
+        agents.addItem(.separator())
+        command(agents, "Other…", #selector(TerminalWindowController.setOtherBrowserUserAgent(_:)), "browser.userAgentOther")
+        develop.addItem(.separator())
+        command(develop, "Disable JavaScript", #selector(TerminalWindowController.toggleBrowserJavaScript(_:)), "browser.disableJavaScript")
+        command(develop, "Disable Images", #selector(TerminalWindowController.toggleBrowserImages(_:)), "browser.disableImages")
+        command(develop, "Empty Caches…", #selector(TerminalWindowController.emptyBrowserCaches(_:)), "browser.emptyCaches")
+        develop.addItem(.separator())
+        command(develop, "Save Page as Web Archive…", #selector(TerminalWindowController.saveBrowserWebArchive(_:)), "browser.saveWebArchive")
+        command(develop, "Save Page as PDF…", #selector(TerminalWindowController.saveBrowserPDF(_:)), "browser.savePDF")
+        command(develop, "Print Page…", #selector(TerminalWindowController.printBrowserPage(_:)), "browser.print")
+        develop.addItem(.separator())
+        // The address only, signed out there (decision 10); Technology
+        // Preview's row hidden unless it is installed.
+        command(develop, "Open in Safari", #selector(TerminalWindowController.openBrowserPageInSafari(_:)), "browser.openInSafari")
+            .toolTip = BrowserOpenIn.note(.safari)
+        command(
+            develop, "Open in Safari Technology Preview", #selector(TerminalWindowController.openBrowserPageInTechnologyPreview(_:)),
+            "browser.openInTechnologyPreview"
+        ).toolTip = BrowserOpenIn.note(.technologyPreview)
+        command(develop, "Open in Simulator", #selector(TerminalWindowController.openBrowserPageInSimulator(_:)), "browser.openInSimulator")
+            .toolTip = "The address in the booted simulator's Safari"
     }
 
     /// A submenu of `menu`, under an item of the same title.

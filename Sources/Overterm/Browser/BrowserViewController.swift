@@ -29,6 +29,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private var workspaceObserver: AnyCancellable?
     private var ports: [ListeningPort] = []
     package private(set) lazy var strip = BrowserTabStrip(theme: theme, chrome: chrome)
+    /// The newest download, under the page (`BrowserDownloads`).
+    package private(set) lazy var downloadBar = BrowserDownloadBar(theme: theme, chrome: chrome)
 
     private let back = NSButton()
     private let forward = NSButton()
@@ -40,6 +42,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private let page = NSView()
     private let empty = NSStackView()
     private let consoleButton = NSButton()
+    /// The console area's Network tab (Stage 6): its button beside the
+    /// console's, the failed requests counted on it.
+    private let networkButton = NSButton()
+    package private(set) lazy var networkPanel = BrowserNetworkPanel(theme: theme)
+    /// Whether the console area shows the Network tab rather than the console.
+    package private(set) var showsNetwork = false
     private let consolePanel = NSScrollView()
     private let consoleText = NSTextView()
     private var consoleHeight: NSLayoutConstraint!
@@ -158,6 +166,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         consoleButton.target = self
         consoleButton.action = #selector(toggleConsole)
         consoleButton.identifier = NSUserInterfaceItemIdentifier("browserConsoleButton")
+        networkButton.isBordered = false
+        networkButton.target = self
+        networkButton.action = #selector(toggleNetwork)
+        networkButton.identifier = NSUserInterfaceItemIdentifier("browserNetworkButton")
+        networkPanel.isHidden = true
+        networkPanel.onClear = { [weak self] in self?.session?.network.clear() }
         let clear = NSButton()
         EditorHeaderView.style(clear, "trash", tip: "Clear the Console", color: text, target: self, action: #selector(clearConsole), size: 10)
         let strip = BrowserBackground(color: chrome.stripNS)
@@ -203,7 +217,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         consoleHandle.isHidden = true
         consoleHandle.setAccessibilityElement(false)
-        for view in [consoleButton, consoleControls, clear] as [NSView] {
+        for view in [consoleButton, networkButton, consoleControls, clear] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
         }
@@ -243,10 +257,17 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             findBar.addSubview(view)
         }
 
-        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, strip, consoleHandle] as [NSView] {
+        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, networkPanel, strip, consoleHandle] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
+        downloadBar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(downloadBar)
+        NSLayoutConstraint.activate([
+            downloadBar.leadingAnchor.constraint(equalTo: page.leadingAnchor),
+            downloadBar.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+            downloadBar.bottomAnchor.constraint(equalTo: page.bottomAnchor),
+        ])
         progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
         consoleHeight = consolePanel.heightAnchor.constraint(equalToConstant: 0)
         findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
@@ -322,7 +343,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             consoleButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             clear.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -10),
             clear.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
-            consoleControls.leadingAnchor.constraint(equalTo: consoleButton.trailingAnchor, constant: 12),
+            networkButton.leadingAnchor.constraint(equalTo: consoleButton.trailingAnchor, constant: 14),
+            networkButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            networkPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
+            networkPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
+            networkPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
+            networkPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
+            consoleControls.leadingAnchor.constraint(equalTo: networkButton.trailingAnchor, constant: 12),
             consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: clear.leadingAnchor, constant: -8),
             consoleControls.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             consoleHandle.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -400,11 +427,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             session.$console.receive(on: DispatchQueue.main)
                 .sink { [weak self] entries in self?.updateConsole(entries) }
                 .store(in: &observers)
+            let available = session.network.isAvailable
+            session.network.$log.receive(on: DispatchQueue.main)
+                .sink { [weak self] log in self?.updateNetwork(log, available: available) }
+                .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
             consoleSession = nil
             resetConsoleText()
             updateConsole([])
+            updateNetwork(BrowserNetworkLog(), available: true)
         }
         extensionBar.show(session, in: workspace)
         let showsEmpty = session?.url == nil
@@ -669,7 +701,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
+        add(isConsoleOpen && !showsNetwork ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
         if errors > 0 { add("   ✕ \(errors)", theme.error) }
         if warnings > 0 { add("   ⚠ \(warnings)", theme.warning) }
         if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
@@ -886,17 +918,60 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
     }
 
+    /// The console: opened on its tab, closed when it already shows.
     @objc package func toggleConsole() {
-        isConsoleOpen.toggle()
+        showConsoleArea(isConsoleOpen && !showsNetwork ? nil : .console)
+    }
+
+    /// The Network tab: opened on it, closed when it already shows.
+    @objc package func toggleNetwork() {
+        showConsoleArea(isConsoleOpen && showsNetwork ? nil : .network)
+    }
+
+    package enum ConsoleTab { case console, network }
+
+    /// The console area open on `tab`, or closed for nil.
+    package func showConsoleArea(_ tab: ConsoleTab?) {
+        isConsoleOpen = tab != nil
+        showsNetwork = tab == .network
         consoleHeight.constant = isConsoleOpen ? openConsoleHeight : 0
-        consoleControls.isHidden = !isConsoleOpen
+        consoleControls.isHidden = !isConsoleOpen || showsNetwork
         consoleHandle.isHidden = !isConsoleOpen
+        consolePanel.isHidden = showsNetwork
+        networkPanel.isHidden = !(isConsoleOpen && showsNetwork)
         preserveLog.state = BrowserSession.preservesLog ? .on : .off
         resetConsoleText()
         updateConsole(session?.console ?? [])
+        updateNetwork(session?.network.log ?? BrowserNetworkLog(), available: session?.network.isAvailable ?? true)
     }
 
-    @objc private func clearConsole() { session?.clearConsole() }
+    /// The Network button's title — its failed requests counted, as the
+    /// console's errors are — and the tab's table.
+    private func updateNetwork(_ log: BrowserNetworkLog, available: Bool) {
+        let title = NSMutableAttributedString()
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
+        add(isConsoleOpen && showsNetwork ? "▾ Network" : "▸ Network", theme.text.withAlphaComponent(0.6))
+        let failed = log.failedCount
+        if !available {
+            add("   unavailable", theme.text.withAlphaComponent(0.45))
+        } else if failed > 0 {
+            add("   ✕ \(failed)", theme.error)
+        } else {
+            add("   \(log.requests.count)", theme.text.withAlphaComponent(0.45))
+        }
+        networkButton.attributedTitle = title
+        networkButton.setAccessibilityLabel(available ? "Network: \(log.requests.count) requests, \(failed) failed" : "Network: unavailable")
+        networkButton.toolTip = available ? "The page's requests — failed ones counted" : BrowserNetworkRecorder.unavailableText
+        if isConsoleOpen && showsNetwork { networkPanel.update(log, available: available) }
+    }
+
+    /// The Network button's words now — the scenario's.
+    package var networkButtonTitle: String { networkButton.attributedTitle.string }
+
+    @objc private func clearConsole() {
+        if showsNetwork { session?.network.clear() } else { session?.clearConsole() }
+    }
 
     // MARK: Site data (BROW-G8)
 

@@ -95,6 +95,14 @@ package enum AppEnvironment {
             .appendingPathComponent("\(bundleIdentifier).screenshots-\(getpid())", isDirectory: true)
     }()
 
+    /// Where the browser's downloads go (browser plan, Stage 2): the
+    /// person's Downloads folder; an isolated run's own folder instead.
+    package static let downloadsDirectory: URL = {
+        if isIsolated { return supportDirectory.appendingPathComponent("Downloads", isDirectory: true) }
+        return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
+    }()
+
     /// Claude Code's session transcripts: ~/.claude/projects, or
     /// $CLAUDE_CONFIG_DIR/projects. An isolated run gets an empty one of its
     /// own — the changes pane reads transcripts, and a scenario must never
