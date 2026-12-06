@@ -353,26 +353,28 @@ package enum DatabaseRowMenus {
             entries.append(.item("Copy Link") { actions.copyLink(session, bucket, object.key) })
         }
         if !session.connection.readOnly {
-            // Copied on the server; Rename and Move delete the old key once the copy is there.
+            // Copied on the server; Rename and Move delete the old key once
+            // the copy is there. Asked first over a file already at the
+            // target, and always on production (`StorageCopy.question`).
             let key = object.key
             entries += [
                 .divider,
                 .item("Rename…") {
                     actions.rename("Rename \(StorageCopy.name(of: key))", StorageCopy.name(of: key)) { name in
                         guard let renamed = StorageCopy.renamed(key, to: name) else { return }
-                        Task { await session.copy(key, in: bucket, to: renamed, move: true, refreshing: parent) }
+                        copyObject(key, to: renamed, move: true, bucket: bucket, parent: parent, session: session, actions: actions)
                     }
                 },
                 .item("Move…") {
                     actions.rename("Move \(StorageCopy.name(of: key)) — its whole key", key) { typed in
                         guard let moved = StorageCopy.moved(to: typed) else { return }
-                        Task { await session.copy(key, in: bucket, to: moved, move: true, refreshing: parent) }
+                        copyObject(key, to: moved, move: true, bucket: bucket, parent: parent, session: session, actions: actions)
                     }
                 },
                 .item("Copy…") {
                     actions.rename("Copy \(StorageCopy.name(of: key)) to", StorageCopy.copyName(key)) { typed in
                         guard let target = StorageCopy.moved(to: typed) else { return }
-                        Task { await session.copy(key, in: bucket, to: target, move: false, refreshing: parent) }
+                        copyObject(key, to: target, move: false, bucket: bucket, parent: parent, session: session, actions: actions)
                     }
                 },
                 .divider,
@@ -380,6 +382,25 @@ package enum DatabaseRowMenus {
             ]
         }
         return entries
+    }
+
+    /// A Rename, Move or Copy of a stored file: whether the target is
+    /// taken read first, then asked where `StorageCopy.question` says.
+    private static func copyObject(
+        _ key: String, to target: String, move: Bool, bucket: String, parent: String, session: StorageSession, actions: DatabaseActions
+    ) {
+        guard key != target else { return }
+        Task { @MainActor in
+            let exists = await session.exists(target, in: bucket)
+            let path = session.client.path(bucket: bucket, key: target)
+            guard let question = StorageCopy.question(key, to: target, move: move, exists: exists, path: path, on: session.connection) else {
+                await session.copy(key, in: bucket, to: target, move: move, refreshing: parent)
+                return
+            }
+            actions.confirm(question) {
+                Task { await session.copy(key, in: bucket, to: target, move: move, refreshing: parent) }
+            }
+        }
     }
 
     package static func copy(_ text: String) {

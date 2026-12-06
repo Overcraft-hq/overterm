@@ -36,7 +36,9 @@ package actor GCSClient: StorageClient {
     /// An object's name in a URL path: every `/` encoded too.
     package static func encode(_ key: String) -> String { S3Signer.encode(key) }
 
-    private func send(_ method: String, _ address: String, body: Data? = nil, headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
+    private func send(
+        _ method: String, _ address: String, body: Data? = nil, headers: [String: String] = [:], accepting: Set<Int> = []
+    ) async throws -> (Data, HTTPURLResponse) {
         guard let url = URL(string: address) else { throw DatabaseError.failed("Not a valid bucket or name.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -45,7 +47,7 @@ package actor GCSClient: StorageClient {
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw DatabaseError.failed("No answer.") }
-        guard (200..<300).contains(http.statusCode) else { throw Self.failure(data, http.statusCode) }
+        guard (200..<300).contains(http.statusCode) || accepting.contains(http.statusCode) else { throw Self.failure(data, http.statusCode) }
         return (data, http)
     }
 
@@ -132,6 +134,11 @@ package actor GCSClient: StorageClient {
         return StorageMetadata(
             size: Int64(json["size"] as? String ?? "") ?? 0, contentType: json["contentType"] as? String, modified: Self.date(json["updated"]),
             etag: json["etag"] as? String)
+    }
+
+    package func exists(bucket: String, key: String) async throws -> Bool {
+        let (_, response) = try await send("GET", "\(Self.api)/b/\(Self.encode(bucket))/o/\(Self.encode(key))", accepting: [404])
+        return response.statusCode != 404
     }
 
     package func download(bucket: String, key: String, to destination: URL, progress report: @escaping @Sendable (Double) -> Void) async throws {

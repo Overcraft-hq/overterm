@@ -258,6 +258,12 @@ package final class StorageSession: ObservableObject {
         await refresh(bucket, prefix)
     }
 
+    /// Whether a file is at `key`; nil when the store wouldn't say (a
+    /// refusal, a failure) — asked as though one were.
+    package func exists(_ key: String, in bucket: String) async -> Bool? {
+        try? await client.exists(bucket: bucket, key: key)
+    }
+
     /// A file copied — or, `move`, copied then its old key deleted, only
     /// once the copy is there (DB-G11). True when it was done.
     @discardableResult
