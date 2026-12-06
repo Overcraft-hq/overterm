@@ -22,9 +22,13 @@ extension E2ERunner {
             check("…the menu offers its collection's environments", workspace.actions != nil && collection.environments.count == 2)
             check("the response says where it went", model.result?.environmentName == "Local", model.result?.environmentName ?? "none")
             workspace.pickEnvironment("A very long staging environment name", for: collection)
+            // Its collection's pick, whichever collection the panel shows: the
+            // window's checkout may have moved the panel meanwhile.
             check(
-                "a pick from the chip is the panel's pick too",
-                workspace.environmentName == "A very long staging environment name" && model.environmentName == workspace.environmentName)
+                "a pick from the chip is its collection's pick",
+                workspace.pickedEnvironment(for: collection) == "A very long staging environment name"
+                    && model.environmentName == "A very long staging environment name",
+                "\(workspace.pickedEnvironment(for: collection) ?? "none"), \(model.environmentName ?? "none")")
             check("…and the response still says where it went", model.result?.environmentName == "Local")
             workspace.pickEnvironment(picked, for: collection)
         } else {
