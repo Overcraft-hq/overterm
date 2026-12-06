@@ -168,14 +168,17 @@ package struct DockerInspectPane: View {
         scrollToken += 1
     }
 
-    private static func revision(_ shown: [DockerInspectOutline.Line], query: String, target: Int?, dark: Bool) -> Int {
+    /// What the text view's content is made of: every shown line's words
+    /// too, so a value changed in place — a memory limit, the same JSON's
+    /// shape — is drawn again.
+    package static func revision(_ shown: [DockerInspectOutline.Line], query: String, target: Int?, dark: Bool) -> Int {
         var hasher = Hasher()
         hasher.combine(shown.count)
         for line in shown {
             hasher.combine(line.source)
             hasher.combine(line.hidden)
+            hasher.combine(line.text)
         }
-        hasher.combine(shown.first?.text)
         hasher.combine(query)
         hasher.combine(target)
         hasher.combine(dark)

@@ -302,6 +302,22 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertEqual(outline.matches(""), [])
     }
 
+    func testAValueChangedInPlaceChangesTheInspectRevision() {
+        let before = DockerInspectOutline("{\n  \"HostConfig\": {\n    \"Memory\": 0\n  }\n}")
+        let after = DockerInspectOutline("{\n  \"HostConfig\": {\n    \"Memory\": 536870912\n  }\n}")
+        let old = before.visible(folded: [])
+        let new = after.visible(folded: [])
+        XCTAssertEqual(old.map(\.source), new.map(\.source), "the same shape")
+        XCTAssertEqual(old.first?.text, new.first?.text)
+        XCTAssertNotEqual(
+            DockerInspectPane.revision(old, query: "", target: nil, dark: true),
+            DockerInspectPane.revision(new, query: "", target: nil, dark: true),
+            "a changed value is drawn again")
+        XCTAssertEqual(
+            DockerInspectPane.revision(old, query: "", target: nil, dark: true),
+            DockerInspectPane.revision(before.visible(folded: []), query: "", target: nil, dark: true))
+    }
+
     func testADoubleClickFindsItsLine() {
         let starts = [0, 10, 25, 40]
         XCTAssertEqual(DockerInspectText.Coordinator.line(at: 0, starts: starts), 0)
