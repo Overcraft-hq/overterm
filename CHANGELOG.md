@@ -356,6 +356,7 @@ version is tagged `v<version>`.
 - Database: on PostgreSQL, MySQL, MariaDB and SQLite an opened table shows its primary, unique and foreign keys and defaults on its columns and an Indexes group, its menu has Copy DDL, and agents' db_schema says them too
 - Database: a SQL statement's `:name` placeholders are asked for when it runs, written in as values, and remembered by the console
 - Database: connections can be put in groups that fold — production ones under Production unless grouped — and moved up and down; Import Connection URLs… adds connections from pasted postgres://, mysql://, mariadb://, redshift:// and clickhouse:// URLs
+- Database: Prometheus, Loki and Tempo consoles take a Custom window from one time to another, a span dragged across a graph sets it, and a PromQL graph can refresh itself while its console shows
 
 ## 1.6.8 — 2026-11-26
 

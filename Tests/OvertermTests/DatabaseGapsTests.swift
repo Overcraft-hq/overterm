@@ -302,6 +302,26 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertFalse(encoded.contains("s3cret"), "a connection never holds its password")
     }
 
+    // MARK: DB-G12
+
+    func testACustomWindowIsFromOneTimeToAnother() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let range = TimeRange.between(start.addingTimeInterval(3600), start)
+        XCTAssertEqual(range, .custom(start: start, end: start.addingTimeInterval(3600)), "the earlier first")
+        XCTAssertTrue(range.isCustom)
+        XCTAssertEqual(range.window(now: Date()).start, start, "it doesn't move with now")
+        XCTAssertEqual(range.seconds, 3600)
+        XCTAssertEqual(range.step, 12)
+        XCTAssertEqual(TimeRange.between(start, start).seconds, 1, "a second at least")
+        let utc = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(TimeRange.span(start, start.addingTimeInterval(5400), zone: utc), "2027-01-15 08:00 – 09:30")
+        XCTAssertEqual(TimeRange.span(start, start.addingTimeInterval(86400), zone: utc), "2027-01-15 08:00 – 2027-01-16 08:00")
+        XCTAssertEqual(TimeRange.h1.phrase, "last hour")
+        XCTAssertFalse(TimeRange.allCases.contains { $0.isCustom })
+        XCTAssertEqual(ObservabilityRefresh.off.seconds, nil)
+        XCTAssertEqual(ObservabilityRefresh.m1.seconds, 60)
+    }
+
     // MARK: DB-G6
 
     func testFetchedRowsAreSearchedByEveryWord() {

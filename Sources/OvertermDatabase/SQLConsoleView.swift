@@ -35,6 +35,9 @@ package struct SQLConsoleView: View {
                 if let run = console.current { body(of: run) }
             }
         }
+        // Refreshed only while it shows (DB-G12).
+        .onAppear { console.visible = true }
+        .onDisappear { console.visible = false }
         // Another result: its own search and selection.
         .onChange(of: console.current?.id) { _, _ in
             search = ""
@@ -68,7 +71,7 @@ package struct SQLConsoleView: View {
             // Production said beside its name, in the bar and over its results (D-3).
             if console.connection?.isProduction == true { ProductionChip() }
             if let session = console.session, session.connection.kind.isObservability {
-                RangeMenu(session: session, theme: theme)
+                RangeMenu(session: session, console: console, theme: theme)
             } else if let session = console.session, !session.schemas.isEmpty {
                 Menu {
                     ForEach(session.schemas, id: \.self) { schema in
@@ -499,24 +502,82 @@ package struct SQLConsoleView: View {
 /// The window a Prometheus, Loki or Tempo console's queries look at.
 private struct RangeMenu: View {
     @ObservedObject var session: DatabaseSession
+    @ObservedObject var console: SQLConsole
     @ObservedObject var theme: ChromeTheme
+    @State private var custom = false
+    @State private var start = Date().addingTimeInterval(-3600)
+    @State private var end = Date()
 
     var body: some View {
-        Menu {
-            ForEach(TimeRange.allCases) { range in
-                Button(range.title) { session.range = range }
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(TimeRange.allCases) { range in
+                    Button(range.title) { session.range = range }
+                }
+                Divider()
+                // From one time to another (DB-G12).
+                Button("Custom…") {
+                    let window = session.range.window()
+                    start = window.start
+                    end = window.end
+                    custom = true
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "clock").font(.system(size: ChromeMetrics.text(10)))
+                    Text(verbatim: session.range.title).font(.system(size: ChromeMetrics.text(11.5)))
+                }
+                .foregroundStyle(theme.text2)
             }
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "clock").font(.system(size: ChromeMetrics.text(10)))
-                Text(verbatim: session.range.title).font(.system(size: ChromeMetrics.text(11.5)))
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("The window every query looks at — up to now, or Custom; a graph's dragged span sets it too")
+            .accessibilityIdentifier("consoleRange")
+            .popover(isPresented: $custom, arrowEdge: .bottom) { customPopover }
+            if session.connection.kind == .prometheus {
+                Menu {
+                    ForEach(ObservabilityRefresh.allCases) { every in
+                        Button(every.title) { console.refreshEvery = every }
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.clockwise").font(.system(size: ChromeMetrics.text(10)))
+                        if console.refreshEvery != .off { Text(verbatim: console.refreshEvery.title).font(.system(size: ChromeMetrics.text(11))) }
+                    }
+                    .foregroundStyle(console.refreshEvery == .off ? theme.text3 : theme.text2)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(
+                    session.range.isCustom
+                        ? "A Custom window doesn't move: its graph isn't refreshed" : "Ask the graph again on its own, only while the console shows"
+                )
+                .accessibilityIdentifier("consoleRefresh")
             }
-            .foregroundStyle(theme.text2)
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("The window every query looks at, up to now")
-        .accessibilityIdentifier("consoleRange")
+    }
+
+    private var customPopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Custom Window").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
+            DatePicker("From", selection: $start, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("To", selection: $end, displayedComponents: [.date, .hourAndMinute])
+            if end <= start {
+                Text("“To” comes after “From”.").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.orangeText)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { custom = false }
+                Button("Apply") {
+                    session.range = .between(start, end)
+                    custom = false
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(end <= start)
+            }
+        }
+        .padding(12)
+        .frame(width: 300)
     }
 }
 
