@@ -235,8 +235,26 @@ final class APIRequestViewModelTests: XCTestCase {
         XCTAssertEqual(BruFile(parsing: file.text).text, file.text)
         file.followsRedirects = nil
         file.requestTimeout = nil
-        XCTAssertEqual(file.text, "get {\n  url: http://x/\n}\n\nsettings {\n  encodeUrl: true\n  maxRedirects: 0\n}\n", "back to the app's: the keys go")
+        XCTAssertEqual(file.text, "get {\n  url: http://x/\n}\n\nsettings {\n  encodeUrl: true\n}\n", "back to the app's: the keys go")
+        XCTAssertNil(file.followsRedirects, "maxRedirects: 0 went too: the app's, as picked")
+    }
+
+    /// `maxRedirects: 0` alone is Bruno's "don't": App's takes it out, and
+    /// so does Follow; Don't keeps it.
+    func testTheRedirectsPickerGoesBackToTheAppsFromMaxRedirectsZero() {
+        let text = "get {\n  url: http://x/\n}\n\nsettings {\n  encodeUrl: true\n  maxRedirects: 0\n}\n"
+        var file = BruFile(parsing: text)
         XCTAssertEqual(file.followsRedirects, false, "maxRedirects: 0 is Bruno's \"don't\" too")
+        file.followsRedirects = false
+        XCTAssertEqual(file.text, text.replacingOccurrences(of: "  maxRedirects: 0\n", with: "  maxRedirects: 0\n  followRedirects: false\n"))
+        file.followsRedirects = nil
+        XCTAssertNil(file.followsRedirects)
+        XCTAssertEqual(file.text, "get {\n  url: http://x/\n}\n\nsettings {\n  encodeUrl: true\n}\n")
+        file = BruFile(parsing: text)
+        file.followsRedirects = true
+        XCTAssertEqual(file.followsRedirects, true)
+        XCTAssertEqual(file.text, "get {\n  url: http://x/\n}\n\nsettings {\n  encodeUrl: true\n  followRedirects: true\n}\n")
+        XCTAssertNil(BruFile(parsing: "settings {\n  maxRedirects: 5\n}\n").followsRedirects, "another count isn't \"don't\"")
     }
 
     func testInheritAndZeroAreTheAppsTimeout() {
