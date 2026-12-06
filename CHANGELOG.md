@@ -341,6 +341,7 @@ version is tagged `v<version>`.
 - API client: a request keeps its last 20 responses this session, in memory only; the response bar's clock lists them and compares any with the latest — status, headers and body as a diff
 - API client: a server-sent events response shows its events as they come, with the time to the first, and Stop ends the stream keeping them; the response then has an Events tab
 - API client: a request's … menu lists the cookies its collection was given, by name and domain, to delete one or Clear Cookies; the Timeline shows the Cookie header they added
+- API client: a script calling a Bruno function Overterm doesn't have — bru.sendRequest, runRequest, the global environment, the cookie jar — says so in the console and to run the collection with bru, instead of a bare TypeError; bru.sleep says it didn't wait
 
 ## 1.6.8 — 2026-11-26
 
