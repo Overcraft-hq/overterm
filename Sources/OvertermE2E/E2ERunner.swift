@@ -1190,6 +1190,7 @@ package final class E2ERunner {
         check("browser_console has the page's log", console.contains("[log] clicked") && console.contains("boom on load"), console)
         let shot = ((await tool("browser_screenshot"))?["content"] as? [[String: Any]])?.first
         check("browser_screenshot is a PNG", shot?["mimeType"] as? String == "image/png" && ((shot?["data"] as? String)?.count ?? 0) > 1000)
+        await browserCameraChecks()
 
         // The browser's own tabs: a target=_blank link opens one, the
         // agent can list, pick and close them, ⌘T makes one.
@@ -2125,6 +2126,7 @@ package final class E2ERunner {
             let arrived = await eventually(25) { simulator.mirrorStatus == .live || simulator.mirrorStatus == .polling }
             check("…and its screen arrives", arrived, "\(simulator.mirrorStatus)")
             check("…live, over Xcode's own frameworks", simulator.mirrorStatus == .live, "\(simulator.mirrorStatus) — screenshots instead")
+            await simulatorCameraChecks(simulator)
             // The device's own Home button, pressed the way a person does
             // — live when the device takes input, and grey when it doesn't
             // (an Xcode that drops the taps, or a guest that refuses the
@@ -2145,6 +2147,7 @@ package final class E2ERunner {
                 app.captureWindow(to: png + "-simulator.png")
             }
         } else {
+            check("nothing booted: the camera is grey", !simulator.cameraButton.isEnabled)
             check("nothing booted: nothing is read", simulator.mirrorStatus == .stopped, "\(simulator.mirrorStatus)")
         }
 

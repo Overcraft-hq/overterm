@@ -82,6 +82,19 @@ package enum AppEnvironment {
             .appendingPathComponent("\(bundleIdentifier)/Drops", isDirectory: true)
     }()
 
+    /// Screenshots taken with a pane's camera button (the browser's, the
+    /// simulator's): files to drag out, kept until the app quits
+    /// (`PaneScreenshot.removeAll`, at the end of the run). This run's own
+    /// folder in the temporary directory, so two Overterms never remove
+    /// each other's; an isolated run keeps them in its support directory.
+    package static let screenshotsDirectory: URL = {
+        if isIsolated || env["OVERTERM_SUPPORT_DIR"] != nil {
+            return supportDirectory.appendingPathComponent("Screenshots", isDirectory: true)
+        }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(bundleIdentifier).screenshots-\(getpid())", isDirectory: true)
+    }()
+
     /// Claude Code's session transcripts: ~/.claude/projects, or
     /// $CLAUDE_CONFIG_DIR/projects. An isolated run gets an empty one of its
     /// own — the changes pane reads transcripts, and a scenario must never
