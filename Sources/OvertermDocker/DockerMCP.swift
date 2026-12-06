@@ -19,12 +19,27 @@ package enum DockerMCP {
 
     package static let writes: Set<String> = ["docker_action", "docker_update", "docker_compose", "docker_exec"]
 
+    /// Where a pane's agent works (MCP-G5): `MCPAsker.paneCheckout`, the
+    /// window's answer, unless a test sets this.
+    package static var paneCheckout: (@MainActor (String) async -> URL?)?
+
+    /// The calling pane's checkout as a real path; nil outside a pane, or
+    /// for a tab in no checkout — then nothing is said of whose a
+    /// container is.
+    private static func checkout(ofPane pane: String?) async -> String? {
+        guard let pane, let resolve = paneCheckout ?? MCPAsker.paneCheckout, let url = await resolve(pane) else { return nil }
+        return FileTreeModel.realPath(url)
+    }
+
     /// `updates`: what the user's last Check for Updates found — read,
     /// never asked again: a registry's answer spends the user's pulls.
     /// `scans`: what Docker Scout found in the images the user scanned —
     /// read, never started: a scan sends an image's packages away.
+    /// `pane`: the calling pane's tag — its checkout says whose each
+    /// container is, in the list and in a write's question (MCP-G5).
     package static func call(
-        _ name: String, _ arguments: [String: Any], docker: DockerModel, updates: DockerImageUpdates = .shared, scans: DockerScoutScans = .shared
+        _ name: String, _ arguments: [String: Any], docker: DockerModel, updates: DockerImageUpdates = .shared, scans: DockerScoutScans = .shared,
+        pane: String? = nil
     ) async throws -> [String: Any] {
         func string(_ key: String) -> String? { (arguments[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         // From memory: no engine needed, nothing run.
@@ -54,11 +69,19 @@ package enum DockerMCP {
             let project = string("project")
             let list = docker.containers.filter { (all || $0.state.isUp) && (project == nil || $0.composeProject == project) }
             await docker.readPlatforms(for: list)
-            return BrowserMCP.textResult(describe(list, remoteHost: docker.publishedHost) { docker.emulation(of: $0) })
+            let folder = await checkout(ofPane: pane)
+            return BrowserMCP.textResult(
+                describe(list, remoteHost: docker.publishedHost, scope: { container in folder.map { DockerAgentScope.of(container, checkout: $0) } }) {
+                    docker.emulation(of: $0)
+                })
         case "docker_projects":
             let ports = ComposePortStore.shared
+            let folder = await checkout(ofPane: pane)
             return BrowserMCP.textResult(
-                describe(docker.projects, overrides: ports.overrides(of: docker.projects)) { ports.command($0, "up -d", endpoint: docker.endpoint) })
+                describe(
+                    docker.projects, overrides: ports.overrides(of: docker.projects),
+                    scope: { project in folder.map { DockerAgentScope.of(project, checkout: $0) } }
+                ) { ports.command($0, "up -d", endpoint: docker.endpoint) })
         case "docker_logs":
             let target = try container()
             let detail = try await engine.container(target.Id)
@@ -117,9 +140,10 @@ package enum DockerMCP {
             guard let action = string("action"), ["start", "stop", "restart", "pause", "unpause", "remove"].contains(action) else {
                 throw BrowserMCP.ToolError(message: "“action” is one of start, stop, restart, pause, unpause, remove.")
             }
+            let whose = await note(target, pane: pane)
             guard
                 try await allow(
-                    "An agent wants to \(action) “\(target.name)”", target.Image + " — " + target.Status, destroys: action == "remove",
+                    "An agent wants to \(action) “\(target.name)”" + whose, target.Image + " — " + target.Status, destroys: action == "remove",
                     write: action == "remove" ? .remove : DockerWrite.of(DockerEngine.ContainerAction(rawValue: action) ?? .start), docker: docker
                 )
             else {
@@ -132,7 +156,8 @@ package enum DockerMCP {
             }
             return BrowserMCP.textResult("\(target.name): \(action) done — \(docker.container(target.Id)?.Status ?? "gone").")
         case "docker_update":
-            return try await update(try container(), arguments, docker: docker, engine: engine)
+            let target = try container()
+            return try await update(target, arguments, docker: docker, engine: engine, note: await note(target, pane: pane))
         case "docker_compose":
             guard let wanted = string("project"), let project = docker.projects.first(where: { $0.name == wanted }) else {
                 let said = "“project” is one of: \(docker.projects.map(\.name).joined(separator: ", "))."
@@ -147,9 +172,10 @@ package enum DockerMCP {
             await ComposePortStore.shared.refresh(for: project, endpoint: docker.endpoint)
             let command = try composeCommand(
                 project, action: action, service: service, endpoint: docker.endpoint, files: ComposePortStore.shared.files(for: project))
+            let whose = await checkout(ofPane: pane).flatMap { DockerAgentScope.of(project, checkout: $0).titleNote } ?? ""
             guard
                 try await allow(
-                    "An agent wants to run compose \(action) on “\(project.name)”" + (service.map { " (\($0))" } ?? ""), command, destroys: action == "down",
+                    "An agent wants to run compose \(action) on “\(project.name)”" + (service.map { " (\($0))" } ?? "") + whose, command, destroys: action == "down",
                     write: action == "down" ? .down : action == "stop" ? .stop : action == "restart" ? .restart : .other, docker: docker)
             else {
                 throw BrowserMCP.ToolError.result(message: "The user declined.")
@@ -179,7 +205,8 @@ package enum DockerMCP {
             }
             // Quoted as a shell reads it: joined with spaces, where one
             // argument ended and the next began didn't show.
-            guard try await allow("An agent wants to run this in “\(target.name)”", command.map(DockerCommands.quote).joined(separator: " "), write: .exec, docker: docker) else {
+            let whose = await note(target, pane: pane)
+            guard try await allow("An agent wants to run this in “\(target.name)”" + whose, command.map(DockerCommands.quote).joined(separator: " "), write: .exec, docker: docker) else {
                 throw BrowserMCP.ToolError.result(message: "The user declined.")
             }
             // An agent's command may never end, or never stop writing.
@@ -213,6 +240,12 @@ package enum DockerMCP {
         return DockerCommands.compose(project, verb, services: service.map { [$0] } ?? [], endpoint: endpoint, files: files)
     }
 
+    /// What a write's title adds for a container that isn't the calling
+    /// pane's checkout's (MCP-G5); "" for one that is, or with no checkout.
+    private static func note(_ container: ContainerSummary, pane: String?) async -> String {
+        await checkout(ofPane: pane).flatMap { DockerAgentScope.of(container, checkout: $0).titleNote } ?? ""
+    }
+
     /// The engine, connected — started if nothing had started it yet.
     private static func ready(_ docker: DockerModel) async throws -> DockerEngine {
         docker.start()
@@ -236,7 +269,10 @@ package enum DockerMCP {
     /// sheet checks it, then asked of the user with the `docker update` it
     /// is. `on-failure:N` tries N times at most; a count that isn't one is
     /// refused, never read as no limit.
-    package static func update(_ target: ContainerSummary, _ arguments: [String: Any], docker: DockerModel, engine: DockerEngine) async throws -> [String: Any] {
+    /// `note`: what the title adds for another checkout's container.
+    package static func update(
+        _ target: ContainerSummary, _ arguments: [String: Any], docker: DockerModel, engine: DockerEngine, note: String = ""
+    ) async throws -> [String: Any] {
         func string(_ key: String) -> String? { (arguments[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         var settings = DockerContainerSettings(target, try await engine.container(target.Id), engine: docker.info)
         if let memory = string("memory") { settings.memory = memory }
@@ -248,7 +284,7 @@ package enum DockerMCP {
         }
         if let problem = settings.problem { throw BrowserMCP.ToolError(message: problem) }
         guard let change = settings.update else { return BrowserMCP.textResult("\(target.name) already has those settings.") }
-        guard try await allow("An agent wants to change “\(target.name)”", settings.line(prefix: DockerCommands.prefix(for: docker.endpoint)), docker: docker) else {
+        guard try await allow("An agent wants to change “\(target.name)”" + note, settings.line(prefix: DockerCommands.prefix(for: docker.endpoint)), docker: docker) else {
             throw BrowserMCP.ToolError.result(message: "The user declined.")
         }
         let warnings = try await engine.update(container: target.Id, change)
@@ -321,9 +357,11 @@ package enum DockerMCP {
     }
 
     /// `emulation`: what runs translated here (an amd64 image on Apple
-    /// silicon), said on its line.
+    /// silicon), said on its line. `scope`: whose it is to the agent
+    /// asking (MCP-G5), last on its line; nil says nothing.
     package static func describe(
-        _ containers: [ContainerSummary], remoteHost: String? = nil, emulation: (ContainerSummary) -> DockerEmulation? = { _ in nil }
+        _ containers: [ContainerSummary], remoteHost: String? = nil, scope: (ContainerSummary) -> DockerAgentScope? = { _ in nil },
+        emulation: (ContainerSummary) -> DockerEmulation? = { _ in nil }
     ) -> String {
         guard !containers.isEmpty else { return "No containers." }
         return containers.map { container in
@@ -333,6 +371,7 @@ package enum DockerMCP {
             let ports = PublishedPort.of(container.Ports ?? [], remoteHost: remoteHost)
             if !ports.isEmpty { line += " — ports " + ports.map(\.spoken).joined(separator: ", ") }
             if let emulated = emulation(container) { line += " — emulated: \(emulated.image.description) on this \(emulated.engine.description) engine" }
+            if let whose = scope(container) { line += " — " + whose.listed }
             return line
         }.joined(separator: "\n")
     }
@@ -350,14 +389,16 @@ package enum DockerMCP {
     /// Overterm put on ports of its own (`overrides`, by name), what moved
     /// and the command its Up runs: an agent's own `docker compose up`
     /// there would ask for the file's ports again.
+    /// `scope`: whose each is to the agent asking (MCP-G5); nil says nothing.
     package static func describe(
-        _ projects: [ComposeProject], overrides: [String: ComposePortOverride] = [:], upCommand: (ComposeProject) -> String = { _ in "" }
+        _ projects: [ComposeProject], overrides: [String: ComposePortOverride] = [:], scope: (ComposeProject) -> DockerAgentScope? = { _ in nil },
+        upCommand: (ComposeProject) -> String = { _ in "" }
     ) -> String {
         guard !projects.isEmpty else { return "No compose projects." }
         return projects.map { project in
             var lines = [
                 "- \(project.name) (\(project.running)/\(project.containers.filter { !$0.isOneOff }.count) running)"
-                    + (project.workingDir.map { " in \($0)" } ?? "")
+                    + (project.workingDir.map { " in \($0)" } ?? "") + (scope(project).map { " — " + $0.listed } ?? "")
             ]
             lines += project.services.map { service in
                 "  - \(service.name): " + service.containers.map { "\($0.name) \($0.Status)" }.joined(separator: "; ")
@@ -519,7 +560,7 @@ package enum DockerMCP {
         var tools = [
             tool(
                 "docker_containers",
-                "The user's Docker containers: name, image, status, compose project and service, the Testcontainers run it belongs to, published ports.",
+                "The user's Docker containers: name, image, status, compose project and service, the Testcontainers run it belongs to, published ports, and whether it is your checkout's or another's.",
                 [
                     "project": ["type": "string", "description": "Only this compose project's."],
                     "all": ["type": "boolean", "description": "Stopped ones too (default true)."],
@@ -593,7 +634,7 @@ package enum DockerMCP {
     }
 
     package static let instructions =
-        "Docker as the user runs it (Overterm's Docker page): docker_containers and docker_projects show what runs, docker_logs, docker_inspect and docker_stats say why a container failed — read them before guessing. docker_inspect says when a container runs emulated (an amd64 image on Apple silicon: slow). docker_models lists the local LLMs Docker Model Runner serves, with the base URL to use. docker_image_updates says which images are newer in their registries, as of the user's last Check for Updates — it never asks a registry. docker_vulnerabilities lists the CVEs Docker Scout found in an image the user scanned — it never starts a scan, which sends the image's packages to Docker's service."
+        "Docker as the user runs it (Overterm's Docker page): docker_containers and docker_projects show what runs, docker_logs, docker_inspect and docker_stats say why a container failed — read them before guessing. docker_inspect says when a container runs emulated (an amd64 image on Apple silicon: slow). docker_models lists the local LLMs Docker Model Runner serves, with the base URL to use. docker_image_updates says which images are newer in their registries, as of the user's last Check for Updates — it never asks a registry. docker_vulnerabilities lists the CVEs Docker Scout found in an image the user scanned — it never starts a scan, which sends the image's packages to Docker's service. Each container and project says whether it is your checkout's: another checkout's belongs to other work — leave it alone unless the user asks, and the user's question for a write on it says whose it is."
 
     private static func tool(_ name: String, _ description: String, _ properties: [String: Any], required: [String] = []) -> [String: Any] {
         [
