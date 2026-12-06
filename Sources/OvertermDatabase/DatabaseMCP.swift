@@ -19,7 +19,7 @@ package enum DatabaseMCP {
             }
             guard let found = candidates.first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame || $0.id.uuidString == wanted })
             else {
-                throw BrowserMCP.ToolError(
+                throw BrowserMCP.ToolError.result(
                     message: "No \(storage ? "storage" : "database") connection “\(wanted)”. There are: "
                         + (candidates.isEmpty ? "none." : candidates.map(\.name).joined(separator: ", ") + "."))
             }
@@ -31,13 +31,13 @@ package enum DatabaseMCP {
         case "db_schema":
             let session = model.session(try connection(storage: false))
             await session.open()
-            if case .failed(let message) = session.state { throw BrowserMCP.ToolError(message: message) }
+            if case .failed(let message) = session.state { throw BrowserMCP.ToolError.result(message: message) }
             guard let schema = string("schema") ?? session.schema else { return BrowserMCP.textResult("Schemas: " + session.schemas.joined(separator: ", ")) }
             await session.loadTables(schema)
             if let table = string("table") {
                 await session.loadColumns(schema)
                 let columns = session.columns(of: table, in: schema)
-                guard !columns.isEmpty else { throw BrowserMCP.ToolError(message: "No table “\(table)” in \(schema).") }
+                guard !columns.isEmpty else { throw BrowserMCP.ToolError.result(message: "No table “\(table)” in \(schema).") }
                 return BrowserMCP.textResult("\(schema).\(table):\n" + columns.map { "- \($0.name) \($0.type)" }.joined(separator: "\n"))
             }
             await session.loadColumns(schema)
@@ -51,22 +51,22 @@ package enum DatabaseMCP {
                 throw BrowserMCP.ToolError(message: "One statement at a time — this has \(statements.count).")
             }
             if target.kind == .kafka, case .tail? = try? KafkaText.parse(statement) {
-                throw BrowserMCP.ToolError(message: "TAIL follows a topic live in a person's console tab; an agent reads its newest records with PEEK <topic> [n].")
+                throw BrowserMCP.ToolError.result(message: "TAIL follows a topic live in a person's console tab; an agent reads its newest records with PEEK <topic> [n].")
             }
             if !target.kind.agentReads(statement) {
                 guard Settings.shared.databaseAgentWrites else {
                     // DuckDB's read of a file or a URL is held as a write is.
                     if target.kind == .duckdb, let outside = DuckText.outside(statement) {
-                        throw BrowserMCP.ToolError(
+                        throw BrowserMCP.ToolError.result(
                             message: "\(outside) Agents only read the database itself here. The user can allow more in Settings ▸ Database — each asked first.")
                     }
-                    throw BrowserMCP.ToolError(
+                    throw BrowserMCP.ToolError.result(
                         message: "Agents only read here: \(target.kind.verb(of: statement)) writes. The user can allow writes in Settings ▸ Database.")
                 }
                 // A DuckDB read of a file is asked, not refused, on a read-only
                 // connection: DuckDB keeps the database itself read-only.
                 guard !target.readOnly || (target.kind == .duckdb && DuckText.onlyReads(statement)) else {
-                    throw BrowserMCP.ToolError(message: "“\(target.name)” is read-only.")
+                    throw BrowserMCP.ToolError.result(message: "“\(target.name)” is read-only.")
                 }
                 // A reset's EXECUTE, a Connect config's UPDATE or REPLACE: asked with what its preview read — each partition's or key's old → new.
                 var preview: QueryResult?
@@ -79,17 +79,19 @@ package enum DatabaseMCP {
                     case nil: return BrowserMCP.errorResult("Nothing ran.")
                     }
                 }
-                guard try await allow(statement, on: target, preview: preview) else { throw BrowserMCP.ToolError(message: "The user declined to run it.") }
+                guard try await allow(statement, on: target, preview: preview) else { throw BrowserMCP.ToolError.result(message: "The user declined to run it.") }
             }
             let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 1000)
             var answer: Result<QueryResult, Error>?
             await model.session(target).run([statement], limit: limit) { _, result in answer = result }
+            // Kept as an agent's, with who asked (DB-U9).
+            let by = await MCPAsker.current() ?? "An agent"
             switch answer {
             case .success(let result):
-                model.record(statement, on: target.id, rows: result.hasRows ? result.rows.count : result.affected, error: nil)
+                model.record(statement, on: target.id, rows: result.hasRows ? result.rows.count : result.affected, error: nil, by: by)
                 return BrowserMCP.textResult(report(result))
             case .failure(let error):
-                model.record(statement, on: target.id, rows: nil, error: error.localizedDescription)
+                model.record(statement, on: target.id, rows: nil, error: error.localizedDescription, by: by)
                 return BrowserMCP.errorResult(error.localizedDescription)
             case nil:
                 return BrowserMCP.errorResult("Nothing ran.")
@@ -102,7 +104,7 @@ package enum DatabaseMCP {
         case "storage_list":
             let session = model.storage(try connection(storage: true))
             await session.open()
-            if case .failed(let message) = session.state { throw BrowserMCP.ToolError(message: message) }
+            if case .failed(let message) = session.state { throw BrowserMCP.ToolError.result(message: message) }
             guard let bucket = string("bucket") ?? (session.connection.database.isEmpty ? nil : session.connection.database) else {
                 return BrowserMCP.textResult("Buckets:\n" + session.buckets.map { "- \($0.name)" }.joined(separator: "\n"))
             }
@@ -140,12 +142,12 @@ package enum DatabaseMCP {
     package static func monitor(_ tool: String, on connection: DatabaseConnection, model: DatabaseModel, arguments: [String: Any]) async throws -> String {
         guard connection.kind.features.contains(.monitoring) else {
             let kinds = DatabaseKind.allCases.filter { $0.features.contains(.monitoring) }.map(\.title)
-            throw BrowserMCP.ToolError(message: "\(connection.kind.title) has no server page here — \(tool) reads \(kinds.joined(separator: ", ")).")
+            throw BrowserMCP.ToolError.result(message: "\(connection.kind.title) has no server page here — \(tool) reads \(kinds.joined(separator: ", ")).")
         }
         let session = model.session(connection)
         await session.open()
-        if case .failed(let message) = session.state { throw BrowserMCP.ToolError(message: message) }
-        guard let driver = session.monitoring else { throw BrowserMCP.ToolError(message: "Not connected.") }
+        if case .failed(let message) = session.state { throw BrowserMCP.ToolError.result(message: message) }
+        guard let driver = session.monitoring else { throw BrowserMCP.ToolError.result(message: "Not connected.") }
         let type = DatabaseDrivers.driverType(of: connection.kind) as? any DatabaseMonitoring.Type
         let parts = type?.monitorParts(for: connection.kind) ?? []
         let limit = min(max(arguments["limit"] as? Int ?? 50, 1), 200)

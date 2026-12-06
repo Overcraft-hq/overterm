@@ -349,6 +349,8 @@ package enum KeyCommands {
         .init("splits.rotate", "Rotate Split", group: "Panes"),
         .init("splits.moveToNewTab", "Move Pane to New Tab", group: "Panes"),
         .init("splits.lockInput", "Lock Pane Input", group: "Panes"),
+        // ACT-U9: the focused pane's server, or a choice of them; no key by default.
+        .init("splits.openPort", "Open This Pane's Server", group: "Panes"),
         // Mirror Keys (TERM-N8): on and off with one key. ⌃⌘M is none of
         // Ghostty v1.4.0's macOS defaults (the Groups note above).
         .init("splits.mirrorKeys", "Mirror Keys", group: "Panes", key: "ctrl+cmd+m"),
@@ -426,6 +428,13 @@ package enum KeyCommands {
         .init("terraform.page", "Terraform: Every Checkout's Roots", group: "Panels"),
         .init("notes.daily", "Today’s Note", group: "Panels", key: "alt+cmd+t"),
         .init("notes.graph", "Graph View", group: "Panels", key: "alt+cmd+k"),
+        // NOTE-U5: the notes' commands that were only ⌘K's rows, in the
+        // menu and bindable; no key by default (D-21).
+        .init("notes.new", "New Note…", group: "Panels"),
+        .init("notes.branchNote", "Note for This Branch", group: "Panels"),
+        .init("notes.outputToDaily", "Last Command’s Output to Today’s Note", group: "Panels"),
+        .init("notes.askAgent", "Ask an Agent About This Note…", group: "Panels"),
+        .init("notes.livePreview", "Live Preview", group: "Panels"),
         // NOTE-N4: no key by default; bindable.
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
         .init("changes.toggle", "Changes", group: "Panels", key: "alt+cmd+d"),
@@ -433,6 +442,9 @@ package enum KeyCommands {
         // No key by default: it opens a pull request (asked), bindable.
         .init("pullRequest.create", "Create Pull Request…", group: "Panels"),
         .init("browser.toggle", "Browser", group: "Panels", key: "shift+cmd+b"),
+        // BROW-U3: the address field from anywhere, the column opened if it
+        // isn't. No key by default (D-21): bindable.
+        .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels"),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),
@@ -523,6 +535,11 @@ package enum KeyCommands {
         .init("editor.revertHunk", "Revert Hunk", group: "Editor", editor: true),
         // No default key (analysis 7: bindable); ⌥⌘E and ⌃⌘E are the panel's and the switcher's.
         .init("terraform.validate", "Validate Terraform", group: "Editor", editor: true),
+        // A SQL console's (DB-U1): no default keys, bindable.
+        .init("database.runAll", "Run All Statements", group: "Editor", editor: true),
+        .init("database.nextResult", "Next Result Tab", group: "Editor", editor: true),
+        .init("database.previousResult", "Previous Result Tab", group: "Editor", editor: true),
+        .init("database.focusResults", "Focus Results", group: "Editor", editor: true),
         .init("editor.closeFile", "Close File", group: "Editor", key: "cmd+w", editor: true),
         .init("editor.nextFile", "Next File", group: "Editor", key: "alt+cmd+right", editor: true),
         .init("editor.previousFile", "Previous File", group: "Editor", key: "alt+cmd+left", editor: true),

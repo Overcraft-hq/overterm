@@ -278,6 +278,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A scenario's record of each follow's end and the tab it marked (K8S-N1).
     package var kubernetesFollowRecorder: ((KubeFollow, KubeFollowEnd, Tab) -> Void)?
     package var browserObservers: Set<AnyCancellable> = []
+    /// The selected tab's ports, followed for the empty browser column's
+    /// list (BROW-U4).
+    package var browserPortsObserver: AnyCancellable?
     /// The title bar's globe.
     package let browserButton = BrowserButtonState()
     /// Which column fills the window, and how the others were.
@@ -4632,17 +4635,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 // closing would take the field's.
                 DispatchQueue.main.async { self?.showQuickNote(nil) }
             },
-            PaletteItem(id: "a.newNote", group: .action, title: "New Note", subtitle: nil, symbol: "square.and.pencil") {
+            PaletteItem(id: "a.newNote", group: .action, title: "New Note", subtitle: nil, symbol: "square.and.pencil", command: "notes.new") {
                 [weak self] _, _ in self?.newNote(nil)
             },
             PaletteItem(id: "a.graph", group: .action, title: "Graph View", subtitle: "The notes and their links", symbol: "point.3.connected.trianglepath.dotted", command: "notes.graph") {
                 [weak self] _, _ in self?.showNotesGraph(nil)
             },
             PaletteItem(
-                id: "a.branchNote", group: .action, title: "Note for This Branch", subtitle: "Branches/<repo>/<branch> in the vault", symbol: "arrow.triangle.branch"
+                id: "a.branchNote", group: .action, title: "Note for This Branch", subtitle: "Branches/<repo>/<branch> in the vault", symbol: "arrow.triangle.branch",
+                command: "notes.branchNote"
             ) { [weak self] _, _ in self?.openBranchNote() },
             PaletteItem(
-                id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append"
+                id: "a.outputToNote", group: .action, title: "Last Command’s Output to Today’s Note", subtitle: nil, symbol: "text.append",
+                command: "notes.outputToDaily"
             ) { [weak self] _, _ in self?.lastOutputToNote(nil) },
             PaletteItem(
                 id: "a.sessionToNote", group: .action, title: SessionNote.commandTitle,
@@ -4655,14 +4660,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Obsidian's Insert template, while a note is open in the editor.
         if editor?.active?.isNote == true {
             items.append(
-                PaletteItem(id: "a.askNote", group: .action, title: "Ask an Agent About This Note", subtitle: "The selection in it, or all of it", symbol: "sparkles") {
+                PaletteItem(
+                    id: "a.askNote", group: .action, title: "Ask an Agent About This Note", subtitle: "The selection in it, or all of it", symbol: "sparkles",
+                    command: "notes.askAgent"
+                ) {
                     [weak self] _, _ in self?.askAgentAboutNote()
                 })
             let live = editor?.active?.livePreview == true
             items.append(
                 PaletteItem(
                     id: "a.livePreview", group: .action, title: live ? "Show the Note’s Markdown" : "Live Preview",
-                    subtitle: "This note as written, or as it reads while you edit it", symbol: "text.viewfinder"
+                    subtitle: "This note as written, or as it reads while you edit it", symbol: "text.viewfinder", command: "notes.livePreview"
                 ) { [weak self] _, _ in self?.editor?.toggleLivePreview() })
             items.append(
                 PaletteItem(
@@ -4746,6 +4754,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
         }
         items += branchPaletteItems()
+        items += browserPaletteItems()
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
@@ -4791,8 +4800,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     private func menuPaletteItems(skipping offered: [PaletteItem]) -> [PaletteItem] {
         guard let menu = NSApp.mainMenu else { return [] }
         let titles = Set(offered.filter { $0.group == .action }.map { PaletteCommands.normalized($0.title) })
+        // A row that names its command covers the item too, whatever its
+        // title says now ("Show the Note's Markdown" is Live Preview's).
+        let commands = Set(offered.compactMap(\.command))
         return PaletteCommands.commands(in: menu, skipping: titles).compactMap { found in
             let item = found.item
+            if let id = item.identifier?.rawValue, commands.contains(id) { return nil }
             // A feature switched off (Docker's Compose with Docker off) is
             // left out, as its hand-written rows are: the window's own
             // validation says so. What another responder answers (Save,
@@ -5562,6 +5575,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         broadcast.forget(tab)
         for pane in tab.terminals {
             MCPCallLog.shared.forget(pane: pane.processTag)
+            MCPToolListings.shared.forget(pane: pane.processTag)
             retireForLeftBehind(pane, of: tab)
             pane.close()
             pane.removeFromSuperview()
@@ -6127,6 +6141,7 @@ extension TerminalWindowController: NSMenuItemValidation {
         let layout: [Selector] = [#selector(swapPanes(_:)), #selector(rotatePanes(_:)), #selector(movePaneToNewTab(_:))]
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
+        if let notes = validateNotesMenuItem(menuItem) { return notes }
         if menuItem.action == #selector(moveSelectedTabToNewWindow(_:)) { return store.selected.map { canMoveToNewWindow([$0]) } == true }
         if menuItem.action == #selector(moveSelectedGroupToNewWindow(_:)) {
             guard let tab = store.selected, let group = store.group(of: tab) else { return false }
@@ -6153,6 +6168,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = browserItem?.isCollapsed == false ? .on : .off
             return Settings.shared.browserEnabled
         }
+        if menuItem.action == #selector(focusBrowserAddress(_:)) { return Settings.shared.browserEnabled }
         if menuItem.action == #selector(toggleDiff(_:)) {
             menuItem.state = diffItem?.isCollapsed == false ? .on : .off
         }

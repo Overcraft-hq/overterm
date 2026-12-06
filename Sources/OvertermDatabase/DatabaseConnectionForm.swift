@@ -25,6 +25,10 @@ package struct DatabaseConnectionForm: View {
     @State private var testing = false
     @State private var tested: Result<String, Error>?
     @State private var problem: String?
+    /// A pasted URL changed the kind: its port is kept, not the kind's default.
+    @State private var keepPort = false
+    /// What a pasted URL needed said (ClickHouse's native port).
+    @State private var urlNote: String?
 
     package init(connection: DatabaseConnection, isNew: Bool, store: DatabaseStore, done: @escaping (DatabaseConnection?) -> Void, suggestedPassword: String = "") {
         self._connection = State(initialValue: connection)
@@ -51,7 +55,8 @@ package struct DatabaseConnectionForm: View {
                     ForEach(DatabaseKind.allCases) { Text($0.title).tag($0) }
                 }
                 .onChange(of: connection.kind) { _, kind in
-                    connection.port = kind.defaultPort
+                    // A pasted URL's port stays: it changed the kind with it.
+                    if keepPort { keepPort = false } else { connection.port = kind.defaultPort }
                     // Redis doesn't negotiate TLS: Prefer would be plain, said as Off.
                     if (kind == .redis || kind.isObservability || kind.isSearch || kind.consoleText != nil || kind == .mongodb), connection.sslMode == .prefer { connection.sslMode = .disable }
                     // DocumentDB's clusters want TLS, checked against Amazon's bundle.
@@ -97,6 +102,13 @@ package struct DatabaseConnectionForm: View {
     }
 
     @ViewBuilder private var serverFields: some View {
+        // A connection string pasted fills the fields; its password only the password's (DB-U5).
+        TextField(
+            "URL", text: Binding(get: { "" }, set: { fillServer(from: $0) }),
+            prompt: Text(verbatim: "Paste postgres://, mysql://, mariadb://, clickhouse:// or jdbc:…"))
+        if let urlNote {
+            Text(verbatim: urlNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+        }
         TextField("Host", text: $connection.host)
         TextField(
             "Port",
@@ -236,6 +248,28 @@ package struct DatabaseConnectionForm: View {
         if let user = components.user, !user.isEmpty { connection.user = user.removingPercentEncoding ?? user }
         if let secret = components.password { password = secret.removingPercentEncoding ?? secret }
         if connection.name.isEmpty || connection.name == connection.kind.title { connection.name = host }
+        tested = nil
+    }
+
+    /// A server's URL, spread over the fields — the kind too, among the
+    /// server kinds; its password into the password field alone, which
+    /// goes to the keychain on Save, never into the connection.
+    private func fillServer(from text: String) {
+        guard let url = ServerURL(text) else { return }
+        if url.kind != connection.kind {
+            let wasDefault = connection.name == connection.kind.title
+            keepPort = true
+            connection.kind = url.kind
+            if wasDefault { connection.name = url.kind.title }
+        }
+        connection.host = url.host
+        connection.port = url.port ?? url.kind.defaultPort
+        if !url.user.isEmpty { connection.user = url.user }
+        connection.database = url.database
+        if let ssl = url.sslMode { connection.sslMode = ssl }
+        if let secret = url.password { password = secret }
+        if connection.name.isEmpty || connection.name == url.kind.title { connection.name = url.database.isEmpty ? url.host : url.database }
+        urlNote = url.note
         tested = nil
     }
 

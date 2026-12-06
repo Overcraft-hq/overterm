@@ -39,6 +39,28 @@ extension E2ERunner {
         check("a dropped file and folder are uploaded", root?.objects.map(\.key) == ["cities.csv"] && root?.folders == ["logs/"], "\(String(describing: root))")
         check("each with its progress, done", session.transfers.allSatisfy { $0.done && $0.error == nil }, "\(session.transfers)")
 
+        // DB-U14: a download goes through the same list — done, its file there for Show in Finder.
+        if let csv = root?.objects.first {
+            let saved = scratch.appendingPathComponent("downloaded-cities.csv")
+            let done = await session.download(csv, in: bucket, to: saved)
+            check(
+                "a download is a transfer of its own, done with its file",
+                done && session.transfers.contains { $0.direction == .down && $0.done && $0.file == saved }
+                    && (try? String(contentsOf: saved, encoding: .utf8))?.contains("İzmir") == true, "\(session.transfers)")
+            let again = Task { await session.download(csv, in: bucket, to: scratch.appendingPathComponent("cancelled-cities.csv")) }
+            if await eventually(3, { session.transfers.contains { $0.direction == .down && $0.running } }),
+                let running = session.transfers.first(where: { $0.direction == .down && $0.running })
+            {
+                session.cancel(running.id)
+            }
+            _ = await again.value
+            check(
+                "Cancel ends a download — or it was done first",
+                session.transfers.filter { $0.direction == .down }.allSatisfy { !$0.running && $0.error == nil }, "\(session.transfers)")
+            session.dismissTransfers()
+            check("finished transfers are dismissed", session.transfers.isEmpty, "\(session.transfers)")
+        }
+
         // A CSV opens as rows; a log as text.
         if let csv = root?.objects.first {
             app.openStorageObject(session, bucket, csv)

@@ -125,6 +125,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         do {
             try await driver.connect()
             self.driver = driver
+            lost = false
             state = .open
             schemas = (try? await driver.schemas()) ?? []
             schema = schema ?? Self.startingSchema(connection, schemas: schemas)
@@ -160,6 +161,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         driver = nil
         tunnel?.close()
         tunnel = nil
+        lost = false
         state = .closed
         browsers = [:]
         catalog = nil
@@ -194,11 +196,46 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     // MARK: Running
 
+    /// What a Stop did on the server (DB-U3).
+    package enum StopOutcome: Equatable {
+        /// The server was asked and said it stopped the statement.
+        case stopped
+        /// Nothing was sent: the server ends it with its connection, closed by the stop.
+        case endedWithConnection
+        /// It was asked and refused, or couldn't be reached: its words.
+        case notStopped(String)
+        /// This kind has no way to stop a statement: it may still run.
+        case unsupported
+    }
+
+    /// Asks the server to stop the statement running now, where the kind
+    /// can (`DatabaseCancelling`); the waiting is the caller's to stop.
+    package func cancelOnServer() async -> StopOutcome {
+        guard let driver = driver as? any DatabaseCancelling else { return .unsupported }
+        if type(of: driver).stopsWhenClosed { return .endedWithConnection }
+        do {
+            try await driver.cancelRunning()
+            return .stopped
+        } catch {
+            return .notStopped(error.localizedDescription)
+        }
+    }
+
+    /// The words a stopped run's tab says. Pure.
+    package static func stopped(_ outcome: StopOutcome) -> String {
+        switch outcome {
+        case .stopped: "Stopped on the server."
+        case .endedWithConnection: "Stopped: the server ends the query when its connection closes."
+        case .notStopped(let why): "Stopped waiting, but it may still be running on the server — the server didn't stop it: \(why)"
+        case .unsupported: "Stopped waiting, but it may still be running on the server: this kind of connection can't stop a statement."
+        }
+    }
+
     /// The statements in order — each one's result, or where it stopped.
     /// A read-only connection refuses a write before it is sent.
     package func run(_ statements: [String], limit: Int, onResult: @escaping (Int, Result<QueryResult, Error>) -> Void) async {
         if state != .open { await open() }
-        guard let driver, state == .open else {
+        guard driver != nil, state == .open else {
             if case .failed(let message) = state { onResult(0, .failure(DatabaseError.failed(message))) }
             return
         }
@@ -211,7 +248,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
                 break
             }
             do {
-                let result = try await driver.execute(sql, limit: limit, range: range)
+                let result = try await execute(sql, limit: limit)
                 onResult(index, .success(result))
             } catch {
                 onResult(index, .failure(error))
@@ -224,6 +261,78 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             columns = [:]
         }
     }
+
+    // MARK: A connection lost (DB-U7)
+
+    /// The connection went while it was open — the server closed it, the
+    /// tunnel ended: its driver is closed, the state says so, and the next
+    /// run, Reconnect or a click opens it again.
+    @Published package private(set) var lost = false
+
+    /// What the state and a result say first when the connection went.
+    package nonisolated static let lostPrefix = "Connection lost"
+
+    /// One statement on the open driver. A read that finds the connection
+    /// gone is asked once more on a new one; a write never is — whether
+    /// the server ran it before the connection went can't be known.
+    private func execute(_ sql: String, limit: Int) async throws -> QueryResult {
+        guard let driver else { throw DatabaseError.notConnected }
+        do {
+            return try await driver.execute(sql, limit: limit, range: range)
+        } catch let error where Self.isConnectionLost(error) {
+            await markLost(error)
+            let words = DatabaseError.failed(Self.lostWords(error))
+            guard connection.kind.onlyReads(sql), !Task.isCancelled else { throw words }
+            await open()
+            guard state == .open, let again = self.driver else { throw words }
+            return try await again.execute(sql, limit: limit, range: range)
+        }
+    }
+
+    /// Whether an error says the connection itself went, not the statement:
+    /// the drivers' words for a closed socket or channel. Pure.
+    package static func isConnectionLost(_ error: Error) -> Bool {
+        if case .notConnected? = error as? DatabaseError { return true }
+        let text = (error.localizedDescription + " " + String(describing: error)).lowercased()
+        let signs = [
+            "serverclosedconnection", "clientclosedconnection", "uncleanshutdown", "connection closed.", "closed the connection",
+            "ioonclosedchannel", "alreadyclosed", "connection reset by peer", "broken pipe", "socket is not connected",
+            "terminating connection due to", "server has gone away", "lost connection to", "the network connection was lost",
+        ]
+        return signs.contains { text.contains($0) }
+    }
+
+    /// A lost connection, as a result's tab says it. Pure.
+    package static func lostWords(_ error: Error) -> String {
+        "\(lostPrefix): \(error.localizedDescription) Reconnect to open it again; a read run again reconnects."
+    }
+
+    /// The driver and its tunnel closed, the state failed with why.
+    private func markLost(_ error: Error) async {
+        let gone = driver
+        driver = nil
+        await gone?.close()
+        tunnel?.close()
+        tunnel = nil
+        lost = true
+        state = .failed(Self.lostWords(error))
+    }
+
+    /// Reconnect: the connection opened again, its catalog read again.
+    package func reconnect() async {
+        guard state != .open else { return }
+        tables = [:]
+        columns = [:]
+        await open()
+    }
+
+    #if E2E
+    /// The driver closed under the session, as a server that hangs up
+    /// leaves it — the tests' way to lose a connection.
+    package func closeDriverUnderneath() async {
+        await driver?.close()
+    }
+    #endif
 }
 
 /// The client's state for the app: the saved connections (DatabaseStore),
@@ -239,7 +348,22 @@ package final class DatabaseModel: ObservableObject {
     package var storageSessions: [UUID: StorageSession] = [:]
     /// Open folders of the tree: connection ids, `id/schema`, `id/schema/table`.
     @Published package var expanded: Set<String> = []
-    @Published package var filter = ""
+    /// The panel's filter (DB-U11): connections and saved queries by name,
+    /// and what is already read — tables, columns, listed files — opened
+    /// to show a match; nothing read for it.
+    @Published package var filter = "" {
+        didSet { revealed = reveals(filter) }
+    }
+    /// The folders open to show a match of the filter, beside `expanded`.
+    @Published package private(set) var revealed: Set<String> = []
+    /// The row the keyboard stands on (DB-U1), by its tree key: ↑↓ move
+    /// it, → ← open and close, ↩ does the row's click, `m` its menu.
+    @Published package var keyRow: String?
+    /// The view behind the row the keyboard stands on: where `m` opens its menu.
+    package let keyAnchor = RowMenuAnchor.Holder()
+    /// The front window's: the keyboard to the sidebar, so a click on a row
+    /// is followed by its keys.
+    package var takeKeyboard: () -> Void = {}
     @Published package private(set) var history: [HistoryItem] = []
     /// Queries kept by name, a connection's under it in the panel.
     @Published package private(set) var saved: [SavedQuery] = []
@@ -259,6 +383,8 @@ package final class DatabaseModel: ObservableObject {
         package var date: Date
         package var rows: Int?
         package var error: String?
+        /// Who ran it, when an agent did: MCPAsker's line (DB-U9); nil — you.
+        package var agent: String?
     }
 
     package init(store: DatabaseStore? = nil) {
@@ -286,6 +412,21 @@ package final class DatabaseModel: ObservableObject {
         guard let session = sessions[connection.id] else { return }
         Task { await session.close() }
         expanded = expanded.filter { !$0.hasPrefix(connection.id.uuidString) }
+    }
+
+    /// A copy of the connection, named "<name> copy", with every secret
+    /// it has — its password or key, its tunnel's, its kind's others —
+    /// from the keychain to the keychain, never through a file.
+    @discardableResult
+    package func duplicate(_ connection: DatabaseConnection) throws -> DatabaseConnection {
+        var copy = connection
+        copy.id = UUID()
+        copy.name += " copy"
+        let secrets = store.secrets
+        try store.save(
+            copy, password: secrets.value(.password, for: connection.id), serviceAccount: secrets.value(.serviceAccount, for: connection.id),
+            sshSecret: secrets.value(.ssh, for: connection.id), secrets: DatabaseSession.otherSecrets(connection, secrets))
+        return copy
     }
 
     package func delete(_ connection: DatabaseConnection) throws {
@@ -323,10 +464,39 @@ package final class DatabaseModel: ObservableObject {
     /// it (the console, a saved edit, an agent): a database secret is never
     /// written to disk, the history included (DB-G1). The file is the
     /// user's alone.
-    package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?) {
-        history.insert(HistoryItem(connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error), at: 0)
-        if history.count > 500 { history.removeLast(history.count - 500) }
+    /// `by`: an agent's call, in MCPAsker's words; nil for the person.
+    package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?, by agent: String? = nil) {
+        history.insert(
+            HistoryItem(connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent), at: 0)
+        history = Self.capped(history)
         Self.write(history, to: Self.historyFile)
+    }
+
+    /// Statements kept a connection (DB-U9): a busy one never pushes out
+    /// another's.
+    package static let historyPerConnection = 500
+
+    /// The history with each connection's oldest past its cap gone,
+    /// newest first kept. Pure.
+    package static func capped(_ items: [HistoryItem]) -> [HistoryItem] {
+        var seen: [UUID: Int] = [:]
+        return items.filter { item in
+            seen[item.connection, default: 0] += 1
+            return seen[item.connection, default: 0] <= historyPerConnection
+        }
+    }
+
+    /// A connection's history, newest first, its statement or its error
+    /// matching `search` — every word, case ignored. Pure over `history`.
+    package func history(for connection: UUID, matching search: String = "") -> [HistoryItem] {
+        let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
+        return history.filter { item in
+            item.connection == connection
+                && words.allSatisfy { word in
+                    item.sql.localizedCaseInsensitiveContains(word) || item.error?.localizedCaseInsensitiveContains(word) == true
+                        || item.agent?.localizedCaseInsensitiveContains(word) == true
+                }
+        }
     }
 
     /// The history as a file: 0600, written whole.

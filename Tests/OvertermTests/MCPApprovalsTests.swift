@@ -53,6 +53,7 @@ final class MCPApprovalsTests: XCTestCase {
             XCTFail("a request nobody answers ends in an error")
         } catch let error as BrowserMCP.ToolError {
             XCTAssertTrue(error.message.hasPrefix("Nobody answered in Overterm within"), error.message)
+            XCTAssertEqual(error.kind, .result, "unanswered: the tool's answer, not a malformed call (MCP-U6)")
         } catch {
             XCTFail("\(error)")
         }

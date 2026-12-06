@@ -18,6 +18,7 @@ package struct SQLConsoleView: View {
     package var statement: () -> String? = { nil }
     @State private var saving = false
     @State private var savedName = ""
+    @State private var showingHistory = false
     @ObservedObject package var model = DatabaseModel.shared
 
     package var body: some View {
@@ -71,19 +72,22 @@ package struct SQLConsoleView: View {
             }
             Spacer(minLength: 4)
             if let connection = console.connection {
-                let recent = model.history.filter { $0.connection == connection.id }.prefix(25)
-                Menu {
-                    if recent.isEmpty { Text("Nothing run yet") }
-                    ForEach(Array(recent)) { item in
-                        Button((item.error == nil ? "" : "⚠︎ ") + item.sql.replacingOccurrences(of: "\n", with: " ").prefix(80)) { insert(item.sql) }
-                    }
+                Button {
+                    showingHistory = true
                 } label: {
                     Image(systemName: "clock.arrow.circlepath").font(.system(size: ChromeMetrics.text(11)))
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("What was run on this connection — chosen, it goes into the console")
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text2)
+                .help("What was run on this connection — searched, with when, rows and who; chosen, it goes into the console")
+                .accessibilityLabel("History")
+                .accessibilityIdentifier("consoleHistory")
+                .popover(isPresented: $showingHistory, arrowEdge: .bottom) {
+                    HistoryPopover(model: model, connection: connection, theme: theme) { sql in
+                        showingHistory = false
+                        insert(sql)
+                    }
+                }
             }
             if let connection = console.connection {
                 Button {
@@ -95,6 +99,7 @@ package struct SQLConsoleView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.text2)
                 .help("Save the query at the caret — under the connection in the panel")
+                .accessibilityLabel("Save Query")
                 .accessibilityIdentifier("consoleSave")
                 .popover(isPresented: $saving, arrowEdge: .bottom) { savePopover(connection) }
             }
@@ -120,20 +125,34 @@ package struct SQLConsoleView: View {
 
     private func savePopover(_ connection: DatabaseConnection) -> some View {
         let text = statement() ?? ""
+        let replaced = Self.replaced(savedName, among: model.saved(for: connection.id))
         return VStack(alignment: .leading, spacing: 8) {
             Text("Save Query").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
             TextField("Name", text: $savedName).textFieldStyle(.roundedBorder).frame(width: 260)
                 .onSubmit { keep(text, connection) }
             Text(verbatim: text.isEmpty ? "Put the caret in a query first." : text).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                 .foregroundStyle(theme.text3).lineLimit(4).frame(width: 260, alignment: .leading)
+            // The same name replaces: said before, never after (DB-U10).
+            if let replaced {
+                Text(verbatim: "Replaces the one saved as “\(replaced.name)”.").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.orangeText)
+                    .frame(width: 260, alignment: .leading).accessibilityIdentifier("consoleSaveReplaces")
+            }
             HStack {
                 Text(verbatim: "Under \(connection.name) in the panel").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
                 Spacer()
-                Button("Save") { keep(text, connection) }.keyboardShortcut(.defaultAction)
+                Button(replaced == nil ? "Save" : "Replace") { keep(text, connection) }.keyboardShortcut(.defaultAction)
                     .disabled(text.isEmpty || savedName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(12)
+    }
+
+    /// The saved query a name would replace — `DatabaseModel.save`'s rule:
+    /// the same name, trimmed, on the connection. Pure.
+    package static func replaced(_ name: String, among saved: [DatabaseModel.SavedQuery]) -> DatabaseModel.SavedQuery? {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return nil }
+        return saved.first { $0.name == name }
     }
 
     private func keep(_ text: String, _ connection: DatabaseConnection) {
@@ -170,6 +189,7 @@ package struct SQLConsoleView: View {
                         }
                         .buttonStyle(.plain)
                         .opacity(picked ? 1 : 0.5)
+                        .accessibilityLabel("Close Result")
                     }
                     .foregroundStyle(picked ? theme.text : theme.text2)
                     .padding(.horizontal, 8)
@@ -199,8 +219,26 @@ package struct SQLConsoleView: View {
     @ViewBuilder private func body(of run: SQLConsole.Run) -> some View {
         if let error = run.error {
             ScrollView {
-                Text(verbatim: error).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(DiffColors.removed)
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: error).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(DiffColors.removed)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    // The connection went (DB-U7): open it again, then run the statement again.
+                    if error.hasPrefix(DatabaseSession.lostPrefix), let session = console.session, session.lost {
+                        HStack(spacing: 8) {
+                            Button("Reconnect") { Task { await session.reconnect() } }.controlSize(.small)
+                                .accessibilityIdentifier("consoleReconnect")
+                            Button("Reconnect and Run Again") {
+                                let sql = run.sql
+                                Task {
+                                    await session.reconnect()
+                                    if session.isOpen { console.run([sql]) }
+                                }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+                .padding(12)
             }
         } else if let tail = run.tail {
             // Its own identity: another TAIL's tab picked hides this one.
@@ -218,10 +256,10 @@ package struct SQLConsoleView: View {
             } else if result.hasRows {
                 let table = SQLText.tables(in: run.sql).first?.name ?? "table_name"
                 if let editor = console.editor(for: run) {
-                    EditableGrid(result: result, editor: editor, theme: theme, table: table)
+                    EditableGrid(result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind)
                     status(result, sql: run.sql, editor: editor)
                 } else {
-                    ResultGrid(result: result, theme: theme, table: table)
+                    ResultGrid(result: result, theme: theme, table: table, kind: console.connection?.kind)
                     status(result, sql: run.sql)
                 }
             } else {
@@ -263,7 +301,14 @@ package struct SQLConsoleView: View {
             Spacer(minLength: 0)
             Menu {
                 ForEach(ResultExport.Format.allCases) { format in
-                    Button("Save as \(format.title)…" as String) { save(result, sql: sql, format: format) }
+                    Button(Self.saveTitle(format, result: result)) { save(result, sql: sql, format: format) }
+                }
+                // Cut at the row limit: a read is run again for every row (DB-U8).
+                if result.truncated, (console.connection?.kind ?? .postgres).onlyReads(sql) {
+                    Divider()
+                    ForEach(ResultExport.Format.allCases) { format in
+                        Button("Save All Rows as \(format.title)…" as String) { saveAll(sql: sql, format: format) }
+                    }
                 }
             } label: {
                 Image(systemName: "square.and.arrow.down").font(.system(size: ChromeMetrics.text(11)))
@@ -272,17 +317,70 @@ package struct SQLConsoleView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Save the rows")
+            .accessibilityLabel("Save Rows")
         }
         .padding(.horizontal, 10)
         .frame(height: ChromeMetrics.row(24))
     }
 
+    /// A save's title: what it writes — the first N rows when the result
+    /// was cut at the limit, never "Save as" over a part. Pure.
+    package static func saveTitle(_ format: ResultExport.Format, result: QueryResult) -> String {
+        result.truncated ? "Save the First \(result.rows.count) Rows as \(format.title)…" : "Save as \(format.title)…"
+    }
+
+    /// The rows as a file of `format` — INSERTs in the connection's own
+    /// quoting, each column's type deciding a number. Pure.
+    package static func fileText(_ result: QueryResult, format: ResultExport.Format, table: String, kind: DatabaseKind) -> String {
+        ResultExport.text(format, columns: result.columns, rows: result.rows, table: table, insert: kind.insertStyle(types: result.types))
+    }
+
     private func save(_ result: QueryResult, sql: String, format: ResultExport.Format) {
+        let kind = console.connection?.kind ?? .postgres
+        let table = kind.subject(of: sql) ?? "result"
+        guard let url = Self.askWhere(table: table, format: format) else { return }
+        Self.write(Self.fileText(result, format: format, table: table, kind: kind), to: url)
+    }
+
+    /// Save All Rows: the read run again up to `SQLConsole.allRowsCap`, then
+    /// written — a failure of either said.
+    private func saveAll(sql: String, format: ResultExport.Format) {
+        let kind = console.connection?.kind ?? .postgres
+        let table = kind.subject(of: sql) ?? "result"
+        guard let url = Self.askWhere(table: table, format: format) else { return }
+        let console = self.console
+        Task { @MainActor in
+            do {
+                let result = try await console.allRows(of: sql)
+                Self.write(Self.fileText(result, format: format, table: table, kind: kind), to: url)
+            } catch {
+                Self.report(error)
+            }
+        }
+    }
+
+    @MainActor private static func askWhere(table: String, format: ResultExport.Format) -> URL? {
         let panel = NSSavePanel()
-        let table = (console.connection?.kind ?? .postgres).subject(of: sql) ?? "result"
         panel.nameFieldStringValue = "\(table).\(format.fileExtension)"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? ResultExport.text(format, columns: result.columns, rows: result.rows, table: table).write(to: url, atomically: true, encoding: .utf8)
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+
+    /// Written, or why not said — never a silent nothing (DB-U8).
+    @MainActor private static func write(_ text: String, to url: URL) {
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            report(error)
+        }
+    }
+
+    @MainActor private static func report(_ error: Error) {
+        if let window = NSApp.keyWindow {
+            NSAlert(error: error).beginSheetModal(for: window)
+        } else {
+            NSAlert(error: error).runModal()
+        }
     }
 }
 
@@ -316,9 +414,10 @@ private struct EditableGrid: View {
     @ObservedObject var editor: ResultEditor
     @ObservedObject var theme: ChromeTheme
     let table: String
+    let kind: DatabaseKind?
 
     var body: some View {
-        ResultGrid(result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable)
+        ResultGrid(result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind)
     }
 }
 
@@ -329,6 +428,8 @@ package struct EditBar: View {
     @ObservedObject package var theme: ChromeTheme
     @State private var previewing = false
     @State private var preview = ""
+    @State private var showingWhy = false
+    @State private var showingError = false
 
     package var body: some View {
         HStack(spacing: 6) {
@@ -337,10 +438,27 @@ package struct EditBar: View {
                 EmptyView()
             case .refused(let why):
                 if !why.isEmpty {
-                    Label("Read only", systemImage: "lock").labelStyle(.titleAndIcon)
-                        .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
-                        .help(why)
-                        .accessibilityIdentifier("editRefused")
+                    // Why, a press away — not only a tooltip (DB-U13).
+                    Button {
+                        showingWhy = true
+                    } label: {
+                        Label("Read only", systemImage: "lock").labelStyle(.titleAndIcon)
+                            .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    }
+                    .buttonStyle(.plain)
+                    .help(why)
+                    .accessibilityLabel("Read only")
+                    .accessibilityHint(Text(verbatim: why))
+                    .accessibilityIdentifier("editRefused")
+                    .popover(isPresented: $showingWhy, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Why these rows can't be edited").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
+                            Text(verbatim: why).font(.system(size: ChromeMetrics.text(11.5))).textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(12)
+                        .frame(width: 340, alignment: .leading)
+                    }
                 }
             case .editable(let result):
                 if editor.edits.isEmpty {
@@ -384,9 +502,31 @@ package struct EditBar: View {
                 }
             }
             if let error = editor.error {
-                Text(verbatim: error).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(DiffColors.removed).lineLimit(1).truncationMode(.middle)
-                    .help(error)
+                // The whole error, and what Save ran, a press away (DB-U13).
+                Button {
+                    showingError = true
+                } label: {
+                    Text(verbatim: error).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(DiffColors.removed).lineLimit(1).truncationMode(.middle)
+                }
+                .buttonStyle(.plain)
+                .help(error)
+                .accessibilityIdentifier("editError")
+                .popover(isPresented: $showingError, arrowEdge: .bottom) {
+                    ScrollView {
+                        Text(verbatim: Self.errorDetail(error, statements: editor.failedStatements))
+                            .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    }
+                    .frame(width: 520, height: 220)
+                }
             }
         }
+    }
+
+    /// A Save's failure as its popover says it: the server's words, then
+    /// the statements it ran together — none kept. Pure.
+    package static func errorDetail(_ error: String, statements: String?) -> String {
+        guard let statements, !statements.isEmpty else { return error }
+        return error + "\n\nSave ran these in one transaction; none of them were kept:\n\n" + statements
     }
 }

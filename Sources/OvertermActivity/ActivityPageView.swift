@@ -149,6 +149,8 @@ package struct ActivityPageView: View {
             Text("Activity").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
             if page.hasRead {
                 Text(verbatim: counts).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).lineLimit(1)
+                    // The first to give way in a narrow window: the controls stay.
+                    .layoutPriority(-1)
                     .accessibilityIdentifier("activity.counts")
             }
             Spacer(minLength: 8)
@@ -178,13 +180,22 @@ package struct ActivityPageView: View {
                 .accessibilityIdentifier("activity.connections")
             }
             if page.section == .processes {
-                Button {
-                    page.grouping = page.grouping.next
+                // Each grouping by name, the current one ticked (ACT-U4);
+                // `G` still steps through them.
+                Menu {
+                    Picker("Group by", selection: $page.grouping) {
+                        ForEach(ActivityGrouping.allCases, id: \.self) { grouping in
+                            Text(verbatim: grouping.title).tag(grouping)
+                        }
+                    }
+                    .pickerStyle(.inline)
                 } label: {
                     Text(verbatim: "Group: \(page.grouping.title)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
                 }
-                .buttonStyle(.plain)
-                .help("Group by checkout, tab, agent, app, user or none (G)")
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.visible)
+                .fixedSize()
+                .help("Group by checkout, tab, agent, app, user or none — G steps to the next")
                 .accessibilityIdentifier("activity.grouping")
                 Button {
                     page.tree.toggle()
@@ -202,6 +213,46 @@ package struct ActivityPageView: View {
             .help("Your processes only, or every user's (u)")
             .accessibilityIdentifier("activity.everyone")
             filterField
+            Button {
+                page.paused.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: page.paused ? "play.fill" : "pause.fill").font(.system(size: ChromeMetrics.text(9)))
+                    Text(verbatim: page.paused ? "paused" : "every \(Self.seconds(page.interval))")
+                }
+                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(page.paused ? theme.text : theme.text3)
+            }
+            .buttonStyle(.plain)
+            .help(page.paused ? "Paused: nothing is read. Resume (Z)" : "How often the page reads the Mac while it shows: Settings ▸ Activity. Pause (Z)")
+            .accessibilityIdentifier("activity.pause")
+            Button {
+                page.cheatSheet.toggle()
+            } label: {
+                Image(systemName: "keyboard").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+            }
+            .buttonStyle(.plain)
+            .help("Keys (?)")
+            .accessibilityIdentifier("activity.keysButton")
+        }
+        .padding(.horizontal, 14)
+        .frame(height: ChromeMetrics.row(40))
+    }
+
+    // MARK: The status line
+
+    /// Whether the status line under the list has anything to say.
+    private var hasStatus: Bool {
+        Self.reading(hasRead: page.hasRead, summary) || (page.orderHeld && !page.paused) || page.freeing != nil || held.stoppedCount > 0
+            || (page.hasRead && Self.stoppedElsewhere(summary.stopped, here: held.stopped) != nil) || (page.hasRead && summary.processLimitText != nil)
+            || page.linkSaid != nil || page.keySaid != nil || page.following
+    }
+
+    /// What the page says of itself — reading, the held order, a verb's
+    /// outcome, what is stopped, the process limit, what a link or a key
+    /// couldn't do, following — on a line of its own under the list, where
+    /// Listening's note is: the header keeps only its controls (ACT-U1).
+    private var statusLine: some View {
+        HStack(spacing: 12) {
             if Self.reading(hasRead: page.hasRead, summary) {
                 Text("Reading…").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
                     .accessibilityIdentifier("activity.reading")
@@ -257,28 +308,14 @@ package struct ActivityPageView: View {
                     .help("The selection stays in view as it moves (F)")
                     .accessibilityIdentifier("activity.following")
             }
-            Button {
-                page.paused.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: page.paused ? "play.fill" : "pause.fill").font(.system(size: ChromeMetrics.text(9)))
-                    Text(verbatim: page.paused ? "paused" : "every \(Self.seconds(page.interval))")
-                }
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(page.paused ? theme.text : theme.text3)
-            }
-            .buttonStyle(.plain)
-            .help(page.paused ? "Paused: nothing is read. Resume (Z)" : "How often the page reads the Mac while it shows: Settings ▸ Activity. Pause (Z)")
-            .accessibilityIdentifier("activity.pause")
-            Button {
-                page.cheatSheet.toggle()
-            } label: {
-                Image(systemName: "keyboard").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
-            }
-            .buttonStyle(.plain)
-            .help("Keys (?)")
+            Spacer(minLength: 0)
         }
+        .lineLimit(1)
         .padding(.horizontal, 14)
-        .frame(height: ChromeMetrics.row(40))
+        .frame(height: ChromeMetrics.row(26))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("activity.status")
     }
 
     private var filterField: some View {
@@ -296,7 +333,8 @@ package struct ActivityPageView: View {
                 .accessibilityIdentifier("activity.filter")
         }
         .padding(.horizontal, 8)
-        .frame(width: 200, height: 24)
+        // Narrower before the controls beside it are pushed out (ACT-U1).
+        .frame(minWidth: 110, idealWidth: 200, maxWidth: 200, minHeight: 24, maxHeight: 24)
         .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
         .help(ResourceFilterWord.tooltip(ActivityFilterKey.help, example: ActivityKey.filterExample))
     }
@@ -340,6 +378,10 @@ package struct ActivityPageView: View {
             // the detail, a verb's subject or "order held" leaves the table
             // and its cells alone.
             ActivityListView(list: page.list, page: page, theme: theme, copy: copy).equatable()
+            if hasStatus {
+                Rectangle().fill(theme.border).frame(height: 1)
+                statusLine
+            }
             if page.section == .listening, page.hasRead {
                 // Every "none" must be true (6.4): what isn't read is said —
                 // below the list, never over its last row.
@@ -565,6 +607,12 @@ package struct ActivityMetersView: View {
                 line("Pressure", meters.pressure.rawValue, meters.pressure == .normal || meters.pressure == .unknown ? nil : TabStatusStyle.signal)
                 line("Swap", meters.swapTotal == 0 ? "none" : "\(ActivityRows.bytes(meters.swapUsed)) of \(ActivityRows.bytes(meters.swapTotal))")
                 line("Load", meters.load.map { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined(separator: " "))
+                // The Mac's network and disks a second (ACT-U12): read in the
+                // full tick, "—" until a second read gives a rate.
+                line("Network", Self.transfer(meters.network, into: "↓", out: "↑"))
+                    .help("Every interface but loopback: received ↓ and sent ↑ a second, since the last read")
+                line("Disk", Self.transfer(meters.disk, into: "R", out: "W"))
+                    .help("Every disk: read and written a second, since the last read")
                 line("Up", Self.uptime(meters.uptime))
                 line("Thermal", meters.thermal.rawValue, meters.thermal == .nominal ? nil : TabStatusStyle.signal)
                 if meters.lowPower { line("Low Power Mode", "on") }
@@ -578,6 +626,13 @@ package struct ActivityMetersView: View {
         .padding(.horizontal, 10)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("activity.meters")
+    }
+
+    /// "↓ 1.2 MB/s ↑ 30 KB/s", or "—" with no rate yet. Pure.
+    package nonisolated static func transfer(_ rate: SystemTransferRate?, into: String, out: String) -> String {
+        guard let rate else { return "—" }
+        let each = { (value: Double) in ActivityRows.bytes(UInt64(max(value, 0).rounded())) + "/s" }
+        return "\(into) \(each(rate.into)) \(out) \(each(rate.out))"
     }
 
     @ViewBuilder

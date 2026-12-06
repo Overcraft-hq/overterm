@@ -58,10 +58,17 @@ extension E2ERunner {
         if let view = app.pages.view(.activity) {
             view.layoutSubtreeIfNeeded()
             let empty = Self.accessibilityElement("activity.empty", in: view)?.text ?? ""
-            let header = Self.accessibilityElement("activity.reading", in: view)?.text ?? ""
+            let status = Self.accessibilityElement("activity.reading", in: view)
+            let header = status?.text ?? ""
             check(
-                "before its first rows, the list and the header say Reading…", !page.hasRead && empty.contains("Reading") && header.contains("Reading"),
-                "list \(empty.isEmpty ? "silent" : "speaks"), header \(header.isEmpty ? "silent" : "speaks")")
+                "before its first rows, the list and the status line say Reading…", !page.hasRead && empty.contains("Reading") && header.contains("Reading"),
+                "list \(empty.isEmpty ? "silent" : "speaks"), status \(header.isEmpty ? "silent" : "speaks")")
+            // ACT-U1: the header keeps its controls; what the page says of
+            // itself is a line under the list (y grows upward on screen).
+            let filter = Self.accessibilityElement("activity.filter", in: view)?.frame
+            check(
+                "the status line sits under the header's controls", status.map { status in filter.map { status.frame.maxY <= $0.minY } ?? false } ?? false,
+                "status \(status?.frame ?? .zero), filter \(filter ?? .zero)")
         }
         check("which wants the full level while it shows", page.wanting && monitor.demand.full)
         check("its first rows come from a full tick", await eventually(15) { page.hasRead }, "\(monitor.fullTicks - fullBefore) full ticks")
@@ -85,9 +92,17 @@ extension E2ERunner {
         let rated = await eventually(10) { ownRows().contains { $0.cpu != nil } && page.content.summary.meters?.cores.isEmpty == false }
         check("CPU once two ticks have read, and the meters a core each", rated, "\(page.content.summary.meters?.cores.count ?? -1) cores")
         check("memory as Activity Monitor counts it", (page.content.summary.meters?.used ?? 0) > 0 && ownRows().contains { ($0.memory ?? 0) > 0 })
+        // ACT-U12: the Mac's network and disks a second, from two full reads.
+        let transfers = await eventually(10) { page.content.summary.meters?.network != nil }
+        let metersSaid = app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.meters", in: $0) }?.text ?? ""
+        check(
+            "the meters say the Mac's network and disks a second", transfers && metersSaid.contains("Network") && metersSaid.contains("Disk"),
+            "\(page.content.summary.meters?.network.map { "\($0.into)" } ?? "no network rate")")
         // Stage 4: the history — strips, the meters' and the detail's charts,
         // new and ended rows.
         await activityHistoryChecks(tab: tab)
+        activityNarrowHeaderChecks()
+        activityPanePillChecks(tab: tab)
 
         // VoiceOver: each row's label names the process, its pid and its tab.
         let labels = await eventually(5) { !self.activityRowLabels().isEmpty }
@@ -100,6 +115,9 @@ extension E2ERunner {
 
         // Listening (2): the server's port, in its tab, This Mac only.
         check("2 is Listening", page.press("2") && page.section == .listening)
+        // ACT-U5: the section kept, as the grouping and sorts are — a page
+        // built now (the next launch's) opens on it.
+        check("the section is kept for the next launch", ActivityPageModel(monitor: page.monitor).section == .listening)
         let heard = await eventually(10) { page.content.ports.contains { $0.port == port } }
         let row = page.content.ports.first { $0.port == port }
         check(
@@ -107,6 +125,15 @@ extension E2ERunner {
             heard && row?.proto == "tcp" && row?.reach == "This Mac" && row?.tab == tab.id && row?.tabTitle != nil, "port \(port)")
         let portLabels = await eventually(5) { self.activityRowLabels().contains { $0.hasPrefix(":\(port) tcp") } }
         check("its row speaks too", portLabels, "\(activityRowLabels().count) labels")
+        // ACT-U9: Open This Pane's Server opens the pane's one server at
+        // once — its choice read, nothing opened here.
+        if app.store.selected === tab {
+            let one = await eventually(10) {
+                if case .one(let found) = self.app.paneServerChoice() { return found.port == port }
+                return false
+            }
+            check("Open This Pane's Server: the pane's one server, opened at once", one, "\(app.paneServerChoice())")
+        }
         let noted = await eventually(5) {
             self.app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.listeningNote", in: $0) }?.text.contains("Other users' listeners: not read in a test run") == true
         }

@@ -194,6 +194,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         header.tabMenu = { [weak self] in self?.tabMenu(at: $0) }
         header.onZoom = { [weak self] in self?.onToggleZoom?() }
         header.onPreview = { [weak self] in self?.toggleMarkdownPreview() }
+        header.onNoteMode = { [weak self] in self?.setNoteMode($0) }
         header.onReveal = { [weak self] in
             guard let self, let url = self.active?.url else { return }
             self.opener.open(url)
@@ -1236,6 +1237,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     // MARK: Markdown preview
 
     /// ⇧⌘V or the header's eye: the file rendered, or its text again.
+    /// A note's mode picked in the header (NOTE-U6): its two switches set
+    /// as the mode says, each through its own toggle.
+    package func setNoteMode(_ mode: NoteMode) {
+        guard let buffer = active, buffer.isNote, buffer.drawingPart == nil else { return }
+        if buffer.showsPreview != (mode == .reading) { toggleMarkdownPreview() }
+        if mode != .reading, buffer.livePreview != (mode == .live) { Self.notes?.toggleLivePreview(in: self) }
+        header?.setNoteMode(NoteMode.of(showsPreview: buffer.showsPreview, livePreview: buffer.livePreview))
+    }
+
     package func toggleMarkdownPreview() {
         guard let buffer = active, buffer.language?.id == "markdown" || buffer.requestPart != nil || buffer.isNote || buffer.drawingPart != nil else { return }
         buffer.showsPreview.toggle()
@@ -1252,13 +1262,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             requestHost.isHidden = true
             preview.isHidden = true
             Self.notes?.hideReader(in: self)
-            header.setPreview(available: true, showing: buffer.showsPreview)
+            header.setPreview(available: true, showing: buffer.showsPreview, kind: .drawing)
+            header.setNoteMode(nil)
             Self.notes?.showDrawing(of: buffer.showsPreview ? buffer : nil, in: self)
             return
         }
         Self.notes?.showDrawing(of: nil, in: self)
         if let buffer, buffer.document.unavailable == nil, let request = Self.hooks.requestView.firstAnswer({ $0(self, buffer) }) {
-            header.setPreview(available: true, showing: buffer.showsPreview == true, request: true)
+            header.setPreview(available: true, showing: buffer.showsPreview == true, kind: .request)
+            header.setNoteMode(nil)
             preview.isHidden = true
             Self.notes?.hideReader(in: self)
             let showing = buffer.showsPreview == true
@@ -1270,7 +1282,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         requestHost.isHidden = true
         if let buffer, buffer.isNote, buffer.document.unavailable == nil {
             preview.isHidden = true
-            header.setPreview(available: true, showing: buffer.showsPreview)
+            header.setPreview(available: true, showing: buffer.showsPreview, kind: .note)
+            header?.setNoteMode(NoteMode.of(showsPreview: buffer.showsPreview, livePreview: buffer.livePreview))
             Self.notes?.showNote(buffer, in: self)
             return
         }
@@ -1278,6 +1291,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let isMarkdown = buffer?.language?.id == "markdown" && buffer?.document.unavailable == nil
         let showing = isMarkdown && buffer?.showsPreview == true
         header.setPreview(available: isMarkdown, showing: showing)
+        header.setNoteMode(nil)
         preview.isHidden = !showing
         scrollView.isHidden = showing || buffer?.document.unavailable != nil
         guard showing, let buffer else { return }

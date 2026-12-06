@@ -186,16 +186,17 @@ extension TerminalWindowController {
     /// open (an edit like any), else in the file. The line is the index's,
     /// which may be older than the text: the task is found by its words.
     package func toggleNoteTask(_ url: URL, line: Int, text task: String? = nil) {
+        let moved = NotesSaid.taskMoved(task, in: url.deletingPathExtension().lastPathComponent)
         if let (editor, buffer) = openNoteBuffers(url).first {
             let text = buffer.storage.string
-            guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return NSSound.beep() }
+            guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return sayNotes(moved) }
             editor.replaceText(of: buffer, with: (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement))
             if buffer === editor.active, buffer.showsPreview { editor.renderNote(buffer) }
             return
         }
         do {
             let text = try NoteFiles.read(url)
-            guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return NSSound.beep() }
+            guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return sayNotes(moved) }
             try NoteFiles.write((text as NSString).replacingCharacters(in: edit.range, with: edit.replacement), to: url)
             notesModel(for: url).reload()
         } catch {
@@ -238,14 +239,63 @@ extension TerminalWindowController {
             newFolder: { [weak self] in self?.newNotesFolder(in: $0) },
             dailyNote: { [weak self] in self?.openDailyNote(nil) },
             rename: { [weak self] in self?.renameNote($0) },
-            trash: { [weak self] in self?.trashItem($0) },
+            trash: { [weak self] in self?.trashNote($0) },
             insertPath: { [weak self] in self?.insertPath($0) },
             newTab: { [weak self] in self?.newTab(in: $0) },
             chooseVault: { [weak self] in self?.chooseNotesVault() },
             openAt: { [weak self] url, line in self?.openNote(url, line: line) },
             toggleTask: { [weak self] url, line, text in self?.toggleNoteTask(url, line: line, text: text) },
             move: { [weak self] urls, folder in self?.moveNotes(urls, into: folder) },
-            searchContents: { [weak self] in self?.searchNoteContents($0) })
+            searchContents: { [weak self] in self?.searchNoteContents($0) },
+            keyboard: { [weak self] in _ = self?.focusColumn(.sidebar) })
+    }
+
+    // MARK: The tree by keyboard (NOTE-U3)
+
+    /// A sidebar key on the Notes tree: ↑↓ (k j) move, → (l) opens a folder
+    /// or steps in, ← (h) closes it or steps out, ↩ opens, `m` (⇧F10) the
+    /// row's menu — the right click's.
+    package func notesKey(_ key: SidebarKey) -> Bool {
+        let notes = panelNotes
+        switch key {
+        case .down: notes.moveKey(by: 1)
+        case .up: notes.moveKey(by: -1)
+        case .right: notes.expandKey()
+        case .left: notes.collapseKey()
+        case .open:
+            guard let item = notes.keyItem else { return false }
+            if item.isFolder { notes.toggleFolder(item) } else { openNote(item.url) }
+        case .menu:
+            return sidebarRowMenu(notes.keyItem.map { NotesRowMenu.entries($0, model: notes, actions: notesActions) }, anchor: notes.keyAnchor)
+        case .escape, .toggle, .commitMessage: return false
+        }
+        return true
+    }
+
+    /// Files' own keys on the Notes row stood on, as its menu does them:
+    /// Space types its path in, F2 renames, ⌘⌫ moves it to the Trash
+    /// (asked). Nothing stood on is a beep.
+    @discardableResult
+    package func notesTreeKey(_ key: FileTreeKey) -> Bool {
+        guard let item = panelNotes.keyItem else {
+            NSSound.beep()
+            return true
+        }
+        switch key {
+        case .insertPath: insertPath(item.url)
+        case .rename: renameNote(item.url)
+        case .trash: trashNote(item.url)
+        }
+        return true
+    }
+
+    /// Move to Trash… on a note or a folder of the vault: asked as Files
+    /// asks, the question saying which notes link to what goes (NOTE-U7).
+    package func trashNote(_ url: URL) {
+        let notes = notesModel(for: url)
+        let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        let said = notes.isLoaded ? NoteTrash.warning(index: notes.index, path: notes.path(of: url), isFolder: isFolder) : nil
+        trashItem(url, said: said)
     }
 
     /// The panel's filter found no note by that name: ⌘F on its Notes
@@ -268,6 +318,35 @@ extension TerminalWindowController {
 
     // MARK: Agents and branches
 
+    /// View ▸ Notes ▸ Note for This Branch (NOTE-U5).
+    @objc package func showBranchNote(_ sender: Any?) { openBranchNote() }
+
+    /// View ▸ Notes ▸ Ask an Agent About This Note… (NOTE-U5).
+    @objc package func askAgentAboutNote(_ sender: Any?) { askAgentAboutNote() }
+
+    /// View ▸ Notes ▸ Live Preview: the note in front, as it reads while
+    /// edited or as written (NOTE-U5).
+    @objc package func toggleNoteLivePreview(_ sender: Any?) {
+        guard editor?.active?.isNote == true else { return NSSound.beep() }
+        editor?.toggleLivePreview()
+    }
+
+    /// The notes' menu items that need a note in front, greyed without one;
+    /// Live Preview ticked while the note is in it. Nil for any other item.
+    package func validateNotesMenuItem(_ item: NSMenuItem) -> Bool? {
+        switch item.action {
+        case #selector(askAgentAboutNote(_:)):
+            return Settings.shared.notesEnabled && editor?.active?.isNote == true
+        case #selector(toggleNoteLivePreview(_:)):
+            item.state = editor?.active?.isNote == true && editor?.active?.livePreview == true ? .on : .off
+            return Settings.shared.notesEnabled && editor?.active?.isNote == true
+        case #selector(newNote(_:)), #selector(showBranchNote(_:)):
+            return Settings.shared.notesEnabled
+        default:
+            return nil
+        }
+    }
+
     /// ⌘L for a note: the editor's selection in it, or all of it, to an agent.
     package func askAgentAboutNote() {
         guard let editor, let buffer = editor.active, buffer.isNote, let url = buffer.url else { return }
@@ -283,7 +362,7 @@ extension TerminalWindowController {
 
     /// The note for the selected tab's branch, made the first time.
     package func openBranchNote() {
-        guard let root = store.selected?.checkoutSource?.root else { return NSSound.beep() }
+        guard let root = store.selected?.checkoutSource?.root else { return sayNotes(NotesSaid.noCheckout) }
         openBranchNote(in: root)
     }
 
@@ -297,13 +376,13 @@ extension TerminalWindowController {
     }
 
     /// The vault's note for `root`'s branch, written the first time it is
-    /// asked for (never over one iCloud hasn't fetched); nil, with a beep,
-    /// for a checkout on no branch — or a report when it can't be written.
+    /// asked for (never over one iCloud hasn't fetched); nil, said, for a
+    /// checkout on no branch (NOTE-U11) — or a report when it can't be written.
     package func branchNote(in root: URL) async -> URL? {
         let branch = (try? await Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
         let top = (try? await Git.run(["rev-parse", "--show-toplevel"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let branch, !branch.isEmpty, branch != "HEAD" else {
-            NSSound.beep()
+            sayNotes(NotesSaid.noBranch(root.lastPathComponent))
             return nil
         }
         // The main checkout's name, not a worktree's folder.
@@ -388,17 +467,17 @@ extension TerminalWindowController {
     package func moveNotes(_ urls: [URL], into folder: URL) {
         let notes = notesModel(for: folder)
         let root = notes.vault.root
+        // Every name already there said once, in one sheet (NOTE-U11).
+        var taken: [String] = []
         for url in urls {
             guard let target = NoteMove.target(of: url, into: folder, vault: root) else { continue }
             if FileManager.default.fileExists(atPath: target.path) {
-                reportNotesError(
-                    NSError(
-                        domain: "Overterm", code: 1,
-                        userInfo: [NSLocalizedDescriptionKey: "There is a “\(target.lastPathComponent)” in \(notes.vault.relativePath(of: folder)) already."]))
+                taken.append(target.lastPathComponent)
                 continue
             }
             moveNote(url, to: target)
         }
+        if let said = NotesSaid.dropConflicts(taken, in: notes.vault.relativePath(of: folder)) { sayNotes(said) }
     }
 
     /// Moves a note, file or folder of the vault, and writes again every
@@ -484,6 +563,15 @@ extension TerminalWindowController {
     package func reportNotesError(_ error: Error) {
         guard let window else { return }
         NSAlert(error: error).beginSheetModal(for: window)
+    }
+
+    /// What couldn't be done, said in a sentence (NOTE-U11) — where a beep
+    /// said it before.
+    package func sayNotes(_ text: String) {
+        guard let window else { return NSSound.beep() }
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.beginSheetModal(for: window)
     }
 }
 

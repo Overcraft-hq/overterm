@@ -104,6 +104,9 @@ package struct ActivityPageActions {
     /// A key whose verb can't be done now: the system's beep, beside the
     /// reason the page says (`keySaid`).
     package var beep: @MainActor () -> Void = {}
+    /// Stop, Force Quit or Suspend over several selected rows (6.10, The
+    /// sheet): one sheet listing each, every one read again at the button.
+    package var actOnSelection: @MainActor (ActivitySelectionVerb, [ActivityProcessRow]) -> Void = { _, _ in }
 
     package init(
         goTo: @escaping @MainActor (UUID, String?) -> Void = { _, _ in }, open: @escaping @MainActor (URL, UUID?, Bool) -> Void = { _, _, _ in },
@@ -181,6 +184,7 @@ package final class ActivityPageModel: ObservableObject {
     @Published package var section: Section = .processes {
         didSet {
             guard section != oldValue else { return }
+            AppEnvironment.defaults.set(section.rawValue, forKey: Self.sectionKey)
             syncList()
             byHand()
             selection = []
@@ -416,9 +420,11 @@ package final class ActivityPageModel: ObservableObject {
         for section in Section.allCases {
             if let saved = AppEnvironment.defaults.string(forKey: Self.scopeKey(section)), saved == "allTabs" { scopes[section] = .allTabs }
         }
-        // The view as it was left (9.5): grouping, tree or flat, the sorts.
-        // Set in init, so no observer runs and nothing is rebuilt yet.
+        // The view as it was left (9.5): the section, grouping, tree or
+        // flat, the sorts — the filter is each opening's own. Set in init,
+        // so no observer runs and nothing is rebuilt yet.
         let defaults = AppEnvironment.defaults
+        if let raw = defaults.string(forKey: Self.sectionKey), let saved = Section(rawValue: raw) { section = saved }
         if let raw = defaults.string(forKey: Self.groupingKey), let saved = ActivityGrouping(rawValue: raw) { grouping = saved }
         if defaults.object(forKey: Self.treeKey) != nil { tree = defaults.bool(forKey: Self.treeKey) }
         if let saved = Self.savedSort(forKey: Self.processSortKey) { processSort = saved }
@@ -427,6 +433,7 @@ package final class ActivityPageModel: ObservableObject {
     }
 
     private static func scopeKey(_ section: Section) -> String { "activity.page.scope.\(section.rawValue)" }
+    package nonisolated static let sectionKey = "activity.page.section"
     package nonisolated static let groupingKey = "activity.page.grouping"
     package nonisolated static let treeKey = "activity.page.tree"
     package nonisolated static let processSortKey = "activity.page.sort.processes"
@@ -434,7 +441,7 @@ package final class ActivityPageModel: ObservableObject {
 
     /// The view's keys, forgotten: a test's page starts as a new one does.
     package nonisolated static func forgetView() {
-        for key in [groupingKey, treeKey, processSortKey, portSortKey] { AppEnvironment.defaults.removeObject(forKey: key) }
+        for key in [sectionKey, groupingKey, treeKey, processSortKey, portSortKey] { AppEnvironment.defaults.removeObject(forKey: key) }
     }
 
     /// A sort as it is kept: `column:asc` or `column:desc`, "" for none.
@@ -1145,7 +1152,7 @@ package final class ActivityPageModel: ObservableObject {
     }
 
     package nonisolated static let nothingSelected = "Select a row first"
-    package nonisolated static let severalSelected = "Select one row: it acts on one"
+    package nonisolated static let severalSelected = "Select one row: it acts on one — k, K and p act on several"
     package nonisolated static let notForThisRow = "Not for this row: it names no process of yours to act on"
     package nonisolated static let othersFiles = "Another user's: its open files aren't read"
     package nonisolated static let freeIsListenings = "f frees a port: select it in Listening (2)"
@@ -1233,7 +1240,8 @@ package final class ActivityPageModel: ObservableObject {
     /// The verbs of `ids`' rows (6.4): one list, drawn as the detail's
     /// `ResourceActionBar` and as the list's right-click menu. One row: Go
     /// to Tab, Open, Reveal, Tab Info, Sample, Copy — what can't be done
-    /// greyed with why; several: Copy. `copy` puts lines on the pasteboard.
+    /// greyed with why; several: Stop…, Force Quit…, Suspend…, Keep and
+    /// Copy (`selectionVerbs`). `copy` puts lines on the pasteboard.
     package func verbs(for ids: Set<String>, copy: @escaping ([String]) -> Void) -> [ResourceVerb] {
         let copyVerb = ResourceVerb(
             title: ids.count > 1 ? "Copy \(ids.count) Rows" : "Copy", symbol: "doc.on.doc", key: KeyHints.key("edit.copy"), group: 1,
@@ -1241,7 +1249,7 @@ package final class ActivityPageModel: ObservableObject {
                 guard let self else { return }
                 copy(self.lines(for: ids))
             })
-        guard ids.count == 1, let id = ids.first else { return ids.isEmpty ? [] : [copyVerb] }
+        guard ids.count == 1, let id = ids.first else { return ids.isEmpty ? [] : selectionVerbs(for: ids) + [copyVerb] }
         let port = content.ports.first { $0.id == id }
         let row = content.processes.first { $0.id == id } ?? port?.holder.flatMap { holder in content.processes.first { $0.identity == holder } }
         // Ended (6.7): its pid may be another's already — copied, never

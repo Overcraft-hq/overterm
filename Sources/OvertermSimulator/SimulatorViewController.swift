@@ -5,9 +5,11 @@ import Combine
 /// read out of CoreSimulator (`SimulatorMirror`) so it is here whether
 /// Simulator.app is showing it or not.
 ///
-/// Looking, not touching: a frame is a picture, and nothing types into it.
-/// The toolbar's ↗ — or a double-click on the picture — brings Simulator.app
-/// forward, which is where taps go.
+/// The simulator itself, not a picture of it: while the device takes input
+/// (`takesInput`), clicks, drags, the wheel and keys in the pane go to it
+/// (`SimulatorDisplayView`, `SimulatorInput`). When it can't — screenshots
+/// only, or a guest that drops the input — the toolbar's ↗, or a
+/// double-click on the picture, brings Simulator.app forward to tap in.
 @MainActor
 package final class SimulatorViewController: NSViewController {
     package var onClose: (() -> Void)?
@@ -16,7 +18,12 @@ package final class SimulatorViewController: NSViewController {
     package let chrome: ChromeTheme
     package let theme: EditorTheme
     private let mirror = SimulatorMirror()
-    private let display = SimulatorDisplayView()
+    /// The screen — the scenario reads what it tells VoiceOver.
+    package let display = SimulatorDisplayView()
+    /// Device: Lock, App Switcher, Appearance (BROW-U11).
+    package private(set) var deviceMenuButton = NSButton()
+    /// ↗: Simulator.app, its tip saying whether taps go there or here (BROW-U8).
+    package private(set) var openButton = NSButton()
     private let deviceButton = NSButton()
     private let noteBar = NSView()
     private let noteLabel = NSTextField(labelWithString: "")
@@ -27,6 +34,8 @@ package final class SimulatorViewController: NSViewController {
     private let empty = NSStackView()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let emptyAction = NSButton()
+    /// Turning while a boot runs (BROW-U10).
+    private let emptySpinner = NSProgressIndicator()
     package private(set) var zoomButton = NSButton()
 
     package private(set) var devices: [SimulatorDevice] = []
@@ -63,14 +72,15 @@ package final class SimulatorViewController: NSViewController {
         }
         button(homeButton, "house", "Home", #selector(pressHome), id: "simulatorHome")
         homeButton.isEnabled = false
+        button(deviceMenuButton, "iphone", "Device — Lock, App Switcher, Appearance", #selector(showDeviceMenu(_:)), id: "simulatorDeviceMenu")
+        deviceMenuButton.isEnabled = false
         button(
             cameraButton, "camera", "Take a Screenshot — text that looks secret boxed out, read by OCR; ⌥-click for it unmasked. Copied, and kept to drag out", #selector(takeScreenshot as () -> Void),
             id: "simulatorScreenshot")
         cameraButton.isEnabled = false
         let again = NSButton()
         button(again, "arrow.clockwise", "Look Again", #selector(lookAgain), id: "simulatorReconnect")
-        let forward = NSButton()
-        button(forward, "arrow.up.forward.app", "Open Simulator — taps go there", #selector(openSimulator), id: "simulatorOpen")
+        button(openButton, "arrow.up.forward.app", Self.openTip(takesInput: false), #selector(openSimulator), id: "simulatorOpen")
         button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Simulator", #selector(toggleZoom), id: "simulatorZoom")
         let close = NSButton()
         button(close, "xmark", "Close", #selector(closeColumn), id: "simulatorClose")
@@ -103,11 +113,15 @@ package final class SimulatorViewController: NSViewController {
         empty.orientation = .vertical
         empty.alignment = .centerX
         empty.spacing = 10
-        empty.setViews([emptyLabel, emptyAction], in: .center)
+        emptySpinner.style = .spinning
+        emptySpinner.controlSize = .small
+        emptySpinner.isDisplayedWhenStopped = false
+        emptySpinner.setAccessibilityLabel("Booting")
+        empty.setViews([emptySpinner, emptyLabel, emptyAction], in: .center)
 
         display.onOpenSimulator = { [weak self] in self?.openSimulator() }
 
-        for view in [deviceButton, homeButton, cameraButton, again, forward, zoomButton, close] as [NSView] {
+        for view in [deviceButton, homeButton, deviceMenuButton, cameraButton, again, openButton, zoomButton, close] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
         }
@@ -128,10 +142,11 @@ package final class SimulatorViewController: NSViewController {
             deviceButton.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 10),
             deviceButton.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             deviceButton.trailingAnchor.constraint(lessThanOrEqualTo: homeButton.leadingAnchor, constant: -6),
-            homeButton.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
+            homeButton.trailingAnchor.constraint(equalTo: deviceMenuButton.leadingAnchor, constant: -2),
+            deviceMenuButton.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
             cameraButton.trailingAnchor.constraint(equalTo: again.leadingAnchor, constant: -2),
-            again.trailingAnchor.constraint(equalTo: forward.leadingAnchor, constant: -2),
-            forward.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
+            again.trailingAnchor.constraint(equalTo: openButton.leadingAnchor, constant: -2),
+            openButton.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
             zoomButton.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -2),
             close.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
             display.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
@@ -151,7 +166,7 @@ package final class SimulatorViewController: NSViewController {
             noteAction.trailingAnchor.constraint(equalTo: noteBar.trailingAnchor, constant: -10),
             noteAction.centerYAnchor.constraint(equalTo: noteBar.centerYAnchor),
         ])
-        for view in [homeButton, cameraButton, again, forward, zoomButton, close] {
+        for view in [homeButton, deviceMenuButton, cameraButton, again, openButton, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -206,11 +221,18 @@ package final class SimulatorViewController: NSViewController {
             let found = await SimulatorControl.devices()
             guard let self, self.isActive else { return }
             self.devices = found
-            let keep = self.selected.flatMap { current in found.first { $0.udid == current.udid } }
-            // Whatever is booted, else what the picker was left on.
-            self.choose(found.first { $0.isBooted } ?? keep ?? found.first)
+            self.choose(SimulatorList.shown(in: found, picked: self.picked, booting: self.booting))
         }
     }
+
+    /// The device last picked in the menu, by UDID — remembered across
+    /// launches (`AppEnvironment.defaults`, BROW-U9).
+    package private(set) var picked: String? = AppEnvironment.defaults.string(forKey: SimulatorViewController.pickedKey) {
+        didSet { AppEnvironment.defaults.set(picked, forKey: Self.pickedKey) }
+    }
+    package nonisolated static let pickedKey = "simulator.pickedDevice"
+    /// The device a boot was asked for, until it is up or the boot ends.
+    package private(set) var booting: String?
 
     private func choose(_ device: SimulatorDevice?) {
         selected = device
@@ -218,10 +240,35 @@ package final class SimulatorViewController: NSViewController {
         guard let device, device.isBooted else {
             mirror.stop()
             display.clear()
-            return showEmpty(devices.isEmpty ? .noXcode : .nothingBooted)
+            deviceMenuButton.isEnabled = false
+            describeScreen()
+            return showEmpty(devices.isEmpty ? .noXcode : device?.udid == booting ? .booting : .nothingBooted)
         }
+        bootRefusal = nil
         showEmpty(nil)
         mirror.start(device)
+        deviceMenuButton.isEnabled = true
+        describeScreen()
+    }
+
+    /// ↗'s tip (BROW-U8): taps go to Simulator.app only when this pane
+    /// can't send them itself. Pure.
+    package static func openTip(takesInput: Bool) -> String {
+        takesInput ? "Open in Simulator.app — clicks and keys here go to the device too" : "Open Simulator.app — taps go there"
+    }
+
+    /// What the screen tells VoiceOver (BROW-U11): the device, and whether
+    /// it is live and takes clicks, or a picture.
+    private func describeScreen() {
+        display.setAccessibilityLabel(selected.map { "\($0.name) screen" } ?? "No simulator")
+        let value: String
+        switch mirror.status {
+        case .live: value = takesInput ? "Live — clicks and keys go to the device" : "Live picture — the device ignores taps from other apps"
+        case .polling: value = "Screenshots, a few a second — no taps"
+        case .waiting: value = "Waiting for the screen"
+        case .stopped: value = selected?.isBooted == true ? "Not showing" : "Not running"
+        }
+        display.setAccessibilityValue(value)
     }
 
     private func setDeviceTitle(_ title: String) {
@@ -247,7 +294,15 @@ package final class SimulatorViewController: NSViewController {
     }
 
     @objc private func selectDevice(_ sender: NSMenuItem) {
-        guard let udid = sender.representedObject as? String, let device = devices.first(where: { $0.udid == udid }) else { return }
+        guard let udid = sender.representedObject as? String else { return }
+        pick(udid)
+    }
+
+    /// A device picked (the menu's, or a scenario's): shown, and kept at
+    /// the next read even with another booted (BROW-U9).
+    package func pick(_ udid: String) {
+        guard let device = devices.first(where: { $0.udid == udid }) else { return }
+        picked = udid
         choose(device)
         // A device that isn't up is booted — without Simulator.app, which
         // this pane doesn't need.
@@ -255,26 +310,57 @@ package final class SimulatorViewController: NSViewController {
         boot(device)
     }
 
-    private func boot(_ device: SimulatorDevice) {
-        note("Booting \(device.name)…", action: nil)
+    /// `simctl boot`, the pane saying so while it runs — the Boot button
+    /// gone, a spinner — and what `simctl` said if it couldn't (BROW-U10).
+    package func boot(_ device: SimulatorDevice) {
+        booting = device.udid
+        bootRefusal = nil
+        note(nil, action: nil)
+        if selected?.udid == device.udid || selected?.isBooted != true { showEmpty(.booting, name: device.name) }
         Task { [weak self] in
-            await SimulatorControl.boot(device.udid)
-            self?.reloadDevices()
+            let refusal = await SimulatorControl.boot(device.udid)
+            guard let self else { return }
+            if self.booting == device.udid { self.booting = nil }
+            if let refusal {
+                self.bootRefusal = Self.bootFailure(device.name, said: refusal)
+                self.note(self.bootRefusal, action: nil)
+                if self.emptyState == .booting { self.showEmpty(self.devices.isEmpty ? .noXcode : .nothingBooted) }
+                // Nothing booted, nothing to list again — and the list's
+                // pick of a device on screen would clear what was just said.
+                return
+            }
+            self.reloadDevices()
         }
+    }
+
+    /// What the note line says when a boot failed, until a device shows or
+    /// another boot starts — the scenario reads it.
+    package private(set) var bootRefusal: String?
+    /// Whether the pane shows a boot under way.
+    package var isBootingShown: Bool { emptyState == .booting }
+
+    /// "Couldn't boot iPhone 17 Pro: <what simctl said>", on one line and
+    /// not too long for the note. Pure.
+    package static func bootFailure(_ name: String, said: String) -> String {
+        let lines = said.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let text = lines.joined(separator: " ")
+        let short = text.count > 200 ? String(text.prefix(199)) + "…" : text
+        return "Couldn't boot \(name): \(short.isEmpty ? "simctl gave no reason" : short)"
     }
 
     // MARK: What the pane says
 
     /// The middle of the pane, when there is no picture.
     private enum Empty {
-        case noXcode, nothingBooted
+        case noXcode, nothingBooted, booting
     }
 
     private var emptyState: Empty?
 
-    private func showEmpty(_ state: Empty?) {
+    private func showEmpty(_ state: Empty?, name: String? = nil) {
         emptyState = state
         empty.isHidden = state == nil
+        if state == .booting { emptySpinner.startAnimation(nil) } else { emptySpinner.stopAnimation(nil) }
         switch state {
         case .noXcode:
             emptyLabel.stringValue = "No simulators on this Mac.\nThey come with Xcode."
@@ -282,7 +368,12 @@ package final class SimulatorViewController: NSViewController {
         case .nothingBooted:
             emptyLabel.stringValue = "No simulator is running."
             emptyAction.isHidden = false
+            emptyAction.isEnabled = true
             style(emptyAction, "Boot \(selected?.name ?? "one")")
+        case .booting:
+            emptyLabel.stringValue = "Booting \(name ?? selected?.name ?? "the simulator")…"
+            emptyAction.isHidden = true
+            emptyAction.isEnabled = false
         case nil:
             break
         }
@@ -291,7 +382,8 @@ package final class SimulatorViewController: NSViewController {
     private func showStatus(_ status: SimulatorMirror.Status) {
         switch status {
         case .stopped:
-            note(nil, action: nil)
+            // A failed boot stays said until a device shows or another starts.
+            note(bootRefusal, action: nil)
         case .live:
             // Live, but a guest that drops the taps would leave you
             // clicking at a picture and wondering.
@@ -306,6 +398,9 @@ package final class SimulatorViewController: NSViewController {
         homeButton.isEnabled = takesInput
         // A picture to take only while there is one.
         cameraButton.isEnabled = status == .live || status == .polling
+        deviceMenuButton.isEnabled = selected?.isBooted == true
+        openButton.toolTip = Self.openTip(takesInput: takesInput)
+        describeScreen()
         view.window?.invalidateCursorRects(for: display)
     }
 
@@ -325,6 +420,7 @@ package final class SimulatorViewController: NSViewController {
 
     @objc private func bootSelected() {
         guard let device = selected ?? devices.first else { return }
+        picked = device.udid
         boot(device)
     }
 
@@ -340,6 +436,53 @@ package final class SimulatorViewController: NSViewController {
     /// menu, and older ones drew under the screen.
     @objc private func pressHome() {
         mirror.input?.press(.home)
+    }
+
+    /// Device ▸ (BROW-U11): Lock and App Switcher, the device's own buttons
+    /// while it takes input; Appearance through `simctl ui`, any booted
+    /// device. Rotate and Shake aren't here: how to send them isn't settled.
+    package func deviceMenu() -> NSMenu {
+        let menu = NSMenu(title: "Device")
+        menu.autoenablesItems = false
+        @discardableResult
+        func item(_ title: String, _ action: Selector, enabled: Bool, id: String) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = enabled
+            item.identifier = NSUserInterfaceItemIdentifier(id)
+            menu.addItem(item)
+            return item
+        }
+        let booted = selected?.isBooted == true
+        let why = takesInput ? nil : "This simulator ignores taps from other apps"
+        item("Home", #selector(pressHome), enabled: takesInput, id: "simulatorMenuHome").toolTip = why
+        item("Lock", #selector(pressLock), enabled: takesInput, id: "simulatorMenuLock").toolTip = why
+        item("App Switcher", #selector(showAppSwitcher), enabled: takesInput, id: "simulatorMenuAppSwitcher").toolTip = why
+        menu.addItem(.separator())
+        item("Light Appearance", #selector(lightAppearance), enabled: booted, id: "simulatorMenuLight")
+        item("Dark Appearance", #selector(darkAppearance), enabled: booted, id: "simulatorMenuDark")
+        return menu
+    }
+
+    @objc private func showDeviceMenu(_ sender: NSButton) {
+        deviceMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// The side button: the screen locks, or wakes.
+    @objc private func pressLock() { mirror.input?.press(.lock) }
+
+    /// Home twice.
+    @objc private func showAppSwitcher() { mirror.input?.doublePress(.home) }
+
+    @objc private func lightAppearance() { setAppearance(dark: false) }
+    @objc private func darkAppearance() { setAppearance(dark: true) }
+
+    private func setAppearance(dark: Bool) {
+        guard let device = selected, device.isBooted else { return }
+        Task { [weak self] in
+            guard let refusal = await SimulatorControl.setAppearance(device.udid, dark: dark) else { return }
+            self?.note("Couldn't change the appearance: \(refusal)", action: nil)
+        }
     }
 
     /// The camera: the booted device's screen at its own resolution, masked
@@ -442,6 +585,12 @@ package final class SimulatorDisplayView: NSView {
         body.isHidden = true
         layer?.addSublayer(body)
         layer?.addSublayer(content)
+        // One element for VoiceOver: the device's screen, its name and
+        // whether it is live said by the pane (`describeScreen`).
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityRoleDescription("simulator screen")
+        setAccessibilityIdentifier("simulatorScreen")
     }
 
     package required init?(coder: NSCoder) {

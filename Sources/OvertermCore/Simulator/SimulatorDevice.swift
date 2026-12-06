@@ -9,6 +9,13 @@ package struct SimulatorDevice: Equatable, Identifiable, Sendable {
     package let runtime: String
     package let isBooted: Bool
 
+    package init(udid: String, name: String, runtime: String, isBooted: Bool) {
+        self.udid = udid
+        self.name = name
+        self.runtime = runtime
+        self.isBooted = isBooted
+    }
+
     package var id: String { udid }
     package var label: String { "\(name) — \(runtime)" }
 }
@@ -45,6 +52,17 @@ package enum SimulatorList {
                 < ($1.order.0, $1.order.1, $1.order.2, $1.order.3, $1.device.name)
         }
         .map(\.device)
+    }
+
+    /// The device the pane shows (BROW-U9): the one picked when it is up
+    /// or being booted; else the first booted; else the one picked; else
+    /// the first listed. Re-read every few seconds, so the pick has to
+    /// hold — with two booted, the first used to win at the next read.
+    /// Pure.
+    package static func shown(in devices: [SimulatorDevice], picked: String?, booting: String?) -> SimulatorDevice? {
+        let chosen = picked.flatMap { udid in devices.first { $0.udid == udid } }
+        if let chosen, chosen.isBooted || chosen.udid == booting { return chosen }
+        return devices.first(where: \.isBooted) ?? chosen ?? devices.first
     }
 
     /// `com.apple.CoreSimulator.SimRuntime.iOS-26-2` → `iOS 26.2`.

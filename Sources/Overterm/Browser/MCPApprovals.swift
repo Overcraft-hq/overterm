@@ -68,7 +68,7 @@ package final class MCPApprovals: ObservableObject {
         switch await request(confirmation, pane: pane) {
         case .allowed(let typed): return typed
         case .declined: return nil
-        case .timedOut: throw BrowserMCP.ToolError(message: Self.timedOutMessage)
+        case .timedOut: throw BrowserMCP.ToolError.result(message: Self.timedOutMessage)
         }
     }
 

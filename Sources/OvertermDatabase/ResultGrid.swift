@@ -21,6 +21,8 @@ package struct ResultGrid: NSViewRepresentable {
     /// The editor's pending changes and state, so a change redraws the grid.
     package var edits: PendingEdits? = nil
     package var editable: EditableResult? = nil
+    /// Whose SQL Copy as INSERT writes (DB-U8); nil: plain names.
+    package var kind: DatabaseKind? = nil
 
     package func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -39,6 +41,7 @@ package struct ResultGrid: NSViewRepresentable {
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
         table.target = context.coordinator
+        table.action = #selector(Coordinator.clicked(_:))
         table.doubleAction = #selector(Coordinator.doubleClicked(_:))
         let menu = NSMenu()
         menu.delegate = context.coordinator
@@ -57,6 +60,7 @@ package struct ResultGrid: NSViewRepresentable {
     package func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.theme = theme
         context.coordinator.tableName = table
+        context.coordinator.kind = kind
         context.coordinator.update(result, editor: editor, edits: edits ?? PendingEdits(), editable: editable)
     }
 
@@ -65,6 +69,7 @@ package struct ResultGrid: NSViewRepresentable {
         package weak var table: NSTableView?
         package var theme: ChromeTheme?
         package var tableName = "table_name"
+        package var kind: DatabaseKind?
         private var shown: QueryResult?
         package private(set) var columns: [String] = []
         /// The result's rows, as read.
@@ -76,6 +81,8 @@ package struct ResultGrid: NSViewRepresentable {
         package private(set) var editable: EditableResult?
         /// The cell being edited in place, and its text when editing began.
         private var editing: (row: Int, column: Int, start: String)?
+        /// The column last clicked: what ↩ and F2 edit in the selected row.
+        package private(set) var keyColumn: Int?
 
         /// A row on screen: one read, or one added.
         package enum Place: Equatable {
@@ -169,7 +176,8 @@ package struct ResultGrid: NSViewRepresentable {
         }
 
         package func copy(_ format: ResultExport.Format, header: Bool = true) {
-            let text = ResultExport.text(format, columns: columns, rows: selectedRows(), table: tableName, header: header)
+            let style = kind?.insertStyle(types: shown?.types ?? [])
+            let text = ResultExport.text(format, columns: columns, rows: selectedRows(), table: tableName, header: header, insert: style)
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
@@ -252,6 +260,50 @@ package struct ResultGrid: NSViewRepresentable {
         private static func writable(_ editable: EditableResult, _ place: Place, _ column: Int) -> Bool {
             if case .read = place { return editable.isUpdatable(column) }
             return editable.isEditable(column)
+        }
+
+        /// A click: its column is the one the keys edit.
+        @objc package func clicked(_ sender: Any?) {
+            guard let table, table.clickedColumn >= 0 else { return }
+            keyColumn = Int(table.tableColumns[table.clickedColumn].identifier.rawValue)
+        }
+
+        // MARK: Keys (DB-U1)
+
+        /// A key on the grid: ↩ or F2 edits the selected row's cell — the
+        /// column last clicked, else its first that can be —, ⌫ marks the
+        /// selected rows deleted, ⌘S saves the changes (asked first, as
+        /// Save is). False when it can't act here: the key goes on.
+        @discardableResult
+        package func perform(_ key: GridKey) -> Bool {
+            guard let table, let editor, editable != nil else { return false }
+            switch key {
+            case .edit:
+                guard let row = table.selectedRowIndexes.first, let column = editColumn(row: row) else { return false }
+                beginEditing(row: row, column: column)
+            case .delete:
+                let rows = Array(table.selectedRowIndexes)
+                let read = rows.compactMap { if case .read(let index)? = place($0) { index } else { nil } }
+                let added = rows.compactMap { if case .added(let index)? = place($0) { index } else { nil } }
+                guard !read.isEmpty || !added.isEmpty else { return false }
+                editor.delete(read, new: added)
+            case .save:
+                guard !edits.isEmpty, !editor.saving else { return false }
+                Task { await editor.save() }
+            }
+            return true
+        }
+
+        /// The column ↩ edits in `row`: the one last clicked when it can be, else the first that can.
+        package func editColumn(row: Int) -> Int? {
+            if let keyColumn, canEdit(row: row, column: keyColumn) { return keyColumn }
+            return columns.indices.first { canEdit(row: row, column: $0) }
+        }
+
+        /// Selects a row and a column, as a click does — the scenarios' way in.
+        package func pick(row: Int, column: Int?) {
+            table?.selectRowIndexes([row], byExtendingSelection: false)
+            keyColumn = column
         }
 
         /// A double-click edits the cell in place — or, a value of several
@@ -394,14 +446,73 @@ package final class GridCell: NSTableCellView {
             field.backgroundColor = Self.addedTint
             field.attributedStringValue = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
         }
+        // Its change said beyond its tint, to VoiceOver (DB-U12).
+        field.setAccessibilityLabel(Self.word(marking))
+    }
+
+    /// A cell's change in words; nil for none. Pure.
+    package static func word(_ marking: Marking) -> String? {
+        switch marking {
+        case .none: nil
+        case .edited: "Edited, not saved"
+        case .deleted: "Deleted on Save"
+        case .added: "New row, not saved"
+        case .addedDefault: "New row, its default"
+        }
     }
 }
 
-/// ⌘C in the grid: the selected rows, tab-separated.
+/// The grid's own keys (DB-U1). Pure over the key code, the modifiers
+/// held and the characters.
+package enum GridKey: Equatable {
+    /// ↩ or F2: the selected cell edited in place.
+    case edit
+    /// ⌫ or ⌦: the selected rows marked deleted.
+    case delete
+    /// ⌘S: the changes saved, asked first.
+    case save
+
+    package init?(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, characters: String?) {
+        // fn is ignored: F2 is one.
+        let held = modifiers.intersection([.command, .control, .option, .shift])
+        if held.isEmpty, [36, 76, 120].contains(keyCode) {
+            self = .edit
+        } else if held.isEmpty, [51, 117].contains(keyCode) {
+            self = .delete
+        } else if held == .command, characters?.lowercased() == "s" {
+            self = .save
+        } else {
+            return nil
+        }
+    }
+}
+
+/// ⌘C in the grid: the selected rows, tab-separated; and its keys.
 package final class GridTableView: NSTableView {
     package weak var coordinator: ResultGrid.Coordinator?
 
     @objc package func copy(_ sender: Any?) {
         coordinator?.copy(.tsv, header: false)
+    }
+
+    override package func keyDown(with event: NSEvent) {
+        if let key = GridKey(keyCode: event.keyCode, modifiers: event.modifierFlags, characters: event.charactersIgnoringModifiers), key != .save,
+            coordinator?.perform(key) == true
+        {
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// ⌘S before the menu's Save, only while the grid has the keyboard and
+    /// has changes: the file's Save stays the menu's otherwise.
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self,
+            GridKey(keyCode: event.keyCode, modifiers: event.modifierFlags, characters: event.charactersIgnoringModifiers) == .save,
+            coordinator?.perform(.save) == true
+        {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }

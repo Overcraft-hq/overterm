@@ -7,6 +7,8 @@ package struct NotesDetailView: View {
     @ObservedObject package var model: NotesModel
     @ObservedObject package var theme: ChromeTheme
     package let actions: NotesActions
+    /// The vault's tasks past the first notes' (NOTE-U10).
+    @State private var allTaskNotes = false
 
     package var body: some View {
         VStack(spacing: 0) {
@@ -205,7 +207,8 @@ package struct NotesDetailView: View {
     }
 
     @ViewBuilder private var vaultTasks: some View {
-        let groups = NotesTaskGroups.make(model.index)
+        let every = NotesTaskGroups.all(model.index)
+        let groups = allTaskNotes ? every : Array(every.prefix(NotesTaskGroups.shown))
         if groups.isEmpty {
             placeholder("No open tasks")
         } else {
@@ -244,11 +247,27 @@ package struct NotesDetailView: View {
                     ForEach(group.tasks, id: \.line) { task in taskRow(task, in: group.path) }
                 }
             }
+            // The list cut short says so (NOTE-U10).
+            if let more = NotesTaskGroups.more(shown: groups.count, of: every.count) {
+                HStack(spacing: 6) {
+                    Text(verbatim: more).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                    Button("Show All") { allTaskNotes = true }
+                        .buttonStyle(.link)
+                        .font(.system(size: ChromeMetrics.text(11)))
+                        .accessibilityIdentifier("notesTasksShowAll")
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("notesTasksMore")
+            }
         }
     }
 
     private func taskRow(_ task: NoteDocument.Task, in path: String) -> some View {
-        DetailRow(theme: theme, help: path) {
+        // Its box a button of its own, beside the row's open.
+        DetailRow(theme: theme, help: path, combined: false) {
             HStack(alignment: .top, spacing: 6) {
                 Button {
                     actions.toggleTask(model.url(of: path), task.line, task.text)
@@ -270,11 +289,15 @@ package struct NotesDetailView: View {
     }
 }
 
-/// One row of a pane: hover, a click, the panel's rounded selection.
+/// One row of a pane: hover, a click, the panel's rounded selection —
+/// to VoiceOver a button, said whole unless it holds one of its own
+/// (NOTE-U3).
 private struct DetailRow<Content: View>: View {
     @ObservedObject var theme: ChromeTheme
     var selected = false
     let help: String
+    /// One element, its text said whole — not for a row holding a button.
+    var combined = true
     @ViewBuilder var content: Content
     let action: () -> Void
     @State private var hovering = false
@@ -291,6 +314,9 @@ private struct DetailRow<Content: View>: View {
             .onHover { hovering = $0 }
             .onTapGesture(perform: action)
             .help(help)
+            .accessibilityElement(children: combined ? .combine : .contain)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { action() }
     }
 }
 
@@ -305,8 +331,23 @@ package enum NotesTaskGroups {
         package var tasks: [NoteDocument.Task]
     }
 
-    /// Notes with an open task, the most recently changed first.
-    package static func make(_ index: NotesIndex, limit: Int = 60) -> [Group] {
+    /// How many notes the vault's list shows before its Show All.
+    package static let shown = 60
+
+    /// Notes with an open task, the most recently changed first — the first `limit`.
+    package static func make(_ index: NotesIndex, limit: Int = NotesTaskGroups.shown) -> [Group] {
+        Array(all(index).prefix(limit))
+    }
+
+    /// What the list says under the notes it shows, when it holds back more.
+    package static func more(shown: Int, of total: Int) -> String? {
+        guard total > shown else { return nil }
+        let rest = total - shown
+        return "\(rest) more note\(rest == 1 ? "" : "s") with open tasks"
+    }
+
+    /// Every note with an open task, the most recently changed first.
+    package static func all(_ index: NotesIndex) -> [Group] {
         index.paths.compactMap { path -> Group? in
             guard let entry = index.notes[path] else { return nil }
             let open = entry.document.tasks.filter { !$0.isDone && $0.status != "-" }
@@ -316,7 +357,6 @@ package enum NotesTaskGroups {
                 path: path, title: entry.document.title ?? name, folder: LinkResolver.folder(of: path), modified: entry.modified, tasks: open)
         }
         .sorted { $0.modified != $1.modified ? $0.modified > $1.modified : $0.path < $1.path }
-        .prefix(limit).map { $0 }
     }
 
     /// A task's Markdown as it reads: **bold**, `code`, links — not its markup.

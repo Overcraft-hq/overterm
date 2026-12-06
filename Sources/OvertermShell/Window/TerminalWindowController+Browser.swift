@@ -122,6 +122,24 @@ extension TerminalWindowController {
         guard let browser, let tab = store.selected else { return }
         let create = browserItem?.isCollapsed == false && pendingBrowserPages[tab.id] != nil
         browser.show(browserWorkspace(for: tab, create: create), ports: tab.ports + tab.containerPorts + tab.forwardPorts)
+        followPorts(of: tab)
+    }
+
+    /// The empty column's list follows the tab's servers while it shows
+    /// (BROW-U4): one started with the column open is offered at once, not
+    /// after a tab switch. `@Published` emits before the value lands, so
+    /// the emitted values are the ones used; the first, today's, is the
+    /// one `show` was just given.
+    private func followPorts(of tab: Tab) {
+        browserPortsObserver = tab.$ports.combineLatest(tab.$containerPorts, tab.$forwardPorts)
+            .map { $0 + $1 + $2 }
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak tab] ports in
+                guard let self, let tab, self.store.selected === tab else { return }
+                self.browser?.updatePorts(ports)
+            }
     }
 
     @objc package func toggleBrowser(_ sender: Any?) {
@@ -135,6 +153,53 @@ extension TerminalWindowController {
         } else {
             closeBrowser()
         }
+    }
+
+    /// Focus the Browser's Address (BROW-U3): the keyboard in the address
+    /// field from anywhere — the terminal too — the column opened on the
+    /// browser first if it is shut or on the simulator. Unlike ⇧⌘B it never
+    /// closes the column.
+    @objc package func focusBrowserAddress(_ sender: Any?) {
+        guard let browserItem, Settings.shared.browserEnabled else { return NSSound.beep() }
+        if browserItem.isCollapsed || browserColumn?.mode != .web {
+            browserColumn?.show(.web)
+            showBrowserColumn()
+        }
+        browser?.focusAddress()
+        // A column that was collapsed is laid out on the next pass: asked
+        // again there, in case the field couldn't take the keyboard yet.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let browser = self.browser, browser.address.currentEditor() == nil else { return }
+            browser.focusAddress()
+        }
+    }
+
+    /// ⌘K's browser rows (BROW-U3): Open in Browser… — the address typed in
+    /// its field, or the address bar when none is — and a row for each port
+    /// the selected tab serves.
+    package func browserPaletteItems() -> [PaletteItem] {
+        guard Settings.shared.browserEnabled else { return [] }
+        var items = [
+            PaletteItem(
+                id: "a.openInBrowser", group: .action, title: "Open in Browser…", subtitle: "An address, in this tab's browser", symbol: "globe",
+                placeholders: ["address"]
+            ) { [weak self] _, values in
+                guard let self else { return }
+                guard let typed = values["address"], let url = BrowserLinks.url(fromTyped: typed) else { return self.focusBrowserAddress(nil) }
+                self.openInBrowser(url, for: self.store.selected)
+            }
+        ]
+        guard let tab = store.selected else { return items }
+        var seen: Set<String> = []
+        for port in tab.ports + tab.containerPorts + tab.forwardPorts {
+            guard let url = port.url, seen.insert(url.absoluteString).inserted else { continue }
+            items.append(
+                PaletteItem(
+                    id: "b.port.\(url.absoluteString)", group: .action, title: "Open \(port.endpoint) in Browser", subtitle: port.process,
+                    symbol: "network"
+                ) { [weak self, weak tab] _, _ in self?.openInBrowser(url, for: tab) })
+        }
+        return items
     }
 
     /// The title bar's phone, beside the globe: the same column, showing
@@ -163,6 +228,28 @@ extension TerminalWindowController {
         browserColumn?.setColumnOpen(true)
         if let tab = store.selected, pendingBrowserPages[tab.id] != nil { _ = browserWorkspace(for: tab) }
         showSelectedBrowser()
+    }
+
+    /// Presentation Mode's (BROW-U2): the column shut, whatever it shows,
+    /// without giving the slot to what it took it from; what it showed is
+    /// the answer, nil when it was shut already.
+    package func shutBrowserColumn() -> BrowserColumnController.Mode? {
+        guard browserItem?.isCollapsed == false else { return nil }
+        let mode = browserColumn?.mode ?? .web
+        hideBrowserColumn()
+        return mode
+    }
+
+    /// …and opened again on what it showed, if that is still switched on.
+    package func reopenBrowserColumn(_ mode: BrowserColumnController.Mode) {
+        switch mode {
+        case .web:
+            guard Settings.shared.browserEnabled else { return }
+            browserColumn?.show(.web)
+            showBrowserColumn()
+        case .simulator:
+            showSimulator()
+        }
     }
 
     package func closeBrowser() {
@@ -205,16 +292,24 @@ extension TerminalWindowController {
         }
     }
 
-    /// Opens `url` in `tab`'s browser — in the page showing, or a new one —
-    /// and the column comes up when that tab is the one on screen.
+    /// Opens `url` in `tab`'s browser — the page showing when it is on the
+    /// link's site, else that site's page if one is open, else a new one
+    /// (`BrowserLinks.placement`, BROW-U5) — and the column comes up when
+    /// that tab is the one on screen.
     package func openInBrowser(_ url: URL, for tab: Tab?, newPage: Bool = false) {
         guard Settings.shared.browserEnabled, let tab = tab ?? store.selected, let workspace = browserWorkspace(for: tab) else {
             NSWorkspace.shared.open(url)
             return
         }
-        if let page = workspace.active, !newPage {
-            page.load(url)
-        } else {
+        let placement: BrowserLinks.Placement =
+            newPage ? .new : BrowserLinks.placement(for: url, pages: workspace.pages.map(\.url), active: workspace.activeIndex)
+        switch placement {
+        case .load(let index):
+            workspace.select(index)
+            workspace.pages[index].load(url)
+        case .show(let index):
+            workspace.select(index)
+        case .new:
             workspace.newPage(url)
         }
         if tab.id == store.selectedID {

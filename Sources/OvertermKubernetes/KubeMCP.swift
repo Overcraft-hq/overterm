@@ -234,12 +234,12 @@ package enum KubeMCP {
     package static func target(_ call: Call, list: KubeContextList, kubernetes: KubernetesModel, pane: String?) throws -> Target {
         let names = list.contexts.map(\.name)
         guard !names.isEmpty else {
-            throw BrowserMCP.ToolError(message: "The kubeconfig has no context." + (list.problems.isEmpty ? "" : " " + list.problems.joined(separator: " ")))
+            throw BrowserMCP.ToolError.result(message: "The kubeconfig has no context." + (list.problems.isEmpty ? "" : " " + list.problems.joined(separator: " ")))
         }
         let name: String
         if let named = call.string("context") {
             guard list.context(named: named) != nil else {
-                throw BrowserMCP.ToolError(message: "No context “\(named)” in the kubeconfig. It has: \(names.joined(separator: ", ")).")
+                throw BrowserMCP.ToolError.result(message: "No context “\(named)” in the kubeconfig. It has: \(names.joined(separator: ", ")).")
             }
             name = named
         } else {
@@ -308,7 +308,7 @@ package enum KubeMCP {
         }
         let discovery = try await discovery(for: target, kubernetes: kubernetes)
         guard let kind = KubeKinds.resolve(wanted, in: discovery) else {
-            throw BrowserMCP.ToolError(message: "\(target.context.name) serves no kind “\(wanted)”.")
+            throw BrowserMCP.ToolError.result(message: "\(target.context.name) serves no kind “\(wanted)”.")
         }
         return kind
     }
@@ -320,7 +320,7 @@ package enum KubeMCP {
         do {
             return try await KubeBriefRace.run(limit: readTimeout, read)
         } catch is KubeBriefTimeout {
-            throw BrowserMCP.ToolError(message: "The cluster didn't answer in \(readTimeout) (a sign-in in the browser may be waiting).")
+            throw BrowserMCP.ToolError.result(message: "The cluster didn't answer in \(readTimeout) (a sign-in in the browser may be waiting).")
         }
     }
 
@@ -369,7 +369,7 @@ package enum KubeMCP {
 
     package static func get(_ call: Call, _ target: Target, kubernetes: KubernetesModel) async throws -> String {
         let kind = try await kind(call, target, kubernetes: kubernetes)
-        guard kind.canList else { throw BrowserMCP.ToolError(message: "\(kind.fullName) can't be listed.") }
+        guard kind.canList else { throw BrowserMCP.ToolError.result(message: "\(kind.fullName) can't be listed.") }
         let name = call.string("name")
         if let name, !KubeMCPText.isName(name) { throw BrowserMCP.ToolError(message: "“\(name)” isn't an object's name.") }
         let limit = call.int("limit", default: defaultRows, in: 1...maxRows)
@@ -480,7 +480,7 @@ package enum KubeMCP {
         if KubeMCPText.isSecret(kind), let namespace {
             // Never its object: one GET is every value. Its row, its events.
             let (table, row) = try await secretRow(name, kind: kind, target, namespace: namespace)
-            guard let row else { throw BrowserMCP.ToolError(message: "No \(what).") }
+            guard let row else { throw BrowserMCP.ToolError.result(message: "No \(what).") }
             lines.append(KubeMCPText.secret(row, columns: table.columns, namespace: namespace))
             if let events = try? await within({ try await client.events(kind: "Secret", name: name, namespace: namespace, uid: nil) }) {
                 lines.append(KubeAgentText.events(events, about: "secret/\(name)", now: now) ?? "No events.")
@@ -490,7 +490,7 @@ package enum KubeMCP {
 
         let object = try await within { try await client.object(kind, namespace: namespace, name: name) }
         let json = object.json
-        guard !KubeObjectStrip.isSecret(json) else { throw BrowserMCP.ToolError(message: "A Secret is never read for an agent.") }
+        guard !KubeObjectStrip.isSecret(json) else { throw BrowserMCP.ToolError.result(message: "A Secret is never read for an agent.") }
         let scrub = scrubber(for: json)
         // What the YAML tab would show: managed fields and the last-applied
         // annotation out, env values that look secret masked.
@@ -531,10 +531,10 @@ package enum KubeMCP {
         let json = object.json
         let containers = KubePodContainers.of(json).map(\.name)
         guard let container = call.string("container") ?? KubePodContainers.defaultContainer(json) else {
-            throw BrowserMCP.ToolError(message: "pod/\(pod) has no container.")
+            throw BrowserMCP.ToolError.result(message: "pod/\(pod) has no container.")
         }
         guard containers.contains(container) else {
-            throw BrowserMCP.ToolError(message: "pod/\(pod) has no container “\(container)”. It has: \(containers.joined(separator: ", ")).")
+            throw BrowserMCP.ToolError.result(message: "pod/\(pod) has no container “\(container)”. It has: \(containers.joined(separator: ", ")).")
         }
         let tail = call.int("tail", default: defaultTail, in: 1...maxTail)
         let previous = call.bool("previous")
@@ -670,9 +670,9 @@ package enum KubeMCP {
             return KubeMCPText.bounded(KubeMCPText.brief(brief))
         } catch let problem as KubeBriefProblem {
             if case .notFailing(let why) = problem { return [target.header(), why].joined(separator: "\n") }
-            throw BrowserMCP.ToolError(message: problem.description)
+            throw BrowserMCP.ToolError.result(message: problem.description)
         } catch is KubeBriefTimeout {
-            throw BrowserMCP.ToolError(message: "The cluster didn't answer in \(KubeAgentBriefing.readTimeout).")
+            throw BrowserMCP.ToolError.result(message: "The cluster didn't answer in \(KubeAgentBriefing.readTimeout).")
         }
     }
 
@@ -731,7 +731,7 @@ package enum KubeMCP {
     /// Refused or declined, nothing is sent.
     package static func write(_ call: Call, _ target: Target, kubernetes: KubernetesModel, pane: String? = nil) async throws -> String {
         if let refused = KubeAgentWrites.refused(target.context, agentWrites: kubernetes.agentWrites) {
-            throw BrowserMCP.ToolError(message: "\(call.name) isn't offered on \(target.context.name): \(refused) Tell the user what to change instead.")
+            throw BrowserMCP.ToolError.result(message: "\(call.name) isn't offered on \(target.context.name): \(refused) Tell the user what to change instead.")
         }
         let namespace = try target.oneNamespace(call.name)
         let verb: KubeWriteVerb
@@ -754,20 +754,20 @@ package enum KubeMCP {
         default:
             verb = .delete
             let discovery = try await discovery(for: target, kubernetes: kubernetes)
-            guard let pods = KubeKinds.resolve("pods", in: discovery) else { throw BrowserMCP.ToolError(message: "\(target.context.name) serves no pods.") }
+            guard let pods = KubeKinds.resolve("pods", in: discovery) else { throw BrowserMCP.ToolError.result(message: "\(target.context.name) serves no pods.") }
             kind = pods
         }
         let name = try call.objectName("name", call.name == "k8s_delete_pod" ? "the pod's name, from k8s_get" : "the workload's name, from k8s_get")
         let ref = KubeObjectRef(context: target.context.name, kind: kind, namespace: namespace, name: name)
         let object = KubeWriteOutcome.spoken(ref)
         let first = KubeWriteCheck.rule(verb, for: target.context, kind: kind)
-        if let refused = first.refused { throw BrowserMCP.ToolError(message: refused) }
+        if let refused = first.refused { throw BrowserMCP.ToolError.result(message: refused) }
         let client = target.client
         // The access review first: nothing is read or asked before it says yes.
         if let access = first.access {
             let answer = try await within { await client.review(access, namespace: namespace) }
             if let why = KubeAccessState.answered(answer).unavailable(access, namespace: namespace, review: true) {
-                throw BrowserMCP.ToolError(message: KubeMCPText.scrubbed(why))
+                throw BrowserMCP.ToolError.result(message: KubeMCPText.scrubbed(why))
             }
         }
         var from: Int?
@@ -775,7 +775,7 @@ package enum KubeMCP {
             do {
                 from = try await within { try await client.replicas(ref) }
             } catch {
-                throw BrowserMCP.ToolError(message: "Couldn't read \(object)'s replicas: \(said(error))")
+                throw BrowserMCP.ToolError.result(message: "Couldn't read \(object)'s replicas: \(said(error))")
             }
             if from == replicas { return KubeMCPText.finished(target.header(kind: kind) + "\n\(object) has \(replicas ?? 0) replicas already: nothing was changed.") }
         }
@@ -783,10 +783,10 @@ package enum KubeMCP {
         let confirmation = KubeWriteConfirmation.make(
             verb, ref, context: target.context, rule: rule, from: from, to: replicas, discovery: known(for: target, kubernetes: kubernetes))
         guard let typed = try await ask(confirmation, pane: pane) else {
-            throw BrowserMCP.ToolError(message: "The user declined \(confirmation.kubectl ?? object): nothing was changed.")
+            throw BrowserMCP.ToolError.result(message: "The user declined \(confirmation.kubectl ?? object): nothing was changed.")
         }
         guard confirmation.accepts(typed) else {
-            throw BrowserMCP.ToolError(message: "The name typed wasn't \(confirmation.typedName ?? name): nothing was changed.")
+            throw BrowserMCP.ToolError.result(message: "The name typed wasn't \(confirmation.typedName ?? name): nothing was changed.")
         }
         // As the context is now: writes turned off, agentWrites changed, or
         // the kubeconfig pointing it elsewhere while it asked stop it here.
@@ -794,7 +794,7 @@ package enum KubeMCP {
             KubernetesModel.sameAccess(target.context, now), KubeAgentWrites.refused(now, agentWrites: kubernetes.agentWrites) == nil,
             KubeWriteCheck.rule(verb, for: now, kind: kind, replicas: replicas).refused == nil
         else {
-            throw BrowserMCP.ToolError(message: "\(target.context.name) changed while it was asked (its writes, or agents' access): nothing was changed.")
+            throw BrowserMCP.ToolError.result(message: "\(target.context.name) changed while it was asked (its writes, or agents' access): nothing was changed.")
         }
         let request: KubeWriteRequest =
             switch verb {
@@ -808,7 +808,7 @@ package enum KubeMCP {
         } catch let error as BrowserMCP.ToolError {
             throw error
         } catch {
-            throw BrowserMCP.ToolError(message: KubeMCPText.scrubbed(KubeWriteOutcome.failed(verb, ref, error)))
+            throw BrowserMCP.ToolError.result(message: KubeMCPText.scrubbed(KubeWriteOutcome.failed(verb, ref, error)))
         }
         return KubeMCPText.finished(target.header(kind: kind) + "\n" + KubeWriteOutcome.done(verb, ref, from: from, replicas: replicas))
     }

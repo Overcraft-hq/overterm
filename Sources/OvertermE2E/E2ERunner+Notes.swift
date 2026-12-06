@@ -36,6 +36,7 @@ extension E2ERunner {
         }
 
         let plan = root.appendingPathComponent("Projects/Plan.md")
+        await notesKeyboardChecks(notes: notes, plan: plan)
         app.openNote(plan)
         guard let editor = app.editor else { return check("editor exists", false) }
         check("a note opens in the editor", await eventually(3) { editor.active?.url?.standardizedFileURL == plan.standardizedFileURL })
@@ -120,6 +121,14 @@ extension E2ERunner {
         // that is done: seeing the file rewritten doesn't mean the tab has.
         check("its tab follows it", await eventually(3) { editor.active?.url?.lastPathComponent == "Start.md" }, editor.active?.url?.lastPathComponent ?? "no tab")
         check("and the index knows it", await eventually(3) { notes.index.backlinks(of: "Start.md").contains { $0.source == "Projects/Plan.md" } })
+        // Move to Trash… says which notes link to it (NOTE-U7); Cancel keeps it.
+        app.trashNote(root.appendingPathComponent("Start.md"))
+        check(
+            "the trash question names the notes that link to it",
+            await eventually(2) { self.sheetTexts().contains { $0.contains("to it") && $0.contains("“Plan”") } }, "\(sheetTexts())")
+        _ = clickSheetButton("Cancel")
+        _ = await eventually(2) { self.window.attachedSheet == nil }
+        check("Cancel keeps the note", FileManager.default.fileExists(atPath: root.appendingPathComponent("Start.md").path))
 
         // The lower half: backlinks with their lines, tags, tasks.
         notes.detail = .backlinks
@@ -130,11 +139,33 @@ extension E2ERunner {
         let tagged = Set(notes.index.notes(tagged: "work").map { notes.url(of: $0).standardizedFileURL.path })
         let rows = NotesPanelView.rows(tree, query: "", expanded: [], tagged: tagged).map(\.item.name)
         check("a tag picked lists its notes", rows == ["Plan"], "\(rows)")
+        let folders = NotesPanelView.rows(tree, query: "", expanded: [], tagged: tagged).map(\.folder)
+        check("each with its folder beside it", folders == ["Projects"], "\(folders)")
         notes.tagFilter = nil
         editor.filesRemoved(at: plan)
         let taskLine = planText().components(separatedBy: "\n").firstIndex { $0.hasPrefix("- [ ] ship it") } ?? -1
         app.toggleNoteTask(plan, line: taskLine)
         check("a task ticked in the pane is ticked in its file", planText().contains("- [x] ship it"), planText())
+        // NOTE-U11: what can't be done is said, not beeped.
+        app.toggleNoteTask(plan, line: 999, text: "a task nobody wrote")
+        check(
+            "a task that moved says so", await eventually(2) { self.sheetTexts().contains { $0.contains("is no longer in “Plan”") } },
+            "\(sheetTexts())")
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        _ = await eventually(2) { self.window.attachedSheet == nil }
+        // A drop onto names already there: one sheet naming them all.
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent("Elsewhere"), withIntermediateDirectories: true)
+        try? "a\n".write(to: root.appendingPathComponent("Elsewhere/Start.md"), atomically: true, encoding: .utf8)
+        try? "b\n".write(to: root.appendingPathComponent("Elsewhere/Untitled.md"), atomically: true, encoding: .utf8)
+        app.moveNotes([root.appendingPathComponent("Elsewhere/Start.md"), root.appendingPathComponent("Elsewhere/Untitled.md")], into: root)
+        check(
+            "a drop's names already there are said once, together",
+            await eventually(2) { self.sheetTexts().contains { $0.contains("“Start.md”") && $0.contains("“Untitled.md”") } }, "\(sheetTexts())")
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        _ = await eventually(2) { self.window.attachedSheet == nil }
+        try? FileManager.default.removeItem(at: root.appendingPathComponent("Elsewhere"))
+        notes.reload()
+        _ = await eventually(3) { !notes.index.paths.contains { $0.hasPrefix("Elsewhere/") } }
 
         // `[[` completes the vault's notes; the link is closed on accepting.
         app.openNote(untitled)
@@ -232,7 +263,32 @@ extension E2ERunner {
         // ⌘L for a note: Ask Agent's sheet, with the note in it.
         app.openNote(plan)
         _ = await eventually(3) { editor.active?.url?.lastPathComponent == "Plan.md" }
-        app.askAgentAboutNote()
+        // View ▸ Notes' items (NOTE-U5), sent as the menu sends them.
+        let liveItem = NSMenuItem(title: "Live Preview", action: #selector(TerminalWindowController.toggleNoteLivePreview(_:)), keyEquivalent: "")
+        let wasLive = editor.active?.livePreview == true
+        check("Live Preview is offered for a note, ticked as it is", app.validateMenuItem(liveItem) && (liveItem.state == .on) == wasLive)
+        app.toggleNoteLivePreview(nil)
+        check("View ▸ Notes ▸ Live Preview switches the note's mode", editor.active?.livePreview == !wasLive)
+        app.toggleNoteLivePreview(nil)
+        // The header says the note's mode and the eye says a note's words (NOTE-U6).
+        let eye = Self.find(NSButton.self, in: editor.view) { $0.identifier?.rawValue == "markdownPreviewButton" }
+        check("the eye's tip says a note's reading view", eye?.toolTip?.hasPrefix("Reading View") == true, eye?.toolTip ?? "no eye")
+        check(
+            "the header shows the note's mode",
+            editor.header.shownNoteMode == NoteMode.of(showsPreview: false, livePreview: wasLive), "\(String(describing: editor.header.shownNoteMode))")
+        editor.setNoteMode(.source)
+        check("Source shows the Markdown as written", editor.active?.livePreview == false && editor.header.shownNoteMode == .source)
+        editor.setNoteMode(.reading)
+        check("Reading opens the reading view", editor.active?.showsPreview == true && editor.header.shownNoteMode == .reading)
+        check("and the eye then says the way back", eye?.toolTip?.hasPrefix("Back to Editing the Note") == true, eye?.toolTip ?? "no eye")
+        editor.setNoteMode(.live)
+        check("Live goes back to Live Preview", editor.active?.showsPreview == false && editor.active?.livePreview == true)
+        if !wasLive { editor.setNoteMode(.source) }
+        app.openInEditor(scratch.appendingPathComponent("not-a-note.txt"))
+        check("a file that isn't a note shows no mode", await eventually(3) { editor.header.shownNoteMode == nil })
+        app.openNote(plan)
+        _ = await eventually(3) { editor.active?.url?.lastPathComponent == "Plan.md" }
+        app.askAgentAboutNote(nil)
         check("Ask an Agent About This Note opens its sheet", await eventually(2) { self.window.attachedSheet != nil })
         if let sheet = window.attachedSheet { window.endSheet(sheet) }
         _ = await eventually(2) { self.window.attachedSheet == nil }
@@ -248,6 +304,7 @@ extension E2ERunner {
         app.openNote(plan)
         app.showNotesGraph(nil)
         check("Graph View takes the right-hand pane", app.rightPane.mode == .graph && app.diffItem?.isCollapsed == false)
+        await notesGraphFilterChecks()
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty {
             await pause(1.5)
             app.captureWindow(to: (png as NSString).deletingPathExtension + "-graph.png")
@@ -339,6 +396,7 @@ extension E2ERunner {
         check("a callout has its title", text.contains("Careful") && !text.contains("[!warning]"), text)
         check("the embed is drawn in place", text.contains("Back to Welcome."), text)
         check("mermaid draws its diagram", await eventually(8) { reader.mermaidDrawn == 1 }, "\(reader.mermaidDrawn)")
+        await readerFindChecks(reader)
         await remoteImageChecks(reader)
         var hasMath = false
         reader.webView.evaluateJavaScript("document.querySelectorAll('.katex').length") { value, _ in
