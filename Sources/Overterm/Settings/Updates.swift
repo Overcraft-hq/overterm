@@ -103,7 +103,7 @@ package final class UpdateChecker: ObservableObject {
     }
 
     /// The line that updates a Homebrew install — typed into a tab, never run.
-    package static let brewUpgrade = "brew upgrade --cask overterm"
+    package nonisolated static let brewUpgrade = "brew upgrade --cask overterm"
 
     /// Where Homebrew's cask keeps an installed Overterm, the first that
     /// `exists`: Apple silicon's prefix, then Intel's. nil: not installed by
