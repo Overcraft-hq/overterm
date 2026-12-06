@@ -15,6 +15,8 @@ package final class SQLConsole: ObservableObject {
         package var running = false
         /// A Kafka TAIL's live tab: its records followed while it shows.
         package var tail: KafkaTopicTail?
+        /// Explain's tab: the plan as a tree (DB-G5).
+        package var plan: QueryPlan?
     }
 
     package let file: URL
@@ -173,6 +175,55 @@ package final class SQLConsole: ObservableObject {
                 runs.remove(at: old)
             }
             if !runs.contains(where: { $0.id == selected }) { selected = runs.last?.id }
+        }
+    }
+
+    // MARK: Explain
+
+    /// The statement's plan in a tab of its own (DB-G5). Analyze runs the
+    /// statement, so it is always asked first — a write refused on a
+    /// read-only connection, its question destructive elsewhere, the name
+    /// typed on production.
+    package func explain(_ sql: String, analyze: Bool) {
+        guard let session, !isRunning else { return }
+        let connection = session.connection
+        let statement: String
+        do {
+            statement = try QueryPlan.statement(for: sql, kind: connection.kind, analyze: analyze)
+        } catch {
+            runs.append(Run(sql: sql, error: error.localizedDescription))
+            selected = runs.last?.id
+            return
+        }
+        task = Task { @MainActor in
+            if analyze {
+                let writes = !connection.kind.agentReads(QueryPlan.trimmed(sql))
+                if writes, connection.readOnly {
+                    runs.append(Run(sql: statement, error: "“\(connection.name)” is read-only: Explain Analyze runs the statement, and it writes."))
+                    selected = runs.last?.id
+                    return
+                }
+                guard await confirmWrite(QueryPlan.analyzeQuestion(sql, writes: writes, on: connection)) else { return }
+            }
+            isRunning = true
+            defer { isRunning = false }
+            runs.append(Run(sql: statement, running: true))
+            let id = runs[runs.count - 1].id
+            selected = id
+            await session.run([statement], limit: 10_000) { [weak self] _, outcome in
+                guard let self, let at = self.runs.firstIndex(where: { $0.id == id }), !self.stopped.contains(id) else { return }
+                self.runs[at].running = false
+                switch outcome {
+                case .success(let result):
+                    self.runs[at].result = result
+                    self.runs[at].plan = QueryPlan.parse(result, analyzed: analyze)
+                    self.model.record(statement, on: connection.id, rows: result.rows.count, error: nil)
+                case .failure(let error):
+                    self.runs[at].error = error.localizedDescription
+                    self.model.record(statement, on: connection.id, rows: nil, error: error.localizedDescription)
+                }
+            }
+            runs.removeAll { $0.running }
         }
     }
 

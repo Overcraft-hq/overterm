@@ -351,6 +351,7 @@ version is tagged `v<version>`.
 - API client: Update from OpenAPI reads a document again against its collection — its new operations added, no request written over, the ones that differ or are gone listed
 - Database: a connection can be production — suggested from its name, host or database, marked by hand in its form — with a red chip in the panel, the console and its results; there its destroying statements, row saves, stopped sessions and every agent write are asked with its name typed
 - Database: each connection's form says what agents may do there — off, schema only, read, or ask every time (production asks unless set) — and whether they see columns named like secrets, masked otherwise
+- Database: Explain in the console shows the statement's plan as a tree on PostgreSQL, MySQL, MariaDB, SQLite and ClickHouse; Explain Analyze asks first, since it runs the statement, and a Slow Queries row has Explain in Console
 
 ## 1.6.8 — 2026-11-26
 

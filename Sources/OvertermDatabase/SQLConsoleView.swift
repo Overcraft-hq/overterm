@@ -109,6 +109,22 @@ package struct SQLConsoleView: View {
                 ProgressView().controlSize(.mini)
                 Button("Stop", action: console.stop).controlSize(.small)
             }
+            // The plan of the statement at the caret (DB-G5).
+            if let kind = console.connection?.kind, QueryPlan.kinds.contains(kind) {
+                Menu {
+                    Button("Explain") { explain(analyze: false) }
+                    if QueryPlan.noAnalyze(kind) == nil { Button("Explain Analyze…") { explain(analyze: true) } }
+                } label: {
+                    Text("Explain").font(.system(size: ChromeMetrics.text(11.5)))
+                } primaryAction: {
+                    explain(analyze: false)
+                }
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(console.isRunning)
+                .help("The plan of the statement at the caret, or the selection — Explain Analyze runs it, asked first")
+                .accessibilityIdentifier("consoleExplain")
+            }
             Button(action: runStatement) {
                 Label("Run", systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11.5)))
             }
@@ -123,6 +139,11 @@ package struct SQLConsoleView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: ChromeMetrics.row(32))
+    }
+
+    private func explain(analyze: Bool) {
+        guard let sql = statement(), !sql.isEmpty else { return }
+        console.explain(sql, analyze: analyze)
     }
 
     private func savePopover(_ connection: DatabaseConnection) -> some View {
@@ -243,6 +264,8 @@ package struct SQLConsoleView: View {
                 }
                 .padding(12)
             }
+        } else if let plan = run.plan {
+            QueryPlanView(plan: plan, theme: theme)
         } else if let tail = run.tail {
             // Its own identity: another TAIL's tab picked hides this one.
             KafkaTailView(tail: tail, theme: theme).id(tail.id)
@@ -531,5 +554,46 @@ package struct EditBar: View {
     package static func errorDetail(_ error: String, statements: String?) -> String {
         guard let statements, !statements.isEmpty else { return error }
         return error + "\n\nSave ran these in one transaction; none of them were kept:\n\n" + statements
+    }
+}
+
+
+/// Explain's tab: the plan as an indented tree, each level a step in,
+/// copied whole (DB-G5).
+package struct QueryPlanView: View {
+    package let plan: QueryPlan
+    @ObservedObject package var theme: ChromeTheme
+
+    package var body: some View {
+        VStack(spacing: 0) {
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(plan.nodes.enumerated()), id: \.offset) { _, node in
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            if node.depth > 0 { Text(verbatim: "↳").foregroundStyle(theme.text3) }
+                            Text(verbatim: node.text).foregroundStyle(node.depth == 0 ? theme.text : theme.text2).textSelection(.enabled)
+                        }
+                        .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                        .padding(.leading, CGFloat(node.depth) * 16)
+                        .fixedSize()
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                Text(verbatim: plan.analyzed ? "Explain Analyze — the statement ran; its times are real" : "Explain — how it would run; nothing ran")
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                Spacer(minLength: 0)
+                Button("Copy Plan") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(plan.text, forType: .string)
+                }
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: ChromeMetrics.row(24))
+        }
+        .accessibilityIdentifier("consolePlan")
     }
 }

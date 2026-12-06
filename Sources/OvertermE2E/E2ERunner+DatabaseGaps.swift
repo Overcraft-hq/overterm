@@ -7,6 +7,21 @@ extension E2ERunner {
     func databaseGapChecks(_ connection: DatabaseConnection, console: SQLConsole, editor: EditorViewController) async {
         await databaseProductionChecks(connection, console: console)
         await databaseAgentAccessChecks(connection)
+        await databaseExplainChecks(console)
+    }
+
+    /// DB-G5: Explain shows SQLite's plan as a tree in a tab of its own;
+    /// Analyze, which SQLite hasn't, is said and nothing runs.
+    func databaseExplainChecks(_ console: SQLConsole) async {
+        console.explain("SELECT * FROM orders WHERE total > 5 ORDER BY total;", analyze: false)
+        check(
+            "Explain shows the plan in a tab", await eventually(5) { console.current?.plan?.nodes.contains { $0.text.contains("orders") } == true },
+            console.current?.error ?? "\(console.current?.plan?.nodes ?? [])")
+        check("…not timed: nothing ran", console.current?.plan?.analyzed == false)
+        console.explain("SELECT * FROM orders", analyze: true)
+        check(
+            "SQLite's missing Analyze is said", await eventually(3) { console.current?.error?.contains("no Explain Analyze") == true },
+            console.current?.error ?? "-")
     }
 
     /// DB-G3: a connection closed to agents isn't listed; one that asks

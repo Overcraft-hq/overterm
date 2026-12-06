@@ -359,7 +359,8 @@ extension TerminalWindowController {
             close: { [weak self] in
                 self?.databaseSlot.show(.none)
                 self?.toggleDiff(nil)
-            })
+            },
+            toConsole: { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) })
     }
 
     /// A connection's Server or Users page in the right slot, which it joins
