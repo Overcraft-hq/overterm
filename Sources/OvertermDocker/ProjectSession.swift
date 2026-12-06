@@ -90,8 +90,10 @@ package final class ProjectSession: ObservableObject {
         let sources = followers.values.compactMap { $0.source as? DockerLogSource }
         guard !sources.isEmpty else { return }
         let wanted = min(ContainerSession.olderTail, LogFeed.keep - feed.lines.count)
-        // Each one's lines shown, by the service its lines carry.
-        let asks = sources.map { source in (source, feed.lines.filter { $0.source == source.service }) }
+        // Each one's lines shown, by the container its lines carry: a
+        // service's replicas share its name, and one's oldest line would
+        // hide the others' older ones.
+        let asks = sources.map { source in (source, feed.lines.filter { $0.container == source.id }) }
         loadingOlder = true
         olderLoad = Task { [weak self] in
             var merged: [LogLine] = []

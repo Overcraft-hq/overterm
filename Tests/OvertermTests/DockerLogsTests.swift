@@ -180,6 +180,34 @@ final class DockerLogsTests: XCTestCase {
         XCTAssertTrue(session.reachedStart)
     }
 
+    /// Two replicas of one service: each asked for what is older than its
+    /// own oldest line, by container — the quiet one's old boundary hides
+    /// none of the chatty one's lines.
+    func testAServicesReplicasLeaveNoGapInEachOthersLog() async throws {
+        let chatty = fake.add(name: "shop-web-1", project: "shop", workingDir: "/Users/me/shop", service: "web")
+        let quiet = fake.add(
+            name: "shop-web-2", project: "shop", workingDir: "/Users/me/shop", service: "web", labels: ["com.docker.compose.container-number": "2"])
+        for index in 0..<300 { fake.log(quiet, "quiet \(index)", at: stamp(-100_000 + index)) }
+        for index in 0..<1500 { fake.log(chatty, "chatty \(index)", at: stamp(index)) }
+        model.start()
+        try await eventually("the project") { model.projects.first?.containers.count == 2 }
+        let session = ProjectSession(name: "shop", docker: model)
+        defer { session.close() }
+        session.follow(shown: true)
+        try await eventually("each replica's last lines") { session.feed.lines.count == 400 }
+        XCTAssertEqual(Set(session.feed.lines.compactMap(\.source)), ["web"], "the picker's service, one for both")
+        session.loadOlder()
+        try await eventually("a first load") { session.feed.lines.count == 1500 && !session.loadingOlder }
+        XCTAssertEqual(
+            session.feed.lines.filter { $0.container == chatty }.map(\.message), (300..<1500).map { "chatty \($0)" }, "the chatty one's, no gap")
+        XCTAssertEqual(session.feed.lines.filter { $0.container == quiet }.map(\.message), (0..<300).map { "quiet \($0)" })
+        XCTAssertFalse(session.reachedStart, "the chatty one has older lines")
+        session.loadOlder()
+        try await eventually("a second load") { session.feed.lines.count == 1800 && !session.loadingOlder }
+        XCTAssertEqual(session.feed.lines.filter { $0.container == chatty }.map(\.message), (0..<1500).map { "chatty \($0)" })
+        XCTAssertTrue(session.reachedStart)
+    }
+
     /// A project's merged log: each service's older lines, merged by time
     /// and put in front.
     func testAProjectsOlderLinesAreMergedByTime() async throws {

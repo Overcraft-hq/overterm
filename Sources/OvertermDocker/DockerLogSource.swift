@@ -28,7 +28,7 @@ package final class DockerLogSource: LogSource {
         guard !Task.isCancelled else { return nil }
         let since = after.flatMap(LogFeed.seconds)
         let chunks = engine.logs(id, tty: tty ?? false, tail: since == nil ? tail : 1000, follow: true, since: since)
-        return Self.lines(of: chunks, service: service)
+        return Self.lines(of: chunks, service: service, container: lineContainer)
     }
 
     /// One Load Older: the lines of this container older than `held` (its
@@ -46,11 +46,15 @@ package final class DockerLogSource: LogSource {
         if tty == nil { tty = try? await engine.container(id).Config.Tty }
         let tail = held.count + wanted
         var fetched: [LogLine] = []
-        for try await lot in Self.lines(of: engine.logs(id, tty: tty ?? false, tail: tail, follow: false), service: service) {
+        for try await lot in Self.lines(of: engine.logs(id, tty: tty ?? false, tail: tail, follow: false), service: service, container: lineContainer) {
             fetched += lot
         }
         return (Self.older(fetched, than: held), fetched.count < tail)
     }
+
+    /// What its lines carry as their container: its ID in a project's
+    /// merged logs (a service's replicas apart), nil in its own.
+    private var lineContainer: String? { service == nil ? nil : id }
 
     /// `2026-10-27T10:00:00.123456789Z` → `1793095200.123456789`, the Unix
     /// time the engine's `until` takes, to the nanosecond. Nil when it is
@@ -102,13 +106,13 @@ package final class DockerLogSource: LogSource {
     /// (JSON, nine patterns a line). Its consumer cancelled, the engine's
     /// stream is too.
     nonisolated private static func lines(
-        of chunks: AsyncThrowingStream<[DockerLogChunk], any Error>, service: String?
+        of chunks: AsyncThrowingStream<[DockerLogChunk], any Error>, service: String?, container: String?
     ) -> AsyncThrowingStream<[LogLine], any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     for try await piece in chunks {
-                        continuation.yield(piece.flatMap { LogLine.lines(of: $0, timestamps: true, source: service) })
+                        continuation.yield(piece.flatMap { LogLine.lines(of: $0, timestamps: true, source: service, container: container) })
                     }
                     continuation.finish()
                 } catch {
