@@ -2997,7 +2997,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         if request.agents.count > 1 {
                             try await self.createComparison(
                                 repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext,
-                                task: request.task, setup: setup)
+                                task: request.task, setup: setup, isolation: request.isolation)
                             close()
                             return nil
                         }
@@ -4921,7 +4921,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 worktree: TaskRecord.key(path), repo: TaskRecord.key(repo), branch: branch, base: base,
                 task: task.trimmingCharacters(in: .whitespacesAndNewlines), agent: agent, comparison: comparison))
         // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).
-        if let layout, let tab = made { openLayout(layout, in: path, island: branch, joining: tab) }
+        if let layout, let tab = made { openLayout(layout, in: path, island: branch, joining: tab, isolation: isolation) }
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: branch) }
         // Its text waits for the agent on its own: the sheet closes now. A
         // setup command (npm ci) may take a while before the agent starts.

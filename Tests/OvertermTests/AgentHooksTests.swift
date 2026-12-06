@@ -36,6 +36,31 @@ final class AgentHooksTests: XCTestCase {
             .turnEnded("All tests pass."))
     }
 
+    /// Stage 2 of the sandbox: a Bash result the sandbox refused, as Claude
+    /// Code 2.1.322's `PostToolUse` posts it (Spike H6's lab).
+    func testABashResultTheSandboxRefusedIsRead() {
+        let refused = payload(
+            #""hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"cat \"$HOME/.ssh/id_test\"; echo \"exit=$?\""},"tool_response":{"stdout":"cat: /lab/home/.ssh/id_test: Operation not permitted\nexit=1","stderr":"","interrupted":false,"isImage":false},"tool_use_id":"toolu_0""#
+        )
+        XCTAssertEqual(
+            AgentHooks.parse(refused),
+            .refused(.init(name: "Bash", detail: #"cat "$HOME/.ssh/id_test"; echo "exit=$?""#), line: "cat: /lab/home/.ssh/id_test: Operation not permitted"))
+        let fine = payload(
+            #""hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"tool_response":{"stdout":"a\nb","stderr":""}"#)
+        XCTAssertNil(AgentHooks.parse(fine), "a command that went through says nothing")
+        let edit = payload(
+            #""hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"/w/a"},"tool_response":{"stdout":"Operation not permitted"}"#)
+        XCTAssertNil(AgentHooks.parse(edit), "only Bash runs in the sandbox")
+        XCTAssertEqual(AgentHooks.refusalLine(in: "x\n(eval):1: operation not permitted: ps\n"), "(eval):1: operation not permitted: ps")
+        XCTAssertEqual(AgentHooks.refusalLine(in: "out\n<sandbox_violations>\nfile-read-data /x\n"), "The sandbox reported a violation")
+        XCTAssertNil(AgentHooks.refusalLine(in: "Permission denied"))
+        let secret = AgentHooks.refusalLine(in: "curl --token sekret: Operation not permitted") ?? ""
+        XCTAssertFalse(secret.contains("sekret"), secret)
+        // Its phase goes on as it was.
+        let working = AgentHookPane(phase: .asking, since: Date(timeIntervalSince1970: 1))
+        XCTAssertEqual(AgentHookPane.after(working, .refused(.init(name: "Bash"), line: "x")), working)
+    }
+
     func testIgnoresWhatItDoesntUse() {
         XCTAssertNil(AgentHooks.parse(payload(#""hook_event_name":"SessionStart","source":"startup""#)))
         XCTAssertNil(AgentHooks.parse(payload(#""hook_event_name":"Notification","message":"x","notification_type":"auth_success""#)))

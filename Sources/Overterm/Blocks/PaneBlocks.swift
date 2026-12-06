@@ -121,6 +121,22 @@ package final class PaneBlocks: ObservableObject {
         if bridgeHint != hint { bridgeHint = hint }
     }
 
+    /// The last command its sandboxed agent ran that the sandbox refused,
+    /// as the agent's hook told it (`AgentSandbox.Refusal`): said in the
+    /// header beside the sandbox's chip, and how many so far.
+    @Published package private(set) var sandboxRefusal: AgentSandbox.Refusal?
+
+    package func noteSandboxRefusal(_ refusal: AgentSandbox.Refusal) {
+        var next = refusal
+        next.count = (sandboxRefusal?.count ?? 0) + 1
+        sandboxRefusal = next
+    }
+
+    /// Its agent went: what its sandbox refused no longer stands.
+    package func clearSandboxRefusal() {
+        if sandboxRefusal != nil { sandboxRefusal = nil }
+    }
+
     /// libghostty's renderer said it is unhealthy (TERM-G9): what is drawn
     /// may be stale. Said in the header until it says it is well again.
     @Published package private(set) var rendererUnhealthy = false

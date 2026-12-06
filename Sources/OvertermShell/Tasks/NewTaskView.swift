@@ -201,6 +201,23 @@ package struct NewTaskView: View {
                         }
                     }
                     fieldNote(tryNote)
+                    // Stage 2: the siblings sandboxed too, each as its own launch takes it.
+                    let boxed = tried.filter(AgentSandbox.offered)
+                    if !boxed.isEmpty {
+                        Picker("Isolation", selection: $isolation) {
+                            ForEach(AgentIsolation.allCases) { Text(verbatim: $0.label).tag($0) }
+                        }
+                        .help("Each agent's own sandbox, for these tasks only; an agent without one says so on its pane." as String)
+                        .accessibilityIdentifier("newTask.tryIsolation")
+                        if isolation == .sandbox {
+                            let without = tried.filter { !AgentSandbox.offered($0) }
+                            if !without.isEmpty {
+                                fieldNote(
+                                    (without.map { "\($0.productName): " + AgentSandbox.whyNot($0) }.joined(separator: "; ") + ".", false))
+                            }
+                            if macOSProject { fieldNote((AgentSandbox.buildsNote + ".", false)) }
+                        }
+                    }
                 }
                 if !trying, let agent {
                     TextField("Arguments", text: $arguments, prompt: Text(agent.argumentsPlaceholder))
@@ -223,7 +240,7 @@ package struct NewTaskView: View {
                             ForEach(AgentIsolation.allCases) { Text(verbatim: $0.label).tag($0) }
                         }
                         .help(
-                            "\(agent.productName)'s own sandbox, for this task only: its shell commands write only in the worktree, temp and the repository's shared .git (never its config, hooks or info); Docker's socket and SSH's agent out of reach. Its pane says so."
+                            "\(agent.productName)'s own sandbox, for this task only: its shell commands write only in the worktree, temp and the repository's shared .git (never its config, hooks or info); ~/.ssh, ~/.aws, ~/.kube and the other worktrees can't be read; Docker's socket and SSH's agent out of reach. Its pane says so."
                                 as String
                         )
                         .accessibilityIdentifier("newTask.isolation")
@@ -588,7 +605,7 @@ package struct NewTaskView: View {
                 NewTaskRequest(
                     branch: branch, base: from, agent: taskAgent, arguments: trying || agent == nil ? "" : TaskPreset.argumentsLine(arguments),
                     permissionMode: trying || agent == nil ? nil : permissionMode,
-                    isolation: trying || agent.map(AgentSandbox.offered) != true ? .none : isolation,
+                    isolation: trying ? (tried.contains(where: AgentSandbox.offered) ? isolation : .none) : agent.map(AgentSandbox.offered) != true ? .none : isolation,
                     startStack: !trying && startStack, kubeContext: pin, task: text, setup: setup, layout: trying ? nil : picked, preset: preset,
                     agents: trying ? tried : []))
             working = false

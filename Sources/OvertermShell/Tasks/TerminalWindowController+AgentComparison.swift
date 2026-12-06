@@ -19,11 +19,12 @@ extension TerminalWindowController {
     /// The siblings made, checked first — every branch new, every folder
     /// free, the base there — so a refusal leaves nothing behind. Returns
     /// the comparison's id. `startAgents: false` opens the agents' tabs
-    /// without typing their commands (the scenarios).
+    /// without typing their commands (the scenarios). `isolation`: New
+    /// Task's, each sibling's agent sandboxed as its own launch takes it.
     @discardableResult
     package func createComparison(
         repo: URL, branch: String, base: String, agents: [Agent], kubeContext: String? = nil, task: String = "", setup: TaskSetup = TaskSetup(),
-        startAgents: Bool = true
+        startAgents: Bool = true, isolation: AgentIsolation = .none
     ) async throws -> String {
         if let problem = AgentComparison.problem(agents) { throw ComparisonProblem(message: problem) }
         let siblings = AgentComparison.branches(branch, agents: agents)
@@ -45,7 +46,7 @@ extension TerminalWindowController {
             do {
                 let tab = try await createTask(
                     repo: repo, branch: sibling.branch, base: base, agent: sibling.agent, kubeContext: kubeContext, task: task, setup: setup,
-                    comparison: id, startAgent: startAgents)
+                    comparison: id, startAgent: startAgents, isolation: isolation)
                 if let tab { tabs.append(tab) }
                 made.append(sibling.branch)
             } catch {
