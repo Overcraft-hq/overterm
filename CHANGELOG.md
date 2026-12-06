@@ -376,6 +376,7 @@ version is tagged `v<version>`.
 - Docker: an engine can be production — by its context's or host's name, or Settings ▸ Docker ▸ Production engines — marked on its card; its removes, compose down, Clean Up and shells ask for its name typed, its stop, restart, pause and kill ask first, and agents' writes there name it; agents only read a remote engine unless Settings ▸ Docker lets them ask
 - Docker: Kill ends a container that won't stop at once (agents can ask to as well); a project's Down names its volumes and their sizes, and Down and Remove Volumes… takes them too, asked first
 - Docker: a container's Overview lists the health checks the engine keeps — time, exit code and output, secrets masked — how many failed in a row, and how many times it was restarted
+- Docker: a container's mounts can be copied; a bind mount's folder opens in Finder or Files when the engine is on this Mac, and a named volume's row shows it on Volumes
 
 ## 1.6.8 — 2026-11-26
 
