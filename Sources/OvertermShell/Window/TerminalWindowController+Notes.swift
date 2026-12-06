@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniformTypeIdentifiers
 
 /// Notes: the sidebar's panel over the vault (NotesModel, the app's one) —
 /// or, beside it, a checkout's docs (NOTE-N10, `notesVaults`) — its notes
@@ -333,11 +334,34 @@ extension TerminalWindowController {
         editor?.toggleLivePreview()
     }
 
+    /// View ▸ Notes ▸ Print Note… (NOTE-G13): the note in front as its
+    /// reading view draws it — nothing fetched that the page wouldn't.
+    @objc package func printNote(_ sender: Any?) {
+        guard Settings.shared.notesEnabled, let editor, editor.active?.isNote == true else { return NSSound.beep() }
+        editor.printNote()
+    }
+
+    /// View ▸ Notes ▸ Export Note as PDF… (NOTE-G13): where, asked; then
+    /// the reading view printed to that file, in pages.
+    @objc package func exportNoteAsPDF(_ sender: Any?) {
+        guard Settings.shared.notesEnabled, let editor, let url = editor.active?.url, editor.active?.isNote == true, let window else {
+            return NSSound.beep()
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + ".pdf"
+        panel.canCreateDirectories = true
+        panel.beginSheetModal(for: window) { [weak editor] response in
+            guard response == .OK, let target = panel.url else { return }
+            MainActor.assumeIsolated { editor?.printNote(saveTo: target) }
+        }
+    }
+
     /// The notes' menu items that need a note in front, greyed without one;
     /// Live Preview ticked while the note is in it. Nil for any other item.
     package func validateNotesMenuItem(_ item: NSMenuItem) -> Bool? {
         switch item.action {
-        case #selector(askAgentAboutNote(_:)):
+        case #selector(askAgentAboutNote(_:)), #selector(printNote(_:)), #selector(exportNoteAsPDF(_:)):
             return Settings.shared.notesEnabled && editor?.active?.isNote == true
         case #selector(toggleNoteLivePreview(_:)):
             item.state = editor?.active?.isNote == true && editor?.active?.livePreview == true ? .on : .off
