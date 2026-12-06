@@ -147,7 +147,7 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
             path: path, folder: url, facts: facts, varFiles: root.autoVarFiles, awsProfile: awsProfile, terragruntTree: terragruntTree,
             settings: settings, productionIdentities: productionIdentities)
         var card = TerraformRootCard(
-            path: path, name: settings.roots[path]?.displayName ?? (path.isEmpty ? "." : path), folder: url, kind: root.kind, facts: facts,
+            path: path, name: TerraformRootSettings.entry(for: path, in: settings.roots)?.displayName ?? (path.isEmpty ? "." : path), folder: url, kind: root.kind, facts: facts,
             backendSummary: TerraformStateIdentity.summary(of: facts.backend, workspace: facts.workspace), identity: identity, verdict: verdict)
         card.backendChanged = TerraformStateIdentity.changedSinceInit(config: facts.config.backend, record: facts.initRecord)
         card.terragruntTree = terragruntTree

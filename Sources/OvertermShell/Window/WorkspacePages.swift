@@ -18,6 +18,9 @@ package struct WorkspacePage {
     package var visibilityChanged: (@MainActor (Bool) -> Void)?
     /// Its ✕ (or ⌘W while it shows): what it forgets.
     package var closed: (@MainActor () -> Void)?
+    /// Asked before its ✕ closes it (edits not saved): calls `close` when
+    /// it may go, never when the question was cancelled. Nil: it just closes.
+    package var mayClose: (@MainActor (_ close: @escaping @MainActor () -> Void) -> Void)?
     /// Whether it has a list — its first table — that takes the keyboard
     /// when it opens from the menu and when a sheet over it closes.
     package var hasList = false
