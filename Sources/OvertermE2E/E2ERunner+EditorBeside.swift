@@ -244,6 +244,33 @@ extension E2ERunner {
         await editorUnshownChecks(editor, repo: repo)
         await editorEncodingChecks(editor, repo: repo)
         await editorSavingChecks(editor, repo: repo)
+        await editorOtherCheckoutChecks(editor, repo: repo)
+    }
+
+    /// EDIT-G13: a file of another checkout than the selected tab's says
+    /// whose it is on its tab and in the path bar; one of the tab's own
+    /// says nothing.
+    private func editorOtherCheckoutChecks(_ editor: EditorViewController, repo: URL) async {
+        let other = scratch.appendingPathComponent("editor-other-checkout")
+        try? FileManager.default.removeItem(at: other)
+        try? FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try? await git(["init", "-q", "-b", "main"], in: other)
+        let file = other.appendingPathComponent("main.swift")
+        try? "let other = 1\n".write(to: file, atomically: true, encoding: .utf8)
+        app.openInEditor(file)
+        _ = await eventually(3) { editor.active?.url == file }
+        let marks = editor.header.items.filter { $0.name == "main.swift" }.map(\.elsewhere)
+        check(
+            "another checkout's file names it on its tab and in the path bar; the tab's own says nothing",
+            marks.count == 2 && marks.contains("editor-other-checkout") && marks.contains(nil)
+                && editor.breadcrumb.elsewhereShown == "editor-other-checkout",
+            "\(marks) \(editor.breadcrumb.elsewhereShown ?? "none")")
+        let main = repo.appendingPathComponent("Sources/App/main.swift")
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        check("the path bar says nothing for the tab's own file", editor.breadcrumb.elsewhereShown == nil)
+        if let index = editor.buffers.firstIndex(where: { $0.url == file }) { editor.closeBuffer(at: index) }
+        try? FileManager.default.removeItem(at: other)
     }
 
     /// EDIT-G8: File ▸ Save All writes every edited file, from the
