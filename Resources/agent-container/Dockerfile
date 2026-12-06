@@ -1,0 +1,48 @@
+# Overterm's agent container image, `overterm/agent:1` (AgentContainers.image).
+# Built locally from the app's Resources, never pushed; the container stage's
+# design is the container analysis (Section 12) and
+# docs/design/sandbox/container-spikes.md. Linux projects only.
+#
+# The agent is `agent` (uid 1000), with no sudo: packages come with this
+# image or through mise, so the agent never becomes root and stage 2's
+# network policy (outside the container) stays out of its reach.
+#
+# The base is pinned by tag here; the build step that lands with New Task's
+# Isolation choice pins it by digest.
+ARG BASE=debian:trixie-slim
+FROM ${BASE}
+
+# Claude Code at the host's version (the native installer); its updater off.
+ARG CLAUDE_CODE_VERSION=2.1.310
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    DISABLE_AUTOUPDATER=1
+
+# git, the tools agents reach for, `procps` for `top`, `socat` for stage 2's
+# port forward, the compilers native packages need, ncurses-term for the
+# terminals' terminfo. No sudo.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        bash build-essential ca-certificates curl gh git jq less ncurses-term \
+        procps python3 ripgrep socat unzip xz-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && (dpkg -s sudo >/dev/null 2>&1 && apt-get purge -y sudo || true)
+
+RUN groupadd --gid 1000 agent \
+    && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/agent --shell /bin/bash agent
+
+COPY --chown=1000:1000 --chmod=0644 gitconfig /home/agent/.gitconfig
+
+USER agent
+WORKDIR /home/agent
+ENV PATH=/home/agent/.local/bin:/home/agent/.local/share/mise/shims:${PATH}
+
+# mise for the project's own tools (mise.toml, .tool-versions, .nvmrc…).
+RUN curl -fsSL https://mise.run | sh
+
+RUN curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_CODE_VERSION}"
+
+# Overterm mounts the worktree at its host path and works there; the
+# container's own process only waits (`docker exec` brings the agent).
+CMD ["sleep", "infinity"]

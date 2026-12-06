@@ -4314,6 +4314,7 @@ extension E2ERunner {
         await modelsChecks(fake)
         await mcpToolkitChecks()
         await appleContainersChecks()
+        await agentContainerChecks(fake)
         await agentChecks(fake, web: web)
         await remoteChecks(socket: socket, web: web, folder: folder)
         app.hideOverlay()

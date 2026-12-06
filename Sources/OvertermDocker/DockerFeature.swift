@@ -3,6 +3,8 @@ import Foundation
 /// Docker's part in the shell under it, set once (`OvertermFeatures`).
 package enum DockerFeature {
     package static func install() {
+        // Which worktrees have an agent's container: their git takes its options.
+        AgentContainers.loadRecords()
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(
                 handles: { $0.hasPrefix("docker_") }, enabled: { $0.dockerAgentAccess },

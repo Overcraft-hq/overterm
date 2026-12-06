@@ -1,0 +1,402 @@
+import Foundation
+
+/// An agent's container for one worktree, as Overterm makes it
+/// (docs/architecture.md, Agent containers; the design is the container
+/// analysis, Sections 5–6, and docs/design/sandbox/container-spikes.md):
+/// the `docker create` request and the `docker run` line that says the
+/// same. Pure: what the folders hold comes in `Checkout`, read by
+/// `AgentContainers.checkout(of:)`.
+///
+/// - **Mounts at their host paths**, so the worktree's `gitdir:` line,
+///   Claude's transcript folder's name and every path in an error read
+///   the same on both sides: the worktree and the repository's common git
+///   folder writable; over the common folder `config`, `hooks/` and
+///   `info/` read-only (what git would run on the host: `core.fsmonitor`,
+///   a hook); over the worktree its `.git` file, and in its own git folder
+///   `commondir`, `gitdir` and `config.worktree`, read-only too — each
+///   says where git finds a config, and the agent pointing one at a config
+///   of its own would be the same escape. The other worktrees' git
+///   folders and the submodules' are read-only whole.
+/// - **Never** a credential, the home folder, `~/.ssh` and the like, or
+///   the Docker socket (`refusal`): the environment is a closed set
+///   (`environmentNames`), every mount one of the above.
+/// - `--user 1000:1000` (the image's `agent`, no sudo), `--init`, a process
+///   that waits (`sleep infinity`): the agent and every shell come in by
+///   `exec`. No capabilities, no new privileges, the limits of `Limits`.
+/// - Docker's default network (stage 1: open, this Mac's local services
+///   too, which the chip will say); `network` is the seam for stage 2's
+///   internal network and proxy. Ports published at creation on
+///   127.0.0.1 (`ports`), Docker picking the host's; stage 2 forwards
+///   instead, since publishing does nothing on an internal network.
+package struct AgentContainerSpec: Equatable, Sendable {
+    /// What git says of the worktree, and what is there — read, never
+    /// guessed (`AgentContainers.checkout(of:)`). Real paths.
+    package struct Checkout: Equatable, Sendable {
+        /// The worktree's top (`--show-toplevel`).
+        package var worktree: String
+        /// Its own git folder (`--git-dir`): `<common>/worktrees/<name>` for
+        /// a linked worktree, the common folder itself for the main one.
+        package var gitDir: String
+        /// The repository's (`--git-common-dir`).
+        package var commonDir: String
+        /// `<common>/worktrees` is there: the other worktrees' folders.
+        package var hasWorktreesFolder = false
+        /// `<common>/modules` is there: the submodules' git folders.
+        package var hasModulesFolder = false
+
+        package init(worktree: String, gitDir: String, commonDir: String, hasWorktreesFolder: Bool = false, hasModulesFolder: Bool = false) {
+            self.worktree = worktree
+            self.gitDir = gitDir
+            self.commonDir = commonDir
+            self.hasWorktreesFolder = hasWorktreesFolder
+            self.hasModulesFolder = hasModulesFolder
+        }
+
+        /// A linked worktree: its `.git` is a file naming its git folder.
+        package var isLinked: Bool { gitDir != commonDir }
+
+        /// The main checkout: the common folder's parent when it is a
+        /// `.git`, else the common folder (a bare repository's).
+        package var repository: String {
+            commonDir.hasSuffix("/.git") ? String(commonDir.dropLast(5)) : commonDir
+        }
+    }
+
+    /// Who the agent commits as: the host's `user.name` and `user.email`,
+    /// passed as git's variables — the container's git can't write config.
+    package struct Identity: Equatable, Sendable {
+        package var name: String
+        package var email: String
+
+        package init(name: String, email: String) {
+            self.name = name
+            self.email = email
+        }
+    }
+
+    /// What one agent's container may take of Docker's VM, so no one agent
+    /// takes all of it.
+    package struct Limits: Equatable, Sendable {
+        package var memory: Int
+        package var cpus: Double
+        package var pids: Int
+
+        package init(memory: Int, cpus: Double, pids: Int) {
+            self.memory = memory
+            self.cpus = cpus
+            self.pids = pids
+        }
+
+        /// Half the VM, at most 4 GiB and 4 CPUs; 2 GiB and 2 CPUs when the
+        /// engine didn't say.
+        package static func defaults(engineCPUs: Int?, engineMemory: Int?) -> Limits {
+            let memory = engineMemory.map { max(1 << 30, min(4 << 30, $0 / 2)) } ?? 2 << 30
+            let cpus = engineCPUs.map { Double(max(1, min(4, $0 / 2))) } ?? 2
+            return Limits(memory: memory, cpus: cpus, pids: 2048)
+        }
+    }
+
+    /// Where the container is on the network. Stage 1 knows one.
+    package enum Network: String, Equatable, Sendable {
+        /// Docker's default bridge: out to anywhere, and to the Mac's
+        /// loopback through `host.docker.internal`.
+        case dockerDefault
+    }
+
+    package struct Mount: Equatable, Sendable {
+        package var source: String
+        package var target: String
+        package var readOnly: Bool
+
+        package init(_ path: String, readOnly: Bool) {
+            source = path
+            target = path
+            self.readOnly = readOnly
+        }
+
+        package init(source: String, target: String, readOnly: Bool) {
+            self.source = source
+            self.target = target
+            self.readOnly = readOnly
+        }
+    }
+
+    package var name: String
+    package var image: String
+    package var checkout: Checkout
+    /// What the container is for: the task's branch, as its label says.
+    package var task: String
+    package var identity: Identity?
+    /// The container's own MCP folder on the host
+    /// (`…/agent-containers/<name>/mcp`), mounted read-only: only its own
+    /// panes' config files (the token stays in each exec's environment).
+    package var mcpFolder: String?
+    package var limits: Limits
+    /// Container ports published on 127.0.0.1, the host's port Docker's.
+    package var ports: [Int]
+    package var network: Network
+    /// The user's home, for the checks: nothing of it is mounted but the
+    /// worktree and the repository.
+    package var home: String
+
+    package init(
+        name: String, image: String, checkout: Checkout, task: String, identity: Identity? = nil, mcpFolder: String? = nil,
+        limits: Limits = .defaults(engineCPUs: nil, engineMemory: nil), ports: [Int] = [], network: Network = .dockerDefault,
+        home: String = NSHomeDirectory()
+    ) {
+        self.name = name
+        self.image = image
+        self.checkout = checkout
+        self.task = task
+        self.identity = identity
+        self.mcpFolder = mcpFolder
+        self.limits = limits
+        self.ports = ports
+        self.network = network
+        self.home = home
+    }
+
+    // MARK: Fixed
+
+    /// The image's `agent`: never root.
+    package static let user = "1000:1000"
+    package static let agentHome = "/home/agent"
+    /// Where the MCP folder is inside.
+    package static let mcpMount = "/home/agent/.overterm/mcp"
+    /// What runs as the container's process: nothing, waiting.
+    package static let command = ["sleep", "infinity"]
+    /// The labels' keys: Docker's page and the records find the container
+    /// by them, as Compose's labels find a project's.
+    package static let label = "overterm.agent-container"
+    package static let worktreeLabel = "overterm.worktree"
+    package static let repositoryLabel = "overterm.repository"
+    package static let imageLabel = "overterm.image"
+    package static let taskLabel = "overterm.task"
+
+    /// Every variable the container is made with; nothing else is ever
+    /// set at create — not a token, a key or an agent's socket.
+    package static let environmentNames: Set<String> = [
+        "HOME", "TERM", "TERM_PROGRAM", "COLORTERM", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL",
+    ]
+
+    /// Folders of the home that are never mounted, whole or in part.
+    package static let neverMounted = [".ssh", ".aws", ".kube", ".config/gh", ".docker", ".gnupg", ".netrc", ".claude", ".codex", "Library/Keychains"]
+
+    // MARK: Made
+
+    /// In the order Docker mounts them (a folder before what is mounted
+    /// over it).
+    package var mounts: [Mount] {
+        let common = checkout.commonDir
+        var mounts = [Mount(checkout.worktree, readOnly: false)]
+        if !Self.inside(common, checkout.worktree) { mounts.append(Mount(common, readOnly: false)) }
+        mounts += ["config", "hooks", "info"].map { Mount(common + "/" + $0, readOnly: true) }
+        if checkout.hasWorktreesFolder { mounts.append(Mount(common + "/worktrees", readOnly: true)) }
+        if checkout.hasModulesFolder { mounts.append(Mount(common + "/modules", readOnly: true)) }
+        if checkout.isLinked {
+            // Its own folder writable again over the read-only `worktrees`:
+            // its index, HEAD and logs are here.
+            mounts.append(Mount(checkout.gitDir, readOnly: false))
+            mounts += ["commondir", "gitdir"].map { Mount(checkout.gitDir + "/" + $0, readOnly: true) }
+            mounts.append(Mount(checkout.worktree + "/.git", readOnly: true))
+        }
+        mounts.append(Mount(checkout.gitDir + "/config.worktree", readOnly: true))
+        if let mcpFolder { mounts.append(Mount(source: mcpFolder, target: Self.mcpMount, readOnly: true)) }
+        return mounts
+    }
+
+    /// `KEY=value`, the closed set of `environmentNames`.
+    package var environment: [String] {
+        var env = ["HOME=\(Self.agentHome)", "TERM=xterm-256color", "TERM_PROGRAM=ghostty", "COLORTERM=truecolor"]
+        if let identity, !identity.name.isEmpty, !identity.email.isEmpty {
+            env += [
+                "GIT_AUTHOR_NAME=\(identity.name)", "GIT_AUTHOR_EMAIL=\(identity.email)", "GIT_COMMITTER_NAME=\(identity.name)",
+                "GIT_COMMITTER_EMAIL=\(identity.email)",
+            ]
+        }
+        return env
+    }
+
+    package var labels: [String: String] {
+        [
+            Self.label: "1", Self.worktreeLabel: checkout.worktree, Self.repositoryLabel: checkout.repository, Self.imageLabel: image,
+            Self.taskLabel: task,
+        ]
+    }
+
+    /// Why this container mustn't be made, or nil.
+    package var refusal: String? {
+        if !Self.isName(name) { return "“\(name)” isn't a container name Docker takes." }
+        if image.trimmingCharacters(in: .whitespaces).isEmpty || image.hasPrefix("-") { return "No image to make it from." }
+        let paths = [checkout.worktree, checkout.gitDir, checkout.commonDir] + (mcpFolder.map { [$0] } ?? [])
+        for path in paths where !Self.isPlain(path) { return "“\(path)” isn't a plain absolute path." }
+        if !Self.inside(checkout.gitDir, checkout.commonDir) { return "The worktree's git folder isn't in its repository's." }
+        let home = Self.trimmed(home)
+        for mount in mounts {
+            let source = mount.source
+            if Self.inside(home, source) { return "It would mount \(source), which holds the home folder." }
+            if let folder = Self.neverMounted.first(where: { Self.inside(source, home + "/" + $0) || Self.inside(home + "/" + $0, source) }) {
+                return "It would mount \(source), which touches ~/\(folder)."
+            }
+            if source.contains("docker.sock") || Self.inside(source, "/var/run") || Self.inside(source, "/private/var/run") || Self.inside(source, "/run") {
+                return "It would mount \(source): never the Docker socket."
+            }
+        }
+        if let bad = environment.first(where: { entry in !Self.environmentNames.contains(String(entry.prefix { $0 != "=" })) }) {
+            return "It would set \(bad.prefix { $0 != "=" }), which a container is never made with."
+        }
+        return nil
+    }
+
+    /// `POST /containers/create`'s body (`?name=` is `name`). Throws the
+    /// refusal.
+    package func createBody() throws -> Data {
+        if let refusal { throw AgentContainerError(refusal) }
+        var exposed: [String: [String: String]] = [:]
+        var bindings: [String: [[String: String]]] = [:]
+        for port in ports {
+            exposed["\(port)/tcp"] = [:]
+            bindings["\(port)/tcp"] = [["HostIp": "127.0.0.1", "HostPort": ""]]
+        }
+        let host: [String: Any] = [
+            "Init": true,
+            "Mounts": mounts.map { ["Type": "bind", "Source": $0.source, "Target": $0.target, "ReadOnly": $0.readOnly] as [String: Any] },
+            "Memory": limits.memory, "MemorySwap": limits.memory, "NanoCpus": Int(limits.cpus * 1_000_000_000), "PidsLimit": limits.pids,
+            "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges"], "PortBindings": bindings, "NetworkMode": networkMode,
+            "RestartPolicy": ["Name": "no"],
+        ]
+        let body: [String: Any] = [
+            "Image": image, "Cmd": Self.command, "User": Self.user, "WorkingDir": checkout.worktree, "Env": environment, "Labels": labels,
+            "ExposedPorts": exposed, "Tty": false, "HostConfig": host,
+        ]
+        return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+    }
+
+    private var networkMode: String {
+        switch network {
+        case .dockerDefault: "bridge"
+        }
+    }
+
+    /// Copy as `docker run`: the same container, each word quoted for zsh.
+    package func line() -> String {
+        var words = ["docker", "run", "-d", "--name", name, "--init", "--user", Self.user, "--workdir", checkout.worktree]
+        words += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
+        words += ["--memory", Self.bytes(limits.memory), "--memory-swap", Self.bytes(limits.memory)]
+        words += ["--cpus", Self.number(limits.cpus), "--pids-limit", String(limits.pids)]
+        for key in labels.keys.sorted() { words += ["--label", "\(key)=\(labels[key] ?? "")"] }
+        for entry in environment { words += ["-e", entry] }
+        for mount in mounts {
+            var fields = ["type=bind", "source=\(mount.source)", "target=\(mount.target)"]
+            if mount.readOnly { fields.append("readonly") }
+            words += ["--mount", fields.map(Self.csvField).joined(separator: ",")]
+        }
+        for port in ports { words += ["-p", "127.0.0.1::\(port)"] }
+        words.append(image)
+        words += Self.command
+        return words.map(Self.quote).joined(separator: " ")
+    }
+
+    // MARK: Per pane (the seams the tab's exec takes)
+
+    /// What a pane's `docker exec` adds: `docker exec` carries none of the
+    /// terminal's variables, and Claude sends its attention signals only
+    /// to a terminal that says it is Ghostty. The pane's MCP config is its
+    /// own file in the container's folder; its token goes the same way, by
+    /// name, never in the file or on the line.
+    package static func execEnvironment(paneTag: String) -> [String] {
+        ["TERM=xterm-256color", "TERM_PROGRAM=ghostty", "COLORTERM=truecolor", "OVERTERM_MCP_CONFIG=\(mcpMount)/\(paneTag).json"]
+    }
+
+    /// The bridge from inside: its loopback port at Docker Desktop's name
+    /// for the Mac (spike 1).
+    package static func bridgeURL(port: Int, paneTag: String) -> String { "http://host.docker.internal:\(port)/mcp/\(paneTag)" }
+
+    // MARK: Names
+
+    /// `overterm-<repository>-<branch>`, as Docker takes a name — then
+    /// `-2`, `-3`… past those `taken`.
+    package static func containerName(repository: String, branch: String, taken: Set<String> = []) -> String {
+        let base = String(("overterm-" + slug(URL(fileURLWithPath: repository).lastPathComponent) + "-" + slug(branch)).prefix(60))
+        let trimmed = base.hasSuffix("-") ? String(base.dropLast()) : base
+        guard taken.contains(trimmed) else { return trimmed }
+        var n = 2
+        while taken.contains("\(trimmed)-\(n)") { n += 1 }
+        return "\(trimmed)-\(n)"
+    }
+
+    /// ASCII letters and digits, `.`, `_`; `-` for the rest, once.
+    package static func slug(_ text: String) -> String {
+        var result = ""
+        for scalar in text.lowercased().unicodeScalars {
+            let keep = scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == "." || scalar == "_")
+            if keep {
+                result.unicodeScalars.append(scalar)
+            } else if result.last != "-" {
+                result.append("-")
+            }
+        }
+        let cut = result.trimmingCharacters(in: CharacterSet(charactersIn: "-._"))
+        return cut.isEmpty ? "x" : cut
+    }
+
+    /// Docker's rule: `[a-zA-Z0-9][a-zA-Z0-9_.-]+`.
+    package static func isName(_ name: String) -> Bool {
+        guard name.count >= 2, let first = name.unicodeScalars.first, first.isASCII, CharacterSet.alphanumerics.contains(first) else { return false }
+        return name.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "_.-".unicodeScalars.contains($0)) }
+    }
+
+    // MARK: Paths and words
+
+    /// `path` is `folder` or inside it, by whole components.
+    package static func inside(_ path: String, _ folder: String) -> Bool {
+        let path = trimmed(path)
+        let folder = trimmed(folder)
+        return path == folder || folder == "/" || path.hasPrefix(folder + "/")
+    }
+
+    private static func trimmed(_ path: String) -> String {
+        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
+
+    /// Absolute, no `.` or `..` part, no empty part, no control character,
+    /// never `/` itself.
+    private static func isPlain(_ path: String) -> Bool {
+        guard path.hasPrefix("/"), path != "/", !path.contains("//") else { return false }
+        if path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) { return false }
+        return !path.split(separator: "/").contains { $0 == "." || $0 == ".." }
+    }
+
+    /// A `--mount` field as the CLI's CSV reader takes it: quoted when it
+    /// holds a comma or a quote.
+    private static func csvField(_ field: String) -> String {
+        guard field.contains(",") || field.contains("\"") else { return field }
+        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    /// For zsh: `DockerCommands.quote`, and a word starting `=` quoted too
+    /// (zsh would expand it to a command's path).
+    package static func quote(_ word: String) -> String {
+        word.hasPrefix("=") ? "'" + word.replacingOccurrences(of: "'", with: #"'\''"#) + "'" : DockerCommands.quote(word)
+    }
+
+    /// `4g`, `512m`, else bytes.
+    private static func bytes(_ count: Int) -> String {
+        if count % (1 << 30) == 0 { return "\(count >> 30)g" }
+        if count % (1 << 20) == 0 { return "\(count >> 20)m" }
+        return String(count)
+    }
+
+    private static func number(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(value)
+    }
+}
+
+/// Why an agent's container wasn't made: what Overterm checked, said.
+package struct AgentContainerError: LocalizedError, Equatable, Sendable {
+    package var message: String
+
+    package init(_ message: String) { self.message = message }
+
+    package var errorDescription: String? { message }
+}

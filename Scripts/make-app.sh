@@ -132,6 +132,9 @@ cp -R "$ROOT/Resources/notes" "$CONTENTS/Resources/notes"
 cp -R "$ROOT/Resources/licenses" "$CONTENTS/Resources/licenses"
 # Kubernetes' new-resource templates (KubeTemplates), files as themes are.
 cp -R "$ROOT/Resources/kubernetes" "$CONTENTS/Resources/kubernetes"
+# The agent container's image (AgentContainers.buildContext): a Dockerfile
+# and its gitconfig, files as themes are; built on the user's Mac, never here.
+cp -R "$ROOT/Resources/agent-container" "$CONTENTS/Resources/agent-container"
 # Settings ▸ About shows this version's entry; View Latest Changelog, all of it.
 cp "$ROOT/CHANGELOG.md" "$CONTENTS/Resources/CHANGELOG.md"
 
