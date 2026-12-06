@@ -237,6 +237,7 @@ package enum MainMenu {
         command(notes, "Show Notes", #selector(TerminalWindowController.showNotes(_:)), "notes.show")
         command(notes, "Today’s Note", #selector(TerminalWindowController.openDailyNote(_:)), "notes.daily")
         command(notes, "Graph View", #selector(TerminalWindowController.showNotesGraph(_:)), "notes.graph")
+        command(notes, "Quick Note…", #selector(TerminalWindowController.showQuickNote(_:)), "notes.quickNote")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 

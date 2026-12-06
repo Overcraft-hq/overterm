@@ -29,6 +29,7 @@ version is tagged `v<version>`.
 - Release notes: the first open spelled out — Done, then Privacy & Security's Open Anyway, or `xattr` — and that a permission such as the microphone may be asked again after an update
 - Inbox: the strip's chip, the Inbox, the Agents overview and the menu bar's tooltip count what waits in the same words — "2 waiting · 1 failed · 1 finished"
 - Agents: the Usage pane says for each agent what it reads and what it can't (opencode and pi plainly "usage not readable"), and the Sessions panel names whose sessions it has none of and can show older ones
+- Notes: Quick Note… (View ▸ Notes and ⌘K, no key until you bind one) adds one line to today's note or the tab's branch note under the time and its checkout, as a task if you tick it, and gives the keyboard back to the terminal
 - Browser and simulator: a camera in each toolbar takes a screenshot of the page or the device's screen — copied to the clipboard, and shown small in the corner to drag out as a file (kept until Overterm quits)
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
