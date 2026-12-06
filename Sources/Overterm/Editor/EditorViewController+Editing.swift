@@ -183,11 +183,12 @@ extension EditorViewController: CodeTextViewHost {
         case "editor.inlineDiff":
             guard canShowInlineDiff(buffer) else { return false }
             toggleInlineDiff()
+        // The inline diff's changes, else the gutter's against HEAD (EDIT-G10).
         case "editor.nextChange", "editor.previousChange":
-            guard buffer.inlineDiff != nil else { return false }
+            guard buffer.inlineDiff != nil || buffer.gitBase != nil else { return false }
             stepInlineDiff(forward: id == "editor.nextChange")
         case "editor.revertHunk":
-            guard buffer.inlineDiff != nil else { return false }
+            guard buffer.inlineDiff != nil || buffer.gitBase != nil else { return false }
             revertInlineHunk()
         case "editor.closeFile":
             guard !closeFilePassesOn else { return false }
@@ -225,7 +226,7 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.toggleComment": return commentStyle(for: buffer) != nil
             case "editor.markdownPreview": return buffer.language?.id == "markdown"
             case "editor.inlineDiff": return canShowInlineDiff(buffer)
-            case "editor.nextChange", "editor.previousChange", "editor.revertHunk": return buffer.inlineDiff != nil
+            case "editor.nextChange", "editor.previousChange", "editor.revertHunk": return buffer.inlineDiff != nil || !buffer.gitMarks.isEmpty
             case "terraform.validate": return buffer.terraformPart != nil
             // A console's: only under a `.sql` file's console.
             case "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults": return buffer.consolePart != nil

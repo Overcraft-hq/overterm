@@ -339,6 +339,7 @@ version is tagged `v<version>`.
 - Search (⌘F): Match Case, Whole Word and Regular Expression switches for file contents; a regular expression git can't read says so
 - Editor: typing a call's arguments shows the language server's parameter hints over the caret, the parameter being typed in bold; Esc or leaving the call puts them away (Show Parameter Hints asks by hand, no key until you bind one)
 - Editor: a file of another checkout than the selected tab's names that checkout on its tab and at the head of the path bar, so two worktrees' copies of one file aren't taken for each other
+- Editor: a press on the gutter's change mark shows the lines HEAD had there, with Revert… (asked, undoable, nothing written to git) and Show in Changes; Next/Previous Change and Revert Hunk follow the gutter's marks with the inline diff off too
 
 ## 1.6.8 — 2026-11-26
 
