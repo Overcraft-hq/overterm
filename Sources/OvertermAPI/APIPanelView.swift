@@ -442,6 +442,9 @@ package struct APIPanelView: View {
 
     @ViewBuilder private var importItems: some View {
         Button("Import a File…") { importFile() }
+        Button("Update from OpenAPI…") { updateFromOpenAPI() }
+            .disabled(workspace.collection == nil)
+            .help("Adds the document's new operations to the collection; changes none of its requests, and says which differ")
         Button("New Request from cURL in the Clipboard") { importCurl() }
             .disabled(!Self.clipboardHasCurl)
         if !workspace.importable.isEmpty {
@@ -574,6 +577,17 @@ package struct APIPanelView: View {
         panel.directoryURL = workspace.root
         guard panel.runModal() == .OK, let url = panel.url else { return }
         run { finish(try workspace.write(try APIImport.read(url))) }
+    }
+
+    /// API-G13: the document read again against the picked collection.
+    private func updateFromOpenAPI() {
+        let panel = NSOpenPanel()
+        panel.message = "The OpenAPI document (JSON or YAML) this collection was imported from"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.directoryURL = workspace.root
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        run { finish(try workspace.updateFromOpenAPI(url)) }
     }
 
     private func importCurl() {
