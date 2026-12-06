@@ -1,5 +1,43 @@
 import AppKit
 
+/// What the header's eye shows over the text — each said in its own words
+/// (NOTE-U6): a Markdown file rendered, a note's reading view, a drawing's
+/// canvas, a Bruno request's form. Pure.
+package enum PreviewKind: Sendable, Equatable {
+    case markdown, note, drawing, request
+
+    /// The eye's tooltip: what a press shows.
+    package func title(showing: Bool) -> String {
+        switch self {
+        case .markdown: showing ? "Back to the Markdown" : "Preview Markdown"
+        case .note: showing ? "Back to Editing the Note" : "Reading View"
+        case .drawing: showing ? "The Drawing's Text" : "Show the Drawing"
+        case .request: showing ? "The .bru file's text" : "Back to the request"
+        }
+    }
+}
+
+/// A note's three modes, as Obsidian has them (NOTE-U6): the Markdown as
+/// written, Live Preview, and the reading view. Pure.
+package enum NoteMode: Int, CaseIterable, Sendable {
+    case source, live, reading
+
+    package var label: String {
+        switch self {
+        case .source: "Source"
+        case .live: "Live"
+        case .reading: "Reading"
+        }
+    }
+
+    package static let help = "How the note shows: its Markdown as written, Live Preview as you edit, or the reading view"
+
+    /// The mode a note is in, from its two switches.
+    package static func of(showsPreview: Bool, livePreview: Bool) -> NoteMode {
+        showsPreview ? .reading : (livePreview ? .live : .source)
+    }
+}
+
 /// The editor's header: a tab per open file (name, unsaved dot, ✕), then
 /// zoom, open-in-app and close. AppKit: a SwiftUI header in this pane,
 /// created while the pane was collapsed, never drew.
@@ -24,6 +62,8 @@ package final class EditorHeaderView: NSView {
     package var tabMenu: ((Int) -> NSMenu?)?
     package var onZoom: (() -> Void)?
     package var onPreview: (() -> Void)?
+    /// A note's mode picked in the header (NOTE-U6).
+    package var onNoteMode: ((NoteMode) -> Void)?
     /// The ± toggle: the file against HEAD inline (EDIT-N2).
     package var onInlineDiff: (() -> Void)?
     package var onReveal: (() -> Void)?
@@ -40,13 +80,19 @@ package final class EditorHeaderView: NSView {
     private let zoom = NSButton()
     private let preview = NSButton()
     private let inlineDiff = NSButton()
+    /// A note's three modes — as written, Live Preview, reading — said and
+    /// switched (NOTE-U6); collapsed to nothing for any other file.
+    private let noteMode = NSSegmentedControl(
+        labels: NoteMode.allCases.map(\.label), trackingMode: .selectOne, target: nil, action: nil)
+    private var noteModeWidth: NSLayoutConstraint?
+    private var noteModeGap: NSLayoutConstraint?
     private var inlineDiffShown: (available: Bool, showing: Bool) = (false, false)
     private let reveal = MenuButton()
     private let close = NSButton()
     private var items: [Item] = []
     private var active = -1
     private var zoomed = false
-    private var previewShown: (available: Bool, showing: Bool, request: Bool) = (false, false, false)
+    private var previewShown: (available: Bool, showing: Bool, kind: PreviewKind) = (false, false, .markdown)
 
     /// A command's key as bound now ("editor.toggleZoom" → "⇧⎋"); nil
     /// while unbound. The keybindings are the app's, above this module:
@@ -99,6 +145,14 @@ package final class EditorHeaderView: NSView {
             action: #selector(toggleInlineDiff))
         inlineDiff.identifier = NSUserInterfaceItemIdentifier("inlineDiffButton")
         inlineDiff.isHidden = true
+        noteMode.controlSize = .mini
+        noteMode.font = .systemFont(ofSize: 10)
+        noteMode.target = self
+        noteMode.action = #selector(pickNoteMode)
+        noteMode.identifier = NSUserInterfaceItemIdentifier("noteModeControl")
+        noteMode.toolTip = NoteMode.help
+        noteMode.setAccessibilityLabel("Note mode")
+        noteMode.isHidden = true
         Self.style(
             zoom, "arrow.up.left.and.arrow.down.right", tip: Self.tip("Zoom Editor", command: "editor.toggleZoom"), color: text, target: self,
             action: #selector(zoomEditor))
@@ -107,7 +161,7 @@ package final class EditorHeaderView: NSView {
         reveal.identifier = NSUserInterfaceItemIdentifier("openExternally")
         Self.style(close, "xmark", tip: "Close Editor", color: text, target: self, action: #selector(closeEditor))
         close.identifier = NSUserInterfaceItemIdentifier("closeEditor")
-        for view in [scroll, inlineDiff, preview, zoom, reveal, close] as [NSView] {
+        for view in [scroll, noteMode, inlineDiff, preview, zoom, reveal, close] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -115,7 +169,8 @@ package final class EditorHeaderView: NSView {
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.topAnchor.constraint(equalTo: topAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
-            scroll.trailingAnchor.constraint(equalTo: inlineDiff.leadingAnchor, constant: -6),
+            scroll.trailingAnchor.constraint(equalTo: noteMode.leadingAnchor, constant: -6),
+            noteMode.centerYAnchor.constraint(equalTo: centerYAnchor),
             inlineDiff.trailingAnchor.constraint(equalTo: preview.leadingAnchor, constant: -2),
             inlineDiff.centerYAnchor.constraint(equalTo: centerYAnchor),
             inlineDiff.widthAnchor.constraint(equalToConstant: 22),
@@ -139,6 +194,12 @@ package final class EditorHeaderView: NSView {
             zoom.centerYAnchor.constraint(equalTo: centerYAnchor),
             zoom.widthAnchor.constraint(equalToConstant: 22),
         ])
+        // The note's modes take no room until a note shows (`setNoteMode`).
+        let modeWidth = noteMode.widthAnchor.constraint(equalToConstant: 0)
+        let modeGap = noteMode.trailingAnchor.constraint(equalTo: inlineDiff.leadingAnchor, constant: 0)
+        NSLayoutConstraint.activate([modeWidth, modeGap])
+        noteModeWidth = modeWidth
+        noteModeGap = modeGap
     }
 
     package required init?(coder: NSCoder) {
@@ -190,7 +251,7 @@ package final class EditorHeaderView: NSView {
     /// The keybindings changed: every tooltip that names a key, again.
     package func keysChanged() {
         setZoomed(zoomed)
-        setPreview(available: previewShown.available, showing: previewShown.showing, request: previewShown.request)
+        setPreview(available: previewShown.available, showing: previewShown.showing, kind: previewShown.kind)
         setInlineDiff(available: inlineDiffShown.available, showing: inlineDiffShown.showing)
         // The tabs' unsaved dots name Save's key.
         let (items, active) = (self.items, self.active)
@@ -231,16 +292,34 @@ package final class EditorHeaderView: NSView {
     }
 
     /// Markdown files only: the eye shows it rendered, the brackets go back.
-    /// The eye: Markdown rendered, or a Bruno request shown as one — and
-    /// the way back to the text.
-    package func setPreview(available: Bool, showing: Bool, request: Bool = false) {
-        previewShown = (available, showing, request)
+    /// The eye: Markdown rendered, a note's reading view, a drawing's
+    /// canvas, or a Bruno request shown as one — and the way back to the
+    /// text, each said in its own words (NOTE-U6).
+    package func setPreview(available: Bool, showing: Bool, kind: PreviewKind = .markdown) {
+        previewShown = (available, showing, kind)
         preview.isHidden = !available
-        let symbol = showing ? "chevron.left.forwardslash.chevron.right" : (request ? "arrow.left.arrow.right" : "eye")
+        let symbol = showing ? "chevron.left.forwardslash.chevron.right" : (kind == .request ? "arrow.left.arrow.right" : "eye")
         preview.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
-        let title = request ? (showing ? "The .bru file's text" : "Back to the request") : (showing ? "Back to the Markdown" : "Preview Markdown")
-        preview.toolTip = Self.tip(title, command: "editor.markdownPreview")
+        preview.toolTip = Self.tip(kind.title(showing: showing), command: "editor.markdownPreview")
         preview.setAccessibilityLabel(preview.toolTip)
+    }
+
+    /// The note's mode shown and picked; nil for a file that isn't a note.
+    package func setNoteMode(_ mode: NoteMode?) {
+        noteMode.isHidden = mode == nil
+        if let mode { noteMode.selectedSegment = mode.rawValue }
+        // Hidden, it takes no room: the tabs reach the buttons as before.
+        noteModeWidth?.constant = mode == nil ? 0 : 150
+        noteModeGap?.constant = mode == nil ? 0 : -6
+        noteMode.setAccessibilityValue(mode?.label)
+    }
+
+    /// The mode shown, for checks: nil while the control is hidden.
+    package var shownNoteMode: NoteMode? { noteMode.isHidden ? nil : NoteMode(rawValue: noteMode.selectedSegment) }
+
+    @objc private func pickNoteMode() {
+        guard let mode = NoteMode(rawValue: noteMode.selectedSegment) else { return }
+        onNoteMode?(mode)
     }
 
     /// A file on disk: the ± shows it against HEAD inline, accented while it does.

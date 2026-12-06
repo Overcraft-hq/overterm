@@ -6,23 +6,55 @@ import Foundation
 /// Pure and deterministic: the same vault lays out the same way.
 package struct NotesGraph: Equatable, Sendable {
     package struct Node: Equatable, Sendable {
+        /// The note's path in the vault — or, for a note not written yet,
+        /// the name its links give it.
         package var path: String
         package var degree: Int
         package var position: CGPoint
+        /// Linked to, not written yet (`NotesIndex.unresolved`).
+        package var unwritten = false
+
+        /// As the graph names it: the file's name without `.md`, or the
+        /// name the links give a note not written yet.
+        package var name: String {
+            unwritten ? path : ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        }
+
+        /// The vault's top-level folder it is in; "" at the top, and for a
+        /// note not written yet.
+        package var folder: String {
+            guard !unwritten else { return "" }
+            let parts = path.split(separator: "/")
+            return parts.count > 1 ? String(parts[0]) : ""
+        }
     }
 
     package var nodes: [Node]
     /// Pairs of node indices.
     package var edges: [[Int]]
 
-    /// Every note, or the notes within `depth` links of `center`.
-    package static func make(from index: NotesIndex, center: String? = nil, depth: Int = 1, orphans: Bool = true) -> NotesGraph {
+    /// Every note, or the notes within `depth` links of `center`; with
+    /// `unwritten`, the notes links name that aren't written yet too, as
+    /// Obsidian's "Existing files only" switched off shows them.
+    package static func make(
+        from index: NotesIndex, center: String? = nil, depth: Int = 1, orphans: Bool = true, unwritten: Bool = false
+    ) -> NotesGraph {
         var neighbours: [String: Set<String>] = [:]
         for path in index.paths {
             for link in index.document(path)?.links ?? [] {
                 guard let target = index.resolve(link, from: path), target != path, index.notes[target] != nil else { continue }
                 neighbours[path, default: []].insert(target)
                 neighbours[target, default: []].insert(path)
+            }
+        }
+        // A note not written yet is keyed apart from every path: a path never starts with this.
+        let mark = "\u{1}"
+        if unwritten {
+            for (target, links) in index.unresolved where !target.isEmpty {
+                for link in links {
+                    neighbours[mark + target, default: []].insert(link.source)
+                    neighbours[link.source, default: []].insert(mark + target)
+                }
             }
         }
         var paths: [String]
@@ -36,6 +68,7 @@ package struct NotesGraph: Equatable, Sendable {
             paths = kept.sorted()
         } else {
             paths = index.paths.filter { orphans || !(neighbours[$0]?.isEmpty ?? true) }
+            if unwritten { paths += index.unresolved.keys.filter { !$0.isEmpty }.sorted().map { mark + $0 } }
         }
         let position = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($1, $0) })
         var edges: [[Int]] = []
@@ -49,7 +82,10 @@ package struct NotesGraph: Equatable, Sendable {
         let nodes = paths.enumerated().map { i, path in
             let angle = Double(i) * 2.399963  // the golden angle
             let radius = 12 * sqrt(Double(i) + 1)
-            return Node(path: path, degree: neighbours[path]?.count ?? 0, position: CGPoint(x: radius * cos(angle), y: radius * sin(angle)))
+            let isUnwritten = path.hasPrefix(mark)
+            return Node(
+                path: isUnwritten ? String(path.dropFirst()) : path, degree: neighbours[path]?.count ?? 0,
+                position: CGPoint(x: radius * cos(angle), y: radius * sin(angle)), unwritten: isUnwritten)
         }
         var graph = NotesGraph(nodes: nodes, edges: edges)
         graph.layout()
@@ -113,6 +149,64 @@ package struct NotesGraph: Equatable, Sendable {
             temperature = max(1, temperature * 0.97)
         }
         for i in 0..<n { nodes[i].position = CGPoint(x: x[i], y: y[i]) }
+    }
+
+    /// The nodes whose name holds `query` (case and accents aside): a name
+    /// starting with it first, then the most linked. Pure (NOTE-U9).
+    package func matches(_ query: String) -> [Int] {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return [] }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        return nodes.indices.compactMap { i -> (Int, Bool)? in
+            let name = nodes[i].name
+            guard name.range(of: query, options: options) != nil else { return nil }
+            return (i, name.range(of: query, options: options.union(.anchored)) != nil)
+        }
+        .sorted { a, b in
+            if a.1 != b.1 { return a.1 }
+            if nodes[a.0].degree != nodes[b.0].degree { return nodes[a.0].degree > nodes[b.0].degree }
+            return nodes[a.0].path < nodes[b.0].path
+        }
+        .map(\.0)
+    }
+
+    /// The top-level folders the legend names, the fullest first — at most
+    /// `limit`; a node in any other is coloured as "Other". The top of the
+    /// vault is not among them: its notes keep the text's colour.
+    package func folders(limit: Int = 7) -> [String] {
+        var counts: [String: Int] = [:]
+        for node in nodes where !node.folder.isEmpty { counts[node.folder, default: 0] += 1 }
+        return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+            .prefix(limit).map(\.key)
+    }
+
+    /// The point the nodes at `indices` gather round, in the layout's space.
+    package func centre(of indices: [Int]) -> CGPoint? {
+        let points = indices.filter { nodes.indices.contains($0) }.map { nodes[$0].position }
+        guard !points.isEmpty else { return nil }
+        return CGPoint(x: points.map(\.x).reduce(0, +) / CGFloat(points.count), y: points.map(\.y).reduce(0, +) / CGFloat(points.count))
+    }
+
+    /// The nodes VoiceOver offers, one element each: the note open first,
+    /// then what the filter finds, then the most linked — at most `limit`,
+    /// so a vault of thousands is not thousands of elements.
+    package func spoken(current: String?, matches: [Int], limit: Int = 200) -> [Int] {
+        var seen = Set<Int>()
+        var order: [Int] = []
+        func add(_ i: Int) { if order.count < limit, seen.insert(i).inserted { order.append(i) } }
+        if let current, let at = nodes.firstIndex(where: { !$0.unwritten && $0.path == current }) { add(at) }
+        matches.forEach(add)
+        nodes.indices.sorted { nodes[$0].degree != nodes[$1].degree ? nodes[$0].degree > nodes[$1].degree : $0 < $1 }.forEach(add)
+        return order
+    }
+
+    /// What VoiceOver says of a node: its name, folder, how many it links,
+    /// and a note not written yet said so.
+    package func accessibilityLabel(_ i: Int) -> String {
+        let node = nodes[i]
+        let links = "\(node.degree) link\(node.degree == 1 ? "" : "s")"
+        if node.unwritten { return "\(node.name), not written yet, \(links)" }
+        return node.folder.isEmpty ? "\(node.name), \(links)" : "\(node.name), in \(node.folder), \(links)"
     }
 
     /// The box around every node.

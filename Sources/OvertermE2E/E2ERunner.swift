@@ -1232,6 +1232,8 @@ package final class E2ERunner {
             inspector.perform(NSSelectorFromString("close"))
         }
         check("the address bar shows it", app.browser?.address.stringValue.hasSuffix("page.html") == true)
+        await browserFindAndZoomChecks(session: session)
+        await browserConsoleChecks(session: session)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             app.browser?.toggleConsole()
             await pause(0.4)
@@ -1259,6 +1261,13 @@ package final class E2ERunner {
 
         let (status, initialized) = await post(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": ["protocolVersion": "2025-06-18"]])
         check("MCP initialize answers", status == 200 && ((initialized?["result"] as? [String: Any])?["serverInfo"] as? [String: Any])?["name"] as? String == "overterm-browser", "\(status)")
+        // MCP-U8: the name stays (agents know its tools by it); the title and the instructions say what it is now.
+        let serverInfo = (initialized?["result"] as? [String: Any])?["serverInfo"] as? [String: Any]
+        let serverSays = (initialized?["result"] as? [String: Any])?["instructions"] as? String ?? ""
+        check(
+            "the server is titled Overterm and says what it carries",
+            serverInfo?["title"] as? String == "Overterm" && serverSays.hasPrefix("This server is Overterm") && serverSays.contains("Browser"),
+            serverSays)
         let (rejected, _) = await post(["jsonrpc": "2.0", "id": 2, "method": "tools/list"], token: "wrong")
         check("a wrong token is turned away", rejected == 401, "\(rejected)")
         // What an agent in another worktree finds listing the folder: no
@@ -1297,6 +1306,30 @@ package final class E2ERunner {
         } else {
             check("a second tab to cross tokens with", false)
         }
+        // MCP-U4: an agent tool setting changed after this pane's agent read
+        // its tools says so beside itself — the agent keeps its old list.
+        let (listedNow, listedBody) = await post(["jsonrpc": "2.0", "id": 4, "method": "tools/list"])
+        // MCP-U9: every tool says whether it reads, may destroy, or reaches outside.
+        let listedTools = (listedBody?["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []
+        let unannotated = listedTools.filter { tool in
+            let annotations = tool["annotations"] as? [String: Any]
+            return annotations?["readOnlyHint"] as? Bool == nil || annotations?["destructiveHint"] as? Bool == nil || annotations?["openWorldHint"] as? Bool == nil
+        }
+        let navigateHints = listedTools.first { $0["name"] as? String == "browser_navigate" }?["annotations"] as? [String: Any]
+        let snapshotHints = listedTools.first { $0["name"] as? String == "browser_snapshot" }?["annotations"] as? [String: Any]
+        check(
+            "every listed tool carries its read, destroy and open-world hints",
+            !listedTools.isEmpty && unannotated.isEmpty && navigateHints?["openWorldHint"] as? Bool == true && snapshotHints?["readOnlyHint"] as? Bool == true,
+            "\(unannotated.compactMap { $0["name"] as? String })")
+        let apiKey = "api.agentControl"
+        let apiWasSet = Settings.shared.isSet(apiKey)
+        let apiWas = Settings.shared.value(apiKey)
+        Settings.shared.set(apiKey, .bool(!Settings.shared.bool(apiKey)))
+        check(
+            "a tool setting changed after an agent read its tools is said to be behind",
+            listedNow == 200 && MCPToolListings.shared.isBehind(apiKey) && !MCPToolListings.shared.isBehind("appearance.theme"),
+            "\(listedNow) \(MCPToolListings.shared.behind)")
+        Settings.shared.set(apiKey, apiWasSet ? apiWas : nil)
         let snapshot = text(await tool("browser_snapshot"))
         check("browser_snapshot reads the page and its controls", snapshot.contains("Hello") && snapshot.contains("“Click me”"), snapshot)
         let ref =
@@ -1340,6 +1373,7 @@ package final class E2ERunner {
         check("⌘T makes a tab", workspace.pages.count == 2 && workspace.activeIndex == 1)
         app.browser?.closePage(1)
         check("⌘W closes it", workspace.pages.count == 1 && workspace.active === session)
+        await browserTabMenuChecks(workspace: workspace, session: session)
 
         // Zoomed, alone with the sidebar; and the editor's zoom gives way.
         app.setZoomed(.browser)
@@ -1379,6 +1413,9 @@ package final class E2ERunner {
         check(
             "closing the pane gives the browser back what it took",
             await eventually(2) { self.app.browserItem?.isCollapsed == false && self.app.diffItem?.isCollapsed == true })
+        await browserFocusAddressChecks(tab: tab, second: scratch.appendingPathComponent("second.html"))
+        await browserPortsChecks()
+        await browserLinkPlacementChecks()
 
         // Off in Settings: no column, no pages, links go to your browser.
         Settings.shared.set("browser.enabled", .bool(false))
@@ -2241,6 +2278,7 @@ package final class E2ERunner {
             column.mode == .simulator && column.browser.view.isHidden && !simulator.view.isHidden)
         check("…and lights in the title bar", app.browserButton.isOpen && app.browserButton.isSimulator)
         check("…and it looks for the devices", simulator.isActive)
+        if let tab = app.store.selected { await simulatorMaskChecks(simulator, tab: tab) }
         // Xcode is on the machines this runs on, but a booted simulator is
         // nobody's promise: both answers are right, each with its own face.
         let listed = await eventually(20) { !simulator.devices.isEmpty }
@@ -2252,6 +2290,8 @@ package final class E2ERunner {
             check("…and its screen arrives", arrived, "\(simulator.mirrorStatus)")
             check("…live, over Xcode's own frameworks", simulator.mirrorStatus == .live, "\(simulator.mirrorStatus) — screenshots instead")
             await simulatorCameraChecks(simulator)
+            await simulatorPickChecks(simulator)
+            await simulatorDeviceMenuChecks(simulator)
             // The device's own Home button, pressed the way a person does
             // — live when the device takes input, and grey when it doesn't
             // (an Xcode that drops the taps, or a guest that refuses the
@@ -2276,6 +2316,11 @@ package final class E2ERunner {
             check("nothing booted: nothing is read", simulator.mirrorStatus == .stopped, "\(simulator.mirrorStatus)")
         }
 
+        if listed { await simulatorBootChecks(simulator) }
+        check(
+            "↗'s tip says where taps go", simulator.openButton.toolTip == SimulatorViewController.openTip(takesInput: simulator.takesInput),
+            simulator.openButton.toolTip ?? "none")
+
         app.toggleBrowser(nil)
         await pause(0.4)
         check(
@@ -2289,6 +2334,7 @@ package final class E2ERunner {
         check(
             "the phone again shuts the column, and the reading with it",
             app.browserItem?.isCollapsed == true && !simulator.isActive && simulator.mirrorStatus == .stopped)
+        await simulatorPresentationChecks(column)
 
         // Each has its own switch in Settings ▸ Browser, and its button goes with it.
         app.toggleSimulator(nil)
@@ -2444,6 +2490,38 @@ package final class E2ERunner {
         check("the next sheet masks again", !app.askAgent.sendsUnmasked && !app.askAgent.prompt(diff: nil).contains("hunter2-Quokka"))
         clickSheetButton("Cancel")
         _ = await eventually(3) { self.window.attachedSheet == nil }
+
+        // Stage 3 of masking: a key printed in a pane, by its shape alone
+        // (no name beside it, nothing else finds an all-lowercase one) —
+        // still on the pane, masked in the sheet and counted there, and in
+        // what leaves the pane otherwise (the saved scrollback, Save Output).
+        let key = "sk-ant-api03-" + "quokkaquokkaquokkaquokka"
+        try? "your key: \(key)\n".write(to: out("key.txt"), atomically: true, encoding: .utf8)
+        app.store.select(app.store.tabs[0])
+        window.makeFirstResponder(pane)
+        await settledPrompt()
+        type("cat \(out("key.txt").path)")
+        pressReturn()
+        check("a key is printed in the pane", await eventually(10) { (pane.visibleText ?? "").contains(key) }, String((pane.visibleText ?? "").suffix(80)).debugDescription)
+        pane.perform(binding: "select_all")
+        _ = await eventually(5) { pane.selectionText?.contains(key) == true }
+        app.askAboutSelection(nil)
+        check("⌘L opens the sheet over it", await eventually(3) { self.window.attachedSheet != nil })
+        let shaped = await app.askAgentPrompt()
+        check("the key is masked in what the sheet shows", !shaped.contains("quokkaquokka") && shaped.contains("your key: ••••••"), shaped)
+        check(
+            "and the sheet counts it", app.askAgent.maskedCount(diff: nil) >= 1 && sheet()?.maskedNote?.hasSuffix("masked as ••••••") == true,
+            sheet()?.maskedNote ?? "no sheet")
+        clickSheetButton("Cancel")
+        _ = await eventually(3) { self.window.attachedSheet == nil }
+        check("the pane still shows it as printed", (pane.visibleText ?? "").contains(key))
+        let saved = TerminalWindowController.savedText(of: pane) ?? ""
+        check("the saved scrollback has it masked", saved.contains("your key:") && !saved.contains("quokkaquokka"), String(saved.suffix(120)).debugDescription)
+        if case .text(let output) = app.paneOutput(of: pane) {
+            check("so has Save Output", output.contains("your key: ••••••") && !output.contains("quokkaquokka"), String(output.suffix(120)).debugDescription)
+        } else {
+            check("so has Save Output", false, "refused")
+        }
     }
 
     /// The inbox: what is waiting, the question each one is asking, and

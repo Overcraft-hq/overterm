@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import GhosttyKit
 import WebKit
 
 /// The browser column beside the terminal: the selected terminal tab's
@@ -7,7 +8,7 @@ import WebKit
 /// underneath. Each terminal tab has its own BrowserWorkspace; this shows
 /// whichever tab is selected.
 @MainActor
-package final class BrowserViewController: NSViewController, NSTextFieldDelegate {
+package final class BrowserViewController: NSViewController, NSSearchFieldDelegate {
     package var onClose: (() -> Void)?
     package var onToggleZoom: (() -> Void)?
     /// "Ask an Agent About This Page".
@@ -42,8 +43,35 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     private let consolePanel = NSScrollView()
     private let consoleText = NSTextView()
     private var consoleHeight: NSLayoutConstraint!
+    /// The console's chips and filter (BROW-U6), and what of the page's
+    /// log is in its text: each line's entry id and length, in order.
+    package private(set) var consoleFilter = BrowserConsoleFilter()
+    private var shownConsole: [(id: Int, length: Int)] = []
+    private var consoleSession: ObjectIdentifier?
+    private let consoleControls = NSStackView()
+    private var levelChips: [BrowserConsoleFilter.Level: NSButton] = [:]
+    private let consoleFilterField = NSSearchField()
+    private let preserveLog = NSButton(checkboxWithTitle: "Preserve Log", target: nil, action: nil)
+    private let consoleHandle = BrowserConsoleHandle()
+    private var dragStartHeight: CGFloat = 0
+    /// How tall the console opens: as it was last dragged.
+    package private(set) var openConsoleHeight: CGFloat = {
+        let kept = AppEnvironment.defaults.double(forKey: BrowserViewController.consoleHeightKey)
+        return kept >= 60 ? CGFloat(kept) : 160
+    }()
+    package nonisolated static let consoleHeightKey = "browser.consoleHeight"
     package private(set) var isConsoleOpen = false
     package private(set) var zoomButton = NSButton()
+    /// Find in the page (BROW-U12): ⌘F shows it, ⌘G ⇧⌘G go on, Esc hides.
+    private let findBar = BrowserBackground(color: .clear)
+    package private(set) var findField = NSSearchField()
+    private let findStatus = NSTextField(labelWithString: "")
+    private var findHeight: NSLayoutConstraint!
+    package var isFindShown: Bool { (findHeight?.constant ?? 0) > 0 }
+    /// Whether the last search found the text — the scenario's.
+    package private(set) var lastFindMatched: Bool?
+    /// The page's zoom when it isn't 100% (BROW-U12): pressed, back to 100%.
+    private let zoomLevel = NSButton()
 
     package init(chrome: ChromeTheme, background: NSColor) {
         self.chrome = chrome
@@ -61,6 +89,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         strip.onSelect = { [weak self] in self?.workspace?.select($0) }
         strip.onClose = { [weak self] in self?.closePage($0) }
         strip.onNew = { [weak self] in self?.newPage() }
+        strip.onMenu = { [weak self] in self?.tabMenu(for: $0) }
         let toolbar = BrowserBackground(color: chrome.stripNS)
         let text = theme.text
 
@@ -85,6 +114,13 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Browser", #selector(toggleZoom), id: "browserZoom")
         let close = NSButton()
         button(close, "xmark", "Close Browser", #selector(closeBrowser), id: "closeBrowser")
+        zoomLevel.isBordered = false
+        zoomLevel.target = self
+        zoomLevel.action = #selector(resetZoom)
+        zoomLevel.identifier = NSUserInterfaceItemIdentifier("browserZoomLevel")
+        zoomLevel.toolTip = "Actual Size — ⌘0"
+        zoomLevel.isHidden = true
+        zoomLevel.setContentHuggingPriority(.required, for: .horizontal)
 
         address.placeholderAttributedString = NSAttributedString(
             string: "Address — localhost:3000, a URL, or a search",
@@ -101,7 +137,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         let field = BrowserBackground(color: EditorPicker.surface(theme), radius: 6)
         progress.wantsLayer = true
         progress.layer?.backgroundColor = theme.info.cgColor
-        for view in [address, progress] {
+        for view in [address, progress, zoomLevel] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             field.addSubview(view)
         }
@@ -123,7 +159,49 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         let clear = NSButton()
         EditorHeaderView.style(clear, "trash", tip: "Clear the Console", color: text, target: self, action: #selector(clearConsole), size: 10)
         let strip = BrowserBackground(color: chrome.stripNS)
-        for view in [consoleButton, clear] as [NSView] {
+        for level in BrowserConsoleFilter.Level.allCases {
+            let chip = NSButton(title: level.rawValue, target: self, action: #selector(toggleLevel(_:)))
+            chip.setButtonType(.pushOnPushOff)
+            chip.bezelStyle = .recessed
+            chip.controlSize = .mini
+            chip.font = .systemFont(ofSize: 10)
+            chip.state = .on
+            chip.identifier = NSUserInterfaceItemIdentifier("browserConsoleLevel-\(level.rawValue)")
+            chip.toolTip = "Show \(level.rawValue.lowercased())"
+            levelChips[level] = chip
+            consoleControls.addArrangedSubview(chip)
+        }
+        consoleFilterField.placeholderString = "Filter"
+        consoleFilterField.controlSize = .mini
+        consoleFilterField.font = .systemFont(ofSize: 10)
+        consoleFilterField.delegate = self
+        consoleFilterField.identifier = NSUserInterfaceItemIdentifier("browserConsoleFilter")
+        consoleFilterField.setAccessibilityLabel("Filter the console")
+        consoleFilterField.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        consoleControls.addArrangedSubview(consoleFilterField)
+        preserveLog.target = self
+        preserveLog.action = #selector(togglePreserveLog)
+        preserveLog.controlSize = .mini
+        preserveLog.font = .systemFont(ofSize: 10)
+        preserveLog.state = BrowserSession.preservesLog ? .on : .off
+        preserveLog.identifier = NSUserInterfaceItemIdentifier("browserConsolePreserve")
+        preserveLog.toolTip = "Keep the log when the page goes somewhere else, a line between pages"
+        consoleControls.addArrangedSubview(preserveLog)
+        consoleControls.orientation = .horizontal
+        consoleControls.spacing = 4
+        consoleControls.isHidden = true
+        consoleHandle.onStart = { [weak self] in
+            guard let self else { return }
+            self.dragStartHeight = self.consoleHeight.constant
+        }
+        consoleHandle.onDrag = { [weak self] dragged in self?.setConsoleHeight((self?.dragStartHeight ?? 0) + dragged) }
+        consoleHandle.onEnd = { [weak self] in
+            guard let self else { return }
+            AppEnvironment.defaults.set(Double(self.openConsoleHeight), forKey: Self.consoleHeightKey)
+        }
+        consoleHandle.isHidden = true
+        consoleHandle.setAccessibilityElement(false)
+        for view in [consoleButton, consoleControls, clear] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
         }
@@ -140,12 +218,37 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         consolePanel.drawsBackground = true
         consolePanel.backgroundColor = theme.background
 
-        for view in [toolbar, self.strip, page, empty, consolePanel, strip] as [NSView] {
+        findField.placeholderString = "Find in Page"
+        findField.font = .systemFont(ofSize: 12)
+        findField.controlSize = .small
+        findField.delegate = self
+        findField.identifier = NSUserInterfaceItemIdentifier("browserFindField")
+        findField.setAccessibilityLabel("Find in Page")
+        findStatus.font = .systemFont(ofSize: 11)
+        findStatus.textColor = text.withAlphaComponent(0.55)
+        let previous = NSButton()
+        EditorHeaderView.style(previous, "chevron.up", tip: "Previous — ⇧⌘G", color: text, target: self, action: #selector(findPrevious), size: 11)
+        let next = NSButton()
+        EditorHeaderView.style(next, "chevron.down", tip: "Next — ⌘G", color: text, target: self, action: #selector(findNext), size: 11)
+        let done = NSButton(title: "Done", target: self, action: #selector(hideFind))
+        done.controlSize = .small
+        done.bezelStyle = .rounded
+        done.identifier = NSUserInterfaceItemIdentifier("browserFindDone")
+        findBar.wantsLayer = true
+        findBar.layer?.backgroundColor = chrome.stripNS.cgColor
+        for view in [findField, findStatus, previous, next, done] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            findBar.addSubview(view)
+        }
+
+        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, strip, consoleHandle] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
         consoleHeight = consolePanel.heightAnchor.constraint(equalToConstant: 0)
+        findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
+        findBar.isHidden = true
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: root.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -160,7 +263,9 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             field.heightAnchor.constraint(equalToConstant: 24),
             field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
-            address.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -8),
+            address.trailingAnchor.constraint(equalTo: zoomLevel.leadingAnchor, constant: -4),
+            zoomLevel.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -6),
+            zoomLevel.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             address.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             progress.leadingAnchor.constraint(equalTo: field.leadingAnchor),
             progress.bottomAnchor.constraint(equalTo: field.bottomAnchor),
@@ -176,7 +281,25 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             self.strip.heightAnchor.constraint(equalToConstant: 30),
-            page.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
+            findBar.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
+            findBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            findBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            findHeight,
+            findField.leadingAnchor.constraint(equalTo: findBar.leadingAnchor, constant: 8),
+            findField.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            findField.widthAnchor.constraint(equalToConstant: 200),
+            findStatus.leadingAnchor.constraint(equalTo: findField.trailingAnchor, constant: 8),
+            findStatus.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            previous.leadingAnchor.constraint(greaterThanOrEqualTo: findStatus.trailingAnchor, constant: 6),
+            previous.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            previous.widthAnchor.constraint(equalToConstant: 22),
+            next.leadingAnchor.constraint(equalTo: previous.trailingAnchor, constant: 2),
+            next.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            next.widthAnchor.constraint(equalToConstant: 22),
+            done.leadingAnchor.constraint(equalTo: next.trailingAnchor, constant: 6),
+            done.trailingAnchor.constraint(equalTo: findBar.trailingAnchor, constant: -8),
+            done.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
+            page.topAnchor.constraint(equalTo: findBar.bottomAnchor),
             page.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             page.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
@@ -195,6 +318,13 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             consoleButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             clear.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -10),
             clear.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            consoleControls.leadingAnchor.constraint(equalTo: consoleButton.trailingAnchor, constant: 12),
+            consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: clear.leadingAnchor, constant: -8),
+            consoleControls.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            consoleHandle.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            consoleHandle.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            consoleHandle.centerYAnchor.constraint(equalTo: consolePanel.topAnchor),
+            consoleHandle.heightAnchor.constraint(equalToConstant: 6),
         ])
         for view in [back, forward, reload, cameraButton, ask, inspect, siteData, external, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
@@ -219,6 +349,18 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         }
         showActivePage()
     }
+
+    /// The selected tab's ports changed (BROW-U4): the empty state's list
+    /// follows while it shows; a page showing keeps them for when it goes.
+    package func updatePorts(_ ports: [ListeningPort]) {
+        _ = view
+        guard ports != self.ports else { return }
+        self.ports = ports
+        if !empty.isHidden { fillEmpty(ports: ports) }
+    }
+
+    /// The ports the empty state offers now, as buttons — the scenario's.
+    package private(set) var offeredPorts: [Int] = []
 
     /// The workspace's page that shows, in the page area; the strip redrawn.
     private func showActivePage() {
@@ -248,11 +390,16 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
             session.$progress.receive(on: DispatchQueue.main)
                 .sink { [weak self] value in self?.updateProgress(value) }
                 .store(in: &observers)
+            // Another page's log: its own ids, so the text starts again.
+            if consoleSession != ObjectIdentifier(session) { resetConsoleText() }
+            consoleSession = ObjectIdentifier(session)
             session.$console.receive(on: DispatchQueue.main)
                 .sink { [weak self] entries in self?.updateConsole(entries) }
                 .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
+            consoleSession = nil
+            resetConsoleText()
             updateConsole([])
         }
         let showsEmpty = session?.url == nil
@@ -275,15 +422,18 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     }
 
     /// The browser's own keys, while it has the keyboard — Safari's: ⌘T
-    /// ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌃⇧⇥ ⌘1…9. Elsewhere they are the app's.
+    /// ⌘W ⌘L ⌘R ⌘[ ⌘] ⌃⇥ ⌃⇧⇥ ⌘1…9, ⌘F ⌘G ⇧⌘G, ⌘+ ⌘− ⌘0. Elsewhere they are
+    /// the app's.
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let window = view.window, let responder = window.firstResponder as? NSView,
             responder === view || responder.isDescendant(of: view) || (responder as? NSTextView)?.delegate === address
+                || (responder as? NSTextView)?.delegate === findField
         else { return false }
         let flags = event.modifierFlags.intersection([.command, .control, .shift, .option])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (flags, key, event.keyCode) {
         case ([.command], "t", _): newPage()
+        case ([.command, .shift], "t", _): reopenClosedPage()
         case ([.command], "w", _):
             guard let workspace, !workspace.pages.isEmpty else { return false }
             closePage(workspace.activeIndex)
@@ -293,12 +443,76 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         case ([.command], "]", _): session?.goForward()
         case ([.control], _, 48): cyclePage(1)
         case ([.control, .shift], _, 48): cyclePage(-1)
+        case ([.command], "f", _): showFind()
+        case ([.command], "g", _): findAgain(backwards: false)
+        case ([.command, .shift], "g", _): findAgain(backwards: true)
+        case ([.command], "=", _), ([.command], "+", _), ([.command, .shift], "=", _), ([.command, .shift], "+", _): zoomPage(1)
+        case ([.command], "-", _): zoomPage(-1)
+        case ([.command], "0", _): zoomPage(0)
         case ([.command], _, _) where Int(key).map({ (1...9).contains($0) }) == true:
             guard let workspace, let n = Int(key) else { return false }
             workspace.select(n == 9 ? workspace.pages.count - 1 : n - 1)
         default: return false
         }
         return true
+    }
+
+    // MARK: A page's tab (BROW-U7)
+
+    /// A page's tab, right-clicked: what Safari's menu has that this
+    /// browser does.
+    package func tabMenu(for index: Int) -> NSMenu? {
+        guard let workspace, workspace.pages.indices.contains(index) else { return nil }
+        let page = workspace.pages[index]
+        let menu = NSMenu(title: "Tab")
+        menu.autoenablesItems = false
+        func item(_ title: String, _ action: Selector, enabled: Bool = true, id: String) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.isEnabled = enabled
+            item.identifier = NSUserInterfaceItemIdentifier(id)
+            menu.addItem(item)
+        }
+        let hasAddress = page.url != nil
+        item("Reload", #selector(reloadTab(_:)), enabled: hasAddress, id: "browserTabReload")
+        item("Duplicate", #selector(duplicateTab(_:)), enabled: hasAddress, id: "browserTabDuplicate")
+        item("Copy Address", #selector(copyTabAddress(_:)), enabled: hasAddress, id: "browserTabCopy")
+        item("Open in Your Browser", #selector(openTabExternally(_:)), enabled: page.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false, id: "browserTabExternal")
+        menu.addItem(.separator())
+        item("Close Tab", #selector(closeTab(_:)), id: "browserTabClose")
+        item("Close Other Tabs", #selector(closeOtherTabs(_:)), enabled: workspace.pages.count > 1, id: "browserTabCloseOthers")
+        menu.addItem(.separator())
+        item("Reopen Closed Tab", #selector(reopenClosedPage), enabled: !workspace.closedPages.isEmpty, id: "browserTabReopen")
+        return menu
+    }
+
+    private func page(_ sender: NSMenuItem) -> BrowserSession? {
+        guard let workspace, workspace.pages.indices.contains(sender.tag) else { return nil }
+        return workspace.pages[sender.tag]
+    }
+
+    @objc private func reloadTab(_ sender: NSMenuItem) { page(sender)?.reload() }
+    @objc private func duplicateTab(_ sender: NSMenuItem) { workspace?.duplicate(sender.tag) }
+    @objc private func closeTab(_ sender: NSMenuItem) { closePage(sender.tag) }
+    @objc private func closeOtherTabs(_ sender: NSMenuItem) { workspace?.closeOthers(sender.tag) }
+
+    /// The address, on the clipboard — an isolated run's own one.
+    @objc private func copyTabAddress(_ sender: NSMenuItem) {
+        guard let url = page(sender)?.url else { return }
+        let board = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD) ?? .general
+        board.clearContents()
+        board.setString(url.absoluteString, forType: .string)
+    }
+
+    @objc private func openTabExternally(_ sender: NSMenuItem) {
+        guard let url = page(sender)?.url else { return }
+        onOpenExternally?(url)
+    }
+
+    /// ⇧⌘T while the browser has the keyboard: the page closed last, back.
+    @objc package func reopenClosedPage() {
+        guard workspace?.reopenClosed() != nil else { return NSSound.beep() }
     }
 
     private func cyclePage(_ step: Int) {
@@ -308,6 +522,7 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
 
     private func fillEmpty(ports: [ListeningPort]) {
         empty.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        offeredPorts = ports.prefix(6).filter { $0.url != nil }.map(\.port)
         let icon = NSImageView(image: NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 28, weight: .light)
         icon.contentTintColor = theme.text.withAlphaComponent(0.35)
@@ -346,6 +561,93 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         reload.toolTip = loading ? "Stop" : "Reload"
         empty.isHidden = url != nil
         cameraButton.isEnabled = url != nil
+        showZoomLevel()
+    }
+
+    // MARK: Find and zoom (BROW-U12)
+
+    /// ⌘F: the find bar, its text selected to type over.
+    package func showFind() {
+        _ = view
+        findHeight.constant = 30
+        findBar.isHidden = false
+        view.window?.makeFirstResponder(findField)
+        findField.currentEditor()?.selectAll(nil)
+        if !findField.stringValue.isEmpty { find(backwards: false) }
+    }
+
+    /// Esc or Done: the bar goes, the keyboard back to the page.
+    @objc package func hideFind() {
+        findHeight.constant = 0
+        findBar.isHidden = true
+        findStatus.stringValue = ""
+        lastFindMatched = nil
+        view.window?.makeFirstResponder(session?.webView)
+    }
+
+    /// ⌘G ⇧⌘G: the next match, or the one before — the bar opened when it
+    /// is shut.
+    package func findAgain(backwards: Bool) {
+        guard isFindShown, !findField.stringValue.isEmpty else { return showFind() }
+        find(backwards: backwards)
+    }
+
+    @objc private func findNext() { findAgain(backwards: false) }
+    @objc private func findPrevious() { findAgain(backwards: true) }
+
+    /// The field's text in the page: WebKit's own find, wrapping, case aside.
+    package func find(backwards: Bool) {
+        let text = findField.stringValue
+        guard let web = session?.webView, !text.isEmpty else {
+            findStatus.stringValue = ""
+            lastFindMatched = nil
+            return
+        }
+        let configuration = WKFindConfiguration()
+        configuration.backwards = backwards
+        configuration.wraps = true
+        configuration.caseSensitive = false
+        Task { [weak self] in
+            let found = (try? await web.find(text, configuration: configuration))?.matchFound ?? false
+            guard let self, self.findField.stringValue == text else { return }
+            self.lastFindMatched = found
+            self.findStatus.stringValue = found ? "" : "Not found"
+        }
+    }
+
+    package func controlTextDidChange(_ notification: Notification) {
+        let field = notification.object as? NSSearchField
+        if field === consoleFilterField {
+            var filter = consoleFilter
+            filter.text = consoleFilterField.stringValue
+            return setConsoleFilter(filter)
+        }
+        guard field === findField else { return }
+        find(backwards: false)
+    }
+
+    /// ⌘+ ⌘− (a step of Safari's), ⌘0 (100%): the page showing and every
+    /// page of its site here, remembered for the site.
+    package func zoomPage(_ direction: Int) {
+        guard let session, let site = BrowserZoom.site(of: session.url) else { return NSSound.beep() }
+        let zoom = BrowserZoom.step(Double(session.webView.pageZoom), by: direction)
+        BrowserZoom.remember(zoom, for: site)
+        for page in workspace?.pages ?? [session] where BrowserZoom.site(of: page.url) == site {
+            page.webView.pageZoom = CGFloat(zoom)
+        }
+        showZoomLevel()
+    }
+
+    @objc private func resetZoom() { zoomPage(0) }
+
+    /// "125%" in the address field while the page isn't at 100%.
+    private func showZoomLevel() {
+        let zoom = session.flatMap { BrowserZoom.site(of: $0.url) }.map { BrowserZoom.zoom(for: $0) } ?? 1
+        zoomLevel.isHidden = abs(zoom - 1) < 0.001
+        zoomLevel.attributedTitle = NSAttributedString(
+            string: BrowserZoom.percent(zoom),
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: theme.text.withAlphaComponent(0.6)])
+        zoomLevel.setAccessibilityLabel("Zoom \(BrowserZoom.percent(zoom)), press for actual size")
     }
 
     private func updateProgress(_ value: Double) {
@@ -366,16 +668,93 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
         if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
         consoleButton.attributedTitle = title
         consoleButton.setAccessibilityLabel("Console: \(errors) errors, \(warnings) warnings")
-        guard isConsoleOpen else { return }
-        let text = NSMutableAttributedString()
-        let mono = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-        for entry in entries.suffix(300) {
-            let color = entry.level == "error" ? theme.error : entry.level == "warn" ? theme.warning : theme.text.withAlphaComponent(0.8)
-            text.append(
-                NSAttributedString(string: "\(entry.level.uppercased().padding(toLength: 5, withPad: " ", startingAt: 0)) \(entry.message)\n", attributes: [.font: mono, .foregroundColor: color]))
+        guard isConsoleOpen, let storage = consoleText.textStorage else { return }
+        // New lines at the end, lines the log let go off the top; the text
+        // is built again only when the page or the filter changed.
+        let shownIDs = shownConsole.map { $0.id }
+        switch consoleFilter.update(shown: shownIDs, entries: entries) {
+        case .rebuild(let all):
+            resetConsoleText()
+            appendConsole(all)
+        case .edit(let drop, let added):
+            if drop > 0 {
+                let length = shownConsole.prefix(drop).reduce(0) { $0 + $1.length }
+                storage.deleteCharacters(in: NSRange(location: 0, length: min(length, storage.length)))
+                shownConsole.removeFirst(drop)
+            }
+            appendConsole(added)
         }
-        consoleText.textStorage?.setAttributedString(text)
+    }
+
+    private func resetConsoleText() {
+        shownConsole = []
+        consoleText.textStorage?.setAttributedString(NSAttributedString())
+    }
+
+    private func appendConsole(_ entries: [BrowserSession.ConsoleEntry]) {
+        guard !entries.isEmpty, let storage = consoleText.textStorage else { return }
+        let text = NSMutableAttributedString()
+        for entry in entries {
+            let line = consoleLine(entry)
+            shownConsole.append((entry.id, line.length))
+            text.append(line)
+        }
+        storage.append(text)
         consoleText.scrollToEndOfDocument(nil)
+    }
+
+    private static let consoleTime: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm:ss.SSS"
+        return formatter
+    }()
+
+    /// One line: its time, its level and what it said — or, between two
+    /// pages' logs, the line naming the new one.
+    private func consoleLine(_ entry: BrowserSession.ConsoleEntry) -> NSAttributedString {
+        let mono = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        if entry.level == BrowserSession.navigationLevel {
+            return NSAttributedString(string: "──── \(entry.message) ────\n", attributes: [.font: mono, .foregroundColor: theme.info])
+        }
+        let color = entry.level == "error" ? theme.error : entry.level == "warn" ? theme.warning : theme.text.withAlphaComponent(0.8)
+        let line = NSMutableAttributedString(
+            string: Self.consoleTime.string(from: entry.time) + " ", attributes: [.font: mono, .foregroundColor: theme.text.withAlphaComponent(0.4)])
+        line.append(
+            NSAttributedString(
+                string: "\(entry.level.uppercased().padding(toLength: 5, withPad: " ", startingAt: 0)) \(entry.message)\n",
+                attributes: [.font: mono, .foregroundColor: color]))
+        return line
+    }
+
+    /// What the console's text holds now — the scenario's.
+    package var consoleShownText: String { consoleText.string }
+
+    /// The chips and the filter: the text built again under them.
+    package func setConsoleFilter(_ filter: BrowserConsoleFilter) {
+        consoleFilter = filter
+        for (level, chip) in levelChips { chip.state = filter.levels.contains(level) ? .on : .off }
+        if consoleFilterField.stringValue != filter.text { consoleFilterField.stringValue = filter.text }
+        resetConsoleText()
+        updateConsole(session?.console ?? [])
+    }
+
+    @objc private func toggleLevel(_ sender: NSButton) {
+        guard let level = levelChips.first(where: { $0.value === sender })?.key else { return }
+        var filter = consoleFilter
+        if sender.state == .on { filter.levels.insert(level) } else { filter.levels.remove(level) }
+        setConsoleFilter(filter)
+    }
+
+    @objc private func togglePreserveLog() { BrowserSession.preservesLog = preserveLog.state == .on }
+
+    /// The console as tall as `height`, within what leaves the page room;
+    /// remembered as the height it opens at.
+    package func setConsoleHeight(_ height: CGFloat) {
+        guard isConsoleOpen else { return }
+        let room = max(60, view.bounds.height - 38 - 30 - 24 - 80)
+        consoleHeight.constant = min(max(60, height), room)
+        openConsoleHeight = consoleHeight.constant
     }
 
     package func setZoomed(_ zoomed: Bool) {
@@ -400,6 +779,18 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
     }
 
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if control === findField {
+            if selector == #selector(NSResponder.insertNewline(_:)) {
+                find(backwards: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+                return true
+            }
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                hideFind()
+                return true
+            }
+            return false
+        }
+        guard control === address else { return false }
         if selector == #selector(NSResponder.insertNewline(_:)) {
             if let url = BrowserLinks.url(fromTyped: address.stringValue) {
                 open(url)
@@ -490,7 +881,11 @@ package final class BrowserViewController: NSViewController, NSTextFieldDelegate
 
     @objc package func toggleConsole() {
         isConsoleOpen.toggle()
-        consoleHeight.constant = isConsoleOpen ? 160 : 0
+        consoleHeight.constant = isConsoleOpen ? openConsoleHeight : 0
+        consoleControls.isHidden = !isConsoleOpen
+        consoleHandle.isHidden = !isConsoleOpen
+        preserveLog.state = BrowserSession.preservesLog ? .on : .off
+        resetConsoleText()
         updateConsole(session?.console ?? [])
     }
 
@@ -586,6 +981,8 @@ package final class BrowserTabStrip: NSView {
     package var onSelect: ((Int) -> Void)?
     package var onClose: ((Int) -> Void)?
     package var onNew: (() -> Void)?
+    /// A tab right-clicked: its menu (BROW-U7).
+    package var onMenu: ((Int) -> NSMenu?)?
     private let stack = NSStackView()
     private let plus = NSButton()
     private let theme: EditorTheme
@@ -638,7 +1035,8 @@ package final class BrowserTabStrip: NSView {
         for (index, page) in pages.enumerated() {
             let tab = BrowserTabView(
                 title: titles[index], tip: page.url?.absoluteString ?? "", loading: page.isLoading, isActive: index == active,
-                theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) })
+                theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
+                menu: { [weak self] in self?.onMenu?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
             stack.addArrangedSubview(tab)
             tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
@@ -660,6 +1058,7 @@ package final class BrowserTabStrip: NSView {
 private final class BrowserTabView: NSView {
     private let select: () -> Void
     private let close: () -> Void
+    private let tabMenu: () -> NSMenu?
     private let isActive: Bool
     private let theme: EditorTheme
     private let closeButton = NSButton()
@@ -669,10 +1068,11 @@ private final class BrowserTabView: NSView {
 
     init(
         title: String, tip: String, loading: Bool, isActive: Bool, theme: EditorTheme, select: @escaping () -> Void,
-        close: @escaping () -> Void
+        close: @escaping () -> Void, menu: @escaping () -> NSMenu?
     ) {
         self.select = select
         self.close = close
+        self.tabMenu = menu
         self.isActive = isActive
         self.theme = theme
         super.init(frame: .zero)
@@ -731,6 +1131,8 @@ private final class BrowserTabView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) { select() }
+    /// Right-click (or ⌃-click): the page's menu.
+    override func menu(for event: NSEvent) -> NSMenu? { tabMenu() }
     override func otherMouseUp(with event: NSEvent) { if event.buttonNumber == 2 { close() } }
     @objc private func closeTab() { close() }
 }

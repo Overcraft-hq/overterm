@@ -189,6 +189,7 @@ package enum MainMenu {
         panes.addItem(.separator())
         command(panes, "Lock Pane Input", #selector(TerminalWindowController.togglePaneInputLock(_:)), "splits.lockInput")
         command(panes, "Mirror Keys", #selector(TerminalWindowController.toggleKeyMirror(_:)), "splits.mirrorKeys")
+        command(panes, "Open This Pane's Server", #selector(TerminalWindowController.openPaneServer(_:)), "splits.openPort")
 
         let columns = submenu(viewMenu, "Columns")
         command(columns, "Focus the Sidebar", #selector(TerminalWindowController.focusSidebarColumn(_:)), "columns.sidebar")
@@ -196,6 +197,8 @@ package enum MainMenu {
         command(columns, "Focus the Editor", #selector(TerminalWindowController.focusEditorColumn(_:)), "columns.editor")
         command(columns, "Focus the Right Pane", #selector(TerminalWindowController.focusRightColumn(_:)), "columns.right")
         command(columns, "Focus the Inbox", #selector(TerminalWindowController.focusInboxColumn(_:)), "columns.inbox")
+        // BROW-U3: from the terminal too, the column opened if it isn't.
+        command(columns, "Focus the Browser's Address", #selector(TerminalWindowController.focusBrowserAddress(_:)), "browser.focusAddress")
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
         viewMenu.addItem(.separator())
@@ -239,6 +242,13 @@ package enum MainMenu {
         command(notes, "Show Notes", #selector(TerminalWindowController.showNotes(_:)), "notes.show")
         command(notes, "Today’s Note", #selector(TerminalWindowController.openDailyNote(_:)), "notes.daily")
         command(notes, "Graph View", #selector(TerminalWindowController.showNotesGraph(_:)), "notes.graph")
+        notes.addItem(.separator())
+        command(notes, "New Note…", #selector(TerminalWindowController.newNote(_:)), "notes.new")
+        command(notes, "Note for This Branch", #selector(TerminalWindowController.showBranchNote(_:)), "notes.branchNote")
+        command(
+            notes, "Last Command’s Output to Today’s Note", #selector(TerminalWindowController.lastOutputToNote(_:)), "notes.outputToDaily")
+        command(notes, "Ask an Agent About This Note…", #selector(TerminalWindowController.askAgentAboutNote(_:)), "notes.askAgent")
+        command(notes, "Live Preview", #selector(TerminalWindowController.toggleNoteLivePreview(_:)), "notes.livePreview")
         command(notes, "Quick Note…", #selector(TerminalWindowController.showQuickNote(_:)), "notes.quickNote")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)

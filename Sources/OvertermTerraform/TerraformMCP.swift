@@ -219,10 +219,10 @@ package enum TerraformMCP {
     package static func root(_ arguments: [String: Any], in checkout: URL, tool: String) async throws -> URL {
         if let named = argument(arguments, "root") {
             let url = try TerraformMCPPath.resolve(named == "." ? "" : named, in: checkout, folder: true)
-            guard TerraformProcesses.hasConfiguration(url) else { throw BrowserMCP.ToolError(message: "\(named) has no Terraform configuration.") }
+            guard TerraformProcesses.hasConfiguration(url) else { throw BrowserMCP.ToolError.result(message: "\(named) has no Terraform configuration.") }
             return url
         }
-        guard let read = await read(checkout), !read.roots.isEmpty else { throw BrowserMCP.ToolError(message: "No Terraform roots in this checkout.") }
+        guard let read = await read(checkout), !read.roots.isEmpty else { throw BrowserMCP.ToolError.result(message: "No Terraform roots in this checkout.") }
         guard read.roots.count == 1, let only = read.roots.first else {
             throw BrowserMCP.ToolError(message: "\(tool) needs “root”: one of " + read.roots.map { $0.path.isEmpty ? "." : $0.path }.joined(separator: ", ") + ".")
         }
@@ -310,12 +310,12 @@ package enum TerraformMCP {
 
     /// The root a call names, with its card, read as the panel reads it.
     package static func card(_ arguments: [String: Any], in checkout: URL, tool: String) async throws -> TerraformRootCard {
-        guard let read = await read(checkout), !read.roots.isEmpty else { throw BrowserMCP.ToolError(message: "No Terraform roots in this checkout.") }
+        guard let read = await read(checkout), !read.roots.isEmpty else { throw BrowserMCP.ToolError.result(message: "No Terraform roots in this checkout.") }
         if let named = argument(arguments, "root") {
             let url = try TerraformMCPPath.resolve(named == "." ? "" : named, in: checkout, folder: true)
             let path = url.resolvingSymlinksInPath().standardizedFileURL.path
             guard let card = read.roots.first(where: { $0.folder.resolvingSymlinksInPath().standardizedFileURL.path == path }) else {
-                throw BrowserMCP.ToolError(message: "\(named) isn't a root of this checkout: " + read.roots.map { $0.path.isEmpty ? "." : $0.path }.joined(separator: ", ") + ".")
+                throw BrowserMCP.ToolError.result(message: "\(named) isn't a root of this checkout: " + read.roots.map { $0.path.isEmpty ? "." : $0.path }.joined(separator: ", ") + ".")
             }
             return card
         }
@@ -336,7 +336,7 @@ package enum TerraformMCP {
     /// `-refresh-only`, `-lock-timeout=0s`. Never an apply: a drift
     /// check's Accept into State is the person's.
     package static func plan(_ arguments: [String: Any], in checkout: URL, pane: String, mode: TerraformPlanMode = .normal) async throws -> String {
-        guard mode.agentMayRun else { throw BrowserMCP.ToolError(message: "Agents plan whole roots or check drift, nothing else.") }
+        guard mode.agentMayRun else { throw BrowserMCP.ToolError.result(message: "Agents plan whole roots or check drift, nothing else.") }
         let drift = mode.isRefreshOnly
         let card = try await card(arguments, in: checkout, tool: drift ? "tf_drift" : "tf_plan")
         if let why = TerraformProcessCheck.refused(.plan, rootClass: card.rootClass) { return "\(card.name): \(why)." }
@@ -514,11 +514,11 @@ package enum TerraformMCP {
             root = try TerraformMCPPath.resolve(named == "." ? "" : named, in: checkout, folder: true)
         } else {
             guard let found = TerraformMCPPath.rootAbove(file, in: checkout) else {
-                throw BrowserMCP.ToolError(message: "No Terraform root above \(path): name it with “root”.")
+                throw BrowserMCP.ToolError.result(message: "No Terraform root above \(path): name it with “root”.")
             }
             root = found
         }
-        guard let topPath = TerraformMCPPath.real(checkout.path) else { throw BrowserMCP.ToolError(message: "The checkout can't be read.") }
+        guard let topPath = TerraformMCPPath.real(checkout.path) else { throw BrowserMCP.ToolError.result(message: "The checkout can't be read.") }
         let top = URL(fileURLWithPath: topPath, isDirectory: true)
         let opened = try TerraformMCPPath.openPlan(file, limit: maxPlanBytes, inside: topPath)
         defer { close(opened) }
@@ -535,10 +535,10 @@ package enum TerraformMCP {
         }
         // The root again, by realpath, around the run: a folder swapped for
         // a link since it was resolved is refused, its answer dropped.
-        guard TerraformMCPPath.stillInside(root, top: topPath) else { throw BrowserMCP.ToolError(message: "The root moved while it was read.") }
+        guard TerraformMCPPath.stillInside(root, top: topPath) else { throw BrowserMCP.ToolError.result(message: "The root moved while it was read.") }
         let run = await TerraformEditorModel.run(
             TerraformCommands.showPlanDescriptor, purpose: .agentRead, in: root, file: opened, limit: maxPlanBytes, timeout: 120)
-        guard TerraformMCPPath.stillInside(root, top: topPath) else { throw BrowserMCP.ToolError(message: "The root moved while it was read.") }
+        guard TerraformMCPPath.stillInside(root, top: topPath) else { throw BrowserMCP.ToolError.result(message: "The root moved while it was read.") }
         switch run {
         case .failure(let failure): return "\(path): \(failure.description)."
         case .success(let result):
@@ -570,15 +570,15 @@ package enum TerraformMCPPath {
         if relative.hasPrefix("/") || relative.hasPrefix("~") || relative.contains("\u{0}") || parts.contains("..") || relative.count > 1024 {
             throw BrowserMCP.ToolError(message: "“\(relative)” must be a path inside your checkout, relative to it, without “..”.")
         }
-        guard let top = real(checkout.path) else { throw BrowserMCP.ToolError(message: "The checkout can't be read.") }
+        guard let top = real(checkout.path) else { throw BrowserMCP.ToolError.result(message: "The checkout can't be read.") }
         let joined = relative.isEmpty ? checkout.path : checkout.appendingPathComponent(relative).path
-        guard let resolved = real(joined) else { throw BrowserMCP.ToolError(message: "No such \(folder ? "folder" : "file") in the checkout: \(relative)") }
+        guard let resolved = real(joined) else { throw BrowserMCP.ToolError.result(message: "No such \(folder ? "folder" : "file") in the checkout: \(relative)") }
         guard resolved == top || resolved.hasPrefix(top + "/") else {
-            throw BrowserMCP.ToolError(message: "“\(relative)” leads outside your checkout.")
+            throw BrowserMCP.ToolError.result(message: "“\(relative)” leads outside your checkout.")
         }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: resolved, isDirectory: &isDirectory), isDirectory.boolValue == folder else {
-            throw BrowserMCP.ToolError(message: "“\(relative)” isn't a \(folder ? "folder" : "file").")
+            throw BrowserMCP.ToolError.result(message: "“\(relative)” isn't a \(folder ? "folder" : "file").")
         }
         return URL(fileURLWithPath: resolved, isDirectory: folder)
     }
@@ -623,29 +623,29 @@ package enum TerraformMCPPath {
     /// can swap the path once it is checked (4.4). The caller closes it.
     package static func openPlan(_ file: URL, limit: Int, inside top: String? = nil) throws -> Int32 {
         let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw BrowserMCP.ToolError(message: "The plan file can't be opened.") }
+        guard fd >= 0 else { throw BrowserMCP.ToolError.result(message: "The plan file can't be opened.") }
         // What was opened, by the descriptor: a folder on the way swapped
         // for a link after `resolve` (`O_NOFOLLOW` guards the last name only)
         // shows here as a path outside the checkout.
         if let top {
             guard let opened = path(of: fd), opened == top || opened.hasPrefix(top + "/") else {
                 close(fd)
-                throw BrowserMCP.ToolError(message: "The plan file leads outside your checkout.")
+                throw BrowserMCP.ToolError.result(message: "The plan file leads outside your checkout.")
             }
         }
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
             close(fd)
-            throw BrowserMCP.ToolError(message: "The plan isn't a regular file.")
+            throw BrowserMCP.ToolError.result(message: "The plan isn't a regular file.")
         }
         guard Int(info.st_size) <= limit else {
             close(fd)
-            throw BrowserMCP.ToolError(message: "The plan file is over \(limit >> 20) MB.")
+            throw BrowserMCP.ToolError.result(message: "The plan file is over \(limit >> 20) MB.")
         }
         var magic = [UInt8](repeating: 0, count: 4)
         guard pread(fd, &magic, 4, 0) == 4, magic == [0x50, 0x4B, 0x03, 0x04] else {
             close(fd)
-            throw BrowserMCP.ToolError(message: "That isn't a saved plan (terraform plan -out=FILE writes one).")
+            throw BrowserMCP.ToolError.result(message: "That isn't a saved plan (terraform plan -out=FILE writes one).")
         }
         return fd
     }

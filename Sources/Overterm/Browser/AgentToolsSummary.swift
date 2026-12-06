@@ -13,6 +13,14 @@ package enum AgentToolsSummary {
         package var id: String { feature }
     }
 
+    /// Every setting the rows read: what agents are given, which an agent
+    /// already running doesn't see change (MCP-U4, `MCPToolListings`).
+    package static let keys: Set<String> = [
+        "browser.agentControl", "api.agentControl", "notes.agentAccess", "notes.agentWrites", "database.agentAccess", "database.agentWrites",
+        "docker.agentAccess", "docker.agentWrites", "kubernetes.agentAccess", "kubernetes.agentWrites", "activity.agentAccess", "terraform.agentAccess",
+        "agents.gitAccess", "agents.coordination", "agents.openInFront",
+    ]
+
     /// `value(key)`: the setting in effect (`Settings.value`).
     package static func rows(_ value: (String) -> SettingValue?) -> [Row] {
         func on(_ key: String) -> Bool { value(key)?.bool ?? false }

@@ -52,7 +52,7 @@ extension KubeMCP {
             let client = target.client
             let scope = target.scope
             guard let read = try await within({ await KubeHealthSession.read(kinds, scope: scope, client: client) }) else {
-                throw BrowserMCP.ToolError(message: "The checks were stopped before they finished.")
+                throw BrowserMCP.ToolError.result(message: "The checks were stopped before they finished.")
             }
             report = read
             source = "Read for this answer: the checks' lists, each bounded (no Secret or ConfigMap)."
@@ -84,7 +84,7 @@ extension KubeMCP {
         let path = kind.path(namespace: namespace, name: name)
         let object = try await within { try KubeObject(data: try await client.get(path).body) }
         guard let built = try await within({ await KubeTreeSession.build(root, object: object, client: client, discovery: discovery) }) else {
-            throw BrowserMCP.ToolError(message: "The tree's reads were stopped before they finished.")
+            throw BrowserMCP.ToolError.result(message: "The tree's reads were stopped before they finished.")
         }
         let source = "Read for this answer: the object, then the lists its tree needs in its namespace, bounded; Secrets, ConfigMaps, claims and accounts by name only."
         return KubeMCPText.finished(KubeMCPFactsText.tree(built.0, findings: built.1, of: what, header: header, source: source))
@@ -126,7 +126,7 @@ extension KubeMCP {
         let record: KubeHelmRecord
         if let revision {
             guard let found = release.history.first(where: { $0.revision == revision }) else {
-                throw BrowserMCP.ToolError(
+                throw BrowserMCP.ToolError.result(
                     message: "\(wanted) keeps revisions \(release.history.map { String($0.revision) }.joined(separator: ", ")), not \(revision).")
             }
             record = found
@@ -176,7 +176,7 @@ extension KubeMCP {
             }
         }
         if let failure = failures.first, records.isEmpty, refused == nil {
-            throw BrowserMCP.ToolError(message: "Helm's records couldn't be listed: \(said(failure.1))")
+            throw BrowserMCP.ToolError.result(message: "Helm's records couldn't be listed: \(said(failure.1))")
         }
         return KubePageFacts.Helm(
             releases: KubeHelm.releases(records), secretsRefused: refused, unlisted: failures.isEmpty ? nil : KubeHelmSession.unlisted(failures), charts: [:])

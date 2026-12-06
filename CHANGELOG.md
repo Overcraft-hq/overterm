@@ -36,6 +36,7 @@ version is tagged `v<version>`.
 - Notes: Quick Note… (View ▸ Notes and ⌘K, no key until you bind one) adds one line to today's note or the tab's branch note under the time and its checkout, as a task if you tick it, and gives the keyboard back to the terminal
 - Browser and simulator: a camera in each toolbar takes a screenshot of the page or the device's screen — copied to the clipboard, and shown small in the corner to drag out as a file (kept until Overterm quits)
 - Browser: screenshots hide what looks secret — password and secret fields, token-shaped text and the tab's secret env values are covered by opaque boxes and the picture says how many; agents' screenshots are always masked (Settings ▸ Browser can turn that off) and asked first on a tab pinned to production; ⌥-click the camera for the page unmasked
+- Simulator: the camera's screenshot boxes out token-shaped text and the tab's secret env values it reads by OCR on this Mac, and says how many and that OCR may miss some; no picture leaves when the text can't be read; ⌥-click for it unmasked
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - ⌘K over the Docker, Kubernetes and Activity pages lists the selected row's actions first, as its right-click menu has them: the ones that can't be done now dimmed with why, a write asked first as from the menu
@@ -145,6 +146,7 @@ version is tagged `v<version>`.
 - Overgit: a branch's row compares it with the checked-out branch, a tag's opens its commit
 - Files, Sessions, Snippets and Terraform's roots open a row's menu with `m` (⇧F10 too), as Overgit does; Docker's keys that can't act say why beside the section's title; Activity's `?` says its letters are htop's on purpose; a Redis row's Delete… shows it asks
 - ⌘F searches every tab: its Tabs list the panes that printed the text — tab, pane, how many lines and the newest — and ↩ goes to that pane and searches there
+- Agents: a key printed in a terminal — an OpenAI, Anthropic, GitHub, AWS, Slack or GitLab token, a JWT, a private key — is masked by its shape wherever the pane's text leaves it: Ask an Agent (the sheet counts them), Ask Why briefs, agents' tools, the saved scrollback, Save Output, a note and a notification; the pane itself shows what was printed
 - Tasks: New Task keeps a record of each task apart from its tab — its text, branch, worktree, agent, conversation and pull request; the Agents overview says a tab's task, keeps a task whose tab was closed and opens it again in its own conversation, and `t` shows a board with a row a worktree, by Needs You, Working, In Review, Open, No Tab and Done.
 - Notes: a branch's note is the task's context — marked with its open tasks on the worktree's row and in the strip, opened from either; New Task offers its Brief as the agent's first prompt, the Pull Request pane lists its open tasks, and the pane's agent reads it with `notes_branch`.
 - Overgit: Older commits… under the last commit reads the next page of the history into the list and its graph, as many as the setting lists, without changing the setting
@@ -280,6 +282,51 @@ version is tagged `v<version>`.
 - Settings ▸ Themes: "Back to <theme>" under the current card goes to the theme you had before your last pick, and a second press comes forward again
 - Terraform: a root's card has Root Settings… — its shown name, a class set by hand and plan only or writable, written to settings.json in place; making a production root less strict asks for its name
 - Settings ▸ About: when updates can't be checked because gh isn't installed or signed in, it says so once beside the switch; an Overterm installed with Homebrew offers Upgrade in a Tab, which types brew upgrade --cask overterm without running it
+- Activity: with several rows selected, the menu and k, K and p offer Stop, Force Quit and Suspend over all of them (and Keep for Left Behind rows) — one question lists each, each is read again when you confirm, and any left alone is named with why
+- Activity: the page opens on the section you left it on, as it already kept the grouping, tree and sorts
+- Activity: the header keeps only its controls; what the page says of itself — Reading…, order held, a stop's or a free's outcome, what is stopped with Resume All, the process limit, why a key did nothing, following — is a line under the list, and the header fits a narrow window
+- Activity: Group in the header is a menu of the six groupings with the current one ticked, instead of stepping to the next on each press (G still steps)
+- Activity: the parents and children in a process's detail are buttons — reachable with Tab, named by VoiceOver, lit under the pointer, their tooltip saying where they go
+- A pane's header shows at most three port pills; past that two and a +N whose list has each server's Open, Free… and Show in Activity, so a busy pane's header stays on one line
+- ⌘-click on a pane's port pill opens the server at once; View ▸ Panes ▸ Open This Pane's Server (no key by default, bind one in Settings) opens the focused pane's server, or offers a menu when it has several
+- Activity: the meters show the Mac's network in and out and its disks' reads and writes a second
+- Notes: the panel works from the keyboard — the arrows walk the tree, Return opens, `m` opens a row's menu, Space, F2 and ⌘⌫ as in Files; in the filter ↑↓ move, Return opens the first match and Esc clears; VoiceOver says each row and pane entry as a button
+- Notes: Graph View finds a note by name — what it finds lit and centred, ↑↓ step through it, Return opens it — shows or hides orphans and notes not written yet, colours notes by their top-level folder with a legend, and VoiceOver reads each note in it
+- Notes: Find… works in a note's reading view — a bar over the page with Previous, Next and Done, "Not found" when the note doesn't say it; the keyboard goes to the page when the reading view opens, no longer left in the hidden text
+- Notes: New Note…, Note for This Branch, Last Command’s Output to Today’s Note, Ask an Agent About This Note… and Live Preview are in View ▸ Notes and can be given a key in Settings ▸ Keyboard Shortcuts (none by default)
+- Notes: the editor's header shows a note's mode — Source, Live or Reading — and switches it; the eye's tip says what it shows for a note, a drawing or a request, no longer "Preview Markdown" for all of them
+- Notes: Move to Trash… on a note says which notes link to it and that those links will break; on a folder, how many notes it holds and which notes outside it link in
+- Notes: the vault's Tasks list says how many more notes with open tasks it holds back past the first 60, with Show All; a tag's notes show the folder each is in
+- Notes: what can't be done is said instead of a beep — a task that moved since the list was read, a branch's note asked off a branch or outside a checkout, a pasted image that couldn't be saved, a linked note that couldn't be made, a link a note may not open — and a drop's names already there are said in one sheet, not one each
+- Agents: a write you decline, a setting that refuses a tool, or something not found comes back to the agent as the tool's answer, not as a broken call
+- Settings: an agent tool switch changed while agents are running says beside itself that they see it only after a restart
+- Agents: Overterm's tools take each other's argument names — contains, grep or filter; limit or tail; max_chars, max_body_chars or max_bytes; statement for db_query's sql
+- Agents: Overterm's MCP server is titled Overterm and tells the agent which of its tool groups it carries; its name, overterm-browser, stays
+- Agents: each of Overterm's tools says whether it only reads, may destroy something, or reaches outside this Mac, so an agent's client can tell
+- Database: the panel's tree works from the keyboard — ↑↓ move, → ← open and close, Return does the row's click, m opens its menu — and in a result's grid Return or F2 edits the cell, Delete marks rows deleted and ⌘S saves; Run All, Next and Previous Result Tab and Focus Results can be bound in Settings
+- Database: Stop stops the statement on the server — PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite and ksqlDB — and the tab says "Stopped on the server", or that it may still be running there where the kind can't stop it
+- Database: a connection the server or its SSH tunnel closed is shown as lost instead of open, with Reconnect on its row and in the result's tab; a read is run once more on a new connection by itself, a write never is
+- Database: Duplicate is in a bucket store's menu too, and a copy the keychain refuses is said instead of silently missing
+- Database: a saved query's click puts it in its console at the caret instead of running it (Run stays in its menu), ⌘K lists saved queries, Delete… asks first, and saving under a name already taken says "Replaces the one saved as …"
+- Database: a result's "Read only" is a button that says why its rows can't be edited, and a failed Save shows its whole error with the statements it ran
+- Database: PostgreSQL, Redshift, MySQL, MariaDB and ClickHouse connections take a pasted URL — postgres://, mysql://, mariadb://, clickhouse:// or a JDBC one — spread over the fields with its SSL mode; its password goes only to the password field, kept in the keychain
+- Database: New Connection's menu groups its kinds — SQL, documents and key-value, search, time series, streams and queues, storage — and the empty panel names a few with More… for the rest
+- Database: VoiceOver names the console's icon buttons (History, Save Query, Save Rows, Close Result) and the panel's Refresh, and says a result cell's change — edited, deleted on Save, a new row — beyond its tint
+- Database: saving a result says when the file couldn't be written; a result cut at the row limit offers "Save the First N Rows" and Save All Rows, which runs the read again for every row; INSERT statements quote names and values as the connection's database does and write numbers by the column's type
+- Database: the panel's filter matches connection and saved query names too, and opens the tree to tables, columns and listed files already read that match — never reading anything for it, and saying so
+- Storage: a download from S3 or GCS shows its progress in the panel's transfers beside the uploads, every transfer has Cancel while it runs, and a finished download has Show in Finder
+- Database: the console's History is searchable and shows when each statement ran, its rows or error and who ran it — you or which agent — with Insert into Console and Save as Query…; each connection keeps its own last 500
+- Browser: Focus the Browser's Address (View ▸ Columns, ⌘K, bindable) opens the column if needed and puts the keyboard in the address field from anywhere; ⌘K adds Open in Browser… and a row for each port the tab serves
+- Browser: the empty column's list of the tab's servers updates while it shows — a server started with the column open is offered at once, not after a tab switch
+- Browser: a link clicked in the terminal no longer replaces the page you are on — it loads there only on the same host and port, else in that site's open page, else in a new one
+- Simulator: the device you pick stays picked — with two booted, the picker no longer jumps back to the first every three seconds — and is remembered across launches
+- Browser: ⌘F finds in the page (⌘G and ⇧⌘G go on, Esc hides), and ⌘+, ⌘− and ⌘0 zoom it — remembered per site, shown in the address field while it isn't 100%
+- Browser: the console has level chips, a text filter, a time on every line and a height you drag; Preserve Log keeps the log across page loads with a line between pages, and new lines are added rather than the whole log redrawn
+- Simulator: the screen tells VoiceOver which device it is and whether it is live or a picture, and the toolbar's Device menu has Lock, App Switcher and Light or Dark Appearance
+- Presentation Mode shuts the right-hand column when it shows the simulator too — even with the browser switched off — and brings back whichever it showed when you stop
+- Simulator: Open Simulator's tooltip no longer says taps only work there while the pane is sending them itself
+- Simulator: booting a device shows a spinner in place of the Boot button, and a boot that fails says what simctl said in the pane's note line
+- Browser: a page's tab has a right-click menu — Reload, Duplicate, Copy Address, Open in Your Browser, Close Other Tabs — and ⇧⌘T in the browser reopens the pages you closed
 
 ## 1.6.8 — 2026-11-26
 

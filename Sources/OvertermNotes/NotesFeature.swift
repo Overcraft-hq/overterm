@@ -61,6 +61,7 @@ package final class NotesEditor: EditorNotes {
     package func hideReader(in editor: EditorViewController) { editor.noteReader?.isHidden = true }
     package func showDrawing(of buffer: EditorBuffer?, in editor: EditorViewController) { editor.showDrawing(buffer?.drawing) }
     package func showNote(_ buffer: EditorBuffer, in editor: EditorViewController) { editor.showNote(buffer) }
+    package func toggleLivePreview(in editor: EditorViewController) { editor.toggleLivePreview() }
 
     package func styleLive(_ target: NSMutableAttributedString, at location: Int, in buffer: EditorBuffer, editor: EditorViewController) {
         editor.styleLive(target, at: location, in: buffer)

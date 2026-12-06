@@ -121,6 +121,13 @@ package final class SimulatorInput {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.button(.up, button) }
     }
 
+    /// Pressed twice, quickly: Home's double press is the app switcher,
+    /// as Simulator.app's Device ▸ App Switcher sends it.
+    package func doublePress(_ button: Button) {
+        press(button)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in self?.press(button) }
+    }
+
     package func button(_ direction: Direction, _ button: Button) {
         guard let hardwareButton, let message = hardwareButton(button.rawValue, direction.rawValue, Self.hardware) else { return }
         send(message)

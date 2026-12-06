@@ -53,6 +53,8 @@ package protocol AgentBrowser: AnyObject {
 @MainActor
 package enum BrowserMCP {
     package static let protocolVersion = "2025-06-18"
+    /// The server's title, as a client shows it (MCP-U8).
+    package static let serverTitle = "Overterm"
 
     /// The answer to one JSON-RPC message; nil for a notification. A
     /// pane's call runs with `MCPAsker.pane` set: every confirmation it
@@ -84,7 +86,12 @@ package enum BrowserMCP {
             return reply([
                 "protocolVersion": asked ?? protocolVersion,
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": "overterm-browser", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"],
+                // `title`, the name to show (MCP 2025-06-18): what the server is now. `name` stays
+                // overterm-browser — its tools are known by it (MCP-U8).
+                "serverInfo": [
+                    "name": AgentLaunch.serverName, "title": serverTitle,
+                    "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
+                ],
                 "instructions": instructions(in: settings),
             ])
         case "ping":
@@ -96,10 +103,14 @@ package enum BrowserMCP {
             // list was read (it isn't announced again): each call is refused
             // where the context isn't writable for agents.
             for provider in features where provider.enabled(settings) { tools += await provider.listed(settings, kubernetes) }
-            return reply(["tools": tools])
+            // What this pane's agent was given, as of now (MCP-U4): a setting changed after it says so.
+            if let pane { MCPToolListings.shared.listed(pane: pane) }
+            // Each tool says whether it reads, destroys or reaches outside (MCP-U9): one table for every group.
+            return reply(["tools": tools.map { MCPToolAnnotations.annotated($0) }])
         case "tools/call":
             guard let name = params["name"] as? String else { return failure(-32602, "No tool name.") }
-            let arguments = params["arguments"] as? [String: Any] ?? [:]
+            // Another group's name for the same thing read as this tool's own (MCP-U7).
+            let arguments = MCPArgumentAliases.normalized(params["arguments"] as? [String: Any] ?? [:], properties: properties(of: name, in: settings))
             // Every tool's answer leaves through `AgentText` (SEC-N1): one
             // gate, so a tool that forgot `Secrets` hands on nothing more.
             // The pane's call, in its log (MCP-U3): memory only.
@@ -120,6 +131,15 @@ package enum BrowserMCP {
         }
     }
 
+    /// The argument names `name`'s schema lists, of the tools offered now;
+    /// none for a tool not offered.
+    private static func properties(of name: String, in settings: Settings) -> Set<String> {
+        guard let tool = offered(in: settings).first(where: { $0["name"] as? String == name }),
+            let properties = (tool["inputSchema"] as? [String: Any])?["properties"] as? [String: Any]
+        else { return [] }
+        return Set(properties.keys)
+    }
+
     /// One tool's call: a feature's, else the browser's.
     private static func callTool(
         _ name: String, _ arguments: [String: Any], reply: (Any) -> [String: Any], failure: (Int, String) -> [String: Any],
@@ -132,11 +152,13 @@ package enum BrowserMCP {
             do {
                 return reply(try await provider.call(name, arguments, Provider.Context(pane: pane, kubernetes: kubernetes, api: api())))
             } catch let error as ToolError {
-                return failure(-32602, error.message)
+                return replying(to: error, reply: reply, failure: failure)
             } catch {
                 return reply(errorResult(provider.said(error)))
             }
         }
+        // A name no feature and not the browser has: the call is wrong, not the browser away.
+        guard tools.contains(where: { $0["name"] as? String == name }) else { return failure(-32602, "Unknown tool: \(name)") }
         guard settings.browserAgentControl, let browser = browser() else {
             return reply(errorResult(BrowserError.noBrowser.localizedDescription))
         }
@@ -144,17 +166,45 @@ package enum BrowserMCP {
             return reply(
                 try await call(name, arguments, browser, hosts: settings.browserAgentHosts, maskScreenshots: settings.browserAgentScreenshotMasking))
         } catch let error as ToolError {
-            return failure(-32602, error.message)
+            return replying(to: error, reply: reply, failure: failure)
         } catch {
             return reply(errorResult(error.localizedDescription))
         }
     }
 
+    /// A call that ends without the tool's answer. Two kinds, one rule
+    /// (MCP-U6): a call the agent made wrong — a missing or malformed
+    /// argument, an unknown tool — is a protocol error (-32602); what the
+    /// tool itself decided — the user declined or didn't answer, a setting
+    /// refused it, nothing by that name, the server didn't answer — is a
+    /// result marked `isError`, its sentence the agent's to read.
     package struct ToolError: Error {
-        package let message: String
+        package enum Kind: Sendable, Equatable {
+            /// The call was malformed: a protocol error.
+            case arguments
+            /// The tool's own answer: an error result.
+            case result
+        }
 
-        package init(message: String) {
+        package let message: String
+        package let kind: Kind
+
+        package init(message: String, kind: Kind = .arguments) {
             self.message = message
+            self.kind = kind
+        }
+
+        /// The tool's own answer, read by the agent as a result marked
+        /// `isError`: declined, unanswered, refused, not found, failed.
+        package static func result(message: String) -> ToolError { ToolError(message: message, kind: .result) }
+    }
+
+    /// A `ToolError` as JSON-RPC answers it: a malformed call a protocol
+    /// error, the tool's own answer an error result.
+    package static func replying(to error: ToolError, reply: (Any) -> [String: Any], failure: (Int, String) -> [String: Any]) -> [String: Any] {
+        switch error.kind {
+        case .arguments: failure(-32602, error.message)
+        case .result: reply(errorResult(error.message))
         }
     }
 
@@ -238,7 +288,7 @@ package enum BrowserMCP {
                         "This tab is pinned to production. The picture goes into the agent's transcript"
                         + (maskScreenshots ? ", with what looks secret boxed out — masking may miss some." : ", unmasked: browser.agentScreenshotMasking is off."),
                     button: "Take Screenshot")
-                guard try await ask(question) != nil else { throw ToolError(message: "The screenshot was declined in Overterm: this tab is pinned to production.") }
+                guard try await ask(question) != nil else { throw ToolError.result(message: "The screenshot was declined in Overterm: this tab is pinned to production.") }
             }
             let shot = try await browser.screenshot(masked: maskScreenshots)
             return [
@@ -324,7 +374,21 @@ package enum BrowserMCP {
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
+        if !parts.isEmpty {
+            parts.insert(serverIntroduction(in: settings), at: 0)
+            parts.append(MCPArgumentAliases.instructions)
+        }
         return parts.joined(separator: " ")
+    }
+
+    /// What the server is, first (MCP-U8): its name, `overterm-browser`,
+    /// says only the browser — kept, since agents and people's permission
+    /// rules know its tools by it (`mcp__overterm-browser__…`) —, so the
+    /// instructions name what it carries now, the groups the settings give.
+    package static func serverIntroduction(in settings: Settings) -> String {
+        let groups = AgentToolsSummary.rows { settings.value($0) }.filter { $0.state != "off" }.map(\.feature)
+        return "This server is Overterm, the terminal you run in — named overterm-browser for history, it carries every tool Overterm gives agents, for this pane: "
+            + groups.joined(separator: ", ") + "." + (groups.contains("Activity") ? " Activity's tools are the port_ and proc_ ones." : "")
     }
 
     /// A feature's agent tools (the databases', Docker's, Kubernetes',

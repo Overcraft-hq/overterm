@@ -5,7 +5,7 @@ import SwiftUI
 /// connection's console in the editor, and the sheet that makes one.
 extension TerminalWindowController {
     package var databaseActions: DatabaseActions {
-        DatabaseActions(
+        var actions = DatabaseActions(
             edit: { [weak self] connection, kind in self?.editDatabaseConnection(connection, kind: kind) },
             delete: { [weak self] in self?.deleteDatabaseConnection($0) },
             console: { [weak self] in self?.openDatabaseConsole($0) },
@@ -39,12 +39,18 @@ extension TerminalWindowController {
                 }
             }
         )
+        actions.report = { [weak self] in self?.reportDatabaseError($0) }
+        actions.insert = { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) }
+        actions.deleteSaved = { [weak self] in self?.deleteSavedQuery($0) }
+        return actions
     }
 
     package func wireDatabase() {
         // The window in front, not the one that set these last (TERM-G3).
         EditorViewController.onNewDatabaseConnection = { WindowList.front?.editDatabaseConnection(nil, kind: nil) }
         EditorViewController.onOpenTrace = { id in WindowList.front?.openTrace(id) }
+        // A click on a Database row puts the keyboard there (DB-U1): the model is the app's.
+        DatabaseModel.shared.takeKeyboard = { _ = WindowList.front?.focusColumn(.sidebar) }
     }
 
     /// View ▸ Database (⌥⌘B): the sidebar, on the database panel.
@@ -204,7 +210,9 @@ extension TerminalWindowController {
         }
     }
 
-    /// The whole file to where it is saved — through a file, never in memory.
+    /// The whole file to where it is saved — through a file, never in
+    /// memory — in the panel's transfers: its progress, Cancel, then Show
+    /// in Finder; a failure said there (DB-U14).
     package func downloadStorageObject(_ session: StorageSession, _ bucket: String, _ object: StorageObject) {
         guard let window else { return }
         let panel = NSSavePanel()
@@ -213,12 +221,10 @@ extension TerminalWindowController {
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated {
                 Task {
-                    do {
-                        try await session.client.download(bucket: bucket, key: object.key, to: url)
-                        NSWorkspace.shared.activateFileViewerSelecting([url])
-                    } catch {
-                        self?.reportDatabaseError(error)
-                    }
+                    let done = await session.download(object, in: bucket, to: url)
+                    // The transfers' list isn't on screen (a file's own page): Finder shows it, as before.
+                    guard done, let self, self.sidebarPanel.panel != .database || self.sidebarItem?.isCollapsed == true else { return }
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
             }
         }
@@ -393,8 +399,33 @@ extension TerminalWindowController {
                         subtitle: "\(connection.kind.title) — users, roles, grants", symbol: "person.2"
                     ) { [weak self] _, _ in self?.openDatabasePage(.users, for: connection) })
             }
+            // Its saved queries, each into its console at the caret (DB-U10).
+            for query in DatabaseModel.shared.saved(for: connection.id) {
+                items.append(
+                    PaletteItem(
+                        id: "db.saved.\(query.id)", group: .action, title: "Saved Query: \(query.name) — \(connection.name)",
+                        subtitle: query.text.replacingOccurrences(of: "\n", with: " "), symbol: "bookmark"
+                    ) { [weak self] _, _ in self?.insertInDatabaseConsole(connection, query.text) })
+            }
         }
         return items
+    }
+
+    /// A saved query into the connection's console, after the caret's
+    /// statement, the caret on it and the editor given the keyboard — seen
+    /// and changed before ⌘↩ runs it (DB-U10).
+    package func insertInDatabaseConsole(_ connection: DatabaseConnection, _ sql: String) {
+        openDatabaseConsole(connection) { editor in editor.insertIntoConsole(sql) }
+    }
+
+    /// A saved query's Delete…, asked on the shared sheet first.
+    package func deleteSavedQuery(_ query: DatabaseModel.SavedQuery) {
+        guard let window else { return }
+        let connection = DatabaseModel.shared.store.connection(query.connection)
+        WriteConfirmation(
+            title: "Delete the saved query “\(query.name)”?", scope: connection?.name ?? query.name,
+            detail: VisibleText.displayed(query.text), button: "Delete", destroys: true
+        ).present(on: window) { _ in DatabaseModel.shared.remove(query) }
     }
 }
 

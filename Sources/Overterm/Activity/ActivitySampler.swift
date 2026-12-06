@@ -494,8 +494,9 @@ package final class ActivitySampler: @unchecked Sendable {
         // tick while Listening shows (stage 4).
         var meters: SystemMeters?
         if demand.full, let counters = kernel.meterCounters() {
-            let previous = lastMeters.flatMap { now >= $0.time && now - $0.time <= limits.baselineAge ? $0.counters : nil }
-            meters = SystemMeters.from(counters, previous: previous)
+            let previous = lastMeters.flatMap { now >= $0.time && now - $0.time <= limits.baselineAge ? $0 : nil }
+            let seconds = previous.map { Double(now - $0.time) / 1_000_000_000 }
+            meters = SystemMeters.from(counters, previous: previous?.counters, seconds: seconds)
             lastMeters = (counters, now)
         }
 

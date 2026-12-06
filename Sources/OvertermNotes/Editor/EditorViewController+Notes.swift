@@ -30,6 +30,9 @@ extension EditorViewController {
         let reader = makeNoteReader()
         reader.isHidden = false
         scrollView.isHidden = true
+        // The keyboard left on the hidden text would type into it and send
+        // Find… to its find bar: it goes to the page (NOTE-U12).
+        if let window = view.window, window.firstResponder === textView { window.makeFirstResponder(reader.webView) }
         renderNote(buffer)
     }
 
@@ -45,7 +48,7 @@ extension EditorViewController {
             reader.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
         ])
         reader.onOpenLink = { [weak self] target, anchor, markdown, _ in self?.followNoteLink(target, anchor: anchor, markdown: markdown, from: .reader) }
-        reader.onOpenURL = { Self.openExternal($0) }
+        reader.onOpenURL = { [weak self] in self?.openNoteURL($0) }
         reader.onToggleTask = { [weak self] line in self?.toggleNoteTask(line: line) }
         reader.onTag = { [weak self] tag in self?.onNoteTag?(tag) }
         reader.onRunBlock = { [weak self] line in self?.runNoteBlock(openingAt: line) }
@@ -75,9 +78,25 @@ extension EditorViewController {
     /// A link out of a note: the web, mail, Obsidian's own — the schemes a
     /// note has reason to name. Anything else (an app's private scheme in a
     /// note an agent or a shared vault planted) is not opened.
-    package static func openExternal(_ url: URL) {
-        guard ["http", "https", "mailto", "obsidian"].contains(url.scheme?.lowercased() ?? "") else { return NSSound.beep() }
+    @discardableResult
+    package static func openExternal(_ url: URL) -> Bool {
+        guard ["http", "https", "mailto", "obsidian"].contains(url.scheme?.lowercased() ?? "") else { return false }
         NSWorkspace.shared.open(url)
+        return true
+    }
+
+    /// A note's link out, opened — or, refused, said why (NOTE-U11).
+    package func openNoteURL(_ url: URL) {
+        if !Self.openExternal(url) { sayNoteProblem(NotesSaid.linkNotOpened(url)) }
+    }
+
+    /// What couldn't be done in a note, said in a sentence over the editor's
+    /// window (NOTE-U11) — where a beep, or nothing, said it before.
+    package func sayNoteProblem(_ text: String) {
+        guard let window = view.window else { return NSSound.beep() }
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.beginSheetModal(for: window)
     }
 
     /// Draws the note — once the index can say what its links mean.
@@ -161,7 +180,7 @@ extension EditorViewController {
                 do {
                     try NoteFiles.create(url)
                 } catch {
-                    return
+                    return sayNoteProblem(NotesSaid.noteNotMade(url.deletingPathExtension().lastPathComponent, because: error.localizedDescription))
                 }
                 notes.reload()
             }
@@ -200,7 +219,9 @@ extension EditorViewController {
     package func toggleNoteTask(line: Int) {
         guard let buffer = active, buffer.isNote else { return }
         let text = buffer.storage.string
-        guard let edit = NoteEdits.toggleTask(in: text, line: line) else { return }
+        guard let edit = NoteEdits.toggleTask(in: text, line: line) else {
+            return sayNoteProblem(NotesSaid.taskMoved(nil, in: buffer.url?.deletingPathExtension().lastPathComponent ?? buffer.name))
+        }
         replaceText(of: buffer, with: (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement))
         renderNote(buffer)
     }
@@ -359,7 +380,7 @@ extension EditorViewController {
                 return false
             }
         } catch {
-            NSSound.beep()
+            sayNoteProblem(NotesSaid.imageNotSaved(in: notes.path(of: folder), because: error.localizedDescription))
             return true
         }
         // The index learns the files now, so the embeds name them shortest.
@@ -602,6 +623,8 @@ extension EditorViewController {
         buffer.storage.endEditing()
         setLiveLayout(buffer.livePreview)
         paintVisible()
+        // The header says the mode it is in now (NOTE-U6).
+        header?.setNoteMode(NoteMode.of(showsPreview: buffer.showsPreview, livePreview: buffer.livePreview))
     }
 
     /// A click in Live Preview: a box ticks its task, a link opens — on
@@ -629,7 +652,7 @@ extension EditorViewController {
             return true
         }
         if let link = storage.attribute(.noteURL, at: index, effectiveRange: nil) as? String, let url = URL(string: link) {
-            Self.openExternal(url)
+            openNoteURL(url)
             return true
         }
         return false

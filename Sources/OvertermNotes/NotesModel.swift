@@ -32,6 +32,11 @@ package final class NotesModel: ObservableObject {
     @Published package var query = ""
     /// Open folders, by path.
     @Published package var expanded: Set<String> = []
+    /// The tree's row the keyboard stands on (a `NoteItem`'s id), while
+    /// the sidebar or the filter has the keyboard (NOTE-U3).
+    @Published package var keyRow: String?
+    /// The view behind that row: where `m` opens its menu.
+    package let keyAnchor = RowMenuAnchor.Holder()
     /// The note the editor shows, highlighted in the tree.
     @Published package var current: URL? {
         didSet { subject = Self.subject(current: current, previous: subject, in: vault) }

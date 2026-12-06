@@ -4,7 +4,7 @@ import Foundation
 /// JSONCompact (its columns, their types, the rows). The server stops at the
 /// row limit itself (`max_result_rows`, `result_overflow_mode=break`), and
 /// a read-only connection is ClickHouse's own `readonly=1`.
-package actor ClickHouseDriver: DatabaseDriver {
+package actor ClickHouseDriver: DatabaseCancelling {
     package let config: DatabaseConnection
     private let password: String?
     private let session: URLSession
@@ -43,7 +43,21 @@ package actor ClickHouseDriver: DatabaseDriver {
     package func close() async { session.invalidateAndCancel() }
 
     package func execute(_ sql: String, limit: Int) async throws -> QueryResult {
-        try await send(sql, limit: limit)
+        // Its own query id: what Stop's KILL QUERY names (DB-U3).
+        let id = UUID().uuidString
+        runningQueryID = id
+        defer { if runningQueryID == id { runningQueryID = nil } }
+        return try await send(sql, limit: limit, settings: ["query_id": id])
+    }
+
+    /// The statement `execute` waits for now, by the id it was sent with.
+    package private(set) var runningQueryID: String?
+
+    /// Stop: `KILL QUERY WHERE query_id = …` beside the statement — HTTP
+    /// holds no connection to cancel. A read-only user may kill its own.
+    package func cancelRunning() async throws {
+        guard let runningQueryID else { throw DatabaseError.failed("Nothing of this connection's is running.") }
+        _ = try await send(ClickHouseOps.kill(runningQueryID), limit: 1)
     }
 
     /// A statement POSTed, with settings of its own (a Save's `mutations_sync`).

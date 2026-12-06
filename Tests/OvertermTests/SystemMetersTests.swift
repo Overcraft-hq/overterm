@@ -126,11 +126,41 @@ final class SystemMetersTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(sampler.tickNow(ActivityDemand(.full), context: ActivityContext())).meters)
     }
 
+    /// The Mac's network and disks a second (ACT-U12): from two reads over
+    /// the time between, none for a first read or a counter gone backwards;
+    /// the full tick carrying them.
+    func testNetworkAndDiskRatesFromTwoReads() throws {
+        var first = counters(cores: [])
+        first.network = SystemTransferCounters(into: 1_000, out: 500)
+        first.disk = SystemTransferCounters(into: 10_000, out: 0)
+        var second = first
+        second.network = SystemTransferCounters(into: 5_000, out: 1_500)
+        second.disk = SystemTransferCounters(into: 30_000, out: 8_000)
+        let meters = SystemMeters.from(second, previous: first, seconds: 2)
+        XCTAssertEqual(meters.network, SystemTransferRate(into: 2_000, out: 500))
+        XCTAssertEqual(meters.disk, SystemTransferRate(into: 10_000, out: 4_000))
+        XCTAssertNil(SystemMeters.from(second, previous: nil, seconds: 2).network, "a first read has no rate, never 0")
+        XCTAssertNil(SystemMeters.from(second, previous: first).network, "no time between")
+        XCTAssertNil(SystemMeters.from(first, previous: second, seconds: 2).disk, "a counter gone backwards says nothing")
+        XCTAssertEqual(ActivityMetersView.transfer(meters.network, into: "↓", out: "↑"), "↓ 2.0 KB/s ↑ 500 B/s")
+        XCTAssertEqual(ActivityMetersView.transfer(nil, into: "R", out: "W"), "—")
+        let kernel = FakeActivityKernel(uid: 501)
+        kernel.add(FakeActivityKernel.Process(record: FakeActivityKernel.record(pid: 1, start: 1, parent: 0, uid: 0, name: "launchd")))
+        kernel.setMeters(first)
+        let sampler = ActivitySampler(kernel: kernel)
+        XCTAssertNil(try XCTUnwrap(sampler.tickNow(ActivityDemand(.full), context: ActivityContext())).meters?.network)
+        kernel.setMeters(second)
+        kernel.advance(2_000_000_000)
+        let next = try XCTUnwrap(sampler.tickNow(ActivityDemand(.full), context: ActivityContext()))
+        XCTAssertEqual(next.meters?.network, SystemTransferRate(into: 2_000, out: 500), "over the tick's own two seconds")
+    }
+
     /// The real kernel answers: counts only.
     func testTheLiveKernelReadsItsCounters() throws {
         let counters = try XCTUnwrap(LiveActivityKernel().meterCounters())
         XCTAssertEqual(counters.cores.count, ProcessInfo.processInfo.processorCount)
         XCTAssertGreaterThan(counters.memory, 0)
         XCTAssertGreaterThan(counters.pageSize, 0)
+        XCTAssertNotNil(counters.network, "the interfaces' counters are read")
     }
 }
