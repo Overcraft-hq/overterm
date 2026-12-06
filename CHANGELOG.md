@@ -328,6 +328,7 @@ version is tagged `v<version>`.
 - Simulator: Open Simulator's tooltip no longer says taps only work there while the pane is sending them itself
 - Simulator: booting a device shows a spinner in place of the Boot button, and a boot that fails says what simctl said in the pane's note line
 - Browser: a page's tab has a right-click menu — Reload, Duplicate, Copy Address, Open in Your Browser, Close Other Tabs — and ⇧⌘T in the browser reopens the pages you closed
+- Editor: the status bar says LF, CRLF or Mixed; a UTF-16 file with its byte-order mark opens and is saved back as UTF-16, and a file that isn't UTF-8 opens as Latin-1, read only, said in the bar, instead of not opening
 
 ## 1.6.8 — 2026-11-26
 

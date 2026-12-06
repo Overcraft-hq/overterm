@@ -242,6 +242,38 @@ extension E2ERunner {
         await editorPaletteChecks(editor, main: main)
         await editorProblemsChecks(editor, main: main)
         await editorUnshownChecks(editor, repo: repo)
+        await editorEncodingChecks(editor, repo: repo)
+    }
+
+    /// EDIT-G9: the status bar says LF or CRLF; UTF-16 with its mark opens
+    /// and is saved back so; a file that isn't UTF-8 opens as Latin-1, read
+    /// only, and the bar says so.
+    private func editorEncodingChecks(_ editor: EditorViewController, repo: URL) async {
+        let windows = repo.appendingPathComponent("windows.txt")
+        try? (Data([0xFF, 0xFE]) + ("one\r\ntwo\r\n".data(using: .utf16LittleEndian) ?? Data())).write(to: windows)
+        app.openInEditor(windows)
+        _ = await eventually(3) { editor.active?.url == windows }
+        check(
+            "a UTF-16 file with its mark opens, and the bar says CRLF and UTF-16 LE",
+            editor.document.unavailable == nil && editor.statusBar.endingShown == "CRLF" && editor.statusBar.encodingShown == "UTF-16 LE"
+                && editor.textView.isEditable,
+            "\(editor.document.unavailable ?? "shown") \(editor.statusBar.endingShown ?? "-") \(editor.statusBar.encodingShown ?? "-")")
+        let latin = repo.appendingPathComponent("latin.txt")
+        let bytes = Data([0x63, 0x61, 0x66, 0xE9, 0x0A])
+        try? bytes.write(to: latin)
+        app.openInEditor(latin)
+        _ = await eventually(3) { editor.active?.url == latin }
+        check(
+            "a file that isn't UTF-8 opens as Latin-1, read only, said in the bar",
+            editor.textView.string == "café\n" && !editor.textView.isEditable && editor.statusBar.endingShown == "LF"
+                && editor.statusBar.encodingShown?.hasPrefix("Latin-1") == true,
+            "\(editor.textView.string.debugDescription) editable \(editor.textView.isEditable) \(editor.statusBar.encodingShown ?? "-")")
+        editor.saveDocument(nil)
+        check("saving it leaves its bytes alone", (try? Data(contentsOf: latin)) == bytes)
+        for url in [windows, latin] {
+            if let index = editor.buffers.firstIndex(where: { $0.url == url }) { editor.closeBuffer(at: index) }
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     /// EDIT-U7: a file tab's right-click menu — its closes through the
