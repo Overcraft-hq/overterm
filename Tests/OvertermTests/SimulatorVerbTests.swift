@@ -25,6 +25,15 @@ final class SimulatorVerbTests: XCTestCase {
         XCTAssertNil(SimulatorControl.openableURL("two words"))
     }
 
+    /// BROW-G3: where the device drops taps from other apps, the pane and
+    /// the setting say what still works.
+    @MainActor
+    func testWhatStillWorksIsSaidWhereTapsDont() {
+        XCTAssertTrue(SimulatorViewController.ignoresTapsNote.contains("Device ▸ still opens URLs and launches apps"))
+        let help = SettingsSchema.byKey["browser.simulator"]?.help ?? ""
+        XCTAssertTrue(help.contains("Xcode 27") && help.contains("Device menu"), help)
+    }
+
     func testAnAppsBundleIdentifierIsReadFromItsInfoPlist() throws {
         let app = FileManager.default.temporaryDirectory.appendingPathComponent("SimVerb-\(UUID().uuidString).app", isDirectory: true)
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)

@@ -13868,7 +13868,11 @@ clicks, drags, the wheel and the keyboard go to it.
   its CoreSimulator still carries them — and the Home button, the cursor
   and the note that offers Simulator.app all follow it, rather than
   leaving you tapping at a picture. A live picture is not the same thing:
-  the screen can arrive from a device that refuses the HID client.
+  the screen can arrive from a device that refuses the HID client. The
+  note says what still works (`ignoresTapsNote`: Device ▸'s simctl verbs),
+  and so does the setting's help (BROW-G3). How Simulator.app itself sends
+  input to an Xcode 27 guest is not yet known: no path past this one is
+  tried.
 - **The fallback** is `simctl io <device> screenshot`: no Xcode frameworks
   (or an Xcode that moved them) means a BMP three or four times a second,
   cut down to the pane with ImageIO off the main thread — a picture, not a

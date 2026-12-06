@@ -879,7 +879,8 @@ package enum SettingsSchema {
             requires: "browser.agentControl", heldWhenEditedOutside: true),
         SettingSpec(
             key: "browser.simulator", section: .browser, group: "Simulator", title: "An iOS simulator beside the terminal",
-            help: "The phone in the title bar: a simulator you can see and click, in the browser's column. Off: the phone goes from the title bar.",
+            help:
+                "The phone in the title bar: a simulator in the browser's column — live, and clickable where this Xcode lets other apps send taps (Xcode 27's simulators take taps only in Simulator.app; the Device menu's URL and app commands work either way). Off: the phone goes from the title bar.",
             kind: .toggle, defaultValue: .bool(true)),
     ]
 
