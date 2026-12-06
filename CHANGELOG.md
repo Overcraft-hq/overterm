@@ -365,6 +365,7 @@ version is tagged `v<version>`.
 - Database: a transaction left open in the console is shown with Commit and Roll Back; row saves wait for it, and closing the console or disconnecting asks first
 - Database: Import CSV… on a PostgreSQL, MySQL, MariaDB or SQLite table adds a file's rows in one transaction, its columns matched by name, asked first with what goes where
 - Notes: what an agent reads of a note has keys, tokens and passwords in it masked
+- Notes: searching the notes says how many weren't searched because iCloud hasn't downloaded them to this Mac
 
 ## 1.6.8 — 2026-11-26
 
