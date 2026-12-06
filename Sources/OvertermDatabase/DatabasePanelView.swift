@@ -124,9 +124,7 @@ package struct DatabasePanelView: View {
     private var header: some View {
         PanelHeader(title: "Database", group: nil, theme: theme) {
             Menu {
-                ForEach(DatabaseKind.allCases) { kind in
-                    Button(kind.title) { actions.edit(nil, kind) }
-                }
+                kindMenu
             } label: {
                 Image(systemName: "plus").font(.system(size: ChromeMetrics.text(11))).frame(width: 22, height: 22)
             }
@@ -160,9 +158,10 @@ package struct DatabasePanelView: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("No connections yet").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
-            Text("PostgreSQL, MySQL, SQLite, Redshift, ClickHouse, BigQuery, Redis, or Prometheus, Loki and Tempo — and S3 or Google Cloud Storage buckets. Passwords and keys stay in your keychain.")
+            // From the kinds' list, never a sentence that ages (DB-U4).
+            Text(verbatim: DatabaseKind.emptySentence)
                 .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
-            ForEach(DatabaseKind.allCases) { kind in
+            ForEach(DatabaseKind.featured) { kind in
                 Button {
                     actions.edit(nil, kind)
                 } label: {
@@ -171,10 +170,31 @@ package struct DatabasePanelView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.accentText)
             }
+            Menu {
+                kindMenu
+            } label: {
+                Label("More…", systemImage: "ellipsis.circle").font(.system(size: ChromeMetrics.text(11.5)))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .foregroundStyle(theme.accentText)
+            .accessibilityIdentifier("databaseMoreKinds")
             Spacer()
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
+    }
+
+    /// New Connection's kinds, a section a family.
+    @ViewBuilder private var kindMenu: some View {
+        ForEach(DatabaseKind.families) { entry in
+            Section(entry.family.title) {
+                ForEach(entry.kinds) { kind in
+                    Button(kind.title) { actions.edit(nil, kind) }
+                }
+            }
+        }
     }
 }
 

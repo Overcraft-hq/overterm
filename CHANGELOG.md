@@ -302,6 +302,7 @@ version is tagged `v<version>`.
 - Database: a saved query's click puts it in its console at the caret instead of running it (Run stays in its menu), ⌘K lists saved queries, Delete… asks first, and saving under a name already taken says "Replaces the one saved as …"
 - Database: a result's "Read only" is a button that says why its rows can't be edited, and a failed Save shows its whole error with the statements it ran
 - Database: PostgreSQL, Redshift, MySQL, MariaDB and ClickHouse connections take a pasted URL — postgres://, mysql://, mariadb://, clickhouse:// or a JDBC one — spread over the fields with its SSL mode; its password goes only to the password field, kept in the keychain
+- Database: New Connection's menu groups its kinds — SQL, documents and key-value, search, time series, streams and queues, storage — and the empty panel names a few with More… for the rest
 
 ## 1.6.8 — 2026-11-26
 

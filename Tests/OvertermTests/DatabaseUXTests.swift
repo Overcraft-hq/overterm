@@ -297,6 +297,21 @@ final class DatabaseUXTests: XCTestCase {
         XCTAssertNil(ServerURL("not a url"))
     }
 
+    // MARK: DB-U4
+
+    func testNewConnectionsKindsAreGroupedAndTheEmptyPanelCountsThem() {
+        let grouped = DatabaseKind.families.flatMap(\.kinds)
+        XCTAssertEqual(Set(grouped), Set(DatabaseKind.allCases), "every kind is in a family")
+        XCTAssertEqual(grouped.count, DatabaseKind.allCases.count, "and in one only")
+        XCTAssertEqual(DatabaseKind.families.first?.family, .sql)
+        XCTAssertEqual(DatabaseKind.families.last?.kinds, [.s3, .gcs])
+        let sentence = DatabaseKind.emptySentence
+        let more = DatabaseKind.allCases.filter { !$0.isStorage }.count - DatabaseKind.featured.count
+        XCTAssertTrue(sentence.contains("and \(more) more kinds"), sentence)
+        XCTAssertTrue(sentence.contains("Google Cloud Storage"), sentence)
+        XCTAssertTrue(sentence.hasSuffix("Passwords and keys stay in your keychain."))
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]
