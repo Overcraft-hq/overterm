@@ -4787,8 +4787,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     private func menuPaletteItems(skipping offered: [PaletteItem]) -> [PaletteItem] {
         guard let menu = NSApp.mainMenu else { return [] }
         let titles = Set(offered.filter { $0.group == .action }.map { PaletteCommands.normalized($0.title) })
+        // A row that names its command covers the item too, whatever its
+        // title says now ("Show the Note's Markdown" is Live Preview's).
+        let commands = Set(offered.compactMap(\.command))
         return PaletteCommands.commands(in: menu, skipping: titles).compactMap { found in
             let item = found.item
+            if let id = item.identifier?.rawValue, commands.contains(id) { return nil }
             // A feature switched off (Docker's Compose with Docker off) is
             // left out, as its hand-written rows are: the window's own
             // validation says so. What another responder answers (Save,
