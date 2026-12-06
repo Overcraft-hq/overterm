@@ -211,4 +211,37 @@ final class APIRunnerTests: XCTestCase {
         let list = try XCTUnwrap(folder.children?.first)
         XCTAssertEqual(APIRunner.bruCommand(for: [list], in: collection, environment: "it's"), "bru run 'Users/List.bru' --env 'it'\\''s'")
     }
+
+    // MARK: Passed or failed (API-U5)
+
+    private func result(_ status: Int?, tests: [Bool] = [], error: String? = nil) -> APIExecution.Result {
+        APIExecution.Result(
+            response: status.map { APIResponse(status: $0, headers: [], body: Data(), duration: 1) }, error: error,
+            tests: tests.enumerated().map { APITestResult(name: "t\($0.offset)", passed: $0.element) })
+    }
+
+    /// Tests and assertions alone decide when there are any; without them
+    /// the status does.
+    func testTestsDecideAndWithoutThemTheStatus() {
+        XCTAssertTrue(result(404, tests: [true]).succeeded, "a 404 its tests expect passes")
+        XCTAssertTrue(result(500, tests: [true, true]).succeeded)
+        XCTAssertFalse(result(200, tests: [true, false]).succeeded)
+        XCTAssertTrue(result(204).succeeded)
+        XCTAssertTrue(result(302).succeeded)
+        XCTAssertFalse(result(404).succeeded, "no tests: the status decides")
+        XCTAssertFalse(result(nil, tests: [true], error: "refused").succeeded, "nothing came back")
+        XCTAssertFalse(result(nil).succeeded)
+    }
+
+    /// The runner's counts and the agent's summary follow the same rule.
+    func testARunCountsATestPassing404AsPassed() {
+        let expected = APIRunner.Entry(url: dir.appendingPathComponent("a.bru"), name: "Missing", method: "GET", folder: "", state: .done, result: result(404, tests: [true]))
+        let broken = APIRunner.Entry(url: dir.appendingPathComponent("b.bru"), name: "Broken", method: "GET", folder: "", state: .done, result: result(404))
+        XCTAssertTrue(expected.passed)
+        XCTAssertFalse(broken.passed)
+        let summary = APIMCP.summary([expected, broken], title: "Users")
+        XCTAssertTrue(summary.hasPrefix("Ran Users: 2 of 2 requests, 1 passed, 1 failed."), summary)
+        XCTAssertTrue(summary.contains("✓ GET Missing — 404, tests 1/1"), summary)
+        XCTAssertTrue(summary.contains("✗ GET Broken — 404"), summary)
+    }
 }

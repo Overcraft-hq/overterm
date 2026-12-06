@@ -156,7 +156,9 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     and Terraform's roots — and it opens the right click's own menu: each
     row's is one list (`RowMenuEntry`, `SidebarRowMenus`,
     `TerraformRootMenu`) drawn by SwiftUI for the click and by AppKit for
-    the key. The API, Notes, Database, Docker and Kubernetes panels have no
-    keyboard rows yet (Esc alone) — A11Y-U2 (#58), P14 (#24). *Tested:* the
+    the key. The API panel's tree has keyboard rows but no `m` yet — its
+    row menu is still drawn only by SwiftUI; the Notes, Database, Docker
+    and Kubernetes panels have no keyboard rows yet (Esc alone) — A11Y-U2
+    (#58), P14 (#24). *Tested:* the
     `keyboard` scenario (`m` in each, content changing), and
     `TerraformPanelKeyTests`.

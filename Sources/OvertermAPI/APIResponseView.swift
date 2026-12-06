@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import SwiftUI
 
 /// The lower half of a request: what came back — status, time, size —
@@ -66,6 +67,22 @@ package struct APIResponseView: View {
                     .lineLimit(2)
                     .accessibilityIdentifier("apiError")
             }
+            // Where it went: the environment picked when Send was pressed,
+            // whatever has been picked since.
+            if let name = result.environmentName {
+                Label(name, systemImage: "globe")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text2)
+                    .help("Sent with the environment “\(name)”")
+                    .accessibilityLabel(Text(verbatim: "Sent with environment \(name)"))
+                    .accessibilityIdentifier("apiSentEnvironment")
+            } else if model.collection?.environments.isEmpty == false {
+                Label("No Environment", systemImage: "globe")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text3)
+                    .help("Sent with no environment")
+                    .accessibilityIdentifier("apiSentEnvironment")
+            }
             if !result.tests.isEmpty {
                 Text(verbatim: "\(result.passed)/\(result.tests.count) passed")
                     .font(.system(size: ChromeMetrics.text(11.5), weight: .medium))
@@ -87,7 +104,18 @@ package struct APIResponseView: View {
                 .help("Ask an agent about this request and its response")
                 .accessibilityIdentifier("apiAskAgent")
             }
-            if let response = result.response {
+            if result.response != nil {
+                Button {
+                    model.saveBody()
+                } label: {
+                    Image(systemName: "square.and.arrow.down").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text2)
+                .help("Save Body As… — the bytes as they came")
+                .accessibilityIdentifier("apiSaveBody")
+            }
+            if let response = result.response, response.bodyKind == .text {
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(model.rawBody ? response.text : response.prettyText, forType: .string)
@@ -123,12 +151,35 @@ package struct APIResponseView: View {
         switch model.responseTab {
         case .body:
             if let response = result.response {
+                let kind = response.bodyKind
                 VStack(spacing: 0) {
-                    APICodeView(
-                        text: .constant(model.rawBody ? response.rawDisplay : response.display), language: response.isJSON ? "json" : language(response),
-                        editable: false, wraps: model.rawBody, accessibilityIdentifier: "apiResponseBody")
+                    switch kind {
+                    case .text:
+                        APICodeView(
+                            text: .constant(model.rawBody ? response.rawDisplay : response.display),
+                            language: response.isJSON ? "json" : language(response),
+                            editable: false, wraps: model.rawBody, accessibilityIdentifier: "apiResponseBody", findable: true)
+                    case .image:
+                        if let image = NSImage(data: response.body) {
+                            ScrollView([.vertical, .horizontal]) {
+                                Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                                    .frame(maxWidth: max(image.size.width, 1), maxHeight: max(image.size.height, 1))
+                                    .padding(12)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityIdentifier("apiResponseImage")
+                        } else {
+                            binaryNote(response)
+                        }
+                    case .pdf:
+                        APIPDFPreview(data: response.body).accessibilityIdentifier("apiResponsePDF")
+                    case .binary:
+                        binaryNote(response)
+                    }
                     HStack {
-                        Toggle("Raw", isOn: $model.rawBody).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11)))
+                        if kind == .text {
+                            Toggle("Raw", isOn: $model.rawBody).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11)))
+                        }
                         Spacer()
                         Text(verbatim: response.contentType).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
@@ -157,6 +208,25 @@ package struct APIResponseView: View {
         case .tests:
             tests(result)
         }
+    }
+
+    /// A body that is neither text nor something to look at: its size and
+    /// type, never its bytes decoded as text.
+    private func binaryNote(_ response: APIResponse) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "doc.zipper").font(.system(size: ChromeMetrics.text(22))).foregroundStyle(theme.text3)
+            Text(verbatim: "\(APIResponse.formatSize(response.size)) of \(response.bodyKindTitle)")
+                .font(.system(size: ChromeMetrics.text(12), weight: .medium))
+                .foregroundStyle(theme.text2)
+                .accessibilityIdentifier("apiResponseBinary")
+            Text("A binary body isn't shown as text. Save it to open it in another app.")
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(theme.text3)
+                .multilineTextAlignment(.center)
+            Button("Save Body As…") { model.saveBody() }.controlSize(.small)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func language(_ response: APIResponse) -> String? {
@@ -261,5 +331,34 @@ package struct APIResponseView: View {
             .padding(12)
         }
         .accessibilityIdentifier("apiTestResults")
+    }
+}
+
+/// A PDF body, laid out by PDFKit.
+private struct APIPDFPreview: NSViewRepresentable {
+    let data: Data
+
+    /// The bytes the view shows: compared on an update, never the
+    /// document's own `dataRepresentation()`, which writes the whole PDF
+    /// out again (and differs from what came) on every SwiftUI update.
+    final class Coordinator {
+        var shown: Data?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.backgroundColor = .clear
+        view.document = PDFDocument(data: data)
+        context.coordinator.shown = data
+        return view
+    }
+
+    func updateNSView(_ view: PDFView, context: Context) {
+        guard context.coordinator.shown != data else { return }
+        context.coordinator.shown = data
+        view.document = PDFDocument(data: data)
     }
 }

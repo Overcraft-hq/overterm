@@ -124,8 +124,9 @@ extension TerminalWindowController {
     /// back to the terminal. Files (`FileTreeKey`: Space types the path in,
     /// F2 renames, ⌘⌫ moves to the Trash after asking), Overgit (its
     /// worktrees too), Sessions (⇧↩ a new tab), Snippets (↩ types it in,
-    /// `r` runs, `e` edits, ⌫ deletes after asking) and Terraform
-    /// (`TerraformPanelKey`); the other panels Esc alone. Overgit's
+    /// `r` runs, `e` edits, ⌫ deletes after asking), the API client's tree
+    /// (`APITreeKey`: ⌘↩ sends, ⌫ moves to the Trash after asking) and
+    /// Terraform (`TerraformPanelKey`); the other panels Esc alone. Overgit's
     /// Changes: Space stages, unstages or marks resolved, `c` goes to the
     /// commit message. `m` (⇧F10) opens the row's menu in every panel
     /// with keyboard rows (docs/vocabulary.md, rule 16). Only ever the
@@ -133,6 +134,9 @@ extension TerminalWindowController {
     package func sidebarKey(_ event: NSEvent) -> Bool {
         if sidebarPanel.panel == .files, let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags) {
             return fileTreeKey(key)
+        }
+        if sidebarPanel.panel == .api, let key = APITreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags) {
+            return apiTreeKey(key)
         }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         guard modifiers.isEmpty else { return false }
@@ -180,6 +184,18 @@ extension TerminalWindowController {
             }
         case .git:
             return overgitKey(key)
+        case .api:
+            let api = apiWorkspace
+            switch key {
+            case .down: api.moveTreeSelection(by: 1)
+            case .up: api.moveTreeSelection(by: -1)
+            case .right: api.expandTreeSelection()
+            case .left: api.collapseTreeSelection()
+            case .open:
+                guard let row = api.selectedTreeRow else { return false }
+                if row.item.isFolder { api.toggleFolder(row.id) } else { openInEditor(row.item.url) }
+            default: return false
+            }
         case .sessions:
             switch key {
             case .down: sidebarPanel.sessionKey = SidebarKeyList.move(from: keySession?.id, by: 1, in: sessions.shown.map(\.id))
@@ -230,6 +246,41 @@ extension TerminalWindowController {
         case .trash: trashItem(url)
         }
         return true
+    }
+
+    /// The API tree's own keys (API-U1) on the row picked: ⌘↩ sends a
+    /// request — its open tab's text, unsaved edits and all —, ⌫ moves it
+    /// to the Trash through the row menu's question. Nothing picked, or a
+    /// folder sent, is a beep.
+    @discardableResult
+    package func apiTreeKey(_ key: APITreeKey) -> Bool {
+        guard let row = apiWorkspace.selectedTreeRow else {
+            NSSound.beep()
+            return true
+        }
+        switch key {
+        case .send:
+            guard !row.item.isFolder else {
+                NSSound.beep()
+                return true
+            }
+            sendAPIRequest(row.item.url)
+        case .trash: trashItem(row.item.url)
+        }
+        return true
+    }
+
+    /// Sends the request at `url` as its editor tab holds it, else as saved.
+    package func sendAPIRequest(_ url: URL) {
+        let resolved = url.resolvingSymlinksInPath().path
+        let open = editor?.buffers.first { $0.url?.resolvingSymlinksInPath().path == resolved }
+        guard let text = open?.storage.string ?? (try? String(contentsOf: url, encoding: .utf8)) else { return NSSound.beep() }
+        let file = BruFile(parsing: text)
+        if file.isGRPC {
+            apiWorkspace.sendGRPC(file, at: url)
+        } else if !apiWorkspace.isSending(url) {
+            apiWorkspace.send(file, at: url)
+        }
     }
 
     /// `m` (⇧F10) on a row of Files, Sessions or Snippets: its menu — the

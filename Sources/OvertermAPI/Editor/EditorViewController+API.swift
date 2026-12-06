@@ -4,12 +4,24 @@ import AppKit
 /// over its text, every edit made there written into the text — so it is
 /// saved, undone and reloaded like any file.
 extension EditorViewController {
-    /// A `.bru` request gets its model; collection.bru, folder.bru and
-    /// environments are shown as text, being settings rather than requests.
+    /// A `.bru` request gets its model; collection.bru and folder.bru the
+    /// same tabs, where they apply, and an environment its table (API-U10)
+    /// — each over its text, which the eye shows.
     package func attachRequest(_ buffer: EditorBuffer) {
         guard let url = buffer.url, url.pathExtension == "bru", buffer.document.unavailable == nil else { return }
-        let model = APIRequestModel(url: url, text: buffer.storage.string, workspace: apiWorkspace)
-        guard model.file.isRequest else { return }
+        let kind = APIFileKind.of(url)
+        if kind == .environment {
+            let model = APIEnvironmentModel(url: url, text: buffer.storage.string, workspace: apiWorkspace)
+            model.onEdit = { [weak self, weak buffer] text in
+                guard let self, let buffer else { return }
+                self.replaceText(of: buffer, with: text)
+            }
+            buffer.requestPart = model
+            buffer.showsPreview = true
+            return
+        }
+        let model = APIRequestModel(url: url, text: buffer.storage.string, workspace: apiWorkspace, kind: kind)
+        guard kind != .request || model.file.isRequest else { return }
         model.onEdit = { [weak self, weak buffer] text in
             guard let self, let buffer else { return }
             self.replaceText(of: buffer, with: text)
@@ -73,8 +85,8 @@ extension EditorViewController {
     /// again for its file's new path.
     package func requestsMoved() {
         var changed = false
-        for buffer in buffers where buffer.request != nil && buffer.request?.url.standardizedFileURL != buffer.url?.standardizedFileURL {
-            buffer.request = nil
+        for buffer in buffers where buffer.apiPartURL != nil && buffer.apiPartURL?.standardizedFileURL != buffer.url?.standardizedFileURL {
+            buffer.requestPart = nil
             attachRequest(buffer)
             changed = true
         }
@@ -83,8 +95,8 @@ extension EditorViewController {
 
     /// The window's API client arrived (or changed): open requests use it.
     package func apiWorkspaceChanged() {
-        for buffer in buffers where buffer.request != nil {
-            buffer.request = nil
+        for buffer in buffers where buffer.apiPartURL != nil {
+            buffer.requestPart = nil
             attachRequest(buffer)
         }
         updatePreview()

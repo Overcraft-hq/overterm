@@ -9,16 +9,56 @@ package struct APIRequestView: View {
     @ObservedObject package var theme: ChromeTheme
 
     package var body: some View {
-        if model.file.isGRPC, let workspace = model.workspace {
+        if model.kind != .request {
+            settingsForm
+        } else if model.file.isGRPC, let workspace = model.workspace {
             GRPCRequestView(model: model, workspace: workspace, theme: theme)
         } else {
             http
         }
     }
 
+    /// A folder's or the collection's settings (API-U10): the request's own
+    /// tabs where they apply — headers, auth, vars, scripts, tests, docs —
+    /// with nothing to send.
+    private var settingsForm: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: settingsTitle).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
+                    .lineLimit(1)
+                Text(
+                    model.kind == .folder
+                        ? "What every request in this folder gets, unless the request says otherwise."
+                        : "What every request in the collection gets, unless a folder or the request says otherwise."
+                )
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Rectangle().fill(theme.border).frame(height: 1)
+            requestPane
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+        .background(theme.term)
+    }
+
+    private var settingsTitle: String {
+        if model.kind == .folder {
+            let name = model.file.value("name", in: "meta") ?? model.url.deletingLastPathComponent().lastPathComponent
+            return "Folder Settings — \(name)"
+        }
+        let name = model.workspace?.collection(containing: model.url)?.name ?? model.url.deletingLastPathComponent().lastPathComponent
+        return "Collection Settings — \(name)"
+    }
+
     private var http: some View {
         VStack(spacing: 0) {
             addressBar
+            notices
             Rectangle().fill(theme.border).frame(height: 1)
             VSplitView {
                 requestPane
@@ -58,6 +98,20 @@ package struct APIRequestView: View {
                 .foregroundStyle(theme.text)
                 .onSubmit { model.send() }
                 .accessibilityIdentifier("apiURL")
+            if model.certificateUnchecked {
+                // Relaxed: said where the address is, every time.
+                Image(systemName: "lock.slash")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(APIResponseView.statusColor(400))
+                    .help(
+                        model.hostExcepted
+                            ? "\(model.secureHost ?? "This host")'s certificate isn't checked — this collection's exception, on this Mac (Settings tab)"
+                            : "TLS certificates aren't checked — Settings ▸ API Client"
+                    )
+                    .accessibilityLabel(Text("Certificate not checked"))
+                    .accessibilityIdentifier("apiTLSUnchecked")
+            }
+            environmentChip
             Button {
                 model.send()
             } label: {
@@ -76,6 +130,7 @@ package struct APIRequestView: View {
             .accessibilityIdentifier("apiSend")
             Menu {
                 Button("Copy as cURL") { model.copyCurl() }
+                Button("Save Body As…") { model.saveBody() }.disabled(model.result?.response == nil)
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.url]) }
                 if let workspace = model.workspace {
                     Divider()
@@ -90,6 +145,61 @@ package struct APIRequestView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: ChromeMetrics.row(40))
+    }
+
+    /// The environment ⌘↩ sends with, and the panel's own menu to change
+    /// it. Not coloured: API environments have no production class yet
+    /// (docs/vocabulary.md, 8 — P10, decision D-3).
+    @ViewBuilder private var environmentChip: some View {
+        if let workspace = model.workspace, let collection = model.collection {
+            let name = workspace.pickedEnvironment(for: collection)
+            Menu {
+                APIEnvironmentMenuItems(workspace: workspace, collection: collection, actions: workspace.actions)
+            } label: {
+                Label(name ?? "No Environment", systemImage: "globe")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .lineLimit(1)
+                    .foregroundStyle(name == nil ? theme.text3 : theme.text2)
+            }
+            .menuStyle(.borderlessButton)
+            .padding(.horizontal, 8)
+            .frame(height: ChromeMetrics.row(22))
+            .background(Capsule().fill(theme.rowHover.opacity(0.7)))
+            // A long name is cut, never let to squeeze the URL.
+            .frame(maxWidth: 170)
+            .fixedSize(horizontal: false, vertical: true)
+            .help("The environment Send uses — the API panel's pick for this collection")
+            .accessibilityLabel(Text(verbatim: "Environment: \(name ?? "None")"))
+            .accessibilityIdentifier("apiRequestEnvironment")
+        }
+    }
+
+    // MARK: Under the address bar
+
+    /// What is wrong before anything is sent, a line each.
+    @ViewBuilder private var notices: some View {
+        if !model.undefinedVariables.isEmpty {
+            APINoticeLine(
+                text: undefinedText, symbol: "questionmark.circle", color: APIResponseView.statusColor(400), theme: theme
+            )
+            .accessibilityIdentifier("apiUndefinedVariables")
+        }
+        if let problem = model.curlProblem {
+            APINoticeLine(
+                text: "Copy as cURL: " + problem, symbol: "exclamationmark.triangle.fill", color: APIResponseView.statusColor(500), theme: theme,
+                dismiss: { model.curlProblem = nil }
+            )
+            .accessibilityIdentifier("apiCurlProblem")
+        }
+    }
+
+    /// "Not defined in “Local”: {{token}}" — where to define them is the
+    /// environment picked, or none is.
+    private var undefinedText: String {
+        let names = model.undefinedVariables.map { "{{\($0)}}" }.joined(separator: ", ")
+        if model.collection == nil { return "Not defined: " + names }
+        guard let environment = model.environmentName else { return "Not defined — no environment picked: " + names }
+        return "Not defined in “\(environment)”: " + names
     }
 
     // MARK: The request's tabs
@@ -185,16 +295,86 @@ package struct APIRequestView: View {
     }
 
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle("Encode the URL", isOn: Binding(get: { model.file.encodesURL }, set: { value in model.update { $0.encodesURL = value } }))
-                .toggleStyle(.checkbox)
-                .font(.system(size: ChromeMetrics.text(12)))
-                .foregroundStyle(theme.text)
-            Text("Spaces and characters a URL can't hold are percent-encoded before it is sent.")
-                .font(.system(size: ChromeMetrics.text(11)))
-                .foregroundStyle(theme.text3)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Encode the URL", isOn: Binding(get: { model.file.encodesURL }, set: { value in model.update { $0.encodesURL = value } }))
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: ChromeMetrics.text(12)))
+                    .foregroundStyle(theme.text)
+                settingNote("Spaces and characters a URL can't hold are percent-encoded before it is sent.")
+                // Bruno's own keys in the file's settings block: `timeout`
+                // (ms) and `followRedirects`; empty or "App's", none written.
+                HStack(spacing: 8) {
+                    Text("Timeout").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).frame(width: 110, alignment: .leading)
+                    TextField(
+                        String("App's — \(Settings.shared.apiTimeout) s"),
+                        text: Binding(
+                            get: { model.file.requestTimeout.map { String($0) } ?? "" },
+                            set: { text in
+                                let digits = text.filter(\.isNumber)
+                                model.update { $0.requestTimeout = Int(digits) }
+                            })
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+                    .frame(width: 140)
+                    .accessibilityIdentifier("apiTimeout")
+                    Text("ms").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                }
+                HStack(spacing: 8) {
+                    Text("Redirects").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).frame(width: 110, alignment: .leading)
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { model.file.followsRedirects.map { $0 ? 1 : 0 } ?? -1 },
+                            set: { pick in model.update { $0.followsRedirects = pick < 0 ? nil : pick == 1 } })
+                    ) {
+                        Text(Settings.shared.apiFollowRedirects ? "App's — follow" : "App's — don't follow").tag(-1)
+                        Text("Follow").tag(1)
+                        Text("Don't follow").tag(0)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("apiRedirects")
+                }
+                settingNote("Kept in the file's settings block, as Bruno keeps them; empty, the app's from Settings ▸ API Client.")
+                Divider().padding(.vertical, 4)
+                certificateSetting
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(12)
+    }
+
+    /// The host's certificate: checked, or let through for this collection
+    /// — Overterm's own folder, never the collection's files.
+    @ViewBuilder private var certificateSetting: some View {
+        if let host = model.secureHost, model.collection != nil {
+            Toggle(
+                "Don't check \(host)'s TLS certificate in this collection",
+                isOn: Binding(get: { model.hostExcepted }, set: { model.setHostExcepted($0) })
+            )
+            .toggleStyle(.checkbox)
+            .font(.system(size: ChromeMetrics.text(12)))
+            .foregroundStyle(theme.text)
+            .accessibilityIdentifier("apiTLSException")
+            settingNote(
+                Settings.shared.apiVerifyTLS
+                    ? "For a server with a self-signed certificate. Kept on this Mac, not in the collection; every other host is checked."
+                    : "Settings ▸ API Client checks no certificate at all now.")
+            if let problem = model.tlsProblem {
+                APINoticeLine(text: problem, symbol: "exclamationmark.triangle.fill", color: APIResponseView.statusColor(500), theme: theme)
+            }
+        } else {
+            settingNote("TLS certificates are checked as Settings ▸ API Client says; an HTTPS host can be let through here, for this collection.")
+        }
+    }
+
+    private func settingNote(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: ChromeMetrics.text(11)))
+            .foregroundStyle(theme.text3)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func binding(_ path: WritableKeyPath<BruFile, [BruPair]>) -> Binding<[BruPair]> {
@@ -203,6 +383,38 @@ package struct APIRequestView: View {
 
     private func textBinding(_ path: WritableKeyPath<BruFile, String?>) -> Binding<String> {
         Binding(get: { model.file[keyPath: path] ?? "" }, set: { value in model.update { $0[keyPath: path] = value.isEmpty ? nil : value } })
+    }
+}
+
+/// One line under the address bar: something to know before Send, said
+/// in words — never a beep alone (docs/vocabulary.md, 6).
+package struct APINoticeLine: View {
+    package let text: String
+    package let symbol: String
+    package let color: Color
+    @ObservedObject package var theme: ChromeTheme
+    package var dismiss: (() -> Void)?
+
+    package var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(color)
+            Text(verbatim: text)
+                .font(.system(size: ChromeMetrics.text(11.5)))
+                .foregroundStyle(theme.text2)
+                .lineLimit(2)
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
+            if let dismiss {
+                Button(action: dismiss) {
+                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -427,10 +639,22 @@ package struct APIBodyEditor: View {
                 .accessibilityIdentifier("apiBodyMode")
                 Spacer()
                 if model.file.bodyMode == .json {
-                    Button("Prettify") { prettify() }
+                    if let problem = model.prettifyProblem {
+                        // Beside the button, in JSONSerialization's words.
+                        Label {
+                            Text(verbatim: problem).lineLimit(1).truncationMode(.middle).help(problem)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(APIResponseView.statusColor(500))
+                        }
+                        .font(.system(size: ChromeMetrics.text(11)))
+                        .foregroundStyle(theme.text2)
+                        .accessibilityIdentifier("apiPrettifyProblem")
+                    }
+                    Button("Prettify") { model.prettifyBody() }
                         .buttonStyle(.plain)
                         .font(.system(size: ChromeMetrics.text(11.5)))
                         .foregroundStyle(theme.accentText)
+                        .accessibilityIdentifier("apiPrettify")
                 }
             }
             .padding(.horizontal, 10)
@@ -493,17 +717,6 @@ package struct APIBodyEditor: View {
         Binding(get: { model.file.body(mode) ?? "" }, set: { value in model.update { $0.setBody(mode, value) } })
     }
 
-    private func prettify() {
-        guard let text = model.file.body(.json), let data = text.data(using: .utf8),
-            let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
-            let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .withoutEscapingSlashes, .fragmentsAllowed])
-        else { return NSSound.beep() }
-        // JSONSerialization indents with two spaces and ` : `; Bruno's
-        // writer and most people use `: `.
-        let text2 = String(decoding: pretty, as: UTF8.self).replacingOccurrences(of: "\" : ", with: "\": ")
-        model.update { $0.setBody(.json, text2) }
-    }
-
     /// Picks a file for a multipart field: `@file(path)`, relative to the
     /// collection when it is inside it.
     private func pickFileButton(_ index: Int) -> some View {
@@ -532,28 +745,32 @@ package struct APIBodyEditor: View {
 package struct APIAuthEditor: View {
     @ObservedObject package var model: APIRequestModel
     @ObservedObject package var theme: ChromeTheme
+    /// The masked fields shown in the clear, by key — until the tab is left.
+    @State private var revealed: Set<String> = []
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("", selection: Binding(get: { model.file.authMode }, set: { mode in model.update { $0.authMode = mode } })) {
-                ForEach(BruFile.AuthMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+            Picker("", selection: Binding(get: { model.authMode }, set: { mode in model.setAuthMode(mode) })) {
+                ForEach(model.authModes, id: \.self) { mode in Text(mode.title).tag(mode) }
             }
             .labelsHidden()
             .fixedSize()
             .accessibilityIdentifier("apiAuthMode")
-            switch model.file.authMode {
+            switch model.authMode {
             case .none:
                 note("No auth is sent.")
             case .inherit:
                 note(inherited)
             case .bearer:
-                field("Token", "token", mode: .bearer)
+                field("Token", "token", mode: .bearer, secure: true, revealable: true)
+                secretOffer(.bearer)
             case .basic:
                 field("Username", "username", mode: .basic)
                 field("Password", "password", mode: .basic, secure: true)
             case .apikey:
                 field("Key", "key", mode: .apikey)
-                field("Value", "value", mode: .apikey)
+                field("Value", "value", mode: .apikey, secure: true, revealable: true)
+                secretOffer(.apikey)
                 Picker(
                     "Add to",
                     selection: Binding(
@@ -565,7 +782,7 @@ package struct APIAuthEditor: View {
                 }
                 .fixedSize()
             default:
-                note("\(model.file.authMode.title) is kept in the file as it is; Overterm doesn't send it yet — run this request with bru.")
+                note("\(model.authMode.title) is kept in the file as it is; Overterm doesn't send it yet — run this request with bru.")
             }
             Spacer()
         }
@@ -578,7 +795,17 @@ package struct APIAuthEditor: View {
         }
         // The collection's and folders' files only — not setup(for:), which
         // reads the environment and the keychain, on every draw of the tab.
-        let folders = collection.folders(containing: model.url).compactMap(BrunoCollection.folderFile)
+        var folderURLs = collection.folders(containing: model.url)
+        if model.kind == .folder {
+            // A folder inherits from the folders above it, not from itself.
+            if !folderURLs.isEmpty { folderURLs.removeLast() }
+            let above = folderURLs.compactMap(BrunoCollection.folderFile)
+            let mode =
+                above.reversed().first { $0.has("auth") && $0.defaultAuthMode != .inherit }?.defaultAuthMode
+                ?? (collection.collectionFile.flatMap { $0.has("auth") ? $0.defaultAuthMode : nil } ?? .none)
+            return mode == .none ? "Inherits — and nothing above it sets auth." : "Inherits \(mode.title) from the folder or collection above it."
+        }
+        let folders = folderURLs.compactMap(BrunoCollection.folderFile)
         let (_, mode) = APIRequestPlan.effectiveAuth(
             model.file,
             context: APIRequestPlan.Context(collectionRoot: collection.root, collectionFile: collection.collectionFile, folderFiles: folders))
@@ -589,20 +816,64 @@ package struct APIAuthEditor: View {
         Text(text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func field(_ title: String, _ key: String, mode: BruFile.AuthMode, secure: Bool = false) -> some View {
+    private func field(_ title: String, _ key: String, mode: BruFile.AuthMode, secure: Bool = false, revealable: Bool = false) -> some View {
         let binding = Binding(
             get: { model.file.value(key, in: "auth:\(mode.rawValue)") ?? "" },
             set: { value in model.update { $0.setValue(value, for: key, in: "auth:\(mode.rawValue)") } })
+        let id = "\(mode.rawValue).\(key)"
+        let masked = secure && !revealed.contains(id)
         return HStack(spacing: 8) {
             Text(title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).frame(width: 80, alignment: .leading)
             Group {
-                if secure { SecureField("", text: binding) } else { TextField("", text: binding) }
+                if masked { SecureField("", text: binding) } else { TextField("", text: binding) }
             }
             .textFieldStyle(.plain)
             .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
             .padding(.horizontal, 6)
             .frame(height: ChromeMetrics.row(24))
             .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowHover.opacity(0.6)))
+            .accessibilityIdentifier("apiAuth-\(id)")
+            if revealable {
+                Button {
+                    if revealed.contains(id) { revealed.remove(id) } else { revealed.insert(id) }
+                } label: {
+                    Image(systemName: masked ? "eye" : "eye.slash").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
+                }
+                .buttonStyle(.plain)
+                .help(masked ? "Show the \(title.lowercased())" : "Hide the \(title.lowercased())")
+                .accessibilityLabel(Text(masked ? "Show" : "Hide"))
+                .accessibilityIdentifier("apiAuthReveal-\(id)")
+            }
+        }
+    }
+
+    /// Under a credential typed into the file as it is: it would be
+    /// committed with it — keep it in the keychain as a secret of the
+    /// environment picked instead, `{{name}}` left in its place.
+    @ViewBuilder private func secretOffer(_ mode: BruFile.AuthMode) -> some View {
+        if let note = model.secretNote {
+            APINoticeLine(text: note, symbol: "key", color: theme.text2, theme: theme, dismiss: { model.secretNote = nil })
+                .padding(.leading, 76)
+                .accessibilityIdentifier("apiSecretNote")
+        }
+        if let offer = model.secretOffer(mode) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.lock").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(APIResponseView.statusColor(400))
+                if let environment = offer.environment {
+                    Text("Written into the .bru file as it is, and committed with it.")
+                        .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    Button("Move to a Secret of “\(environment)”" as String) { model.moveToSecret(offer) }
+                        .controlSize(.small)
+                        .help("Keeps the value in the keychain and puts {{\(offer.name)}} in the file")
+                        .accessibilityIdentifier("apiMoveToSecret")
+                } else {
+                    Text("Written into the .bru file as it is. Pick an environment to keep it in the keychain as a secret instead.")
+                        .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.leading, 88)
+            .accessibilityIdentifier("apiSecretOffer")
         }
     }
 }

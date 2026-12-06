@@ -810,6 +810,66 @@ package final class E2ERunner {
         }
         api.environmentName = "Local"
 
+        // ⌘K: the collection's requests, and a switch to each other environment.
+        app.showPalette(nil)
+        app.palette.query = "Missing"
+        let listed = app.palette.results.first { $0.group == .api && $0.title == "GET Missing" }
+        check("⌘K lists a request with its method", listed != nil, "\(app.palette.results.map(\.title))")
+        check("…and its folders", listed?.subtitle == "Shop API / Users", listed?.subtitle ?? "")
+        if let listed { app.choosePaletteItem(listed, run: true) } else { app.hidePalette() }
+        check(
+            "…and opens it", await eventually(3) { self.app.editor?.active?.url?.lastPathComponent == "Missing.bru" },
+            app.editor?.active?.url?.path ?? "none")
+        check("…picked in the tree too", api.selectedTreeRow?.item.name == "Missing", api.selectedTreeRow?.item.name ?? "none")
+        app.showPalette(nil)
+        app.palette.query = "Switch Environment"
+        let titles = app.palette.results.map(\.title)
+        check(
+            "⌘K offers the other environment, not the one picked",
+            titles.contains("Switch Environment to A very long staging environment name") && !titles.contains("Switch Environment to Local"), "\(titles)")
+        if let row = app.palette.results.first(where: { $0.title == "Switch Environment to A very long staging environment name" }) {
+            app.choosePaletteItem(row, run: true)
+        } else {
+            app.hidePalette()
+        }
+        check("…and switches to it", api.environmentName == "A very long staging environment name", api.environmentName ?? "none")
+        api.environmentName = "Local"
+
+        // The tree by keyboard (API-U1), the keys as the sidebar's key view hands them on.
+        func key(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) -> Bool {
+            guard
+                let event = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: app.window?.windowNumber ?? 0, context: nil,
+                    characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+            else { return false }
+            return app.sidebarKey(event)
+        }
+        app.focusColumn(.sidebar)
+        check("the tree takes the keyboard", app.focusedColumn == .sidebar)
+        api.treeSelection = nil
+        _ = key(125, "\u{F701}")
+        check("↓ picks the first row", api.selectedTreeRow?.item.name == "Users", api.selectedTreeRow?.item.name ?? "none")
+        _ = key(123, "\u{F702}")
+        check("← folds the folder", api.selectedTreeRow?.isExpanded == false && !api.treeRows.contains { $0.item.name == "Missing" })
+        _ = key(124, "\u{F703}")
+        _ = key(124, "\u{F703}")
+        check("→ unfolds it, then steps in", api.selectedTreeRow?.item.name == "Missing", api.selectedTreeRow?.item.name ?? "none")
+        check(
+            "a row says its method and name", api.selectedTreeRow?.accessibilityLabel(result: nil, sending: false) == "GET Missing",
+            api.selectedTreeRow?.accessibilityLabel(result: nil, sending: false) ?? "")
+        let missingURL = root.appendingPathComponent("Users/Missing.bru")
+        check("⌘↩ is the tree's", key(36, "\r", .command))
+        check("…and sends the request", await eventually(5) { api.result(for: missingURL)?.response?.status == 404 })
+        check("⌫ is the tree's", key(51, "\u{7F}"))
+        check("…and asks before the Trash", await eventually(3) { self.window.attachedSheet != nil })
+        if let sheet = window.attachedSheet {
+            window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+            _ = await eventually(2) { self.window.attachedSheet == nil }
+        }
+        check("Cancel leaves it", FileManager.default.fileExists(atPath: missingURL.path))
+        _ = key(53, "\u{1B}")
+        check("Esc gives the keyboard back", app.focusedColumn == .terminal)
+
         // Bruno's docs: marked in the panel, read rendered.
         let items = api.collection?.tree.children ?? []
         check(
@@ -852,6 +912,8 @@ package final class E2ERunner {
         check(
             "its test and assertion pass", model.result?.tests.count == 2 && model.result?.failed == 0,
             "\(model.result?.tests.map { "\($0.name): \($0.error ?? "ok")" } ?? [])")
+        await apiRequestViewChecks(model)
+        await apiResponseBodyChecks(model, editor: editor)
         // README's picture of the API client: a request, answered, its tests
         // passed — beside its collection, which the window may have left
         // for the tab's own folder meanwhile.
@@ -926,8 +988,10 @@ package final class E2ERunner {
         app.openInEditor(missing)
         check("the second request opens", await eventually(3) { editor.active?.url == missing && editor.active?.request != nil })
         if let second = editor.active?.request {
+            // The tree's ⌘↩ above sent it already: wait for this send's result, not that one.
+            let earlier = second.result
             second.send()
-            check("it is answered 404", await eventually(5) { second.result?.response?.status == 404 })
+            check("it is answered 404", await eventually(5) { second.result != earlier && second.result?.response?.status == 404 })
             check("and its assertion fails", second.result?.failed == 1 && second.result?.succeeded == false)
         }
         check("the panel marks both as sent", api.result(for: echo) != nil && api.result(for: missing) != nil)
@@ -966,6 +1030,55 @@ package final class E2ERunner {
                 "one passes, one fails", api.runner.passedCount == 1 && api.runner.failedCount == 1,
                 "\(api.runner.entries.map { "\($0.name): \($0.result?.response?.status ?? 0)" })")
         }
+        // A 404 its assertion expects: passed, in the run and in the panel.
+        let gone = root.appendingPathComponent("Users/Gone.bru")
+        write("Users/Gone.bru", BruFile.newRequest(name: "Gone", url: "{{baseUrl}}/status/404", seq: 2).text + "\nassert {\n  res.status: eq 404\n}\n")
+        api.ensureLoaded(for: gone)
+        if let item = BrunoCollection.load(root)?.item(at: gone) {
+            app.runAPI([item], title: "Gone")
+            check("a 404 its assertion expects runs", await eventually(5) { !api.runner.isRunning && api.runner.done == 1 })
+            check(
+                "…and passes", api.runner.passedCount == 1 && api.runner.failedCount == 0 && api.result(for: gone)?.succeeded == true,
+                "\(api.runner.entries.map { "\($0.name): \($0.result?.response?.status ?? 0) \($0.result?.tests.map(\.passed) ?? [])" })")
+        } else {
+            check("the 404 request is listed", false)
+        }
+        try? FileManager.default.removeItem(at: gone)
+
+        // Move Down and Move to Folder (API-U11): an unsaved edit saved first,
+        // only the seq rewritten, the move rename's own.
+        let shownRoot = api.root
+        api.setRoot(checkout)
+        write("Order/One.bru", BruFile.newRequest(name: "One", url: "{{baseUrl}}/one", seq: 1).text)
+        write("Order/Two.bru", BruFile.newRequest(name: "Two", url: "{{baseUrl}}/two", seq: 2).text)
+        api.loadNow()
+        let one = root.appendingPathComponent("Order/One.bru")
+        let two = root.appendingPathComponent("Order/Two.bru")
+        app.openInEditor(one)
+        if let item = api.treeItem(atPath: one.standardizedFileURL.path), let editor = app.editor,
+            await eventually(3, { editor.active?.url?.lastPathComponent == "One.bru" && editor.active?.request != nil }),
+            let model = editor.active?.request
+        {
+            model.setURL("{{baseUrl}}/one?kept=1")
+            check("Move Down is done", (try? app.reorderAPIItem(item, to: 1)) != nil)
+            api.loadNow()
+            check(
+                "…and the order is the new one", api.treeItem(atPath: root.appendingPathComponent("Order").standardizedFileURL.path)?.children?.map(\.name) == ["Two", "One"],
+                "\(api.treeItem(atPath: root.appendingPathComponent("Order").standardizedFileURL.path)?.children?.map(\.name) ?? [])")
+            let saved = (try? String(contentsOf: one, encoding: .utf8)) ?? ""
+            check("…the unsaved edit saved first, its seq the new one", saved.contains("one?kept=1") && saved.contains("seq: 2"), saved)
+        } else {
+            check("the request to move opens", false)
+        }
+        if let item = api.treeItem(atPath: two.standardizedFileURL.path) {
+            let moved = try? app.moveAPIItem(item, into: root.appendingPathComponent("Users"))
+            check(
+                "Move to Folder moves the file", moved.map { FileManager.default.fileExists(atPath: $0.path) } == true && !FileManager.default.fileExists(atPath: two.path),
+                moved?.path ?? "nil")
+            if let moved { try? FileManager.default.removeItem(at: moved) }
+        }
+        try? FileManager.default.removeItem(at: root.appendingPathComponent("Order"))
+        api.setRoot(shownRoot)
 
         // New Request, Postman's way: open, send, and only then save it —
         // with its collection's environment even when the panel has moved
@@ -995,6 +1108,8 @@ package final class E2ERunner {
             "its tab follows it there", editor.active?.url?.standardizedFileURL == named.standardizedFileURL,
             editor.active?.url?.path ?? "nil")
         check("and the draft is gone", !FileManager.default.fileExists(atPath: draft.path) && !api.isDraft(named))
+        await apiResponsePreviewChecks(server, root: root, editor: editor)
+        await apiSettingsFormChecks(root: root, editor: editor)
     }
 
     /// A checkout without a collection: the panel finds the API a tab's
@@ -1040,6 +1155,14 @@ package final class E2ERunner {
             if let model = editor.active?.request {
                 model.send()
                 check("and the server answers it", await eventually(5) { model.result?.response?.status == 200 }, model.result?.error ?? "")
+            }
+            // The same document with no server named: notes, in the panel's
+            // strip — no alert over the work.
+            if let document = APIImport.parseDocument(Data(E2EEchoServer.openAPI.utf8)) {
+                _ = try api.write(try OpenAPIImporter.make(document))
+                check("an import's notes wait in the panel's strip", api.importNotice?.summary.isEmpty == false, "\(String(describing: api.importNotice))")
+                check("…not in an alert", window.attachedSheet == nil)
+                api.importNotice = nil
             }
         } catch {
             check("the import succeeds", false, "\(error)")
