@@ -47,7 +47,8 @@ package final class APIRequestModel: ObservableObject {
     }
 
     package enum ResponseTab: String, CaseIterable, Identifiable {
-        case body, headers, timeline, tests
+        /// `events` only for an event stream's response (API-G11).
+        case body, events, headers, timeline, tests
         package var id: String { rawValue }
         package var title: String { rawValue.capitalized }
     }
@@ -80,6 +81,15 @@ package final class APIRequestModel: ObservableObject {
                 .map { [key = APIWorkspace.key(url)] in $0[key] }
                 .removeDuplicates()
                 .dropFirst()
+                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .store(in: &cancellables)
+            // An event stream's events as they come (API-G11), at most ten
+            // redraws a second however fast they come.
+            workspace.$streaming
+                .map { [key = APIWorkspace.key(url)] in $0[key]?.last?.id }
+                .removeDuplicates()
+                .dropFirst()
+                .throttle(for: .milliseconds(100), scheduler: DispatchQueue.main, latest: true)
                 .sink { [weak self] _ in self?.objectWillChange.send() }
                 .store(in: &cancellables)
             workspace.$sending
@@ -223,6 +233,9 @@ package final class APIRequestModel: ObservableObject {
 
     package var result: APIExecution.Result? { workspace?.result(for: url) }
     package var isSending: Bool { workspace?.isSending(url) == true }
+    /// The events of this request's event stream going on (API-G11); nil
+    /// when none is.
+    package var liveEvents: [APIStreamEvent]? { workspace?.liveEvents(for: url) }
     /// This request's responses this session, newest first (API-G3).
     package var history: [APIHistoryEntry] { workspace?.history(for: url) ?? [] }
 

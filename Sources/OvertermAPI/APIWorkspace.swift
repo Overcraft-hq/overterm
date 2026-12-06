@@ -818,17 +818,50 @@ package final class APIWorkspace: ObservableObject {
     private func dispatch(_ file: BruFile, at url: URL) {
         tasks[url]?.cancel()
         sending.insert(url)
+        streaming[url] = nil
         let setup = setup(for: url, file: file)
         let client = client(for: setup.collectionRoot)
         let scripts = scripts
+        let token = UUID()
+        sendTokens[url] = token
+        // An event stream's events, shown as they come; only this send's.
+        let onEvent: @Sendable (APIStreamEvent) -> Void = { [weak self] event in
+            guard let self else { return }
+            Task { @MainActor in self.liveEvent(event, for: url, token: token) }
+        }
         tasks[url] = Task { [weak self] in
-            let result = await APIExecution.run(setup, client: client, scripts: scripts)
-            guard let self, !Task.isCancelled else { return }
+            let result = await APIExecution.run(setup, client: client, scripts: scripts, onEvent: onEvent)
+            // Still this send's: a stream stopped keeps what came (`cancel`);
+            // a send replaced or cancelled before its answer is dropped.
+            guard let self, self.sendTokens[url] == token else { return }
+            self.sendTokens[url] = nil
+            self.streaming[url] = nil
             self.record(result, for: url, setup: APIRunSnapshot(setup))
             self.sending.remove(url)
             self.tasks[url] = nil
         }
     }
+
+    /// An event stream's events while it runs (API-G11), by request: from
+    /// its first event to its end, when the result has them all.
+    @Published package private(set) var streaming: [URL: [APIStreamEvent]] = [:]
+    /// Which send of a request is the one going on.
+    private var sendTokens: [URL: UUID] = [:]
+    /// The most a live list keeps; the response has every one.
+    package static let liveEventLimit = 2000
+
+    private func liveEvent(_ event: APIStreamEvent, for url: URL, token: UUID) {
+        guard sendTokens[url] == token else { return }
+        var list = streaming[url] ?? []
+        list.append(event)
+        // Each hop to the main actor is its own task: put back in order.
+        if list.count > 1, list[list.count - 2].id > event.id { list.sort { $0.id < $1.id } }
+        if list.count > Self.liveEventLimit { list.removeFirst(list.count - Self.liveEventLimit) }
+        streaming[url] = list
+    }
+
+    /// The events of `url`'s stream going on; nil when none is.
+    package func liveEvents(for url: URL) -> [APIStreamEvent]? { streaming[Self.key(url)] }
 
     /// Runs a request and waits for it — the runner's and agents' way in.
     package func run(_ file: BruFile, at url: URL?, environment: EnvironmentChoice = .panel) async -> APIExecution.Result {
@@ -844,6 +877,10 @@ package final class APIWorkspace: ObservableObject {
     package func cancel(_ url: URL) {
         let url = Self.key(url)
         tasks[url]?.cancel()
+        // An event stream that has begun ends with what came: its send
+        // finishes and is recorded, "Stopped" (API-G11).
+        guard streaming[url] == nil else { return }
+        sendTokens[url] = nil
         tasks[url] = nil
         sending.remove(url)
     }

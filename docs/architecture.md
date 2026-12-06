@@ -3803,7 +3803,13 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   see exactly what Send would. AWS, digest, NTLM and OAuth 2 are kept in
   the file and say "run with bru". One `URLSession` per collection keeps
   its cookies together; its delegates are plain classes, called on the
-  session's queue (CLAUDE.md).
+  session's queue (CLAUDE.md). A body is read as it comes
+  (`bytes(for:)`): a `text/event-stream` response's events
+  (`APIEventParser`, the HTML standard's rules) are handed on one by one
+  (`onEvent` → `APIWorkspace.streaming`, the response pane's live list),
+  with the time to the first; Stop ends it, the events that came kept as
+  the response (`streamEnd`), which then has an Events tab (API-G11).
+  WebSocket requests are a later step.
 - **Scripts and tests** (`APIScriptRuntime`, `APIScriptPrelude`,
   `APIExecution`): each script in a fresh JavaScriptCore context on a
   queue of its own, with JSC's execution time limit (looked up with
