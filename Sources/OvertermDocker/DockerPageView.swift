@@ -284,7 +284,11 @@ package struct DockerPageView: View {
         case .running where page.section == .models: DockerModelsView(page: page, theme: theme, actions: actions)
         case .running:
             if page.isEmpty {
-                empty("No containers", "Run one — `docker run`, or `docker compose up` in a checkout — and it shows here.")
+                empty(
+                    "No containers", DockerPageModel.noContainersDetail,
+                    actions: DockerPageModel.EmptyAction.allCases.map { action in
+                        ResourceStateAction(action.title, help: action.help, isDefault: action == .run) { page.perform(action) }
+                    })
             } else {
                 // The list keeps its place whether or not the detail is
                 // beside it: moved into another container, SwiftUI made
@@ -502,8 +506,8 @@ package struct DockerPageView: View {
         return []
     }
 
-    private func empty(_ title: String, _ detail: String) -> some View {
-        ResourceStateView(symbol: "shippingbox", title: title, detail: detail, markdown: true, identifier: "docker.empty", theme: theme)
+    private func empty(_ title: String, _ detail: String, actions: [ResourceStateAction] = []) -> some View {
+        ResourceStateView(symbol: "shippingbox", title: title, detail: detail, markdown: true, actions: actions, identifier: "docker.empty", theme: theme)
     }
 
     private func down(_ reason: String) -> some View {

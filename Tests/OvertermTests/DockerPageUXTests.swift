@@ -168,6 +168,20 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertTrue(DockerEngineMark.remoteHelp(host: "build-box").contains("build-box"))
     }
 
+    // MARK: DOCK-U11
+
+    @MainActor
+    func testTheEmptyContainersListOffersRunAndImages() {
+        let page = DockerPageModel(docker: DockerModel(endpoint: { nil }))
+        XCTAssertTrue(page.isEmpty)
+        XCTAssertEqual(DockerPageModel.EmptyAction.allCases.map(\.title), ["Run an Image…", "Pull an Image…"], "a window comes first: an ellipsis")
+        page.perform(.run)
+        XCTAssertEqual(page.runSpec?.image, "", "Run's window, as n opens it")
+        page.runSpec = nil
+        page.perform(.images)
+        XCTAssertEqual(page.section, .images)
+    }
+
     func testBuildsAndModelsAreFiltered() {
         let builds = [
             DockerBuildRecord(

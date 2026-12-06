@@ -241,6 +241,7 @@ version is tagged `v<version>`.
 - Docker: the page opens where it was left — its section, Running only, the order, folded projects, each detail's tab, each list's selection and order — kept across launches (never the filter)
 - Docker: VoiceOver names the page's icon buttons — Keys, the menus, fold, Scan Again, a project's and a service's verbs, a copy's stop — the filter says whose section it filters, and the Images, Volumes and Networks rows say what they hold
 - Docker: the engine menu's contexts are a real choice, the one in use ticked by the menu, and a remote engine's card is outlined and marked Remote, its host named
+- Docker: an empty Containers list offers Run an Image… (the Run window, as n) and Pull an Image… (Images) instead of only a sentence
 
 ## 1.6.8 — 2026-11-26
 

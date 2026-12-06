@@ -1047,6 +1047,40 @@ package final class DockerPageModel: ObservableObject {
         }
     }
 
+    /// What the empty Containers list offers (DOCK-U11): the page's own
+    /// Run… (`n`), and Images, to pull one first. A checkout with a compose
+    /// file lists its project instead, its Up a click away.
+    package enum EmptyAction: Equatable, CaseIterable {
+        case run, images
+
+        package var title: String {
+            switch self {
+            case .run: "Run an Image…"
+            case .images: "Pull an Image…"
+            }
+        }
+
+        package var help: String {
+            switch self {
+            case .run: "The Run window: an image, its ports, volumes and environment (" + DockerKey.run.key + ")"
+            case .images: "Images, where one is pulled by name or found on Docker Hub (2)"
+            }
+        }
+    }
+
+    package static let noContainersDetail =
+        "Run an image, or `docker compose up` in a checkout — the selected tab's compose project is listed here before it runs."
+
+    /// The empty list's buttons: Run's window, or Images.
+    package func perform(_ action: EmptyAction) {
+        switch action {
+        case .run: runSpec = DockerRunSpec(image: "")
+        case .images:
+            section = .images
+            focusList += 1
+        }
+    }
+
     package static let noContainerSelected = "No container is selected."
     package static let noClient = "Its image is no database's this page knows: no client of its own."
     package static let noPort = "It publishes no port a browser opens."
