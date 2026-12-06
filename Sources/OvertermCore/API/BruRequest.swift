@@ -73,7 +73,7 @@ extension BruFile {
         }
 
         /// Sent by Overterm; the rest are kept in the file and run by `bru`.
-        package var isSupported: Bool { [.none, .inherit, .bearer, .basic, .apikey].contains(self) }
+        package var isSupported: Bool { [.none, .inherit, .bearer, .basic, .apikey, .awsv4].contains(self) }
     }
 
     // MARK: meta

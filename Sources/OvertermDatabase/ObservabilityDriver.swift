@@ -220,7 +220,7 @@ package actor ObservabilityDriver: DatabaseDriver {
             "/api/search",
             ["q": query, "start": "\(Int(start.timeIntervalSince1970))", "end": "\(Int(end.timeIntervalSince1970))", "limit": "\(min(limit, 500))"])
         var result = ObservabilityRows.result(.traces(try ObservabilityParse.tempoSearch(data)), limit: limit)
-        if result.rows.isEmpty { result.message = "No traces in the \(range.title.lowercased())." }
+        if result.rows.isEmpty { result.message = "No traces in the \(range.phrase)." }
         return result
     }
 

@@ -33,7 +33,19 @@ package enum DatabaseRowMenus {
         // Redis's own page is its Server Info: the shared one's reads are its agents'.
         if connection.kind.features.contains(.monitoring), !connection.kind.isRedis { entries.append(.item("Server") { actions.server(connection) }) }
         if connection.kind.features.contains(.users) { entries.append(.item("Users & Roles") { actions.users(connection) }) }
-        if session.isOpen {
+        if session.isOpen, session.transactionOpen {
+            // The open transaction is rolled back with its connection (DB-G8).
+            entries.append(
+                .item("Disconnect…") {
+                    actions.confirm(
+                        DatabaseProduction.guarded(
+                            WriteConfirmation(
+                                title: "Disconnect “\(connection.name)”?", scope: connection.name,
+                                detail: "A transaction the console opened is still open: disconnecting rolls it back — what it changed is lost.",
+                                button: "Disconnect", destroys: true), on: connection)
+                    ) { model.disconnect(connection) }
+                })
+        } else if session.isOpen {
             entries.append(.item("Disconnect") { model.disconnect(connection) })
         } else {
             entries.append(
@@ -42,12 +54,30 @@ package enum DatabaseRowMenus {
                     Task { await session.reconnect() }
                 })
         }
-        entries += [
-            .divider,
-            .item("Edit Connection…") { actions.edit(connection, nil) },
-            .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
-            .item("Delete Connection…", destructive: true) { actions.delete(connection) },
-        ]
+        entries +=
+            [
+                .divider,
+                .item("Edit Connection…") { actions.edit(connection, nil) },
+                .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
+            ] + moves(connection, model: model, actions: actions) + [
+                .item("Delete Connection…", destructive: true) { actions.delete(connection) }
+            ]
+        return entries
+    }
+
+    /// Move Up and Move Down among its group's (DB-G13); one that can't, left out.
+    private static func moves(_ connection: DatabaseConnection, model: DatabaseModel, actions: DatabaseActions) -> [RowMenuEntry] {
+        var entries: [RowMenuEntry] = []
+        for (step, title) in [(-1, "Move Up"), (1, "Move Down")] where DatabaseConnectionGroups.moved(connection, by: step, in: model.store.connections) != nil {
+            entries.append(
+                .item(title) {
+                    do {
+                        try model.store.move(connection, by: step)
+                    } catch {
+                        actions.report(error)
+                    }
+                })
+        }
         return entries
     }
 
@@ -99,7 +129,7 @@ package enum DatabaseRowMenus {
         connection.readOnly ? .unavailable(title) : .item(title, destructive: destructive, action: action)
     }
 
-    package static func table(_ table: CatalogTable, connection: DatabaseConnection, actions: DatabaseActions) -> [RowMenuEntry] {
+    package static func table(_ table: CatalogTable, connection: DatabaseConnection, actions: DatabaseActions, session: DatabaseSession? = nil) -> [RowMenuEntry] {
         let run = { (sql: String) in actions.run(connection, sql) }
         if connection.kind == .kafka, table.schema == KafkaText.topicsSchema {
             return [
@@ -181,6 +211,25 @@ package enum DatabaseRowMenus {
             .item("Copy Name") { copy(table.name) },
             .item("Copy Qualified Name") { copy(qualified(table, on: connection)) },
             .item("Copy SELECT") { copy(select(table, limit: 100, on: connection)) },
+        ] + ddlEntry(table, connection: connection, session: session) + importEntry(table, connection: connection, actions: actions)
+    }
+
+    /// Import CSV… (DB-G9): a table's, where rows are added — never a view's, nor on a read-only connection.
+    private static func importEntry(_ table: CatalogTable, connection: DatabaseConnection, actions: DatabaseActions) -> [RowMenuEntry] {
+        guard CSVImport.kinds.contains(connection.kind), !table.isView, !connection.readOnly else { return [] }
+        return [.divider, .item("Import CSV…") { actions.importCSV(connection, table) }]
+    }
+
+    /// Copy DDL (DB-G4): the table's definition, read when asked.
+    private static func ddlEntry(_ table: CatalogTable, connection: DatabaseConnection, session: DatabaseSession?) -> [RowMenuEntry] {
+        guard let session, TableStructure.kinds.contains(connection.kind) else { return [] }
+        return [
+            .item("Copy DDL") {
+                Task { @MainActor in
+                    let structure = await session.loadStructure(table.name, in: table.schema, isView: table.isView)
+                    if let ddl = structure?.ddl { copy(ddl) }
+                }
+            }
         ]
     }
 
@@ -239,11 +288,13 @@ package enum DatabaseRowMenus {
         }
         entries.append(.divider)
         if session.isOpen { entries.append(.item("Disconnect") { model.disconnect(connection) }) }
-        entries += [
-            .item("Edit Connection…") { actions.edit(connection, nil) },
-            .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
-            .item("Delete Connection…", destructive: true) { actions.delete(connection) },
-        ]
+        entries +=
+            [
+                .item("Edit Connection…") { actions.edit(connection, nil) },
+                .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
+            ] + moves(connection, model: model, actions: actions) + [
+                .item("Delete Connection…", destructive: true) { actions.delete(connection) }
+            ]
         return entries
     }
 
@@ -289,12 +340,67 @@ package enum DatabaseRowMenus {
             .item("Download…") { actions.download(session, bucket, object) },
             .divider,
             .item("Copy Path") { copy(session.client.path(bucket: bucket, key: object.key)) },
-            .item("Copy Link") { actions.copyLink(session, bucket, object.key) },
         ]
+        // S3's link is presigned: how long it stays good is picked (DB-G11).
+        if session.connection.kind == .s3 {
+            entries.append(
+                .submenu(
+                    "Copy Link",
+                    StorageCopy.linkLifetimes.map { lifetime in
+                        .item(lifetime.title) { actions.copyLinkValid(session, bucket, object.key, lifetime.seconds) }
+                    }))
+        } else {
+            entries.append(.item("Copy Link") { actions.copyLink(session, bucket, object.key) })
+        }
         if !session.connection.readOnly {
-            entries += [.divider, .item("Delete…", destructive: true) { actions.deleteObjects(session, bucket, [object.key], parent) }]
+            // Copied on the server; Rename and Move delete the old key once
+            // the copy is there. Asked first over a file already at the
+            // target, and always on production (`StorageCopy.question`).
+            let key = object.key
+            entries += [
+                .divider,
+                .item("Rename…") {
+                    actions.rename("Rename \(StorageCopy.name(of: key))", StorageCopy.name(of: key)) { name in
+                        guard let renamed = StorageCopy.renamed(key, to: name) else { return }
+                        copyObject(key, to: renamed, move: true, bucket: bucket, parent: parent, session: session, actions: actions)
+                    }
+                },
+                .item("Move…") {
+                    actions.rename("Move \(StorageCopy.name(of: key)) — its whole key", key) { typed in
+                        guard let moved = StorageCopy.moved(to: typed) else { return }
+                        copyObject(key, to: moved, move: true, bucket: bucket, parent: parent, session: session, actions: actions)
+                    }
+                },
+                .item("Copy…") {
+                    actions.rename("Copy \(StorageCopy.name(of: key)) to", StorageCopy.copyName(key)) { typed in
+                        guard let target = StorageCopy.moved(to: typed) else { return }
+                        copyObject(key, to: target, move: false, bucket: bucket, parent: parent, session: session, actions: actions)
+                    }
+                },
+                .divider,
+                .item("Delete…", destructive: true) { actions.deleteObjects(session, bucket, [object.key], parent) },
+            ]
         }
         return entries
+    }
+
+    /// A Rename, Move or Copy of a stored file: whether the target is
+    /// taken read first, then asked where `StorageCopy.question` says.
+    private static func copyObject(
+        _ key: String, to target: String, move: Bool, bucket: String, parent: String, session: StorageSession, actions: DatabaseActions
+    ) {
+        guard key != target else { return }
+        Task { @MainActor in
+            let exists = await session.exists(target, in: bucket)
+            let path = session.client.path(bucket: bucket, key: target)
+            guard let question = StorageCopy.question(key, to: target, move: move, exists: exists, path: path, on: session.connection) else {
+                await session.copy(key, in: bucket, to: target, move: move, refreshing: parent)
+                return
+            }
+            actions.confirm(question) {
+                Task { await session.copy(key, in: bucket, to: target, move: move, refreshing: parent) }
+            }
+        }
     }
 
     package static func copy(_ text: String) {

@@ -181,11 +181,17 @@ package struct ActivityPortRow: ResourceTableRow, Sendable {
 
     package var backlogFull: Bool { backlogLimit > 0 && backlog >= backlogLimit }
 
+    /// A tunnel-published row's help (ACT-G9): bound to this Mac alone,
+    /// reached from outside through its client. The outside address isn't
+    /// read — that would be a request to another program's endpoint (D-18).
+    package static let publishedHelp =
+        "Bound to this Mac alone, but a tunnel client is connected to it: whoever reaches the tunnel reaches it — for ngrok or cloudflared, the internet. Its outside address isn't read here."
+
     /// "This Mac" or "Network" (6.1), the one address it is bound to, or
-    /// who forwards it.
+    /// the tunnel client that publishes it (ACT-G9).
     package var reach: String {
         if kind == .unix { return "This Mac · socket file" }
-        if let forwardedBy { return "forwarded by \(forwardedBy)" }
+        if let forwardedBy { return "published by \(forwardedBy)" }
         switch scope {
         case .thisMac: return "This Mac"
         case .network: return "Network"

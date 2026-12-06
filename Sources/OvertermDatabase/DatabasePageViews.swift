@@ -7,10 +7,16 @@ package struct DatabaseSlotActions {
     /// button, with what was typed (when a name was asked, the caller checks it).
     package var confirm: (_ confirmation: WriteConfirmation, _ then: @escaping (_ typed: String) -> Void) -> Void
     package var close: () -> Void
+    /// A statement put in the connection's console, for Explain (DB-G5).
+    package var toConsole: (_ connection: DatabaseConnection, _ sql: String) -> Void
 
-    package init(confirm: @escaping (_ confirmation: WriteConfirmation, _ then: @escaping (_ typed: String) -> Void) -> Void, close: @escaping () -> Void) {
+    package init(
+        confirm: @escaping (_ confirmation: WriteConfirmation, _ then: @escaping (_ typed: String) -> Void) -> Void, close: @escaping () -> Void,
+        toConsole: @escaping (_ connection: DatabaseConnection, _ sql: String) -> Void = { _, _ in }
+    ) {
         self.confirm = confirm
         self.close = close
+        self.toConsole = toConsole
     }
 }
 
@@ -291,7 +297,13 @@ package struct DatabaseServerView: View {
                                 .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.dimText)
                             }
                             .padding(.horizontal, 12).padding(.vertical, 5)
-                            .contextMenu { Button("Copy Statement") { RedisChrome(theme: theme).copy(OpsText.maskSecrets(query.statement)) } }
+                            .contextMenu {
+                                Button("Copy Statement") { RedisChrome(theme: theme).copy(OpsText.maskSecrets(query.statement)) }
+                                // The server's text, normalized: its values may need putting back (DB-G5).
+                                if let connection = model.session?.connection, QueryPlan.kinds.contains(connection.kind) {
+                                    Button("Explain in Console") { actions.toConsole(connection, QueryPlan.fromSlowQuery(query.statement)) }
+                                }
+                            }
                         }
                     }
                 }
@@ -540,6 +552,8 @@ package struct DatabaseUsersView: View {
                     : "\n\nType its name to drop it."),
             button: "Drop", typedName: user.name, critical: true, destroys: true)
         confirmation.cancel = "Cancel"
+        // On production its scope says so; the user's name stays the one typed.
+        if let connection = model.session?.connection { confirmation = DatabaseProduction.guarded(confirmation, on: connection) }
         actions.confirm(confirmation) { typed in
             // The name typed, or nothing is dropped.
             guard typed == user.name else { return model.refuse("“\(typed)” isn't \(user.name) — nothing was dropped.") }
@@ -553,14 +567,25 @@ package struct DatabaseUsersView: View {
 }
 
 /// A user statement's confirmation: every statement as shown (passwords
-/// masked), then sent.
+/// masked), then sent — on production only with the connection's name
+/// typed (DB-G2).
 @MainActor
 package enum UsersConfirm {
     package static func ask(_ title: String, _ statements: [UserStatement], button: String, model: DatabaseUsersModel, actions: DatabaseSlotActions) {
-        let end = model.statementsAreSQL ? ";" : ""
-        let confirmation = WriteConfirmation(
-            title: title, scope: model.name, detail: statements.map { $0.shown + end }.joined(separator: "\n"), button: button)
-        actions.confirm(confirmation) { _ in Task { _ = await model.run(statements) } }
+        let confirmation = question(title, statements, button: button, sql: model.statementsAreSQL, on: model.session?.connection)
+        actions.confirm(confirmation) { typed in
+            guard DatabaseProduction.accepts(typed, for: confirmation) else { return }
+            Task { _ = await model.run(statements) }
+        }
+    }
+
+    /// The question itself: the connection by name, every statement as
+    /// shown; on production its scope red and its name typed. Pure.
+    package static func question(_ title: String, _ statements: [UserStatement], button: String, sql: Bool, on connection: DatabaseConnection?) -> WriteConfirmation {
+        let end = sql ? ";" : ""
+        let question = WriteConfirmation(
+            title: title, scope: connection?.name, detail: statements.map { $0.shown + end }.joined(separator: "\n"), button: button)
+        return connection.map { DatabaseProduction.guarded(question, on: $0) } ?? question
     }
 }
 

@@ -66,4 +66,36 @@ final class KubeKeySheetTests: XCTestCase {
         XCTAssertTrue(KubeKeySheet.passesThrough("/"))
         XCTAssertFalse(KubeKeySheet.passesThrough("⌫"))
     }
+
+    // MARK: SET-G4
+
+    /// Settings ▸ Keyboard Shortcuts lists the pages' own keys, read only:
+    /// Docker's, Kubernetes' and Activity's tables, as their `?` reads
+    /// them — never the window's commands, which are rows of their own.
+    @MainActor func testThePagesOwnKeysAreListedInKeyboardShortcuts() {
+        XCTAssertTrue(Set(KeySheet.pageKeys.map(\.page)).isSuperset(of: ["Docker", "Kubernetes", "Activity"]))
+        let all = SettingsSection.pageKeyRows("")
+        XCTAssertTrue(all.contains { $0.heading == "Docker page · The selection" && $0.rows.contains { $0.keys == "l" && $0.title == "Logs" } })
+        XCTAssertTrue(all.contains { $0.heading.hasPrefix("Kubernetes page · ") && $0.rows.contains { $0.keys == KubernetesKey.cordon.key } })
+        XCTAssertTrue(all.contains { $0.heading.hasPrefix("Activity page · ") })
+        XCTAssertFalse(all.contains { $0.heading.hasSuffix(KubeKeyGroup.window.title) }, "the window's commands are KeyCommands' rows")
+        XCTAssertEqual(
+            all.filter { $0.heading.hasPrefix("Kubernetes page") }.reduce(0) { $0 + $1.rows.count },
+            KubernetesKey.allCases.count, "every key of the table, once")
+    }
+
+    /// A search finds a page's key by its words or its page's name, and
+    /// counts it among Keyboard Shortcuts' matches.
+    @MainActor func testASearchFindsAPagesKeys() {
+        let fake = KeySheet.PageKeys(page: "Fake") {
+            [KeySheetGroup(title: "Keys in the list", rows: [KeySheetRow(key: "l", title: "Logs"), KeySheetRow(key: "y", title: "Inspect")])]
+        }
+        XCTAssertEqual(SettingsSection.pageKeyRows("", pages: [fake]).map(\.heading), ["Fake page · Keys in the list"])
+        XCTAssertEqual(SettingsSection.pageKeyRows("inspect", pages: [fake]).first?.rows.map(\.keys), ["y"])
+        XCTAssertEqual(SettingsSection.pageKeyRows("fake page", pages: [fake]).first?.rows.count, 2, "the page's name finds all its keys")
+        XCTAssertEqual(SettingsSection.pageKeyRows("keyboard", pages: [fake]).first?.rows.count, 2, "the section's title too")
+        XCTAssertTrue(SettingsSection.pageKeyRows("nothing like it", pages: [fake]).isEmpty)
+        XCTAssertTrue(SettingsSection.shortcuts.matches("cordon"), "Kubernetes' u, found from Settings' search")
+        XCTAssertGreaterThan(SettingsSection.shortcuts.matchCount("cordon"), 0)
+    }
 }

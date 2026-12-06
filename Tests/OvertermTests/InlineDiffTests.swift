@@ -80,6 +80,29 @@ final class InlineDiffTests: XCTestCase {
         XCTAssertEqual(InlineDiff.step(fromLine: 1, forward: false, in: hunks), 2, "round the file")
     }
 
+    /// EDIT-G10: which change a press on the gutter's bar means, and what
+    /// its popover says.
+    func testAPressOnTheGutterAndItsPopover() {
+        let hunks = [
+            InlineDiffHunk(lines: 1..<2, baseLines: 1..<2, removed: ["x"]),
+            InlineDiffHunk(lines: 4..<4, baseLines: 4..<5, removed: ["y"]),
+            InlineDiffHunk(lines: 7..<9, baseLines: 8..<8, removed: []),
+        ]
+        XCTAssertEqual(InlineDiff.hunk(pressedAt: 1, in: hunks), 0)
+        XCTAssertEqual(InlineDiff.hunk(pressedAt: 4, in: hunks), 1, "a deletion's mark, from the line under it")
+        XCTAssertEqual(InlineDiff.hunk(pressedAt: 3, in: hunks), 1, "…or the line above it")
+        XCTAssertEqual(InlineDiff.hunk(pressedAt: 8, in: hunks), 2)
+        XCTAssertNil(InlineDiff.hunk(pressedAt: 0, in: hunks), "no mark there: the line is selected as before")
+        XCTAssertNil(InlineDiff.hunk(pressedAt: 6, in: hunks))
+
+        let modified = InlineDiff.popover(hunks[0], index: 0, count: 3, against: "HEAD")
+        XCTAssertEqual(modified.title, "Change 1 of 3 against HEAD")
+        XCTAssertEqual(modified.body, "x")
+        XCTAssertEqual(InlineDiff.popover(hunks[2], index: 2, count: 3, against: "HEAD").body, "2 new lines: HEAD has nothing here.")
+        let long = InlineDiffHunk(lines: 0..<1, baseLines: 0..<5, removed: ["a", "b", "c", "d", "e"])
+        XCTAssertEqual(InlineDiff.popover(long, index: 0, count: 1, against: "HEAD", limit: 2).body, "a\nb\n… 3 more")
+    }
+
     func testWords() {
         XCTAssertEqual(InlineDiff.message(current: 1, count: 3, against: "HEAD"), "Change 2 of 3 against HEAD")
         XCTAssertEqual(InlineDiff.message(current: nil, count: 0, against: "HEAD"), "No changes against HEAD.")

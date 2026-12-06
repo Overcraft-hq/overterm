@@ -159,6 +159,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         running?.cancel()
         await driver?.close()
         driver = nil
+        transactionOpen = false
         tunnel?.close()
         tunnel = nil
         lost = false
@@ -174,6 +175,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         guard let driver else { return }
         tables = [:]
         columns = [:]
+        structures = [:]
         schemas = (try? await driver.schemas()) ?? schemas
     }
 
@@ -192,6 +194,37 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     package func columns(of table: String, in schema: String) -> [CatalogColumn] {
         columns[schema]?.filter { $0.table.caseInsensitiveCompare(table) == .orderedSame } ?? []
+    }
+
+    /// Tables' keys, indexes and definitions (DB-G4), by `schema.table`:
+    /// read only when one opens, Copy DDL asks, or an agent names it.
+    @Published package private(set) var structures: [String: TableStructure] = [:]
+    private var loadingStructures: Set<String> = []
+
+    package static func structureKey(_ table: String, in schema: String) -> String { "\(schema).\(table)" }
+
+    /// A table's structure, once — plain reads on the open driver, kept
+    /// out of the history; a failure kept with what the server said.
+    @discardableResult
+    package func loadStructure(_ table: String, in schema: String, isView: Bool = false) async -> TableStructure? {
+        let key = Self.structureKey(table, in: schema)
+        if let known = structures[key] { return known }
+        guard let queries = TableStructure.queries(kind: connection.kind, schema: schema, table: table, isView: isView) else { return nil }
+        if state != .open { await open() }
+        guard let driver, !loadingStructures.contains(key) else { return structures[key] }
+        loadingStructures.insert(key)
+        defer { loadingStructures.remove(key) }
+        var results: [QueryResult] = []
+        do {
+            for query in queries { results.append(try await driver.execute(query, limit: 10_000)) }
+        } catch {
+            let failed = TableStructure(failure: error.localizedDescription)
+            structures[key] = failed
+            return failed
+        }
+        let structure = TableStructure.parse(kind: connection.kind, schema: schema, table: table, isView: isView, results: results)
+        structures[key] = structure
+        return structure
     }
 
     // MARK: Running
@@ -259,7 +292,36 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         if statements.contains(where: { !connection.kind.onlyReads($0) }) {
             tables = [:]
             columns = [:]
+            structures = [:]
         }
+    }
+
+    // MARK: A transaction open (DB-G8)
+
+    /// Whether the console's statements left a transaction open on this
+    /// connection — the server's word where it says it (`SQLTransactions`).
+    @Published package private(set) var transactionOpen = false
+
+    /// Read again after a console's run: SQLite and PostgreSQL asked, the
+    /// rest from the statements.
+    package func noteTransaction(after statements: [String]) async {
+        let kind = connection.kind
+        guard SQLTransactions.kinds.contains(kind), let driver else { return }
+        if let sqlite = driver as? SQLiteDriver {
+            transactionOpen = await sqlite.inTransaction()
+            return
+        }
+        let tracked = SQLTransactions.after(statements, open: transactionOpen, kind: kind)
+        if kind == .postgres {
+            // An aborted transaction refuses the question: it is still open.
+            if let result = try? await driver.execute(SQLTransactions.postgresProbe, limit: 1), let open = SQLTransactions.postgresAnswer(result) {
+                transactionOpen = open
+            } else {
+                transactionOpen = tracked || transactionOpen
+            }
+            return
+        }
+        transactionOpen = tracked
     }
 
     // MARK: A connection lost (DB-U7)
@@ -311,6 +373,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     private func markLost(_ error: Error) async {
         let gone = driver
         driver = nil
+        // A connection gone takes its transaction with it.
+        transactionOpen = false
         await gone?.close()
         tunnel?.close()
         tunnel = nil
@@ -348,6 +412,8 @@ package final class DatabaseModel: ObservableObject {
     package var storageSessions: [UUID: StorageSession] = [:]
     /// Open folders of the tree: connection ids, `id/schema`, `id/schema/table`.
     @Published package var expanded: Set<String> = []
+    /// The panel's groups folded (DB-G13), by title.
+    @Published package var collapsedGroups: Set<String> = []
     /// The panel's filter (DB-U11): connections and saved queries by name,
     /// and what is already read — tables, columns, listed files — opened
     /// to show a match; nothing read for it.

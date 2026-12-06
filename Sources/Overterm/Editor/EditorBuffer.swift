@@ -99,6 +99,9 @@ package final class EditorBuffer {
 
     /// Read only: a pane's output (TERM-N5) — nothing typed into it.
     package var isReadOnly = false
+    /// The checkout its file is in, read once for that file: a walk up
+    /// the folders for `.git` (`EditorViewController.checkoutRoot(of:)`).
+    package var checkoutRoot: (url: URL, root: URL?)?
 
     package var url: URL? { document.url }
     package var name: String { document.name }
@@ -122,6 +125,18 @@ package final class EditorBuffer {
         language = EditorLanguage.language(for: url)
         syntax = language.map { SyntaxDocument(language: $0) }
         setText(document.text, attributes: attributes)
+    }
+
+    /// Save As… named it again: coloured as its new name's language, its
+    /// text, edits and undo kept (EDIT-G8).
+    package func relanguage() {
+        guard let url else { return }
+        language = EditorLanguage.language(for: url)
+        syntax = language.map { SyntaxDocument(language: $0) }
+        pendingEdit = nil
+        painted = IndexSet()
+        syntax?.reset(Self.utf16(storage.string as NSString), version: version)
+        detectIndent()
     }
 
     /// Replaces the whole text (a load, a reload from disk).

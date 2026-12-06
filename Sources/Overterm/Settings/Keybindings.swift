@@ -442,6 +442,9 @@ package enum KeyCommands {
         .init("terraform.page", "Terraform: Every Checkout's Roots", group: "Panels"),
         .init("notes.daily", "Today’s Note", group: "Panels", key: "alt+cmd+t"),
         .init("notes.graph", "Graph View", group: "Panels", key: "alt+cmd+k"),
+        // NOTE-G8: no key by default (D-21); bindable.
+        .init("notes.previousDaily", "Previous Daily Note", group: "Panels"),
+        .init("notes.nextDaily", "Next Daily Note", group: "Panels"),
         // NOTE-U5: the notes' commands that were only ⌘K's rows, in the
         // menu and bindable; no key by default (D-21).
         .init("notes.new", "New Note…", group: "Panels"),
@@ -451,6 +454,13 @@ package enum KeyCommands {
         .init("notes.livePreview", "Live Preview", group: "Panels"),
         // NOTE-N4: no key by default; bindable.
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
+        // NOTE-G12: a drawing as a picture; no key by default (D-21), bindable.
+        .init("notes.copyDrawingPNG", "Copy Drawing as PNG", group: "Panels"),
+        .init("notes.copyDrawingSVG", "Copy Drawing as SVG", group: "Panels"),
+        .init("notes.exportDrawing", "Export Drawing…", group: "Panels"),
+        // NOTE-G13: no key by default (⌘P is Go to File); bindable.
+        .init("notes.print", "Print Note…", group: "Panels"),
+        .init("notes.exportPDF", "Export Note as PDF…", group: "Panels"),
         .init("changes.toggle", "Changes", group: "Panels", key: "alt+cmd+d"),
         .init("review.branch", "Review Branch", group: "Panels", key: "shift+cmd+r"),
         // No key by default: it opens a pull request (asked), bindable.
@@ -519,6 +529,11 @@ package enum KeyCommands {
         // and the arrows).
         .init("search.files", "Search Terminal & Files", group: "Editing", key: "alt+cmd+f"),
         .init("file.save", "Save (the editor)", group: "Editing", key: "cmd+s"),
+        // EDIT-G8. ⌥⌘S is free here and among Ghostty's macOS defaults (⌥⌘
+        // only W, I and the arrows), VS Code's Save All; Save As… gets no
+        // key (D-21: ⇧⌘S is not checked free), bindable.
+        .init("file.saveAll", "Save All (the editor)", group: "Editing", key: "alt+cmd+s"),
+        .init("file.saveAs", "Save As… (the editor)", group: "Editing"),
         // Terminal
         .init("terminal.clear", "Clear the Screen", group: "Terminal", key: "shift+cmd+k", ghostty: "clear_screen", menu: false),
         .init("terminal.fontBigger", "Bigger Text", group: "Terminal", ghostty: "increase_font_size:1", menu: false),
@@ -560,6 +575,8 @@ package enum KeyCommands {
         .init("editor.conflictPanes", "Toggle Three-Pane Conflict View", group: "Editor", editor: true),
         .init("editor.showHover", "Show Hover", group: "Editor", key: "alt+f1", editor: true),
         .init("editor.complete", "Show Completions", group: "Editor", key: "ctrl+space", editor: true),
+        // EDIT-G4: they come up as a call is typed; no default key (D-21), bindable.
+        .init("editor.parameterHints", "Show Parameter Hints", group: "Editor", editor: true),
         .init("editor.format", "Format Document", group: "Editor", key: "shift+alt+f", editor: true),
         .init("editor.toggleComment", "Toggle Line Comment", group: "Editor", key: "cmd+/", editor: true),
         .init("editor.moveLineUp", "Move Line Up", group: "Editor", key: "alt+up", editor: true),
@@ -577,6 +594,12 @@ package enum KeyCommands {
         .init("editor.toggleSoftWrap", "Toggle Soft Wrap", group: "Editor", key: "alt+z", editor: true),
         .init("editor.toggleZoom", "Zoom Editor", group: "Editor", key: "shift+escape", editor: true),
         .init("editor.markdownPreview", "Toggle Markdown Preview", group: "Editor", key: "shift+cmd+v", editor: true),
+        // NOTE-G3: Markdown's writing aids, the editor's alone. No key by
+        // default (D-21): ⌘B is Toggle Sidebar; bound, an editor key takes
+        // it only while the editor has the keyboard.
+        .init("editor.markdownBold", "Bold (Markdown)", group: "Editor", editor: true),
+        .init("editor.markdownItalic", "Italic (Markdown)", group: "Editor", editor: true),
+        .init("editor.markdownToggleTask", "Toggle Task (Markdown)", group: "Editor", editor: true),
         // No default keys: bindable in Settings ▸ Keyboard Shortcuts.
         .init("editor.inlineDiff", "Toggle Inline Diff", group: "Editor", editor: true),
         .init("editor.nextChange", "Next Change", group: "Editor", editor: true),

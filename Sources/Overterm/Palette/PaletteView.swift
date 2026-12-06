@@ -288,10 +288,14 @@ package struct PaletteField: NSViewRepresentable {
     /// the palette's is given it by the window.
     package var focusesOnAppear = false
     package var fontSize: CGFloat = 16
+    /// ⌘↩, where the list takes it (⌘F's Open in App, EDIT-G12): a key
+    /// equivalent, so the field takes it before the menus; nil, it goes on.
+    package var onCommandSubmit: (() -> Void)? = nil
 
     package init(
         text: Binding<String>, onMove: @escaping (Int) -> Void, onSubmit: @escaping (_ run: Bool) -> Void, onCancel: @escaping () -> Void, onTab: ((Int) -> Void)? = nil, backtabSteps: Bool = true,
-        placeholder: String = "Search tabs, worktrees, snippets, actions…", textColor: NSColor = .white, focusesOnAppear: Bool = false, fontSize: CGFloat = 16
+        placeholder: String = "Search tabs, worktrees, snippets, actions…", textColor: NSColor = .white, focusesOnAppear: Bool = false, fontSize: CGFloat = 16,
+        onCommandSubmit: (() -> Void)? = nil
     ) {
         self._text = text
         self.onMove = onMove
@@ -303,10 +307,12 @@ package struct PaletteField: NSViewRepresentable {
         self.textColor = textColor
         self.focusesOnAppear = focusesOnAppear
         self.fontSize = fontSize
+        self.onCommandSubmit = onCommandSubmit
     }
 
     package func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
+        let field = PaletteTextField()
+        field.onCommandSubmit = onCommandSubmit
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -335,6 +341,7 @@ package struct PaletteField: NSViewRepresentable {
 
     package func updateNSView(_ field: NSTextField, context: Context) {
         if field.stringValue != text { field.stringValue = text }
+        (field as? PaletteTextField)?.onCommandSubmit = onCommandSubmit
         context.coordinator.parent = self
     }
 
@@ -383,6 +390,29 @@ package struct PaletteField: NSViewRepresentable {
             }
             return true
         }
+    }
+}
+
+/// The palette's field, taking ⌘↩ while it has the keyboard: ⌘↩ is a
+/// key equivalent, offered to the views before the menus (the editor's
+/// Insert Line Below is bound to it), and never reaches the field editor's
+/// `doCommandBy` otherwise.
+package final class PaletteTextField: NSTextField {
+    package var onCommandSubmit: (() -> Void)?
+
+    /// ⌘↩ alone (Return or Enter), with ⌘ and nothing else held. Pure.
+    package nonisolated static func isCommandReturn(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+        (keyCode == 36 || keyCode == 76) && modifiers.intersection([.command, .control, .option, .shift]) == .command
+    }
+
+    package override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let onCommandSubmit, event.type == .keyDown, let editor = currentEditor(), window?.firstResponder === editor,
+            Self.isCommandReturn(keyCode: event.keyCode, modifiers: event.modifierFlags)
+        {
+            onCommandSubmit()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }
 

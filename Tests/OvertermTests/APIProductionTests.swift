@@ -181,6 +181,24 @@ final class APIProductionTests: XCTestCase {
         }
     }
 
+    /// API-G9: the user's run going on is never cancelled for an agent's —
+    /// its api_run is refused, unasked, and the user's run carries on.
+    func testAnAgentsRunNeverCancelsTheUsersRun() async throws {
+        let collection = try XCTUnwrap(workspace.collection)
+        let id = workspace.runner.run([collection.tree], title: "Mine", in: collection, workspace: workspace)
+        do {
+            _ = try await APIMCP.call("api_run", [:], api: workspace)
+            XCTFail("the agent's run replaced the user's")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertEqual(error.message, APIMCP.runBusy("Mine"))
+        }
+        XCTAssertTrue(asked.isEmpty, "refused before it was asked")
+        XCTAssertEqual(workspace.runner.runID, id, "the user's run is the one going on")
+        let deadline = Date().addingTimeInterval(5)
+        while workspace.runner.isRunning(id), Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(workspace.runner.entries(of: id).filter { $0.state == .done }.count, 2, "and ran to its end")
+    }
+
     // MARK: A person
 
     func testAPersonsChangeToProductionIsAskedWithTheNameTyped() throws {
@@ -203,5 +221,34 @@ final class APIProductionTests: XCTestCase {
         let run = APIEnvironmentClass.runQuestion(title: "Shop", requests: collection.tree.allRequests, environment: "Prod EU", collection: "Shop")
         XCTAssertEqual(run.detail, "2 requests, 1 of which may change something. Type “Prod EU” to run them.")
         XCTAssertEqual(run.typedName, "Prod EU")
+    }
+
+    /// A gRPC call says nothing of whether it writes: on production every
+    /// one is asked, the name typed, and a wrong name sends nothing.
+    func testAPersonsGRPCCallOnProductionIsAskedAsAWrite() throws {
+        let call = dir.appendingPathComponent("api/Call.bru")
+        var file = BruFile.newGRPCRequest(name: "Call", url: "{{base}}", seq: 3)
+        file.grpcMethod = "/orders.Orders/Cancel"
+        try file.text.write(to: call, atomically: true, encoding: .utf8)
+        workspace.loadNow()
+        XCTAssertNil(workspace.grpcQuestion(file, at: call), "Local: no question")
+        workspace.environmentName = "Prod EU"
+        let (question, environment) = try XCTUnwrap(workspace.grpcQuestion(file, at: call))
+        XCTAssertEqual(environment, "Prod EU")
+        XCTAssertEqual(question.typedName, "Prod EU")
+        XCTAssertTrue(question.production)
+        XCTAssertEqual(question.title, "Call /orders.Orders/Cancel of “Call” on production?")
+        var asks = 0
+        var actions = APIActions(
+            open: { _ in }, prompt: { _, _, _ in }, report: { _ in }, run: { _, _ in }, editSecrets: { _, _ in }, rename: { item, _ in item.url },
+            trash: { _ in })
+        actions.confirm = { _, then in
+            asks += 1
+            then("nope")
+        }
+        workspace.actions = actions
+        workspace.sendGRPC(file, at: call)
+        XCTAssertEqual(asks, 1, "Send asked")
+        XCTAssertNil(workspace.grpcResult(for: call), "the wrong name sends nothing")
     }
 }

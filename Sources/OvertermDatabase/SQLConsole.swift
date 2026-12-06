@@ -15,6 +15,10 @@ package final class SQLConsole: ObservableObject {
         package var running = false
         /// A Kafka TAIL's live tab: its records followed while it shows.
         package var tail: KafkaTopicTail?
+        /// Explain's tab: the plan as a tree (DB-G5).
+        package var plan: QueryPlan?
+        /// The rows it was run for; nil, Settings' row limit (DB-G6).
+        package var limit: Int?
     }
 
     package let file: URL
@@ -32,6 +36,12 @@ package final class SQLConsole: ObservableObject {
     /// Asked before a Save of edited rows, its statements shown: true to run
     /// them — on production only with the connection's name typed.
     package var confirmWrite: (WriteConfirmation) async -> Bool = { _ in false }
+    /// Asked for the values of a run's `:name` placeholders, with those
+    /// given before (DB-G7): the values, nil if cancelled.
+    package var askParameters: (_ names: [String], _ remembered: [String: String]) async -> [String: String]? = { _, _ in nil }
+    /// The values given for placeholders, kept while the console is open —
+    /// never on disk.
+    package private(set) var parameterValues: [String: String] = [:]
     /// Asked before rows edited and not saved are lost (a result's tab or
     /// the console closed): true to discard them.
     package var confirmDiscard: (_ edits: Int) async -> Bool = { _ in true }
@@ -100,7 +110,24 @@ package final class SQLConsole: ObservableObject {
     /// with what the preview read (its failure shown, nothing run); one confirmed by a name typed
     /// is asked so always; another destroying one first when Settings ▸
     /// Database says; a read-only connection refuses a write.
+    /// `:name` placeholders are asked for first (DB-G7), their values
+    /// written in as the connection's SQL writes values.
     package func run(_ statements: [String]) {
+        guard let session, !statements.isEmpty, !isRunning else { return }
+        let names = SQLParameters.names(in: statements, kind: session.connection.kind)
+        guard names.isEmpty else {
+            Task { @MainActor in
+                guard let values = await askParameters(names, parameterValues) else { return }
+                parameterValues.merge(values) { $1 }
+                guard let filled = SQLParameters.filled(statements, values: parameterValues, kind: session.connection.kind) else { return }
+                send(filled)
+            }
+            return
+        }
+        send(statements)
+    }
+
+    private func send(_ statements: [String]) {
         guard let session, !statements.isEmpty, !isRunning else { return }
         task = Task { @MainActor in
             for sql in statements {
@@ -169,6 +196,8 @@ package final class SQLConsole: ObservableObject {
             }
             // Statements not reached (one before failed): their tabs go.
             runs.removeAll { $0.running }
+            // Whether they left a transaction open (DB-G8).
+            await session.noteTransaction(after: statements)
             // The oldest go past ten — never one with row edits not saved.
             while runs.count > 10, let old = runs.firstIndex(where: { unsavedEdits(in: $0) == 0 }) {
                 runs[old].tail?.stop()
@@ -176,6 +205,69 @@ package final class SQLConsole: ObservableObject {
                 runs.remove(at: old)
             }
             if !runs.contains(where: { $0.id == selected }) { selected = runs.last?.id }
+        }
+    }
+
+    // MARK: A transaction open (DB-G8)
+
+    /// Why a row save waits while the console's transaction is open.
+    package nonisolated static let transactionRefusal =
+        "A transaction is open in the console: Commit or Roll Back it first — a save's own transaction would end it."
+
+    /// What closing the console says while its connection holds a
+    /// transaction it opened; nil when none is open.
+    package func openTransactionNote() -> String? {
+        guard let session, session.transactionOpen else { return nil }
+        return
+            "A transaction is open on “\(session.connection.name)”: closing the console leaves it open on the connection, holding its locks, until it is committed, rolled back or the connection closes."
+    }
+
+    // MARK: Explain
+
+    /// The statement's plan in a tab of its own (DB-G5). Analyze runs the
+    /// statement, so it is always asked first — a write refused on a
+    /// read-only connection, its question destructive elsewhere, the name
+    /// typed on production.
+    package func explain(_ sql: String, analyze: Bool) {
+        guard let session, !isRunning else { return }
+        let connection = session.connection
+        let statement: String
+        do {
+            statement = try QueryPlan.statement(for: sql, kind: connection.kind, analyze: analyze)
+        } catch {
+            runs.append(Run(sql: sql, error: error.localizedDescription))
+            selected = runs.last?.id
+            return
+        }
+        task = Task { @MainActor in
+            if analyze {
+                let writes = !connection.kind.agentReads(QueryPlan.trimmed(sql))
+                if writes, connection.readOnly {
+                    runs.append(Run(sql: statement, error: "“\(connection.name)” is read-only: Explain Analyze runs the statement, and it writes."))
+                    selected = runs.last?.id
+                    return
+                }
+                guard await confirmWrite(QueryPlan.analyzeQuestion(sql, writes: writes, on: connection)) else { return }
+            }
+            isRunning = true
+            defer { isRunning = false }
+            runs.append(Run(sql: statement, running: true))
+            let id = runs[runs.count - 1].id
+            selected = id
+            await session.run([statement], limit: 10_000) { [weak self] _, outcome in
+                guard let self, let at = self.runs.firstIndex(where: { $0.id == id }), !self.stopped.contains(id) else { return }
+                self.runs[at].running = false
+                switch outcome {
+                case .success(let result):
+                    self.runs[at].result = result
+                    self.runs[at].plan = QueryPlan.parse(result, analyzed: analyze)
+                    self.model.record(statement, on: connection.id, rows: result.rows.count, error: nil)
+                case .failure(let error):
+                    self.runs[at].error = error.localizedDescription
+                    self.model.record(statement, on: connection.id, rows: nil, error: error.localizedDescription)
+                }
+            }
+            runs.removeAll { $0.running }
         }
     }
 
@@ -243,6 +335,38 @@ package final class SQLConsole: ObservableObject {
     /// The most rows Save All Rows reads.
     package static let allRowsCap = 1_000_000
 
+    /// The rows a cut read is run again for (DB-G6): another row limit's
+    /// worth, up to `allRowsCap`. Pure.
+    package static func nextLimit(after limit: Int?, step: Int) -> Int {
+        min((limit ?? step) + step, allRowsCap)
+    }
+
+    /// A cut read run again for more rows (DB-G6) — a read only: a write is
+    /// never run twice; and never over rows edited and not saved.
+    package func loadMore(_ id: UUID) {
+        guard let session, !isRunning, let at = runs.firstIndex(where: { $0.id == id }), runs[at].result?.truncated == true,
+            session.connection.kind.onlyReads(runs[at].sql), unsavedEdits(in: runs[at]) == 0
+        else { return }
+        let sql = runs[at].sql
+        let limit = Self.nextLimit(after: runs[at].limit, step: Settings.shared.databaseRowLimit)
+        isRunning = true
+        runs[at].running = true
+        editors[id] = nil
+        task = Task { @MainActor in
+            defer { isRunning = false }
+            await session.run([sql], limit: limit) { [weak self] _, outcome in
+                guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
+                self.runs[at].running = false
+                self.runs[at].limit = limit
+                switch outcome {
+                case .success(let result): self.runs[at].result = result
+                case .failure(let error): self.runs[at].error = error.localizedDescription
+                }
+            }
+            if let at = runs.firstIndex(where: { $0.id == id }) { runs[at].running = false }
+        }
+    }
+
     /// A read's rows past the grid's limit, run again for a file (DB-U8):
     /// up to `allRowsCap`, a read only — a write is never run twice.
     package func allRows(of sql: String) async throws -> QueryResult {
@@ -283,13 +407,54 @@ package final class SQLConsole: ObservableObject {
     package func reread(_ id: UUID) async {
         guard let session, let at = runs.firstIndex(where: { $0.id == id }) else { return }
         let sql = runs[at].sql
-        await session.run([sql], limit: Settings.shared.databaseRowLimit) { [weak self] _, outcome in
+        await session.run([sql], limit: runs[at].limit ?? Settings.shared.databaseRowLimit) { [weak self] _, outcome in
             guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
             switch outcome {
             case .success(let result): self.runs[at].result = result
             case .failure(let error): self.runs[at].error = error.localizedDescription
             }
         }
+    }
+
+    // MARK: Refresh (Prometheus, DB-G12)
+
+    /// A PromQL graph asked again this often — only while the console shows
+    /// and its window runs up to now: a Custom one doesn't move.
+    @Published package var refreshEvery = ObservabilityRefresh.off {
+        didSet { restartRefresh() }
+    }
+    /// Whether the console is on screen: the view says so.
+    package var visible = false {
+        didSet { if visible != oldValue { restartRefresh() } }
+    }
+    private var refresher: Task<Void, Never>?
+
+    /// Whether the shown run is refreshed now. Pure over the console's state.
+    package var refreshes: Bool {
+        visible && refreshEvery.seconds != nil && connection?.kind == .prometheus && session?.range.isCustom == false
+    }
+
+    private func restartRefresh() {
+        refresher?.cancel()
+        refresher = nil
+        guard refreshes, let seconds = refreshEvery.seconds else { return }
+        refresher = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled, let self, self.refreshes else { return }
+                guard !self.isRunning, let run = self.current, case .series? = run.result?.payload else { continue }
+                await self.reread(run.id)
+            }
+        }
+    }
+
+    /// A graph's dragged span as the window (DB-G12): the session's range
+    /// Custom, the run asked again over it.
+    package func zoom(_ run: Run, from start: Date, to end: Date) {
+        guard let session, !isRunning else { return }
+        session.range = .between(start, end)
+        restartRefresh()
+        Task { await reread(run.id) }
     }
 
     // MARK: Live (Loki)

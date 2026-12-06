@@ -47,12 +47,26 @@ package final class EditorHeaderView: NSView {
         package let name: String
         package let path: String
         package let dirty: Bool
+        /// The checkout the file is in when it isn't the selected tab's
+        /// (EDIT-G13): its folder's name, shown on the tab.
+        package let elsewhere: String?
 
-        package init(name: String, path: String, dirty: Bool) {
+        package init(name: String, path: String, dirty: Bool, elsewhere: String? = nil) {
             self.name = name
             self.path = path
             self.dirty = dirty
+            self.elsewhere = elsewhere
         }
+    }
+
+    /// The checkout `path` is in when it isn't `root`, the selected tab's
+    /// (EDIT-G13): `fileRoot`'s folder name. Nil when it is in `root` (a
+    /// submodule under it too), when no tab's checkout is known, or when
+    /// the file is in no checkout at all. Pure.
+    package nonisolated static func elsewhere(path: String, root: String?, fileRoot: String?) -> String? {
+        guard let root, let fileRoot, fileRoot != root else { return nil }
+        if path == root || path.hasPrefix(root + "/") { return nil }
+        return (fileRoot as NSString).lastPathComponent
     }
 
     package var onSelect: ((Int) -> Void)?
@@ -89,7 +103,8 @@ package final class EditorHeaderView: NSView {
     private var inlineDiffShown: (available: Bool, showing: Bool) = (false, false)
     private let reveal = MenuButton()
     private let close = NSButton()
-    private var items: [Item] = []
+    /// The tabs as shown — the scenarios' read.
+    package private(set) var items: [Item] = []
     private var active = -1
     private var zoomed = false
     private var previewShown: (available: Bool, showing: Bool, kind: PreviewKind) = (false, false, .markdown)
@@ -233,6 +248,7 @@ package final class EditorHeaderView: NSView {
         tabs.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (i, item) in items.enumerated() {
             let folder = (names[item.name]?.count ?? 0) > 1 ? (item.path as NSString).deletingLastPathComponent.split(separator: "/").last.map(String.init) : nil
+            // Another checkout's file says whose, over its folder (EDIT-G13).
             let tab = EditorTabView(
                 item: item, folder: folder, isActive: i == active, text: text, accent: accent, background: background,
                 select: { [weak self] in self?.onSelect?(i) }, close: { [weak self] in self?.onCloseTab?(i) },
@@ -378,14 +394,21 @@ private final class EditorTabView: NSView {
         // Views don't clip by default since macOS 14: a fill of the dirty
         // rect reached past this one and painted over the whole editor.
         clipsToBounds = true
-        toolTip = item.path
+        toolTip = item.elsewhere.map { "\(item.path)\nIn the checkout “\($0)”, not this tab's" } ?? item.path
         let title = NSTextField(labelWithString: item.name)
         title.font = .systemFont(ofSize: 12, weight: isActive ? .medium : .regular)
         title.textColor = text.withAlphaComponent(isActive ? 1 : 0.6)
         title.lineBreakMode = .byTruncatingMiddle
         let stack = NSStackView(views: [title])
         stack.spacing = 5
-        if let folder {
+        if let elsewhere = item.elsewhere {
+            let detail = NSTextField(labelWithString: elsewhere)
+            detail.font = NSFontManager.shared.convert(.systemFont(ofSize: 11), toHaveTrait: .italicFontMask)
+            detail.textColor = text.withAlphaComponent(0.45)
+            detail.lineBreakMode = .byTruncatingTail
+            detail.identifier = NSUserInterfaceItemIdentifier("editorTabCheckout")
+            stack.addArrangedSubview(detail)
+        } else if let folder {
             let detail = NSTextField(labelWithString: folder)
             detail.font = .systemFont(ofSize: 11)
             detail.textColor = text.withAlphaComponent(0.4)
@@ -415,7 +438,7 @@ private final class EditorTabView: NSView {
         ])
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(item.name)
+        setAccessibilityLabel(item.elsewhere.map { "\(item.name), in the checkout \($0)" } ?? item.name)
         identifier = NSUserInterfaceItemIdentifier("editorTab")
         updateMarks()
     }
@@ -508,19 +531,34 @@ package final class EditorBreadcrumbView: NSView {
     package func recolor(background: NSColor, text: NSColor) {
         self.background = background
         self.text = text
-        update(path: lastPath, symbol: lastSymbol)
+        update(path: lastPath, symbol: lastSymbol, elsewhere: elsewhereShown)
         needsDisplay = true
     }
 
     private var lastPath: [String] = []
     private var lastSymbol: String?
+    /// The other checkout the file showing is in (EDIT-G13) — the tests' read.
+    package private(set) var elsewhereShown: String?
 
-    package func update(path: [String], symbol: String?) {
+    /// `elsewhere`: the checkout the file is in when it isn't the selected
+    /// tab's — said first, in a warning colour, so two copies of one file
+    /// in two worktrees aren't taken for each other.
+    package func update(path: [String], symbol: String?, elsewhere: String? = nil) {
         lastPath = path
         lastSymbol = symbol
+        elsewhereShown = elsewhere
         let out = NSMutableAttributedString()
         let dim: [NSAttributedString.Key: Any] = [.foregroundColor: text.withAlphaComponent(0.5), .font: NSFont.systemFont(ofSize: 11.5)]
         let strong: [NSAttributedString.Key: Any] = [.foregroundColor: text.withAlphaComponent(0.85), .font: NSFont.systemFont(ofSize: 11.5)]
+        if let elsewhere {
+            out.append(
+                NSAttributedString(
+                    string: "Not this tab's checkout: \(elsewhere)  ·  ",
+                    attributes: [.foregroundColor: NSColor.systemOrange, .font: NSFont.systemFont(ofSize: 11.5, weight: .medium)]))
+        }
+        toolTip = elsewhere.map { "This file is in the checkout “\($0)”, not in the selected tab's" }
+        // A long path is cut in its middle then, never the mark at its head.
+        label.lineBreakMode = elsewhere == nil ? .byTruncatingHead : .byTruncatingMiddle
         for (i, part) in path.enumerated() {
             if i > 0 { out.append(NSAttributedString(string: "  ›  ", attributes: dim)) }
             out.append(NSAttributedString(string: part, attributes: i == path.count - 1 ? strong : dim))
@@ -545,6 +583,9 @@ package final class EditorStatusBar: NSView {
     private let indent = NSTextField(labelWithString: "")
     private let language = NSTextField(labelWithString: "")
     private let server = NSTextField(labelWithString: "")
+    /// The file's line endings and, when not UTF-8, its encoding (EDIT-G9).
+    private let ending = NSTextField(labelWithString: "")
+    private let encoding = NSTextField(labelWithString: "")
     /// The caret line's blame (GIT-G7): who, when, what — a press opens the commit.
     private let blame = NSButton()
     private var background: NSColor
@@ -573,7 +614,7 @@ package final class EditorStatusBar: NSView {
         blame.identifier = NSUserInterfaceItemIdentifier("editorBlame")
         blame.setAccessibilityIdentifier("editorBlame")
         blame.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
-        for label in [mode, position, indent, language, server] {
+        for label in [mode, position, indent, ending, encoding, language, server] {
             label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
             label.textColor = text.withAlphaComponent(0.6)
             label.lineBreakMode = .byTruncatingTail
@@ -584,7 +625,11 @@ package final class EditorStatusBar: NSView {
         mode.identifier = NSUserInterfaceItemIdentifier("editorMode")
         let left = NSStackView(views: [problems, mode, blame])
         left.spacing = 14
-        let right = NSStackView(views: [position, indent, language, server])
+        ending.identifier = NSUserInterfaceItemIdentifier("editorLineEnding")
+        encoding.identifier = NSUserInterfaceItemIdentifier("editorEncoding")
+        ending.isHidden = true
+        encoding.isHidden = true
+        let right = NSStackView(views: [position, indent, ending, encoding, language, server])
         right.spacing = 16
         for view in [left, right] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -614,9 +659,11 @@ package final class EditorStatusBar: NSView {
     }
 
     private func recolorLabels() {
-        for label in [mode, position, indent, language, server] {
+        for label in [mode, position, indent, ending, language, server] {
             label.textColor = text.withAlphaComponent(0.6)
         }
+        // Not UTF-8 is worth seeing: Latin-1 is read only.
+        encoding.textColor = NSColor.systemOrange
         problems.contentTintColor = text.withAlphaComponent(0.7)
         blame.contentTintColor = text.withAlphaComponent(0.6)
         blame.attributedTitle = NSAttributedString(
@@ -690,6 +737,24 @@ package final class EditorStatusBar: NSView {
             self.server.toolTip = server.map { "Language server: \($0)" }
         }
     }
+
+    /// The line endings ("LF", "CRLF", "Mixed"; nil hides it) and the
+    /// encoding — said only when it isn't UTF-8, with why when it is read
+    /// only.
+    package func update(ending: String?, encoding: String?, encodingHelp: String?) {
+        if self.ending.stringValue != ending ?? "" {
+            self.ending.stringValue = ending ?? ""
+            self.ending.toolTip = ending == "Mixed" ? "Line endings: both LF and CRLF" : ending.map { "Line endings: \($0)" }
+        }
+        if self.ending.isHidden != (ending == nil) { self.ending.isHidden = ending == nil }
+        if self.encoding.stringValue != encoding ?? "" { self.encoding.stringValue = encoding ?? "" }
+        if self.encoding.isHidden != (encoding == nil) { self.encoding.isHidden = encoding == nil }
+        if self.encoding.toolTip != encodingHelp { self.encoding.toolTip = encodingHelp }
+    }
+
+    /// What the bar says of the line endings and the encoding — the tests' read.
+    package var endingShown: String? { ending.isHidden ? nil : ending.stringValue }
+    package var encodingShown: String? { encoding.isHidden ? nil : encoding.stringValue }
 
     @objc private func showProblems() { onProblems?() }
 }

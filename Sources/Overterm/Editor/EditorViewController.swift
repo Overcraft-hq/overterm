@@ -16,7 +16,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var onSaved: (() -> Void)?
     /// The file the last save wrote, for `onSaved` — not always the active
     /// one: closing a tab saves the buffer being closed.
-    package private(set) var lastSaved: URL?
+    package internal(set) var lastSaved: URL?
     /// A file's tab closed (a copy made to be read goes with it).
     package var onBufferClosed: ((URL) -> Void)?
     /// Where Go to File looks: the window's checkout.
@@ -46,6 +46,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var onRevealInFiles: ((URL) -> Void)?
     /// A problem's hover's Ask an Agent (EDIT-N1): the window's Ask Agent sheet.
     package var onAskAgent: ((EditorAsk) -> Void)?
+    /// The gutter's change popover's Show in Changes (EDIT-G10): the
+    /// window's changes pane, on this file.
+    package var onShowInChanges: ((URL) -> Void)?
+    /// The gutter's change popover, while it shows.
+    package var changePopover: NSPopover?
 
     package let chrome: ChromeTheme
     package private(set) var theme: EditorTheme
@@ -125,6 +130,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// A Bruno request, shown in place of its file's text.
     package private(set) var requestHost: NSHostingView<AnyView>!
     private var pendingPreview: DispatchWorkItem?
+    /// Consoles whose open transaction was already asked about in the close going on (DB-G8).
+    private var closingPastTransaction: Set<ObjectIdentifier> = []
     private var messageLabel: NSTextField!
     /// What a file the editor can't show says, and the buttons under it (EDIT-U13).
     package private(set) var unshownView: NSStackView!
@@ -149,6 +156,13 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         popup.onChoose = { [weak self] index in self?.acceptCompletion(at: index) }
         return popup
     }()
+    /// The parameter hints over the caret (EDIT-G4).
+    package lazy var signaturePopup = SignatureHelpPopup(theme: theme)
+    /// Counts signature help requests, for telling a stale answer apart.
+    package var signatureRequests = 0
+    /// Where the caret was when the hints were first asked for: before it
+    /// (the call's start left), or on another line, they go.
+    package var signatureAnchor: Int?
     package var picker: EditorPicker?
     package var hover: NSPopover?
     package var vim: VimEngine?
@@ -274,6 +288,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         scrollView.backgroundColor = theme.background
         let gutter = EditorGutter(textView: textView)
         gutter.theme = theme
+        gutter.onChangeMark = { [weak self] line, rect in self?.showChange(atLine: line, from: rect) ?? false }
         scrollView.verticalRulerView = gutter
         scrollView.hasVerticalRuler = true
         scrollView.rulersVisible = true
@@ -706,7 +721,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updatePreview()
         textView.indentWidth = buffer.usesTabs ? Settings.shared.editorTabSize : buffer.indentWidth
         textView.tabWidth = Settings.shared.editorTabSize
-        textView.isEditable = !buffer.isReadOnly
+        // Latin-1 is a guess: read only, never written back (EDIT-G9).
+        textView.isEditable = !buffer.isReadOnly && buffer.document.encodingRefusal == nil
         gutter.textDidChange()
         textView.minSize = scrollView.contentSize
         textView.sizeToFit()
@@ -926,10 +942,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         bufferDidReload(buffer)
         if buffer.inlineDiff != nil { computeInlineDiff(buffer) }
         if isActive {
+            textView.isEditable = !buffer.isReadOnly && buffer.document.encodingRefusal == nil
             textView.setSelectedRange(buffer.selection[0])
             gutter.textDidChange()
             paintVisible()
             updatePreview()
+            updateStatus()
         }
     }
 
@@ -1312,8 +1330,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func refreshChrome() {
         guard isViewLoaded else { return }
-        header.update(
-            buffers.map { .init(name: $0.name, path: $0.url?.path ?? "", dirty: $0.document.isDirty) }, active: activeIndex)
+        updateHeaderTabs()
         updateBreadcrumb()
         updateStatus()
         updateDiskBar()
@@ -1322,16 +1339,57 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         onActiveChanged?(active?.url)
     }
 
+    /// The header's tabs, each with the checkout it is in when that isn't
+    /// the selected tab's (EDIT-G13).
+    private func updateHeaderTabs() {
+        header.update(
+            buffers.map { .init(name: $0.name, path: $0.url?.path ?? "", dirty: $0.document.isDirty, elsewhere: elsewhere($0)) },
+            active: activeIndex)
+    }
+
+    /// The selected tab's checkout changed (another tab, another island):
+    /// the marks of files outside it follow, nothing else is redone.
+    package func checkoutChanged() {
+        guard isViewLoaded else { return }
+        updateHeaderTabs()
+        updateBreadcrumb()
+    }
+
+    /// The checkout a buffer's file is in, read once for that file.
+    package func checkoutRoot(of buffer: EditorBuffer) -> URL? {
+        guard let url = buffer.url, url.isFileURL, !buffer.document.isVirtual else { return nil }
+        if let cached = buffer.checkoutRoot, cached.url == url { return cached.root }
+        let root = Self.gitRoot(of: url)
+        buffer.checkoutRoot = (url, root)
+        return root
+    }
+
+    /// The checkout `buffer`'s file is in when it isn't the selected tab's
+    /// — its folder's name — or nil. A file inside it costs no read.
+    package func elsewhere(_ buffer: EditorBuffer) -> String? {
+        guard let url = buffer.url, !buffer.document.isVirtual, let root = workspaceRoot?() else { return nil }
+        let path = url.standardizedFileURL.path
+        let rootPath = root.standardizedFileURL.path
+        if path == rootPath || path.hasPrefix(rootPath + "/") { return nil }
+        // Only then through symlinks (/var is /private/var): read once each.
+        return EditorHeaderView.elsewhere(
+            path: url.resolvingSymlinksInPath().path, root: root.resolvingSymlinksInPath().path,
+            fileRoot: checkoutRoot(of: buffer)?.resolvingSymlinksInPath().path)
+    }
+
     package func updateBreadcrumb() {
-        guard let url = active?.url else { return breadcrumb.update(path: [], symbol: nil) }
+        guard let buffer = active, let url = buffer.url else { return breadcrumb.update(path: [], symbol: nil) }
         var parts: [String]
-        if let root = workspaceRoot?() ?? Self.gitRoot(of: url), url.path.hasPrefix(root.path + "/") {
+        let other = elsewhere(buffer)
+        // Another checkout's file: its path in its own checkout.
+        let base = other == nil ? workspaceRoot?() ?? Self.gitRoot(of: url) : checkoutRoot(of: buffer)
+        if let root = base, url.path.hasPrefix(root.path + "/") {
             parts = [root.lastPathComponent] + url.path.dropFirst(root.path.count + 1).split(separator: "/").map(String.init)
         } else {
             parts = url.pathComponents.suffix(3).map { $0 }
         }
         if parts.count > 6 { parts = [parts[0], "…"] + parts.suffix(4) }
-        breadcrumb.update(path: parts, symbol: symbolAtCaret()?.name)
+        breadcrumb.update(path: parts, symbol: symbolAtCaret()?.name, elsewhere: other)
     }
 
     package func updateStatus() {
@@ -1340,9 +1398,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             statusBar.update(line: 0, column: 0, selected: 0, cursors: 0)
             statusBar.update(indent: "", language: "", server: nil)
             statusBar.update(errors: 0, warnings: 0)
+            statusBar.update(ending: nil, encoding: nil, encodingHelp: nil)
             return
         }
         let text = textView.string as NSString
+        let encoding = buffer.document.encoding
+        statusBar.update(
+            ending: buffer.document.unavailable == nil ? LineEnding.of(text)?.rawValue : nil,
+            encoding: encoding == .utf8 ? nil : encoding == .latin1 ? "\(encoding.name) · Read Only" : encoding.name,
+            encodingHelp: buffer.document.encodingRefusal ?? (encoding == .utf8 ? nil : "Saved back as \(encoding.name), with its byte-order mark"))
         let caret = min(textView.selectedRange().location, text.length)
         let line = LineIndex.line(of: caret, in: gutter.lineStarts)
         let lineStart = gutter.lineStarts[max(0, min(line - 1, gutter.lineStarts.count - 1))]
@@ -1389,6 +1453,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         Self.notes?.selectionChanged(in: self)
         updateStatus()
         updateCompletionForSelection()
+        updateSignatureHelpForSelection()
         updateConflictBar()
         if active?.inlineDiff != nil { updateInlineDiffBar() }
         gutter.needsDisplay = true
@@ -1468,6 +1533,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             buffer.manifestPart?.say(why)
             return
         }
+        // Read as Latin-1, read only: nothing was changed, so nothing is
+        // written — never formatted, never re-encoded (EDIT-G9).
+        if buffer.document.encodingRefusal != nil, !buffer.document.isDirty { return }
         // A new request: saving it is naming it and putting it in its collection.
         if Self.hooks.draft.contains(where: { $0(self, buffer, nil) }) { return }
         // A Terraform file: terraform fmt, only where the checkout already passes fmt -check — never the server's formatter.
@@ -1514,6 +1582,29 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// Unsaved edits: Save, Don't Save, or Cancel. `proceed` is false only
     /// for Cancel (or a failed save).
     private func confirmDiscard(_ buffer: EditorBuffer, _ proceed: @escaping (Bool) -> Void) {
+        // A console's transaction left open (DB-G8): said first, once.
+        if let console = buffer.consolePart, let question = console.closeQuestion(), !closingPastTransaction.contains(ObjectIdentifier(console)),
+            let window = view.window
+        {
+            let alert = NSAlert()
+            alert.messageText = "Close with the transaction open?"
+            alert.informativeText = question
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Close Anyway")
+            alert.beginSheetModal(for: window) { [weak self] response in
+                MainActor.assumeIsolated {
+                    guard response == .alertSecondButtonReturn, let self else { return proceed(false) }
+                    // Not asked again while the rest of this close is.
+                    let id = ObjectIdentifier(console)
+                    self.closingPastTransaction.insert(id)
+                    self.confirmDiscard(buffer) { [weak self] ok in
+                        self?.closingPastTransaction.remove(id)
+                        proceed(ok)
+                    }
+                }
+            }
+            return
+        }
         // A console's rows edited and not saved: asked about first, then the file.
         if let console = buffer.consolePart, console.unsavedEdits() > 0, let window = view.window {
             Task { @MainActor [weak self] in
@@ -1563,6 +1654,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
 
     package func hideTransientUI() {
         dismissCompletion()
+        dismissSignatureHelp()
         closeHover()
         picker?.dismiss()
     }

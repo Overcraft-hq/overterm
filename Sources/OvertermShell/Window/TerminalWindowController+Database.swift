@@ -42,6 +42,15 @@ extension TerminalWindowController {
         actions.report = { [weak self] in self?.reportDatabaseError($0) }
         actions.insert = { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) }
         actions.deleteSaved = { [weak self] in self?.deleteSavedQuery($0) }
+        actions.copyLinkValid = { [weak self] session, bucket, key, seconds in self?.copyStorageLink(session, bucket, key, expires: seconds) }
+        actions.importCSV = { [weak self] connection, table in
+            guard let window = self?.window else { return }
+            CSVImportFlow.run(table, connection: connection, model: DatabaseModel.shared, window: window)
+        }
+        actions.confirm = { [weak self] confirmation, then in
+            guard let window = self?.window else { return }
+            confirmation.present(on: window) { typed in if DatabaseProduction.accepts(typed, for: confirmation) { then() } }
+        }
         return actions
     }
 
@@ -182,14 +191,17 @@ extension TerminalWindowController {
         let detail =
             (files.count > 1 ? files.prefix(5).joined(separator: "\n") + (files.count > 5 ? "\n…" : "") + "\n\n" : "")
             + "From \(session.client.path(bucket: bucket, key: "")). This can't be undone."
-        // The shared sheet: Return on Cancel, Delete takes a click (CON-U2).
-        WriteConfirmation(title: title, scope: session.client.path(bucket: bucket, key: ""), detail: detail, button: "Delete", destroys: true)
-            .present(on: window) { _ in
-                Task {
-                    await session.delete(keys, in: bucket, refreshing: prefix)
-                    done?()
-                }
+        // The shared sheet: Return on Cancel, Delete takes a click (CON-U2);
+        // on production the connection's name typed.
+        let question = DatabaseProduction.guarded(
+            WriteConfirmation(title: title, scope: session.client.path(bucket: bucket, key: ""), detail: detail, button: "Delete", destroys: true), on: session.connection)
+        question.present(on: window) { typed in
+            guard DatabaseProduction.accepts(typed, for: question) else { return }
+            Task {
+                await session.delete(keys, in: bucket, refreshing: prefix)
+                done?()
             }
+        }
     }
 
     package func uploadToStorage(_ session: StorageSession, _ bucket: String, _ prefix: String) {
@@ -249,10 +261,10 @@ extension TerminalWindowController {
     }
 
     /// S3: a presigned link for an hour; GCS: the console's page.
-    package func copyStorageLink(_ session: StorageSession, _ bucket: String, _ key: String) {
+    package func copyStorageLink(_ session: StorageSession, _ bucket: String, _ key: String, expires: TimeInterval = 3600) {
         Task {
             do {
-                guard let link = try await session.client.link(bucket: bucket, key: key, expires: 3600) else { return }
+                guard let link = try await session.client.link(bucket: bucket, key: key, expires: expires) else { return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(link.absoluteString, forType: .string)
             } catch {
@@ -359,7 +371,8 @@ extension TerminalWindowController {
             close: { [weak self] in
                 self?.databaseSlot.show(.none)
                 self?.toggleDiff(nil)
-            })
+            },
+            toConsole: { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) })
     }
 
     /// A connection's Server or Users page in the right slot, which it joins
