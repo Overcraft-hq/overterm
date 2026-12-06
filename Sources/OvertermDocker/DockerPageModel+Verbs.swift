@@ -62,6 +62,13 @@ extension DockerPageModel {
             let paused = container.state == .paused
             verbs.append(ResourceVerb(title: paused ? "Unpause" : "Pause", symbol: paused ? "play" : "pause", key: "p") { act(paused ? .unpause : .pause) })
         }
+        // One that won't stop: SIGKILL at once, no ten seconds' grace
+        // (DOCK-G4); asked first on a production engine.
+        verbs.append(
+            ResourceVerb(
+                title: targets.count > 1 ? "Kill \(targets.count) Containers" : "Kill", symbol: "xmark.octagon",
+                unavailable: container.state.isUp ? nil : "It isn't running.", note: "Ends it at once with SIGKILL, without the ten seconds a stop waits."
+            ) { act(.kill) })
         verbs += [
             ResourceVerb(title: "Debug Shell Beside It", symbol: "ladybug", key: "E", unavailable: notRunning) { [weak self] in
                 self?.guardedExec(container, "Open a debug shell") {
@@ -217,6 +224,9 @@ extension DockerPageModel {
                 title: "Copy Folder", symbol: "folder", unavailable: project.workingDir == nil ? "Compose didn't say where it ran." : nil, group: 1
             ) { [weak self] in
                 if let folder = project.workingDir { self?.actions?.copy(folder) }
+            },
+            ResourceVerb(title: "Down and Remove Volumes…", symbol: "externaldrive.badge.xmark", group: 2) { [weak self] in
+                self?.compose("down -v", project)
             },
             ResourceVerb(title: "Down…", label: "Down", symbol: "eject", place: .remove, key: "D") { [weak self] in self?.compose("down", project) },
         ]

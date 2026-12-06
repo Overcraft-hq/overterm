@@ -376,6 +376,7 @@ version is tagged `v<version>`.
 - Notes: the vault's tasks can be filtered, and a task shows its due, scheduled or done date as the Tasks plugin and Dataview write it
 - Notes: in a note's properties block, keys the vault uses and tags are completed as you type
 - Docker: an agent's container list says which containers are its checkout's and which another's, and the question for an agent's stop, change, exec or compose on another checkout's says so in its title
+- Docker: Kill ends a container that won't stop at once (agents can ask to as well); a project's Down names its volumes and their sizes, and Down and Remove Volumes… takes them too, asked first
 
 ## 1.6.8 — 2026-11-26
 
