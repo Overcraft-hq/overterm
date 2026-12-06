@@ -77,7 +77,11 @@ final class MCPArgumentFormTests: XCTestCase {
         XCTAssertEqual(MCPArgumentForm.problems(in: "{", schema: s), ["The arguments aren't JSON."])
         XCTAssertEqual(MCPArgumentForm.problems(in: "[]", schema: s), ["The arguments must be a JSON object."])
         XCTAssertEqual(MCPArgumentForm.problems(in: "{}", schema: s), ["“query” is required."])
-        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"query": ""}"#, schema: s), ["“query” is required."])
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"query": ""}"#, schema: s), [], "required is there: an empty string is a value")
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"query": null}"#, schema: s), ["“query” must be text."], "null, where the type is only text")
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"query": "a", "ratio": null}"#, schema: s), [], "null, where the type lets it be")
+        let nullable = schema(#"{"type":"object","required":["value"],"properties":{"value":{"type":["string","null"]}}}"#)
+        XCTAssertEqual(MCPArgumentForm.problems(in: #"{"value": null}"#, schema: nullable), [], "a required one may be null when its type says so")
         XCTAssertEqual(
             MCPArgumentForm.problems(in: #"{"query": 3, "exact": "yes", "order": "up", "ratio": "x"}"#, schema: s),
             ["“exact” must be true or false.", "“order” must be one of asc, desc.", "“query” must be text.", "“ratio” must be a number."])

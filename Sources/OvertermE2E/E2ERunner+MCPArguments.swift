@@ -15,7 +15,9 @@ extension E2ERunner {
         guard let text = form.fields.first, let times = form.fields.last else { return }
         let sent = inspector.log.filter { $0.direction == .sent && $0.text.contains("tools/call") }.count
 
-        inspector.setArgument(text, "")
+        // Required is there or not: an empty string is a value, so the
+        // field is taken out of the JSON for this one.
+        inspector.toolArguments = "{}"
         inspector.setArgument(times, "twice")
         inspector.call()
         check(

@@ -114,8 +114,8 @@ package struct MCPArgumentForm: Equatable, Sendable {
     // MARK: Checked before Call
 
     /// What is wrong with the arguments for `schema`, in a person's words:
-    /// not JSON, not an object, a required one missing or empty, a value of
-    /// the wrong type. Only the top level's properties are checked, deeper
+    /// not JSON, not an object, a required one missing, a value of the
+    /// wrong type (null too, unless its type lets it be). Only the top level's properties are checked, deeper
     /// schemas being the server's to judge.
     package static func problems(in text: String, schema: JSONValue) -> [String] {
         guard let value = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) else {
@@ -124,18 +124,23 @@ package struct MCPArgumentForm: Equatable, Sendable {
         guard let object = value.object else { return ["The arguments must be a JSON object."] }
         var problems: [String] = []
         let properties = schema["properties"].object ?? [:]
-        for name in (schema["required"].array ?? []).compactMap(\.string) {
-            switch object[name] {
-            case .none, .null: problems.append("“\(name)” is required.")
-            case .string(let text) where text.isEmpty: problems.append("“\(name)” is required.")
-            default: break
-            }
+        // Required is there, whatever it holds — "" and null are values, as
+        // JSON Schema has it; whether they are allowed is the type's to say.
+        for name in (schema["required"].array ?? []).compactMap(\.string) where object[name] == nil {
+            problems.append("“\(name)” is required.")
         }
         for name in properties.keys.sorted() {
-            guard let given = object[name], given != .null, let kind = kind(of: properties[name] ?? .null) else { continue }
+            let property = properties[name] ?? .null
+            guard let given = object[name], let kind = kind(of: property) else { continue }
+            if given == .null, allowsNull(property) { continue }
             if let problem = problem(given, name: name, kind: kind) { problems.append(problem) }
         }
         return problems
+    }
+
+    /// `type: [..., "null"]`, or null among an `enum`'s values.
+    private static func allowsNull(_ property: JSONValue) -> Bool {
+        property["type"].array?.contains(.string("null")) == true || property["enum"].array?.contains(.null) == true
     }
 
     private static func problem(_ value: JSONValue, name: String, kind: Field.Kind) -> String? {
