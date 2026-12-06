@@ -4019,7 +4019,10 @@ sent with the request's own URL, headers and auth (`APIWorkspace.loadGraphQLSche
 AppKit's completion with nothing picked first): the place of the caret is
 read from the text alone — the type at each `{`, a field's parentheses, a
 type after `on` or a variable's colon — strings and comments skipped, so a
-query that doesn't parse yet still completes.
+query that doesn't parse yet still completes. Prettify lays the query out
+(`GraphQLFormat`, pure: tokens kept, only the space between them and
+GraphQL's ignored commas changed — a field a line, arguments ", " apart)
+and indents the variables (API-G12).
 
 ### MCP servers
 
