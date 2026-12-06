@@ -73,7 +73,7 @@ package struct APIResponseView: View {
                 Label(name, systemImage: "globe")
                     .font(.system(size: ChromeMetrics.text(11)))
                     .foregroundStyle(theme.text2)
-                    .help("Sent with the environment “\(name)”")
+                    .help("Sent with the environment “\(name)”" as String)
                     .accessibilityLabel(Text(verbatim: "Sent with environment \(name)"))
                     .accessibilityIdentifier("apiSentEnvironment")
             } else if model.collection?.environments.isEmpty == false {
