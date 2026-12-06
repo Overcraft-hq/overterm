@@ -179,7 +179,7 @@ final class BrowserMCPTests: XCTestCase {
         XCTAssertEqual(
             Set(listed.filter { $0.hasPrefix("browser_") }),
             Set<String>([
-                "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_screenshot", "browser_console", "browser_press", "browser_wait",
+                "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_screenshot", "browser_console", "browser_network", "browser_press", "browser_wait",
                 "browser_evaluate", "browser_back", "browser_reload", "browser_tabs", "browser_tab_new", "browser_tab_select",
                 "browser_tab_close",
             ]))

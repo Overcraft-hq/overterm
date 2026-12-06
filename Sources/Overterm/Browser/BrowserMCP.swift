@@ -49,11 +49,29 @@ package protocol AgentBrowser: AnyObject {
     /// Waits until `text` shows or `selector` matches a control that shows;
     /// false when `timeout` passed first (BROW-G7).
     func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool
+    /// A page's network log (`browser_network`): the page at `index` of
+    /// `tabsDescription`, or the one the tools act on; nil for none.
+    func networkLog(ofTab index: Int?) -> BrowserNetworkReading?
+}
+
+/// One page's network log as `browser_network` reads it.
+package struct BrowserNetworkReading {
+    package var log: BrowserNetworkLog
+    /// False where WebKit's resource-load delegate is missing.
+    package var available: Bool
+    package var url: URL?
+
+    package init(log: BrowserNetworkLog, available: Bool, url: URL?) {
+        self.log = log
+        self.available = available
+        self.url = url
+    }
 }
 
 extension AgentBrowser {
     package func press(key: String, ref: String?) async throws { throw BrowserError.script("This browser can't press keys.") }
     package func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool { false }
+    package func networkLog(ofTab index: Int?) -> BrowserNetworkReading? { nil }
 }
 
 /// The Model Context Protocol, as Overterm's browser server speaks it:
@@ -337,6 +355,8 @@ package enum BrowserMCP {
             let onlyErrors = arguments["errors_only"] as? Bool ?? false
             let text = browser.consoleText(onlyErrors: onlyErrors, limit: 200)
             return textResult(text.isEmpty ? "(nothing logged)" : text)
+        case "browser_network":
+            return textResult(try await network(arguments, browser, gate: gate, hosts: hosts))
         case "browser_evaluate":
             let script = try string("script")
             try await onAllowedHost("run JavaScript in the page")
@@ -384,6 +404,27 @@ package enum BrowserMCP {
         }
     }
 
+    /// `browser_network`: the page's requests — its own tab's pages only,
+    /// on a host the agent may read — credentials masked, bodies never.
+    private static func network(_ arguments: [String: Any], _ browser: AgentBrowser, gate: AgentHostGate, hosts: [String]) async throws -> String {
+        let index = arguments["tab"] as? Int
+        if let index, browser.url(ofTab: index) == nil, browser.networkLog(ofTab: index) == nil { throw BrowserError.noTab(index) }
+        guard let reading = browser.networkLog(ofTab: index) else { return "No page open: nothing has been requested." }
+        if let url = reading.url { try await gate.check(url, list: hosts, doing: "read the page's network log") }
+        guard reading.available else { return BrowserNetworkRecorder.unavailableText }
+        func shown(_ url: URL) -> String { gate.allows(url, list: hosts) ? url.absoluteString : AgentHosts.shown(url) }
+        let page = reading.url.map { BrowserNetworkText.maskedURL(shown($0)) } ?? "about:blank"
+        if let id = arguments["id"] as? Int {
+            guard let request = reading.log.requests.first(where: { $0.id == id }) else {
+                throw ToolError.result(message: "No request #\(id) in the log of \(page) — browser_network lists them.")
+            }
+            return BrowserNetworkText.agentDetail(request, shown: shown)
+        }
+        let filter = BrowserNetworkFilter(text: arguments["filter"] as? String ?? "", failedOnly: arguments["failed_only"] as? Bool ?? false)
+        let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 500)
+        return BrowserNetworkText.agentList(reading.log, page: page, filter: filter, limit: limit, shown: shown)
+    }
+
     /// How a production-pinned tab's screenshot is asked: `MCPApprovals`,
     /// the pane's sheet or the Inbox's card naming its tab and agent; a
     /// test's stand-in.
@@ -405,7 +446,7 @@ package enum BrowserMCP {
         var parts: [String] = []
         if settings.browserAgentControl {
             parts.append(
-                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists; browser_console shows the page's errors."
+                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists; browser_console shows the page's errors, browser_network its requests."
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
@@ -521,6 +562,16 @@ package enum BrowserMCP {
         tool(
             "browser_console", "What the page logged: console calls, uncaught errors, failed loads.",
             ["errors_only": ["type": "boolean", "description": "Only errors and warnings."]]),
+        tool(
+            "browser_network",
+            "The page's network requests (memory only, kept since it loaded): method, status, type, time and address, failed ones (errors, 4xx, 5xx) first. Credential headers and values are masked; bodies are never included. Give an id for one request's headers.",
+            [
+                "failed_only": ["type": "boolean", "description": "Only the requests that failed."],
+                "filter": ["type": "string", "description": "Only requests whose address, method, status or type contains this."],
+                "id": ["type": "integer", "description": "One request's detail, by its #id from the list."],
+                "tab": ["type": "integer", "description": "A browser tab's index from browser_tabs; the current one if left out."],
+                "limit": ["type": "integer", "description": "At most this many of each section, newest kept (default 100)."],
+            ]),
         tool(
             "browser_evaluate", "Run JavaScript in the page and return its value (await works).",
             ["script": ["type": "string", "description": "An expression or statements; the last value is returned."]],

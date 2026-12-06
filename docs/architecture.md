@@ -3725,6 +3725,37 @@ driving it are in the same window as the code.
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **The network log** (Stage 6 of docs/design/browser/analysis.md,
+  `BrowserNetworkLog`, pure): each page's requests, fed by WebKit's private
+  resource-load delegate — `-[WKWebView _setResourceLoadDelegate:]`,
+  set only when the web view answers it (decided, 5), its four callbacks
+  (`webView:resourceLoad:didSendRequest:`, `…didPerformHTTPRedirection:newRequest:`,
+  `…didReceiveResponse:`, `…didCompleteWithError:response:`) taken by
+  `BrowserResourceLoadDelegate`, outside the main actor, which reads
+  `_WKResourceLoadInfo`'s properties only where they answer and hands
+  values to `BrowserNetworkRecorder` on the main thread. It records
+  whether or not the inspector is open: method, address, type, status,
+  timing, request and response headers, a request's body (64 KB each, 2 MB
+  a page, older ones let go first); never a response's body. Without the
+  selector the Network tab and `browser_network` say the log is
+  unavailable on this macOS and point to the inspector's Network tab.
+  Memory only: at most 1,000 requests a page — past it the oldest
+  successful ones go first, failed ones outlive them —, a new main-frame
+  document starting a new log unless Preserve Log is on, dropped with the
+  page; never in the session file or a log. The console area's Network
+  tab (`BrowserNetworkPanel`) lists them, failed ones (an error, a 4xx or
+  5xx) in the error colour and counted on the strip's Network button, a
+  filter and a Failed chip over it, the selection's detail whole beside
+  it (the person is the one looking). Copy as cURL
+  (`BrowserNetworkText.curl`) masks `Authorization`, `Proxy-Authorization`,
+  `Cookie`, `Set-Cookie` and any header `Secrets.isSecret` names whole,
+  other values' token shapes and credential pairs, an address's password
+  and secret-named query and fragment values, and the body's credential
+  pairs; Copy as cURL with Credentials asks first. `browser_network` gives
+  an agent the same list, failed first, masked the same way, an unlisted
+  host's addresses without their query, and one request's headers by its
+  id — bodies never, only its tab's pages (the pane's own workspace, the
+  bridge's per-pane token) on a host the gate allows.
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
   simulator's toolbars each have one. The browser's takes the page, masked
   (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,
@@ -3739,6 +3770,44 @@ driving it are in the same window as the code.
   file; clicked, it opens in its app, its foot saying how many regions
   were hidden ("Not masked" for an ⌥-click). The simulator's picture is
   masked by OCR (below). Recording and full-page capture are not here.
+- **View ▸ Develop** (`BrowserDevelop.swift`,
+  `TerminalWindowController+BrowserDevelop`; docs/design/browser/analysis.md,
+  Stage 7): Safari's Develop menu for the selected tab's page
+  (`developPage`), always in the menu, its items enabled with a page
+  (`validateDevelopMenuItem`) and in ⌘K. Per page, never saved
+  (`BrowserSession.develop`, `BrowserDevelopSettings`): User Agent —
+  Safari's presets in Safari's order, the Safari rows at the installed
+  Safari's version (`BrowserUserAgents`), and Other… (one header line,
+  `custom`) — through `customUserAgent`, the page loaded again so its
+  server hears it; Disable JavaScript through
+  `WKWebpagePreferences.allowsContentJavaScript`, laid on each navigation
+  by the policy call that takes preferences (which then asks the plain one,
+  so the agents' guard is unchanged; Overterm's own scripts still run);
+  Disable Images, a `WKContentRuleList` blocking `image` loads, compiled once
+  into the support folder (`BrowserImageBlocking`). Empty Caches… asks
+  first, naming whose store, and removes caches only — cookies and storage
+  stay (`BrowserCaches`). Save Page as Web Archive… and as PDF…
+  (`createWebArchiveData`, `createPDF`), Print Page…. Decision 8: no device
+  mode of Overterm's own, User Agent the one emulation kept. No default
+  keys (Safari's ⌥⌘E is Terraform's here); each is a `KeyCommands` entry,
+  bindable. Show Web Inspector and its siblings are the inspector stage's.
+- **Open in Safari** (`BrowserOpenIn`, decision 10): the page's address
+  only — http, https or a file — through `NSWorkspace.open(_:withApplicationAt:)`
+  with the app found by bundle identifier; never a cookie or the session,
+  so the page opens signed out there, in the person's own profile (the
+  item's tooltip says so). Safari Technology Preview's row only when it is
+  installed (hidden by validation). Open in Simulator: `simctl openurl`, the
+  column's device when booted, else `booted`. An isolated run records both
+  (`BrowserOpenIn.recorded`) and opens nothing.
+- **Safari's own Develop menu on Overterm's pages**: every page is
+  `isInspectable`, so Safari lists it under Develop ▸ (this Mac) ▸ Overterm,
+  and Safari's inspector opens on the page as it is here, signed in, with
+  the controls Safari offers a remote page (its Device Settings among
+  them). For a phone- or tablet-sized view use Safari's Responsive Design
+  Mode: Develop ▸ Open in Safari, then Safari's Develop ▸ Enter Responsive
+  Design Mode — on the address, signed out. Whether Responsive Design Mode
+  can be entered for another app's page from Safari is unverified (the
+  browser spikes' by-hand item 8); expect it not to be.
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a

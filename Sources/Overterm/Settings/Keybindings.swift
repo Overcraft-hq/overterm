@@ -451,6 +451,28 @@ package enum KeyCommands {
         .init("review.branch", "Review Branch", group: "Panels", key: "shift+cmd+r"),
         // No key by default: it opens a pull request (asked), bindable.
         .init("pullRequest.create", "Create Pull Request…", group: "Panels"),
+        // View ▸ Develop (browser analysis, Stage 7): no key by default —
+        // Safari's ⌥⌘E (Empty Caches) is Terraform's here; bindable.
+        .init("browser.userAgent.default", "User Agent: Default (Automatically Chosen)", group: "Panels"),
+        .init("browser.userAgent.safariMac", "User Agent: Safari — macOS", group: "Panels"),
+        .init("browser.userAgent.safariIPhone", "User Agent: Safari — iOS — iPhone", group: "Panels"),
+        .init("browser.userAgent.safariIPad", "User Agent: Safari — iPadOS — iPad", group: "Panels"),
+        .init("browser.userAgent.edgeMac", "User Agent: Microsoft Edge — macOS", group: "Panels"),
+        .init("browser.userAgent.edgeWindows", "User Agent: Microsoft Edge — Windows", group: "Panels"),
+        .init("browser.userAgent.chromeMac", "User Agent: Google Chrome — macOS", group: "Panels"),
+        .init("browser.userAgent.chromeWindows", "User Agent: Google Chrome — Windows", group: "Panels"),
+        .init("browser.userAgent.firefoxMac", "User Agent: Firefox — macOS", group: "Panels"),
+        .init("browser.userAgent.firefoxWindows", "User Agent: Firefox — Windows", group: "Panels"),
+        .init("browser.userAgentOther", "User Agent: Other…", group: "Panels"),
+        .init("browser.disableJavaScript", "Disable JavaScript", group: "Panels"),
+        .init("browser.disableImages", "Disable Images", group: "Panels"),
+        .init("browser.emptyCaches", "Empty Caches…", group: "Panels"),
+        .init("browser.saveWebArchive", "Save Page as Web Archive…", group: "Panels"),
+        .init("browser.savePDF", "Save Page as PDF…", group: "Panels"),
+        .init("browser.print", "Print Page…", group: "Panels"),
+        .init("browser.openInSafari", "Open in Safari", group: "Panels"),
+        .init("browser.openInTechnologyPreview", "Open in Safari Technology Preview", group: "Panels"),
+        .init("browser.openInSimulator", "Open in Simulator", group: "Panels"),
         .init("browser.toggle", "Browser", group: "Panels", key: "shift+cmd+b"),
         // BROW-U3: the address field from anywhere, the column opened if it
         // isn't. No key by default (D-21): bindable.
