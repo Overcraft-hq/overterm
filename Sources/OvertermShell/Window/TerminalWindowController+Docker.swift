@@ -519,6 +519,8 @@ extension TerminalWindowController {
             let here = ComposeProjects.projects(docker.projects, in: checkout)
             ports = ComposeProjects.ports(of: here, overrides: ComposePortStore.shared.overrides(of: here))
         }
+        // An agent's container's published ports something listens on.
+        ports += agentContainerPorts(of: tab).filter { port in !ports.contains { $0.port == port.port } }
         if tab.containerPorts != ports { tab.containerPorts = ports }
     }
 

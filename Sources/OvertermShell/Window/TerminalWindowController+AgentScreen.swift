@@ -60,6 +60,8 @@ extension TerminalWindowController {
             var login: pid_t
             var recheck: Bool
             var screen: String?
+            /// A contained pane's agent: in the container, out of this Mac's tree.
+            var contained: AgentContainerPane?
         }
         var looks: [Look] = []
         var tabOf: [String: Tab] = [:]
@@ -79,7 +81,9 @@ extension TerminalWindowController {
                 let recheck = now.timeIntervalSince(state.readAt) >= AgentScreenCheck.agentRecheck
                 // The screen only where an agent was found: a long build's isn't read.
                 let screen = !recheck && state.agent != nil ? pane.visibleText : nil
-                looks.append(Look(tag: tag, login: login, recheck: recheck, screen: screen))
+                var contained: AgentContainerPane?
+                if case .contained(let box) = pane.sandbox { contained = box }
+                looks.append(Look(tag: tag, login: login, recheck: recheck, screen: screen, contained: contained))
             }
         }
         agentScreenPanes = agentScreenPanes.filter { live.contains($0.key) }
@@ -92,7 +96,11 @@ extension TerminalWindowController {
                 continuation.resume(
                     returning: asked.map { look in
                         let agent: Agent?? =
-                            look.recheck ? .some(Self.foregroundAgent(login: look.login, tag: look.tag, inspector: inspector)) : .none
+                            look.recheck
+                            ? .some(
+                                Self.foregroundAgent(login: look.login, tag: look.tag, inspector: inspector)
+                                    ?? look.contained.flatMap { $0.foregroundAgent(names: Self.foregroundNames(login: look.login, tag: look.tag, inspector: inspector)) })
+                            : .none
                         return (
                             look.tag, agent, look.screen.flatMap(AgentScreenCheck.question(in:)), look.screen.map(AgentQuiet.digest),
                             look.screen.map(AgentQuiet.workingOnScreen) ?? false
@@ -146,6 +154,29 @@ extension TerminalWindowController {
     package nonisolated static func foregroundAgent(login: pid_t, tag: String? = nil, inspector: ProcessInspector) -> Agent? {
         guard let (slice, snapshot) = inspector.slice(root: login, tag: tag) else { return nil }
         return foregroundAgent(in: slice, snapshot: snapshot)
+    }
+
+    /// The names of the processes in a pane's foreground group: a contained
+    /// pane's is the `docker` that execs into its container. Blocking.
+    package nonisolated static func foregroundNames(login: pid_t, tag: String? = nil, inspector: ProcessInspector) -> [String] {
+        guard let (slice, snapshot) = inspector.slice(root: login, tag: tag) else { return [] }
+        return foregroundNames(in: slice, snapshot: snapshot)
+    }
+
+    /// The same over a slice. Pure.
+    package nonisolated static func foregroundNames(in slice: ActivityPaneSlice, snapshot: ActivitySnapshot) -> [String] {
+        let members = ProcessInspector.running(slice.tree, in: snapshot)
+        var foreground: pid_t?
+        for identity in [slice.login].compactMap({ $0 }) + members where foreground == nil {
+            if let group = snapshot.table.process(identity)?.terminalGroup, group > 0 { foreground = group }
+        }
+        guard let foreground else { return [] }
+        var names: [String] = []
+        for identity in members {
+            guard let process = snapshot.table.process(identity), process.group == foreground else { continue }
+            names.append(snapshot.name(of: identity) ?? process.shortName)
+        }
+        return names
     }
 
     /// The same over a pane's slice of a snapshot: the terminal's

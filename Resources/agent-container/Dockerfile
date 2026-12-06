@@ -1,4 +1,4 @@
-# Overterm's agent container image, `overterm/agent:1` (AgentContainers.image).
+# Overterm's agent container image, `overterm/agent:2` (AgentContainers.image).
 # Built locally from the app's Resources, never pushed; the container stage's
 # design is the container analysis (Section 12) and
 # docs/design/sandbox/container-spikes.md. Linux projects only.
@@ -43,6 +43,12 @@ ENV PATH=/home/agent/.local/bin:/home/agent/.local/share/mise/shims:${PATH}
 RUN curl -fsSL https://mise.run | sh
 
 RUN curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_CODE_VERSION}"
+
+# Claude Code's folder, the agent's own: the repository's identity volume is
+# mounted here (CLAUDE_CONFIG_DIR names it), and a new volume takes this
+# folder's owner — without it the volume would be root's and /login could
+# not be kept. Nothing of this Mac's ~/.claude is ever copied in.
+RUN mkdir -p /home/agent/.claude && chmod 0700 /home/agent/.claude
 
 # Overterm mounts the worktree at its host path and works there; the
 # container's own process only waits (`docker exec` brings the agent).

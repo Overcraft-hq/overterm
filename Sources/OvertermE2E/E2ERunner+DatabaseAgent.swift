@@ -66,6 +66,40 @@ extension E2ERunner {
         let allowed = await call("db_query", ["sql": "DELETE FROM users WHERE id = 2"])
         check("said yes, it runs", !allowed.isError && allowed.text.contains("1 row affected"), allowed.text)
         DatabaseMCP.askOverride = nil
+
+        // DB-G2: a production connection is off to agents' writes by
+        // default; allowed, each is asked with the connection's name typed.
+        var prod = DatabaseConnection(name: "agent-prod", kind: .sqlite)
+        prod.filePath = file.path
+        try? model.store.save(prod)
+        let listedProd = await call("db_connections")
+        check("db_connections says which is production", listedProd.text.contains("agent-prod: SQLite (production)"), listedProd.text)
+        var questions: [WriteConfirmation] = []
+        DatabaseMCP.questionOverride = { question in
+            questions.append(question)
+            return question.typedName
+        }
+        let refused = await call("db_query", ["connection": "agent-prod", "sql": "DELETE FROM users WHERE id = 1"])
+        check(
+            "a write on production is refused by default, and the agent reads why",
+            refused.isError && refused.text.contains("is production") && questions.isEmpty, refused.text)
+        Settings.shared.set("database.agentWritesOnProduction", .bool(true))
+        DatabaseMCP.questionOverride = { question in
+            questions.append(question)
+            return "agent"
+        }
+        let wrongName = await call("db_query", ["connection": "agent-prod", "sql": "DELETE FROM users WHERE id = 1"])
+        check(
+            "allowed, it is asked with the connection's name to type",
+            questions.first?.typedName == "agent-prod" && questions.first?.production == true && wrongName.isError, wrongName.text)
+        let kept = await call("db_query", ["connection": "agent-prod", "sql": "SELECT count(*) AS n FROM users"])
+        check("and without it, nothing ran", kept.text.contains("| 1"), kept.text)
+        DatabaseMCP.questionOverride = { $0.typedName }
+        let typed = await call("db_query", ["connection": "agent-prod", "sql": "DELETE FROM users WHERE id = 1"])
+        check("with it typed, it runs", !typed.isError && typed.text.contains("1 row affected"), typed.text)
+        DatabaseMCP.questionOverride = nil
+        Settings.shared.set("database.agentWritesOnProduction", nil)
+        try? model.store.delete(prod)
         Settings.shared.set("database.agentWrites", nil)
 
         Settings.shared.set("database.agentAccess", .bool(false))

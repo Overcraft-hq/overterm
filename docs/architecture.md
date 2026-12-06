@@ -2956,13 +2956,67 @@ the browser's and the API client's tools only (`AgentContainerTools`:
 Notes, Kubernetes, Terraform, Activity and git's reach what the container
 keeps from it.
 
-Not built, each a seam: Claude Code's identity inside the container
-(`/login` there), its attention signals (no hooks file inside, so the
-task's text isn't sent on its own), forwarded ports, the internal network
-and proxy (`Network`'s next case), Tab Info's processes (`docker top`),
-Suspend as pause, a sweep of containers left by a crash. Tests:
-`AgentContainerTaskTests`; the `docker` scenario's
-`agentContainerTaskChecks`.
+**While it runs.** Claude Code's identity is a named volume a repository
+(`AgentContainerSpec.claudeVolumeName`: `overterm-claude-<name>-<hash of
+the path>`, labelled `overterm.agent-identity`), mounted at
+`/home/agent/.claude` with `CLAUDE_CONFIG_DIR` naming it, so its
+`.claude.json` is in the volume too: `/login` once in a repository's first
+container, kept for every task after it. Per repository, not per app: an
+agent in one project never reads another's transcripts. Nothing of this
+Mac's `~/.claude` or keychain is copied or read; the image (`overterm/agent:2`)
+makes the folder the agent's so a new volume takes its owner. A container
+made before keeps working without one, and its chip says its sign-in isn't
+kept. `claude setup-token` (a token pasted into a sheet, kept in Overterm's
+keychain item, passed by `docker exec -e` name only) is not built: spike 3
+hasn't run, so nothing says the token works there.
+
+Attention: the exec is a terminal, so Claude Code's OSC 777 notification and
+OSC 9;4 progress reach the pane as a local agent's do (`TERM_PROGRAM=ghostty`
+is in `execEnvironment`) and mark the tab through `TabActivity`; the screen
+check (`AgentScreenCheck`) takes a contained pane's agent from its box when
+its foreground is the `docker` that execs into it
+(`AgentContainerPane.foregroundAgent(names:)`,
+`TerminalWindowController.foregroundNames`), so a question with no signal
+is read off the screen too. What needs the agent's hooks — the task's text
+sent on its own, the turn's end — doesn't reach a container. Spike 5 (the
+owner's own window) is still the real check.
+
+Ports: the task's port block (`TaskPortReservations`) is published at
+creation on 127.0.0.1 at the same numbers (`ports`, `HostPort` the port
+itself), and the exec passes `PORT`, `OVERTERM_PORT_RANGE` and the named
+variables by name from the pane's host shell, so `$PORT` inside is
+`localhost:$PORT` here. A container made without a block publishes nothing:
+removing it on Docker's page and Open in Container again makes one with the
+block. While one of a window's panes is in a publishing container,
+`startAgentContainerPorts` execs `cat /proc/net/tcp /proc/net/tcp6` every 5 s
+(the window on screen) and `AgentContainerListening` (pure) keeps the
+published ports listened on every address — one bound to the container's
+own loopback can't be reached through publishing and is left out, said in
+the chip's help; they become the pane's pills (`mergeAgentContainerPanePorts`,
+after each light tick) and the tab's `containerPorts`, so Tab Info, the
+browser column and the tab list see them.
+
+Tab Info's processes: `docker top` of each container its panes are in
+(`agentContainerTops`, `AgentContainerTop` the rows by the titles the
+engine sent), every 3 s while it is open, under "In the container"; the
+pids are the VM's. Suspend Tab stops the pane's host processes as before
+and, once every pane in a container is suspended, `docker pause`s it
+(`AgentContainerPanes.suspension`); Resume unpauses. A paused container is
+unpaused before a stop, and `AgentContainers.wake` unpauses rather than
+starts at Open in Container or a restore.
+
+The launch sweep (`sweepAgentContainersAtLaunch`, outside isolated runs,
+only where `agent-containers/` exists): the containers whose worktree is
+gone (`pruneGone`), then `AgentContainers.leftovers` (pure) — those labelled
+with this app's `overterm.owner` (its support folder, hashed, so Overterm
+and Overterm Dev never sweep each other's) that no record wants. An
+unlabelled one, another app's, and the identity volumes are kept.
+
+Not built: the internal network and proxy (`Network`'s next case; ports
+then go through Overterm's forward, spike 6), Codex in the image, the
+setup-token path. Tests: `AgentContainerTaskTests`,
+`AgentContainerRuntimeTests`; the `docker` scenario's
+`agentContainerTaskChecks` and `agentContainerRuntimeChecks`.
 
 ## Usage
 
@@ -5402,6 +5456,35 @@ if ssh exits first, its last line is the error (lines end `\r\n` — one
 Character in Swift). The session closes its tunnel; the app closes every
 one on quit. Tested against an Alpine sshd beside PostgreSQL
 (`SSHTunnelTests`, the `databaseTunnel` scenario).
+
+### Production connections
+
+A connection can be production (issue #20, DB-G2; decision D-3's option
+b, Kubernetes' model). Its name, host, database, project, file, SSH host or
+AWS profile suggests it through the shared rule (`ProductionNames`, in
+OvertermCore: `prod`, `prd`, `production` or `live` as a word, a digit run
+allowed after it — Terraform's default pattern too); the form's Production
+switch raises a connection the names don't, and is greyed on where they
+do — a hand change only raises. The flag (`DatabaseConnection.production`)
+is kept in connections.json beside the rest, never a secret. A production
+connection is labelled on its panel row (`TreeRow`'s `production`), in its
+console's toolbar and on each result tab (`DatabaseProductionLabel`). Its
+writes are not locked; they are asked with its name typed
+(`DatabaseProduction.guarded`, the sheet's button greyed until the name
+matches — `DestructiveKeys.enables`): a statement that destroys (always,
+whatever `database.confirmDestructive` says), a preview's write, a Save of
+edited rows and a session's cancel or end on the Server page. A question
+that already asks a name (a Kafka topic's delete) keeps it. Elsewhere
+nothing changes: the same questions, no name. The console's destroying
+statement is asked as an agent's is (DB-U2, `SQLConsole.destructiveQuestion`):
+the connection by name, its kind and server, every character of the
+statement. An agent's write on production is refused unless
+`database.agentWritesOnProduction` allows it (held when edited outside,
+off by default; `DatabaseMCP.productionRefusal`), and then asked every
+time with the tab and agent (`MCPAsker`), the connection named and typed
+(`DatabaseMCP.question`); `db_connections` says which are production. The
+`database` and `databaseAgent` scenarios check the labels, the typed name
+and the agent's refusal.
 
 ### Agents (DatabaseMCP)
 

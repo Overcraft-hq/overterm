@@ -162,10 +162,11 @@ package final class ResultEditor: ObservableObject {
         var notes: [String] = []
         for note in statements.compactMap(\.note) where !notes.contains(note) { notes.append(note) }
         let note = await driver.editSaveNote()
-        let confirmation = WriteConfirmation(
-            title: "Save \(edits.count) change\(edits.count == 1 ? "" : "s") to \(table)?", scope: session.connection.name,
-            detail: EditStatement.listing(statements) + notes.map { "\n\n" + $0 }.joined() + "\n\n" + note,
-            button: "Save", destroys: !edits.deleted.isEmpty)
+        let confirmation = DatabaseProduction.guarded(
+            WriteConfirmation(
+                title: "Save \(edits.count) change\(edits.count == 1 ? "" : "s") to \(table)?", scope: session.connection.name,
+                detail: EditStatement.listing(statements) + notes.map { "\n\n" + $0 }.joined() + "\n\n" + note,
+                button: "Save", destroys: !edits.deleted.isEmpty), on: session.connection)
         guard await console.confirmWrite(confirmation) else { return }
         saving = true
         defer { saving = false }
