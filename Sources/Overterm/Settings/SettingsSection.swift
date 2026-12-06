@@ -63,20 +63,51 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return true }
         if title.lowercased().contains(query.lowercased()) { return true }
-        if self == .shortcuts { return KeyCommands.all.contains { $0.matches(query) } }
-        if self == .about, ["version", "update", "changelog", "release"].contains(where: { $0.contains(query.lowercased()) }) { return true }
+        if self == .shortcuts {
+            let rows = Self.shortcutRows(query)
+            return !rows.commands.isEmpty || !rows.mouse.isEmpty
+        }
+        if self == .about, Self.aboutWordsMatch(query) { return true }
         return SettingsSchema.specs(in: self).contains { $0.matches(query) }
     }
 
+    /// About's own words — its version, updates and changelog — found by a search.
+    package static func aboutWordsMatch(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return !query.isEmpty && ["version", "update", "changelog", "release"].contains { $0.contains(query) }
+    }
+
+    /// About found by its words alone, no setting row of its own matching:
+    /// the search's list shows one line for its page, and counts it.
+    @MainActor package func aboutPageOnly(_ query: String) -> Bool {
+        guard self == .about, matches(query) else { return false }
+        let query = query.trimmingCharacters(in: .whitespaces)
+        let titled = title.lowercased().contains(query.lowercased())
+        return !titled && !SettingsSchema.specs(in: self).contains { $0.matches(query) }
+    }
+
+    /// Keyboard Shortcuts' rows a search shows — the commands and the
+    /// mouse's gestures, every one when the section's title matches —, the
+    /// query trimmed: one list for the rows and their count.
+    @MainActor package static func shortcutRows(_ query: String) -> (commands: [KeyCommand], mouse: [Shortcut]) {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        let titled = !query.isEmpty && SettingsSection.shortcuts.title.lowercased().contains(query.lowercased())
+        return (KeyCommands.all.filter { titled || $0.matches(query) }, Shortcuts.mouse.filter { titled || $0.matches(query) })
+    }
+
     /// How many rows a search shows here (SET-U5): its settings — every one
-    /// when the section's own title matches —, Keyboard Shortcuts' commands,
-    /// and About as one when only its words match. 0 with no search.
+    /// when the section's own title matches —, Keyboard Shortcuts' commands
+    /// and gestures, and About's page as one when only its words match. 0
+    /// with no search.
     @MainActor package func matchCount(_ query: String) -> Int {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty, matches(query) else { return 0 }
         let titled = title.lowercased().contains(query.lowercased())
-        if self == .shortcuts { return KeyCommands.all.filter { titled || $0.matches(query) }.count }
+        if self == .shortcuts {
+            let rows = Self.shortcutRows(query)
+            return rows.commands.count + rows.mouse.count
+        }
         let rows = SettingsSchema.specs(in: self).filter { titled || $0.matches(query) }.count
-        return rows == 0 ? 1 : rows
+        return rows + (aboutPageOnly(query) ? 1 : 0)
     }
 }

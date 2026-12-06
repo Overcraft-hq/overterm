@@ -550,6 +550,14 @@ package struct SettingsPageView: View {
         switch section {
         case .shortcuts:
             ShortcutsSettings(model: model, keybindings: keybindings, theme: theme, filter: $model.search)
+        case .about:
+            SpecRows(section: section, model: model, settings: settings, theme: theme)
+            // Only its words matched: its page, the one row counted.
+            if section.aboutPageOnly(model.search) {
+                Text(verbatim: "Overterm's version, its updates and what each release changed are on About.")
+                    .foregroundStyle(theme.dimText)
+                    .accessibilityIdentifier("settings.results.about.page")
+            }
         default:
             SpecRows(section: section, model: model, settings: settings, theme: theme)
         }
@@ -1493,14 +1501,20 @@ private struct ShortcutsSettings: View {
     @State private var recording: String?
 
     var body: some View {
-        HStack {
-            Text("Click a shortcut, then press the keys. Esc cancels; ⌫ removes it.")
-                .font(.caption).foregroundStyle(theme.dimText)
-            Spacer()
-            Button("Reset All") { keybindings.resetAll() }.disabled(keybindings.entries.isEmpty)
+        // One list for the rows and the search's count, the query trimmed.
+        let rows = SettingsSection.shortcutRows(filter)
+        let searching = !filter.trimmingCharacters(in: .whitespaces).isEmpty
+        // Searching, a header shows only over rows of its own.
+        if !searching || !rows.commands.isEmpty {
+            HStack {
+                Text("Click a shortcut, then press the keys. Esc cancels; ⌫ removes it.")
+                    .font(.caption).foregroundStyle(theme.dimText)
+                Spacer()
+                Button("Reset All") { keybindings.resetAll() }.disabled(keybindings.entries.isEmpty)
+            }
         }
         ForEach(KeyCommands.groups, id: \.self) { group in
-            let commands = KeyCommands.all.filter { $0.group == group && ($0.matches(filter) || "keyboard shortcuts".contains(filter.lowercased())) }
+            let commands = rows.commands.filter { $0.group == group }
             if !commands.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(group).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
@@ -1511,16 +1525,18 @@ private struct ShortcutsSettings: View {
                 }
             }
         }
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Mouse and dropping").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
-            ForEach(Shortcuts.mouse.filter { $0.matches(filter) || filter.isEmpty }) { shortcut in
-                HStack {
-                    Text(verbatim: shortcut.title).foregroundStyle(theme.text)
-                    Spacer()
-                    Text(verbatim: shortcut.keys).foregroundStyle(theme.dimText)
+        if !rows.mouse.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Mouse and dropping").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
+                ForEach(rows.mouse) { shortcut in
+                    HStack {
+                        Text(verbatim: shortcut.title).foregroundStyle(theme.text)
+                        Spacer()
+                        Text(verbatim: shortcut.keys).foregroundStyle(theme.dimText)
+                    }
+                    .padding(.vertical, 8)
+                    Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
                 }
-                .padding(.vertical, 8)
-                Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
             }
         }
     }
