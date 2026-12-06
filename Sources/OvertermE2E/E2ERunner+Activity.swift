@@ -58,10 +58,17 @@ extension E2ERunner {
         if let view = app.pages.view(.activity) {
             view.layoutSubtreeIfNeeded()
             let empty = Self.accessibilityElement("activity.empty", in: view)?.text ?? ""
-            let header = Self.accessibilityElement("activity.reading", in: view)?.text ?? ""
+            let status = Self.accessibilityElement("activity.reading", in: view)
+            let header = status?.text ?? ""
             check(
-                "before its first rows, the list and the header say Reading…", !page.hasRead && empty.contains("Reading") && header.contains("Reading"),
-                "list \(empty.isEmpty ? "silent" : "speaks"), header \(header.isEmpty ? "silent" : "speaks")")
+                "before its first rows, the list and the status line say Reading…", !page.hasRead && empty.contains("Reading") && header.contains("Reading"),
+                "list \(empty.isEmpty ? "silent" : "speaks"), status \(header.isEmpty ? "silent" : "speaks")")
+            // ACT-U1: the header keeps its controls; what the page says of
+            // itself is a line under the list (y grows upward on screen).
+            let filter = Self.accessibilityElement("activity.filter", in: view)?.frame
+            check(
+                "the status line sits under the header's controls", status.map { status in filter.map { status.frame.maxY <= $0.minY } ?? false } ?? false,
+                "status \(status?.frame ?? .zero), filter \(filter ?? .zero)")
         }
         check("which wants the full level while it shows", page.wanting && monitor.demand.full)
         check("its first rows come from a full tick", await eventually(15) { page.hasRead }, "\(monitor.fullTicks - fullBefore) full ticks")
@@ -88,6 +95,7 @@ extension E2ERunner {
         // Stage 4: the history — strips, the meters' and the detail's charts,
         // new and ended rows.
         await activityHistoryChecks(tab: tab)
+        activityNarrowHeaderChecks()
 
         // VoiceOver: each row's label names the process, its pid and its tab.
         let labels = await eventually(5) { !self.activityRowLabels().isEmpty }

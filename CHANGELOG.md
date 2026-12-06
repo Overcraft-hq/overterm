@@ -276,6 +276,7 @@ version is tagged `v<version>`.
 - Settings ▸ About: when updates can't be checked because gh isn't installed or signed in, it says so once beside the switch; an Overterm installed with Homebrew offers Upgrade in a Tab, which types brew upgrade --cask overterm without running it
 - Activity: with several rows selected, the menu and k, K and p offer Stop, Force Quit and Suspend over all of them (and Keep for Left Behind rows) — one question lists each, each is read again when you confirm, and any left alone is named with why
 - Activity: the page opens on the section you left it on, as it already kept the grouping, tree and sorts
+- Activity: the header keeps only its controls; what the page says of itself — Reading…, order held, a stop's or a free's outcome, what is stopped with Resume All, the process limit, why a key did nothing, following — is a line under the list, and the header fits a narrow window
 
 ## 1.6.8 — 2026-11-26
 
