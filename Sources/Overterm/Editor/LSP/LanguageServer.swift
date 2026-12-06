@@ -54,6 +54,11 @@ package final class LanguageServer: @unchecked Sendable {
         /// Typing one of these should ask for completions at once.
         package var completionTriggerCharacters: [String] = []
         package var hover = false
+        /// Parameter hints: asked when one of the first is typed, asked
+        /// again for the second (a `,`) while they show.
+        package var signatureHelp = false
+        package var signatureHelpTriggerCharacters: [String] = []
+        package var signatureHelpRetriggerCharacters: [String] = []
         package var definition = false
         package var references = false
         package var documentSymbol = false
@@ -79,6 +84,11 @@ package final class LanguageServer: @unchecked Sendable {
                 completionTriggerCharacters = completion["triggerCharacters"] as? [String] ?? []
             }
             hover = provided("hoverProvider")
+            if let signature = json["signatureHelpProvider"] as? [String: Any] {
+                signatureHelp = true
+                signatureHelpTriggerCharacters = signature["triggerCharacters"] as? [String] ?? []
+                signatureHelpRetriggerCharacters = signature["retriggerCharacters"] as? [String] ?? []
+            }
             definition = provided("definitionProvider")
             references = provided("referencesProvider")
             documentSymbol = provided("documentSymbolProvider")
@@ -372,6 +382,14 @@ package final class LanguageServer: @unchecked Sendable {
                 "contextSupport": true,
             ],
             "hover": ["contentFormat": ["markdown", "plaintext"]],
+            "signatureHelp": [
+                "signatureInformation": [
+                    "documentationFormat": ["markdown", "plaintext"],
+                    "parameterInformation": ["labelOffsetSupport": true],
+                    "activeParameterSupport": true,
+                ],
+                "contextSupport": true,
+            ],
             "definition": ["linkSupport": true],
             "references": [:],
             "documentSymbol": ["hierarchicalDocumentSymbolSupport": true],
@@ -560,6 +578,28 @@ package final class LanguageServer: @unchecked Sendable {
         let hover = try await request("textDocument/hover", .object(Self.positionParams(url, position)), as: LSP.Hover?.self)
         guard let hover, !hover.contents.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return hover
+    }
+
+    /// The call's signatures at `position` — nil when the caret is in none.
+    /// `trigger` is the character just typed, when it is one of the
+    /// server's; `isRetrigger` while hints already show (LSP's context).
+    package func signatureHelp(
+        _ url: URL, at position: LSP.Position, trigger: String? = nil, isRetrigger: Bool = false
+    ) async throws -> LSP.SignatureHelp? {
+        guard try await waitUntilReady().signatureHelp else { return nil }
+        var context: [String: JSONValue] = ["isRetrigger": .bool(isRetrigger)]
+        if let trigger {
+            context["triggerKind"] = .int(2)
+            context["triggerCharacter"] = .string(trigger)
+        } else {
+            // Invoked by hand, or the text changed under hints that show.
+            context["triggerKind"] = .int(isRetrigger ? 3 : 1)
+        }
+        var params = Self.positionParams(url, position)
+        params["context"] = .object(context)
+        let help = try await request("textDocument/signatureHelp", .object(params), as: LSP.SignatureHelp?.self)
+        guard let help, help.current != nil else { return nil }
+        return help
     }
 
     package func definition(_ url: URL, at position: LSP.Position) async throws -> [LSP.Location] {

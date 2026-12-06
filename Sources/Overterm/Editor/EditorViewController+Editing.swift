@@ -93,6 +93,11 @@ extension EditorViewController: CodeTextViewHost {
             hideTransientUI()
             return true
         }
+        // The parameter hints go; vim still hears its Esc.
+        if !equivalent, combo == KeyCombo(key: "escape"), signatureHelpActive {
+            dismissSignatureHelp()
+            if vim == nil { return true }
+        }
         if !equivalent, let vim, let key = Self.vimKey(event), vim.handle(key) {
             updateVimChrome()
             return true
@@ -137,6 +142,10 @@ extension EditorViewController: CodeTextViewHost {
             toggleConflictPanes()
         case "editor.showHover": showHover(at: textView.selectedRange().location, fromKeyboard: true)
         case "editor.complete": triggerCompletion(manual: true)
+        case "editor.parameterHints":
+            guard server(for: buffer)?.capabilities?.signatureHelp == true else { return false }
+            signatureAnchor = nil
+            requestSignatureHelp(trigger: nil, isRetrigger: false)
         case "editor.format":
             if !Self.hooks.format.contains(where: { $0(self, buffer) }) { formatDocument {} }
         case "editor.toggleComment":
@@ -222,6 +231,7 @@ extension EditorViewController: CodeTextViewHost {
             case "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults": return buffer.consolePart != nil
             case "editor.nextFile", "editor.previousFile": return buffers.count > 1
             case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty
+            case "editor.parameterHints": return server(for: buffer)?.capabilities?.signatureHelp == true
             default: return true
             }
         }
@@ -257,7 +267,12 @@ extension EditorViewController: CodeTextViewHost {
             handled = true
         }
         // After the text view has typed it, when it types it.
-        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.didType(text) } }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.didType(text)
+                self?.signatureHelpAfterTyping(text)
+            }
+        }
         return handled
     }
 

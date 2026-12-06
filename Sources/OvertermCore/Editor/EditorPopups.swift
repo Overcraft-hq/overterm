@@ -539,3 +539,145 @@ private final class AskButton: NSButton {
 
     @objc private func pressed() { perform() }
 }
+
+/// What the parameter hints say for an answer: the signature, the part of it
+/// being typed, and the notes under it — the parameter's documentation, then
+/// the signature's first paragraph — with "2/3" over several. Pure.
+package struct SignatureHelpText: Equatable, Sendable {
+    package var signature: String
+    /// The active parameter's place in `signature`, UTF-16.
+    package var emphasis: NSRange?
+    package var notes: [String]
+
+    package init(signature: String, emphasis: NSRange? = nil, notes: [String] = []) {
+        self.signature = signature
+        self.emphasis = emphasis
+        self.notes = notes
+    }
+
+    /// Notes past this many characters are cut: hints sit over the code.
+    package static let noteLimit = 240
+
+    package init?(_ help: LSP.SignatureHelp) {
+        guard let current = help.current else { return nil }
+        var signature = current.label
+        var emphasis: NSRange?
+        if let span = help.currentParameter?.span {
+            emphasis = NSRange(location: span.location, length: span.length)
+        }
+        if let counter = help.counter { signature += "  " + counter }
+        var notes: [String] = []
+        for text in [help.currentParameter?.documentation, current.documentation] {
+            guard let text else { continue }
+            var note = Self.firstParagraph(text)
+            if note.count > Self.noteLimit { note = String(note.prefix(Self.noteLimit - 1)) + "…" }
+            guard !note.isEmpty, !notes.contains(note) else { continue }
+            notes.append(note)
+        }
+        self.init(signature: signature, emphasis: emphasis, notes: notes)
+    }
+
+    /// Markdown's first paragraph as text: fences, backticks and bold out.
+    private static func firstParagraph(_ markdown: String) -> String {
+        var lines: [String] = []
+        var inFence = false
+        for line in markdown.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                inFence.toggle()
+                continue
+            }
+            if inFence { continue }
+            if trimmed.isEmpty {
+                if lines.isEmpty { continue }
+                break
+            }
+            lines.append(trimmed.replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "**", with: ""))
+        }
+        return lines.joined(separator: " ")
+    }
+}
+
+/// The parameter hints: the call's signature over the caret, the parameter
+/// being typed in bold (EDIT-G4). A panel that never takes the keyboard, as
+/// the completion list is — which goes under the caret, so this goes above.
+@MainActor
+package final class SignatureHelpPopup {
+    private let panel: NSPanel
+    private let label = NSTextField(wrappingLabelWithString: "")
+    private let theme: EditorTheme
+    private static let maxWidth: CGFloat = 560
+    private static let inset: CGFloat = 8
+
+    /// What it shows now, for the tests and scenarios.
+    package private(set) var shown: SignatureHelpText?
+
+    package init(theme: EditorTheme) {
+        self.theme = theme
+        panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: Self.maxWidth, height: 40), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: true)
+        panel.isFloatingPanel = true
+        panel.hasShadow = true
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        let content = NSView()
+        content.wantsLayer = true
+        content.layer?.cornerRadius = 6
+        content.layer?.borderWidth = 1
+        content.layer?.borderColor = theme.text.withAlphaComponent(0.14).cgColor
+        content.layer?.backgroundColor = EditorPicker.surface(theme).cgColor
+        label.isSelectable = false
+        label.drawsBackground = false
+        label.setAccessibilityIdentifier("editor.signatureHelp")
+        content.addSubview(label)
+        panel.contentView = content
+    }
+
+    package var isVisible: Bool { panel.isVisible }
+
+    /// Shows `text` with its bottom-left just above `caret` (below it when
+    /// there is no room above), in screen coordinates.
+    package func show(_ text: SignatureHelpText, font: NSFont, at caret: NSRect, in parent: NSWindow) {
+        shown = text
+        let width = Self.maxWidth - 2 * Self.inset
+        label.attributedStringValue = attributed(text, font: font)
+        label.preferredMaxLayoutWidth = width
+        let fitting = label.sizeThatFits(NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
+        let size = NSSize(width: min(Self.maxWidth, ceil(fitting.width) + 2 * Self.inset), height: ceil(fitting.height) + 2 * Self.inset)
+        label.frame = NSRect(x: Self.inset, y: Self.inset, width: size.width - 2 * Self.inset, height: size.height - 2 * Self.inset)
+        var origin = NSPoint(x: caret.minX - 12, y: caret.maxY + 4)
+        if let screen = parent.screen?.visibleFrame {
+            if origin.y + size.height > screen.maxY { origin.y = caret.minY - size.height - 4 }
+            origin.x = min(max(origin.x, screen.minX), screen.maxX - size.width)
+        }
+        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        if panel.parent == nil { parent.addChildWindow(panel, ordered: .above) }
+        panel.orderFront(nil)
+    }
+
+    package func hide() {
+        shown = nil
+        guard panel.isVisible || panel.parent != nil else { return }
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+    }
+
+    private func attributed(_ text: SignatureHelpText, font: NSFont) -> NSAttributedString {
+        let code = NSFont.monospacedSystemFont(ofSize: max(11, font.pointSize - 1), weight: .regular)
+        let body = NSMutableAttributedString(
+            string: text.signature, attributes: [.font: code, .foregroundColor: theme.text.withAlphaComponent(0.8)])
+        if let emphasis = text.emphasis, NSMaxRange(emphasis) <= body.length {
+            body.addAttributes(
+                [
+                    .font: NSFont.monospacedSystemFont(ofSize: code.pointSize, weight: .bold), .foregroundColor: theme.text,
+                    .underlineStyle: NSUnderlineStyle.single.rawValue,
+                ], range: emphasis)
+        }
+        for note in text.notes {
+            body.append(
+                NSAttributedString(string: "\n" + note, attributes: [.font: NSFont.systemFont(ofSize: 11.5), .foregroundColor: theme.hint]))
+        }
+        return body
+    }
+}
