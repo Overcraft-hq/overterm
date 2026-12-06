@@ -5735,8 +5735,10 @@ writes are not locked; they are asked with its name typed
 (`DatabaseProduction.guarded`, the sheet's button greyed until the name
 matches — `DestructiveKeys.enables`): a statement that destroys (always,
 whatever `database.confirmDestructive` says), a preview's write, a Save of
-edited rows and a session's cancel or end on the Server page. A question
-that already asks a name (a Kafka topic's delete) keeps it. Elsewhere
+edited rows, a session's cancel or end on the Server page and a Users
+page statement (`UsersConfirm.question`: a grant, a revoke, a password,
+a new user). A question that already asks a name (a Kafka topic's delete,
+a user's drop) keeps it. Elsewhere
 nothing changes: the same questions, no name. The console's destroying
 statement is asked as an agent's is (DB-U2, `SQLConsole.destructiveQuestion`):
 the connection by name, its kind and server, every character of the
