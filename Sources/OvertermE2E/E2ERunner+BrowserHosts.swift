@@ -99,6 +99,7 @@ extension E2ERunner {
         app.closeTabsWithoutAsking([tab])
 
         await browserSiteDataChecks()
+        await browserPageAsksChecks()
     }
 }
 #endif
