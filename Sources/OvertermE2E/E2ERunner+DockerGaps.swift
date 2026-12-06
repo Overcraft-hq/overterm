@@ -65,5 +65,38 @@ extension E2ERunner {
             "and runs down -v", DockerCommands.compose(project, "down -v", endpoint: docker.endpoint).hasSuffix("down -v"),
             DockerCommands.compose(project, "down -v", endpoint: docker.endpoint))
     }
+
+    /// A container's Overview on the page: its health checks and restarts
+    /// (DOCK-G9), its mounts' verbs (DOCK-G8), its secrets' Show (DOCK-G11)
+    /// — a container of its own, removed after.
+    func dockerOverviewChecks(_ fake: FakeDockerEngine) async {
+        let docker = DockerModel.shared
+        let page = app.dockerPage
+        let id = fake.add(
+            name: "ot-gaps-health", image: "postgres:16", env: ["DB_PASSWORD=hunter2-secret", "MODE=dev"], health: "starting", volumes: ["ot-gaps-data"])
+        fake.setFailure(
+            id, restarts: 4, healthcheck: ["CMD-SHELL", "pg_isready"],
+            probes: ["no response", "connect to postgres://app:hunter2-secret@db failed"], failingStreak: 2)
+        fake.set(id, state: .running, health: "starting")
+        _ = await eventually(5) { docker.container(id) != nil }
+        if app.store.showingOverlay != .docker { app.toggleDockerPage(nil) }
+        page.section = .containers
+        page.selection = [id]
+        page.showDetail = true
+        page.detailTab = .overview
+        check("its inspect is read", await eventually(5) { page.session?.detail?.RestartCount == 4 }, "\(page.session?.detail?.RestartCount ?? -1)")
+        if let view = app.pages.view(.docker) {
+            Self.accessibilityTree(true)
+            let failed = await eventually(5) { Self.accessibilityElement("docker.health.failed", in: view) != nil }
+            let texts = Self.accessibilityElementTexts(view)
+            check("the Health block lists the engine's checks", failed)
+            check("with how many failed in a row", texts.contains { $0.contains("2 checks in a row failed") }, "\(texts.filter { $0.contains("check") })")
+            check("and the restarts", texts.contains("Restarted 4 times"), "\(texts.filter { $0.contains("Restart") })")
+            check("a check's output masked", !texts.contains { $0.contains("hunter2-secret") }, "\(texts.filter { $0.contains("hunter2") })")
+            Self.accessibilityTree(false)
+        }
+        page.section = .containers
+        try? await docker.remove(id, force: true)
+    }
 }
 #endif

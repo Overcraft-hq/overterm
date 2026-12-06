@@ -43,4 +43,29 @@ final class DockerGapsTests: XCTestCase {
         let production = DockerEngineGuard(engineClass: .production, name: "acme-prod", scope: "acme-prod")
         XCTAssertEqual(production.gate(.of(.kill)), .plain)
     }
+
+    // MARK: DOCK-G9
+
+    func testHealthChecksNewestFirstMaskedWithTheStreakAndRestarts() {
+        let health = ContainerDetail.Health(
+            Status: "unhealthy", FailingStreak: 3,
+            Log: [
+                .init(Start: "2026-12-01T10:00:00Z", End: nil, ExitCode: 0, Output: "ok\n"),
+                .init(Start: "2026-12-01T10:00:30Z", End: nil, ExitCode: 1, Output: "dial postgres://app:s3cr3t-pass@db:5432 refused\nmore"),
+            ])
+        let rows = DockerHealthHistory.rows(health, env: [("DB_PASSWORD", "s3cr3t-pass")])
+        XCTAssertEqual(rows.map(\.start), ["2026-12-01T10:00:30Z", "2026-12-01T10:00:00Z"], "newest first")
+        XCTAssertFalse(rows[0].passed)
+        XCTAssertFalse(rows[0].result.contains("s3cr3t-pass"), rows[0].result)
+        XCTAssertTrue(rows[0].result.hasPrefix("exit 1 — dial"), rows[0].result)
+        XCTAssertFalse(rows[0].result.contains("more"), "its first line")
+        XCTAssertEqual(rows[1].result, "exit 0 — ok")
+        XCTAssertEqual(DockerHealthHistory.streak(health), "3 checks in a row failed")
+        XCTAssertNil(DockerHealthHistory.streak(.init(Status: "healthy", FailingStreak: 0, Log: [])))
+        XCTAssertEqual(DockerHealthHistory.restarts(4), "Restarted 4 times")
+        XCTAssertEqual(DockerHealthHistory.restarts(1), "Restarted once")
+        XCTAssertNil(DockerHealthHistory.restarts(0))
+        let long = DockerHealthHistory.rows(.init(Status: nil, FailingStreak: nil, Log: [.init(Start: nil, End: nil, ExitCode: 2, Output: String(repeating: "x", count: 500))]), env: [])
+        XCTAssertEqual(long[0].output.count, DockerHealthHistory.outputLimit + 1, "cut, an ellipsis after")
+    }
 }
