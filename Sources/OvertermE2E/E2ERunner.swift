@@ -2444,6 +2444,38 @@ package final class E2ERunner {
         check("the next sheet masks again", !app.askAgent.sendsUnmasked && !app.askAgent.prompt(diff: nil).contains("hunter2-Quokka"))
         clickSheetButton("Cancel")
         _ = await eventually(3) { self.window.attachedSheet == nil }
+
+        // Stage 3 of masking: a key printed in a pane, by its shape alone
+        // (no name beside it, nothing else finds an all-lowercase one) —
+        // still on the pane, masked in the sheet and counted there, and in
+        // what leaves the pane otherwise (the saved scrollback, Save Output).
+        let key = "sk-ant-api03-" + "quokkaquokkaquokkaquokka"
+        try? "your key: \(key)\n".write(to: out("key.txt"), atomically: true, encoding: .utf8)
+        app.store.select(app.store.tabs[0])
+        window.makeFirstResponder(pane)
+        await settledPrompt()
+        type("cat \(out("key.txt").path)")
+        pressReturn()
+        check("a key is printed in the pane", await eventually(10) { (pane.visibleText ?? "").contains(key) }, String((pane.visibleText ?? "").suffix(80)).debugDescription)
+        pane.perform(binding: "select_all")
+        _ = await eventually(5) { pane.selectionText?.contains(key) == true }
+        app.askAboutSelection(nil)
+        check("⌘L opens the sheet over it", await eventually(3) { self.window.attachedSheet != nil })
+        let shaped = await app.askAgentPrompt()
+        check("the key is masked in what the sheet shows", !shaped.contains("quokkaquokka") && shaped.contains("your key: ••••••"), shaped)
+        check(
+            "and the sheet counts it", app.askAgent.maskedCount(diff: nil) >= 1 && sheet()?.maskedNote?.hasSuffix("masked as ••••••") == true,
+            sheet()?.maskedNote ?? "no sheet")
+        clickSheetButton("Cancel")
+        _ = await eventually(3) { self.window.attachedSheet == nil }
+        check("the pane still shows it as printed", (pane.visibleText ?? "").contains(key))
+        let saved = TerminalWindowController.savedText(of: pane) ?? ""
+        check("the saved scrollback has it masked", saved.contains("your key:") && !saved.contains("quokkaquokka"), String(saved.suffix(120)).debugDescription)
+        if case .text(let output) = app.paneOutput(of: pane) {
+            check("so has Save Output", output.contains("your key: ••••••") && !output.contains("quokkaquokka"), String(output.suffix(120)).debugDescription)
+        } else {
+            check("so has Save Output", false, "refused")
+        }
     }
 
     /// The inbox: what is waiting, the question each one is asking, and

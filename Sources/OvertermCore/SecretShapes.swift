@@ -23,8 +23,16 @@ extension Secrets {
         TokenShape(name: "JWT", pattern: #"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]+"#),
         TokenShape(name: "GitHub token", pattern: #"(?<![A-Za-z0-9_-])gh[pousr]_[A-Za-z0-9]{20,}"#),
         TokenShape(name: "GitHub fine-grained token", pattern: #"(?<![A-Za-z0-9_-])github_pat_[A-Za-z0-9_]{20,}"#),
-        // OpenAI's (`sk-`, `sk-proj-`), Anthropic's (`sk-ant-`), Stripe's secret keys (`sk_live_`).
-        TokenShape(name: "API secret key", pattern: #"(?<![A-Za-z0-9_-])sk[-_][A-Za-z0-9_-]{20,}"#),
+        // OpenAI's (`sk-`, `sk-proj-`, `sk-svcacct-`), Anthropic's (`sk-ant-`),
+        // OpenRouter's (`sk-or-`), Stripe's secret keys (`sk_live_`, `sk_test_`)
+        // by their prefix; a bare `sk-` only with an upper- and a lowercase
+        // letter and a digit in it, as a key's random part has — a
+        // kebab-case name (`sk-payments-worker-deployment`) is no key.
+        TokenShape(
+            name: "API secret key",
+            pattern:
+                #"(?<![A-Za-z0-9_-])(?:sk-(?:proj|ant|svcacct|admin|or)-|sk_(?:live|test)_)[A-Za-z0-9_-]{20,}|(?<![A-Za-z0-9_-])sk-(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])[A-Za-z0-9_-]{20,}"#
+        ),
         TokenShape(name: "AWS access key", pattern: #"(?<![A-Za-z0-9])(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16}(?![A-Za-z0-9])"#),
         TokenShape(name: "Slack token", pattern: #"(?<![A-Za-z0-9_-])xox[abeprs]-[A-Za-z0-9-]{10,}"#),
         TokenShape(name: "GitLab token", pattern: #"(?<![A-Za-z0-9_-])glpat-[A-Za-z0-9_-]{20,}"#),
@@ -41,8 +49,25 @@ extension Secrets {
     /// in order and apart: overlapping matches are joined.
     package static func tokenRanges(in text: String) -> [NSRange] {
         let whole = NSRange(location: 0, length: (text as NSString).length)
-        let found = tokenShapeRegexes.flatMap { $0.matches(in: text, range: whole).map(\.range) }
+        var found: [NSRange] = []
+        for (index, regex) in tokenShapeRegexes.enumerated() where mayHoldShape(index, text) {
+            found += regex.matches(in: text, range: whole).map(\.range)
+        }
         return joined(found)
+    }
+
+    /// What each of `tokenShapes` can't match without, case and all: a
+    /// pane's whole scrollback is read for them at every save, and most of
+    /// it holds none of these.
+    private static let tokenShapeNeedles: [[[UInt8]]] = [
+        ["eyJ"], ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"], ["github_pat_"], ["sk-", "sk_"],
+        ["AKIA", "ASIA", "AGPA", "AIDA", "AROA", "ANPA"], ["xox"], ["glpat-"], ["-----BEGIN "],
+    ].map { $0.map { Array($0.utf8) } }
+
+    /// Whether shape `index` could match `text`; a shape past the needles' list always runs.
+    private static func mayHoldShape(_ index: Int, _ text: String) -> Bool {
+        guard tokenShapeNeedles.count == tokenShapeRegexes.count, index < tokenShapeNeedles.count else { return true }
+        return tokenShapeNeedles[index].contains { hasBytes(text, $0) }
     }
 
     /// Every place one of `values` stands in `text` (an env's secret

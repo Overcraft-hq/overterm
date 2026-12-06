@@ -130,6 +130,50 @@ package enum Secrets {
         maskURLs(in: redact(text, values: values(in: env, besides: names)))
     }
 
+    /// A terminal's text on its way off the pane — to an agent (the gate,
+    /// `AgentText`), a notification, a file (saved scrollback, Save Output,
+    /// a note) — with every token shape (`tokenShapes`) masked whole, as
+    /// `mask` masks a value; a private key keeps its armour, as
+    /// `scrubCredentials` writes it. The pane itself keeps what it printed.
+    /// Styled text's escapes (SGR, a hyperlink's OSC 8) part words as a
+    /// space does, so a token straight after a colour is found too.
+    /// `count`: the tokens masked. Pure.
+    package static func maskTokens(in text: String) -> (text: String, count: Int) {
+        guard !text.isEmpty else { return (text, 0) }
+        let string = text as NSString
+        let probe = text.utf8.contains(0x1B) || text.utf8.contains(0x07) ? escapesBlanked(string) : text
+        var replacements: [(range: NSRange, text: String)] = []
+        for range in tokenRanges(in: probe) {
+            let found = string.substring(with: range)
+            let masked = maskedToken(found)
+            if masked != found { replacements.append((range, masked)) }
+        }
+        return replacements.isEmpty ? (text, 0) : (replacing(replacements, in: string), replacements.count)
+    }
+
+    /// A token's mask: `mask`'s, or a private key's armour around it.
+    private static func maskedToken(_ token: String) -> String {
+        guard token.hasPrefix("-----BEGIN "),
+            let begin = token.range(of: #"^-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"#, options: .regularExpression)
+        else { return mask(token) }
+        let end = token.range(of: #"-----END [A-Z0-9 ]*PRIVATE KEY-----$"#, options: .regularExpression)
+        return "\(token[begin]) \(credentialMask)" + (end.map { " \(token[$0])" } ?? "")
+    }
+
+    /// Escape sequences — CSI (colours), OSC 8's opening and either
+    /// terminator, a lone ESC or BEL — as spaces of the same UTF-16 length:
+    /// where tokens are looked for, never what is written.
+    private static func escapesBlanked(_ string: NSString) -> String {
+        guard let escapes else { return string as String }
+        let out = NSMutableString(string: string)
+        for match in escapes.matches(in: string as String, range: NSRange(location: 0, length: string.length)) {
+            out.replaceCharacters(in: match.range, with: String(repeating: " ", count: match.range.length))
+        }
+        return out as String
+    }
+
+    private static let escapes = try? NSRegularExpression(pattern: #"\x1B\[[0-?]*[ -/]*[@-~]|\x1B\]8;[^;\x07\x1B]*;|\x1B\\|\x1B|\x07"#)
+
     /// `${VAR}` or `$VAR`, nothing else: a default (`${VAR:-pw}`) may be
     /// the secret itself.
     package static func isReference(_ text: String) -> Bool {
