@@ -3934,6 +3934,13 @@ destroying statement are there too).
   the selection; elsewhere ⌘↩ inserts a line) and Run All; a tab a
   statement; the rows in `ResultGrid` (NSTableView — a SwiftUI list of
   thousands of rows doesn't scroll), sorted, copied (`ResultExport`).
+  Stop asks the server to stop the statement where the driver can
+  (`DatabaseCancelling`: PostgreSQL's `pg_cancel_backend` and MySQL's
+  `KILL QUERY` from a second, short-lived connection by the id read at
+  connect, ClickHouse's `KILL QUERY` by the query id each statement is
+  sent with, SQLite's `sqlite3_interrupt` from outside its actor,
+  ksqlDB's stream closed); the tab says which (`DatabaseSession.stopped`).
+  BigQuery's statement runs on — `jobs.query` names no job until done.
 - **SQL as text** (`SQLText`, `SQLCompletion`, pure): statements split
   outside strings, quoted names, comments and `$tag$` bodies; whether one
   only reads, whether it destroys; what the caret is writing — a table

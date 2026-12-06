@@ -8,7 +8,7 @@ import NIOSSL
 /// MySQL (and MariaDB) through MySQLNIO. A read goes as a simple query —
 /// its values come back as text, whatever their types; a write as a query,
 /// which is what says how many rows it changed.
-package actor MySQLDriver: DatabaseDriver {
+package actor MySQLDriver: DatabaseCancelling {
     package let config: DatabaseConnection
     private let password: String?
     package private(set) var connection: MySQLConnection?
@@ -59,9 +59,32 @@ package actor MySQLDriver: DatabaseDriver {
             ).get()
             connection = opened
             if config.readOnly { _ = try? await opened.simpleQuery("SET SESSION TRANSACTION READ ONLY").get() }
+            // Its thread, known before anything runs: Stop kills its query from another connection (DB-U3).
+            let id = MySQLCollected(limit: 1)
+            _ = try? await opened.simpleQuery("SELECT CONNECTION_ID()", onRow: { id.add($0) }).get()
+            threadID = id.result.rows.first?.first.flatMap { $0 }.flatMap { Int($0) }
         } catch {
             throw DatabaseError.failed(Self.describe(error))
         }
+    }
+
+    /// `CONNECTION_ID()`, read at connect: what Stop's `KILL QUERY` names.
+    package private(set) var threadID: Int?
+
+    /// Stop: `KILL QUERY` from a second connection made for it and closed
+    /// after — the first is busy with the statement. A user may always
+    /// kill its own threads' queries.
+    package func cancelRunning() async throws {
+        guard let threadID else { throw DatabaseError.failed("This connection's thread wasn't read.") }
+        let other = MySQLDriver(config, password: password)
+        try await other.connect()
+        do {
+            _ = try await other.execute("KILL QUERY \(threadID)", limit: 1)
+        } catch {
+            await other.close()
+            throw error
+        }
+        await other.close()
     }
 
     package func close() async {

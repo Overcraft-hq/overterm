@@ -3,7 +3,7 @@ import SQLite3
 
 /// A SQLite file, through the system's libsqlite3 — read-only when the
 /// connection says so, at the file's own level.
-package actor SQLiteDriver: DatabaseDriver {
+package actor SQLiteDriver: DatabaseCancelling {
     package let connection: DatabaseConnection
     package nonisolated(unsafe) private(set) var db: OpaquePointer?
 
@@ -36,6 +36,13 @@ package actor SQLiteDriver: DatabaseDriver {
     package func close() async {
         if let db { sqlite3_close_v2(db) }
         db = nil
+    }
+
+    /// Stop: `sqlite3_interrupt`, from outside the actor — a statement holds
+    /// it while it steps; the step then ends with SQLITE_INTERRUPT (DB-U3).
+    package nonisolated func cancelRunning() async throws {
+        guard let db else { throw DatabaseError.notConnected }
+        sqlite3_interrupt(db)
     }
 
     package func execute(_ sql: String, limit: Int) async throws -> QueryResult {

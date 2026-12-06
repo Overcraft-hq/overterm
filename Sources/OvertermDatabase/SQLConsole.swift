@@ -138,6 +138,8 @@ package final class SQLConsole: ObservableObject {
                 guard let self else { return }
                 let at = first + index
                 guard self.runs.indices.contains(at) else { return }
+                // Stopped: the tab says what Stop did, not what came after.
+                guard !self.stopped.contains(self.runs[at].id) else { return }
                 self.runs[at].running = false
                 switch outcome {
                 case .success(let result):
@@ -167,14 +169,40 @@ package final class SQLConsole: ObservableObject {
         }
     }
 
-    /// Stops waiting for the statement; the database may finish it anyway.
+    /// Stops waiting for the statement, and asks the server to stop it
+    /// where its kind can (DB-U3); the tab says which it was — stopped on
+    /// the server, or maybe still running there.
     package func stop() {
         task?.cancel()
         task = nil
         isRunning = false
+        var stoppedNow: [UUID] = []
         for index in runs.indices where runs[index].running {
             runs[index].running = false
-            runs[index].error = "Stopped."
+            runs[index].error = "Stopping…"
+            stoppedNow.append(runs[index].id)
+        }
+        stopped.formUnion(stoppedNow)
+        guard !stoppedNow.isEmpty else { return }
+        guard let session else {
+            say(DatabaseSession.stopped(.unsupported), in: stoppedNow)
+            return
+        }
+        stopping = Task { @MainActor [weak self] in
+            let outcome = await session.cancelOnServer()
+            self?.say(DatabaseSession.stopped(outcome), in: stoppedNow)
+        }
+    }
+
+    /// Runs stopped by Stop: what their statements answer later is not shown.
+    private var stopped: Set<UUID> = []
+    /// Stop's question to the server, while it is asked.
+    package private(set) var stopping: Task<Void, Never>?
+
+    private func say(_ words: String, in ids: [UUID]) {
+        for id in ids {
+            guard let at = runs.firstIndex(where: { $0.id == id }) else { continue }
+            runs[at].error = words
         }
     }
 

@@ -9,7 +9,7 @@ import PostgresNIO
 /// PostgresNIO. Statements go as simple queries: every value comes back as
 /// text, whatever its type, which is what a client that can't know the
 /// types in advance wants.
-package actor PostgresDriver: DatabaseDriver {
+package actor PostgresDriver: DatabaseCancelling {
     package let config: DatabaseConnection
     private let password: String?
     package private(set) var connection: PostgresConnection?
@@ -70,8 +70,35 @@ package actor PostgresDriver: DatabaseDriver {
             if config.readOnly {
                 _ = try? await opened.simpleQuery("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY").get()
             }
+            // Its backend, known before anything runs: Stop cancels it from another connection (DB-U3).
+            let pid = Collected(limit: 1)
+            _ = try? await opened.simpleQuery("SELECT pg_backend_pid()") { pid.add($0) }.get()
+            backendPID = pid.result.rows.first?.first.flatMap { $0 }.flatMap { Int($0) }
         } catch {
             throw DatabaseError.failed(Self.describe(error))
+        }
+    }
+
+    /// The backend this connection's statements run in, read at connect.
+    package private(set) var backendPID: Int?
+
+    /// Stop: `pg_cancel_backend` from a second connection made for it and
+    /// closed after — the first is busy with the statement. A role may
+    /// always cancel its own backends.
+    package func cancelRunning() async throws {
+        guard let backendPID else { throw DatabaseError.failed("This connection's backend wasn't read.") }
+        let other = PostgresDriver(config, password: password)
+        try await other.connect()
+        let answer: QueryResult
+        do {
+            answer = try await other.execute("SELECT pg_cancel_backend(\(backendPID))", limit: 1)
+        } catch {
+            await other.close()
+            throw error
+        }
+        await other.close()
+        guard let said = answer.rows.first?.first ?? nil, ["t", "true"].contains(said) else {
+            throw DatabaseError.failed("The server didn't cancel it.")
         }
     }
 

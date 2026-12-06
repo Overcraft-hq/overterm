@@ -53,6 +53,20 @@ extension E2ERunner {
         check("Esc gives the keyboard back to the terminal", app.focusedColumn == .terminal)
     }
 
+    /// DB-U3: Stop stops the statement on the server — SQLite's interrupt —
+    /// and the tab says so.
+    func databaseStopChecks(_ console: SQLConsole) async {
+        console.run(["WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 2000000000) SELECT count(*) FROM c;"])
+        check("a long statement runs", await eventually(5) { console.isRunning && console.session?.isRunning == true })
+        await pause(0.3)
+        let stoppedRun = console.current?.id
+        console.stop()
+        check(
+            "Stop says it stopped on the server", await eventually(5) { console.runs.first { $0.id == stoppedRun }?.error == "Stopped on the server." },
+            console.runs.first { $0.id == stoppedRun }?.error ?? "-")
+        check("and the server is free again", await eventually(5) { console.session?.isRunning == false })
+    }
+
     /// DB-U1: the grid's keys and the console's bindable commands, on an
     /// editable result.
     func databaseGridKeyChecks(editor: EditorViewController, console: SQLConsole, rows: ResultEditor) async {

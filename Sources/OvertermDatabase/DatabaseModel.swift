@@ -194,6 +194,37 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     // MARK: Running
 
+    /// What a Stop did on the server (DB-U3).
+    package enum StopOutcome: Equatable {
+        /// The server was asked and said it stopped the statement.
+        case stopped
+        /// It was asked and refused, or couldn't be reached: its words.
+        case notStopped(String)
+        /// This kind has no way to stop a statement: it may still run.
+        case unsupported
+    }
+
+    /// Asks the server to stop the statement running now, where the kind
+    /// can (`DatabaseCancelling`); the waiting is the caller's to stop.
+    package func cancelOnServer() async -> StopOutcome {
+        guard let driver = driver as? any DatabaseCancelling else { return .unsupported }
+        do {
+            try await driver.cancelRunning()
+            return .stopped
+        } catch {
+            return .notStopped(error.localizedDescription)
+        }
+    }
+
+    /// The words a stopped run's tab says. Pure.
+    package static func stopped(_ outcome: StopOutcome) -> String {
+        switch outcome {
+        case .stopped: "Stopped on the server."
+        case .notStopped(let why): "Stopped waiting, but it may still be running on the server — the server didn't stop it: \(why)"
+        case .unsupported: "Stopped waiting, but it may still be running on the server: this kind of connection can't stop a statement."
+        }
+    }
+
     /// The statements in order — each one's result, or where it stopped.
     /// A read-only connection refuses a write before it is sent.
     package func run(_ statements: [String], limit: Int, onResult: @escaping (Int, Result<QueryResult, Error>) -> Void) async {

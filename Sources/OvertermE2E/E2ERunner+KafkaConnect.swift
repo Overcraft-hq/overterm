@@ -182,7 +182,7 @@ extension E2ERunner {
         check("a push query runs", await eventually(5) { console.isRunning })
         try? await Task.sleep(nanoseconds: 500_000_000)
         console.stop()
-        check("Stop ends it", !console.isRunning && console.current?.error == "Stopped.", console.current?.error ?? "-")
+        check("Stop ends it, said as stopped on the server", await eventually(3) { !console.isRunning && console.current?.error == "Stopped on the server." }, console.current?.error ?? "-")
         check("and its connection is closed", await eventually(5) { fake.closedQueries > closedBefore }, "\(fake.closedQueries)")
 
         console.confirm = { _, _ in true }

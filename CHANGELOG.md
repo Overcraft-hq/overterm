@@ -296,6 +296,7 @@ version is tagged `v<version>`.
 - Agents: Overterm's MCP server is titled Overterm and tells the agent which of its tool groups it carries; its name, overterm-browser, stays
 - Agents: each of Overterm's tools says whether it only reads, may destroy something, or reaches outside this Mac, so an agent's client can tell
 - Database: the panel's tree works from the keyboard — ↑↓ move, → ← open and close, Return does the row's click, m opens its menu — and in a result's grid Return or F2 edits the cell, Delete marks rows deleted and ⌘S saves; Run All, Next and Previous Result Tab and Focus Results can be bound in Settings
+- Database: Stop stops the statement on the server — PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite and ksqlDB — and the tab says "Stopped on the server", or that it may still be running there where the kind can't stop it
 
 ## 1.6.8 — 2026-11-26
 

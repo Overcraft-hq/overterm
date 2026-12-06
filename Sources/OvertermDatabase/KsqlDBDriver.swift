@@ -7,7 +7,7 @@ import Foundation
 /// refuses anything but SHOW, LIST, DESCRIBE, EXPLAIN, SELECT and PRINT
 /// before it is sent. The tree is `streams`, `tables` (their columns
 /// below them), `queries` and `topics`.
-package actor KsqlDBDriver: DatabaseDriver {
+package actor KsqlDBDriver: DatabaseCancelling {
     package let config: DatabaseConnection
     private let rest: KafkaREST
     /// How long a push query is read; tests shorten it.
@@ -20,6 +20,10 @@ package actor KsqlDBDriver: DatabaseDriver {
     }
 
     package func setPushWindow(_ seconds: TimeInterval) { pushWindow = seconds }
+
+    /// Stop (DB-U3): nothing more to ask — the `/query` stream closes when
+    /// the waiting stops, and ksqlDB ends the query with its connection.
+    package nonisolated func cancelRunning() async throws {}
 
     private static let accept = "application/vnd.ksql.v1+json"
 

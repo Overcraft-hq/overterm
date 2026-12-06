@@ -87,6 +87,73 @@ final class DatabaseUXTests: XCTestCase {
         XCTAssertNil(GridKey(keyCode: 36, modifiers: [.command], characters: "\r"), "⌘↩ is the console's Run")
     }
 
+    // MARK: DB-U3
+
+    func testStopInterruptsASQLiteStatementOnItsFile() async throws {
+        let path = file.deletingLastPathComponent().appendingPathComponent("long.sqlite")
+        try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var connection = DatabaseConnection(name: "Long", kind: .sqlite)
+        connection.filePath = path.path
+        let driver = SQLiteDriver(connection)
+        try await driver.connect()
+        let running = Task {
+            try await driver.execute("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 2000000000) SELECT count(*) FROM c", limit: 10)
+        }
+        // Asked until it ends: an interrupt before the statement starts is a no-op.
+        let interrupter = Task {
+            while !Task.isCancelled {
+                try? await driver.cancelRunning()
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        defer { interrupter.cancel() }
+        do {
+            _ = try await running.value
+            XCTFail("it ran to its end")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.lowercased().contains("interrupt"), error.localizedDescription)
+        }
+        await driver.close()
+    }
+
+    /// Against Scripts/database-test-servers.sh's servers: a statement that
+    /// sleeps ends early, cancelled from beside it.
+    func testStopCancelsOnTheTestServers() async throws {
+        guard ProcessInfo.processInfo.environment["OVERTERM_DB_TESTS"] == "1" else {
+            throw XCTSkip("OVERTERM_DB_TESTS=1 with Scripts/database-test-servers.sh")
+        }
+        func server(_ kind: DatabaseKind, port: Int) -> DatabaseConnection {
+            var connection = DatabaseConnection(name: kind.title, kind: kind)
+            connection.host = "127.0.0.1"
+            connection.port = port
+            connection.user = "ot"
+            connection.database = "shop"
+            connection.sslMode = .disable
+            return connection
+        }
+        let cases: [(any DatabaseCancelling, String)] = [
+            (PostgresDriver(server(.postgres, port: 55432), password: "otpass"), "SELECT pg_sleep(30)"),
+            (MySQLDriver(server(.mysql, port: 53306), password: "otpass"), "SELECT SLEEP(30)"),
+            (ClickHouseDriver(server(.clickhouse, port: 58123), password: "otpass"), "SELECT sleepEachRow(3) FROM numbers(10) SETTINGS function_sleep_max_microseconds_per_block = 0"),
+        ]
+        for (driver, sleep) in cases {
+            try await driver.connect()
+            let started = Date()
+            let running = Task { try await driver.execute(sleep, limit: 10) }
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            try await driver.cancelRunning()
+            _ = try? await running.value
+            XCTAssertLessThan(Date().timeIntervalSince(started), 20, "\(type(of: driver)) stopped it on the server")
+            await driver.close()
+        }
+    }
+
+    func testAStoppedRunSaysWhatTheServerDid() {
+        XCTAssertEqual(DatabaseSession.stopped(.stopped), "Stopped on the server.")
+        XCTAssertTrue(DatabaseSession.stopped(.unsupported).contains("may still be running on the server"))
+        XCTAssertTrue(DatabaseSession.stopped(.notStopped("permission denied")).hasSuffix("permission denied"))
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]
