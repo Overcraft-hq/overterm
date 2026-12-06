@@ -29,6 +29,27 @@ package final class SettingsPageModel: ObservableObject {
         pushDraftToBuffer()
         return madeJSONEditor
     }
+    /// Where `key` is set in `text`: its quoted name before a colon. Pure.
+    package nonisolated static func keyRange(_ key: String, in text: String) -> NSRange? {
+        let pattern = "\"" + NSRegularExpression.escapedPattern(for: key) + "\"\\s*:"
+        let found = (text as NSString).range(of: pattern, options: .regularExpression)
+        guard found.location != NSNotFound else { return nil }
+        return NSRange(location: found.location, length: (key as NSString).length + 2)
+    }
+
+    /// A setting's entries' "Edit in settings.json" (SET-U9): the JSON view,
+    /// at the key — or at the top when the file doesn't set it yet.
+    package func editInJSON(_ key: String) {
+        mode = .json
+        // Once the JSON view has laid out its editor and its text.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.mode == .json, let editor = self.jsonEditor else { return }
+            let text = editor.textView.string
+            guard let range = Self.keyRange(key, in: text) else { return }
+            editor.reveal(range)
+        }
+    }
+
     /// The file a section's JSON is, by which the buffer is named and coloured.
     package var jsonFileURL: (SettingsSection) -> URL = { $0 == .shortcuts ? Keybindings.shared.url : Settings.shared.url }
 
@@ -969,7 +990,7 @@ private struct SettingEntriesSummary: View {
                     Text(verbatim: summary(set[name] ?? [:])).font(.caption).foregroundStyle(theme.dimText)
                 }
             }
-            Button("Edit in settings.json") { model.mode = .json }
+            Button("Edit in settings.json") { model.editInJSON(spec.key) }
         }
         .frame(width: 420, alignment: .leading)
     }

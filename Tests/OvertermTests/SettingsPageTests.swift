@@ -258,4 +258,14 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertNil(SettingsJSONCompletion.complete("  \"general.confirmClose\": \"whenRunning", keybindings: false))
         XCTAssertNil(SettingsJSONCompletion.complete("  \"has space ", keybindings: false))
     }
+
+    // MARK: SET-U9's "Edit in settings.json"
+
+    func testEditInSettingsJSONFindsTheKeysLine() {
+        let text = "{\n  // roots\n  \"terraform.rootsX\": 1,\n  \"terraform.roots\" : {\n    \"infra/prod\": {}\n  }\n}\n"
+        let range = SettingsPageModel.keyRange("terraform.roots", in: text)
+        XCTAssertEqual(range.map { (text as NSString).substring(with: $0) }, "\"terraform.roots\"", "the key itself, not a longer one")
+        XCTAssertNil(SettingsPageModel.keyRange("kubernetes.contexts", in: text), "not set: the view opens at the top")
+        XCTAssertNil(SettingsPageModel.keyRange("terraform.roots", in: "{ \"x\": \"terraform.roots\" }"), "a value, not a key")
+    }
 }
