@@ -244,6 +244,8 @@ package enum MainMenu {
         let notes = submenu(viewMenu, "Notes")
         command(notes, "Show Notes", #selector(TerminalWindowController.showNotes(_:)), "notes.show")
         command(notes, "Today’s Note", #selector(TerminalWindowController.openDailyNote(_:)), "notes.daily")
+        command(notes, "Previous Daily Note", #selector(TerminalWindowController.openPreviousDailyNote(_:)), "notes.previousDaily")
+        command(notes, "Next Daily Note", #selector(TerminalWindowController.openNextDailyNote(_:)), "notes.nextDaily")
         command(notes, "Graph View", #selector(TerminalWindowController.showNotesGraph(_:)), "notes.graph")
         notes.addItem(.separator())
         command(notes, "New Note…", #selector(TerminalWindowController.newNote(_:)), "notes.new")
