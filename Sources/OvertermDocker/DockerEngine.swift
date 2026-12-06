@@ -49,6 +49,28 @@ package final class DockerEngine: Sendable {
     /// (`/_ping` says it).
     package static let clientVersion = "1.47"
     private let negotiated = NegotiatedVersion()
+    private let refusal = WriteRefusal()
+
+    /// Why this engine takes no write from Overterm (`docker.engines`'
+    /// `writable: false`, DOCK-G1), nil when it does: set by `DockerModel`
+    /// as the settings say, read at every request. Every method but GET
+    /// and HEAD is refused before it is sent, unless it is one of the
+    /// reads that need one (`reading`).
+    package var writeRefusal: String? {
+        get { refusal.value }
+        set { refusal.value = newValue }
+    }
+
+    /// Set around what writes only to read — listing a folder through
+    /// `exec`, a volume's helper made and removed —: allowed on a
+    /// read-only engine.
+    @TaskLocal package static var reading = false
+
+    /// Throws why when `method` is a write this engine refuses.
+    package func checkWrite(_ method: HTTPMethod) throws {
+        guard method != .GET, method != .HEAD, !Self.reading, let why = refusal.value else { return }
+        throw DockerError(status: 0, message: why)
+    }
 
     package init(endpoint: DockerEndpoint, transport: DockerTransport? = nil) {
         self.endpoint = endpoint
@@ -112,6 +134,7 @@ package final class DockerEngine: Sendable {
         _ method: HTTPMethod, _ path: String, _ query: [String: String] = [:], body: Data? = nil, headers: [(String, String)] = [],
         version: String? = nil
     ) async throws -> DockerResponse {
+        try checkWrite(method)
         let response = try await transport.send(method, self.path(path, query, version: version), body: body, headers: headers)
         guard (200..<300).contains(response.status) || response.status == 304 else {
             throw DockerError(status: response.status, message: response.errorMessage)
@@ -126,6 +149,7 @@ package final class DockerEngine: Sendable {
         _ method: HTTPMethod, _ path: String, _ query: [String: String] = [:], length: Int, body: @escaping @Sendable () async throws -> Data?,
         headers: [(String, String)] = [], sent: @escaping @Sendable (Int) -> Void = { _ in }
     ) async throws -> DockerResponse {
+        try checkWrite(method)
         let response = try await transport.send(method, self.path(path, query), length: length, body: body, headers: headers, sent: sent)
         guard (200..<300).contains(response.status) else { throw DockerError(status: response.status, message: response.errorMessage) }
         return response
@@ -139,6 +163,25 @@ package final class DockerEngine: Sendable {
     /// has taken this one (`DockerTransport.receive`).
     package func receive(_ path: String, _ query: [String: String] = [:], consume: (Data) async throws -> Void) async throws {
         try await transport.receive(.GET, self.path(path, query), headers: [], consume: consume)
+    }
+}
+
+/// A read-only engine's reason, read from any thread.
+private final class WriteRefusal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reason: String?
+
+    var value: String? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return reason
+        }
+        set {
+            lock.lock()
+            reason = newValue
+            lock.unlock()
+        }
     }
 }
 

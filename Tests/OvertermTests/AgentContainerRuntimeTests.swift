@@ -56,7 +56,7 @@ final class AgentContainerRuntimeTests: XCTestCase {
             .appendingPathComponent("Resources/agent-container/Dockerfile")
         let text = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(text.contains("mkdir -p /home/agent/.claude"))
-        XCTAssertEqual(AgentContainers.image, "overterm/agent:2")
+        XCTAssertEqual(AgentContainers.image, "overterm/agent:3")
     }
 
     func testTheOwnerLabelIsThisAppsFolder() {

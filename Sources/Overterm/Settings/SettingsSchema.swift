@@ -336,8 +336,9 @@ package enum SettingsSchema {
     package nonisolated(unsafe) static var entryFieldsStorage: [String: [SettingField]] = [:]
 
     /// The names that make a root production when its settings say
-    /// nothing (`TerraformClassifier.defaultPattern`).
-    package static let terraformDefaultProductionPattern = #"(^|[-_/.:@])(prod|prd|production|live)\d*([-_/.:@]|$)"#
+    /// nothing (`TerraformClassifier.defaultPattern`): the shared rule,
+    /// `ProductionNames.pattern`.
+    package static let terraformDefaultProductionPattern = ProductionNames.pattern
 
     package static let all: [SettingSpec] =
         general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + notifications
@@ -757,6 +758,18 @@ package enum SettingsSchema {
                     "When New Task's Isolation is Sandbox, the agent's shell commands may listen on local ports and reach them — a dev server the browser column opens works. It also lets them reach every other local service: another worktree's server, a database, Overterm's bridge; there is no narrower switch in the agents' sandboxes. Codex can't open local ports alone: on, its whole network is open (said \"network open\"); off, closed. Off: nothing listens, nothing local is reached. Said on the pane's sandbox chip. Takes effect for agents started after the change.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
+                key: "agents.containerNetwork", section: .agents, group: "Isolation", title: "A new agent container's network",
+                help:
+                    "What New Task's Network starts with when Isolation is Container, and what Open in Container makes. Open: Docker's default — the internet and every service on this Mac's loopback through host.docker.internal. Internet only: an internal Docker network behind Overterm's egress container, any public host and nothing of this Mac's. Allowed hosts only: the same, to the hosts below. Overterm's bridge is reached in all three. A container keeps the network it was made with; said on its pane's chip.",
+                kind: .choice(AgentContainerNetwork.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("open"),
+                heldWhenEditedOutside: true),
+            SettingSpec(
+                key: "agents.containerAllowedHosts", section: .agents, group: "Isolation", title: "Container allowed hosts",
+                help:
+                    "Where an agent container whose network is Allowed hosts only may go, through Overterm's egress, on ports 80 and 443: a name, or *.name for any name under it. Even listed, a name that resolves to this Mac or a private address is refused. The default: the agents' own services (Anthropic's, OpenAI's), the common package registries, GitHub and mise. A change applies to running containers at their next connection.",
+                kind: .list(placeholder: "registry.npmjs.org, *.example.com"), defaultValue: .list(AgentContainerEgress.defaultAllowedHosts),
+                heldWhenEditedOutside: true),
+            SettingSpec(
                 key: "agents.checkpoints", section: .agents, group: "Checkpoints", title: "Checkpoint the checkout at each agent turn",
                 help:
                     "When an agent's turn ends, and before Overterm types into an agent's tab, the working tree — untracked files too, ignored ones not — is saved for Changes ▸ Since Checkpoint and its Restore…. Kept in Overterm's own folder, never in your repository: nothing is pushed, your index and stashes are untouched, and they go when the worktree does.",
@@ -909,6 +922,11 @@ package enum SettingsSchema {
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools for its checkout's collection: list the requests, send one with its tests, send a one-off, run the collection.",
             kind: .toggle, defaultValue: .bool(true), requires: "api.enabled", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "api.agentProduction", section: .api, group: "Agents", title: "Agents can ask to send requests to production",
+            help:
+                "Off: an agent's request to an environment marked production — by its name, or by you in the environment menu — isn't sent, and the agent is told why. On: each one is asked, the environment's name typed. Elsewhere GET, HEAD and OPTIONS go without a question; every other method and every run is asked.",
+            kind: .toggle, defaultValue: .bool(false), requires: "api.agentControl", heldWhenEditedOutside: true),
     ]
 
     private static let notes: [SettingSpec] = [
@@ -974,6 +992,11 @@ package enum SettingsSchema {
             key: "database.agentWrites", section: .database, group: "Agents", title: "Agents can ask to change the databases",
             help: "A statement that writes is shown to you in the window, and runs only if you say so. Read-only connections refuse it anyway.",
             kind: .toggle, defaultValue: .bool(false), requires: "database.agentAccess", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "database.agentWritesOnProduction", section: .database, group: "Agents", title: "Agents can ask to change production databases",
+            help:
+                "Off: an agent's write on a production connection — its name, host or database says prod, prd, production or live, or it is set so — is refused. On: asked every time, naming the tab, the agent and the connection, with the connection's name typed.",
+            kind: .toggle, defaultValue: .bool(false), requires: "database.agentWrites", heldWhenEditedOutside: true),
     ]
 
     private static let docker: [SettingSpec] = [

@@ -323,7 +323,7 @@ final class AgentContainerTests: XCTestCase {
 
         // What the engine was asked.
         let asked = try XCTUnwrap(fake.created(record.id))
-        XCTAssertEqual(asked.Image, "overterm/agent:2")
+        XCTAssertEqual(asked.Image, "overterm/agent:3")
         XCTAssertEqual(asked.User, "1000:1000")
         XCTAssertEqual(asked.Cmd, ["sleep", "infinity"])
         XCTAssertEqual(asked.Labels?["overterm.agent-container"], "1")

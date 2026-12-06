@@ -55,7 +55,7 @@ final class SettingsHeldTests: XCTestCase {
                 "terraform.enabled", "terraform.agentWriteGuard", "terraform.agentAccess", "activity.enabled",
                 "activity.agentAccess",
                 // P01 (MCP-G6): every feature's agent switches.
-                "browser.agentControl", "api.agentControl", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
+                "browser.agentControl", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
                 // DOCK-G1: each engine's class, writable and agents' writes.
                 "docker.engines",
@@ -74,10 +74,12 @@ final class SettingsHeldTests: XCTestCase {
                 // NOTE-G5: the vault's folders agents reach.
                 "notes.agentFolders",
                 // ACT-N3: mass process kills denied at an agent's launch.
-                "agents.killGuard", "agents.sandboxLoopback",
+                "agents.killGuard", "agents.sandboxLoopback", "agents.containerNetwork", "agents.containerAllowedHosts",
                 // ERA-N6: the policy profiles and the permission modes.
                 "agents.denyProductionClusterWrites", "agents.denyForcePush", "agents.denyPullRequestMerge", "agents.denyDockerPrune",
                 "agents.claudePermissionMode", "agents.codexPermissionMode", "agents.geminiPermissionMode",
+                // DB-G2: agents' writes on a production database.
+                "database.agentWritesOnProduction",
             ])
         // Agents' access anywhere, and the binaries Overterm runs with a cluster's credentials.
         for spec in SettingsSchema.all where spec.key.hasPrefix("kubernetes.agent") || spec.key.hasSuffix("Path") && spec.key.hasPrefix("kubernetes.") {

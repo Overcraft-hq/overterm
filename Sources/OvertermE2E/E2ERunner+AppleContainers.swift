@@ -94,6 +94,10 @@ extension E2ERunner {
         check("Start the Service runs it in a tab", commands.last == tool.path + " system start", commands.last ?? "")
 
         page.section = .containers
+        // A read on its way when the section went writes its call down
+        // after: let go of first, and that read waited out.
+        _ = await eventually(5) { apple.wanted.isEmpty }
+        await apple.readNow()
         let before = calls().count
         await pause(1)
         check("hidden, it isn't read", calls().count == before, "\(calls().suffix(calls().count - before))")

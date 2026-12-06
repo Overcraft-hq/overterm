@@ -69,6 +69,7 @@ extension DockerPageModel {
     package func startUp(
         _ target: ComposeUpTarget, options: String = "-d", services: [String] = [], profiles: [String] = [], freePorts: ComposeFreePorts = .ask
     ) {
+        if refusedReadOnly("Up") { return }
         let request = UpRequest(options: options, services: services, profiles: profiles, freePorts: freePorts)
         let setup = upSetup(target)
         switch start(target, setup, request) {
@@ -82,6 +83,7 @@ extension DockerPageModel {
     package func up(
         _ target: ComposeUpTarget, options: String = "-d", services: [String] = [], profiles: [String] = [], freePorts: ComposeFreePorts = .ask
     ) async {
+        if refusedReadOnly("Up") { return }
         let request = UpRequest(options: options, services: services, profiles: profiles, freePorts: freePorts)
         switch start(target, upSetup(target), request) {
         case .now(let run): run()

@@ -1,10 +1,13 @@
 import XCTest
 
 @testable import Overterm
+@testable import OvertermAPI
 @testable import OvertermActivity
 @testable import OvertermCore
+@testable import OvertermDatabase
 @testable import OvertermDocker
 @testable import OvertermKubernetes
+@testable import OvertermTerraform
 
 /// docs/vocabulary.md (CON-N1, Overcraft-hq/issue-tracker#59): the usage
 /// language the list pages share, as tables. A row says what a key or a
@@ -177,7 +180,7 @@ final class VocabularyTests: XCTestCase {
     static let agentSettingsOtherwiseNamed: Set<String> = [
         "browser.agentControl", "api.agentControl",  // stored keys are never renamed (CON-U10)
         "browser.agentHosts", "notes.agentDrawings", "notes.agentFolders", "terraform.agentWriteGuard",  // narrower switches beside an access
-        "browser.agentScreenshotMasking",
+        "browser.agentScreenshotMasking", "api.agentProduction", "database.agentWritesOnProduction",
     ]
 
     func testAgentSettingsAreNamedAndHeld() {
@@ -188,6 +191,25 @@ final class VocabularyTests: XCTestCase {
             XCTAssertTrue(
                 ["agentAccess", "agentWrites"].contains(name) || Self.agentSettingsOtherwiseNamed.contains(spec.key), "\(spec.key): agentAccess or agentWrites")
             XCTAssertTrue(spec.heldWhenEditedOutside, "\(spec.key) is held when settings.json is edited outside")
+        }
+    }
+
+    // MARK: Production
+
+    /// Rule 8: every target that can be production is suggested so by one
+    /// rule — Terraform roots, database connections, Docker engines and
+    /// API environments by `ProductionNames`, Kubernetes contexts by the
+    /// same words without the digit run.
+    @MainActor
+    func testProductionIsSuggestedByOneRuleEverywhere() {
+        let names = ["orders-prod", "live", "eu-prd", "api.production", "kubernetes-admin@prod", "product-api", "delivery", "staging", "local"]
+        for name in names {
+            let shared = ProductionNames.matches(name)
+            XCTAssertEqual(KubeClassifier.isProduction(name: name), shared, "Kubernetes: \(name)")
+            XCTAssertEqual(TerraformClassifier.defaultPattern, ProductionNames.pattern)
+            XCTAssertEqual(DockerEngineClassifier.isProduction(name: name), shared, "Docker: \(name)")
+            XCTAssertEqual(APIEnvironmentClass.suggestsProduction(name), shared, "API: \(name)")
+            XCTAssertEqual(DatabaseConnection(name: name, kind: .postgres).isProduction, shared, "Database: \(name)")
         }
     }
 

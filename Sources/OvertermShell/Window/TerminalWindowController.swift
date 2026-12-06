@@ -3021,14 +3021,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         if request.agents.count > 1 {
                             try await self.createComparison(
                                 repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext,
-                                task: request.task, setup: setup, isolation: request.isolation)
+                                task: request.task, setup: setup, isolation: request.isolation, containerNetwork: request.containerNetwork)
                             close()
                             return nil
                         }
                         try await self.createTask(
                             repo: repo, branch: request.branch, base: request.base, agent: request.agent, startStack: request.startStack,
                             kubeContext: request.kubeContext, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments,
-                            permissionMode: request.permissionMode, isolation: request.isolation)
+                            permissionMode: request.permissionMode, isolation: request.isolation, containerNetwork: request.containerNetwork)
                         close()
                         return nil
                     } catch let problem as AgentContainerNotOpened {
@@ -4964,7 +4964,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package func createTask(
         repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, task: String = "",
         setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = "", comparison: String? = nil, startAgent: Bool = true,
-        permissionMode: String? = nil, isolation: AgentIsolation = .none
+        permissionMode: String? = nil, isolation: AgentIsolation = .none, containerNetwork: AgentContainerNetwork? = nil
     ) async throws -> Tab? {
         if let problem = TaskSetup.commandProblem(setup.command) { throw TaskSetupProblem(message: problem) }
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
@@ -5006,7 +5006,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             do {
                 made = try await openInContainer(
                     worktree: path, task: branch, agent: agent, startAgent: startAgent, setup: setup.command, arguments: arguments,
-                    mode: permissionMode)
+                    mode: permissionMode, network: containerNetwork)
             } catch {
                 containerProblem = error
             }
@@ -6226,6 +6226,7 @@ extension TerminalWindowController: NSMenuItemValidation {
         if let action = menuItem.action, layout.contains(action) { return canChangePaneLayout }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return !closedTabs.isEmpty }
         if let notes = validateNotesMenuItem(menuItem) { return notes }
+        if let develop = validateDevelopMenuItem(menuItem) { return develop }
         if menuItem.action == #selector(moveSelectedTabToNewWindow(_:)) { return store.selected.map { canMoveToNewWindow([$0]) } == true }
         if menuItem.action == #selector(moveSelectedGroupToNewWindow(_:)) {
             guard let tab = store.selected, let group = store.group(of: tab) else { return false }

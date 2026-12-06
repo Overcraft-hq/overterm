@@ -559,6 +559,7 @@ package final class Settings: ObservableObject {
     package var apiVerifyTLS: Bool { bool("api.verifyTLS") }
     package var apiDiscoverServers: Bool { bool("api.discoverServers") }
     package var apiAgentControl: Bool { apiEnabled && bool("api.agentControl") }
+    package var apiAgentProduction: Bool { apiAgentControl && bool("api.agentProduction") }
     package var notesEnabled: Bool { bool("notes.enabled") }
     package var notesVaultPath: String { string("notes.vaultPath") }
     package var notesAgentAccess: Bool { notesEnabled && bool("notes.agentAccess") }
@@ -575,6 +576,9 @@ package final class Settings: ObservableObject {
     package var databaseConfirmDestructive: Bool { databaseEnabled && bool("database.confirmDestructive") }
     package var databaseAgentAccess: Bool { databaseEnabled && bool("database.agentAccess") }
     package var databaseAgentWrites: Bool { databaseAgentAccess && bool("database.agentWrites") }
+    /// Agents' writes on a production connection: off unless set, then
+    /// asked every time with the connection's name typed.
+    package var databaseAgentWritesOnProduction: Bool { databaseAgentWrites && bool("database.agentWritesOnProduction") }
     package var notesLivePreview: Bool { notesEnabled && bool("notes.livePreview") }
     package var dockerEnabled: Bool { bool("docker.enabled") }
     package var dockerEndpoint: String { string("docker.endpoint").trimmingCharacters(in: .whitespaces) }
@@ -630,6 +634,10 @@ package final class Settings: ObservableObject {
     package var agentKillGuard: Bool { bool("agents.killGuard") }
     /// A sandboxed agent's commands may listen on and reach local ports (Decision Y6).
     package var agentSandboxLoopback: Bool { bool("agents.sandboxLoopback") }
+    /// A new agent container's network (`AgentContainerNetwork`).
+    package var agentContainerNetwork: AgentContainerNetwork { AgentContainerNetwork.from(string("agents.containerNetwork")) }
+    /// Where an allowed-hosts container may go.
+    package var agentContainerAllowedHosts: [String] { value("agents.containerAllowedHosts")?.list ?? AgentContainerEgress.defaultAllowedHosts }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).
     package var kubernetesAgentAccess: Bool { kubernetesEnabled && bool("kubernetes.agentAccess") }

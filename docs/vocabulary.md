@@ -82,9 +82,18 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 8. **Production**: a write there is asked and the target's name typed;
    nothing is locked. The class is suggested from names and only raised
    by hand; a setting edited outside the page is held until confirmed
-   (`SettingsHeldBanner`). *Today:* Kubernetes contexts and Terraform
-   roots; database connections, remote Docker engines and API
-   environments have no class — P10 (#20), decision D-3 (#45).
+   (`SettingsHeldBanner`). The typed name's sheet keeps its button
+   greyed until the name matches (`DestructiveKeys`, #323). *Today:* all
+   five targets have the class — Kubernetes contexts, Terraform roots,
+   database connections (#323), Docker engines (#321) and API
+   environments (`APIEnvironmentClass`) — each suggested by one rule,
+   `ProductionNames` (Kubernetes' the same words without the digit run);
+   P10 (#20), decision D-3 (#45). *Tested:*
+   `testProductionIsSuggestedByOneRuleEverywhere` (the five agree on
+   names), `ProductionNamesTests`, `DestructiveSheetTests` (a typed name
+   arms Return and the button), and each area's own —
+   `KubeWritesTests`, `TerraformRootsTests`, `DatabaseProductionTests`,
+   `DockerEngineClassTests`, `APIProductionTests`.
 
 ## Words
 
@@ -128,7 +137,8 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     CLI; pi has no MCP)". Stored keys are never renamed: the browser's and
     the API client's are `agentControl`, and a few narrower switches sit
     beside an access (`browser.agentHosts`, `notes.agentDrawings`,
-    `notes.agentFolders`, `terraform.agentWriteGuard`) — only the page's titles line up: an
+    `notes.agentFolders`, `terraform.agentWriteGuard`,
+    `database.agentWritesOnProduction`) — only the page's titles line up: an
     access is "Agents can read …", a write "Agents can ask to change …",
     the browser's and the API client's, which act without a question,
     "Agents can use …" (CON-U10, #60; MCP-U3, #76; decision D-5, #47).

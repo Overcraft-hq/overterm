@@ -25,6 +25,9 @@ package struct APIActions {
     package var openDocs: (URL) -> Void = { _ in }
     /// An MCP server, inspected in the right-hand pane.
     package var openMCP: (MCPServerConfig) -> Void = { _ in }
+    /// A question on the window (`WriteConfirmation`): what was typed once
+    /// its button is pressed; Cancel calls nothing.
+    package var confirm: ((WriteConfirmation, @escaping (String) -> Void) -> Void)? = nil
 
     package init(
         open: @escaping (URL) -> Void, prompt: @escaping (_ title: String, _ initial: String, _ done: @escaping (String) -> Void) -> Void, report: @escaping (Error) -> Void,
@@ -32,8 +35,10 @@ package struct APIActions {
         editSecrets: @escaping (_ environment: String, _ collection: BrunoCollection) -> Void, rename: @escaping (_ item: APIItem, _ name: String) throws -> URL,
         move: @escaping (_ item: APIItem, _ folder: URL) throws -> URL = { item, _ in item.url },
         reorder: @escaping (_ item: APIItem, _ index: Int) throws -> Void = { _, _ in },
-        trash: @escaping (_ item: APIItem) -> Void, openDocs: @escaping (URL) -> Void = { _ in }, openMCP: @escaping (MCPServerConfig) -> Void = { _ in }
+        trash: @escaping (_ item: APIItem) -> Void, openDocs: @escaping (URL) -> Void = { _ in }, openMCP: @escaping (MCPServerConfig) -> Void = { _ in },
+        confirm: ((WriteConfirmation, @escaping (String) -> Void) -> Void)? = nil
     ) {
+        self.confirm = confirm
         self.open = open
         self.prompt = prompt
         self.report = report
@@ -64,7 +69,8 @@ package struct APIEnvironmentMenuItems: View {
             Button {
                 workspace.pickEnvironment(environment.name, for: collection)
             } label: {
-                if picked == environment.name { Label(environment.name, systemImage: "checkmark") } else { Text(environment.name) }
+                let title = workspace.isProduction(environment.name, in: collection) ? "\(environment.name) — production" : environment.name
+                if picked == environment.name { Label(title, systemImage: "checkmark") } else { Text(verbatim: title) }
             }
         }
         if let actions {
@@ -72,8 +78,21 @@ package struct APIEnvironmentMenuItems: View {
             if let name = picked, let ref = collection.environments.first(where: { $0.name == name }) {
                 Button("Edit “\(name)”" as String) { actions.open(ref.url) }
                 Button("Secrets of “\(name)”…" as String) { actions.editSecrets(name, collection) }
+                productionItem(name)
             }
             Button("New Environment…") { newEnvironment(actions) }
+        }
+    }
+
+    /// Production raised by hand, kept in Overterm's folder; one its name
+    /// makes production stays so (a hand change only raises).
+    @ViewBuilder private func productionItem(_ name: String) -> some View {
+        if APIEnvironmentClass.suggestsProduction(name) {
+            Button("“\(name)” Is Production by Its Name" as String) {}.disabled(true)
+        } else if workspace.isMarkedProduction(name, in: collection) {
+            Button("Unmark “\(name)” as Production" as String) { workspace.setProduction(false, environment: name, in: collection) }
+        } else {
+            Button("Mark “\(name)” as Production" as String) { workspace.setProduction(true, environment: name, in: collection) }
         }
     }
 

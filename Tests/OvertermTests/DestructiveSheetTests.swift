@@ -78,15 +78,20 @@ final class DestructiveSheetTests: XCTestCase {
             keys.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: typed))
         }
         XCTAssertEqual(alert.buttons[1].keyEquivalent, "\r", "nothing typed: Return cancels")
+        XCTAssertFalse(alert.buttons[0].isEnabled, "nothing typed: the button is greyed")
         type("ap")
+        XCTAssertFalse(alert.buttons[0].isEnabled, "a part of the name greys it still")
         XCTAssertEqual(alert.buttons[0].keyEquivalent, "", "a part of the name arms nothing")
         type(" api ")
         XCTAssertEqual(alert.buttons[0].keyEquivalent, "\r", "matched, as the callers trim it: Return deletes")
+        XCTAssertTrue(alert.buttons[0].isEnabled, "matched: the button can be pressed")
         XCTAssertEqual(alert.buttons[1].keyEquivalent, "\u{1b}")
         type("apis")
         XCTAssertEqual(alert.buttons[0].keyEquivalent, "", "no longer the name")
         XCTAssertEqual(alert.buttons[1].keyEquivalent, "\r")
+        XCTAssertFalse(alert.buttons[0].isEnabled)
         XCTAssertTrue(DestructiveKeys.arms("api", name: "api") && !DestructiveKeys.arms("api", name: nil) && !DestructiveKeys.arms("API", name: "api"))
+        XCTAssertTrue(DestructiveKeys.enables("", name: nil) && !DestructiveKeys.enables("", name: "api"))
     }
 
     /// What doesn't delete keeps AppKit's own keys: Return on the action.

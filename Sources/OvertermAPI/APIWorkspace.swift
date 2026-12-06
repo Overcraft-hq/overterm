@@ -83,6 +83,8 @@ package final class APIWorkspace: ObservableObject {
 
     /// My Requests' folder; nil for none (tests, an agent's checkout).
     package let personalRoot: URL?
+    /// The environments marked production by hand: the app's (tests hand in their own).
+    package var marks: APIEnvironmentMarks = .shared
 
     package init(
         secrets: APISecretStore = AppEnvironment.makeSecretStore(), scripts: APIScriptRuntime = .shared,
@@ -688,12 +690,24 @@ package final class APIWorkspace: ObservableObject {
         return setup
     }
 
-    /// Sends the request in `file` (its text as the editor holds it, saved or not).
+    /// Sends the request in `file` (its text as the editor holds it, saved
+    /// or not). One that may change something, to a production
+    /// environment, is asked first with the environment's name typed
+    /// (API-G1) — then sent to the environment it was asked about.
     package func send(_ file: BruFile, at url: URL) {
+        guard let (question, environment) = sendQuestion(file, at: url) else { return sendNow(file, at: url) }
+        guard let confirm = actions?.confirm else { return NSSound.beep() }
+        confirm(question) { [weak self] typed in
+            guard DestructiveKeys.arms(typed, name: environment) else { return NSSound.beep() }
+            self?.sendNow(file, at: url, environment: .named(environment))
+        }
+    }
+
+    private func sendNow(_ file: BruFile, at url: URL, environment: EnvironmentChoice = .panel) {
         let url = Self.key(url)
         tasks[url]?.cancel()
         sending.insert(url)
-        let setup = setup(for: url, file: file)
+        let setup = setup(for: url, file: file, environment: environment)
         let client = client(for: setup.collectionRoot)
         let scripts = scripts
         tasks[url] = Task { [weak self] in

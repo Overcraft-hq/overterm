@@ -560,6 +560,23 @@ from stage 1: spikes 3 and 5 below, which only the owner can run — the
 in the container — and Codex in the image. Stage 2 (the network policy) is
 not started.
 
+**Built since (stage 4):** spike 6's network as a choice per task — open,
+internet only, or allowed hosts only — behind an egress container of
+Overterm's own on the agent's internal network. Not tinyproxy: it checks
+the name only, and a public name resolving to 192.168.65.254 would reach
+this Mac's loopback through the proxy's own `host.docker.internal`.
+`egress.py` (Python's standard library, already in the image) resolves the
+name itself and dials only public addresses. It is also the bridge's one
+forward and publishes the task's ports, as spike 6's `socat` forward did.
+Codex is in the image (`overterm/agent:3`, a pinned release checked by
+SHA-256), on its own volume a repository (`CODEX_HOME`), run with
+`--sandbox danger-full-access`: its bubblewrap sandbox can't make
+namespaces in a container with no capabilities under Docker's default
+seccomp profile, so the container is its sandbox. Not yet tried on a real
+engine by the owner: the egress in each mode, a refusal in its log, Codex's
+`codex login --device-auth` in a container. Spike 3, and with it
+`claude setup-token`, is still the owner's.
+
 ## What spikes 3 and 5 need from the owner
 
 - **Spike 3 (Claude's identity):**

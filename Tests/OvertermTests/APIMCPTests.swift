@@ -46,9 +46,12 @@ final class APIMCPTests: XCTestCase {
         workspace.setRoot(dir)
         workspace.loadNow()
         workspace.environmentName = "Local"
+        // What isn't a read is asked (API-G1): allowed here, as the user would.
+        APIMCP.askOverride = { _ in "" }
     }
 
     override func tearDown() async throws {
+        APIMCP.askOverride = nil
         server.stop()
         try? FileManager.default.removeItem(at: dir)
     }

@@ -201,7 +201,8 @@ package struct WriteConfirmation {
 /// zero-size button in the accessory keeps Escape on Cancel. A name to
 /// type arms Return once it matches (trimmed, as the callers check it).
 /// Set by hand, never left to AppKit: whether it gives Return to a button
-/// marked destructive is not something to rely on.
+/// marked destructive is not something to rely on. The action's button
+/// stays greyed until the name matches.
 @MainActor
 package final class DestructiveKeys: NSObject, NSTextFieldDelegate {
     private weak var action: NSButton?
@@ -241,9 +242,17 @@ package final class DestructiveKeys: NSObject, NSTextFieldDelegate {
         return typed.trimmingCharacters(in: .whitespacesAndNewlines) == name
     }
 
+    /// Whether the action's button can be pressed: always without a name
+    /// to type; with one, only once it matches — a press before then did
+    /// nothing anyway, so the button no longer pretends it would. Pure.
+    package nonisolated static func enables(_ typed: String, name: String?) -> Bool {
+        name == nil || arms(typed, name: name)
+    }
+
     private func update(_ typed: String) {
         let armed = Self.arms(typed, name: name)
         action?.keyEquivalent = armed ? "\r" : ""
+        action?.isEnabled = Self.enables(typed, name: name)
         cancel?.keyEquivalent = armed ? "\u{1b}" : "\r"
     }
 

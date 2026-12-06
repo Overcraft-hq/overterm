@@ -276,7 +276,8 @@ extension DockerEngine {
 
     /// A folder's entries (DockerFiles), through `exec`.
     package func list(_ id: String, folder: String) async throws -> [DockerFiles.Entry] {
-        let result = try await exec(id, DockerFiles.command(listing: folder))
+        // A read, on a read-only engine too.
+        let result = try await Self.$reading.withValue(true) { try await exec(id, DockerFiles.command(listing: folder)) }
         guard result.exitCode == 0 else {
             let said = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             // 126/127: no `sh` to run (a distroless image).
@@ -396,6 +397,12 @@ extension DockerEngine {
     /// any image on the Mac will do. Only for a volume there is; labelled,
     /// recorded (`DockerHelpers`), and removed by the caller (`removeHelper`).
     package func helper(mounting volume: String, image: String) async throws -> String {
+        // Overterm's own, made to read and removed after: on a read-only
+        // engine too (what is done with it is checked on its own).
+        try await Self.$reading.withValue(true) { try await makeHelper(mounting: volume, image: image) }
+    }
+
+    private func makeHelper(mounting volume: String, image: String) async throws -> String {
         struct Created: Decodable { var Id: String }
         try await requireVolume(volume)
         let body = try JSONSerialization.data(withJSONObject: [
@@ -433,6 +440,10 @@ extension DockerEngine {
     package func filesHelper(
         mounting volume: String, image: String, lifetime: Int = DockerVolumeFiles.lifetime, labels extra: [String: String] = [:]
     ) async throws -> String {
+        try await Self.$reading.withValue(true) { try await makeFilesHelper(mounting: volume, image: image, lifetime: lifetime, labels: extra) }
+    }
+
+    private func makeFilesHelper(mounting volume: String, image: String, lifetime: Int, labels extra: [String: String]) async throws -> String {
         struct Created: Decodable { var Id: String }
         try await requireVolume(volume)
         let labels = Self.helperLabels(volume).merging(extra) { own, _ in own }
@@ -467,6 +478,10 @@ extension DockerEngine {
     /// (AutoRemove, a 404) is no failure; a removal on its way elsewhere
     /// (a 409) is waited for, at most 5 s, till the engine no longer has it.
     package func deleteHelper(_ id: String) async {
+        await Self.$reading.withValue(true) { await removeHelperNow(id) }
+    }
+
+    private func removeHelperNow(_ id: String) async {
         do {
             try await remove(container: id, force: true, volumes: true)
         } catch let error as DockerError where error.status == 409 {
@@ -621,6 +636,7 @@ extension DockerEngine {
         let (name, tag) = Self.split(image)
         var query = ["fromImage": name, "tag": tag]
         if let platform { query["platform"] = platform }
+        if let why = writeRefusal { return AsyncThrowingStream { $0.finish(throwing: DockerError(status: 0, message: why)) } }
         let bytes = transport.stream(.POST, path("/images/create", query), body: nil, headers: [])
         return AsyncThrowingStream { continuation in
             let task = Task {

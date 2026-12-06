@@ -151,7 +151,7 @@ package final class VolumeFilesSession: ObservableObject, DockerFolderBrowsing {
                     continue
                 }
                 do {
-                    let probe = try await engine.exec(id, ["sh", "-c", "true"])
+                    let probe = try await DockerEngine.$reading.withValue(true) { try await engine.exec(id, ["sh", "-c", "true"]) }
                     if probe.exitCode == 0 {
                         Self.worked = image
                         return id

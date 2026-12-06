@@ -17,6 +17,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     }
 
     package let webView: WKWebView
+    /// The page's requests (Stage 6): memory only, dropped with the page.
+    package let network = BrowserNetworkRecorder()
     @Published package private(set) var url: URL?
     @Published package private(set) var title = ""
     @Published package private(set) var canGoBack = false
@@ -42,6 +44,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// Wanted, but closed by Overterm, not by the person: the page went off
     /// screen, or its place had no room for it.
     package var inspectorHeld = false
+    /// View ▸ Develop's switches for this page alone (`BrowserDevelop.swift`).
+    package var develop = BrowserDevelopSettings()
 
     private var watcher: KeyValueWatcher?
     private var loads: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
@@ -84,6 +88,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: "overterm")
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        network.attach(to: webView)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         // Safari's Web Inspector, from the toolbar or a right-click.
@@ -115,6 +120,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
 
     package func close() {
         watcher = nil
+        network.detach(from: webView)
         webView.stopLoading()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "overterm", contentWorld: .page)
         webView.removeFromSuperview()
