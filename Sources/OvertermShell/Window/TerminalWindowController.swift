@@ -4695,6 +4695,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
         }
         items += branchPaletteItems()
+        items += browserPaletteItems()
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
@@ -6103,6 +6104,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = browserItem?.isCollapsed == false ? .on : .off
             return Settings.shared.browserEnabled
         }
+        if menuItem.action == #selector(focusBrowserAddress(_:)) { return Settings.shared.browserEnabled }
         if menuItem.action == #selector(toggleDiff(_:)) {
             menuItem.state = diffItem?.isCollapsed == false ? .on : .off
         }

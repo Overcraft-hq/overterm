@@ -195,6 +195,8 @@ package enum MainMenu {
         command(columns, "Focus the Editor", #selector(TerminalWindowController.focusEditorColumn(_:)), "columns.editor")
         command(columns, "Focus the Right Pane", #selector(TerminalWindowController.focusRightColumn(_:)), "columns.right")
         command(columns, "Focus the Inbox", #selector(TerminalWindowController.focusInboxColumn(_:)), "columns.inbox")
+        // BROW-U3: from the terminal too, the column opened if it isn't.
+        command(columns, "Focus the Browser's Address", #selector(TerminalWindowController.focusBrowserAddress(_:)), "browser.focusAddress")
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
         viewMenu.addItem(.separator())

@@ -439,6 +439,9 @@ package enum KeyCommands {
         // No key by default: it opens a pull request (asked), bindable.
         .init("pullRequest.create", "Create Pull Request…", group: "Panels"),
         .init("browser.toggle", "Browser", group: "Panels", key: "shift+cmd+b"),
+        // BROW-U3: the address field from anywhere, the column opened if it
+        // isn't. No key by default (D-21): bindable.
+        .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels"),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),

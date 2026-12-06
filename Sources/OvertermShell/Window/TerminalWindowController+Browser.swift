@@ -128,6 +128,53 @@ extension TerminalWindowController {
         }
     }
 
+    /// Focus the Browser's Address (BROW-U3): the keyboard in the address
+    /// field from anywhere — the terminal too — the column opened on the
+    /// browser first if it is shut or on the simulator. Unlike ⇧⌘B it never
+    /// closes the column.
+    @objc package func focusBrowserAddress(_ sender: Any?) {
+        guard let browserItem, Settings.shared.browserEnabled else { return NSSound.beep() }
+        if browserItem.isCollapsed || browserColumn?.mode != .web {
+            browserColumn?.show(.web)
+            showBrowserColumn()
+        }
+        browser?.focusAddress()
+        // A column that was collapsed is laid out on the next pass: asked
+        // again there, in case the field couldn't take the keyboard yet.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let browser = self.browser, browser.address.currentEditor() == nil else { return }
+            browser.focusAddress()
+        }
+    }
+
+    /// ⌘K's browser rows (BROW-U3): Open in Browser… — the address typed in
+    /// its field, or the address bar when none is — and a row for each port
+    /// the selected tab serves.
+    package func browserPaletteItems() -> [PaletteItem] {
+        guard Settings.shared.browserEnabled else { return [] }
+        var items = [
+            PaletteItem(
+                id: "a.openInBrowser", group: .action, title: "Open in Browser…", subtitle: "An address, in this tab's browser", symbol: "globe",
+                placeholders: ["address"]
+            ) { [weak self] _, values in
+                guard let self else { return }
+                guard let typed = values["address"], let url = BrowserLinks.url(fromTyped: typed) else { return self.focusBrowserAddress(nil) }
+                self.openInBrowser(url, for: self.store.selected)
+            }
+        ]
+        guard let tab = store.selected else { return items }
+        var seen: Set<String> = []
+        for port in tab.ports + tab.containerPorts + tab.forwardPorts {
+            guard let url = port.url, seen.insert(url.absoluteString).inserted else { continue }
+            items.append(
+                PaletteItem(
+                    id: "b.port.\(url.absoluteString)", group: .action, title: "Open \(port.endpoint) in Browser", subtitle: port.process,
+                    symbol: "network"
+                ) { [weak self, weak tab] _, _ in self?.openInBrowser(url, for: tab) })
+        }
+        return items
+    }
+
     /// The title bar's phone, beside the globe: the same column, showing
     /// the simulator — read only while it is up.
     @objc package func toggleSimulator(_ sender: Any?) {

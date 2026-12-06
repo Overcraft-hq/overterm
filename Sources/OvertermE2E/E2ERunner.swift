@@ -1409,6 +1409,7 @@ package final class E2ERunner {
         check(
             "closing the pane gives the browser back what it took",
             await eventually(2) { self.app.browserItem?.isCollapsed == false && self.app.diffItem?.isCollapsed == true })
+        await browserFocusAddressChecks(tab: tab, second: scratch.appendingPathComponent("second.html"))
 
         // Off in Settings: no column, no pages, links go to your browser.
         Settings.shared.set("browser.enabled", .bool(false))
