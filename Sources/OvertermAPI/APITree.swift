@@ -228,14 +228,22 @@ extension APIWorkspace {
         guard !FileManager.default.fileExists(atPath: target.path) else { throw FileError.exists(target.lastPathComponent) }
         let last = (treeItem(atPath: destination)?.children ?? []).filter { !$0.isFolder }.compactMap(\.seq).max() ?? 0
         try FileManager.default.moveItem(at: item.url, to: target)
-        if !item.isFolder {
+        defer { reload() }
+        guard !item.isFolder else { return target }
+        do {
             var file = BruFile(parsing: try String(contentsOf: target, encoding: .utf8))
             if file.seq != last + 1 {
                 file.seq = last + 1
                 try file.text.write(to: target, atomically: true, encoding: .utf8)
             }
+        } catch {
+            // The seq not written: the move undone, so the tabs, results
+            // and request views — moved only on success — still name the
+            // file where it is. If even that fails, the move stands, and
+            // returning its place lets everything open follow it there.
+            guard (try? FileManager.default.moveItem(at: target, to: item.url)) != nil else { return target }
+            throw error
         }
-        reload()
         return target
     }
 

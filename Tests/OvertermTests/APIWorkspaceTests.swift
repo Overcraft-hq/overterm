@@ -336,6 +336,22 @@ final class APIWorkspaceTests: XCTestCase {
         XCTAssertEqual(seqs, [3, 1, 2], "B1 C2 A3")
     }
 
+    /// A move whose seq can't be written is undone: what is open on the
+    /// request follows only a move that succeeded.
+    func testAMoveWhoseSeqCantBeWrittenIsUndone() throws {
+        let api = dir.appendingPathComponent("api", isDirectory: true)
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        let users = try workspace.newFolder(named: "Users", in: api)
+        let broken = api.appendingPathComponent("Broken.bru")
+        try Data([0xFF, 0xFE, 0x00, 0xC3]).write(to: broken)
+        let item = APIItem(url: broken, name: "Broken", method: "GET")
+        XCTAssertThrowsError(try workspace.move(item, into: users))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: broken.path), "where it was")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: users.appendingPathComponent("Broken.bru").path))
+    }
+
     /// A drag carries its row's path, and only such text is read back as one.
     func testADragCarriesItsOwnPath() {
         let item = APIItem(url: URL(fileURLWithPath: "/tmp/api/A.bru"), name: "A", method: "GET")
