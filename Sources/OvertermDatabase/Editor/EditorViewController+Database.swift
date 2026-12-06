@@ -29,6 +29,10 @@ extension EditorViewController {
             // A production connection's name typed, where it is asked (D-3).
             return DatabaseProduction.accepts(await confirmation.ask(on: window), for: confirmation)
         }
+        console.askParameters = { [weak self] names, remembered in
+            guard let window = self?.view.window else { return nil }
+            return await Self.askParameters(names, remembered: remembered, on: window)
+        }
         console.confirmDiscard = { [weak self] edits in
             guard let window = self?.view.window else { return false }
             return await Self.askDiscardRowEdits(edits, on: window)
@@ -157,6 +161,41 @@ extension EditorViewController {
     /// A statement that destroys, asked about as an agent's is (DB-U2):
     /// which connection, where it is, every character of the statement —
     /// two consoles side by side, the question says which one.
+    /// A run's `:name` values (DB-G7): a field each, those given before
+    /// filled in. Nil if cancelled.
+    package static func askParameters(_ names: [String], remembered: [String: String], on window: NSWindow) async -> [String: String]? {
+        let alert = NSAlert()
+        alert.messageText = names.count == 1 ? "A value for :\(names[0])" : "Values for \(names.count) parameters"
+        alert.informativeText = "Each is written in as a value: a number as it is, NULL as NULL, anything else as a string."
+        alert.addButton(withTitle: "Run")
+        alert.addButton(withTitle: "Cancel")
+        var fields: [NSTextField] = []
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        for name in names {
+            let label = NSTextField(labelWithString: ":" + name)
+            label.font = .monospacedSystemFont(ofSize: 11.5, weight: .medium)
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+            field.stringValue = remembered[name] ?? ""
+            field.setAccessibilityLabel(name)
+            field.translatesAutoresizingMaskIntoConstraints = false
+            field.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            stack.addArrangedSubview(label)
+            stack.addArrangedSubview(field)
+            fields.append(field)
+        }
+        stack.frame = NSRect(origin: .zero, size: NSSize(width: 300, height: stack.fittingSize.height))
+        alert.accessoryView = stack
+        alert.window.initialFirstResponder = fields.first
+        let response = await withCheckedContinuation { continuation in
+            alert.beginSheetModal(for: window) { continuation.resume(returning: $0) }
+        }
+        guard response == .alertFirstButtonReturn else { return nil }
+        return Dictionary(uniqueKeysWithValues: zip(names, fields.map { $0.stringValue }))
+    }
+
     package func confirmDestructive(_ sql: String, why: String, on connection: DatabaseConnection) async -> Bool {
         guard let window = view.window else { return false }
         let question = SQLConsole.destructiveQuestion(sql, why: why, on: connection)

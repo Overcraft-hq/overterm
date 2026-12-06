@@ -10,6 +10,23 @@ extension E2ERunner {
         await databaseExplainChecks(console)
         await databaseLoadMoreChecks(console)
         await databaseStructureChecks(connection)
+        await databaseParameterChecks(console)
+    }
+
+    /// DB-G7: a `:name` is asked for, written in as a value, and its value
+    /// remembered for the next run.
+    func databaseParameterChecks(_ console: SQLConsole) async {
+        let ask = console.askParameters
+        defer { console.askParameters = ask }
+        var asked: [[String: String]] = []
+        console.askParameters = { names, remembered in
+            asked.append(remembered)
+            return names == ["id"] ? ["id": "3"] : nil
+        }
+        console.run(["SELECT note FROM orders WHERE id = :id"])
+        check("a placeholder's value is asked and written in", await eventually(5) { console.current?.result?.rows == [["third"]] }, console.current?.error ?? "-")
+        console.run(["SELECT note FROM orders WHERE id = :id"])
+        check("…and remembered the next time", await eventually(5) { asked.count == 2 && asked.last?["id"] == "3" }, "\(asked)")
     }
 
     /// DB-G4: a table opened in the panel reads its keys and definition;

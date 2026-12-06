@@ -35,6 +35,12 @@ package final class SQLConsole: ObservableObject {
     package var confirmNamed: (WriteConfirmation) async -> String? = { _ in nil }
     /// Asked before a Save of edited rows, its statements shown: true to run them.
     package var confirmWrite: (WriteConfirmation) async -> Bool = { _ in false }
+    /// Asked for the values of a run's `:name` placeholders, with those
+    /// given before (DB-G7): the values, nil if cancelled.
+    package var askParameters: (_ names: [String], _ remembered: [String: String]) async -> [String: String]? = { _, _ in nil }
+    /// The values given for placeholders, kept while the console is open —
+    /// never on disk.
+    package private(set) var parameterValues: [String: String] = [:]
     /// Asked before rows edited and not saved are lost (a result's tab or
     /// the console closed): true to discard them.
     package var confirmDiscard: (_ edits: Int) async -> Bool = { _ in true }
@@ -107,7 +113,24 @@ package final class SQLConsole: ObservableObject {
     /// with what the preview read (its failure shown, nothing run); one confirmed by a name typed
     /// is asked so always; another destroying one first when Settings ▸
     /// Database says; a read-only connection refuses a write.
+    /// `:name` placeholders are asked for first (DB-G7), their values
+    /// written in as the connection's SQL writes values.
     package func run(_ statements: [String]) {
+        guard let session, !statements.isEmpty, !isRunning else { return }
+        let names = SQLParameters.names(in: statements, kind: session.connection.kind)
+        guard names.isEmpty else {
+            Task { @MainActor in
+                guard let values = await askParameters(names, parameterValues) else { return }
+                parameterValues.merge(values) { $1 }
+                guard let filled = SQLParameters.filled(statements, values: parameterValues, kind: session.connection.kind) else { return }
+                send(filled)
+            }
+            return
+        }
+        send(statements)
+    }
+
+    private func send(_ statements: [String]) {
         guard let session, !statements.isEmpty, !isRunning else { return }
         task = Task { @MainActor in
             for sql in statements {
