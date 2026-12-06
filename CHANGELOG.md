@@ -310,6 +310,7 @@ version is tagged `v<version>`.
 - Database: the console's History is searchable and shows when each statement ran, its rows or error and who ran it — you or which agent — with Insert into Console and Save as Query…; each connection keeps its own last 500
 - Browser: Focus the Browser's Address (View ▸ Columns, ⌘K, bindable) opens the column if needed and puts the keyboard in the address field from anywhere; ⌘K adds Open in Browser… and a row for each port the tab serves
 - Browser: the empty column's list of the tab's servers updates while it shows — a server started with the column open is offered at once, not after a tab switch
+- Browser: a link clicked in the terminal no longer replaces the page you are on — it loads there only on the same host and port, else in that site's open page, else in a new one
 
 ## 1.6.8 — 2026-11-26
 

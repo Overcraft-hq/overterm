@@ -53,4 +53,38 @@ package enum BrowserLinks {
         let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
         return URL(string: "https://duckduckgo.com/?q=\(query)")
     }
+
+    /// Where a link opened from outside the browser — the terminal, Tab
+    /// Info, a port — goes among a tab's pages (BROW-U5), so a docs link
+    /// doesn't take the place of the app you were looking at.
+    package enum Placement: Equatable, Sendable {
+        /// Loaded in that page, which shows.
+        case load(Int)
+        /// That page is already at the address: it shows, as it is.
+        case show(Int)
+        /// A page of its own.
+        case new
+    }
+
+    /// The page showing when it is on the link's site (or blank); else a
+    /// page already on that site — as it is when at that very address —;
+    /// else a new one. `pages` are each page's address, `active` the one
+    /// showing. Pure.
+    package static func placement(for url: URL, pages: [URL?], active: Int) -> Placement {
+        if pages.indices.contains(active) {
+            guard let shown = pages[active] else { return .load(active) }
+            if sameSite(shown, url) { return .load(active) }
+        }
+        guard let index = pages.firstIndex(where: { $0.map { sameSite($0, url) } == true }) else { return .new }
+        return pages[index] == url ? .show(index) : .load(index)
+    }
+
+    /// One scheme, host and port — the port a scheme implies when none is
+    /// written. file: pages are one site.
+    package static func sameSite(_ a: URL, _ b: URL) -> Bool {
+        let schemeA = a.scheme?.lowercased(), schemeB = b.scheme?.lowercased()
+        guard schemeA == schemeB else { return false }
+        func port(_ url: URL, _ scheme: String?) -> Int? { url.port ?? (scheme == "https" ? 443 : scheme == "http" ? 80 : nil) }
+        return a.host?.lowercased() == b.host?.lowercased() && port(a, schemeA) == port(b, schemeB)
+    }
 }

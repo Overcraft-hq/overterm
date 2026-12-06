@@ -52,5 +52,31 @@ extension E2ERunner {
             "…and ⌘K has a row to open it", app.browserPaletteItems().contains { $0.title.hasSuffix(":\(port) in Browser") },
             app.browserPaletteItems().map(\.title).joined(separator: ", "))
     }
+
+    /// BROW-U5: a link from outside the browser doesn't take the place of
+    /// the page you were looking at — the echo server's page on two hosts,
+    /// `localhost` and `127.0.0.1`, as two sites.
+    func browserLinkPlacementChecks() async {
+        let server = E2EEchoServer()
+        do { try server.start() } catch { return check("the echo server starts", false, "\(error)") }
+        defer { server.stop() }
+        app.newTab(nil)
+        guard let tab = app.store.selected else { return check("a tab for links", false) }
+        defer { app.closeTabsWithoutAsking([tab]) }
+        let site = "http://localhost:\(server.port)"
+        app.openInBrowser(URL(string: "\(site)/echo?a=1")!, for: tab)
+        guard let workspace = app.browserWorkspaces[tab.id], let first = workspace.active else { return check("the tab has a browser", false) }
+        app.openInBrowser(URL(string: "\(site)/echo?b=2")!, for: tab)
+        check("a link on the page's own site loads in it", workspace.pages.count == 1 && workspace.active === first, "\(workspace.pages.count) pages")
+        let other = URL(string: "http://127.0.0.1:\(server.port)/echo?docs=1")!
+        app.openInBrowser(other, for: tab)
+        check(
+            "a link to another site opens a page of its own, the first kept",
+            workspace.pages.count == 2 && workspace.active !== first && workspace.pages.contains { $0 === first }, "\(workspace.pages.count) pages")
+        app.openInBrowser(URL(string: "\(site)/echo?c=3")!, for: tab)
+        check("back on the first site, its page shows again", workspace.pages.count == 2 && workspace.active === first, "\(workspace.pages.count) pages")
+        check(
+            "…and loads the link", await eventually(5) { first.url?.query == "c=3" && !first.isLoading }, first.url?.absoluteString ?? "-")
+    }
 }
 #endif

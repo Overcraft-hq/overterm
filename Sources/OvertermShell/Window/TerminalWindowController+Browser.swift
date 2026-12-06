@@ -261,16 +261,24 @@ extension TerminalWindowController {
         }
     }
 
-    /// Opens `url` in `tab`'s browser — in the page showing, or a new one —
-    /// and the column comes up when that tab is the one on screen.
+    /// Opens `url` in `tab`'s browser — the page showing when it is on the
+    /// link's site, else that site's page if one is open, else a new one
+    /// (`BrowserLinks.placement`, BROW-U5) — and the column comes up when
+    /// that tab is the one on screen.
     package func openInBrowser(_ url: URL, for tab: Tab?, newPage: Bool = false) {
         guard Settings.shared.browserEnabled, let tab = tab ?? store.selected, let workspace = browserWorkspace(for: tab) else {
             NSWorkspace.shared.open(url)
             return
         }
-        if let page = workspace.active, !newPage {
-            page.load(url)
-        } else {
+        let placement: BrowserLinks.Placement =
+            newPage ? .new : BrowserLinks.placement(for: url, pages: workspace.pages.map(\.url), active: workspace.activeIndex)
+        switch placement {
+        case .load(let index):
+            workspace.select(index)
+            workspace.pages[index].load(url)
+        case .show(let index):
+            workspace.select(index)
+        case .new:
             workspace.newPage(url)
         }
         if tab.id == store.selectedID {
