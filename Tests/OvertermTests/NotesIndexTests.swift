@@ -71,6 +71,20 @@ final class NotesIndexTests: XCTestCase {
         XCTAssertTrue(index.backlinks(of: "B.md").isEmpty)
     }
 
+    /// NOTE-G1: a note's own links — the notes they reach and the names no
+    /// note has yet — each once, in the order written; itself and a
+    /// missing picture left out.
+    func testOutgoingLinksAndTheOnesNotWrittenYet() {
+        var index = NotesIndex()
+        let now = Date()
+        index.set("A.md", text: "[[B]], [[Later]], [[b]] again, [[later]], [[A]] itself, [[#Top]], ![[gone.png]], [[Next.md]]", modified: now)
+        index.set("B.md", text: "", modified: now)
+        let outgoing = index.outgoing(of: "A.md")
+        XCTAssertEqual(outgoing.written, ["B.md"])
+        XCTAssertEqual(outgoing.unwritten, ["Later", "Next.md"])
+        XCTAssertTrue(index.outgoing(of: "B.md").written.isEmpty && index.outgoing(of: "Nothing.md").unwritten.isEmpty)
+    }
+
     func testSearchRanksNamesFirst() {
         var index = NotesIndex()
         index.set("Projects/Overterm.md", text: "", modified: Date())

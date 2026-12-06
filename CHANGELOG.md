@@ -369,6 +369,7 @@ version is tagged `v<version>`.
 - Notes: audio and video from the vault embedded in a note play in the reading view
 - Notes: Previous Daily Note and Next Daily Note step to the nearest daily note the vault has
 - Notes: a drawing can be copied as PNG or SVG, or exported to a file, from View ▸ Notes
+- Notes: the backlinks pane lists what the note links to too, with Create on a note not written yet
 
 ## 1.6.8 — 2026-11-26
 

@@ -115,6 +115,7 @@ package struct NotesDetailView: View {
             if lines.isEmpty {
                 placeholder("No links to this note")
             } else {
+                sectionTitle("Linked from")
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, entry in
                     DetailRow(theme: theme, help: entry.source) {
                         VStack(alignment: .leading, spacing: 1) {
@@ -127,9 +128,46 @@ package struct NotesDetailView: View {
                     }
                 }
             }
+            outgoing(of: path)
         } else {
             placeholder("Open a note to see what links to it")
         }
+    }
+
+    /// What the note links to (NOTE-G1): the notes, then the names no note
+    /// has yet — "not written yet", a click writing it where a click on the
+    /// link would. From the index: nothing read.
+    @ViewBuilder private func outgoing(of path: String) -> some View {
+        let links = model.index.outgoing(of: path)
+        if !links.written.isEmpty || !links.unwritten.isEmpty {
+            sectionTitle("Links to")
+            ForEach(links.written, id: \.self) { target in
+                DetailRow(theme: theme, help: target) {
+                    Text(verbatim: NotesDetailView.subjectTitle(target)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text)
+                        .lineLimit(1)
+                } action: {
+                    actions.open(model.url(of: target))
+                }
+            }
+            ForEach(links.unwritten, id: \.self) { name in
+                DetailRow(theme: theme, help: "Not written yet — Create “\(name)”") {
+                    HStack(spacing: 6) {
+                        Text(verbatim: name).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(1)
+                        Text("not written yet").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("Create").font(.system(size: ChromeMetrics.text(10.5), weight: .medium)).foregroundStyle(theme.text2)
+                    }
+                } action: {
+                    actions.createLinked(name, model.url(of: path))
+                }
+                .accessibilityIdentifier("notesOutgoingUnwritten")
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
+            .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 2)
     }
 
     @ViewBuilder private var outline: some View {
