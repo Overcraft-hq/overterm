@@ -484,13 +484,26 @@ package final class APIWorkspace: ObservableObject {
     /// under its `vars:secret`, the value in the keychain — the other
     /// secrets' values kept as they are. Returns the name used: `name`, or
     /// `name2`, `name3`… when the environment already has a variable or a
-    /// secret of that name holding something else.
+    /// secret of that name holding something else — or something that
+    /// wins over the environment would: what a script set on it this run,
+    /// a runtime variable, or `shadowing`.
+    /// - Parameter shadowing: the request's own and its folders'
+    ///   `vars:pre-request`, which win over the environment too: a name
+    ///   one of them holds would send their value, not this one.
     @discardableResult
-    package func addSecret(_ name: String, value: String, environment: String, in collection: BrunoCollection) throws -> String {
+    package func addSecret(
+        _ name: String, value: String, environment: String, in collection: BrunoCollection, shadowing: [String: String] = [:]
+    ) throws -> String {
         guard let file = environmentFile(environment, in: collection) else { throw SecretError.noEnvironment(environment) }
         let plain = APIVariables.map(file.variables)
+        // What a request would see over the environment's own value
+        // (environmentValues, APIVariables.merged).
+        var above = session.environmentOverrides[collection.root.path + "|" + environment] ?? [:]
+        above.merge(shadowing) { $1 }
+        above.merge(runtimeVariables(collection)) { $1 }
         func stored(_ name: String) -> String? { secrets.value(collection: collection.root, environment: environment, name: name) }
         func free(_ candidate: String) -> Bool {
+            if let winning = above[candidate], winning != value { return false }
             if file.secretNames.contains(candidate) {
                 // Declared but empty, or already this value: it is this one.
                 let current = stored(candidate) ?? ""

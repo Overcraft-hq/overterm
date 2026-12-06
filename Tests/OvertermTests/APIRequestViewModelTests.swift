@@ -220,6 +220,30 @@ final class APIRequestViewModelTests: XCTestCase {
         XCTAssertEqual(workspace.environmentFile("Local", in: collection)?.variables.first?.value, "someone-elses-value")
     }
 
+    func testASecretsNameIsOneNothingAboveTheEnvironmentHolds() throws {
+        let (workspace, store, root) = try oneCollection("vars {\n  baseUrl: http://x\n}\n")
+        workspace.environmentName = "Local"
+        let collection = try XCTUnwrap(workspace.collection)
+        // The request's own variable `token` would win over the
+        // environment's: the secret takes the next name.
+        let text =
+            "get {\n  url: http://x/\n  auth: bearer\n}\n\nauth:bearer {\n  token: sk_live_abcdefgh1234\n}\n\nvars:pre-request {\n  token: other-value-B\n}\n"
+        let request = APIRequestModel(url: root.appendingPathComponent("R.bru"), text: text, workspace: workspace)
+        request.moveToSecret(try XCTUnwrap(request.secretOffer(.bearer)))
+        XCTAssertEqual(request.file.value("token", in: "auth:bearer"), "{{token2}}")
+        XCTAssertEqual(store.value(collection: root, environment: "Local", name: "token2"), "sk_live_abcdefgh1234")
+        XCTAssertEqual(try request.plan().header("Authorization"), "Bearer sk_live_abcdefgh1234", "the value moved is the one sent")
+        // What a script set on the environment this run, and a runtime
+        // variable, win too.
+        workspace.session.environmentOverrides[collection.root.path + "|Local"] = ["apiKey": "OLD"]
+        XCTAssertEqual(try workspace.addSecret("apiKey", value: "NEW-value-123", environment: "Local", in: collection), "apiKey2")
+        workspace.session.runtime[collection.root] = ["session": "OLD"]
+        XCTAssertEqual(try workspace.addSecret("session", value: "NEW-value-123", environment: "Local", in: collection), "session2")
+        XCTAssertEqual(
+            try workspace.addSecret("plain", value: "v-123", environment: "Local", in: collection, shadowing: ["plain": "v-123"]), "plain",
+            "the same value above is no clash")
+    }
+
     // MARK: API-U7 — a request's own timeout and redirects, a host's certificate
 
     /// Bruno's own settings block, as its writer lays it out

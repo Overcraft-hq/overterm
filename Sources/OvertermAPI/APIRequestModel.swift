@@ -399,8 +399,13 @@ package final class APIRequestModel: ObservableObject {
             return
         }
         let value = (file.value(offer.field, in: offer.block) ?? "").trimmingCharacters(in: .whitespaces)
+        // The request's and its folders' own variables win over the
+        // environment's: a name one of them holds isn't the secret's.
+        var shadowing: [String: String] = [:]
+        for folder in workspace.setup(for: url, file: file).folderFiles { shadowing.merge(APIVariables.map(folder.preRequestVars)) { $1 } }
+        shadowing.merge(APIVariables.map(file.preRequestVars)) { $1 }
         do {
-            let name = try workspace.addSecret(offer.name, value: value, environment: environment, in: collection)
+            let name = try workspace.addSecret(offer.name, value: value, environment: environment, in: collection, shadowing: shadowing)
             update { $0.setValue("{{\(name)}}", for: offer.field, in: offer.block) }
             secretNote = "Moved to {{\(name)}}, a secret of “\(environment)” in the keychain — save the file to take the value out of it."
         } catch {
