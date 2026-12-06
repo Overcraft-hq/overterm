@@ -304,6 +304,7 @@ version is tagged `v<version>`.
 - Database: PostgreSQL, Redshift, MySQL, MariaDB and ClickHouse connections take a pasted URL — postgres://, mysql://, mariadb://, clickhouse:// or a JDBC one — spread over the fields with its SSL mode; its password goes only to the password field, kept in the keychain
 - Database: New Connection's menu groups its kinds — SQL, documents and key-value, search, time series, streams and queues, storage — and the empty panel names a few with More… for the rest
 - Database: VoiceOver names the console's icon buttons (History, Save Query, Save Rows, Close Result) and the panel's Refresh, and says a result cell's change — edited, deleted on Save, a new row — beyond its tint
+- Database: saving a result says when the file couldn't be written; a result cut at the row limit offers "Save the First N Rows" and Save All Rows, which runs the read again for every row; INSERT statements quote names and values as the connection's database does and write numbers by the column's type
 
 ## 1.6.8 — 2026-11-26
 

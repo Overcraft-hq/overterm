@@ -253,10 +253,10 @@ package struct SQLConsoleView: View {
             } else if result.hasRows {
                 let table = SQLText.tables(in: run.sql).first?.name ?? "table_name"
                 if let editor = console.editor(for: run) {
-                    EditableGrid(result: result, editor: editor, theme: theme, table: table)
+                    EditableGrid(result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind)
                     status(result, sql: run.sql, editor: editor)
                 } else {
-                    ResultGrid(result: result, theme: theme, table: table)
+                    ResultGrid(result: result, theme: theme, table: table, kind: console.connection?.kind)
                     status(result, sql: run.sql)
                 }
             } else {
@@ -298,7 +298,14 @@ package struct SQLConsoleView: View {
             Spacer(minLength: 0)
             Menu {
                 ForEach(ResultExport.Format.allCases) { format in
-                    Button("Save as \(format.title)…" as String) { save(result, sql: sql, format: format) }
+                    Button(Self.saveTitle(format, result: result)) { save(result, sql: sql, format: format) }
+                }
+                // Cut at the row limit: a read is run again for every row (DB-U8).
+                if result.truncated, (console.connection?.kind ?? .postgres).onlyReads(sql) {
+                    Divider()
+                    ForEach(ResultExport.Format.allCases) { format in
+                        Button("Save All Rows as \(format.title)…" as String) { saveAll(sql: sql, format: format) }
+                    }
                 }
             } label: {
                 Image(systemName: "square.and.arrow.down").font(.system(size: ChromeMetrics.text(11)))
@@ -313,12 +320,64 @@ package struct SQLConsoleView: View {
         .frame(height: ChromeMetrics.row(24))
     }
 
+    /// A save's title: what it writes — the first N rows when the result
+    /// was cut at the limit, never "Save as" over a part. Pure.
+    package static func saveTitle(_ format: ResultExport.Format, result: QueryResult) -> String {
+        result.truncated ? "Save the First \(result.rows.count) Rows as \(format.title)…" : "Save as \(format.title)…"
+    }
+
+    /// The rows as a file of `format` — INSERTs in the connection's own
+    /// quoting, each column's type deciding a number. Pure.
+    package static func fileText(_ result: QueryResult, format: ResultExport.Format, table: String, kind: DatabaseKind) -> String {
+        ResultExport.text(format, columns: result.columns, rows: result.rows, table: table, insert: kind.insertStyle(types: result.types))
+    }
+
     private func save(_ result: QueryResult, sql: String, format: ResultExport.Format) {
+        let kind = console.connection?.kind ?? .postgres
+        let table = kind.subject(of: sql) ?? "result"
+        guard let url = Self.askWhere(table: table, format: format) else { return }
+        Self.write(Self.fileText(result, format: format, table: table, kind: kind), to: url)
+    }
+
+    /// Save All Rows: the read run again up to `SQLConsole.allRowsCap`, then
+    /// written — a failure of either said.
+    private func saveAll(sql: String, format: ResultExport.Format) {
+        let kind = console.connection?.kind ?? .postgres
+        let table = kind.subject(of: sql) ?? "result"
+        guard let url = Self.askWhere(table: table, format: format) else { return }
+        let console = self.console
+        Task { @MainActor in
+            do {
+                let result = try await console.allRows(of: sql)
+                Self.write(Self.fileText(result, format: format, table: table, kind: kind), to: url)
+            } catch {
+                Self.report(error)
+            }
+        }
+    }
+
+    @MainActor private static func askWhere(table: String, format: ResultExport.Format) -> URL? {
         let panel = NSSavePanel()
-        let table = (console.connection?.kind ?? .postgres).subject(of: sql) ?? "result"
         panel.nameFieldStringValue = "\(table).\(format.fileExtension)"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? ResultExport.text(format, columns: result.columns, rows: result.rows, table: table).write(to: url, atomically: true, encoding: .utf8)
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+
+    /// Written, or why not said — never a silent nothing (DB-U8).
+    @MainActor private static func write(_ text: String, to url: URL) {
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            report(error)
+        }
+    }
+
+    @MainActor private static func report(_ error: Error) {
+        if let window = NSApp.keyWindow {
+            NSAlert(error: error).beginSheetModal(for: window)
+        } else {
+            NSAlert(error: error).runModal()
+        }
     }
 }
 
@@ -352,9 +411,10 @@ private struct EditableGrid: View {
     @ObservedObject var editor: ResultEditor
     @ObservedObject var theme: ChromeTheme
     let table: String
+    let kind: DatabaseKind?
 
     var body: some View {
-        ResultGrid(result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable)
+        ResultGrid(result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind)
     }
 }
 

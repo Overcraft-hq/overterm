@@ -324,6 +324,60 @@ final class DatabaseUXTests: XCTestCase {
         XCTAssertNotEqual(cell.textField?.accessibilityLabel(), "Deleted on Save", "a reused cell drops the last one's word")
     }
 
+    // MARK: DB-U8
+
+    func testInsertsAreQuotedByTheKindAndNumberedByTheColumnsType() {
+        var result = QueryResult()
+        result.columns = ["id", "zip code", "note"]
+        result.types = ["int4", "text", "varchar"]
+        result.rows = [["7", "007", "it's"], [nil, "1", nil]]
+        XCTAssertEqual(
+            SQLConsoleView.fileText(result, format: .insert, table: "shop.orders", kind: .postgres),
+            """
+            INSERT INTO "shop"."orders" ("id", "zip code", "note") VALUES (7, '007', 'it''s');
+            INSERT INTO "shop"."orders" ("id", "zip code", "note") VALUES (NULL, '1', NULL);
+            """)
+        XCTAssertTrue(SQLConsoleView.fileText(result, format: .insert, table: "orders", kind: .mysql).hasPrefix("INSERT INTO `orders` (`id`, `zip code`, `note`)"))
+        for numeric in ["INTEGER", "bigint", "Nullable(Int64)", "Decimal(18, 4)", "NUMERIC(10,2)", "FLOAT64", "double precision", "int unsigned"] {
+            XCTAssertTrue(ResultExport.isNumeric(numeric), numeric)
+        }
+        for text in ["text", "VARCHAR(20)", "uuid", "", "date", "Nullable(String)"] { XCTAssertFalse(ResultExport.isNumeric(text), text) }
+    }
+
+    func testACutResultsSaveSaysItIsTheFirstRows() {
+        var result = QueryResult()
+        result.columns = ["n"]
+        result.rows = [["1"], ["2"]]
+        XCTAssertEqual(SQLConsoleView.saveTitle(.csv, result: result), "Save as CSV…")
+        result.truncated = true
+        XCTAssertEqual(SQLConsoleView.saveTitle(.csv, result: result), "Save the First 2 Rows as CSV…")
+    }
+
+    func testSaveAllRowsReadsPastTheGridsLimitAndNeverRunsAWriteAgain() async throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var connection = DatabaseConnection(name: "All", kind: .sqlite)
+        connection.filePath = file.deletingLastPathComponent().appendingPathComponent("all.sqlite").path
+        let store = DatabaseStore(file: file, secrets: MemoryDatabaseSecrets())
+        try store.save(connection)
+        let model = DatabaseModel(store: store)
+        let consoleFile = file.deletingLastPathComponent().appendingPathComponent("all.sql")
+        model.attach(consoleFile, to: connection.id)
+        defer { model.attach(consoleFile, to: nil) }
+        let console = SQLConsole(file: consoleFile, model: model)
+        let session = try XCTUnwrap(console.session)
+        await session.run(["CREATE TABLE n (x INTEGER)", "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 300) INSERT INTO n SELECT x FROM c"], limit: 10) { _, _ in }
+        let all = try await console.allRows(of: "SELECT x FROM n")
+        XCTAssertEqual(all.rows.count, 300)
+        XCTAssertFalse(all.truncated)
+        do {
+            _ = try await console.allRows(of: "DELETE FROM n")
+            XCTFail("a write is never run again")
+        } catch {}
+        let count = try await console.allRows(of: "SELECT count(*) FROM n")
+        XCTAssertEqual(count.rows, [["300"]])
+        await session.close()
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]

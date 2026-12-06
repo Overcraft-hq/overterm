@@ -47,6 +47,29 @@ extension DatabaseKind {
         package var id: Family { family }
     }
 
+    /// The SQL a saved INSERT is written in (DB-U8): the kind's own
+    /// quoting; PostgreSQL's — the standard's — for the rest.
+    package var exportDialect: SQLDialect {
+        switch self {
+        case .redshift: .redshift
+        case .mysql: .mysql
+        case .mariadb: .mariadb
+        case .sqlite: .sqlite
+        case .oracle: .oracle
+        case .clickhouse: .clickhouse
+        case .bigquery: .bigquery
+        case .duckdb: .duckdb
+        default: .postgres
+        }
+    }
+
+    /// INSERT statements as this kind writes them, each column's type
+    /// deciding a number.
+    package func insertStyle(types: [String]) -> ResultExport.InsertStyle {
+        let dialect = exportDialect
+        return ResultExport.InsertStyle(identifier: dialect.identifier, literal: dialect.literal, types: types)
+    }
+
     /// The few the empty panel offers as buttons; the rest are under More….
     package static let featured: [DatabaseKind] = [.postgres, .mysql, .sqlite, .redis, .mongodb, .kafka]
 

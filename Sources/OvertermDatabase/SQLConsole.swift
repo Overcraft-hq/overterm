@@ -230,6 +230,20 @@ package final class SQLConsole: ObservableObject {
 
     package var current: Run? { runs.first { $0.id == selected } ?? runs.last }
 
+    /// The most rows Save All Rows reads.
+    package static let allRowsCap = 1_000_000
+
+    /// A read's rows past the grid's limit, run again for a file (DB-U8):
+    /// up to `allRowsCap`, a read only — a write is never run twice.
+    package func allRows(of sql: String) async throws -> QueryResult {
+        guard let session else { throw DatabaseError.notConnected }
+        guard session.connection.kind.onlyReads(sql) else { throw DatabaseError.failed("Only a read is run again for all its rows.") }
+        var answer: Result<QueryResult, Error>?
+        await session.run([sql], limit: Self.allRowsCap) { _, outcome in answer = outcome }
+        guard let answer else { throw DatabaseError.failed("The statement didn't run.") }
+        return try answer.get()
+    }
+
     /// The next (or previous) result's tab, wrapping. False with none.
     @discardableResult
     package func selectResult(by step: Int) -> Bool {

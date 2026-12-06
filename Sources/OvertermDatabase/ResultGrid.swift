@@ -21,6 +21,8 @@ package struct ResultGrid: NSViewRepresentable {
     /// The editor's pending changes and state, so a change redraws the grid.
     package var edits: PendingEdits? = nil
     package var editable: EditableResult? = nil
+    /// Whose SQL Copy as INSERT writes (DB-U8); nil: plain names.
+    package var kind: DatabaseKind? = nil
 
     package func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -58,6 +60,7 @@ package struct ResultGrid: NSViewRepresentable {
     package func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.theme = theme
         context.coordinator.tableName = table
+        context.coordinator.kind = kind
         context.coordinator.update(result, editor: editor, edits: edits ?? PendingEdits(), editable: editable)
     }
 
@@ -66,6 +69,7 @@ package struct ResultGrid: NSViewRepresentable {
         package weak var table: NSTableView?
         package var theme: ChromeTheme?
         package var tableName = "table_name"
+        package var kind: DatabaseKind?
         private var shown: QueryResult?
         package private(set) var columns: [String] = []
         /// The result's rows, as read.
@@ -172,7 +176,8 @@ package struct ResultGrid: NSViewRepresentable {
         }
 
         package func copy(_ format: ResultExport.Format, header: Bool = true) {
-            let text = ResultExport.text(format, columns: columns, rows: selectedRows(), table: tableName, header: header)
+            let style = kind?.insertStyle(types: shown?.types ?? [])
+            let text = ResultExport.text(format, columns: columns, rows: selectedRows(), table: tableName, header: header, insert: style)
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
