@@ -37,6 +37,11 @@ extension E2ERunner {
         editor.dismissCompletion()
         page.reload(saved: settings.fileText)
         check("a reload reaches the editor", page.jsonBuffer.storage.string == settings.fileText && !page.draftEdited)
+        // ⌘W in the JSON editor is the Settings tab's Close, which asks:
+        // the editor lets the key go on to the menu, its buffer kept.
+        check(
+            "⌘W in the JSON editor passes on to the tab's Close",
+            !editor.perform("editor.closeFile") && editor.active === page.jsonBuffer)
         let saved = settings.fileText + "// saved with ⌘S\n"
         EditorViewController.replaceWhole(page.jsonBuffer, with: saved)
         editor.saveDocument(nil)

@@ -26,8 +26,12 @@ extension TerminalWindowController {
         settingsPage.makeJSONEditor = { [weak self] in
             guard let self, let theme = self.theme else { return nil }
             let runtime = GhosttyRuntime.shared
-            return EditorViewController(
+            let editor = EditorViewController(
                 theme: theme, background: runtime.backgroundColor, foreground: runtime.foregroundColor, opener: self.opener, embedded: true)
+            // ⌘W in it closes the Settings tab (`closeSelectedTab`), which
+            // asks about the draft — never the page's buffer alone.
+            editor.closeFilePassesOn = true
+            return editor
         }
         // A file the page opens (Ghostty's config): the editor, uncovered.
         settingsPage.openFile = { [weak self] url in

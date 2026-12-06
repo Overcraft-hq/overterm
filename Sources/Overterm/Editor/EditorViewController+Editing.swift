@@ -180,7 +180,9 @@ extension EditorViewController: CodeTextViewHost {
         case "editor.revertHunk":
             guard buffer.inlineDiff != nil else { return false }
             revertInlineHunk()
-        case "editor.closeFile": closeBuffer(at: activeIndex)
+        case "editor.closeFile":
+            guard !closeFilePassesOn else { return false }
+            closeBuffer(at: activeIndex)
         case "editor.nextFile": activate((activeIndex + 1) % buffers.count)
         case "editor.previousFile": activate((activeIndex - 1 + buffers.count) % buffers.count)
         default: return false
