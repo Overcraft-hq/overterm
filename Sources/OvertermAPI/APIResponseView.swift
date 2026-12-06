@@ -363,6 +363,15 @@ package struct APIResponseView: View {
                                 .foregroundStyle(theme.text2)
                                 .textSelection(.enabled)
                         }
+                        // Added by the session from the collection's cookies (API-G6).
+                        if let cookie = result.response?.sentCookie {
+                            Text(verbatim: "Cookie: \(cookie)")
+                                .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                                .foregroundStyle(theme.text2)
+                                .textSelection(.enabled)
+                                .help("Sent from the cookies this collection was given — the request's … menu clears them")
+                                .accessibilityIdentifier("apiSentCookie")
+                        }
                     }
                     if let body = plan.body, !body.isEmpty {
                         Text(verbatim: String(data: body.prefix(4096), encoding: .utf8) ?? "<\(body.count) bytes>")

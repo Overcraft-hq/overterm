@@ -29,6 +29,9 @@ package struct APIResponse: Equatable, Sendable {
     /// Why the stream ended before the server closed it — "Stopped", a
     /// timeout, a dropped connection —; nil when the server ended it.
     package var streamEnd: String?
+    /// The `Cookie` header the session added from the collection's cookies
+    /// (API-G6), for the timeline; nil when it added none.
+    package var sentCookie: String?
 
     package init(
         status: Int, headers: [Header], body: Data, duration: Double, url: URL? = nil, timeline: Timeline? = nil, events: [APIStreamEvent]? = nil,
@@ -258,6 +261,17 @@ package final class APIClient: Sendable {
         session.configuration.httpCookieStorage?.removeCookies(since: .distantPast)
     }
 
+    package func deleteCookie(_ cookie: HTTPCookie) {
+        session.configuration.httpCookieStorage?.deleteCookie(cookie)
+    }
+
+    /// The `Cookie` header the session adds to a request for `url` from
+    /// what it keeps; nil when it keeps none for it.
+    package func cookieHeader(for url: URL) -> String? {
+        guard let cookies = session.configuration.httpCookieStorage?.cookies(for: url), !cookies.isEmpty else { return nil }
+        return HTTPCookie.requestHeaderFields(with: cookies)["Cookie"]
+    }
+
     /// Sends `plan`; cancelling the calling task cancels the request — or,
     /// once an event stream has begun, ends it with what came so far.
     /// - Parameter onEvent: each event of a `text/event-stream` response
@@ -283,6 +297,9 @@ package final class APIClient: Sendable {
             return state.flush
         }
         await flush?.value
+        // What the session adds from the collection's cookies, for the
+        // timeline (API-G6) — unless the request sets its own.
+        let sentCookie = plan.header("Cookie") == nil ? cookieHeader(for: plan.url) : nil
         let started = Date()
         let task = APITaskDelegate(options: options)
         // Read as it comes: an event stream's events are shown before it
@@ -337,9 +354,11 @@ package final class APIClient: Sendable {
             guard let name = key as? String else { return nil }
             return APIResponse.Header(name: name, value: "\(value)")
         }.sorted { $0.name.lowercased() < $1.name.lowercased() }
-        return APIResponse(
+        var answer = APIResponse(
             status: http.statusCode, headers: headers, body: data, duration: duration, url: http.url, timeline: task.timeline, events: events,
             firstEvent: firstEvent, streamEnd: streamEnd)
+        answer.sentCookie = sentCookie
+        return answer
     }
 
     /// Why a stream that had begun ended here, in a few words.
