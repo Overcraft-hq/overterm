@@ -1929,7 +1929,7 @@ private struct AboutSettings: View {
                 Text("Downloading…").foregroundStyle(theme.dimText)
             }
         case .downloaded(let dmg):
-            Text(verbatim: "Opened \(dmg.lastPathComponent) — drag Overterm to Applications, then relaunch.")
+            Text(verbatim: UpdateChecker.downloadedText(dmg.lastPathComponent, check: updates.downloadCheck))
                 .foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
         case .failed(let message):
             // gh missing or signed out is said once, beside the switch (`UpdateNotes`).

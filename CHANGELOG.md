@@ -390,6 +390,7 @@ version is tagged `v<version>`.
 - Browser: reload on save can be turned on or off for one page from its tab's menu, and Settings ▸ Browser can name the files whose save reloads it (*.html, templates/*)
 - Settings: Reset Section… in a section's header puts every setting changed there back to its default, after a question naming each one; settings.json's other lines and comments stay
 - Settings: Keyboard Shortcuts lists the Docker, Kubernetes and Activity pages' own keys, read only, and Settings' search finds them
+- Updates: a downloaded DMG is checked against the SHA-256 its release publishes before it opens — one that doesn't match is removed, never opened — and About says whether it was checked
 
 ## 1.6.8 — 2026-11-26
 
