@@ -437,6 +437,9 @@ package enum KeyCommands {
         .init("notes.livePreview", "Live Preview", group: "Panels"),
         // NOTE-N4: no key by default; bindable.
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
+        // NOTE-G13: no key by default (⌘P is Go to File); bindable.
+        .init("notes.print", "Print Note…", group: "Panels"),
+        .init("notes.exportPDF", "Export Note as PDF…", group: "Panels"),
         .init("changes.toggle", "Changes", group: "Panels", key: "alt+cmd+d"),
         .init("review.branch", "Review Branch", group: "Panels", key: "shift+cmd+r"),
         // No key by default: it opens a pull request (asked), bindable.

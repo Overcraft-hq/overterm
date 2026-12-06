@@ -365,6 +365,7 @@ version is tagged `v<version>`.
 - Notes: searching the notes says how many weren't searched because iCloud hasn't downloaded them to this Mac
 - Notes: Bold, Italic and Toggle Task for Markdown, in ⌘K and bindable in Settings ▸ Shortcuts
 - Notes: New Note from Template in the panel's + menu, and a branch note can start from a template of yours (Settings ▸ Notes ▸ Branch note template)
+- Notes: Print Note… and Export Note as PDF… in View ▸ Notes, from the reading view
 
 ## 1.6.8 — 2026-11-26
 

@@ -4082,6 +4082,12 @@ one (below).
   image, 20 MB at most; an isolated run only from this Mac) and hands it
   back as `data:` —, every one of them as the note draws with
   `notes.remoteImages`; a remote video or audio is a link to the browser.
+  View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
+  `notes.exportPDF`, no key; NOTE-G13) print this page —
+  `EditorViewController.printNote`: the reading view switched to first and
+  waited for, WebKit's `printOperation`, a PDF in pages by the print
+  system's save; `reader.css`'s `@media print` puts ink on white whatever
+  the theme.
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on
