@@ -42,7 +42,7 @@ final class KeybindingsTests: XCTestCase {
         var byKey: [String: String] = [:]
         for command in KeyCommands.all {
             guard let key = command.defaultKey else { continue }
-            let scoped = (command.editor ? "editor " : "") + key
+            let scoped = (command.editor ? "editor " : "") + (command.browser ? "browser " : "") + key
             if let other = byKey[scoped] {
                 XCTFail("\(command.id) and \(other) are both on \(key)")
             }

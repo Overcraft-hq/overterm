@@ -11,6 +11,9 @@ import WebKit
 package final class BrowserViewController: NSViewController, NSSearchFieldDelegate {
     package var onClose: (() -> Void)?
     package var onToggleZoom: (() -> Void)?
+    /// The column wide (`ZoomedColumn.browser`), for an inspector that has
+    /// no room in it (`BrowserInspectorPlace`).
+    package var onWiden: (() -> Void)?
     /// "Ask an Agent About This Page".
     package var onAskAgent: ((BrowserSession) -> Void)?
     package var onOpenExternally: ((URL) -> Void)?
@@ -38,6 +41,19 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private let progress = NSView()
     private var progressWidth: NSLayoutConstraint!
     private let page = NSView()
+    /// The page's web view sits in this frame-based view, named to WebKit as
+    /// the inspector's attachment view: a docked inspector is put beside it
+    /// in `page` and it is resized — the browser's Auto Layout never sees
+    /// either (Spike P1).
+    package let pageContainer = NSView()
+    /// Wide: the column fills the window (`setZoomed`).
+    package private(set) var isZoomed = false
+    /// What WebKit did at the last `show`, read from the container's frame.
+    package private(set) var inspectorDocked: BrowserInspectorPlace.Docked?
+    /// What the inspector's keys do once it is open: a key pressed with it
+    /// shut opens it first, the column widened first when it must.
+    private var pendingInspectorAction: ((BrowserInspector) -> Void)?
+    private var inspectorSettle: Task<Void, Never>?
     private let empty = NSStackView()
     private let consoleButton = NSButton()
     private let consolePanel = NSScrollView()
@@ -106,7 +122,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let ask = NSButton()
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
         let inspect = NSButton()
-        button(inspect, "hammer", "Web Inspector", #selector(showInspector), id: "browserInspector")
+        button(inspect, "hammer", "Web Inspector — ⌥⌘I", #selector(toggleInspector), id: "browserInspector")
         let siteData = NSButton()
         button(siteData, "eraser", "Site Data", #selector(showSiteDataMenu(_:)), id: "browserSiteData")
         let external = NSButton()
@@ -330,6 +346,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
+        pageContainer.translatesAutoresizingMaskIntoConstraints = true
+        pageContainer.autoresizingMask = [.width, .height]
+        pageContainer.identifier = NSUserInterfaceItemIdentifier("browserPageContainer")
+        page.addSubview(pageContainer, positioned: .below, relativeTo: nil)
         view = root
         show(nil, ports: [])
     }
@@ -367,22 +387,28 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         strip.update(workspace)
         let session = workspace?.active
         if let current = self.session, current !== session {
+            // Parked: its inspector closed first, remembered for its return.
+            leaveInspector(of: current)
             BrowserParking.shared.park(current.webView)
         }
+        let changed = self.session !== session
         self.session = session
         observers = []
-        page.subviews.forEach { if $0 is WKWebView { $0.removeFromSuperview() } }
+        pageContainer.subviews.forEach { if $0 is WKWebView, $0 !== session?.webView { $0.removeFromSuperview() } }
         if let session {
             let web = session.webView
-            web.removeFromSuperview()
-            web.translatesAutoresizingMaskIntoConstraints = false
-            page.addSubview(web)
-            NSLayoutConstraint.activate([
-                web.topAnchor.constraint(equalTo: page.topAnchor),
-                web.leadingAnchor.constraint(equalTo: page.leadingAnchor),
-                web.trailingAnchor.constraint(equalTo: page.trailingAnchor),
-                web.bottomAnchor.constraint(equalTo: page.bottomAnchor),
-            ])
+            if web.superview !== pageContainer {
+                // The whole page again, unless an inspector is docked beside it.
+                if !BrowserInspector(web).isOpen { pageContainer.frame = page.bounds }
+                web.removeFromSuperview()
+                web.translatesAutoresizingMaskIntoConstraints = true
+                web.frame = pageContainer.bounds
+                web.autoresizingMask = [.width, .height]
+                pageContainer.addSubview(web)
+            }
+            // Its own right-click Inspect Element docks here too.
+            BrowserInspector(web).attach(to: pageContainer)
+            if changed { scheduleInspectorReturn() }
             session.$url.combineLatest(session.$isLoading, session.$canGoBack, session.$canGoForward)
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] url, loading, canBack, canForward in self?.updateToolbar(url: url, loading: loading, back: canBack, forward: canForward) }
@@ -429,6 +455,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             responder === view || responder.isDescendant(of: view) || (responder as? NSTextView)?.delegate === address
                 || (responder as? NSTextView)?.delegate === findField
         else { return false }
+        // Web Inspector's keys (`KeyCommand.browser`), as bound now.
+        if let combo = KeyCombo(event: event), let command = KeyCommands.all.first(where: { $0.browser && Keybindings.shared.key(for: $0) == combo }) {
+            return performBrowserCommand(command.id)
+        }
         let flags = event.modifierFlags.intersection([.command, .control, .shift, .option])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (flags, key, event.keyCode) {
@@ -452,6 +482,18 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         case ([.command], _, _) where Int(key).map({ (1...9).contains($0) }) == true:
             guard let workspace, let n = Int(key) else { return false }
             workspace.select(n == 9 ? workspace.pages.count - 1 : n - 1)
+        default: return false
+        }
+        return true
+    }
+
+    /// A browser-scoped command by its id — its key, or its menu item.
+    @discardableResult
+    package func performBrowserCommand(_ id: String) -> Bool {
+        switch id {
+        case "browser.inspector": toggleInspector()
+        case "browser.console": showInspectorConsole()
+        case "browser.selectElement": startElementSelection()
         default: return false
         }
         return true
@@ -758,6 +800,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     package func setZoomed(_ zoomed: Bool) {
+        isZoomed = zoomed
         let symbol = zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
         zoomButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
         zoomButton.toolTip = zoomed ? "Give the Terminal Back" : "Zoom Browser"
@@ -867,16 +910,158 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         onOpenExternally?(url)
     }
 
-    /// Safari's Web Inspector for the page: the private hook WebKit's own
-    /// right-click "Inspect Element" uses; without it, that right-click is
-    /// the way in.
-    @objc package func showInspector() {
-        guard let web = session?.webView else { return }
-        let selector = NSSelectorFromString("_inspector")
-        if web.responds(to: selector), let inspector = web.perform(selector)?.takeUnretainedValue() as? NSObject {
-            let show = NSSelectorFromString("show")
-            if inspector.responds(to: show) { inspector.perform(show) }
+    // MARK: Web Inspector (browser Stage 1)
+
+    /// The hammer, ⌥⌘I: Safari's Web Inspector for the page, open or shut.
+    /// Through WebKit's own `_inspector`; without it, the right-click's
+    /// Inspect Element is the way in.
+    @objc package func toggleInspector() {
+        guard let session else { return NSSound.beep() }
+        let inspector = BrowserInspector(session.webView)
+        guard inspector.isAvailable else { return NSSound.beep() }
+        if inspector.isOpen {
+            session.inspectorWanted = BrowserInspectorMemory.toggled(isOpen: true)
+            session.inspectorHeld = false
+            inspector.close()
+        } else {
+            openInspector(mayWiden: true)
         }
+    }
+
+    /// Opens it (the hammer's way), shut or not.
+    @objc package func showInspector() { openInspector(mayWiden: true) }
+
+    /// ⌥⌘C: the inspector open on its Console.
+    @objc package func showInspectorConsole() { openInspector(mayWiden: true) { $0.showConsole() } }
+
+    /// ⇧⌘C: the inspector open, picking an element in the page.
+    @objc package func startElementSelection() {
+        openInspector(mayWiden: true) { inspector in
+            if !inspector.isSelectingElement { inspector.toggleElementSelection() }
+        }
+    }
+
+    /// Whether the page showing has its inspector open.
+    package var isInspectorOpen: Bool { session.map { BrowserInspector($0.webView).isOpen } ?? false }
+
+    /// The rule of `BrowserInspectorPlace`: under 500 pt the column goes
+    /// wide first (`mayWiden`, the person's press) or it waits; after
+    /// `show`, a page left under 320×160 widens the column, or closes it
+    /// again when it may not.
+    private func openInspector(mayWiden: Bool, then action: ((BrowserInspector) -> Void)? = nil) {
+        guard let session else { return NSSound.beep() }
+        let inspector = BrowserInspector(session.webView)
+        guard inspector.isAvailable else { return NSSound.beep() }
+        session.inspectorWanted = true
+        if inspector.isOpen {
+            session.inspectorHeld = false
+            action?(inspector)
+            return
+        }
+        if let action { pendingInspectorAction = action }
+        view.layoutSubtreeIfNeeded()
+        switch BrowserInspectorPlace.before(width: page.bounds.width, isWide: isZoomed, mayWiden: mayWiden) {
+        case .wait:
+            session.inspectorHeld = true
+            return
+        case .widenFirst:
+            // The window widens the column and tells `inspectorPlaceDidChange`.
+            session.inspectorHeld = true
+            guard let onWiden else { break }
+            return onWiden()
+        case .show:
+            break
+        }
+        pageContainer.frame = page.bounds
+        inspector.attach(to: pageContainer)
+        inspector.show()
+        session.inspectorHeld = false
+        if let pending = pendingInspectorAction {
+            pendingInspectorAction = nil
+            pending(inspector)
+        }
+        settleInspector(of: session, mayWiden: mayWiden)
+    }
+
+    /// WebKit docks a moment after `show`: once the container's frame has
+    /// moved (or a second has gone, WebKit's window), what it did is read
+    /// and the rule applied.
+    private func settleInspector(of session: BrowserSession, mayWiden: Bool) {
+        inspectorSettle?.cancel()
+        let place = page.bounds.size
+        inspectorSettle = Task { @MainActor [weak self] in
+            for _ in 0..<20 {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                guard let self, !Task.isCancelled else { return }
+                if BrowserInspector(session.webView).isOpen, self.pageContainer.frame.size != place { break }
+            }
+            guard let self, !Task.isCancelled, self.session === session else { return }
+            let inspector = BrowserInspector(session.webView)
+            guard inspector.isOpen else { return }
+            let docked = BrowserInspectorPlace.docked(place: self.page.bounds.size, page: self.pageContainer.frame.size)
+            self.inspectorDocked = docked
+            switch BrowserInspectorPlace.after(docked, isWide: self.isZoomed, mayWiden: mayWiden) {
+            case .keep: break
+            case .widen: self.onWiden?()
+            case .close:
+                session.inspectorHeld = true
+                inspector.close()
+            }
+        }
+    }
+
+    /// The page leaves the screen: its inspector closed, and remembered.
+    private func leaveInspector(of session: BrowserSession) {
+        let inspector = BrowserInspector(session.webView)
+        let (wanted, close) = BrowserInspectorMemory.leaving(isOpen: inspector.isOpen, held: session.inspectorHeld)
+        session.inspectorWanted = wanted
+        session.inspectorHeld = wanted
+        if session === self.session { inspectorSettle?.cancel() }
+        if close { inspector.close() }
+    }
+
+    /// The column is about to narrow, shut or show the simulator: the
+    /// showing page's inspector closed first, remembered for its return —
+    /// left docked in a column that narrows or hides, it would be left
+    /// behind over an empty place (Spike P1).
+    package func inspectorPlaceWillChange() {
+        guard isViewLoaded, let session else { return }
+        pendingInspectorAction = nil
+        leaveInspector(of: session)
+    }
+
+    /// The column has its new width, or is back: a page whose inspector was
+    /// open has it again, if it fits without widening.
+    package func inspectorPlaceDidChange() {
+        guard isViewLoaded else { return }
+        scheduleInspectorReturn()
+    }
+
+    private func scheduleInspectorReturn() {
+        guard let session, session.inspectorWanted else { return }
+        // After the layout (a column uncollapsing animates): once on screen.
+        Task { @MainActor [weak self] in
+            for _ in 0..<40 {
+                guard let self, self.session === session, session.inspectorWanted else { return }
+                if self.isOnScreen, BrowserInspectorMemory.returning(wanted: session.inspectorWanted, isOpen: BrowserInspector(session.webView).isOpen) {
+                    let width = self.page.bounds.width
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    guard self.session === session, self.page.bounds.width == width else { continue }
+                    // A column still opening (it animates) has no room yet:
+                    // waited for, not given up on.
+                    let mayWiden = self.pendingInspectorAction != nil
+                    if BrowserInspectorPlace.before(width: width, isWide: self.isZoomed, mayWiden: mayWiden) == .wait { continue }
+                    return self.openInspector(mayWiden: mayWiden)
+                }
+                if BrowserInspector(session.webView).isOpen { return }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
+    /// The page area is in a window, shown, with room.
+    private var isOnScreen: Bool {
+        view.window != nil && !view.isHiddenOrHasHiddenAncestor && page.bounds.width > 0 && page.bounds.height > 0
     }
 
     @objc package func toggleConsole() {

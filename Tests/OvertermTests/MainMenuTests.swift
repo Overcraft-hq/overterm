@@ -41,8 +41,8 @@ final class MainMenuTests: XCTestCase {
                 XCTFail("\(command.id) has no menu item")
                 continue
             }
-            guard let key = command.defaultKey.flatMap(KeyCombo.init) else {
-                XCTAssertEqual(item.keyEquivalent, "", "\(command.id) has no default key but its item carries one")
+            guard let key = command.menuKey(command.defaultKey.flatMap(KeyCombo.init)) else {
+                XCTAssertEqual(item.keyEquivalent, "", "\(command.id) has no default key (or only the browser's) but its item carries one")
                 continue
             }
             let (equivalent, modifiers) = key.menuKey
@@ -166,12 +166,12 @@ final class MainMenuTests: XCTestCase {
     func testViewGroupsEachFeatureInASubmenu() throws {
         let view = try XCTUnwrap(menu("View", in: MainMenu.build()))
         let submenus = view.items.compactMap(\.submenu).map(\.title)
-        XCTAssertEqual(submenus, ["Git", "Groups", "Panes", "Columns", "Docker", "Kubernetes", "Activity", "Terraform", "Notes"])
+        XCTAssertEqual(submenus, ["Git", "Groups", "Panes", "Columns", "Web Inspector", "Docker", "Kubernetes", "Activity", "Terraform", "Notes"])
         let top = Set(view.items.filter { $0.submenu == nil && !$0.isSeparatorItem }.compactMap(\.identifier?.rawValue))
         for id in ["palette.show", "inbox.show", "agents.overview", "sidebar.toggle", "changes.toggle", "browser.toggle", "review.branch", "tabs.peek", "view.presentation"] {
             XCTAssertTrue(top.contains(id), "\(id) stays at View's top level")
         }
-        XCTAssertLessThan(view.items.count, 35, "View is no longer one long list")
+        XCTAssertLessThan(view.items.count, 36, "View is no longer one long list")
         let groups = try XCTUnwrap(view.items.first { $0.title == "Groups" }?.submenu)
         XCTAssertEqual(groups.items.filter { $0.identifier?.rawValue.hasPrefix("groups.goto") == true }.map(\.tag), Array(1...9))
     }

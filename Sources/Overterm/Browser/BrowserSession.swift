@@ -35,6 +35,13 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// `onAgentBlocked` hears of it.
     package var agentGuard: ((URL) -> Bool)?
     package var onAgentBlocked: ((BlockedNavigation) -> Void)?
+    /// Its Web Inspector was open when the page last left the screen: it
+    /// opens again when the page shows (`BrowserInspectorMemory`). Whether
+    /// it docks below or to a side, and how big, is WebKit's, for the app.
+    package var inspectorWanted = false
+    /// Wanted, but closed by Overterm, not by the person: the page went off
+    /// screen, or its place had no room for it.
+    package var inspectorHeld = false
 
     private var watcher: KeyValueWatcher?
     private var loads: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
