@@ -4262,9 +4262,13 @@ extension E2ERunner {
             "visible \(app.dockerPanel.slotVisible), tab \(app.dockerPanel.tab), panelVisible \(app.diff.panelVisible), lines \(app.dockerPanel.session?.lines.count ?? -1), \(fake.streams)")
         app.toggleDiff(nil)
         check("closing the pane closes its log", await eventually(3) { fake.openStreams == 1 }, fake.streams)
+        // The panel's checks find their rows by identifier: SwiftUI builds
+        // its accessibility tree only while it is asked for.
+        Self.accessibilityTree(true)
         await dockerPanelProjectChecks(fake, web: web, db: db)
         await dockerPanelKeyChecks(fake, web: web)
         await dockerPanelFailureChecks(fake, elsewhere: elsewhere)
+        Self.accessibilityTree(false)
         app.sidebarPanel.panel = .files
         check("the panel off the rail lets the poll go", await eventually(2) { !app.dockerPanelShown })
         await capturePanel()
