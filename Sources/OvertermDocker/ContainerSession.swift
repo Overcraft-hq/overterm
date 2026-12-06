@@ -274,7 +274,8 @@ package final class ContainerSession: ObservableObject {
                     guard let self else { return }
                     let usage = DockerUsage(sample)
                     self.usage = usage
-                    self.stats.add(usage, at: Date())
+                    // Timed when the engine took it, not when it was got to.
+                    self.stats.add(usage, at: DockerStatsHistory.time(of: sample, else: Date()))
                     // Its processes every other sample: `ps` in the container is no free read.
                     if tick % 2 == 0, let top = try? await engine.top(id) { self.processes = (top.titles, top.processes) }
                     tick += 1

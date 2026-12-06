@@ -223,6 +223,28 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertEqual(DockerStatsPane.span(stats), "last 1 min")
     }
 
+    /// A sample is timed by the engine's `read`, to the fraction: two
+    /// samples a second apart by it make a rate over that second, however
+    /// late Overterm got to the second. No `read`, or Go's zero time: now.
+    @MainActor
+    func testStatsAreTimedWhenTheEngineTookThem() throws {
+        func sample(_ read: String?) throws -> ContainerStatsSample {
+            let json = read.map { #"{"read":"\#($0)"}"# } ?? "{}"
+            return try JSONDecoder().decode(ContainerStatsSample.self, from: Data(json.utf8))
+        }
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let first = DockerStatsHistory.time(of: try sample("2026-10-27T10:00:00.25Z"), else: now)
+        let second = DockerStatsHistory.time(of: try sample("2026-10-27T10:00:01.250000000Z"), else: now)
+        XCTAssertEqual(first.timeIntervalSince1970, 1_793_095_200.25, accuracy: 0.0001)
+        XCTAssertEqual(second.timeIntervalSince(first), 1, accuracy: 0.0001, "nanoseconds read too")
+        XCTAssertEqual(DockerStatsHistory.time(of: try sample(nil), else: now), now)
+        XCTAssertEqual(DockerStatsHistory.time(of: try sample("0001-01-01T00:00:00Z"), else: now), now, "a stopped one's zero time")
+        var stats = DockerStatsHistory()
+        stats.add(usage(networkIn: 0), at: first)
+        stats.add(usage(networkIn: 500), at: second)
+        XCTAssertEqual(stats.rates(\.networkIn).map(\.value), [500], "over the engine's second")
+    }
+
     // MARK: DOCK-U13
 
     private func inspectText() throws -> String {

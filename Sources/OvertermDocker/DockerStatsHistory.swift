@@ -34,6 +34,18 @@ package struct DockerStatsHistory: Equatable, Sendable {
 
     package var latest: DockerUsage? { samples.last?.usage }
 
+    /// When the engine took `sample`: its `read`, to the nanosecond — the
+    /// rates are timed by it, not by when Overterm got to it (a `top`
+    /// awaited between two samples would bunch them). `now` when it has
+    /// none, or the zero time a stopped container's says. Pure.
+    package static func time(of sample: ContainerStatsSample, else now: Date) -> Date {
+        // After 2000: Go's zero time (`0001-01-01T00:00:00Z`) is none.
+        guard let read = sample.read, let seconds = LogFeed.seconds(read), seconds > 946_684_800 else { return now }
+        var fraction = 0.0
+        if let dot = read.range(of: #"\.\d+"#, options: .regularExpression) { fraction = Double("0" + String(read[dot])) ?? 0 }
+        return Date(timeIntervalSince1970: Double(seconds) + fraction)
+    }
+
     /// A sample: older ones past the span, or past the cap, go. One no
     /// later than the last (a clock moved back) starts again.
     package mutating func add(_ usage: DockerUsage, at time: Date) {
