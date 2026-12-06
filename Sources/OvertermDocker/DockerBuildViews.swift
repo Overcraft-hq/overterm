@@ -22,14 +22,17 @@ package struct DockerBuildsView: View {
                 }
                 .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                let shown = DockerResourceLists.builds(page.builds, filter: page.filter)
                 List(selection: $page.buildSelection) {
-                    ForEach(page.builds) { build in
+                    ForEach(shown) { build in
                         DockerBuildRow(build: build, theme: theme)
                             .tag(build.id)
                             .listRowSeparator(.hidden)
                             .contextMenu { ResourceVerbMenu(verbs: page.verbs(for: build)) }
                     }
-                    if page.builds.isEmpty { Text("No builds yet.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3) }
+                    if let empty = DockerResourceLists.emptySentence(total: page.builds.count, shown: shown.count, filter: page.filter, none: "No builds yet.") {
+                        Text(verbatim: empty).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).accessibilityIdentifier("docker.builds.empty")
+                    }
                 }
                 .listStyle(.inset)
                 .scrollContentBackground(.hidden)

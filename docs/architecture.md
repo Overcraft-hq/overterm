@@ -5721,7 +5721,19 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   where it stopped, nothing twice); a project's lines are merged in time
   order, at the end when they are the newest, else merged and drawn again.
   Each service's name has a colour of its own. The feed, the follower, the
-  pane and the text view are shared (Logs, below).
+  pane and the text view are shared (Logs, below). As a pod's (DOCK-U1),
+  a container's and a project's log keep their options for the window —
+  `DockerPageModel.logOptions` on the page, `DockerPanelModel.logOptions`
+  in the right slot, handed in with Save As and ⌘F's bump as
+  `DockerLogPaneParts` —, save through the page's `saveList` under
+  `DockerLogSource.fileName`'s name, and scrolled to the top ask the
+  engine for older lines: `logs` with `until` (the first line's time to
+  the nanosecond, `DockerLogSource.until`; moby keeps that time's own
+  lines, so `older(_:than:)` drops the ones shown) and a tail of 1,000,
+  every service's merged by time for a project; fewer than asked is the
+  log's start (`reachedStart`), and nothing more is asked. ⌘F is the
+  page's `commandPress` while a log shows in its detail, and the slot's
+  (`handleDockerSlotCommandKey`) while the right column has the keyboard.
 - **Testcontainers** (`Testcontainers`, pure; `DockerPageModel+Testcontainers`):
   a test run's containers say so in their labels — `org.testcontainers=true`
   and the run's session, which Java and Go write as
@@ -6031,7 +6043,30 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   and stats only while that pane shows it — the models that own a session
   start and stop its streams (`ContainerSession.follow`), not the view's
   appearing: SwiftUI swaps a view's instances, and the one leaving
-  stopped what the next had started. Until a project of its name (or one
+  stopped what the next had started. A project's row opens the project
+  there too (DOCK-U5; its chevron still folds): `pickedProject`, never
+  beside `picked` — each clears the other —, drawn by the page's
+  `ProjectDetailView` with what the panel hands it (`projectTab`, the
+  page's verbs through `projectVerbs`/`serviceVerbs` — a service's Restart
+  and Show Its Logs the panel's own —, the page's `composeFacts` through
+  `facts`, the window drawing the slot again when they change); its merged
+  logs (`DockerPanelModel.projectSession`) are followed only while the
+  slot shows its Logs tab, no column of its own. By keyboard (DOCK-U4),
+  only while the sidebar has it — a click on a row stands there and gives
+  it (`clicked`, `takeKeyboard`): `DockerPanelKey` (pure) walks
+  `keyRows` (the rows drawn, a folded project's containers left out),
+  ←/→ fold, ↩ opens the row on the right, `l` `y` `f` a container's tabs
+  there, `m` the row's verbs as an `NSMenu` at `keyAnchor`, and the
+  page's letters for a row's verbs (`DockerPanelKey.verbKeys`), one that
+  can't act saying why on the panel's line (`TerminalWindowController+DockerKeys`).
+  A verb the panel runs marks its container's row and its project's busy
+  until the engine answers (`busy`); the panel's line has a × to dismiss
+  it. Outside the checkout (DOCK-U6), what runs is listed when
+  `docker.showAllContainers` says so, and what went wrong while the panel
+  watched whether or not (`DockerElsewhereFailures`, pure: one seen up
+  that exits non-zero or dies kept 5 minutes, one unhealthy while it is,
+  a test run's never, until its × — `elsewhere(showAll:)`): red, its exit
+  code beside it, Ask Why in its menu. Until a project of its name (or one
   made from its files) runs here, the checkout's compose file is also
   listed as its stack before it runs (above); when Compose can't be asked,
   the file still offers `up`. The panel, like the page,

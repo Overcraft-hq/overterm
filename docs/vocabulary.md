@@ -152,13 +152,15 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 16. **A sidebar panel** takes the keyboard only on a click or a command;
     ↑ ↓ move, Return opens, a key opens the row's menu; its content
     changing never takes the keyboard. The menu's key is `m` (⇧F10 too) in
-    every panel that has keyboard rows — Files, Overgit, Sessions, Snippets
-    and Terraform's roots — and it opens the right click's own menu: each
-    row's is one list (`RowMenuEntry`, `SidebarRowMenus`,
-    `TerraformRootMenu`) drawn by SwiftUI for the click and by AppKit for
-    the key. The API panel's tree has keyboard rows but no `m` yet — its
-    row menu is still drawn only by SwiftUI; the Notes, Database, Docker
-    and Kubernetes panels have no keyboard rows yet (Esc alone) — A11Y-U2
-    (#58), P14 (#24). *Tested:* the
-    `keyboard` scenario (`m` in each, content changing), and
-    `TerraformPanelKeyTests`.
+    every panel that has keyboard rows — Files, Overgit, Sessions, Snippets,
+    Terraform's roots and Docker's rows — and it opens the right click's own
+    menu: each row's is one list (`RowMenuEntry`, `SidebarRowMenus`,
+    `TerraformRootMenu`; Docker's the page's `ResourceVerb`s) drawn by
+    SwiftUI for the click and by AppKit for the key. Docker's rows take the
+    page's letters for their verbs (`DockerPanelKey`, DOCK-U4). The API
+    panel's tree has keyboard rows but no `m` yet — its row menu is still
+    drawn only by SwiftUI; the Notes, Database and Kubernetes panels have no
+    keyboard rows yet (Esc alone) — A11Y-U2 (#58), P14 (#24). *Tested:* the
+    `keyboard` scenario (`m` in each, content changing),
+    `TerraformPanelKeyTests`, and `DockerPanelTests` with the `docker`
+    scenario.

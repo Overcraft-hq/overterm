@@ -315,9 +315,11 @@ package final class FakeDockerEngine: @unchecked Sendable {
         }
     }
 
-    /// Lines the container has written; to followers too.
-    package func log(_ id: String, _ text: String, stream: DockerLogChunk.Stream = .stdout) {
-        let time = Self.timestamp()
+    /// Lines the container has written; to followers too. `at`: the time it
+    /// was written, as the engine stamps it (now when nil) — a long log's
+    /// older lines written before it is followed.
+    package func log(_ id: String, _ text: String, stream: DockerLogChunk.Stream = .stdout, at stamp: String? = nil) {
+        let time = stamp ?? Self.timestamp()
         let followers = locked {
             containers[id]?.logs.append((stream, text, time))
             return logFollowers[id] ?? []
@@ -660,6 +662,29 @@ package final class FakeDockerEngine: @unchecked Sendable {
         return formatter.string(from: Date())
     }
 
+    /// A line's stamp as a Unix time, to hold against `until`.
+    package static func unixTime(_ stamp: String) -> Double? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return (fractional.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp))?.timeIntervalSince1970
+    }
+
+    /// The lines a logs request asks for, in the daemon's order (moby's
+    /// json-file and local drivers): the last `tail` lines of the whole
+    /// log first, and only then those up to `until` (that time's own
+    /// included). So `tail` with `until` is not "the last N before then":
+    /// a log written past `until` answers with fewer. Pure.
+    package static func logLines(
+        _ lines: [(stream: DockerLogChunk.Stream, text: String, time: String)], tail: Int?, until: String?
+    ) -> [(stream: DockerLogChunk.Stream, text: String, time: String)] {
+        var kept = Array(lines.suffix(tail ?? lines.count))
+        // A millisecond's slack: the stamps are written to the millisecond.
+        if let until = until.flatMap(Double.init) {
+            kept = kept.filter { (unixTime($0.time) ?? 0) <= until + 0.0005 }
+        }
+        return kept
+    }
+
     // MARK: Answers
 
     package enum Answer: Sendable {
@@ -885,8 +910,8 @@ package final class FakeDockerEngine: @unchecked Sendable {
         case (.POST, "rename"):
             return rename(id, to: query["name"] ?? "", from: container.summary.name)
         case (.GET, "logs"):
-            let tail = Int(query["tail"] ?? "") ?? container.logs.count
-            let frames = container.logs.suffix(tail).reduce(into: Data()) { $0 += Self.frame($1.stream, $1.time + " " + $1.text + "\n") }
+            let lines = Self.logLines(container.logs, tail: Int(query["tail"] ?? ""), until: query["until"])
+            let frames = lines.reduce(into: Data()) { $0 += Self.frame($1.stream, $1.time + " " + $1.text + "\n") }
             if query["follow"] == "1" { return .follow(id, frames) }
             return .raw(200, frames, [("Content-Type", "application/vnd.docker.multiplexed-stream")])
         case (.GET, "top"):
