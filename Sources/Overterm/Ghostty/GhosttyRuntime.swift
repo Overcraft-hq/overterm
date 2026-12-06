@@ -269,6 +269,26 @@ package final class GhosttyRuntime {
         return Double(value)
     }
 
+    /// `shell-integration-features` as the user's Ghostty config has them,
+    /// without Settings' overrides (`base`), or as the terminals run them.
+    package func shellIntegrationFeatures(base: Bool) -> ShellIntegrationFeatures? {
+        guard let config = base ? baseConfig : config else { return nil }
+        var bits: UInt32 = 0
+        let key = "shell-integration-features"
+        guard ghostty_config_get(config, &bits, key, UInt(key.utf8.count)) else { return nil }
+        return ShellIntegrationFeatures(rawValue: bits)
+    }
+
+    /// Runs libghostty's CLI action (`+ssh`, `+ssh-cache`) and exits:
+    /// Overterm started as the shell integration's `ghostty` (`GhosttyCLI`).
+    /// Only after `initialize()`, which found the action in the arguments.
+    package nonisolated static func runCLIAction() -> Never {
+        ghostty_cli_try_action()
+        // No action after all: libghostty returned instead of exiting.
+        FileHandle.standardError.write(Data("ghostty: no action to run\n".utf8))
+        exit(64)
+    }
+
     /// The key the config binds to a Ghostty action ("new_split:right");
     /// Settings ▸ Keyboard Shortcuts lists them.
     package func trigger(for action: String) -> ghostty_input_trigger_s? {

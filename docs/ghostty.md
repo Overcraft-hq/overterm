@@ -65,6 +65,11 @@ uses (Carbon, CoreText, Metal, QuartzCore, IOSurface, UniformTypeIdentifiers).
 The `libtool: duplicate member name 'ext.o'` warning and dsymutil's "could not
 find symbol ImGui…" are harmless.
 
+**`+ssh`.** libghostty's CLI actions are in the embedded library
+(`ghostty_cli_try_action`), and Overterm runs two of them, `+ssh` and
+`+ssh-cache`, when it is started as `Contents/MacOS/ghostty` — the name
+the shell integration's `ssh` wrapper calls (docs/architecture.md, SSH).
+
 ## Reference implementation
 
 Ghostty's own macOS app is the reference for how libghostty wants to be fed —
