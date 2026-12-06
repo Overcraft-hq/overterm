@@ -343,6 +343,7 @@ version is tagged `v<version>`.
 - API client: a request's … menu lists the cookies its collection was given, by name and domain, to delete one or Clear Cookies; the Timeline shows the Cookie header they added
 - API client: a script calling a Bruno function Overterm doesn't have — bru.sendRequest, runRequest, the global environment, the cookie jar — says so in the console and to run the collection with bru, instead of a bare TypeError; bru.sleep says it didn't wait
 - API client: the response's Headers tab says its headers are sorted by name as Foundation reports them, without the server's order, case or repeats
+- API client: a gRPC server's gzip-compressed messages are read instead of failing the call
 
 ## 1.6.8 — 2026-11-26
 

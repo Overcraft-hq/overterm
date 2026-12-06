@@ -3944,6 +3944,9 @@ triple quotes, as Bruno writes it). No gRPC library:
   gRPC's five-byte prefix, the status in the trailers (or the headers alone,
   trailers-only). TLS by ALPN h2, h2c to a local server; `grpc://` and
   `grpcs://` as Bruno reads them. Messages are handed on as they arrive.
+  A call says `grpc-accept-encoding: gzip`, and a message compressed so
+  is unpacked (`GRPCCompression`, pure: RFC 1952's wrapper, raw DEFLATE by
+  Compression, 64 MB at most; API-G10) — any other encoding is named.
 - **Where methods come from**: the collection's `.proto` files (the
   request's `protoPath`, else bruno.json's `protobuf`) compiled by the
   `protoc` on this Mac (`GRPCProtoc`, not shipped), else the server's
