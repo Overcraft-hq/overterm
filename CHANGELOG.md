@@ -380,6 +380,7 @@ version is tagged `v<version>`.
 - Docker: a container's Overview lists the health checks the engine keeps — time, exit code and output, secrets masked — how many failed in a row, and how many times it was restarted
 - Docker: a container's mounts can be copied; a bind mount's folder opens in Finder or Files when the engine is on this Mac, and a named volume's row shows it on Volumes
 - Docker: a secret-looking env value in a container's Overview has Show — unmasked for 30 seconds, here only — and Copy Value, neither on a remote or production engine
+- Docker: Volumes and Networks have New Volume… and New Network…, and a tagged image has Push in a Tab — the registry's sign-in stays the CLI's
 
 ## 1.6.8 — 2026-11-26
 

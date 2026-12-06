@@ -90,6 +90,11 @@ package enum DockerCommands {
     }
 
     /// An image's variant for a platform: `docker pull --platform linux/arm64 …`.
+    /// `docker push <image>`: the registry's sign-in is the CLI's (DOCK-G5).
+    package static func push(_ image: String, endpoint: DockerEndpoint? = nil) -> String {
+        prefix(for: endpoint) + "docker push " + quote(image)
+    }
+
     package static func pull(_ image: String, platform: DockerPlatform, endpoint: DockerEndpoint? = nil) -> String {
         prefix(for: endpoint) + "docker pull --platform \(quote(platform.description)) \(quote(image))"
     }
