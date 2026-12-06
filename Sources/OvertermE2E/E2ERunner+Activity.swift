@@ -119,6 +119,15 @@ extension E2ERunner {
             heard && row?.proto == "tcp" && row?.reach == "This Mac" && row?.tab == tab.id && row?.tabTitle != nil, "port \(port)")
         let portLabels = await eventually(5) { self.activityRowLabels().contains { $0.hasPrefix(":\(port) tcp") } }
         check("its row speaks too", portLabels, "\(activityRowLabels().count) labels")
+        // ACT-U9: Open This Pane's Server opens the pane's one server at
+        // once — its choice read, nothing opened here.
+        if app.store.selected === tab {
+            let one = await eventually(10) {
+                if case .one(let found) = self.app.paneServerChoice() { return found.port == port }
+                return false
+            }
+            check("Open This Pane's Server: the pane's one server, opened at once", one, "\(app.paneServerChoice())")
+        }
         let noted = await eventually(5) {
             self.app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.listeningNote", in: $0) }?.text.contains("Other users' listeners: not read in a test run") == true
         }

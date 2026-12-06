@@ -187,6 +187,7 @@ package enum MainMenu {
         panes.addItem(.separator())
         command(panes, "Lock Pane Input", #selector(TerminalWindowController.togglePaneInputLock(_:)), "splits.lockInput")
         command(panes, "Mirror Keys", #selector(TerminalWindowController.toggleKeyMirror(_:)), "splits.mirrorKeys")
+        command(panes, "Open This Pane's Server", #selector(TerminalWindowController.openPaneServer(_:)), "splits.openPort")
 
         let columns = submenu(viewMenu, "Columns")
         command(columns, "Focus the Sidebar", #selector(TerminalWindowController.focusSidebarColumn(_:)), "columns.sidebar")

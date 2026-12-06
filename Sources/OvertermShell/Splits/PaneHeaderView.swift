@@ -417,7 +417,12 @@ private struct PortPill: View {
 
     var body: some View {
         Button {
-            showing.toggle()
+            // ⌘-click opens it at once (ACT-U9); a click asks what to do.
+            if NSEvent.modifierFlags.contains(.command), port.url != nil {
+                actions.openPort(port)
+            } else {
+                showing.toggle()
+            }
         } label: {
             HStack(spacing: 5) {
                 if let forward = port.forward {
@@ -537,10 +542,11 @@ private struct PortPill: View {
 
     private var help: String {
         if let freeing { return freeing.label }
+        let opens = port.url == nil ? "" : " — ⌘-click opens it"
         if let forward = port.forward {
-            return "kubectl port-forward \(forward.target) → pod \(forward.pod ?? "…") in \(forward.context)/\(forward.namespace): \(forward.state)"
+            return "kubectl port-forward \(forward.target) → pod \(forward.pod ?? "…") in \(forward.context)/\(forward.namespace): \(forward.state)" + opens
         }
-        return "\(port.process) is listening on \(port.endpoint) · \(port.reach)"
+        return "\(port.process) is listening on \(port.endpoint) · \(port.reach)" + opens
     }
 
     private func action(_ title: String, filled: Bool = false, _ run: @escaping () -> Void) -> some View {

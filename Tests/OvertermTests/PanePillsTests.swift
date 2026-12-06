@@ -4,8 +4,9 @@ import XCTest
 @testable import Overterm
 @testable import OvertermShell
 
-/// A pane header's port pills (ACT-U10): at most three pills, past that
-/// two and a "+N". Every name is invented.
+/// A pane header's port pills (ACT-U10) and Open This Pane's Server
+/// (ACT-U9): at most three pills, past that two and a "+N"; one server
+/// opened at once, several chosen among. Every name is invented.
 final class PanePillsTests: XCTestCase {
     private func port(_ number: Int, host: String? = "localhost") -> ListeningPort {
         ListeningPort(pid: pid_t(4000 + number), process: "acme-\(number)", port: number, address: "127.0.0.1", start: 1, host: host)
@@ -30,7 +31,11 @@ final class PanePillsTests: XCTestCase {
         XCTAssertEqual(split.more.map(\.port), [3001, 3002, 3003])
     }
 
-    func testAChoicesLine() {
+    func testOpeningThePanesServer() {
+        XCTAssertEqual(PanePills.open([]), .none)
+        XCTAssertEqual(PanePills.open([port(3000, host: nil)]), .none, "a link-local address has no URL")
+        XCTAssertEqual(PanePills.open([port(3000), port(3001, host: nil)]), .one(port(3000)))
+        XCTAssertEqual(PanePills.open([port(3000), port(3001)]), .choose([port(3000), port(3001)]))
         XCTAssertEqual(PanePills.choiceTitle(port(3000)), ":3000 acme-3000 — http://localhost:3000")
     }
 }
