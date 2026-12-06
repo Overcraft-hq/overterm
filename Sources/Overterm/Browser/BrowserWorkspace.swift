@@ -161,6 +161,10 @@ extension BrowserWorkspace: AgentBrowser {
     package func click(ref: String) async throws { try await current.click(ref: ref) }
     package func type(ref: String, text: String, submit: Bool) async throws { try await current.type(ref: ref, text: text, submit: submit) }
     package func evaluate(_ script: String) async throws -> String { try await current.evaluate(script) }
+    package func press(key: String, ref: String?) async throws { try await current.press(key: key, ref: ref) }
+    package func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool {
+        try await current.waitFor(text: text, selector: selector, timeout: timeout)
+    }
     package func screenshot(masked: Bool) async throws -> PageScreenshot {
         try await current.screenshot(masking: masked ? secretValues() : nil)
     }
