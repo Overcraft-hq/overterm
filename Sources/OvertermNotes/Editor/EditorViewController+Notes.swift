@@ -36,6 +36,48 @@ extension EditorViewController {
         renderNote(buffer)
     }
 
+    /// Print… — or, with `saveTo`, a PDF in pages there (NOTE-G13): the
+    /// note as its reading view draws it, switched to first if the text
+    /// shows, printed once the page has drawn (or after a few seconds, with
+    /// what it has). The page's own policy holds: nothing is fetched for it.
+    /// `done`: whether it was printed — for the E2E run.
+    package func printNote(saveTo url: URL? = nil, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        guard let buffer = active, buffer.isNote, let window = view.window else { return done(false) }
+        let reader = makeNoteReader()
+        let drawn = reader.renderCount
+        let wasShowing = buffer.showsPreview && !reader.isHidden
+        if !buffer.showsPreview { toggleMarkdownPreview() }
+        Task { @MainActor [weak self, weak reader] in
+            // Up to 5 s for the page to draw this note.
+            for _ in 0..<50 {
+                guard let reader else { return done(false) }
+                if reader.renderCount > drawn || (wasShowing && reader.renderCount > 0) { break }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            guard let self, let reader, reader.renderCount > 0, self.active === buffer else { return done(false) }
+            var attributes: [NSPrintInfo.AttributeKey: Any] = [:]
+            if let url { attributes[.jobSavingURL] = url }
+            let info = NSPrintInfo(dictionary: attributes)
+            if url != nil { info.jobDisposition = .save }
+            info.horizontalPagination = .fit
+            info.verticalPagination = .automatic
+            info.isHorizontallyCentered = false
+            info.isVerticallyCentered = false
+            info.topMargin = 48
+            info.bottomMargin = 48
+            info.leftMargin = 48
+            info.rightMargin = 48
+            let operation = reader.webView.printOperation(with: info)
+            operation.jobTitle = buffer.url?.deletingPathExtension().lastPathComponent ?? "Note"
+            operation.showsPrintPanel = url == nil
+            operation.showsProgressPanel = url == nil
+            // WebKit's print view prints blank without a frame of its own.
+            operation.view?.frame = reader.webView.bounds
+            operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+            done(true)
+        }
+    }
+
     private func makeNoteReader() -> NoteReaderView {
         if let noteReader { return noteReader }
         let reader = NoteReaderView()

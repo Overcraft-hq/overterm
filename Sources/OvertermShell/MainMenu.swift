@@ -253,6 +253,9 @@ package enum MainMenu {
         command(notes, "Ask an Agent About This Note…", #selector(TerminalWindowController.askAgentAboutNote(_:)), "notes.askAgent")
         command(notes, "Live Preview", #selector(TerminalWindowController.toggleNoteLivePreview(_:)), "notes.livePreview")
         command(notes, "Quick Note…", #selector(TerminalWindowController.showQuickNote(_:)), "notes.quickNote")
+        notes.addItem(.separator())
+        command(notes, "Print Note…", #selector(TerminalWindowController.printNote(_:)), "notes.print")
+        command(notes, "Export Note as PDF…", #selector(TerminalWindowController.exportNoteAsPDF(_:)), "notes.exportPDF")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 

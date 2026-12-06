@@ -398,6 +398,14 @@ extension E2ERunner {
         check("mermaid draws its diagram", await eventually(8) { reader.mermaidDrawn == 1 }, "\(reader.mermaidDrawn)")
         await readerFindChecks(reader)
         await remoteImageChecks(reader)
+        // NOTE-G13: Export Note as PDF… — the reading view printed to a file, in pages.
+        let pdf = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-e2e-note-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: pdf) }
+        var printed: Bool?
+        editor.printNote(saveTo: pdf) { printed = $0 }
+        check("Export Note as PDF… prints the reading view", await eventually(15) { printed != nil } && printed == true, "\(String(describing: printed))")
+        let head = (try? Data(contentsOf: pdf))?.prefix(5)
+        check("to a PDF file", await eventually(5) { (try? Data(contentsOf: pdf))?.starts(with: Data("%PDF-".utf8)) == true }, "\(head.map { Array($0) } ?? [])")
         var hasMath = false
         reader.webView.evaluateJavaScript("document.querySelectorAll('.katex').length") { value, _ in
             hasMath = (value as? Int ?? 0) > 0
