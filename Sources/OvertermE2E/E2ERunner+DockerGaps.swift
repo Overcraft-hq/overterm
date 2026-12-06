@@ -104,5 +104,47 @@ extension E2ERunner {
         page.section = .containers
         try? await docker.remove(id, force: true)
     }
+
+    /// DOCK-G5: New Volume… and New Network… make one by the name given,
+    /// refuse a name there is; a tagged image is pushed in a tab.
+    func dockerNewResourceChecks(_ fake: FakeDockerEngine) async {
+        let docker = DockerModel.shared
+        let page = app.dockerPage
+        let askName = page.actions?.askName
+        let run = page.actions?.run
+        var answer = "ot-gaps-new"
+        var typed: [String] = []
+        page.actions?.askName = { _, _, _, then in then(answer) }
+        page.actions?.run = { command, _ in typed.append(command) }
+        defer {
+            if let askName { page.actions?.askName = askName }
+            if let run { page.actions?.run = run }
+        }
+        page.error = nil
+        page.newVolumeAsking()
+        check("New Volume makes an empty one", await eventually(5) { fake.volumeNames.contains("ot-gaps-new") }, "\(fake.volumeNames)")
+        page.newNetworkAsking()
+        check("New Network makes a bridge network", await eventually(5) { fake.networkNames.contains("ot-gaps-new") }, "\(fake.networkNames)")
+        docker.load(.volumes)
+        _ = await eventually(5) { docker.volumes.contains { $0.Name == "ot-gaps-new" } }
+        page.newVolumeAsking()
+        check("a name there is is refused before the engine is asked", page.error?.contains("there already") == true, page.error ?? "nil")
+        answer = "-bad name"
+        page.newNetworkAsking()
+        check("and one Docker wouldn't take", page.error?.contains("isn't a network name") == true, page.error ?? "nil")
+        page.error = nil
+        docker.load(.images)
+        _ = await eventually(5) { docker.images.contains { !$0.tags.isEmpty } }
+        if let image = docker.images.first(where: { !$0.tags.isEmpty }), let push = page.verbs(for: image).first(where: { $0.title == "Push in a Tab" }) {
+            push.perform()
+            check("Push in a Tab types docker push of its tag", typed.last?.hasSuffix("docker push \(DockerCommands.quote(image.tags[0]))") == true, "\(typed)")
+        } else {
+            check("a tagged image offers Push in a Tab", false, "\(docker.images.map(\.tags))")
+        }
+        _ = try? await docker.engine?.send(.DELETE, "/volumes/ot-gaps-new")
+        _ = try? await docker.engine?.send(.DELETE, "/networks/ot-gaps-new")
+        docker.load(.volumes)
+        docker.load(.networks)
+    }
 }
 #endif

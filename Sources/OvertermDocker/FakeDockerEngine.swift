@@ -1607,6 +1607,13 @@ package final class FakeDockerEngine: @unchecked Sendable {
         case (.GET, "images", true):
             return .raw(200, Data("a saved image".utf8) + Data(count: 2 * DockerTar.block), [("Content-Type", "application/x-tar")])
         case (.GET, "networks", false): return Self.json(locked { networks })
+        case (.POST, "networks", false):
+            // `networks/create`: refused for a name there is, as the engine does.
+            struct Request: Decodable { var Name: String }
+            guard let name = try? JSONDecoder().decode(Request.self, from: body).Name else { return Self.error(400, "no Name") }
+            if locked({ networks.contains { $0.Name == name } }) { return Self.error(409, "network with name \(name) already exists") }
+            addNetwork(name)
+            return .json(201, Data(#"{"Id":"\#(name)-id","Warning":""}"#.utf8))
         case (.DELETE, "images", true):
             if let refused = refusal(id) { return refused }
             locked {
