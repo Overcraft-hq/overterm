@@ -321,6 +321,29 @@ final class APIRequestTests: XCTestCase {
         XCTAssertEqual(client.cookies, [])
     }
 
+    /// API-G6: the Cookie the session added is said with the response,
+    /// and a collection's cookies are listed and deleted one at a time.
+    @MainActor
+    func testTheCookiesSentAreSaidAndCanBeDeleted() async throws {
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cookies-\(UUID().uuidString)")
+        let client = workspace.client(for: root)
+        let first = try await client.send(try plan("get {\n  url: \(server.baseURL)/cookie/set?session=s1\n}\n"))
+        XCTAssertNil(first.sentCookie, "none kept yet")
+        _ = try await client.send(try plan("get {\n  url: \(server.baseURL)/cookie/set?theme=dark\n}\n"))
+        let back = try await client.send(try plan("get {\n  url: \(server.baseURL)/cookie/get\n}\n"))
+        XCTAssertEqual(back.sentCookie.map { Set($0.components(separatedBy: "; ")) }, ["session=s1", "theme=dark"])
+        XCTAssertEqual(workspace.cookies(for: root).map(\.name), ["session", "theme"])
+        let session = try XCTUnwrap(workspace.cookies(for: root).first { $0.name == "session" })
+        workspace.deleteCookie(session, for: root)
+        XCTAssertEqual(workspace.cookies(for: root).map(\.name), ["theme"])
+        let after = try await client.send(try plan("get {\n  url: \(server.baseURL)/cookie/get\n}\n"))
+        XCTAssertEqual(after.text, "theme=dark")
+        workspace.clearCookies(for: root)
+        XCTAssertTrue(workspace.cookies(for: root).isEmpty)
+        XCTAssertTrue(workspace.cookies(for: nil).isEmpty, "another collection's are its own")
+    }
+
     func testANetworkErrorIsThrown() async throws {
         let closed = E2EEchoServer()
         try closed.start()

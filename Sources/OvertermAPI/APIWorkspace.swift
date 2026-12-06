@@ -577,6 +577,24 @@ package final class APIWorkspace: ObservableObject {
         objectWillChange.send()
     }
 
+    // MARK: Cookies (API-G6)
+
+    /// The cookies a collection's requests have been given this session,
+    /// by domain then name — what its next requests send back.
+    package func cookies(for root: URL?) -> [HTTPCookie] {
+        client(for: root).cookies.sorted { ($0.domain, $0.name) < ($1.domain, $1.name) }
+    }
+
+    package func deleteCookie(_ cookie: HTTPCookie, for root: URL?) {
+        client(for: root).deleteCookie(cookie)
+        objectWillChange.send()
+    }
+
+    package func clearCookies(for root: URL?) {
+        client(for: root).clearCookies()
+        objectWillChange.send()
+    }
+
     package func client(for root: URL?) -> APIClient {
         let key = root ?? URL(fileURLWithPath: "/")
         if let client = session.clients[key] { return client }

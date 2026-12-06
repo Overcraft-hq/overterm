@@ -135,6 +135,19 @@ package struct APIRequestView: View {
                 if let workspace = model.workspace {
                     Divider()
                     Button("Clear Runtime Variables") { workspace.clearRuntimeVariables() }
+                    // The collection's cookies this session (API-G6): by
+                    // name and domain, never their values; one at a time or all.
+                    let root = model.collection?.root
+                    let cookies = workspace.cookies(for: root)
+                    Menu("Cookies") {
+                        if cookies.isEmpty {
+                            Text("No cookies kept for this collection")
+                        }
+                        ForEach(cookies, id: \.self) { cookie in
+                            Button("Delete \(cookie.name) — \(cookie.domain)" as String) { workspace.deleteCookie(cookie, for: root) }
+                        }
+                    }
+                    Button("Clear Cookies") { workspace.clearCookies(for: root) }.disabled(cookies.isEmpty)
                 }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: ChromeMetrics.text(12)))
