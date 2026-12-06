@@ -311,6 +311,7 @@ version is tagged `v<version>`.
 - Browser: Focus the Browser's Address (View ▸ Columns, ⌘K, bindable) opens the column if needed and puts the keyboard in the address field from anywhere; ⌘K adds Open in Browser… and a row for each port the tab serves
 - Browser: the empty column's list of the tab's servers updates while it shows — a server started with the column open is offered at once, not after a tab switch
 - Browser: a link clicked in the terminal no longer replaces the page you are on — it loads there only on the same host and port, else in that site's open page, else in a new one
+- Simulator: the device you pick stays picked — with two booted, the picker no longer jumps back to the first every three seconds — and is remembered across launches
 
 ## 1.6.8 — 2026-11-26
 

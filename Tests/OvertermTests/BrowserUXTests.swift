@@ -53,4 +53,20 @@ final class BrowserUXTests: XCTestCase {
         XCTAssertEqual(BrowserLinks.placement(for: at("http://localhost:80/x"), pages: [at("http://LOCALHOST/")], active: 0), .load(0), "a scheme's own port, and case, aside")
         XCTAssertEqual(BrowserLinks.placement(for: at("https://localhost:3000/"), pages: [app], active: 0), .new, "https is another site")
     }
+
+    /// BROW-U9: the picked device holds across the picker's reads while it
+    /// is up or booting; else the first booted, else the picked, else the
+    /// first listed.
+    func testThePickedDeviceHoldsAcrossReads() {
+        func device(_ udid: String, booted: Bool) -> SimulatorDevice { SimulatorDevice(udid: udid, name: udid, runtime: "iOS 26.2", isBooted: booted) }
+        let twoUp = [device("A", booted: true), device("B", booted: true), device("C", booted: false)]
+        XCTAssertEqual(SimulatorList.shown(in: twoUp, picked: "B", booting: nil)?.udid, "B", "two booted: the second, picked, stays")
+        XCTAssertEqual(SimulatorList.shown(in: twoUp, picked: "C", booting: "C")?.udid, "C", "booting: the one asked for")
+        XCTAssertEqual(SimulatorList.shown(in: twoUp, picked: "C", booting: nil)?.udid, "A", "picked but down: the first booted")
+        XCTAssertEqual(SimulatorList.shown(in: twoUp, picked: nil, booting: nil)?.udid, "A", "nothing picked: the first booted")
+        let noneUp = [device("A", booted: false), device("B", booted: false)]
+        XCTAssertEqual(SimulatorList.shown(in: noneUp, picked: "B", booting: nil)?.udid, "B", "none booted: the one picked")
+        XCTAssertEqual(SimulatorList.shown(in: noneUp, picked: "GONE", booting: nil)?.udid, "A", "a pick no longer listed: the first")
+        XCTAssertNil(SimulatorList.shown(in: [], picked: "B", booting: nil))
+    }
 }

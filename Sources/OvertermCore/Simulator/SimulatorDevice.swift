@@ -47,6 +47,17 @@ package enum SimulatorList {
         .map(\.device)
     }
 
+    /// The device the pane shows (BROW-U9): the one picked when it is up
+    /// or being booted; else the first booted; else the one picked; else
+    /// the first listed. Re-read every few seconds, so the pick has to
+    /// hold — with two booted, the first used to win at the next read.
+    /// Pure.
+    package static func shown(in devices: [SimulatorDevice], picked: String?, booting: String?) -> SimulatorDevice? {
+        let chosen = picked.flatMap { udid in devices.first { $0.udid == udid } }
+        if let chosen, chosen.isBooted || chosen.udid == booting { return chosen }
+        return devices.first(where: \.isBooted) ?? chosen ?? devices.first
+    }
+
     /// `com.apple.CoreSimulator.SimRuntime.iOS-26-2` → `iOS 26.2`.
     package static func runtimeName(_ identifier: String) -> String {
         let tail = identifier.components(separatedBy: "SimRuntime.").last ?? identifier

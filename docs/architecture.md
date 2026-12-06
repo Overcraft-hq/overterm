@@ -13327,7 +13327,11 @@ clicks, drags, the wheel and the keyboard go to it.
   and the pane says which it got.
 - **The devices** are `simctl list devices --json`, parsed by
   `SimulatorList` (booted first, then the newest runtime, a runtime's own
-  devices together). The picker boots a device that is shut down — with
+  devices together). Which one shows is `SimulatorList.shown`, pure: the
+  one picked when it is up or being booted, else the first booted, else
+  the one picked, else the first listed — the pick, by UDID, kept in
+  `AppEnvironment.defaults` (`simulator.pickedDevice`, BROW-U9), so the
+  3 s re-read never takes it back. The picker boots a device that is shut down — with
   `simctl boot`, not Simulator.app, which this pane does not need. `simctl`
   runs through `Git.run`: a GCD thread, never the main one.
 - **Only while it shows**: the surface and its callbacks go when the column

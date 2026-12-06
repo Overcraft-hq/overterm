@@ -204,11 +204,18 @@ package final class SimulatorViewController: NSViewController {
             let found = await SimulatorControl.devices()
             guard let self, self.isActive else { return }
             self.devices = found
-            let keep = self.selected.flatMap { current in found.first { $0.udid == current.udid } }
-            // Whatever is booted, else what the picker was left on.
-            self.choose(found.first { $0.isBooted } ?? keep ?? found.first)
+            self.choose(SimulatorList.shown(in: found, picked: self.picked, booting: self.booting))
         }
     }
+
+    /// The device last picked in the menu, by UDID — remembered across
+    /// launches (`AppEnvironment.defaults`, BROW-U9).
+    package private(set) var picked: String? = AppEnvironment.defaults.string(forKey: SimulatorViewController.pickedKey) {
+        didSet { AppEnvironment.defaults.set(picked, forKey: Self.pickedKey) }
+    }
+    package nonisolated static let pickedKey = "simulator.pickedDevice"
+    /// The device a boot was asked for, until it is up or the boot ends.
+    package private(set) var booting: String?
 
     private func choose(_ device: SimulatorDevice?) {
         selected = device
@@ -245,7 +252,15 @@ package final class SimulatorViewController: NSViewController {
     }
 
     @objc private func selectDevice(_ sender: NSMenuItem) {
-        guard let udid = sender.representedObject as? String, let device = devices.first(where: { $0.udid == udid }) else { return }
+        guard let udid = sender.representedObject as? String else { return }
+        pick(udid)
+    }
+
+    /// A device picked (the menu's, or a scenario's): shown, and kept at
+    /// the next read even with another booted (BROW-U9).
+    package func pick(_ udid: String) {
+        guard let device = devices.first(where: { $0.udid == udid }) else { return }
+        picked = udid
         choose(device)
         // A device that isn't up is booted — without Simulator.app, which
         // this pane doesn't need.
@@ -255,9 +270,12 @@ package final class SimulatorViewController: NSViewController {
 
     private func boot(_ device: SimulatorDevice) {
         note("Booting \(device.name)…", action: nil)
+        booting = device.udid
         Task { [weak self] in
             await SimulatorControl.boot(device.udid)
-            self?.reloadDevices()
+            guard let self else { return }
+            if self.booting == device.udid { self.booting = nil }
+            self.reloadDevices()
         }
     }
 
@@ -323,6 +341,7 @@ package final class SimulatorViewController: NSViewController {
 
     @objc private func bootSelected() {
         guard let device = selected ?? devices.first else { return }
+        picked = device.udid
         boot(device)
     }
 

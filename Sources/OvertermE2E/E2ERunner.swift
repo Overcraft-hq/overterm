@@ -2285,6 +2285,7 @@ package final class E2ERunner {
             check("…and its screen arrives", arrived, "\(simulator.mirrorStatus)")
             check("…live, over Xcode's own frameworks", simulator.mirrorStatus == .live, "\(simulator.mirrorStatus) — screenshots instead")
             await simulatorCameraChecks(simulator)
+            await simulatorPickChecks(simulator)
             // The device's own Home button, pressed the way a person does
             // — live when the device takes input, and grey when it doesn't
             // (an Xcode that drops the taps, or a guest that refuses the
