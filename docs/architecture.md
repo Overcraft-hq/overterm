@@ -5779,6 +5779,11 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   `/v1/backend_state` for whether the VM is up (`DISABLED` is up, with
   Kubernetes off). Podman answers the same API (podman-compose writes
   Compose's labels too, but never `oneoff`).
+- **Events kept** (`DockerEventLog`, DOCK-G10): the containers' events
+  the model already listens to, the last 1,000 in memory, forgotten when
+  the engine changes; only name, project, service, exit code, signal and
+  health are kept of an event's attributes. A container's and a
+  project's Events tab (`DockerEventsPane`) lists them newest first.
 - **A remote engine** (`ssh://user@host`, a context's or `DOCKER_HOST`;
   `DockerSSH`): the system's ssh forwards a socket here to the engine's on
   the host (`-L local.sock:/var/run/docker.sock`, the local end the user's

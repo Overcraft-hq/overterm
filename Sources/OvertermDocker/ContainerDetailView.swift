@@ -61,6 +61,7 @@ package struct ContainerDetailView: View {
             case .files: DockerFilesPane(container: container, session: session, theme: theme, actions: actions)
             case .inspect: DockerInspectPane(session: session, theme: theme, actions: actions)
             case .stats: DockerStatsPane(container: container, session: session, theme: theme)
+            case .events: DockerEventsPane(log: docker.eventLog, scope: .container(container.Id), theme: theme)
             }
         }
         .accessibilityIdentifier("docker.detail")
