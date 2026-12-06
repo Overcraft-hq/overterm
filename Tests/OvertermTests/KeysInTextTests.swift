@@ -37,6 +37,9 @@ final class KeysInTextTests: XCTestCase {
             keys: ["⌘T", "⌘W"], path: "Overterm/Browser/BrowserViewController.swift",
             why: "The browser column's own New Tab and Close Tab: Safari's keys, fixed in its `handleKey`."),
         Allowed(
+            keys: ["⌘G", "⇧⌘G"], path: "Overterm/Browser/BrowserViewController.swift",
+            why: "The browser's find bar's Next and Previous: Safari's keys, fixed in its `handleKey` (BROW-U12)."),
+        Allowed(
             keys: ["⌘R"], path: "OvertermKubernetes/KubeGitOpsView.swift",
             why: "The Kubernetes page's own ⌘R on GitOps (`KubernetesPageModel.commandPress`), not a KeyCommand."),
     ]
