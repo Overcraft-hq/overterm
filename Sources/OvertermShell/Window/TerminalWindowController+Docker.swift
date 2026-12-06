@@ -80,6 +80,7 @@ extension TerminalWindowController {
             askAgent: { [weak self] in self?.askAgent(about: $0) }
         )
         actions.destroy = { [weak self] title, detail, button, then in self?.confirmDocker(title, detail, button, destroys: true, then) }
+        actions.showProject = { [weak self] in self?.showDockerProject($0) }
         return actions
     }
 
@@ -109,6 +110,22 @@ extension TerminalWindowController {
         dockerPanel.showRun = { [weak self] session in self?.revealOnDockerPage(DockerPageModel.sessionTag(session)) }
         // The slot's log saved as the page's is (DOCK-U1).
         dockerPanel.saveLog = { [weak self] name, text in self?.dockerPage.saveLogs(name, text) }
+        // A project in the slot (DOCK-U5): the page's service verbs, the
+        // panel starting and stopping and showing the logs; what its files
+        // say, the page's — drawn again when they come.
+        dockerPanel.serviceVerbs = { [weak self] service, project in
+            guard let self else { return [] }
+            return self.dockerPage.verbs(
+                for: service, in: project, act: { [weak self] action, containers in self?.dockerPanel.act(action, on: containers) },
+                showLogs: { [weak self] service in self?.dockerPanel.showLogs(of: service, in: project) })
+        }
+        dockerPanel.facts = { [weak self] project in self?.dockerPage.composeFacts(for: project) }
+        dockerPage.$composeFacts
+            .sink { [weak self] _ in
+                guard let panel = self?.dockerPanel, panel.pickedProject != nil else { return }
+                panel.objectWillChange.send()
+            }
+            .store(in: &cancellables)
         // An agent's compose up or down runs in a tab of this window.
         // The window in front when it is asked — not the window that set
         // this last: once that one closed, an approved command ran nowhere
@@ -532,6 +549,17 @@ extension TerminalWindowController {
         updateRightPaneVisibility()
     }
 
+    /// A compose project in the right-hand pane (DOCK-U5): where a
+    /// container shows — the same slot, no column of its own — on its Logs
+    /// the first time.
+    package func showDockerProject(_ project: ComposeProject) {
+        dockerPanel.pickedProject = project.name
+        rightPane.containerOpened = true
+        rightPane.mode = .container
+        if diffItem?.isCollapsed == true { toggleDiff(nil) }
+        updateRightPaneVisibility()
+    }
+
     /// ⌘F while the right slot has the keyboard and shows the panel's
     /// container's or project's log: its filter (DOCK-U1), not the
     /// terminal's search.
@@ -624,6 +652,7 @@ extension TerminalWindowController {
             DockerModel.shared.hide()
         }
         dockerPage.close()
+        dockerPanel.close()
         removeDockerReadCopies()
     }
 
@@ -656,6 +685,7 @@ extension TerminalWindowController {
             if rightPane.mode == .container { rightPane.mode = .changes }
             rightPane.containerOpened = false
             dockerPanel.picked = nil
+            dockerPanel.pickedProject = nil
             updateDockerVisibility()
             DockerModel.shared.stop()
         } else if DockerModel.shared.isWatching, !keys.isDisjoint(with: ["docker.enabled", "docker.endpoint", "docker.context"]) {

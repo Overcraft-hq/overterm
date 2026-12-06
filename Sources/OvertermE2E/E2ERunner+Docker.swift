@@ -4256,6 +4256,7 @@ extension E2ERunner {
             "visible \(app.dockerPanel.slotVisible), tab \(app.dockerPanel.tab), panelVisible \(app.diff.panelVisible), lines \(app.dockerPanel.session?.lines.count ?? -1), \(fake.streams)")
         app.toggleDiff(nil)
         check("closing the pane closes its log", await eventually(3) { fake.openStreams == 1 }, fake.streams)
+        await dockerPanelProjectChecks(fake, web: web, db: db)
         app.sidebarPanel.panel = .files
         check("the panel off the rail lets the poll go", await eventually(2) { !app.dockerPanelShown })
         await capturePanel()

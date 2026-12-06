@@ -245,6 +245,7 @@ version is tagged `v<version>`.
 - Docker: a container's Stats keep the last 15 minutes while its detail is open and draw CPU, memory against its limit, network and disk as rates with the app's time charts — one cursor, values on hover, Copy Values as CSV — still read only while the tab shows
 - Docker: a container's Inspect can be searched — matching lines marked, ↩ to the next, AppKit's find bar on ⌘F in the text — and folded by the JSON's structure: Fold to the top-level keys or two levels, or double-click an object's first line; a fold opens around a match
 - Docker: a container's or a project's log, on the page and in the right slot, keeps its options for the window, saves with Save As…, reads older lines from the engine when scrolled to the top, and ⌘F goes to its filter — as Kubernetes' logs do
+- Docker: a compose project's row in the panel opens the project on the right, where a container opens — its merged logs and its services — instead of only folding
 
 ## 1.6.8 — 2026-11-26
 

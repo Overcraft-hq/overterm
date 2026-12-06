@@ -1,15 +1,24 @@
 import Combine
 import SwiftUI
 
-/// A window's Docker panel and the container it shows on the right: which
-/// checkout the selected tab is in, the container picked, its tab.
+/// A window's Docker panel and what it shows on the right: which checkout
+/// the selected tab is in, the container or compose project picked, its tab.
 @MainActor
 package final class DockerPanelModel: ObservableObject {
     /// The selected tab's checkout (its repository's root, else its folder).
     @Published package var checkout: URL?
-    /// The container in the right-hand pane.
-    @Published package var picked: String?
+    /// The container in the right-hand pane — or a project, never both.
+    @Published package var picked: String? {
+        didSet { if picked != nil, pickedProject != nil { pickedProject = nil } }
+    }
     @Published package var tab: ContainerTab = .logs
+    /// The compose project in the right-hand pane, by name (DOCK-U5): its
+    /// Logs and Services, where a container shows.
+    @Published package var pickedProject: String? {
+        didSet { if pickedProject != nil, picked != nil { picked = nil } }
+    }
+    /// Its tab, kept from one project to the next.
+    @Published package var projectTab: ProjectDetailView.Tab = .logs
     /// Whether that pane shows it now (the window says).
     @Published package var slotVisible = false
     /// Whether the sidebar shows the panel now (the window says): its
@@ -22,6 +31,12 @@ package final class DockerPanelModel: ObservableObject {
     /// window sets them.
     package var verbs: (ContainerSummary) -> [ResourceVerb] = { _ in [] }
     package var projectVerbs: (ComposeProject) -> [ResourceVerb] = { _ in [] }
+    /// A service's verbs, in the slot's project (the page's, its logs the slot's).
+    package var serviceVerbs: (ComposeService, ComposeProject) -> [ResourceVerb] = { _, _ in [] }
+    /// What a project's files say (`DockerPageModel.composeFacts(for:)`):
+    /// the page keeps them; the window sets this and tells the panel when
+    /// they change.
+    package var facts: (ComposeProject) -> ComposeFacts? = { _ in nil }
     /// A test run on the page, by its session (the window sets it).
     package var showRun: (String) -> Void = { _ in }
     /// How a log shows in the slot — kept for the window, as the page
@@ -41,14 +56,24 @@ package final class DockerPanelModel: ObservableObject {
     package init(docker: DockerModel = .shared, checkoutCompose: ComposeFileModel? = nil) {
         self.docker = docker
         self.checkoutCompose = checkoutCompose ?? ComposeFileModel(docker: docker)
-        streams = Publishers.CombineLatest3($picked, $tab, $slotVisible)
+        streams = Publishers.CombineLatest4($picked, $tab, $slotVisible, $pickedProject)
+            .combineLatest($projectTab)
             .sink { [weak self] _ in
                 // @Published fires before the values land.
                 DispatchQueue.main.async { self?.updateStreams() }
             }
     }
 
+    /// What the slot shows is followed while it shows it: a container's
+    /// tab, or a project's merged logs on its Logs tab — nothing of a
+    /// project on Services or out of sight, nothing once another is picked.
     package func updateStreams() {
+        if let name = pickedProject {
+            projectSession(for: name).follow(shown: slotVisible && projectTab == .logs)
+        } else {
+            projectSession?.close()
+            projectSession = nil
+        }
         guard let id = picked else {
             session?.close()
             session = nil
@@ -58,7 +83,48 @@ package final class DockerPanelModel: ObservableObject {
     }
 
     /// Whether a log shows in the slot now: ⌘F there is its filter's.
-    package var showsLog: Bool { slotVisible && picked != nil && tab == .logs }
+    package var showsLog: Bool {
+        guard slotVisible else { return false }
+        if picked != nil { return tab == .logs }
+        if let name = pickedProject { return project(named: name)?.planned == false && projectTab == .logs }
+        return false
+    }
+
+    /// The slot's project: the one of that name the engine has, else the
+    /// checkout's before it runs.
+    package func project(named name: String) -> ComposeProject? {
+        docker.projects.first { $0.name == name } ?? plan.flatMap { $0.name == name ? $0 : nil }
+    }
+
+    /// The slot's project's merged logs: one at a time.
+    package private(set) var projectSession: ProjectSession?
+
+    package func projectSession(for name: String) -> ProjectSession {
+        if let projectSession, projectSession.name == name { return projectSession }
+        projectSession?.close()
+        let made = ProjectSession(name: name, docker: docker)
+        projectSession = made
+        return made
+    }
+
+    /// Its window closes: what the slot follows stops now, not at the
+    /// sinks' next turn.
+    package func close() {
+        slotVisible = false
+        picked = nil
+        pickedProject = nil
+        session?.close()
+        session = nil
+        projectSession?.close()
+        projectSession = nil
+    }
+
+    /// A service's Show Its Logs, in the slot: the project's Logs, on it.
+    package func showLogs(of service: ComposeService, in project: ComposeProject) {
+        pickedProject = project.name
+        projectTab = .logs
+        projectSession(for: project.name).service = service.name
+    }
 
     /// The checkout's compose projects: its stack.
     package var here: [ComposeProject] { checkout.map { docker.projects(in: $0) } ?? [] }
@@ -190,6 +256,7 @@ package struct DockerPanelView: View {
                         fold: { toggle(group.id) }, act: { _ in }, compact: true, updates: updates.summary(of: project).available.count
                     )
                     .padding(.horizontal, 8)
+                    .modifier(PanelProjectRowPress(name: project.name, panel: panel, theme: theme) { actions.showProject(project) })
                     .contextMenu { ResourceVerbMenu(verbs: panel.projectVerbs(project)) }
                     if !panel.collapsed.contains(group.id) {
                         ForEach(project.containers) { container in row(container, inProject: true) }
@@ -221,6 +288,7 @@ package struct DockerPanelView: View {
             compact: true, updates: updates.summary(of: plan).available.count
         )
         .padding(.horizontal, 8)
+        .modifier(PanelProjectRowPress(name: plan.name, panel: panel, theme: theme) { actions.showProject(plan) })
         .contextMenu { ResourceVerbMenu(verbs: verbs) }
         if !panel.collapsed.contains(group.id) {
             ForEach(plan.services) { service in
@@ -357,18 +425,45 @@ package struct DockerPanelView: View {
     }
 }
 
-/// The container picked in the panel, in the right-hand pane.
+/// A project's row in the panel: a click opens it in the right slot
+/// (DOCK-U5) — its chevron still folds it — and, shown there, it is marked.
+private struct PanelProjectRowPress: ViewModifier {
+    let name: String
+    @ObservedObject var panel: DockerPanelModel
+    @ObservedObject var theme: ChromeTheme
+    let open: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 6).fill(panel.pickedProject == name && panel.slotVisible ? theme.rowSel : .clear).padding(.horizontal, 4))
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .help("Its logs and services, on the right")
+    }
+}
+
+/// The container or compose project picked in the panel, in the
+/// right-hand pane: one at a time, in the one slot (DOCK-U5).
 package struct DockerSlotView: View {
     @ObservedObject package var panel: DockerPanelModel
     @ObservedObject package var docker: DockerModel
     @ObservedObject package var theme: ChromeTheme
     package let actions: DockerActions
+    /// A project's line saying what Up on Free Ports moved.
+    package let ports: ComposePortStore
+    /// A project's line saying which services' images are newer.
+    package let updates: DockerImageUpdates
 
-    package init(panel: DockerPanelModel, docker: DockerModel, theme: ChromeTheme, actions: DockerActions) {
+    package init(
+        panel: DockerPanelModel, docker: DockerModel, theme: ChromeTheme, actions: DockerActions, ports: ComposePortStore = .shared,
+        updates: DockerImageUpdates = .shared
+    ) {
         self._panel = ObservedObject(wrappedValue: panel)
         self._docker = ObservedObject(wrappedValue: docker)
         self._theme = ObservedObject(wrappedValue: theme)
         self.actions = actions
+        self.ports = ports
+        self.updates = updates
     }
 
     /// The slot's log tab: its options kept for the window, Save As
@@ -385,8 +480,17 @@ package struct DockerSlotView: View {
             )
             .id(id)
             .environment(\.dockerShown, panel.slotVisible)
+        } else if let name = panel.pickedProject, let project = panel.project(named: name) {
+            ProjectDetailView(
+                project: project, session: panel.projectSession(for: name), tab: $panel.projectTab, docker: docker, ports: ports, updates: updates,
+                theme: theme, actions: actions, verbs: { panel.projectVerbs(project) }, serviceVerbs: { panel.serviceVerbs($0, project) },
+                facts: panel.facts(project), pick: { actions.showContainer($0) }, logs: logParts,
+                planError: project.planned ? panel.checkoutCompose.error : nil
+            )
+            .id("project:" + name)
+            .environment(\.dockerShown, panel.slotVisible)
         } else {
-            Text("Pick a container in the Docker panel.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+            Text("Pick a container or a project in the Docker panel.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

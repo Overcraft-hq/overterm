@@ -142,7 +142,7 @@ package struct RightPaneView: View {
                     }
                 }
                 if pane.containerOpened {
-                    tab(.container, help: "The container picked in the Docker panel") {
+                    tab(.container, help: "The container or compose project picked in the Docker panel") {
                         Image(systemName: "shippingbox").font(.system(size: ChromeMetrics.text(11)))
                     }
                 }

@@ -6017,7 +6017,15 @@ containers, grouped by compose project. Settings ▸ Docker turns it off
   and stats only while that pane shows it — the models that own a session
   start and stop its streams (`ContainerSession.follow`), not the view's
   appearing: SwiftUI swaps a view's instances, and the one leaving
-  stopped what the next had started. Until a project of its name (or one
+  stopped what the next had started. A project's row opens the project
+  there too (DOCK-U5; its chevron still folds): `pickedProject`, never
+  beside `picked` — each clears the other —, drawn by the page's
+  `ProjectDetailView` with what the panel hands it (`projectTab`, the
+  page's verbs through `projectVerbs`/`serviceVerbs` — a service's Restart
+  and Show Its Logs the panel's own —, the page's `composeFacts` through
+  `facts`, the window drawing the slot again when they change); its merged
+  logs (`DockerPanelModel.projectSession`) are followed only while the
+  slot shows its Logs tab, no column of its own. Until a project of its name (or one
   made from its files) runs here, the checkout's compose file is also
   listed as its stack before it runs (above); when Compose can't be asked,
   the file still offers `up`. The panel, like the page,

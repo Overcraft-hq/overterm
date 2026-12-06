@@ -29,6 +29,8 @@ package struct DockerActions {
     package var openPage: () -> Void = {}
     /// A container in the right-hand pane, from the panel.
     package var showContainer: (ContainerSummary) -> Void = { _ in }
+    /// A compose project in the right-hand pane, from the panel (DOCK-U5).
+    package var showProject: (ComposeProject) -> Void = { _ in }
     /// A database container's connection, in the Database panel's form.
     package var openDatabase: (DockerDatabaseGuess.Guess) -> Void = { _ in }
     /// A container's or a volume's file, in the editor — saved back where
