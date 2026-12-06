@@ -170,6 +170,7 @@ package struct DockerScoutPane: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Scan Again")
+                .accessibilityLabel("Scan Again")
                 .accessibilityIdentifier("docker.scout.again")
                 Menu {
                     Button("Copy the List") { actions.copy(report.lines(shown, limit: .max)) }
@@ -181,6 +182,7 @@ package struct DockerScoutPane: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("More")
+                .accessibilityLabel("More Scout Actions")
                 .accessibilityIdentifier("docker.scout.more")
             }
         }

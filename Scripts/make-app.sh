@@ -100,6 +100,10 @@ echo "==> assembling $APP_DIR"
 rm -rf "$APP_DIR"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 cp "$BIN_PATH" "$CONTENTS/MacOS/${APP_NAME}"
+# Ghostty's shell integration runs `"$GHOSTTY_BIN_DIR/ghostty" +ssh` for its
+# ssh features, and libghostty sets GHOSTTY_BIN_DIR to this folder: the
+# executable again, which runs +ssh and +ssh-cache alone (GhosttyCLI).
+ln -s "${APP_NAME}" "$CONTENTS/MacOS/ghostty"
 
 GHOSTTY_RES="$ROOT/Frameworks/GhosttyResources"
 if [[ ! -d "$GHOSTTY_RES" ]]; then

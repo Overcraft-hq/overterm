@@ -46,6 +46,19 @@ package final class APIWorkspace: ObservableObject {
     package var importable: [APIDiscovery.Source] {
         discovered + forwardSources.filter { source in !discovered.contains { $0.id == source.id } }
     }
+    /// What the last import had to say (a cookie scheme sent as a header,
+    /// no server named…): a strip in the panel until it is dismissed —
+    /// an alert stopped the work to say it. Nil for none.
+    @Published package var importNotice: ImportNotice?
+    /// The tree's open folders, by path; a collection's first level starts
+    /// open (`seedTree`). Kept here, not in the view, for the keyboard.
+    @Published package var treeExpanded: Set<String> = []
+    /// The collections whose first level was opened once already.
+    package var treeSeeded: Set<String> = []
+    /// The row picked — by a click or the keyboard (API-U1).
+    @Published package var treeSelection: String?
+    /// Gives the sidebar the keyboard — the window's, as Files' and Overgit's.
+    package var takeKeyboard: () -> Void = {}
     /// The ports the selected tab listens on — the window answers.
     package var ports: () -> [Int] = { [] }
 
@@ -56,6 +69,11 @@ package final class APIWorkspace: ObservableObject {
     /// The last collection or folder run, for the right-hand pane.
     package let runner = APIRunner()
     package let secrets: APISecretStore
+    /// Told after secrets were changed here (the Secrets sheet, a value
+    /// moved to the keychain): an environment's table reads them again.
+    package let secretsChanged = PassthroughSubject<Void, Never>()
+    /// The hosts each collection lets through unchecked (API-U7).
+    package let tls: APITLSExceptions
     package let scripts: APIScriptRuntime
     /// What runs leave behind for the next — runtime variables, setEnvVar
     /// values, cookies — shared by every workspace of the window (APISession).
@@ -68,8 +86,9 @@ package final class APIWorkspace: ObservableObject {
 
     package init(
         secrets: APISecretStore = AppEnvironment.makeSecretStore(), scripts: APIScriptRuntime = .shared,
-        personalRoot: URL? = APIWorkspace.defaultPersonalRoot, session: APISession = APISession()
+        personalRoot: URL? = APIWorkspace.defaultPersonalRoot, session: APISession = APISession(), tls: APITLSExceptions? = nil
     ) {
+        self.tls = tls ?? .shared
         self.session = session
         self.secrets = secrets
         self.scripts = scripts
@@ -109,6 +128,8 @@ package final class APIWorkspace: ObservableObject {
         root = url
         collections = []
         discovered = []
+        // The notes were of an import into the checkout left behind.
+        importNotice = nil
         // What was read belongs to the checkout it was read for: coming back
         // to that one, it is read again (an agent found nothing otherwise).
         loadedRoot = nil
@@ -297,6 +318,14 @@ package final class APIWorkspace: ObservableObject {
 
     // MARK: Importing
 
+    /// An import's notes, as the panel's strip says them.
+    package struct ImportNotice: Equatable {
+        /// What was imported, by its own name.
+        package let name: String
+        /// The notes, each once (`Imported.summary`).
+        package let summary: String
+    }
+
     package struct Imported {
         /// The collection, or the folder in it, that was written.
         package let folder: URL
@@ -362,7 +391,9 @@ package final class APIWorkspace: ObservableObject {
         let first =
             BrunoCollection.load(target?.root ?? folder).flatMap { $0.item(at: folder)?.allRequests.first?.url }
             ?? Self.firstRequest(in: folder)
-        return Imported(folder: folder, firstRequest: first, notes: notes)
+        let written = Imported(folder: folder, firstRequest: first, notes: notes)
+        importNotice = notes.isEmpty ? nil : ImportNotice(name: imported.name, summary: written.summary)
+        return written
     }
 
     private static func firstRequest(in folder: URL) -> URL? {
@@ -438,12 +469,80 @@ package final class APIWorkspace: ObservableObject {
         var file = BruFile(parsing: try String(contentsOf: ref.url, encoding: .utf8))
         let before = file.secretNames
         file.secretNames = names
-        file.variables = file.variables.filter { !names.contains($0.key) }
+        // A plain variable whose item is now a secret's leaves `vars`; a
+        // switched-off `~token:` line is no `token` secret, and stays.
+        file.variables = file.variables.filter { !names.contains(($0.enabled ? "" : "~") + $0.key) }
         try file.text.write(to: ref.url, atomically: true, encoding: .utf8)
         for name in Set(before + names) {
             secrets.set(names.contains(name) ? values[name] : nil, collection: collection.root, environment: environment, name: name)
         }
         objectWillChange.send()
+        secretsChanged.send()
+    }
+
+    /// Keeps `value` as the environment's secret `name` — the name listed
+    /// under its `vars:secret`, the value in the keychain — the other
+    /// secrets' values kept as they are. Returns the name used: `name`, or
+    /// `name2`, `name3`… when the environment already has a variable or a
+    /// secret of that name holding something else — or something that
+    /// wins over the environment would: what a script set on it this run,
+    /// a runtime variable, or `shadowing`.
+    /// - Parameter shadowing: the request's own and its folders'
+    ///   `vars:pre-request`, which win over the environment too: a name
+    ///   one of them holds would send their value, not this one.
+    @discardableResult
+    package func addSecret(
+        _ name: String, value: String, environment: String, in collection: BrunoCollection, shadowing: [String: String] = [:]
+    ) throws -> String {
+        guard let file = environmentFile(environment, in: collection) else { throw SecretError.noEnvironment(environment) }
+        let plain = APIVariables.map(file.variables)
+        // What a request would see over the environment's own value
+        // (environmentValues, APIVariables.merged).
+        var above = session.environmentOverrides[collection.root.path + "|" + environment] ?? [:]
+        above.merge(shadowing) { $1 }
+        above.merge(runtimeVariables(collection)) { $1 }
+        func stored(_ name: String) -> String? { secrets.value(collection: collection.root, environment: environment, name: name) }
+        func free(_ candidate: String) -> Bool {
+            if let winning = above[candidate], winning != value { return false }
+            if file.secretNames.contains(candidate) {
+                // Declared but empty, or already this value: it is this one.
+                let current = stored(candidate) ?? ""
+                return current.isEmpty || current == value
+            }
+            return plain[candidate].map { $0 == value } ?? true
+        }
+        var chosen = name
+        var number = 2
+        while !free(chosen), number < 100 {
+            chosen = name + String(number)
+            number += 1
+        }
+        guard free(chosen) else { throw SecretError.noName(name) }
+        // The keychain first, read back: a store that refused (SecItemAdd
+        // says nothing to `set`) leaves the file unchanged and the literal
+        // where it was, rather than a secret that resolves to nothing.
+        secrets.set(value, collection: collection.root, environment: environment, name: chosen)
+        guard stored(chosen) == value else { throw SecretError.notStored(chosen) }
+        var values: [String: String] = [:]
+        for existing in file.secretNames { values[existing] = stored(existing) }
+        values[chosen] = value
+        let names = file.secretNames.contains(chosen) ? file.secretNames : file.secretNames + [chosen]
+        try saveSecrets(names, values: values, environment: environment, in: collection)
+        guard stored(chosen) == value else { throw SecretError.notStored(chosen) }
+        return chosen
+    }
+
+    package enum SecretError: LocalizedError {
+        case noEnvironment(String)
+        case noName(String)
+        case notStored(String)
+        package var errorDescription: String? {
+            switch self {
+            case .noEnvironment(let name): "The environment “\(name)” isn't there any more."
+            case .noName(let name): "Every name from {{\(name)}} to {{\(name)99}} is taken in this environment."
+            case .notStored(let name): "The keychain didn't keep {{\(name)}}'s value, so the value stays where it was."
+            }
+        }
     }
 
     /// Hands a request and what came back to an agent — the window answers.
@@ -483,10 +582,21 @@ package final class APIWorkspace: ObservableObject {
 
     // MARK: Sending
 
+    /// The app's: Settings ▸ API Client.
     package var options: APIClient.Options {
         APIClient.Options(
             timeout: TimeInterval(Settings.shared.apiTimeout), followRedirects: Settings.shared.apiFollowRedirects,
             verifyTLS: Settings.shared.apiVerifyTLS)
+    }
+
+    /// A request's: its own `settings` block's timeout and redirects over
+    /// the app's, and the hosts its collection lets through unchecked.
+    package func requestOptions(for file: BruFile, collection root: URL?) -> APIClient.Options {
+        var options = self.options
+        if let timeout = file.requestTimeout { options.timeout = TimeInterval(timeout) / 1000 }
+        if let follow = file.followsRedirects { options.followRedirects = follow }
+        options.unverifiedHosts = tls.relaxed(in: root)
+        return options
     }
 
     /// Which environment a run uses. Spelled out, because nil meant two
@@ -508,6 +618,27 @@ package final class APIWorkspace: ObservableObject {
         return name.flatMap { name in collection.environments.contains { $0.name == name } ? name : nil }
     }
 
+    /// Picks `name` (nil: none) for `collection` — the panel's pick when
+    /// it is the collection the panel shows, else the one it will open
+    /// with: a request's chip may be of another collection than the panel's.
+    package func pickEnvironment(_ name: String?, for collection: BrunoCollection) {
+        if collection.root.standardizedFileURL == self.collection?.root.standardizedFileURL {
+            environmentName = name
+        } else {
+            AppEnvironment.defaults.set(name, forKey: Self.environmentKey(collection.root))
+        }
+        environmentPicked.send()
+    }
+
+    /// Any pick, in the panel or a request's chip, of any collection: what
+    /// a request open in the editor redraws and resolves again on.
+    package let environmentPicked = PassthroughSubject<Void, Never>()
+
+    /// What the environment menu, the panel's and a request's chip, asks
+    /// the window for: open a file, name a new one, its secrets. Nil
+    /// without a window (tests).
+    package var actions: APIActions?
+
     /// The choice made fixed: what `.panel` means now.
     package func fixed(_ choice: EnvironmentChoice, for collection: BrunoCollection) -> EnvironmentChoice {
         guard choice == .panel else { return choice }
@@ -522,10 +653,11 @@ package final class APIWorkspace: ObservableObject {
     {
         var setup = APIExecution.Setup(file: file)
         setup.requestName = file.name
-        setup.options = options
+        setup.options = requestOptions(for: file, collection: nil)
         var processEnv = ProcessInfo.processInfo.environment
         if let url { ensureLoaded(for: url) }
         if let url, let collection = collection(containing: url) {
+            setup.options = requestOptions(for: file, collection: collection.root)
             setup.collectionName = collection.name
             setup.collectionRoot = collection.root
             setup.collectionFile = collection.collectionFile
@@ -614,9 +746,12 @@ package final class APIWorkspace: ObservableObject {
 
     package enum FileError: LocalizedError {
         case exists(String)
+        /// A folder moved into itself, or into a folder of its own.
+        case intoItself(String)
         package var errorDescription: String? {
             switch self {
             case .exists(let name): "“\(name)” is already there."
+            case .intoItself(let name): "“\(name)” can't go into itself."
             }
         }
     }
@@ -931,4 +1066,40 @@ extension APIWorkspace {
             self?.graphQLSchemas[key] = state
         }
     }
+}
+
+// MARK: ⌘K
+
+/// A request as ⌘K lists it: its method, its name, the folders it is in.
+package struct APIPaletteRequest: Equatable, Sendable {
+    package let url: URL
+    package let method: String
+    package let name: String
+    /// "Users / Admin"; empty at the collection's top.
+    package let folder: String
+}
+
+extension APIWorkspace {
+    /// The picked collection's requests, in the tree's order — only from
+    /// what has been read already: ⌘K never reads the disk for them, the
+    /// panel hidden or not (CLAUDE.md: a panel reads nothing off screen).
+    package var paletteRequests: [APIPaletteRequest] {
+        guard let collection else { return [] }
+        var found: [APIPaletteRequest] = []
+        func walk(_ items: [APIItem], _ folders: [String]) {
+            for item in items {
+                if let children = item.children {
+                    walk(children, folders + [item.name])
+                } else {
+                    found.append(
+                        APIPaletteRequest(url: item.url, method: item.method ?? "GET", name: item.name, folder: folders.joined(separator: " / ")))
+                }
+            }
+        }
+        walk(collection.tree.children ?? [], [])
+        return found
+    }
+
+    /// The picked collection's environments, by name, as read already.
+    package var paletteEnvironments: [String] { collection?.environments.map(\.name) ?? [] }
 }

@@ -28,15 +28,23 @@ package struct LogLine: Equatable, Sendable {
     /// Whose it is in merged logs: a compose project's service; nil in
     /// one source's own log.
     package var source: String?
+    /// Whose stream it came from in a compose project's merged logs: its
+    /// container — replicas share a service, never a container. Nil in
+    /// one source's own log.
+    package var container: String?
 
     /// A line made by its source rather than read from text (a Kafka record's).
-    package init(stream: Stream = .stdout, timestamp: String?, level: Level?, message: String, fields: [(String, String)] = [], source: String? = nil) {
+    package init(
+        stream: Stream = .stdout, timestamp: String?, level: Level?, message: String, fields: [(String, String)] = [], source: String? = nil,
+        container: String? = nil
+    ) {
         self.stream = stream
         self.timestamp = timestamp
         self.level = level
         self.message = message
         self.fields = fields
         self.source = source
+        self.container = container
     }
 
     /// The line as plain text, as an agent reads it: its time, its level,
@@ -48,10 +56,11 @@ package struct LogLine: Equatable, Sendable {
 
     package static func == (a: LogLine, b: LogLine) -> Bool {
         a.stream == b.stream && a.timestamp == b.timestamp && a.level == b.level && a.message == b.message && a.source == b.source
+            && a.container == b.container
             && a.fields.map { "\($0.0)=\($0.1)" } == b.fields.map { "\($0.0)=\($0.1)" }
     }
 
-    package static func parse(_ raw: String, stream: Stream, timestamps: Bool, source: String? = nil) -> LogLine {
+    package static func parse(_ raw: String, stream: Stream, timestamps: Bool, source: String? = nil, container: String? = nil) -> LogLine {
         var text = raw
         var timestamp: String?
         // RFC 3339's shape only (a digit first, a T in it): a line's first
@@ -68,11 +77,11 @@ package struct LogLine: Equatable, Sendable {
             let fields = json.keys.sorted().filter { !skipped.contains($0) }.map { ($0, "\(json[$0]!)") }
             return LogLine(
                 stream: stream, timestamp: timestamp, level: levelKey.flatMap { level(of: "\(json[$0]!)") },
-                message: messageKey.flatMap { json[$0] as? String } ?? plain, fields: fields, source: source)
+                message: messageKey.flatMap { json[$0] as? String } ?? plain, fields: fields, source: source, container: container)
         }
         return LogLine(
             stream: stream, timestamp: timestamp, level: inlineLevel(plain), message: plain, fields: [],
-            source: source)
+            source: source, container: container)
     }
 
     package static func level(of word: String) -> Level? {

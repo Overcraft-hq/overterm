@@ -678,18 +678,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 overgitActions: overgitActions,
                 snippetActions: snippetActions,
                 sessionActions: sessionActions,
-                apiActions: APIActions(
-                    open: { [weak self] in self?.openInEditor($0) },
-                    prompt: { [weak self] title, initial, done in self?.askForAPIName(title: title, initial: initial, done: done) },
-                    report: { [weak self] in self?.reportAPIError($0) },
-                    run: { [weak self] items, title in self?.runAPI(items, title: title) },
-                    inform: { [weak self] title, detail in self?.informAPI(title: title, detail: detail) },
-                    editSecrets: { [weak self] environment, collection in self?.editAPISecrets(environment, in: collection) },
-                    rename: { [weak self] item, name in try self?.renameAPIItem(item, to: name) ?? item.url },
-                    trash: { [weak self] item in self?.trashItem(item.url) },
-                    openDocs: { [weak self] in self?.openAPIDocs($0) },
-                    openMCP: { [weak self] in self?.inspectMCP($0) }
-                ),
+                apiActions: makeAPIActions(),
                 notesActions: notesActions,
                 databaseActions: databaseActions,
                 dockerActions: dockerActions,
@@ -704,8 +693,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A click on an Overgit row puts the keyboard there (GIT-U1).
         overgit.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         terraformPanel.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        dockerPanel.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         // …and on a Files row (EDIT-U1).
         tree.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
+        apiWorkspace.takeKeyboard = { [weak self] in _ = self?.focusColumn(.sidebar) }
         Self.installPaneMenu()
         Self.installPaneAccessibility()
         let sidebarItem = NSSplitViewItem(
@@ -4705,6 +4696,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
+        items += apiPaletteItems()
         items += layoutPaletteItems()
         // Keys as bound now; then every menu command not offered yet, and
         // every setting (issue-tracker#22).

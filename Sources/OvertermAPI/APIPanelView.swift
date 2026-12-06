@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What the API panel's rows ask the window to do.
 package struct APIActions {
@@ -10,12 +11,14 @@ package struct APIActions {
     package var report: (Error) -> Void
     /// Runs requests and folders, in order, into the right-hand pane.
     package var run: (_ items: [APIItem], _ title: String) -> Void
-    /// Says something that went well, with what to know (an import's notes).
-    package var inform: (_ title: String, _ detail: String) -> Void
     /// The environment's secrets, in a sheet.
     package var editSecrets: (_ environment: String, _ collection: BrunoCollection) -> Void
     /// Renames a request or folder with the editor's tabs following it.
     package var rename: (_ item: APIItem, _ name: String) throws -> URL
+    /// Moves a request or folder into another folder, rename's way; its new URL.
+    package var move: (_ item: APIItem, _ folder: URL) throws -> URL
+    /// Puts a request at an index among those beside it.
+    package var reorder: (_ item: APIItem, _ index: Int) throws -> Void
     /// Asks, then moves it to the Trash, its tabs closing — as Files does.
     package var trash: (_ item: APIItem) -> Void
     /// A request's .bru, or a folder's folder.bru, open on its Docs.
@@ -25,20 +28,72 @@ package struct APIActions {
 
     package init(
         open: @escaping (URL) -> Void, prompt: @escaping (_ title: String, _ initial: String, _ done: @escaping (String) -> Void) -> Void, report: @escaping (Error) -> Void,
-        run: @escaping (_ items: [APIItem], _ title: String) -> Void, inform: @escaping (_ title: String, _ detail: String) -> Void,
+        run: @escaping (_ items: [APIItem], _ title: String) -> Void,
         editSecrets: @escaping (_ environment: String, _ collection: BrunoCollection) -> Void, rename: @escaping (_ item: APIItem, _ name: String) throws -> URL,
+        move: @escaping (_ item: APIItem, _ folder: URL) throws -> URL = { item, _ in item.url },
+        reorder: @escaping (_ item: APIItem, _ index: Int) throws -> Void = { _, _ in },
         trash: @escaping (_ item: APIItem) -> Void, openDocs: @escaping (URL) -> Void = { _ in }, openMCP: @escaping (MCPServerConfig) -> Void = { _ in }
     ) {
         self.open = open
         self.prompt = prompt
         self.report = report
         self.run = run
-        self.inform = inform
         self.editSecrets = editSecrets
         self.rename = rename
+        self.move = move
+        self.reorder = reorder
         self.trash = trash
         self.openDocs = openDocs
         self.openMCP = openMCP
+    }
+}
+
+/// The environment menu's items: the panel's picker and a request's chip
+/// in its address bar open this same menu, for the collection they are of.
+package struct APIEnvironmentMenuItems: View {
+    @ObservedObject package var workspace: APIWorkspace
+    package let collection: BrunoCollection
+    /// Nil without a window: only the picks.
+    package let actions: APIActions?
+
+    package var body: some View {
+        let picked = workspace.pickedEnvironment(for: collection)
+        Button("No Environment") { workspace.pickEnvironment(nil, for: collection) }
+        if !collection.environments.isEmpty { Divider() }
+        ForEach(collection.environments) { environment in
+            Button {
+                workspace.pickEnvironment(environment.name, for: collection)
+            } label: {
+                if picked == environment.name { Label(environment.name, systemImage: "checkmark") } else { Text(environment.name) }
+            }
+        }
+        if let actions {
+            Divider()
+            if let name = picked, let ref = collection.environments.first(where: { $0.name == name }) {
+                Button("Edit “\(name)”" as String) { actions.open(ref.url) }
+                Button("Secrets of “\(name)”…" as String) { actions.editSecrets(name, collection) }
+            }
+            Button("New Environment…") { newEnvironment(actions) }
+        }
+    }
+
+    private func newEnvironment(_ actions: APIActions) {
+        actions.prompt("New Environment", "Local") { name in
+            do {
+                let folder = collection.root.appendingPathComponent("environments", isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = folder.appendingPathComponent(APIWorkspace.fileName(name) + ".bru")
+                guard !FileManager.default.fileExists(atPath: file.path) else { throw APIWorkspace.FileError.exists(file.lastPathComponent) }
+                var environment = BruFile()
+                environment.variables = [BruPair(key: "baseUrl", value: "http://localhost:3000")]
+                try environment.text.write(to: file, atomically: true, encoding: .utf8)
+                workspace.reload()
+                workspace.pickEnvironment(APIWorkspace.fileName(name), for: collection)
+                actions.open(file)
+            } catch {
+                actions.report(error)
+            }
+        }
     }
 }
 
@@ -49,12 +104,12 @@ package struct APIPanelView: View {
     package let group: TabGroup?
     @ObservedObject package var theme: ChromeTheme
     package let actions: APIActions
-    /// Open folders, by path; the collection's first level starts open.
-    @State private var expanded: Set<String> = []
-    @State private var seeded: Set<String> = []
-    @State private var selection: String?
     /// A folder's (or the collection's) docs, read in a sheet.
     @State private var docs: FolderDocs?
+    /// The import's notes shown whole.
+    @State private var importNoticeOpen = false
+    /// The row a drag is over, outlined.
+    @State private var dropTarget: String?
 
     package init(workspace: APIWorkspace, group: TabGroup?, theme: ChromeTheme, actions: APIActions) {
         self._workspace = ObservedObject(wrappedValue: workspace)
@@ -106,6 +161,7 @@ package struct APIPanelView: View {
             }
             if let collection = workspace.collection {
                 pickers(collection)
+                if let notice = workspace.importNotice { importNoticeStrip(notice) }
                 searchField
                 tree(collection)
             } else if workspace.isLoading {
@@ -164,21 +220,7 @@ package struct APIPanelView: View {
             .accessibilityLabel(Text(verbatim: "Collection: \(collection.name)"))
             .accessibilityIdentifier("apiCollection")
             Menu {
-                Button("No Environment") { workspace.environmentName = nil }
-                if !collection.environments.isEmpty { Divider() }
-                ForEach(collection.environments) { environment in
-                    Button {
-                        workspace.environmentName = environment.name
-                    } label: {
-                        if workspace.environmentName == environment.name { Label(environment.name, systemImage: "checkmark") } else { Text(environment.name) }
-                    }
-                }
-                Divider()
-                if let name = workspace.environmentName, let ref = collection.environments.first(where: { $0.name == name }) {
-                    Button("Edit “\(name)”" as String) { actions.open(ref.url) }
-                    Button("Secrets of “\(name)”…" as String) { actions.editSecrets(name, collection) }
-                }
-                Button("New Environment…") { newEnvironment(collection) }
+                APIEnvironmentMenuItems(workspace: workspace, collection: collection, actions: actions)
             } label: {
                 Label(workspace.environmentName ?? "No Environment", systemImage: "globe")
                     .font(.system(size: ChromeMetrics.text(11.5)))
@@ -221,71 +263,61 @@ package struct APIPanelView: View {
 
     // MARK: The tree
 
-    private struct Row: Identifiable {
-        let item: APIItem
-        let depth: Int
-        var id: String { item.id }
-    }
-
-    private func rows(_ root: APIItem) -> [Row] {
-        let filtering = !workspace.search.isEmpty
-        var rows: [Row] = []
-        func walk(_ items: [APIItem], _ depth: Int) {
-            for item in items {
-                rows.append(Row(item: item, depth: depth))
-                if let children = item.children, filtering || expanded.contains(item.id) { walk(children, depth + 1) }
-            }
-        }
-        walk(root.children ?? [], 0)
-        return rows
-    }
-
+    /// The rows come from the workspace (`treeRows`), which the keyboard
+    /// walks too (API-U1): ↑↓, ←→, ↩, ⌘↩ and ⌫ while the sidebar has it.
     private func tree(_ collection: BrunoCollection) -> some View {
-        let root = collection.tree.filtered(workspace.search) ?? APIItem(url: collection.root, name: collection.name, children: [])
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows(root)) { row in
-                    APIRowView(
-                        item: row.item, depth: row.depth, isExpanded: expanded.contains(row.item.id) || !workspace.search.isEmpty,
-                        isSelected: selection == row.item.id, isSending: workspace.isSending(row.item.url),
-                        result: workspace.result(for: row.item.url), theme: theme
-                    ) {
-                        selection = row.item.id
-                        if row.item.isFolder {
-                            if expanded.contains(row.item.id) { expanded.remove(row.item.id) } else { expanded.insert(row.item.id) }
+        let rows = workspace.treeRows
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        APIRowView(
+                            row: row, isSelected: workspace.treeSelection == row.id, isDropTarget: dropTarget == row.id,
+                            isSending: workspace.isSending(row.item.url),
+                            result: workspace.result(for: row.item.url), theme: theme
+                        ) {
+                            workspace.treeClicked(row.item)
+                            if row.item.isFolder {
+                                workspace.toggleFolder(row.id)
+                            } else {
+                                actions.open(row.item.url)
+                            }
+                        }
+                        .onDrag { NSItemProvider(object: APITreeDrag.payload(row.item) as NSString) }
+                        .onDrop(of: [.plainText], isTargeted: dropTargeted(row.id)) { providers in
+                            let target = row.item
+                            APITreeDrag.read(providers) { text in drop(text, on: target) }
+                            return true
+                        }
+                        .contextMenu { menu(row.item) }
+                        .id(row.id)
+                    }
+                    if rows.isEmpty {
+                        if collection.isPersonal && workspace.search.isEmpty {
+                            personalIntro(collection)
                         } else {
-                            actions.open(row.item.url)
+                            Text(workspace.search.isEmpty ? "No requests yet — + makes one." : "Nothing matches.")
+                                .font(.system(size: ChromeMetrics.text(12)))
+                                .foregroundStyle(theme.text3)
+                                .padding(12)
                         }
                     }
-                    .contextMenu { menu(row.item) }
-                }
-                if root.children?.isEmpty != false {
-                    if collection.isPersonal && workspace.search.isEmpty {
-                        personalIntro(collection)
-                    } else {
-                        Text(workspace.search.isEmpty ? "No requests yet — + makes one." : "Nothing matches.")
-                            .font(.system(size: ChromeMetrics.text(12)))
-                            .foregroundStyle(theme.text3)
-                            .padding(12)
+                    // No collection in the checkout: how to start one, under yours.
+                    if workspace.checkoutCollections.isEmpty, !workspace.isLoading, workspace.search.isEmpty {
+                        Divider().padding(.vertical, 8)
+                        checkoutStart
                     }
                 }
-                // No collection in the checkout: how to start one, under yours.
-                if workspace.checkoutCollections.isEmpty, !workspace.isLoading, workspace.search.isEmpty {
-                    Divider().padding(.vertical, 8)
-                    checkoutStart
-                }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
+            // The row the keyboard picks is brought into view.
+            .onChange(of: workspace.treeSelection) { _, picked in
+                guard let picked else { return }
+                proxy.scrollTo(picked)
+            }
         }
-        .onAppear { seed(collection) }
-        .onChange(of: collection.root) { _, _ in seed(collection) }
-    }
-
-    /// The first time a collection shows, its top folders are open.
-    private func seed(_ collection: BrunoCollection) {
-        guard !seeded.contains(collection.root.path) else { return }
-        seeded.insert(collection.root.path)
-        for child in collection.tree.children ?? [] where child.isFolder { expanded.insert(child.id) }
+        .onAppear { workspace.seedTree() }
+        .onChange(of: collection.root) { _, _ in workspace.seedTree() }
     }
 
     @ViewBuilder private func menu(_ item: APIItem) -> some View {
@@ -309,6 +341,24 @@ package struct APIPanelView: View {
         Divider()
         Button("Rename…") {
             actions.prompt("Rename “\(item.name)”", item.name) { name in run { _ = try actions.rename(item, name) } }
+        }
+        // Order and place (API-U11): a request among those beside it; a
+        // request or folder into another folder, as a drag does.
+        if !item.isFolder {
+            let siblings = workspace.siblingRequests(of: item)
+            let at = siblings.firstIndex { $0.id == item.id }
+            Button("Move Up") { if let at { run { try actions.reorder(item, at - 1) } } }
+                .disabled(at == nil || at == 0)
+            Button("Move Down") { if let at { run { try actions.reorder(item, at + 1) } } }
+                .disabled(at.map { $0 >= siblings.count - 1 } ?? true)
+        }
+        let destinations = workspace.moveDestinations(for: item)
+        if !destinations.isEmpty {
+            Menu("Move to Folder") {
+                ForEach(destinations, id: \.url) { destination in
+                    Button(destination.label) { moveItem(item, into: destination.url) }
+                }
+            }
         }
         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
         Button("Move to Trash…") { actions.trash(item) }
@@ -408,11 +458,102 @@ package struct APIPanelView: View {
 
     // MARK: Importing
 
+    /// Whether a drag is over the row `id`: set as it enters and leaves.
+    private func dropTargeted(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { dropTarget == id },
+            set: { over in
+                if over {
+                    dropTarget = id
+                } else if dropTarget == id {
+                    dropTarget = nil
+                }
+            })
+    }
+
+    /// A request or folder into `folder`, the folder opened to show it there.
+    private func moveItem(_ item: APIItem, into folder: URL) {
+        run {
+            _ = try actions.move(item, folder)
+            workspace.treeExpanded.insert(folder.path)
+        }
+    }
+
+    /// A row dropped on `target` (API-U11), by the path the drag itself
+    /// carries: onto a folder, into it; onto a request beside it, before
+    /// it; onto a request elsewhere, into that request's folder.
+    private func drop(_ text: String, on target: APIItem) {
+        guard let path = APITreeDrag.path(from: text), let dragged = workspace.treeItem(atPath: path), dragged.id != target.id else { return }
+        if target.isFolder { return moveItem(dragged, into: target.url) }
+        let folder = target.url.deletingLastPathComponent()
+        if !dragged.isFolder, dragged.url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path {
+            let siblings = workspace.siblingRequests(of: dragged)
+            guard let from = siblings.firstIndex(where: { $0.id == dragged.id }), let before = siblings.firstIndex(where: { $0.id == target.id }) else { return }
+            run { try actions.reorder(dragged, from < before ? before - 1 : before) }
+        } else {
+            moveItem(dragged, into: workspace.treeItem(atPath: folder.standardizedFileURL.path)?.url ?? folder)
+        }
+    }
+
+    /// The import's first request opens; its notes, if any, are the
+    /// strip's (`APIWorkspace.importNotice`), set by the write itself.
     private func finish(_ imported: APIWorkspace.Imported) {
         if let first = imported.firstRequest { actions.open(first) }
-        if !imported.notes.isEmpty {
-            actions.inform("Imported — with notes", imported.summary)
+    }
+
+    /// What an import had to say, under the pickers until dismissed: the
+    /// work goes on beside it — an alert stopped it to say so. Four notes
+    /// shown, the rest a press away, scrolling in a box of their own.
+    private func importNoticeStrip(_ notice: APIWorkspace.ImportNotice) -> some View {
+        let lines = notice.summary.split(separator: "\n", omittingEmptySubsequences: false).count
+        let text = Text(verbatim: notice.summary)
+            .font(.system(size: ChromeMetrics.text(11)))
+            .foregroundStyle(theme.text2)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "info.circle").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
+                Text(verbatim: "Imported \(notice.name) — with notes")
+                    .font(.system(size: ChromeMetrics.text(11.5), weight: .medium))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                Button {
+                    workspace.importNotice = nil
+                    importNoticeOpen = false
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).frame(width: 16, height: 16)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text3)
+                .help("Dismiss")
+                .accessibilityLabel("Dismiss the import's notes")
+                .accessibilityIdentifier("apiImportNoticeDismiss")
+            }
+            if lines > 4 && importNoticeOpen {
+                ScrollView { text }.frame(height: 160)
+            } else {
+                text.lineLimit(4)
+            }
+            if lines > 4 {
+                Button {
+                    importNoticeOpen.toggle()
+                } label: {
+                    Text(verbatim: importNoticeOpen ? "Show Less" : "Show All \(lines) Notes")
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(theme.accentText)
+            }
         }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("apiImportNotice")
     }
 
     private func importSource(_ source: APIDiscovery.Source) {
@@ -464,7 +605,7 @@ package struct APIPanelView: View {
         actions.prompt("New Folder", "New Folder") { name in
             run {
                 let folder = try workspace.newFolder(named: name, in: parent)
-                expanded.insert(folder.path)
+                workspace.treeExpanded.insert(folder.path)
             }
         }
     }
@@ -481,23 +622,6 @@ package struct APIPanelView: View {
     private func newPersonalCollection() {
         actions.prompt("New Personal Collection — on this Mac only", "My API") { name in
             run { _ = try workspace.newPersonalCollection(named: name) }
-        }
-    }
-
-    private func newEnvironment(_ collection: BrunoCollection) {
-        actions.prompt("New Environment", "Local") { name in
-            run {
-                let folder = collection.root.appendingPathComponent("environments", isDirectory: true)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let file = folder.appendingPathComponent(APIWorkspace.fileName(name) + ".bru")
-                guard !FileManager.default.fileExists(atPath: file.path) else { throw APIWorkspace.FileError.exists(file.lastPathComponent) }
-                var environment = BruFile()
-                environment.variables = [BruPair(key: "baseUrl", value: "http://localhost:3000")]
-                try environment.text.write(to: file, atomically: true, encoding: .utf8)
-                workspace.reload()
-                workspace.environmentName = APIWorkspace.fileName(name)
-                actions.open(file)
-            }
         }
     }
 
@@ -540,15 +664,19 @@ package struct APIPanelView: View {
 /// One row: a folder with its chevron, or a request with its method —
 /// and how it went the last time it was sent.
 private struct APIRowView: View {
-    let item: APIItem
-    let depth: Int
-    let isExpanded: Bool
+    let row: APITreeRow
     let isSelected: Bool
+    /// A dragged row would land here: into a folder, before a request.
+    var isDropTarget = false
     let isSending: Bool
     let result: APIExecution.Result?
     @ObservedObject var theme: ChromeTheme
     let tap: () -> Void
     @State private var hovering = false
+
+    private var item: APIItem { row.item }
+    private var depth: Int { row.depth }
+    private var isExpanded: Bool { row.isExpanded }
 
     var body: some View {
         HStack(spacing: 5) {
@@ -577,8 +705,16 @@ private struct APIRowView: View {
             if isSending {
                 ProgressView().controlSize(.mini)
             } else if let result, !item.isFolder {
+                // The tests' mark apart from the status's colour: a 404 its
+                // tests expect is an amber dot with a green tick.
+                if !result.tests.isEmpty {
+                    Image(systemName: result.failed == 0 ? "checkmark" : "xmark")
+                        .font(.system(size: ChromeMetrics.text(8), weight: .bold))
+                        .foregroundStyle(result.failed == 0 ? APIResponseView.statusColor(200) : APIResponseView.statusColor(500))
+                        .accessibilityIdentifier("apiRowTests-\(item.name)")
+                }
                 Circle()
-                    .fill(result.succeeded ? APIResponseView.statusColor(200) : APIResponseView.statusColor(500))
+                    .fill(APIResponseView.statusColor(result.response?.status ?? 0))
                     .frame(width: 6, height: 6)
                     .help(result.response.map { "\($0.status) — \(result.passed)/\(result.tests.count) tests passed" } ?? (result.error ?? ""))
             }
@@ -592,10 +728,24 @@ private struct APIRowView: View {
                 .fill(isSelected ? theme.rowSel : (hovering ? theme.rowHover : .clear))
                 .padding(.horizontal, 4)
         )
+        .overlay(alignment: item.isFolder ? .center : .top) {
+            if isDropTarget {
+                if item.isFolder {
+                    RoundedRectangle(cornerRadius: 6).stroke(theme.accentText, lineWidth: 1.5).padding(.horizontal, 4)
+                } else {
+                    Rectangle().fill(theme.accentText).frame(height: 2).padding(.leading, 8 + CGFloat(depth) * 14)
+                }
+            }
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: tap)
         .help(item.url.path)
+        // One element a row, said whole (API-U1); its action a click's.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.accessibilityLabel(result: result, sending: isSending)))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { tap() }
         .accessibilityIdentifier("apiRow-\(item.name)")
     }
 }

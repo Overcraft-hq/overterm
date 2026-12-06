@@ -17,6 +17,8 @@ package struct APICodeView: NSViewRepresentable {
     /// GraphQL query's fields. Offered as a word is typed (⎋ too), nothing
     /// put in until one is picked.
     package var complete: ((String) -> [String])?
+    /// ⌘F (Edit ▸ Find…) opens AppKit's find bar over it: a response's body.
+    package var findable = false
 
     package func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -55,6 +57,11 @@ package struct APICodeView: NSViewRepresentable {
         textView.textContainerInset = NSSize(width: 6, height: 8)
         textView.isEditable = editable
         textView.isSelectable = true
+        // The menu's Find… is performTextFinderAction up the responder chain:
+        // the text view answers it once it uses the find bar, which the
+        // scroll view holds.
+        textView.usesFindBar = findable
+        textView.isIncrementalSearchingEnabled = findable
         if let accessibilityIdentifier { textView.setAccessibilityIdentifier(accessibilityIdentifier) }
         context.coordinator.textView = textView
         context.coordinator.theme = theme

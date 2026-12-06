@@ -301,8 +301,12 @@ extension DockerPageModel {
     /// A service of a project Compose has made: rebuilt and started, run
     /// once, pulled, its logs followed — in a tab in the project's folder;
     /// restarted here, through the engine, as the project's Restart is; its
-    /// logs shown in the project's Logs tab, narrowed to it.
-    package func verbs(for service: ComposeService, in project: ComposeProject) -> [ResourceVerb] {
+    /// logs shown in the project's Logs tab, narrowed to it. `act` and
+    /// `showLogs`: the panel's own, for its project in the right slot.
+    package func verbs(
+        for service: ComposeService, in project: ComposeProject, act: ((DockerEngine.ContainerAction, [ContainerSummary]) -> Void)? = nil,
+        showLogs: ((ComposeService) -> Void)? = nil
+    ) -> [ResourceVerb] {
         let lasting = service.containers.filter { !$0.isOneOff }
         let never = service.containers.isEmpty ? "Nothing of it has run yet." : nil
         return [
@@ -311,9 +315,11 @@ extension DockerPageModel {
             },
             ResourceVerb(
                 title: "Restart", symbol: "arrow.clockwise", place: .button, unavailable: lasting.isEmpty ? "Compose hasn't made it yet." : nil
-            ) { [weak self] in self?.act(.restart, on: lasting) },
+            ) { [weak self] in
+                if let act { act(.restart, lasting) } else { self?.act(.restart, on: lasting) }
+            },
             ResourceVerb(title: "Show Its Logs", label: "Logs", symbol: "text.alignleft", place: .button, unavailable: never) { [weak self] in
-                self?.showLogs(of: service, in: project)
+                if let showLogs { showLogs(service) } else { self?.showLogs(of: service, in: project) }
             },
             ResourceVerb(title: "Follow Logs in a Tab", symbol: "text.alignleft", unavailable: never) { [weak self] in
                 self?.composeService("logs -f --tail 100", service, project)

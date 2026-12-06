@@ -656,15 +656,28 @@ package final class Settings: ObservableObject {
     /// The Ghostty lines for what is set, then `keybindings`' lines; the
     /// surfaces opaque while macOS reduces transparency (`ReduceTransparency`).
     package func ghosttyOverrides(keybindings: [String] = []) -> String {
-        Self.ghosttyOverrides(values: values, keybindings: keybindings, opaque: ReduceTransparency.shared.reduced)
+        Self.ghosttyOverrides(
+            values: values, keybindings: keybindings, opaque: ReduceTransparency.shared.reduced,
+            shellFeatures: GhosttyRuntime.shared.shellIntegrationFeatures(base: true))
     }
 
-    package nonisolated static func ghosttyOverrides(values: [String: SettingValue], keybindings: [String] = [], opaque: Bool = false) -> String {
+    /// `shellFeatures`: the user's Ghostty config's `shell-integration-features`,
+    /// kept in the line the ssh settings write (`ShellIntegrationFeatures.line`).
+    package nonisolated static func ghosttyOverrides(
+        values: [String: SettingValue], keybindings: [String] = [], opaque: Bool = false, shellFeatures: ShellIntegrationFeatures? = nil
+    ) -> String {
         var lines = ["# Written by Overterm ▸ Settings (settings.json). Loaded after your Ghostty config; edits here are overwritten."]
         lines += themeLines(values: values)
         lines += windowLines(values: values, opaque: opaque)
+        if let line = ShellIntegrationFeatures.line(
+            base: shellFeatures, sshEnv: values[ShellIntegrationFeatures.sshEnvKey]?.bool,
+            sshTerminfo: values[ShellIntegrationFeatures.sshTerminfoKey]?.bool)
+        {
+            lines.append(line)
+        }
         for spec in SettingsSchema.all {
-            guard let option = spec.ghostty, !windowOptions.contains(option), let value = values[spec.key] else { continue }
+            guard let option = spec.ghostty, !windowOptions.contains(option), option != shellFeaturesOption, let value = values[spec.key]
+            else { continue }
             lines += ghosttyLines(option: option, value: value)
         }
         lines += keybindings
@@ -684,6 +697,9 @@ package final class Settings: ObservableObject {
         guard !dark.isEmpty else { return [] }
         return ["theme = \"\(dark)\""]
     }
+
+    /// Both ssh settings are one line, with the user's other features kept.
+    package nonisolated static let shellFeaturesOption = "shell-integration-features"
 
     /// Written together, by `windowLines`, not one setting at a time.
     package nonisolated static let windowOptions: Set<String> = [

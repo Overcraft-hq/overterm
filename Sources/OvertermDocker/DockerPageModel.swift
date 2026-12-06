@@ -29,6 +29,8 @@ package struct DockerActions {
     package var openPage: () -> Void = {}
     /// A container in the right-hand pane, from the panel.
     package var showContainer: (ContainerSummary) -> Void = { _ in }
+    /// A compose project in the right-hand pane, from the panel (DOCK-U5).
+    package var showProject: (ComposeProject) -> Void = { _ in }
     /// A database container's connection, in the Database panel's form.
     package var openDatabase: (DockerDatabaseGuess.Guess) -> Void = { _ in }
     /// A container's or a volume's file, in the editor — saved back where
@@ -181,7 +183,22 @@ package final class DockerPageModel: ObservableObject {
     }
 
     @Published package var section: Section = .containers
-    @Published package var filter = ""
+    /// What each section's filter says (DOCK-U2): typed in one section, it
+    /// stays there — another section's list is never emptied by words it
+    /// reads otherwise.
+    @Published package var filters: [Section: String] = [:]
+    /// Images', volumes' and networks' order, by a column's title
+    /// (DOCK-U3): nil, the model's — by name, what nobody named last.
+    @Published package var imageSort: ResourceSort?
+    @Published package var volumeSort: ResourceSort?
+    @Published package var networkSort: ResourceSort?
+    /// Where the page is, written as it moves (`remember(in:)`).
+    package var remembering: AnyCancellable?
+    /// The filter of the section on screen.
+    package var filter: String {
+        get { filters[section] ?? "" }
+        set { filters[section] = newValue.isEmpty ? nil : newValue }
+    }
     /// Stopped containers hidden.
     @Published package var runningOnly = false
     /// Container ids, `project:<name>` for a project's own row,
@@ -552,6 +569,12 @@ package final class DockerPageModel: ObservableObject {
     @Published package var detailTab: ContainerTab = .overview
     /// A project's detail's tab.
     @Published package var projectTab: ProjectDetailView.Tab = .logs
+    /// How a container's or a project's log shows — wrap, timestamps,
+    /// newest first, the search as a regular expression or marking —
+    /// kept for the window (DOCK-U1).
+    @Published package var logOptions = LogViewOptions()
+    /// Bumped to give a detail's log filter the keyboard (⌘F there).
+    @Published package var focusLogFilter = 0
     /// Whether the page is on screen (the window says): a hidden page's
     /// detail reads no logs and no stats.
     @Published package var visible = false
@@ -622,8 +645,25 @@ package final class DockerPageModel: ObservableObject {
 
     package var groups: [DockerListGroup] {
         Self.groups(
-            projects: docker.projects, planned: planned, loose: docker.loose, sessions: docker.testcontainers, filter: DockerFilter(filter),
+            projects: docker.projects, planned: planned, loose: docker.loose, sessions: docker.testcontainers,
+            // The containers' own filter, whichever section shows: `filter` is the shown one's.
+            filter: DockerFilter(filters[.containers] ?? ""),
             runningOnly: runningOnly, sort: sort, usage: usage)
+    }
+
+    /// The images as listed: their section's filter, their order.
+    package var imageRows: [DockerImageTableRow] {
+        DockerResourceLists.images(docker.images, users: { docker.containers(using: $0) }, filter: DockerFilter(filters[.images] ?? ""), sort: imageSort)
+    }
+
+    package var volumeRows: [DockerVolumeTableRow] {
+        DockerResourceLists.volumes(
+            docker.volumes, users: { docker.containers(mounting: $0) }, filter: DockerFilter(filters[.volumes] ?? ""), sort: volumeSort)
+    }
+
+    package var networkRows: [DockerNetworkTableRow] {
+        DockerResourceLists.networks(
+            docker.networks, members: { docker.containers(on: $0) }, filter: DockerFilter(filters[.networks] ?? ""), sort: networkSort)
     }
 
     /// The rows as the keyboard walks them: a project's row, then its
@@ -770,7 +810,7 @@ package final class DockerPageModel: ObservableObject {
     package func session(for id: String) -> ContainerSession {
         if let session, session.id == id { return session }
         session?.close()
-        let made = ContainerSession(id: id, docker: docker)
+        let made = ContainerSession(id: id, docker: docker, shown: visible && showDetail)
         session = made
         return made
     }
@@ -1014,6 +1054,40 @@ package final class DockerPageModel: ObservableObject {
         case .open: return Self.noPort
         case .askAgent: return Self.nothingFailed
         default: return Self.noContainerSelected
+        }
+    }
+
+    /// What the empty Containers list offers (DOCK-U11): the page's own
+    /// Run… (`n`), and Images, to pull one first. A checkout with a compose
+    /// file lists its project instead, its Up a click away.
+    package enum EmptyAction: Equatable, CaseIterable {
+        case run, images
+
+        package var title: String {
+            switch self {
+            case .run: "Run an Image…"
+            case .images: "Pull an Image…"
+            }
+        }
+
+        package var help: String {
+            switch self {
+            case .run: "The Run window: an image, its ports, volumes and environment (" + DockerKey.run.key + ")"
+            case .images: "Images, where one is pulled by name or found on Docker Hub (2)"
+            }
+        }
+    }
+
+    package static let noContainersDetail =
+        "Run an image, or `docker compose up` in a checkout — the selected tab's compose project is listed here before it runs."
+
+    /// The empty list's buttons: Run's window, or Images.
+    package func perform(_ action: EmptyAction) {
+        switch action {
+        case .run: runSpec = DockerRunSpec(image: "")
+        case .images:
+            section = .images
+            focusList += 1
         }
     }
 

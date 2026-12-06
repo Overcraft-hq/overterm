@@ -98,9 +98,9 @@ extension LogLine {
     /// One chunk may hold several lines (and the engine's timestamp starts
     /// each one). Split on any newline: `\r\n` is one Character, which a
     /// split on `\n` leaves whole.
-    package static func lines(of chunk: DockerLogChunk, timestamps: Bool, source: String? = nil) -> [LogLine] {
+    package static func lines(of chunk: DockerLogChunk, timestamps: Bool, source: String? = nil, container: String? = nil) -> [LogLine] {
         chunk.text.split(whereSeparator: \.isNewline).map {
-            parse(String($0), stream: chunk.stream.log, timestamps: timestamps, source: source)
+            parse(String($0), stream: chunk.stream.log, timestamps: timestamps, source: source, container: container)
         }
     }
 }
