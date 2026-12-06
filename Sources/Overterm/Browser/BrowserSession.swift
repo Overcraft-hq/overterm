@@ -72,6 +72,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.addUserScript(
             WKUserScript(source: Self.consoleScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
         configuration.userContentController = controller
+        // Web extensions (Stage 10): the controller has to be on the
+        // configuration before the web view is made. A popup's carries its
+        // opener's already.
+        if given == nil {
+            BrowserExtensions.shared.attach(to: configuration, isPrivate: BrowserExtensions.isPrivate(configuration.websiteDataStore))
+        }
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
         super.init()
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: "overterm")
@@ -233,8 +239,10 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
         // mailto:, tel:, an app's own scheme: the system's.
+        // An extension's own page (its options) loads in a page that has its controller.
         if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(),
-            !["http", "https", "file", "about", "data", "blob", "javascript"].contains(scheme)
+            !["http", "https", "file", "about", "data", "blob", "javascript"].contains(scheme),
+            !BrowserExtensions.isExtensionPage(url, in: webView)
         {
             onOpenExternally?(url)
             return decisionHandler(.cancel)

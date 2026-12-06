@@ -894,6 +894,11 @@ package enum SettingsSchema {
             key: "browser.simulator", section: .browser, group: "Simulator", title: "An iOS simulator beside the terminal",
             help: "The phone in the title bar: a simulator you can see and click, in the browser's column. Off: the phone goes from the title bar.",
             kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "browser.extensions", section: .browser, group: "Extensions", title: "Web extensions run in the browser's pages",
+            help:
+                "Extensions you add below (macOS 15.4 or later): a folder or a .zip, as Safari's unsigned ones. Each asks before it reads a site, in every tab's browser that shares the profile; none runs in a Private Page unless you allow it. Agents can't add, turn on or grant one. Off: no page runs any.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
     ]
 
     private static let api: [SettingSpec] = [

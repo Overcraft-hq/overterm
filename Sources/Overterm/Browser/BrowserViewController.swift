@@ -72,6 +72,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package private(set) var lastFindMatched: Bool?
     /// The page's zoom when it isn't 100% (BROW-U12): pressed, back to 100%.
     private let zoomLevel = NSButton()
+    /// The web extensions' buttons, between the address and the camera (Stage 10).
+    package private(set) lazy var extensionBar = BrowserExtensionBar(tint: theme.text)
 
     package init(chrome: ChromeTheme, background: NSColor) {
         self.chrome = chrome
@@ -142,7 +144,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, cameraButton, ask, inspect, siteData, external, zoomButton, close]
+        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, inspect, siteData, external, zoomButton, close]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -258,7 +260,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 2),
             reload.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 2),
             field.leadingAnchor.constraint(equalTo: reload.trailingAnchor, constant: 6),
-            field.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -6),
+            field.trailingAnchor.constraint(equalTo: extensionBar.leadingAnchor, constant: -4),
+            extensionBar.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
+            extensionBar.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             cameraButton.trailingAnchor.constraint(equalTo: ask.leadingAnchor, constant: -2),
             field.heightAnchor.constraint(equalToConstant: 24),
             field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
@@ -402,6 +406,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             resetConsoleText()
             updateConsole([])
         }
+        extensionBar.show(session, in: workspace)
         let showsEmpty = session?.url == nil
         empty.isHidden = !showsEmpty
         if showsEmpty { fillEmpty(ports: ports) }
@@ -429,6 +434,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             responder === view || responder.isDescendant(of: view) || (responder as? NSTextView)?.delegate === address
                 || (responder as? NSTextView)?.delegate === findField
         else { return false }
+        // An extension's command bound to this key (Stage 10).
+        if BrowserExtensions.shared.performCommand(for: event) { return true }
         let flags = event.modifierFlags.intersection([.command, .control, .shift, .option])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (flags, key, event.keyCode) {

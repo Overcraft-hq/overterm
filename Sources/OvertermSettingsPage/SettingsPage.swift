@@ -655,6 +655,7 @@ package struct SettingsPageView: View {
         default:
             SpecRows(section: model.section, model: model, settings: settings, theme: theme)
             if model.section == .appearance || model.section == .terminal { GhosttyNote(model: model, theme: theme) }
+            if model.section == .browser { BrowserExtensionsSettings(extensions: .shared, settings: settings, theme: theme) }
             if model.section == .agents {
                 AgentCapabilitiesTable(settings: settings, theme: theme)
                 AgentToolsOverview(settings: settings, theme: theme)
@@ -793,6 +794,8 @@ private struct SpecRows: View {
     var body: some View {
         let query = model.search.trimmingCharacters(in: .whitespaces).lowercased()
         let specs = SettingsSchema.specs(in: section).filter { $0.matches(query) || section.title.lowercased().contains(query) }
+            // Web extensions' switch only where WebKit can run them (macOS 15.4).
+            .filter { $0.key != "browser.extensions" || BrowserExtensions.isAvailable }
         let groups = specs.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
         ForEach(groups, id: \.self) { group in
             VStack(alignment: .leading, spacing: 0) {
