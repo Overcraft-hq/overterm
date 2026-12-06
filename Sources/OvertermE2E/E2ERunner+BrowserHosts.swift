@@ -100,6 +100,7 @@ extension E2ERunner {
 
         await browserSiteDataChecks()
         await browserPageAsksChecks()
+        await browserNetworkChecks()
     }
 }
 #endif

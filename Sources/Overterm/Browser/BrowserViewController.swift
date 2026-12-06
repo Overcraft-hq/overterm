@@ -396,6 +396,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             session.$console.receive(on: DispatchQueue.main)
                 .sink { [weak self] entries in self?.updateConsole(entries) }
                 .store(in: &observers)
+            session.$failedRequests.dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self, weak session] _ in self?.updateConsole(session?.console ?? []) }
+                .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
             consoleSession = nil
@@ -665,9 +668,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         add(isConsoleOpen ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
         if errors > 0 { add("   ✕ \(errors)", theme.error) }
         if warnings > 0 { add("   ⚠ \(warnings)", theme.warning) }
+        // The page's requests that failed (BROW-G6), each also an error line.
+        let failed = session?.failedRequests ?? 0
+        if failed > 0 { add("   ⇅ \(failed) failed", theme.error) }
         if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
         consoleButton.attributedTitle = title
-        consoleButton.setAccessibilityLabel("Console: \(errors) errors, \(warnings) warnings")
+        consoleButton.setAccessibilityLabel(
+            "Console: \(errors) errors, \(warnings) warnings" + (failed > 0 ? ", \(failed) failed requests" : ""))
         guard isConsoleOpen, let storage = consoleText.textStorage else { return }
         // New lines at the end, lines the log let go off the top; the text
         // is built again only when the page or the filter changed.

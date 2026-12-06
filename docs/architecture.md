@@ -3756,6 +3756,17 @@ driving it are in the same window as the code.
   end and lines let go off the top (`BrowserConsoleFilter.update`), built
   again only when the filter or the page changes (BROW-U6). No JavaScript
   prompt: Web Inspector has one.
+- **Requests** (`BrowserNetwork`, pure, BROW-G6): the same script wraps
+  `fetch` and `XMLHttpRequest` and reports each request's method, address,
+  status and time — never a body, a header or a cookie. The address is
+  masked as it arrives (`BrowserNetwork.masked`: no userinfo or fragment, a
+  query value whose name `Secrets.isSecret` finds — or `code`, `sig`… — and
+  any token shape masked). A page keeps its newest 300 (`BrowserSession.network`);
+  a failure (4xx, 5xx, no answer; not an `abort()` or a `no-cors` answer)
+  is an error line in the console and counted on its strip ("⇅ N failed").
+  `browser_network` gives an agent the failures (or all, `errors_only:
+  false`), the newest `limit`, at most 200. Resource loads (images,
+  scripts) and WebSockets aren't seen.
 - **What a page asks** (`BrowserPageAsks`, pure, and `BrowserSession`,
   BROW-G1): `alert`, `confirm` and `prompt()` are sheets; `<input type=file>`
   an open panel at the tab's checkout (`BrowserWorkspace.fileFolder`); a
