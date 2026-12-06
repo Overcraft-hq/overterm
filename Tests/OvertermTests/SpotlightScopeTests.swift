@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import Overterm
@@ -170,5 +171,33 @@ final class SpotlightScopeTests: XCTestCase {
         XCTAssertNil(status(.all))
         XCTAssertNil(status(.terminal))
         XCTAssertNil(status(.tabs))
+    }
+
+    // MARK: EDIT-G12 — ⌥↩ and ⌘↩ on a file's or a line's row
+
+    func testOnlyFileAndLineRowsHaveAFileTarget() {
+        XCTAssertEqual(SpotlightModel.fileTarget(of: .file("src/a.swift")), .init(path: "src/a.swift"))
+        XCTAssertEqual(
+            SpotlightModel.fileTarget(of: .content(ContentMatch(path: "src/a.swift", line: 12, text: "x"))), .init(path: "src/a.swift", line: 12))
+        XCTAssertNil(SpotlightModel.fileTarget(of: .terminal(total: 3)))
+        XCTAssertNil(SpotlightModel.fileTarget(of: .note(ContentMatch(path: "Note.md", line: 1, text: "x"))))
+        XCTAssertNil(SpotlightModel.fileTarget(of: .more(.files, count: 9, cut: false)))
+        XCTAssertNil(SpotlightModel.fileTarget(of: .refine(.files)))
+    }
+
+    func testTheInsertionIsThePathWithItsLineQuotedAsInsertPathQuotes() {
+        XCTAssertEqual(SpotlightModel.insertion(relativePath: "src/a.swift", line: nil), "src/a.swift ")
+        XCTAssertEqual(SpotlightModel.insertion(relativePath: "src/a.swift", line: 12), "src/a.swift:12 ")
+        XCTAssertEqual(SpotlightModel.insertion(relativePath: "my dir/a b.swift", line: 3), "'my dir/a b.swift:3' ")
+        XCTAssertEqual(SpotlightModel.insertion(relativePath: "it's.txt", line: nil), "'it'\\''s.txt' ")
+    }
+
+    func testCommandReturnIsCommandAloneOnReturnOrEnter() {
+        XCTAssertTrue(PaletteTextField.isCommandReturn(keyCode: 36, modifiers: .command))
+        XCTAssertTrue(PaletteTextField.isCommandReturn(keyCode: 76, modifiers: [.command, .numericPad]))
+        XCTAssertFalse(PaletteTextField.isCommandReturn(keyCode: 36, modifiers: []))
+        XCTAssertFalse(PaletteTextField.isCommandReturn(keyCode: 36, modifiers: [.command, .shift]))
+        XCTAssertFalse(PaletteTextField.isCommandReturn(keyCode: 36, modifiers: .option))
+        XCTAssertFalse(PaletteTextField.isCommandReturn(keyCode: 0, modifiers: .command))
     }
 }

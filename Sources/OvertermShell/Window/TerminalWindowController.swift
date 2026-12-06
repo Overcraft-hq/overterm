@@ -757,7 +757,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let spotlightView = NSHostingView(
             rootView: SpotlightView(
                 model: spotlight, theme: theme,
-                onChoose: { [weak self] in self?.chooseSpotlight($0) },
+                onChoose: { [weak self] in self?.chooseSpotlight($0, $1) },
                 onDismiss: { [weak self] in self?.hideSpotlight(keepTerminalSearch: false) }))
         // Hidden, its 640 pt card still held the terminal's column at that
         // width (the column's own minimum is 240): it asks for no size.
@@ -2622,7 +2622,23 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         focusSelectedTerminal()
     }
 
-    private func chooseSpotlight(_ row: SpotlightModel.Row) {
+    package func chooseSpotlight(_ row: SpotlightModel.Row, _ choice: SpotlightModel.Choice = .open) {
+        // ⌥↩ and ⌘↩ on a file or a line (EDIT-G12).
+        if choice != .open, let target = SpotlightModel.fileTarget(of: row), let root = spotlight.root {
+            let url = root.appendingPathComponent(target.path)
+            let terminal = spotlight.terminal
+            hideSpotlight(keepTerminalSearch: false)
+            switch choice {
+            case .insertPath:
+                guard let terminal = terminal ?? store.selected?.terminal else { return }
+                terminal.insertText(SpotlightModel.insertion(relativePath: relativePath(url), line: target.line))
+            case .openExternally:
+                openExternally(url)
+            case .open:
+                break
+            }
+            return
+        }
         switch row {
         case .terminal:
             // Keep the highlights; step through them with the compact bar.
