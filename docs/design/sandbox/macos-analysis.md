@@ -677,6 +677,13 @@ stage 2's network policy stays out of its reach. The container's spikes
 sandbox. The code waits for the second window (Bet E, D-10); its first
 step is Spikes H1, H2, H4 and H5 (Y14).
 
+On 2026-12-06 the owner said yes to the container's spikes 1, 2, 4 and 6
+on this Mac's Docker Desktop. Their results, and what they change for the
+container stage (Decision 13's ports under the network policy, the
+image's gitconfig, `node_modules` in a volume), are in
+[container-spikes.md](container-spikes.md). Spikes 3 and 5 wait for the
+owner.
+
 ### The container analysis's sixteen (its Section 19)
 
 They stand as written, now for **Linux projects only**; nothing here
