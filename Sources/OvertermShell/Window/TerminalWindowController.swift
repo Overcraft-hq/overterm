@@ -1683,9 +1683,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let profiles = AgentPolicy.applicable(
             on: on, reachesProductionCluster: on.contains(.productionClusterWrites) && agentReachesProductionCluster(pin: kubePin, lost: kubeLost))
         let policy = AgentPolicy.launch(for: agent, profiles: profiles, geminiAdminPolicies: admin)
-        let (made, sandbox) = sandboxedLaunch(for: agent, in: directory, mode: mode, isolation: isolation)
-        var agentLaunch = made
         let extra = TaskPreset.argumentsLine(arguments)
+        let (made, sandbox) = sandboxedLaunch(for: agent, in: directory, mode: mode, isolation: isolation, arguments: extra)
+        var agentLaunch = made
         if !extra.isEmpty { agentLaunch.arguments = (agentLaunch.arguments + " " + extra).trimmingCharacters(in: .whitespaces) }
         let command = base ?? agent.command(agentLaunch)
         var denials = AgentDenials()
@@ -1698,12 +1698,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// Settings' launch of `agent`, with its own sandbox for `directory`'s
     /// checkout when `isolation` asks and the agent takes one.
-    package func sandboxedLaunch(for agent: Agent, in directory: URL, mode: String? = nil, isolation: AgentIsolation) -> (
+    /// `arguments`: the task's own, after Settings': a flag among them that
+    /// picks the agent's sandbox itself makes the launch `.conflicting`.
+    package func sandboxedLaunch(for agent: Agent, in directory: URL, mode: String? = nil, isolation: AgentIsolation, arguments: String = "") -> (
         AgentLaunch, AgentSandbox.Launch
     ) {
         guard isolation == .sandbox else { return (Settings.shared.launch(for: agent, mode: mode), .none) }
         let profile = AgentSandbox.profile(in: directory, loopback: Settings.shared.agentSandboxLoopback)
-        let sandbox = AgentSandbox.launch(for: agent, isolation: isolation, profile: profile)
+        let line = [Settings.shared.launchArguments(for: agent, mode: mode), arguments].filter { !$0.isEmpty }.joined(separator: " ")
+        let sandbox = AgentSandbox.launch(for: agent, isolation: isolation, profile: profile, arguments: line)
         guard case .sandboxed = sandbox else { return (Settings.shared.launch(for: agent, mode: mode), sandbox) }
         return (Settings.shared.launch(for: agent, mode: mode, sandbox: profile), sandbox)
     }

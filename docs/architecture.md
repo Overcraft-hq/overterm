@@ -2755,7 +2755,7 @@ tests). Its flags go before Settings' arguments (`Settings.launchArguments`);
 opencode and pi have none to pick, said beside the field.
 
 **The agent's own sandbox** (stage 1 of docs/design/sandbox/macos-analysis.md,
-Claude Code's half; `Sources/Overterm/Tabs/AgentSandbox.swift`, pure but
+Claude Code's and Codex's halves; `Sources/Overterm/Tabs/AgentSandbox.swift`, pure but
 for the checkout's few file reads). A task has one Isolation choice
 (`AgentIsolation`, Decision Y15: none or the agent's own sandbox; the Linux
 container joins it later), off unless New Task picks it (Y2). For Claude
@@ -2781,9 +2781,31 @@ and tests run outside, asked, for a macOS project), and the census's
 agent takes a sandbox is read from `AgentLaunch.make` itself
 (`AgentSandbox.added`): New Task offers the picker only then, saying why
 not otherwise, and Settings ▸ Agents' Isolation row is made the same way
-(Y13). Codex's half comes next (Section 11's D shape, through a permission
-profile in `-c` overrides; its seam is `AgentLaunch.Facts` and
-`AgentLaunchFiles.facts`' `.codex` case); Gemini
+(Y13). For Codex the same profile, read further — the shared git folder
+and, in a linked worktree, its own gitdir (`gitDirectories`) — becomes a
+permission profile of Overterm's in four `-c` overrides after the
+bridge's, nothing written (`AgentSandbox.codexOverrides`, pure; Section
+11's D shape, checked with Codex 0.174.0): `permissions.overterm.extends=
+":workspace"`, its `filesystem` granting the shared `.git` and the
+gitdir `write` and their `config`, `hooks`, `info` `read`
+(`codexFilesystem`; in the main checkout its `.git` is the gitdir, granted
+once with the same three read; outside a repository plain `:workspace`),
+`network.enabled` and `default_permissions="overterm"`. The paths are
+TOML basic strings (`tomlString`: `"`, `\` and control characters
+escaped) inside one single-quoted shell word each. Codex's network is all
+or nothing without its experimental managed proxy (Y5), so
+`agents.sandboxLoopback` turns its whole network on or off and its chip
+says "network open"/"network closed", never "loopback". `TMPDIR` stays in
+the pane (Codex's builds need it, H4). Arguments that pick Codex's sandbox
+themselves — `-s`/`--sandbox`, `--full-auto`, `--yolo`,
+`--dangerously-bypass-approvals-and-sandbox`, a `-c` of `sandbox_mode`,
+`sandbox_workspace_write`, `default_permissions` or `permissions.*`, in
+the permission mode, Settings ▸ Agents' arguments or the task's
+(`codexOwnSandbox`) — make the launch `.conflicting(flag)`: Overterm's
+profile isn't added (which would win was never checked), the chip says "no
+sandbox · <flag>", New Task says it in red under the picker and Settings ▸
+Agents' row says it for Settings' own arguments; a restore still asks for
+the sandbox. Gemini
 CLI is stage 3; opencode and pi have none (Y3). Try with several agents
 starts them unsandboxed. Scenario: `agents`' `sandboxChecks`.
 

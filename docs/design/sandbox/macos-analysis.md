@@ -640,7 +640,16 @@ sandbox the only light one for macOS projects.
    "The agent's own sandbox"): New Task's Isolation, the `--settings`
    file with the hooks and the `sandbox` block (`.git/info` denied,
    loopback per `agents.sandboxLoopback`), the pane chip, the Settings ▸
-   Agents row, the restore. Codex's half is still to come.
+   Agents row, the restore. **Codex's half: built** (2026-12-06; the same
+   paragraph): the D shape as four `-c` overrides
+   (`AgentSandbox.codexOverrides`) — the shared `.git` and the linked
+   worktree's gitdir `write`, `config`/`hooks`/`info` `read`; in the main
+   checkout its `.git` alone `write` with the same three `read` (not run:
+   by H2's rule an entry naming the gitdir itself wins over the name
+   rule) — the network on exactly when `agents.sandboxLoopback` is (Y5,
+   Y6; said "network open"), `TMPDIR` kept; arguments picking Codex's own
+   sandbox (`-s`, `--full-auto`, `--yolo`…) get none of Overterm's, said
+   on the chip. Still unrun: a model-driven Codex session under it.
 2. **The profile's denies.** Credential paths, other worktrees, the token
    stripped (Y7 as Spike H6 settled it), loopback; the "what failed because of the sandbox" line
    (Claude reports `sandbox_violation`s; Codex has a denial log) shown on
