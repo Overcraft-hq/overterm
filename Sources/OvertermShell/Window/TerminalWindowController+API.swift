@@ -11,6 +11,8 @@ extension TerminalWindowController {
         BrowserBridge.shared.resolveAPI = { tag in Self.locate(pane: tag)?.0.agentAPI(forPane: tag) }
         apiWorkspace.askAgent = { [weak self] text, folder in self?.askAgentAboutAPI(text, folder: folder) }
         apiWorkspace.actions = makeAPIActions()
+        // A production send or run, asked on this window (API-G1).
+        apiWorkspace.confirm = { [weak self] question in await question.ask(on: self?.window) }
         // Where to look for an API being served: the selected tab's ports.
         // A checkout's API often runs in its compose stack: those ports too.
         apiWorkspace.ports = { [weak self] in self?.store.selected.map { ($0.ports + $0.containerPorts).map(\.port) } ?? [] }
@@ -142,10 +144,13 @@ extension TerminalWindowController {
             let collection = apiWorkspace.collection(containing: items.first?.url ?? URL(fileURLWithPath: "/"))
                 ?? apiWorkspace.collection
         else { return }
-        apiWorkspace.runner.run(items, title: title, in: collection, workspace: apiWorkspace)
-        rightPane.mode = .runner
-        if diffItem?.isCollapsed == true { toggleDiff(nil) }
-        updateRightPaneVisibility()
+        // On production, asked first with the environment's name typed (API-G1).
+        apiWorkspace.startRun(items, title: title, in: collection) { [weak self] in
+            guard let self else { return }
+            self.rightPane.mode = .runner
+            if self.diffItem?.isCollapsed == true { self.toggleDiff(nil) }
+            self.updateRightPaneVisibility()
+        }
     }
 
     /// The last run again, under Bruno's own CLI, in a new tab at the

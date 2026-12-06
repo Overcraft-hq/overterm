@@ -46,9 +46,25 @@ final class APIMCPTests: XCTestCase {
         workspace.setRoot(dir)
         workspace.loadNow()
         workspace.environmentName = "Local"
+        workspace.raisedProduction = { [] }
+        // The person's answer: allowed, the name typed where one is asked.
+        asked = []
+        APIMCP.askOverride = { [weak self] confirmation in
+            self?.asked.append(confirmation)
+            return self?.answer(confirmation)
+        }
+        answer = { $0.typedName ?? "" }
+        APIMCP.productionAllowed = { false }
     }
 
+    /// What each agent call asked the person, in order.
+    private var asked: [WriteConfirmation] = []
+    /// How the person answers: what is typed, nil for no.
+    private var answer: (WriteConfirmation) -> String? = { _ in "" }
+
     override func tearDown() async throws {
+        APIMCP.askOverride = nil
+        APIMCP.productionAllowed = { Settings.shared.apiAgentProduction }
         server.stop()
         try? FileManager.default.removeItem(at: dir)
     }
@@ -344,5 +360,157 @@ final class APIMCPTests: XCTestCase {
         XCTAssertEqual(
             BrowserMCP.offered.compactMap { $0["name"] as? String }.filter { $0.hasPrefix("api_") }.count,
             Settings.shared.apiAgentControl ? 4 : 0)
+    }
+
+    // MARK: API-G1: asked, and production
+
+    private func writeRequest(_ path: String, _ file: BruFile) throws {
+        try file.text.write(to: dir.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        workspace.loadNow()
+    }
+
+    private func writeProduction() throws {
+        try "vars {\n  base: \(server.baseURL)\n}\n".write(to: dir.appendingPathComponent("api/environments/prod.bru"), atomically: true, encoding: .utf8)
+        workspace.loadNow()
+    }
+
+    /// A read outside production goes as it is; anything else is asked,
+    /// naming the method, the host and the environment.
+    func testAnAgentsReadGoesAndItsWriteIsAsked() async throws {
+        _ = try await APIMCP.call("api_send", ["request": "Users/List.bru"], api: workspace)
+        XCTAssertTrue(asked.isEmpty, "a GET isn't asked")
+        try writeRequest("api/Create.bru", BruFile.newRequest(name: "Create", method: "post", url: "{{base}}/things", seq: 5))
+        let sent = text(try await APIMCP.call("api_send", ["request": "Create"], api: workspace))
+        XCTAssertTrue(sent.contains("200 OK"), sent)
+        let question = try XCTUnwrap(asked.last)
+        XCTAssertEqual(question.title, "An agent wants to send POST to 127.0.0.1")
+        XCTAssertEqual(question.scope, "Local · Agents")
+        XCTAssertTrue(question.detail.contains("POST \(server.baseURL)/things"), question.detail)
+        XCTAssertNil(question.typedName)
+        XCTAssertFalse(question.production)
+        _ = try await APIMCP.call("api_request", ["method": "DELETE", "url": "{{base}}/things/1"], api: workspace)
+        XCTAssertEqual(asked.count, 2)
+        XCTAssertTrue(asked.last?.destroys == true, "a DELETE keeps Return on Don't Send")
+    }
+
+    /// Declined: nothing is sent, and the agent reads why.
+    func testADeclinedRequestIsNeverSent() async throws {
+        answer = { _ in nil }
+        let create = dir.appendingPathComponent("api/Create.bru")
+        try writeRequest("api/Create.bru", BruFile.newRequest(name: "Create", method: "post", url: "{{base}}/things", seq: 5))
+        do {
+            _ = try await APIMCP.call("api_send", ["request": "Create"], api: workspace)
+            XCTFail("sent though declined")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertEqual(error.message, APIAgentGate.declined)
+        }
+        XCTAssertNil(workspace.result(for: create), "nothing was sent")
+    }
+
+    /// Every run is asked, GETs only too.
+    func testEveryRunIsAsked() async throws {
+        _ = try await APIMCP.call("api_run", ["folder": "Users"], api: workspace)
+        let question = try XCTUnwrap(asked.last)
+        XCTAssertEqual(question.title, "An agent wants to run “Users”")
+        XCTAssertTrue(question.detail.hasPrefix("1 request, 0 of them not GET."), question.detail)
+        XCTAssertEqual(question.button, "Run It")
+    }
+
+    /// Production is refused to agents, a GET too — unless the setting
+    /// lets them, and then each request is asked with the name typed.
+    func testProductionIsRefusedThenAskedWithItsNameTyped() async throws {
+        try writeProduction()
+        do {
+            _ = try await APIMCP.call("api_send", ["request": "Users/List.bru", "environment": "prod"], api: workspace)
+            XCTFail("an agent sent on production")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertEqual(error.message, APIAgentGate.refusal(environment: "prod"))
+        }
+        XCTAssertTrue(asked.isEmpty, "refused, not asked")
+        APIMCP.productionAllowed = { true }
+        let sent = text(try await APIMCP.call("api_send", ["request": "Users/List.bru", "environment": "prod"], api: workspace))
+        XCTAssertTrue(sent.contains("200 OK"), sent)
+        let question = try XCTUnwrap(asked.last)
+        XCTAssertTrue(question.production)
+        XCTAssertEqual(question.typedName, "prod")
+        XCTAssertEqual(question.scope, WriteConfirmation.productionMark + "prod · Agents")
+        answer = { _ in "pro" }
+        do {
+            _ = try await APIMCP.call("api_send", ["request": "Users/List.bru", "environment": "prod"], api: workspace)
+            XCTFail("sent with the wrong name typed")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertEqual(error.message, APIAgentGate.declined)
+        }
+    }
+
+    /// An environment raised by hand is production though its name isn't.
+    func testAnEnvironmentRaisedByHandIsProduction() async throws {
+        workspace.raisedProduction = { ["Agents/Other"] }
+        let collection = try XCTUnwrap(workspace.collection)
+        XCTAssertTrue(workspace.isProduction("Other", in: collection))
+        XCTAssertFalse(workspace.isProduction("Local", in: collection))
+        XCTAssertFalse(workspace.isProduction(nil, in: collection))
+        do {
+            _ = try await APIMCP.call("api_run", ["environment": "Other"], api: workspace)
+            XCTFail("an agent ran on production")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertEqual(error.message, APIAgentGate.refusal(environment: "Other"))
+        }
+    }
+
+    /// The person's own send on production: a read goes at once; a write
+    /// waits for the name typed, and isn't sent without it.
+    func testAPersonsWriteOnProductionIsAskedWithItsNameTyped() async throws {
+        try writeProduction()
+        workspace.environmentName = "prod"
+        let list = dir.appendingPathComponent("api/Users/List.bru")
+        let listFile = BruFile(parsing: try String(contentsOf: list, encoding: .utf8))
+        XCTAssertNil(workspace.productionQuestion(for: listFile, at: list), "a GET isn't asked")
+        let create = dir.appendingPathComponent("api/Create.bru")
+        let createFile = BruFile.newRequest(name: "Create", method: "post", url: "{{base}}/things", seq: 5)
+        try writeRequest("api/Create.bru", createFile)
+        let question = try XCTUnwrap(workspace.productionQuestion(for: createFile, at: create))
+        XCTAssertEqual(question.typedName, "prod")
+        XCTAssertEqual(question.title, "Send POST to 127.0.0.1 on production?")
+        var typed: String? = "nope"
+        workspace.confirm = { _ in typed }
+        workspace.send(createFile, at: create)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertNil(workspace.result(for: create), "the wrong name sends nothing")
+        typed = "prod"
+        workspace.send(createFile, at: create)
+        let deadline = Date().addingTimeInterval(5)
+        while workspace.result(for: create) == nil, Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(workspace.result(for: create)?.response?.status, 200)
+        let collection = try XCTUnwrap(workspace.collection)
+        XCTAssertNotNil(workspace.productionRunQuestion([collection.tree], title: "Agents", in: collection), "a run on production is asked")
+        workspace.environmentName = "Local"
+        XCTAssertNil(workspace.productionRunQuestion([collection.tree], title: "Agents", in: collection))
+    }
+}
+
+/// D-3 (b)'s rule for API environments, pure.
+final class APIEnvironmentClassTests: XCTestCase {
+    func testProductionByNameOrHost() {
+        for name in ["prod", "Prod EU", "production", "eu-prd", "live", "shop/prod"] {
+            XCTAssertTrue(APIEnvironmentClass.isProductionName(name), name)
+        }
+        for name in ["Local", "staging", "product", "delivery", "products-api", "liveness"] {
+            XCTAssertFalse(APIEnvironmentClass.isProductionName(name), name)
+        }
+        XCTAssertEqual(APIEnvironmentClass.productionHost(in: ["baseUrl": "https://api.prod.example.com/v1"]), "api.prod.example.com")
+        XCTAssertNil(APIEnvironmentClass.productionHost(in: ["baseUrl": "https://api.example.com", "note": "prod"]), "a value that isn't a URL")
+        XCTAssertTrue(APIEnvironmentClass.isProduction(environment: "Main", collection: "Shop", values: ["u": "https://live.shop.test"], raised: []))
+        XCTAssertTrue(APIEnvironmentClass.isProduction(environment: "Main", collection: "Shop", values: [:], raised: ["shop/main"]))
+        XCTAssertFalse(APIEnvironmentClass.isProduction(environment: "Main", collection: "Shop", values: [:], raised: ["Other/Main"]))
+    }
+
+    func testWhatAnAgentNeeds() {
+        XCTAssertEqual(APIAgentGate.decide(methods: ["GET"], production: false, run: false, productionAllowed: false), .free)
+        XCTAssertEqual(APIAgentGate.decide(methods: ["options", "HEAD"], production: false, run: false, productionAllowed: false), .free)
+        XCTAssertEqual(APIAgentGate.decide(methods: ["PATCH"], production: false, run: false, productionAllowed: false), .ask)
+        XCTAssertEqual(APIAgentGate.decide(methods: ["GET"], production: false, run: true, productionAllowed: false), .ask)
+        XCTAssertEqual(APIAgentGate.decide(methods: ["GET"], production: true, run: false, productionAllowed: false), .refuse)
+        XCTAssertEqual(APIAgentGate.decide(methods: ["GET"], production: true, run: false, productionAllowed: true), .ask)
     }
 }

@@ -1016,7 +1016,16 @@ package final class E2ERunner {
                 }
                 let listed = await call("api_collections", [:])
                 check("an agent lists its checkout's collection", listed.contains("Shop API") && listed.contains("POST Echo — Echo.bru"), listed)
-                let sent = await call("api_send", ["request": "Echo"])
+                // A POST is asked first (API-G1): the tab, the method, the host, the environment.
+                let sending = Task { @MainActor in await call("api_send", ["request": "Echo"]) }
+                _ = await eventually(10) { MCPApprovals.shared.pending.contains { $0.confirmation.title.hasPrefix("An agent wants to send POST") } }
+                let question = MCPApprovals.shared.pending.first { $0.confirmation.title.hasPrefix("An agent wants to send POST") }
+                check(
+                    "an agent's POST is asked first, naming the tab and the environment",
+                    question?.confirmation.asker?.contains("Asked through MCP") == true && question?.confirmation.scope?.contains("Shop API") == true,
+                    "\(question?.confirmation.title ?? "-") · \(question?.confirmation.scope ?? "-") · \(question?.confirmation.asker ?? "-")")
+                if let question { MCPApprovals.shared.answer(question.id, typed: "") }
+                let sent = await sending.value
                 check("…sends a request and reads its tests", sent.contains("200 OK") && sent.contains("Tests: 2/2 passed"), sent)
             }
             tab.attachedCheckout = nil

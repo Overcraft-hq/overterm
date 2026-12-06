@@ -607,6 +607,12 @@ package final class APIWorkspace: ObservableObject {
         case panel
         case none
         case named(String)
+
+        /// The environment named; nil for the panel's or none.
+        package var name: String? {
+            if case .named(let name) = self { return name }
+            return nil
+        }
     }
 
     /// The environment picked for `collection`: the panel's pick for the
@@ -688,9 +694,125 @@ package final class APIWorkspace: ObservableObject {
         return setup
     }
 
-    /// Sends the request in `file` (its text as the editor holds it, saved or not).
+    // MARK: Production (API-G1, D-3 (b))
+
+    /// The environments raised to production by hand — the setting's; a
+    /// test's own.
+    package var raisedProduction: () -> [String] = { Settings.shared.apiProductionEnvironments }
+
+    /// Asks the person a production confirmation on the window: what was
+    /// typed, nil when cancelled. Nil without a window (tests): a send
+    /// that needs asking then isn't made.
+    package var confirm: ((WriteConfirmation) async -> String?)?
+
+    /// Production sends and runs waiting on their confirmation, so a
+    /// second ⌘↩ doesn't stack another sheet.
+    private var confirming: Set<URL> = []
+
+    /// Whether `environment` of `collection` is production: by its name,
+    /// a host its values name (its secrets left out), or by hand.
+    package func isProduction(_ environment: String?, in collection: BrunoCollection) -> Bool {
+        guard let environment, collection.environments.contains(where: { $0.name == environment }) else { return false }
+        return APIEnvironmentClass.isProduction(
+            environment: environment, collection: collection.name,
+            values: environmentValues(collection, name: environment, includeSecrets: false), raised: raisedProduction())
+    }
+
+    /// The method and URL a request would go out with on `choice` — its
+    /// variables filled in as far as they are known now, secrets left out:
+    /// for a question, never for sending.
+    package func target(of file: BruFile, at url: URL?, environment choice: EnvironmentChoice) -> (method: String, url: String, host: String) {
+        let setup = setup(for: url, file: file, environment: choice, includeSecrets: false)
+        var variables = APIVariables()
+        variables.collection = APIVariables.map(setup.collectionFile?.preRequestVars ?? [])
+        variables.environment = setup.environment
+        variables.folders = setup.folderFiles.map { APIVariables.map($0.preRequestVars) }
+        variables.request = APIVariables.map(file.preRequestVars)
+        variables.runtime = setup.runtime
+        variables.processEnv = setup.processEnv
+        let address = variables.interpolate(file.url)
+        let parsed = URL(string: address)
+        return (file.method.uppercased(), parsed.map { APIMCP.maskedURL($0) } ?? address, parsed?.host ?? address)
+    }
+
+    /// The question a person's own send is asked on production: anything
+    /// but GET, HEAD and OPTIONS, the environment's name typed. Nil when
+    /// none is needed.
+    package func productionQuestion(for file: BruFile, at url: URL) -> WriteConfirmation? {
+        guard let collection = collection(containing: url), case .named(let environment) = fixed(.panel, for: collection),
+            isProduction(environment, in: collection)
+        else { return nil }
+        let target = target(of: file, at: url, environment: .named(environment))
+        guard !APIEnvironmentClass.isSafe(target.method) else { return nil }
+        return WriteConfirmation(
+            title: "Send \(target.method) to \(target.host) on production?",
+            scope: APIAgentGate.scope(environment: environment, collection: collection.name, production: true), production: true,
+            detail: "\(file.name.isEmpty ? url.lastPathComponent : file.name)\n\(target.method) \(target.url)\n\nType “\(environment)” to send it.",
+            button: "Send", typedName: environment, critical: true, destroys: target.method == "DELETE")
+    }
+
+    /// The question a run is asked on production, the environment's name
+    /// typed. Nil when the run's environment isn't production.
+    package func productionRunQuestion(_ items: [APIItem], title: String, in collection: BrunoCollection) -> WriteConfirmation? {
+        guard case .named(let environment) = fixed(.panel, for: collection), isProduction(environment, in: collection) else { return nil }
+        let requests = items.flatMap(\.allRequests)
+        let writes = requests.filter { !APIEnvironmentClass.isSafe($0.method ?? "GET") }
+        let listed = writes.prefix(8).map { "\(($0.method ?? "GET").uppercased()) \($0.name)" }
+        return WriteConfirmation(
+            title: "Run “\(title)” on production?",
+            scope: APIAgentGate.scope(environment: environment, collection: collection.name, production: true), production: true,
+            detail: "\(requests.count) request\(requests.count == 1 ? "" : "s"), \(writes.count) of them not GET."
+                + (listed.isEmpty ? "" : "\n" + listed.joined(separator: "\n")) + (writes.count > listed.count ? "\n…" : "")
+                + "\n\nType “\(environment)” to run it.",
+            button: "Run", typedName: environment, critical: true, destroys: !writes.isEmpty)
+    }
+
+    /// Whether `typed` answers `question` — its name, trimmed.
+    private static func accepted(_ typed: String?, _ question: WriteConfirmation) -> Bool {
+        guard let typed else { return false }
+        guard let name = question.typedName else { return true }
+        return typed.trimmingCharacters(in: .whitespacesAndNewlines) == name
+    }
+
+    /// A run of the panel's, asked first on production (the Runner's Run
+    /// Again and the panel's Run both come here).
+    package func startRun(_ items: [APIItem], title: String, in collection: BrunoCollection, then: @escaping () -> Void = {}) {
+        guard let question = productionRunQuestion(items, title: title, in: collection) else {
+            runner.run(items, title: title, in: collection, workspace: self)
+            return then()
+        }
+        let key = collection.root.appendingPathComponent(".run")
+        guard !confirming.contains(key) else { return }
+        confirming.insert(key)
+        let confirm = confirm
+        Task { [weak self] in
+            let typed = await confirm?(question)
+            guard let self else { return }
+            self.confirming.remove(key)
+            guard Self.accepted(typed, question) else { return }
+            self.runner.run(items, title: title, in: collection, workspace: self)
+            then()
+        }
+    }
+
+    /// Sends the request in `file` (its text as the editor holds it, saved
+    /// or not) — on production, anything but a read once it is confirmed.
     package func send(_ file: BruFile, at url: URL) {
         let url = Self.key(url)
+        guard let question = productionQuestion(for: file, at: url) else { return dispatch(file, at: url) }
+        guard !confirming.contains(url) else { return }
+        confirming.insert(url)
+        let confirm = confirm
+        Task { [weak self] in
+            let typed = await confirm?(question)
+            guard let self else { return }
+            self.confirming.remove(url)
+            guard Self.accepted(typed, question) else { return }
+            self.dispatch(file, at: url)
+        }
+    }
+
+    private func dispatch(_ file: BruFile, at url: URL) {
         tasks[url]?.cancel()
         sending.insert(url)
         let setup = setup(for: url, file: file)

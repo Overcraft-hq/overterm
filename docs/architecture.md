@@ -3854,6 +3854,17 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   about the agent's own tab's checkout (`agentAPI(forPane:)`). The server
   runs while either tool set is given (`BrowserBridge.update`). The
   response's ✦ hands a request and what came back to an agent.
+  **Production** (API-G1, D-3 (b)): `APIEnvironmentClass` (pure) takes an
+  environment as production by its name or a host its values name
+  (Kubernetes' word rule), or by hand in `api.productionEnvironments` —
+  only ever raised, kept in settings.json, never in the collection. An
+  agent's GET, HEAD and OPTIONS go as they are; anything else and every
+  `api_run` is asked through `MCPApprovals` (`APIAgentGate`, `APIMCP.clear`:
+  the method, the host, the environment); production is refused unless
+  `api.agentProduction`, then asked every time with its name typed — the
+  file asked about is the one sent. A person's own send on production
+  other than a read, and any run there, waits for the environment's name
+  typed (`APIWorkspace.productionQuestion`, `startRun`, `confirm`).
 
 ### GraphQL
 
