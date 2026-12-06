@@ -16,7 +16,7 @@ package enum AgentToolsSummary {
     /// Every setting the rows read: what agents are given, which an agent
     /// already running doesn't see change (MCP-U4, `MCPToolListings`).
     package static let keys: Set<String> = [
-        "browser.agentControl", "api.agentControl", "notes.agentAccess", "notes.agentWrites", "database.agentAccess", "database.agentWrites",
+        "browser.agentControl", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentWrites", "database.agentAccess", "database.agentWrites",
         "docker.agentAccess", "docker.agentWrites", "kubernetes.agentAccess", "kubernetes.agentWrites", "activity.agentAccess", "terraform.agentAccess",
         "agents.gitAccess", "agents.coordination", "agents.openInFront",
     ]
@@ -35,7 +35,11 @@ package enum AgentToolsSummary {
             ? "off" : contexts.isEmpty ? "reads only" : "reads; asks to change \(contexts.joined(separator: ", ")), each asked"
         return [
             Row(feature: "Browser", state: on("browser.agentControl") ? "on" : "off", section: "Browser"),
-            Row(feature: "API client", state: on("api.agentControl") ? "on" : "off", section: "API Client"),
+            Row(
+                feature: "API client",
+                state: !on("api.agentControl")
+                    ? "off" : on("api.agentProduction") ? "reads; asks to send the rest, production too, each asked" : "reads; asks to send the rest, never production",
+                section: "API Client"),
             Row(feature: "Notes", state: on("notes.agentAccess") && on("notes.agentWrites") ? "reads; asks to add notes, each asked" : access("notes.agentAccess"), section: "Notes"),
             Row(feature: "Database", state: access("database.agentAccess", "database.agentWrites"), section: "Database"),
             Row(feature: "Docker", state: access("docker.agentAccess", "docker.agentWrites", writesSay: "asks to act"), section: "Docker"),

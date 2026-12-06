@@ -148,28 +148,36 @@ package struct APIRequestView: View {
     }
 
     /// The environment ⌘↩ sends with, and the panel's own menu to change
-    /// it. Not coloured: API environments have no production class yet
-    /// (docs/vocabulary.md, 8 — P10, decision D-3).
+    /// it. Production is said in it, in production's red
+    /// (docs/vocabulary.md, 8 — API-G1).
     @ViewBuilder private var environmentChip: some View {
         if let workspace = model.workspace, let collection = model.collection {
             let name = workspace.pickedEnvironment(for: collection)
+            let production = name.map { workspace.isProduction($0, in: collection) } ?? false
             Menu {
                 APIEnvironmentMenuItems(workspace: workspace, collection: collection, actions: workspace.actions)
             } label: {
-                Label(name ?? "No Environment", systemImage: "globe")
-                    .font(.system(size: ChromeMetrics.text(11)))
+                // Production said in the chip itself, in production's red.
+                Label(production ? "PRODUCTION · \(name ?? "")" : name ?? "No Environment", systemImage: production ? "exclamationmark.shield.fill" : "globe")
+                    .font(.system(size: ChromeMetrics.text(11), weight: production ? .semibold : .regular))
                     .lineLimit(1)
-                    .foregroundStyle(name == nil ? theme.text3 : theme.text2)
+                    .foregroundStyle(production ? Color(nsColor: WriteConfirmation.productionRed) : name == nil ? theme.text3 : theme.text2)
             }
             .menuStyle(.borderlessButton)
             .padding(.horizontal, 8)
             .frame(height: ChromeMetrics.row(22))
-            .background(Capsule().fill(theme.rowHover.opacity(0.7)))
+            .background(
+                Capsule().fill(production ? Color(nsColor: WriteConfirmation.productionRed).opacity(0.16) : theme.rowHover.opacity(0.7))
+            )
             // A long name is cut, never let to squeeze the URL.
             .frame(maxWidth: 170)
             .fixedSize(horizontal: false, vertical: true)
-            .help("The environment Send uses — the API panel's pick for this collection")
-            .accessibilityLabel(Text(verbatim: "Environment: \(name ?? "None")"))
+            .help(
+                production
+                    ? "A production environment: a request that may change something is asked first, its name typed"
+                    : "The environment Send uses — the API panel's pick for this collection"
+            )
+            .accessibilityLabel(Text(verbatim: "Environment: \(production ? "PRODUCTION · " : "")\(name ?? "None")"))
             .accessibilityIdentifier("apiRequestEnvironment")
         }
     }

@@ -559,6 +559,7 @@ package final class Settings: ObservableObject {
     package var apiVerifyTLS: Bool { bool("api.verifyTLS") }
     package var apiDiscoverServers: Bool { bool("api.discoverServers") }
     package var apiAgentControl: Bool { apiEnabled && bool("api.agentControl") }
+    package var apiAgentProduction: Bool { apiAgentControl && bool("api.agentProduction") }
     package var notesEnabled: Bool { bool("notes.enabled") }
     package var notesVaultPath: String { string("notes.vaultPath") }
     package var notesAgentAccess: Bool { notesEnabled && bool("notes.agentAccess") }
