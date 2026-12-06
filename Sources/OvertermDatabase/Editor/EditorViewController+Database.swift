@@ -26,7 +26,8 @@ extension EditorViewController {
         }
         console.confirmWrite = { [weak self] confirmation in
             guard let window = self?.view.window else { return false }
-            return await confirmation.ask(on: window) != nil
+            // A production connection's name typed, where it is asked (D-3).
+            return DatabaseProduction.accepts(await confirmation.ask(on: window), for: confirmation)
         }
         console.confirmDiscard = { [weak self] edits in
             guard let window = self?.view.window else { return false }
@@ -158,7 +159,8 @@ extension EditorViewController {
     /// two consoles side by side, the question says which one.
     package func confirmDestructive(_ sql: String, why: String, on connection: DatabaseConnection) async -> Bool {
         guard let window = view.window else { return false }
-        return await SQLConsole.destructiveQuestion(sql, why: why, on: connection).ask(on: window) != nil
+        let question = SQLConsole.destructiveQuestion(sql, why: why, on: connection)
+        return DatabaseProduction.accepts(await question.ask(on: window), for: question)
     }
 }
 

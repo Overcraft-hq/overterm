@@ -349,6 +349,7 @@ version is tagged `v<version>`.
 - MCP inspector: a server that says its tools, resources or prompts changed is read again, and one asking for its roots is told the checkout
 - API client: a request with AWS Sig v4 auth is signed and sent — access key, secret, session token, service and region — instead of saying to run it with bru; Copy as cURL carries the same signature
 - API client: Update from OpenAPI reads a document again against its collection — its new operations added, no request written over, the ones that differ or are gone listed
+- Database: a connection can be production — suggested from its name, host or database, marked by hand in its form — with a red chip in the panel, the console and its results; there its destroying statements, row saves, stopped sessions and every agent write are asked with its name typed
 
 ## 1.6.8 — 2026-11-26
 

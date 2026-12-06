@@ -69,30 +69,34 @@ package final class SQLConsole: ObservableObject {
     /// connection by name and where it is, the whole statement with every
     /// character visible, then why it destroys — what an agent's write is
     /// shown with (`DatabaseMCP.allow`). Pure.
+    /// On production, its name typed (D-3).
     package static func destructiveQuestion(_ sql: String, why: String, on connection: DatabaseConnection) -> WriteConfirmation {
-        WriteConfirmation(
-            title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
-            detail: VisibleText.displayed(sql) + "\n\n" + why, button: "Run", cancel: "Don't Run", destroys: true)
+        DatabaseProduction.guarded(
+            WriteConfirmation(
+                title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
+                detail: VisibleText.displayed(sql) + "\n\n" + why, button: "Run", cancel: "Don't Run", destroys: true), on: connection)
     }
 
     /// The question a statement confirmed by its name typed is asked with:
     /// the statement, why it destroys, the name as the field's placeholder. Pure.
     package static func namedQuestion(_ sql: String, name: String, why: String?, on connection: DatabaseConnection) -> WriteConfirmation {
-        WriteConfirmation(
-            title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
-            detail: VisibleText.displayed(sql) + (why.map { "\n\n\($0)" } ?? "") + "\n\nType “\(name)” to run it.", button: "Run",
-            cancel: "Don't Run", typedName: name, critical: true, destroys: true)
+        DatabaseProduction.guarded(
+            WriteConfirmation(
+                title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
+                detail: VisibleText.displayed(sql) + (why.map { "\n\n\($0)" } ?? "") + "\n\nType “\(name)” to run it.", button: "Run",
+                cancel: "Don't Run", typedName: name, critical: true, destroys: true), on: connection)
     }
 
     /// The question a statement with a preview is asked with (a Kafka
     /// offset reset, a Connect config's UPDATE or REPLACE): the statement,
     /// then what its preview read — each partition's or key's old → new. Pure.
     package static func previewQuestion(_ sql: String, preview: QueryResult, on connection: DatabaseConnection) -> WriteConfirmation {
-        WriteConfirmation(
-            title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
-            detail: VisibleText.displayed(sql) + "\n\n" + connection.kind.previewText(preview)
-                + (connection.kind.previewNote(of: sql).map { "\n\n" + $0 } ?? ""),
-            button: "Run", cancel: "Don't Run", destroys: true)
+        DatabaseProduction.guarded(
+            WriteConfirmation(
+                title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
+                detail: VisibleText.displayed(sql) + "\n\n" + connection.kind.previewText(preview)
+                    + (connection.kind.previewNote(of: sql).map { "\n\n" + $0 } ?? ""),
+                button: "Run", cancel: "Don't Run", destroys: true), on: connection)
     }
 
     /// The statements in order, each a tab. One with a preview is asked
@@ -124,7 +128,10 @@ package final class SQLConsole: ObservableObject {
                     guard typed?.trimmingCharacters(in: .whitespacesAndNewlines) == name else { return }
                     continue
                 }
-                if Settings.shared.databaseConfirmDestructive, let why = session.connection.kind.danger(of: sql), !(await confirm(sql, why)) {
+                // Production asks whatever the setting says (D-3).
+                if Settings.shared.databaseConfirmDestructive || session.connection.isProduction, let why = session.connection.kind.danger(of: sql),
+                    !(await confirm(sql, why))
+                {
                     return
                 }
             }

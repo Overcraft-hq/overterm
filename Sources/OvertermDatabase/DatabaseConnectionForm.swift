@@ -86,6 +86,7 @@ package struct DatabaseConnectionForm: View {
                 default: serverFields
                 }
                 Toggle("Read-only — refuse anything that writes", isOn: $connection.readOnly)
+                productionField
             }
             .formStyle(.grouped)
             .frame(minHeight: 300)
@@ -99,6 +100,25 @@ package struct DatabaseConnectionForm: View {
         }
         .padding(20)
         .frame(width: 500)
+    }
+
+    /// Production (D-3): suggested from what it names, and then said, not
+    /// switched off — the class is only raised by hand.
+    @ViewBuilder private var productionField: some View {
+        if let why = DatabaseClassifier.suggestion(for: connection) {
+            Toggle(isOn: .constant(true)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Production — writes asked with its name typed")
+                    Text(verbatim: "Suggested by \(why); a production name isn't lowered by hand.")
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(true)
+            .accessibilityIdentifier("databaseFormProduction")
+        } else {
+            Toggle("Production — writes asked with its name typed", isOn: $connection.markedProduction)
+                .accessibilityIdentifier("databaseFormProduction")
+        }
     }
 
     @ViewBuilder private var serverFields: some View {

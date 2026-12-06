@@ -196,14 +196,17 @@ package enum DatabaseMCP {
         let note = danger ?? (connection.kind == .duckdb ? DuckText.outside(statement) : nil)
         // A Kafka topic's delete: its name typed, as in the console.
         let name = connection.kind.typedName(of: statement)
-        let confirmation = WriteConfirmation(
-            title: "An agent wants to run this on “\(connection.name)”",
-            detail: VisibleText.displayed(statement) + (note.map { "\n\n\($0)" } ?? "") + (preview.map { "\n\n" + connection.kind.previewText($0) } ?? "")
-                + (name.map { "\n\nType “\($0)” to run it." } ?? ""),
-            button: "Run It", cancel: "Don't Run", typedName: name, critical: name != nil, asker: await MCPAsker.current(), destroys: danger != nil || preview != nil)
+        // On production, every agent write is asked with the connection's
+        // name typed (D-3) — a topic's name instead where one is asked.
+        let confirmation = DatabaseProduction.guarded(
+            WriteConfirmation(
+                title: "An agent wants to run this on “\(connection.name)”",
+                detail: VisibleText.displayed(statement) + (note.map { "\n\n\($0)" } ?? "") + (preview.map { "\n\n" + connection.kind.previewText($0) } ?? "")
+                    + (name.map { "\n\nType “\($0)” to run it." } ?? ""),
+                button: "Run It", cancel: "Don't Run", typedName: name, critical: name != nil, asker: await MCPAsker.current(),
+                destroys: danger != nil || preview != nil), on: connection)
         let typed = try await MCPApprovals.shared.ask(confirmation)
-        guard let name else { return typed != nil }
-        return typed?.trimmingCharacters(in: .whitespacesAndNewlines) == name
+        return DatabaseProduction.accepts(typed, for: confirmation)
     }
 
     /// Set by tests and the E2E runner: answers instead of the alert.
@@ -220,6 +223,7 @@ package enum DatabaseMCP {
             var line = "- \(connection.name): \(connection.kind.title)"
             if !connection.database.isEmpty { line += storage ? ", bucket \(connection.database)" : ", \(connection.database)" }
             if connection.readOnly { line += " (read-only)" }
+            if connection.isProduction { line += " (production: every write asked, its name typed)" }
             return line
         }.joined(separator: "\n")
     }

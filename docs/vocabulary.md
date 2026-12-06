@@ -82,10 +82,11 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 8. **Production**: a write there is asked and the target's name typed;
    nothing is locked. The class is suggested from names and only raised
    by hand; a setting edited outside the page is held until confirmed
-   (`SettingsHeldBanner`). *Today:* Kubernetes contexts, Terraform roots
-   and API environments (`APIEnvironmentClass`, `api.productionEnvironments`);
-   database connections and remote Docker engines have no class yet — P10
-   (#20), decision D-3 (#45).
+   (`SettingsHeldBanner`). *Today:* Kubernetes contexts, Terraform roots,
+   API environments (`APIEnvironmentClass`, `api.productionEnvironments`)
+   and database connections (`DatabaseProduction`, DB-G2 — its mark kept
+   in `connections.json`, not settings.json, so not held); remote Docker
+   engines have no class yet — P10 (#20), decision D-3 (#45).
 
 ## Words
 

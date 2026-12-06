@@ -251,10 +251,15 @@ package struct DatabaseServerView: View {
     }
 
     private func ask(_ stop: SessionStop, _ session: DatabaseActivity) {
-        let confirmation = WriteConfirmation(
-            title: stop.title, scope: model.name, detail: stop.command + "\n\n" + stop.effect, button: stop.button, cancel: "Don't",
-            destroys: stop.terminate)
-        actions.confirm(confirmation) { _ in Task { await model.cancel(session, terminate: stop.terminate) } }
+        // On production, the connection's name typed (D-3).
+        let confirmation = model.guarded(
+            WriteConfirmation(
+                title: stop.title, scope: model.name, detail: stop.command + "\n\n" + stop.effect, button: stop.button, cancel: "Don't",
+                destroys: stop.terminate))
+        actions.confirm(confirmation) { typed in
+            guard DatabaseProduction.accepts(typed, for: confirmation) else { return }
+            Task { await model.cancel(session, terminate: stop.terminate) }
+        }
     }
 
     // MARK: Slow queries
@@ -538,6 +543,8 @@ package struct DatabaseUsersView: View {
                     : "\n\nType its name to drop it."),
             button: "Drop", typedName: user.name, critical: true, destroys: true)
         confirmation.cancel = "Cancel"
+        // On production too, the user's own name is the one typed (D-3).
+        confirmation = model.guarded(confirmation)
         actions.confirm(confirmation) { typed in
             // The name typed, or nothing is dropped.
             guard typed == user.name else { return model.refuse("“\(typed)” isn't \(user.name) — nothing was dropped.") }
@@ -556,9 +563,13 @@ package struct DatabaseUsersView: View {
 package enum UsersConfirm {
     package static func ask(_ title: String, _ statements: [UserStatement], button: String, model: DatabaseUsersModel, actions: DatabaseSlotActions) {
         let end = model.statementsAreSQL ? ";" : ""
-        let confirmation = WriteConfirmation(
-            title: title, scope: model.name, detail: statements.map { $0.shown + end }.joined(separator: "\n"), button: button)
-        actions.confirm(confirmation) { _ in Task { _ = await model.run(statements) } }
+        // On production, the connection's name typed (D-3).
+        let confirmation = model.guarded(
+            WriteConfirmation(title: title, scope: model.name, detail: statements.map { $0.shown + end }.joined(separator: "\n"), button: button))
+        actions.confirm(confirmation) { typed in
+            guard DatabaseProduction.accepts(typed, for: confirmation) else { return }
+            Task { _ = await model.run(statements) }
+        }
     }
 }
 

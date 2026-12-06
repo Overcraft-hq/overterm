@@ -190,6 +190,10 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     package var bigQueryAuth = BigQueryAuth.serviceAccount
     /// Only reads: anything that would write is refused before it is sent.
     package var readOnly = false
+    /// Production, marked by hand (D-3, DB-G2): it only raises — a name or
+    /// host that looks production is production whatever this says
+    /// (`isProduction`, `DatabaseClassifier`).
+    package var markedProduction = false
     /// S3: whose it is (its endpoint and addressing), bucket names in the
     /// path rather than the host (MinIO), and credentials from an AWS CLI
     /// profile instead of a key in the keychain.
@@ -262,7 +266,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, host, port, user, database, sslMode, filePath, project, location, bigQueryAuth, readOnly, provider,
             pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv,
-            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService
+            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService, markedProduction
     }
 
     package init(from decoder: Decoder) throws {
@@ -299,6 +303,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         tokenURL = try c.decodeIfPresent(String.self, forKey: .tokenURL) ?? ""
         oauthScope = try c.decodeIfPresent(String.self, forKey: .oauthScope) ?? ""
         kerberosService = try c.decodeIfPresent(String.self, forKey: .kerberosService) ?? ""
+        markedProduction = try c.decodeIfPresent(Bool.self, forKey: .markedProduction) ?? false
     }
 
     /// Where it is, for its row and its tooltip.

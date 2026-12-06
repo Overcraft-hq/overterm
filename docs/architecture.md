@@ -4244,6 +4244,19 @@ destroying statement are there too).
   0600. A statement that destroys is asked with the connection's name and
   where it is, every character shown (`SQLConsole.destructiveQuestion`), as
   an agent's write is.
+- **Production** (D-3, DB-G2; `DatabaseProduction.swift`): Kubernetes' and
+  Terraform's model. `DatabaseClassifier` suggests it from the name, host,
+  database or bucket, project (`prod`/`prd`/`production`/`live`, a digit run
+  allowed, as a word); `markedProduction`, kept in `connections.json`, only
+  raises it — the form's switch is shown on and greyed when a name suggests
+  it. `isProduction` puts `ProductionChip` on the panel's row, the
+  console's bar and over its result tabs; every ask a write goes through on
+  it — the console's destroying statements (asked whatever Settings says),
+  previews and named deletes, a row save, a session stopped, the Users
+  page, every agent write — is made by `DatabaseProduction.guarded`: the
+  scope `PRODUCTION · name` in red, the connection's name typed (a topic's
+  or a user's instead where one is asked), checked by `accepts`. Nothing is
+  locked.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,

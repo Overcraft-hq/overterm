@@ -25,7 +25,7 @@ final class SecurityPatchTests: XCTestCase {
         let statement = "DELETE FROM orders WHERE note = '" + String(repeating: "x", count: 500) + "' OR 1 = 1"
         let question = SQLConsole.destructiveQuestion(statement, why: "Every row it matches goes.", on: connection)
         XCTAssertEqual(question.title, "Run this on “orders-prod”?")
-        XCTAssertEqual(question.scope, "PostgreSQL · shop@db.example.internal:5432/orders")
+        XCTAssertEqual(question.scope, "PRODUCTION · orders-prod · PostgreSQL · shop@db.example.internal:5432/orders", "its name says production (D-3)")
         XCTAssertTrue(question.detail.contains("OR 1 = 1"), "the whole statement, past 400 characters")
         XCTAssertTrue(question.detail.hasSuffix("Every row it matches goes."))
         XCTAssertTrue(question.destroys, "Return is Don't Run's (D-1)")

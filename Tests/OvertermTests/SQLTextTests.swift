@@ -104,6 +104,6 @@ final class DatabaseMCPTests: XCTestCase {
         connection.database = "shop"
         connection.readOnly = true
         let text = DatabaseMCP.describe([connection], storage: false)
-        XCTAssertEqual(text, "- Prod: PostgreSQL, shop (read-only)")
+        XCTAssertEqual(text, "- Prod: PostgreSQL, shop (read-only) (production: every write asked, its name typed)")
     }
 }

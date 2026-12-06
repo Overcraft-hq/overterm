@@ -56,6 +56,8 @@ package struct SQLConsoleView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .accessibilityIdentifier("consoleConnection")
+            // Production said beside its name, in the bar and over its results (D-3).
+            if console.connection?.isProduction == true { ProductionChip() }
             if let session = console.session, session.connection.kind.isObservability {
                 RangeMenu(session: session, theme: theme)
             } else if let session = console.session, !session.schemas.isEmpty {
@@ -173,6 +175,7 @@ package struct SQLConsoleView: View {
     private var tabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
+                if console.connection?.isProduction == true { ProductionChip(compact: true).padding(.trailing, 4) }
                 ForEach(Array(console.runs.enumerated()), id: \.element.id) { index, run in
                     let picked = run.id == (console.current?.id)
                     HStack(spacing: 4) {
