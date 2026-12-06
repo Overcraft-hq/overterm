@@ -130,6 +130,16 @@ package enum AppEnvironment {
         ghosttyConfigFiles.first { file in FileManager.default.fileExists(atPath: file.path) }
     }
 
+    /// The Ghostty config Settings opens ("Open Your Ghostty Config") and
+    /// makes only on Create: the first of `ghosttyConfigFiles` that is
+    /// there, else XDG's `ghostty/config`. An isolated run's is a file in
+    /// its own support folder — never the user's, opened or made.
+    package static var editableGhosttyConfig: URL {
+        if isIsolated { return supportDirectory.appendingPathComponent("ghostty-config/config") }
+        return ghosttyConfigFile ?? ghosttyConfigFiles.first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ghostty/config")
+    }
+
     /// Every file libghostty loads by default (`ghostty_config_load_default_files`),
     /// whether or not it is there: XDG's `ghostty/config` and `config.ghostty`,
     /// then macOS's Application Support ones. What a fresh install reads to
