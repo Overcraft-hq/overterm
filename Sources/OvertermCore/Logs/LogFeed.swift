@@ -82,6 +82,19 @@ package final class LogFeed: ObservableObject {
         prepended += 1
     }
 
+    /// Older lines of several sources, each older than its own source's
+    /// first line but perhaps newer than another's (a quiet service's first
+    /// line is hours before a chatty one's): merged in by time, in time
+    /// order themselves. Only as many as `keep` has room for, the newest of
+    /// them; the text view keeps the line read, as for `prepend`.
+    package func insertOlder(_ older: [LogLine]) {
+        let room = Self.keep - lines.count
+        guard !older.isEmpty, room > 0 else { return }
+        lines = Self.merged(Array(older.suffix(room)), lines)
+        revision += 1
+        prepended += 1
+    }
+
     package func clear() {
         lines = []
         revision += 1

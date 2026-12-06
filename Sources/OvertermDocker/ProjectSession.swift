@@ -79,9 +79,12 @@ package final class ProjectSession: ObservableObject {
     private var olderLoad: Task<Void, Never>?
 
     /// Scrolled to the oldest line: what each service's container has
-    /// before it, merged by time and put in front — as many as the feed
-    /// has room for, up to `ContainerSession.olderTail` a container. The
-    /// start only once every container's engine gave its whole log.
+    /// before its own oldest line shown — a quiet service's is hours before
+    /// a chatty one's, and one time for all would skip the chatty one's
+    /// lines in between — merged by time among the rest
+    /// (`LogFeed.insertOlder`): as many as the feed has room for, up to
+    /// `ContainerSession.olderTail` a container. The start only once every
+    /// container's engine gave its whole log.
     package func loadOlder() {
         guard !loadingOlder, !reachedStart, !feed.lines.isEmpty, feed.lines.count < LogFeed.keep else { return }
         let sources = followers.values.compactMap { $0.source as? DockerLogSource }
@@ -103,7 +106,7 @@ package final class ProjectSession: ObservableObject {
             }
             guard let self, !Task.isCancelled else { return }
             self.loadingOlder = false
-            self.feed.prepend(DockerLogSource.older(merged, than: self.feed.lines))
+            self.feed.insertOlder(merged)
             self.reachedStart = ended
         }
     }

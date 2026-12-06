@@ -153,6 +153,33 @@ final class DockerLogsTests: XCTestCase {
         XCTAssertEqual(fake.requests.count, asked, "at the start: nothing more is asked")
     }
 
+    /// A quiet service's lines shown go back hours before a chatty one's:
+    /// each is asked for what is older than its own oldest line, so the
+    /// chatty one's lines in between come in, merged by time, not skipped.
+    func testAProjectsQuietServiceLeavesNoGapInAChattyOnesLog() async throws {
+        let chatty = fake.add(name: "shop-web-1", project: "shop", workingDir: "/Users/me/shop", service: "web")
+        let quiet = fake.add(name: "shop-cron-1", project: "shop", workingDir: "/Users/me/shop", service: "cron")
+        for index in 0..<300 { fake.log(quiet, "cron \(index)", at: stamp(-100_000 + index)) }
+        for index in 0..<1500 { fake.log(chatty, "web \(index)", at: stamp(index)) }
+        model.start()
+        try await eventually("the project") { model.projects.first?.containers.count == 2 }
+        let session = ProjectSession(name: "shop", docker: model)
+        defer { session.close() }
+        session.follow(shown: true)
+        try await eventually("each service's last lines") { session.feed.lines.count == 400 }
+        session.loadOlder()
+        try await eventually("a first load") { session.feed.lines.count == 1500 && !session.loadingOlder }
+        XCTAssertEqual(session.feed.lines.filter { $0.source == "web" }.map(\.message), (300..<1500).map { "web \($0)" }, "the chatty one's, no gap")
+        XCTAssertEqual(session.feed.lines.filter { $0.source == "cron" }.map(\.message), (0..<300).map { "cron \($0)" })
+        XCTAssertFalse(session.reachedStart, "the chatty one has older lines")
+        session.loadOlder()
+        try await eventually("a second load") { session.feed.lines.count == 1800 && !session.loadingOlder }
+        XCTAssertEqual(session.feed.lines.filter { $0.source == "web" }.map(\.message), (0..<1500).map { "web \($0)" })
+        let stamps = session.feed.lines.compactMap(\.timestamp).map(LogFeed.sortable)
+        XCTAssertEqual(stamps, stamps.sorted(), "in time order")
+        XCTAssertTrue(session.reachedStart)
+    }
+
     /// A project's merged log: each service's older lines, merged by time
     /// and put in front.
     func testAProjectsOlderLinesAreMergedByTime() async throws {
