@@ -106,6 +106,15 @@ final class EditorDocumentTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), "two\n")
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "one\n", "the old file is left as it was")
 
+        // A link at the new name stays a link: its target is written.
+        let real = dir.appendingPathComponent("real.txt")
+        try "old\n".write(to: real, atomically: true, encoding: .utf8)
+        let link = dir.appendingPathComponent("link.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        try doc.save("three\n", as: link)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), real.path, "still a link")
+        XCTAssertEqual(try String(contentsOf: real, encoding: .utf8), "three\n")
+
         // Never text that is no file's, nor one read as Latin-1.
         let virtual = EditorDocument()
         virtual.loadVirtual(dir.appendingPathComponent("pod.yaml"), text: "kind: Pod\n")
