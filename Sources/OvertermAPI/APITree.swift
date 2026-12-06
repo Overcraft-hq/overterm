@@ -93,6 +93,24 @@ extension APIWorkspace {
         takeKeyboard()
     }
 
+    /// A request opened from elsewhere (⌘K): picked in the tree, its folders
+    /// opened — so the tree's ⌘↩ sends this one, not the row picked before.
+    /// Nothing changes for a file the picked collection hasn't read.
+    package func revealInTree(_ url: URL) {
+        guard let collection else { return }
+        let path = url.standardizedFileURL.path
+        func find(_ items: [APIItem], _ folders: [String]) -> [String]? {
+            for item in items {
+                if item.url.standardizedFileURL.path == path { return folders + [item.id] }
+                if let children = item.children, let found = find(children, folders + [item.id]) { return found }
+            }
+            return nil
+        }
+        guard let chain = find(collection.tree.children ?? [], []), let picked = chain.last else { return }
+        treeExpanded.formUnion(chain.dropLast())
+        treeSelection = picked
+    }
+
     /// ↓/↑: the next or previous row — the first (last) when none is picked.
     package func moveTreeSelection(by step: Int) {
         let rows = treeRows

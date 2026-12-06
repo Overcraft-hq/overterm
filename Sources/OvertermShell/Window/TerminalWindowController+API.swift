@@ -104,7 +104,10 @@ extension TerminalWindowController {
                 id: "api.request.\(request.url.path)", group: .api, title: "\(request.method.uppercased()) \(request.name)",
                 subtitle: ([collection.name] + (request.folder.isEmpty ? [] : [request.folder])).joined(separator: " / "),
                 symbol: "arrow.left.arrow.right"
-            ) { [weak self] _, _ in self?.openInEditor(request.url) }
+            ) { [weak self] _, _ in
+                self?.apiWorkspace.revealInTree(request.url)
+                self?.openInEditor(request.url)
+            }
         }
         let current = apiWorkspace.environmentName
         for name in apiWorkspace.paletteEnvironments where name != current {

@@ -235,6 +235,26 @@ final class APIWorkspaceTests: XCTestCase {
         XCTAssertNil(APITreeKey(keyCode: 51, modifiers: .option))
     }
 
+    /// A request opened from ⌘K is picked in the tree, its folder opened:
+    /// the tree's ⌘↩ then sends it, not the row picked before.
+    func testARequestOpenedElsewhereIsPickedInTheTree() throws {
+        let users = dir.appendingPathComponent("api/Users", isDirectory: true)
+        try FileManager.default.createDirectory(at: users, withIntermediateDirectories: true)
+        let ban = users.appendingPathComponent("Ban.bru")
+        try BruFile.newRequest(name: "Ban", url: "http://x", seq: 1).text.write(to: ban, atomically: true, encoding: .utf8)
+        try BruFile.newRequest(name: "Ping", url: "http://x", seq: 1).text.write(
+            to: dir.appendingPathComponent("api/Ping.bru"), atomically: true, encoding: .utf8)
+        let workspace = APIWorkspace(secrets: MemorySecretStore(), scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        workspace.treeSelection = workspace.treeRows.first { $0.item.name == "Ping" }?.id
+        XCTAssertFalse(workspace.treeRows.contains { $0.item.name == "Ban" }, "its folder closed")
+        workspace.revealInTree(ban)
+        XCTAssertEqual(workspace.selectedTreeRow?.item.name, "Ban")
+        workspace.revealInTree(dir.appendingPathComponent("elsewhere.bru"))
+        XCTAssertEqual(workspace.selectedTreeRow?.item.name, "Ban", "a file the collection hasn't: left as it was")
+    }
+
     /// Move Up / Move Down (API-U11): only the siblings whose seq changes
     /// are written, and only that line of each; a folder's request moved
     /// into another goes last there; a folder never into itself.

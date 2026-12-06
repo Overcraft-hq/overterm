@@ -820,6 +820,7 @@ package final class E2ERunner {
         check(
             "…and opens it", await eventually(3) { self.app.editor?.active?.url?.lastPathComponent == "Missing.bru" },
             app.editor?.active?.url?.path ?? "none")
+        check("…picked in the tree too", api.selectedTreeRow?.item.name == "Missing", api.selectedTreeRow?.item.name ?? "none")
         app.showPalette(nil)
         app.palette.query = "Switch Environment"
         let titles = app.palette.results.map(\.title)
