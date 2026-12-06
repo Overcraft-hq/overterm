@@ -3938,7 +3938,11 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   request as written (variables filled in after them), the request as they
   left it, `vars:post-response`, post-response scripts, the assert block,
   tests — "sandwich" or "sequential" as `bruno.json`'s `scripts.flow` says.
-  `require` of an npm package says to use bru; with bru installed, the
+  `require` of an npm package says to use bru, and so does any `bru.*`
+  call Overterm lacks (API-G5: `sendRequest` and `runRequest` and the
+  cookie jar throw, the global environment's getters and setters and an
+  unknown name warn once, `sleep` returns at once saying it didn't
+  wait); with bru installed, the
   Runner's Run with bru runs the same in a terminal tab.
 - **In the editor** (`APIRequestModel`, `APIRequestView`,
   `EditorViewController+API`): a request `.bru` opens as a request over its

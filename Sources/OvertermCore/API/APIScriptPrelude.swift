@@ -31,6 +31,22 @@ package enum APIScriptPrelude {
           throw new Error("require('" + name + "') isn't available in Overterm's script runtime — run this collection with bru for npm packages.");
         }
 
+        // Bruno's calls Overterm doesn't have (API-G5): said once a script
+        // in its console, never a bare TypeError or a silent nothing.
+        var __said = {};
+        function __unsupportedText(name) {
+          return "bru." + name + " isn't supported in Overterm's script runtime — run this collection with bru.";
+        }
+        function __unsupported(name) {
+          if (__said[name]) return;
+          __said[name] = true;
+          __out.logs.push({ level: "warn", text: __unsupportedText(name) });
+        }
+        function __unsupportedCall(name) {
+          __unsupported(name);
+          throw new Error(__unsupportedText(name));
+        }
+
         function __interpolate(text) {
           if (typeof text !== "string") return text;
           return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, function (all, name) {
@@ -66,13 +82,36 @@ package enum APIScriptPrelude {
           getCollectionVar: function (name) { return (__in.collectionVars || {})[name]; },
           interpolate: function (text) { return __interpolate(text); },
           setNextRequest: function (name) { if (name === null) __out.stop = true; else __out.next = String(name); },
-          sleep: function (ms) { return Promise.resolve(); },
+          // No timers here: it returns at once, and says so.
+          sleep: function (ms) {
+            if (!__said.sleep) {
+              __said.sleep = true;
+              __out.logs.push({ level: "warn", text: "bru.sleep(" + __str(ms) + ") doesn't wait in Overterm's script runtime — run this collection with bru if it must." });
+            }
+            return Promise.resolve();
+          },
+          // What a request's answer is needed from: thrown, so the script stops where it is.
+          sendRequest: function () { __unsupportedCall("sendRequest"); },
+          runRequest: function () { __unsupportedCall("runRequest"); },
+          getGlobalEnvVar: function () { __unsupported("getGlobalEnvVar"); return undefined; },
+          setGlobalEnvVar: function () { __unsupported("setGlobalEnvVar"); },
+          getOauth2CredentialVar: function () { __unsupported("getOauth2CredentialVar"); return undefined; },
+          cookies: { jar: function () { __unsupportedCall("cookies.jar"); } },
           runner: {
             setNextRequest: function (name) { if (name === null) __out.stop = true; else __out.next = String(name); },
             skipRequest: function () { __out.skip = true; },
             stopExecution: function () { __out.stop = true; }
           }
         };
+        // Any other bru.<name>(…): said, and nothing done.
+        if (typeof Proxy === "function") {
+          bru = new Proxy(bru, {
+            get: function (target, name) {
+              if (typeof name !== "string" || name in target || name === "then" || name === "toJSON" || name.indexOf("__") === 0) return target[name];
+              return function () { __unsupported(name + "()"); return undefined; };
+            }
+          });
+        }
 
         function __headerName(headers, name) {
           var lower = String(name).toLowerCase();
