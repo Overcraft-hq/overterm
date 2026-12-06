@@ -68,5 +68,37 @@ extension E2ERunner {
         check("Esc clears the filter", notes.query.isEmpty && notes.keyRow == nil, notes.query)
         app.focusSelectedTerminal()
     }
+
+    /// NOTE-U9: the graph's filter — typed into its field as AppKit hands
+    /// it on, Return through the field's own command.
+    func notesGraphFilterChecks() async {
+        guard let pane = app.diffItem?.viewController.view else { return check("the right-hand pane is there", false) }
+        _ = await eventually(3) {
+            Self.find(NSTextField.self, in: pane, where: { $0.placeholderAttributedString?.string == NotesGraphView.filterPlaceholder }) != nil
+        }
+        guard let field = Self.find(NSTextField.self, in: pane, where: { $0.placeholderAttributedString?.string == NotesGraphView.filterPlaceholder })
+        else { return check("the graph has a filter", false) }
+        field.stringValue = "Sta"
+        field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+        Self.accessibilityTree(true)
+        check(
+            "the graph's filter says what it found",
+            await eventually(3) { Self.accessibilityElement("notesGraphFound", in: pane)?.text.contains("1 found") == true },
+            Self.accessibilityElement("notesGraphFound", in: pane)?.text ?? "not shown")
+        check(
+            "the folders' colours are said",
+            Self.accessibilityElement("notesGraphLegend", in: pane)?.text.contains("Projects") == true,
+            Self.accessibilityElement("notesGraphLegend", in: pane)?.text ?? "not shown")
+        check(
+            "each note is its own element to VoiceOver",
+            Self.accessibilityElementTexts(pane).contains { $0.hasPrefix("Plan, in Projects") }, "\(Self.accessibilityElementTexts(pane).prefix(20))")
+        Self.accessibilityTree(false)
+        _ = field.delegate?.control?(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        check(
+            "Return opens the note it found",
+            await eventually(3) { self.app.editor?.active?.url?.lastPathComponent == "Start.md" }, app.editor?.active?.url?.lastPathComponent ?? "none")
+        _ = field.delegate?.control?(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        check("Esc clears it", await eventually(2) { field.stringValue.isEmpty }, field.stringValue)
+    }
 }
 #endif

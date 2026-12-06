@@ -248,6 +248,7 @@ extension E2ERunner {
         app.openNote(plan)
         app.showNotesGraph(nil)
         check("Graph View takes the right-hand pane", app.rightPane.mode == .graph && app.diffItem?.isCollapsed == false)
+        await notesGraphFilterChecks()
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty {
             await pause(1.5)
             app.captureWindow(to: (png as NSString).deletingPathExtension + "-graph.png")

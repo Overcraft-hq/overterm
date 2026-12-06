@@ -283,6 +283,7 @@ version is tagged `v<version>`.
 - ⌘-click on a pane's port pill opens the server at once; View ▸ Panes ▸ Open This Pane's Server (no key by default, bind one in Settings) opens the focused pane's server, or offers a menu when it has several
 - Activity: the meters show the Mac's network in and out and its disks' reads and writes a second
 - Notes: the panel works from the keyboard — the arrows walk the tree, Return opens, `m` opens a row's menu, Space, F2 and ⌘⌫ as in Files; in the filter ↑↓ move, Return opens the first match and Esc clears; VoiceOver says each row and pane entry as a button
+- Notes: Graph View finds a note by name — what it finds lit and centred, ↑↓ step through it, Return opens it — shows or hides orphans and notes not written yet, colours notes by their top-level folder with a legend, and VoiceOver reads each note in it
 
 ## 1.6.8 — 2026-11-26
 
