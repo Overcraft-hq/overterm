@@ -33,6 +33,7 @@ package struct SpotlightView: View {
                         placeholder: placeholder,
                         textColor: NSColor(theme.text),
                         onCommandSubmit: { model.selected.map { choose($0, .openExternally) } })
+                    if model.root != nil { switches }
                 }
                 .frame(height: ChromeMetrics.row(44))
                 .padding(.horizontal, 14)
@@ -60,6 +61,37 @@ package struct SpotlightView: View {
             .padding(.horizontal, 16)
             .padding(.top, 40)
         }
+    }
+
+    /// How the checkout's contents are searched (EDIT-G5): Match Case,
+    /// Whole Word, Regular Expression — VS Code's Aa, ab, .*. They take no
+    /// keyboard: the query keeps it.
+    private var switches: some View {
+        HStack(spacing: 2) {
+            toggle("Aa", help: "Match Case (file contents)", id: "matchCase", isOn: $model.options.matchCase)
+            toggle("ab", help: "Whole Word (file contents)", id: "wholeWord", isOn: $model.options.wholeWord, underline: true)
+            toggle(".*", help: "Regular Expression (file contents)", id: "regex", isOn: $model.options.regex)
+        }
+    }
+
+    private func toggle(_ label: String, help: String, id: String, isOn: Binding<Bool>, underline: Bool = false) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            Text(verbatim: label)
+                .underline(underline)
+                .font(.system(size: ChromeMetrics.text(12), weight: .semibold, design: .monospaced))
+                .foregroundStyle(isOn.wrappedValue ? theme.text : theme.text3)
+                .frame(width: 26, height: ChromeMetrics.row(22))
+                .background(RoundedRectangle(cornerRadius: 5).fill(isOn.wrappedValue ? theme.selected : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .help(help)
+        .accessibilityLabel(help)
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+        .accessibilityIdentifier("spotlight.\(id)")
     }
 
     /// All, Files, Notes, Terminal — with what each holds; ⇥ steps through.

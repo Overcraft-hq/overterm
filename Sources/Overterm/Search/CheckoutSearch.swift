@@ -75,11 +75,15 @@ package enum CheckoutSearch {
         /// The search itself failed: `items` is empty for that, not
         /// because nothing matched.
         package let failed: Bool
+        /// git refused the pattern — a regular expression it can't read —
+        /// in its words (EDIT-G5); `failed` is set too.
+        package let refused: String?
 
-        package init(_ items: [Item], cut: Bool, failed: Bool = false) {
+        package init(_ items: [Item], cut: Bool, failed: Bool = false, refused: String? = nil) {
             self.items = items
             self.cut = cut
             self.failed = failed
+            self.refused = refused
         }
 
         package static var failure: Found { Found([], cut: false, failed: true) }
@@ -109,6 +113,42 @@ package enum CheckoutSearch {
         return Found(scored.prefix(limit).map(\.0), cut: scored.count > limit)
     }
 
+    /// How a content search reads its query (EDIT-G5): literal and
+    /// case-insensitive unless switched — Match Case, Whole Word, Regular
+    /// Expression (git grep's extended ones, `-E`).
+    package struct Options: Equatable, Sendable {
+        package var matchCase: Bool
+        package var wholeWord: Bool
+        package var regex: Bool
+
+        package init(matchCase: Bool = false, wholeWord: Bool = false, regex: Bool = false) {
+            self.matchCase = matchCase
+            self.wholeWord = wholeWord
+            self.regex = regex
+        }
+    }
+
+    /// git grep's arguments for `query`: -z, NUL between path, line and
+    /// text, so any file name survives; -F or -E; -i unless Match Case; -w
+    /// for Whole Word; a line more a file than kept, to tell it was cut.
+    /// The query after -e, never read as an option. Pure.
+    package static func grepArguments(_ query: String, options: Options = Options(), perFile: Int) -> [String] {
+        var arguments = ["grep", "-z", "-n", "-I", options.regex ? "-E" : "-F"]
+        if !options.matchCase { arguments.append("-i") }
+        if options.wholeWord { arguments.append("-w") }
+        return arguments + ["--no-color", "--untracked", "--max-count=\(perFile + 1)", "-e", query]
+    }
+
+    /// What git said of a regular expression it couldn't read — `fatal:
+    /// command line, 'a(': Unmatched ( or \(` — as the line under the
+    /// chips; nil when its error was something else. Pure.
+    package static func regexRefusal(stderr: String) -> String? {
+        guard let line = stderr.split(separator: "\n").first(where: { $0.contains("fatal: command line,") }) else { return nil }
+        guard let quote = line.range(of: "': ", options: .backwards) else { return "Not a regular expression git can read" }
+        let reason = line[quote.upperBound...].trimmingCharacters(in: .whitespaces)
+        return reason.isEmpty ? "Not a regular expression git can read" : "Not a regular expression git can read: \(reason)"
+    }
+
     /// Lines containing `query` (literal, case-insensitive), a few per file.
     /// git grep has no overall limit: a two-letter query in a big repo
     /// printed a few lines of nearly every file (~0.8 s, megabytes) to show
@@ -122,18 +162,18 @@ package enum CheckoutSearch {
     /// `grep`'s, saying whether it was cut: git is asked for a line more a
     /// file than is kept, so a file with more says so; else the overall
     /// limit, or git's output stopped.
-    package static func search(_ query: String, in root: URL, limits: Limits) async -> Found<ContentMatch> {
+    package static func search(_ query: String, in root: URL, limits: Limits, options: Options = Options()) async -> Found<ContentMatch> {
         guard query.count >= 2 else { return .nothing }
-        // -z: NUL between path, line and text, so any file name survives;
-        // exit 1 means no matches, any other exit a failure. Cancelling the
+        // Exit 1 means no matches, any other exit a failure. Cancelling the
         // task stops git.
         var output: String
         do {
             output = try await Git.run(
-                ["grep", "-z", "-n", "-I", "-F", "-i", "--no-color", "--untracked", "--max-count=\(limits.perFile + 1)", "-e", query],
-                in: root, success: [0, 1], outputLimit: limits.output)
+                grepArguments(query, options: options, perFile: limits.perFile), in: root, success: [0, 1], outputLimit: limits.output)
         } catch is CancellationError {
             return .nothing
+        } catch let error as GitError where options.regex {
+            return Found([], cut: false, failed: true, refused: regexRefusal(stderr: error.stderr))
         } catch {
             return .failure
         }
