@@ -140,10 +140,13 @@ package enum CheckoutSearch {
     }
 
     /// What git said of a regular expression it couldn't read — `fatal:
-    /// command line, 'a(': Unmatched ( or \(` — as the line under the
-    /// chips; nil when its error was something else. Pure.
+    /// -e option, 'a(': parentheses not balanced`, the pattern's origin
+    /// first: `-e option` for one passed with `-e`, as ours is, `command
+    /// line` for one without — as the line under the chips; nil when its
+    /// error was something else. Pure.
     package static func regexRefusal(stderr: String) -> String? {
-        guard let line = stderr.split(separator: "\n").first(where: { $0.contains("fatal: command line,") }) else { return nil }
+        let origins = ["fatal: -e option,", "fatal: command line,"]
+        guard let line = stderr.split(separator: "\n").first(where: { line in origins.contains { line.hasPrefix($0) } }) else { return nil }
         guard let quote = line.range(of: "': ", options: .backwards) else { return "Not a regular expression git can read" }
         let reason = line[quote.upperBound...].trimmingCharacters(in: .whitespaces)
         return reason.isEmpty ? "Not a regular expression git can read" : "Not a regular expression git can read: \(reason)"

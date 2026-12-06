@@ -118,6 +118,9 @@ final class CheckoutSearchTests: XCTestCase {
         XCTAssertEqual(
             CheckoutSearch.regexRefusal(stderr: "fatal: command line, 'a(': Unmatched ( or \\(\n"),
             "Not a regular expression git can read: Unmatched ( or \\(")
+        XCTAssertEqual(
+            CheckoutSearch.regexRefusal(stderr: "fatal: -e option, 'needle(word': parentheses not balanced\n"),
+            "Not a regular expression git can read: parentheses not balanced", "a pattern passed with -e, as git grep is run")
         XCTAssertEqual(CheckoutSearch.regexRefusal(stderr: "fatal: command line, oops"), "Not a regular expression git can read")
         XCTAssertNil(CheckoutSearch.regexRefusal(stderr: "fatal: not a git repository (or any of the parent directories): .git"))
     }
