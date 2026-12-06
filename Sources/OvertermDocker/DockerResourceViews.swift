@@ -925,6 +925,7 @@ package struct DockerRunSheet: View {
                             Image(systemName: "xmark.circle.fill")
                         }
                         .buttonStyle(.plain).foregroundStyle(.tertiary).help("Leave \(ask.key) out" as String)
+                        .accessibilityLabel(Text(verbatim: "Leave \(ask.key) out"))
                     }
                 }
             }
@@ -1021,6 +1022,7 @@ package struct DockerModelsView: View {
             }
             .buttonStyle(.borderless)
             .help("Read again")
+            .accessibilityLabel("Read Again")
         }
     }
 

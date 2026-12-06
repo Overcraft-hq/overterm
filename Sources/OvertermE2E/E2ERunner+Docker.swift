@@ -200,8 +200,13 @@ extension E2ERunner {
         let saidNothing = await eventually(5) {
             self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.networks.empty", in: $0) } != nil || docker.networks.isEmpty
         }
+        // DOCK-U9: the icon buttons say what they are.
+        let keysSaid = self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.keysButton", in: $0) }?.text ?? ""
+        let filterSaid = self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.filter", in: $0) }?.text ?? ""
         Self.accessibilityTree(false)
         check("a list its filter empties says Nothing matches", saidNothing)
+        check("the keys button is labelled", keysSaid.contains("Keys"), keysSaid)
+        check("the filter says whose it is", filterSaid.contains("Networks"), filterSaid)
         page.filter = ""
         page.section = .containers
         check("and the containers' is where it was typed", page.filter == "name:web", page.filter)

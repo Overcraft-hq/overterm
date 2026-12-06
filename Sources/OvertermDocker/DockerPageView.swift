@@ -354,6 +354,7 @@ package struct DockerPageView: View {
                         page.filter = ""
                         focus = .list
                     }
+                    .accessibilityLabel(Text(verbatim: "Filter " + page.section.title))
                     .accessibilityIdentifier("docker.filter")
             }
             .padding(.horizontal, 8)
@@ -367,6 +368,8 @@ package struct DockerPageView: View {
             }
             .buttonStyle(.plain)
             .help("Keys (?)")
+            .accessibilityLabel("Keys")
+            .accessibilityIdentifier("docker.keysButton")
         }
         .padding(.horizontal, 20)
         .frame(height: 56)

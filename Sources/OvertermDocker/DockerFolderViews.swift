@@ -71,6 +71,7 @@ package struct DockerFolderList<Browser: DockerFolderBrowsing>: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Copy files or folders from the Mac into \(shown) — or drop them on the list" as String)
+                .accessibilityLabel("Copy Files Here")
                 .accessibilityIdentifier("docker.files.copyHere")
                 Button {
                     browser.open(shown)
@@ -79,6 +80,7 @@ package struct DockerFolderList<Browser: DockerFolderBrowsing>: View {
                 }
                 .buttonStyle(.borderless)
                 .help("List it again")
+                .accessibilityLabel("List Again")
                 .accessibilityIdentifier("docker.files.reload")
             }
             .padding(.horizontal, 12)

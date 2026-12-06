@@ -273,6 +273,7 @@ package struct ProjectDetailView: View {
         .buttonStyle(.plain)
         .foregroundStyle(theme.text2)
         .help(help)
+        .accessibilityLabel(Text(verbatim: help))
     }
 }
 

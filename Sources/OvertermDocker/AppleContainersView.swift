@@ -86,6 +86,7 @@ package struct AppleContainersView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(!apple.isInstalled)
+            .accessibilityLabel("Apple Containers Actions")
             .accessibilityIdentifier("docker.apple.menu")
         }
     }
