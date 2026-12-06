@@ -83,8 +83,23 @@ extension TerminalWindowController {
     package func containerExecLine(_ box: AgentContainerPane, script: String?) -> String {
         AgentContainerSpec.execLine(
             container: box.name, worktree: box.worktree, script: script,
-            passing: BrowserBridge.shared.isServing ? [BrowserBridge.tokenVariable] : [],
+            passing: (BrowserBridge.shared.isServing ? [BrowserBridge.tokenVariable] : []) + Self.portVariables(of: box.worktree),
             endpoint: Self.agentContainerEngine?.endpoint ?? DockerModel.shared.endpoint)
+    }
+
+    /// The port block's variables (`PORT`, the range, the named ones), by
+    /// name: the pane's host shell has them (`TaskPortReservations`), and
+    /// the exec takes their values from it — the same numbers are published.
+    package static func portVariables(of worktree: String) -> [String] {
+        guard let block = TaskPortReservations.shared.block(containing: worktree) else { return [] }
+        return Array(block.environment.keys).sorted()
+    }
+
+    /// The pane's facts from its container's record.
+    package static func containerPane(_ record: AgentContainerRecord, agent: Agent?) -> AgentContainerPane {
+        AgentContainerPane(
+            name: record.name, worktree: record.worktree, image: record.image, agent: agent, identityVolume: record.identityVolume,
+            ports: record.ports ?? [])
     }
 
     /// `terminal` is a pane of `box`: its chip, its line, its MCP config
@@ -98,6 +113,8 @@ extension TerminalWindowController {
         }
         AgentContainerPanes.shared.register(box, tag: terminal.processTag, config: config)
         Self.installAgentContainerStop()
+        // After the pane is in a tab: a turn later.
+        DispatchQueue.main.async { [weak self] in self?.startAgentContainerPorts() }
     }
 
     /// A new pane in `box` running `script` there. `types`: its line is
@@ -145,18 +162,21 @@ extension TerminalWindowController {
                 let branch = task ?? checkout.worktree.split(separator: "/").last.map(String.init) ?? "task"
                 let taken = Set(try await engine.containers(all: true).map(\.name)).union(AgentContainerStore().load().map(\.name))
                 let name = AgentContainerSpec.containerName(repository: checkout.repository, branch: branch, taken: taken)
+                let block = TaskPortReservations.shared.block(containing: checkout.worktree)
                 let spec = AgentContainerSpec(
                     name: name, image: AgentContainers.image, checkout: checkout, task: branch, identity: await AgentContainers.identity(of: worktree),
-                    mcpFolder: AgentContainers.mcpFolder(name).path, limits: .defaults(engineCPUs: info.NCPU, engineMemory: info.MemTotal))
+                    mcpFolder: AgentContainers.mcpFolder(name).path, limits: .defaults(engineCPUs: info.NCPU, engineMemory: info.MemTotal),
+                    ports: block.map { Array($0.range) } ?? [], claudeVolume: AgentContainerSpec.claudeVolumeName(repository: checkout.repository),
+                    owner: AgentContainers.owner)
                 record = try await AgentContainers.make(spec, on: engine)
             }
-            try await engine.start(agentContainer: record.id)
+            try await AgentContainers.wake(record.id, on: engine)
         } catch let problem as AgentContainerNotOpened {
             throw problem
         } catch {
             throw stopped(error.localizedDescription + (error.localizedDescription.hasSuffix(".") ? "" : "."))
         }
-        let box = AgentContainerPane(name: record.name, worktree: record.worktree, image: record.image, agent: agent)
+        let box = Self.containerPane(record, agent: agent)
         let script = TaskSetup.firstLine(setup: setup, agent: agent.map { containerAgentLine($0, arguments: arguments, mode: mode) })
         let terminal = makeContainerPane(box, script: script, types: startAgent, fontSize: store.selected?.terminal.inheritedSettings().fontSize)
         addTab(terminal, .folder, agent: agent, after: store.selected, in: record.worktree)
@@ -206,7 +226,7 @@ extension TerminalWindowController {
         guard let path, let record = AgentContainers.record(for: URL(fileURLWithPath: path, isDirectory: true)) else {
             return .containerGone("This pane’s agent ran in a container, and none is recorded for this worktree any more.")
         }
-        return .contained(AgentContainerPane(name: record.name, worktree: record.worktree, image: record.image, agent: resume.agent))
+        return .contained(Self.containerPane(record, agent: resume.agent))
     }
 
     /// A restored container pane attached again: its container looked up
@@ -223,7 +243,7 @@ extension TerminalWindowController {
             if let engine = Self.agentContainerEngine, let record = AgentContainers.record(for: URL(fileURLWithPath: box.worktree, isDirectory: true)) {
                 do {
                     if try await AgentContainers.exists(record, on: engine) {
-                        try await engine.start(agentContainer: record.id)
+                        try await AgentContainers.wake(record.id, on: engine)
                     } else {
                         gone = "This pane’s agent ran in the container \(box.name), which no longer exists."
                         AgentContainers.forget(record)
@@ -266,6 +286,8 @@ extension TerminalWindowController {
                 guard AgentContainerPanes.shared.count(in: box.name) == 0, let engine = agentContainerEngine,
                     let record = AgentContainers.record(for: URL(fileURLWithPath: box.worktree, isDirectory: true)), record.name == box.name
                 else { return }
+                // A suspended tab's, paused: woken first, then stopped.
+                if (try? await engine.container(record.id))?.State.Paused == true { try? await engine.perform(.unpause, on: record.id) }
                 try? await engine.stop(agentContainer: record.id)
             }
         }

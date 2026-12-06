@@ -14,7 +14,14 @@ extension DockerPageModel {
         act: ((DockerEngine.ContainerAction) -> Void)? = nil
     ) -> [ResourceVerb] {
         let targets = targets ?? [container]
-        let act = act ?? { [weak self] action in self?.act(action, on: targets) }
+        // Asked first where the engine's class says (DOCK-G1): the page's
+        // own act asks itself; another's (the panel's) is asked here.
+        let act: (DockerEngine.ContainerAction) -> Void =
+            if let act {
+                { [weak self] action in self?.guardedAct(action, on: targets) { act($0) } }
+            } else {
+                { [weak self] action in self?.act(action, on: targets) }
+            }
         let endpoint = docker.endpoint
         let running = container.state == .running
         let notRunning = running ? nil : "It isn't running."
@@ -34,7 +41,7 @@ extension DockerPageModel {
         verbs += [
             ResourceVerb(title: "Restart", symbol: "arrow.clockwise", place: .button, key: "r") { act(.restart) },
             ResourceVerb(title: "Shell in a Tab", label: "Shell", symbol: "terminal", place: .button, key: "e", unavailable: notRunning) {
-                [weak self] in self?.actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil)
+                [weak self] in self?.guardedExec(container, "Open a shell") { self?.actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil) }
             },
         ]
         // A database's own client, signed in from its env (DockerClient).
@@ -43,7 +50,7 @@ extension DockerPageModel {
             verbs.append(
                 ResourceVerb(
                     title: "Open \(client.program) in a Tab", label: client.program, symbol: "cylinder", place: .button, key: "q", unavailable: notRunning
-                ) { [weak self] in self?.openClient(container) })
+                ) { [weak self] in self?.guardedExec(container, "Open \(client.program)") { self?.openClient(container) } })
         }
         if let url = docker.ports(of: container).first?.url {
             verbs.append(
@@ -57,7 +64,9 @@ extension DockerPageModel {
         }
         verbs += [
             ResourceVerb(title: "Debug Shell Beside It", symbol: "ladybug", key: "E", unavailable: notRunning) { [weak self] in
-                self?.actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
+                self?.guardedExec(container, "Open a debug shell") {
+                    self?.actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
+                }
             },
             ResourceVerb(title: "Follow Logs in a Tab", symbol: "text.alignleft", key: "t") { [weak self] in
                 self?.actions?.run(DockerCommands.followLogs(of: container, endpoint: endpoint), nil)
@@ -173,7 +182,7 @@ extension DockerPageModel {
         let lasting = project.containers.filter { !$0.isOneOff }
         let facts = composeFacts(for: project)
         func run(_ verb: String, _ action: DockerEngine.ContainerAction, _ containers: [ContainerSummary]) {
-            if let act { act(action, containers) } else { compose(verb, project) }
+            if let act { guardedAct(action, on: containers) { act($0, containers) } } else { compose(verb, project) }
         }
         var verbs = [
             ResourceVerb(title: "Up (in a Tab)", label: "Up", symbol: "play.fill", place: .button, key: "u") { [weak self] in self?.compose("up", project) }
@@ -316,7 +325,7 @@ extension DockerPageModel {
             ResourceVerb(
                 title: "Restart", symbol: "arrow.clockwise", place: .button, unavailable: lasting.isEmpty ? "Compose hasn't made it yet." : nil
             ) { [weak self] in
-                if let act { act(.restart, lasting) } else { self?.act(.restart, on: lasting) }
+                if let act { self?.guardedAct(.restart, on: lasting) { act($0, lasting) } } else { self?.act(.restart, on: lasting) }
             },
             ResourceVerb(title: "Show Its Logs", label: "Logs", symbol: "text.alignleft", place: .button, unavailable: never) { [weak self] in
                 if let showLogs { showLogs(service) } else { self?.showLogs(of: service, in: project) }

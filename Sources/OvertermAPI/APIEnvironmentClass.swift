@@ -1,20 +1,18 @@
 import Foundation
 
 /// Whether an API environment is production (P10, API-G1; decision D-3
-/// (b), Kubernetes' model): suggested by its name — the rule Kubernetes
-/// contexts and Terraform roots are classed by, `prod`, `prd`,
-/// `production` or `live` as a word — and raised by hand, never lowered:
+/// (b), Kubernetes' model): suggested by its name — `ProductionNames`,
+/// the rule Terraform roots, database connections and Docker engines are
+/// classed by: `prod`, `prd`, `production` or `live` as a word — and
+/// raised by hand, never lowered:
 /// a hand mark only adds production where the name doesn't say it.
 /// Pure.
 package enum APIEnvironmentClass {
-    private static let production = try! NSRegularExpression(
-        pattern: SettingsSchema.terraformDefaultProductionPattern, options: [.caseInsensitive])
-
-    /// The name says production. An environment's name is free text
-    /// ("Prod EU"): a space separates words as `-` does.
+    /// The name says production, by the rule every target shares
+    /// (`ProductionNames`). An environment's name is free text ("Prod
+    /// EU"): a space separates words as `-` does.
     package static func suggestsProduction(_ name: String) -> Bool {
-        let words = name.replacingOccurrences(of: " ", with: "-")
-        return production.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)) != nil
+        ProductionNames.matches(name.replacingOccurrences(of: " ", with: "-"))
     }
 
     /// Production: by its name, or marked so by hand.
@@ -42,7 +40,7 @@ package enum APIEnvironmentClass {
             title: "Send \(method.uppercased()) “\(request)” to production?",
             scope: scope(environment: environment, collection: collection), production: true,
             detail: "“\(environment)” is a production environment. Type “\(environment)” to send it.",
-            button: "Send", typedName: environment, critical: true)
+            button: "Send", typedName: environment, critical: true, destroys: true)
     }
 
     /// A person's run of a folder (or of requests that change something)
@@ -55,7 +53,7 @@ package enum APIEnvironmentClass {
             title: "Run “\(title)” on production?",
             scope: scope(environment: environment, collection: collection), production: true,
             detail: "\(count)\(changing). Type “\(environment)” to run them.",
-            button: "Run", typedName: environment, critical: true)
+            button: "Run", typedName: environment, critical: true, destroys: true)
     }
 
     /// Whether a person's run is asked on production: a folder always,

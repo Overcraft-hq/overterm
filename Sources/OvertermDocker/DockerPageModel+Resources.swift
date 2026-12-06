@@ -162,7 +162,8 @@ extension DockerPageModel {
     package func confirmRemove(models: [RunnerModel]) {
         guard !models.isEmpty, let engine = docker.engine, let place = modelsPlace else { return }
         let names = models.map(\.name)
-        actions?.confirmDestroying(
+        askDestroying(
+            .remove,
             models.count == 1 ? "Remove “\(names[0])”?" : "Remove \(models.count) models?",
             "Its files leave Model Runner's store; pulling it again downloads it all.", "Remove"
         ) { [weak self] in
@@ -412,7 +413,8 @@ extension DockerPageModel {
     package func confirmRemove(builds: [DockerBuildRecord]) {
         let removable = builds.filter { !$0.running }
         guard !removable.isEmpty else { return }
-        actions?.confirmDestroying(
+        askDestroying(
+            .remove,
             removable.count == 1 ? "Remove the record of “\(removable[0].name)”?" : "Remove \(removable.count) build records?",
             removable.count == 1
                 ? "Its steps, their output and how it went leave buildx's history. What it built stays."
@@ -745,7 +747,8 @@ extension DockerPageModel {
         let removable = images.filter { image in !docker.containers(using: image).contains { $0.state.isUp } }
         guard !removable.isEmpty else { return }
         let names = removable.map { $0.tags.first ?? $0.shortID }
-        actions?.confirmDestroying(
+        askDestroying(
+            .remove,
             removable.count == 1 ? "Remove “\(names[0])”?" : "Remove \(removable.count) images?",
             "Their layers go unless another image shares them. An image is pulled or built again when it is next needed.", "Remove"
         ) { [weak self] in
@@ -771,7 +774,8 @@ extension DockerPageModel {
     package func confirmRemove(volumes: [VolumeSummary]) {
         let removable = volumes.filter { docker.containers(mounting: $0).isEmpty }
         guard !removable.isEmpty else { return }
-        actions?.confirmDestroying(
+        askDestroying(
+            .remove,
             removable.count == 1 ? "Remove the volume “\(removable[0].shortName)”?" : "Remove \(removable.count) volumes?",
             "Their data is deleted, and can't be brought back.", "Remove"
         ) { [weak self] in
@@ -802,7 +806,8 @@ extension DockerPageModel {
     package func confirmRemove(networks: [NetworkSummary]) {
         let removable = networks.filter { !$0.isBuiltIn && docker.containers(on: $0).isEmpty }
         guard !removable.isEmpty else { return }
-        actions?.confirmDestroying(
+        askDestroying(
+            .remove,
             removable.count == 1 ? "Remove the network “\(removable[0].Name)”?" : "Remove \(removable.count) networks?",
             "Nothing is on them. Compose makes its own again at the next up.", "Remove"
         ) { [weak self] in
@@ -838,6 +843,14 @@ extension DockerPageModel {
     /// The engine's prunes, in the order that frees most: containers first,
     /// so their images and volumes are unused by the time those go.
     package func cleanUp() {
+        cleaning = false
+        let name = engineGuard?.name ?? ""
+        guarded(.prune, "Clean Up \(name)?", "What nothing uses on the production engine \(name) is removed, as listed.", "Clean Up") { [weak self] in
+            self?.cleanUpNow()
+        }
+    }
+
+    private func cleanUpNow() {
         guard let engine = docker.engine else { return }
         let choice = cleanChoice
         // A volume a helper holds is in use, and a prune leaves it.

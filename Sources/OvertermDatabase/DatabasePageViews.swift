@@ -251,10 +251,12 @@ package struct DatabaseServerView: View {
     }
 
     private func ask(_ stop: SessionStop, _ session: DatabaseActivity) {
-        let confirmation = WriteConfirmation(
-            title: stop.title, scope: model.name, detail: stop.command + "\n\n" + stop.effect, button: stop.button, cancel: "Don't",
-            destroys: stop.terminate)
-        actions.confirm(confirmation) { _ in Task { await model.cancel(session, terminate: stop.terminate) } }
+        let confirmation = DatabaseServerModel.stopQuestion(stop, on: model.session?.connection)
+        actions.confirm(confirmation) { typed in
+            // Production's: only with the connection's name typed.
+            guard DatabaseProduction.accepts(typed, for: confirmation) else { return }
+            Task { await model.cancel(session, terminate: stop.terminate) }
+        }
     }
 
     // MARK: Slow queries

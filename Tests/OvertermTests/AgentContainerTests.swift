@@ -170,7 +170,7 @@ final class AgentContainerTests: XCTestCase {
         XCTAssertTrue(line.contains(#"--mount 'type=bind,"source=/Users/me/my work/shop,1","target=/Users/me/my work/shop,1"'"#), line)
         XCTAssertTrue(line.contains(#"--mount 'type=bind,"source=/Users/me/my work/shop,1/.git/config","#), line)
         XCTAssertTrue(line.contains("'GIT_AUTHOR_NAME=Ali Ünsal'"), line)
-        XCTAssertTrue(line.contains("-p 127.0.0.1::3000"), line)
+        XCTAssertTrue(line.contains("-p 127.0.0.1:3000:3000"), line)
         XCTAssertTrue(line.hasSuffix("overterm/agent:1 sleep infinity"), line)
         XCTAssertEqual(AgentContainerSpec.quote("=ls"), "'=ls'", "zsh expands a leading =")
     }
@@ -323,7 +323,7 @@ final class AgentContainerTests: XCTestCase {
 
         // What the engine was asked.
         let asked = try XCTUnwrap(fake.created(record.id))
-        XCTAssertEqual(asked.Image, "overterm/agent:1")
+        XCTAssertEqual(asked.Image, "overterm/agent:2")
         XCTAssertEqual(asked.User, "1000:1000")
         XCTAssertEqual(asked.Cmd, ["sleep", "infinity"])
         XCTAssertEqual(asked.Labels?["overterm.agent-container"], "1")

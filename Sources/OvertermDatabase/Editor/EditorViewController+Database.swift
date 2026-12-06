@@ -26,7 +26,7 @@ extension EditorViewController {
         }
         console.confirmWrite = { [weak self] confirmation in
             guard let window = self?.view.window else { return false }
-            return await confirmation.ask(on: window) != nil
+            return DatabaseProduction.accepts(await confirmation.ask(on: window), for: confirmation)
         }
         console.confirmDiscard = { [weak self] edits in
             guard let window = self?.view.window else { return false }

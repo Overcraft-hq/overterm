@@ -222,6 +222,7 @@ extension TerminalWindowController {
             var byPane: [ObjectIdentifier: [ListeningPort]] = [:]
             for (index, ports) in read.panePorts { byPane[ObjectIdentifier(panes[index])] = ports }
             if tab.panePorts != byPane { tab.panePorts = byPane }
+            if !agentContainerListening.isEmpty { mergeAgentContainerPanePorts(tab) }
             follow(read.agent, of: tab)
             notePaneAgents(tab, in: snapshot)
         }

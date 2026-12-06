@@ -112,6 +112,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // Every launch, once the window shows.
         FirstRun.remember(FirstRun.currentVersion, in: AppEnvironment.defaults)
         UpdateChecker.shared.checkIfDue()
+        // What a crash left of this app's agent containers (an isolated run's scenario calls it itself).
+        if !AppEnvironment.isIsolated { TerminalWindowController.sweepAgentContainersAtLaunch() }
         // After an update, the strip's What's New chip (onboarding 7.9):
         // never by itself in an isolated run — a scenario hands it a launch.
         if !AppEnvironment.isIsolated { UpdateChecker.shared.noteLaunch(Self.launch) }

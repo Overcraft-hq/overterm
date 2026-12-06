@@ -13,12 +13,29 @@ package struct AgentContainerPane: Equatable, Sendable {
     package var image: String
     /// The agent started in this pane; nil for a shell there (a split).
     package var agent: Agent?
+    /// Claude Code's identity volume, when the container has one: its
+    /// sign-in is kept there, a repository's for all its tasks.
+    package var identityVolume: String?
+    /// Its ports published at the same number on this Mac (the task's
+    /// port block); empty for none.
+    package var ports: [Int]
 
-    package init(name: String, worktree: String, image: String, agent: Agent? = nil) {
+    package init(name: String, worktree: String, image: String, agent: Agent? = nil, identityVolume: String? = nil, ports: [Int] = []) {
         self.name = name
         self.worktree = worktree
         self.image = image
         self.agent = agent
+        self.identityVolume = identityVolume
+        self.ports = ports
+    }
+
+    /// Its agent, where the pane's foreground (`names`, this Mac's
+    /// processes) is the `docker` that execs into it: the agent runs in the
+    /// container, out of this Mac's process tree, so the screen check
+    /// (`AgentScreenCheck`) would never look. Pure.
+    package func foregroundAgent(names: [String]) -> Agent? {
+        guard let agent, names.contains(where: { $0 == "docker" || $0 == "com.docker.cli" }) else { return nil }
+        return agent
     }
 
     /// The chip's words. Stage 1's network is Docker's default, and the
@@ -32,9 +49,25 @@ package struct AgentContainerPane: Equatable, Sendable {
             "In the Linux container \(name) (\(image)), as the user agent (uid 1000, no sudo): this worktree and the repository's shared .git are mounted at their own paths — its config, hooks and info read-only — and nothing else of this Mac's files: no home folder, no credentials, no Docker socket",
             "Network: Docker's default — the internet is open, and so is every service on this Mac's loopback through host.docker.internal (a database, another worktree's server, Overterm's bridge). The network policy isn't built yet",
             AgentContainerTools.note,
-            "Not built yet: Claude Code's sign-in inside the container (/login there), its attention signals, forwarded ports, Tab Info's processes",
+            identityVolume.map {
+                "Claude Code's sign-in, settings and transcripts are kept in the Docker volume \($0), this repository's: /login once in its first container — never this Mac's ~/.claude or keychain"
+            }
+                ?? "Claude Code's sign-in isn't kept for this container (it was made before the identity volume): /login in it, or remove it on Docker's page and Open in Container makes one that keeps it",
+            "Its notifications and progress reach this tab through docker exec's terminal, as a local agent's do; its questions are read off the screen too",
+            ports.isEmpty
+                ? "No ports are published: give the repository a port block (Task Scripts) and a new container publishes it"
+                : "Ports \(Self.span(ports)) are published on this Mac's 127.0.0.1 at the same numbers ($PORT inside is localhost:$PORT here); a server must listen on 0.0.0.0 in the container, not localhost",
+            "Suspend Tab pauses the container (docker pause) once every pane in it is suspended",
             "When the container's shell ends this pane closes; if Docker refuses the command, the shell left here is this Mac's",
         ].joined(separator: ". ") + "."
+    }
+
+    /// `42000–42009`, or the ports by commas when they aren't a run. Pure.
+    package static func span(_ ports: [Int]) -> String {
+        let sorted = ports.sorted()
+        guard let first = sorted.first, let last = sorted.last else { return "" }
+        if sorted.count > 1, last - first == sorted.count - 1 { return "\(first)–\(last)" }
+        return sorted.map(String.init).joined(separator: ", ")
     }
 
     /// The chip of a pane whose container couldn't be reached at a restore.
@@ -117,13 +150,14 @@ package enum AgentContainerOffer: Equatable, Sendable {
     }
 
     /// New Task's notes under a picked container, in order.
-    package static func notes(imageBuilt: Bool, image: String, hasTask: Bool, hasPin: Bool) -> [String] {
+    package static func notes(imageBuilt: Bool, image: String, hasTask: Bool, hasPin: Bool, hasPorts: Bool = false) -> [String] {
         var notes = [
             "Network: open — the internet, and every service on this Mac's loopback through host.docker.internal; the network policy isn't built yet",
             AgentContainerTools.note,
-            "Claude Code isn't signed in inside the container yet: /login there the first time",
+            "Claude Code signs in once a repository: /login in its first container, kept in a Docker volume of its own — never this Mac's ~/.claude or keychain",
         ]
         if hasTask { notes.append("The task's text isn't sent on its own: Overterm can't see the agent start inside a container yet") }
+        if hasPorts { notes.append("The port block is published on this Mac's 127.0.0.1 at the same numbers: a server must listen on 0.0.0.0 inside") }
         if hasPin { notes.append("The Kubernetes context isn't pinned there: the container has no kubeconfig") }
         if !imageBuilt { notes.append("The image \(image) isn't built on this engine yet: Build Image… first (a few minutes, in a tab)") }
         return notes
@@ -139,6 +173,10 @@ package final class AgentContainerPanes {
     package static let shared = AgentContainerPanes()
 
     private var panes: [String: AgentContainerPane] = [:]
+    /// The panes suspended now (Suspend Tab), by tag.
+    private var suspended: Set<String> = []
+    /// The containers Overterm paused for a suspension.
+    package private(set) var paused: Set<String> = []
     /// Each pane's MCP config in its container's folder, removed with it.
     private var configs: [String: URL] = [:]
     /// A container's last pane closed: stop it.
@@ -151,6 +189,35 @@ package final class AgentContainerPanes {
 
     package func contains(_ tag: String) -> Bool { panes[tag] != nil }
 
+    /// Whether `name` is an agent container a pane is in now.
+    package func isAgentContainer(_ name: String) -> Bool { panes.values.contains { $0.name == name } }
+
+    /// The panes in `container`, by tag.
+    package func tags(in container: String) -> [String] { panes.filter { $0.value.name == container }.map(\.key).sorted() }
+
+    /// A pane suspended or resumed: the containers that are now wholly
+    /// suspended — every pane in them — to pause, and those that were
+    /// paused and have a pane back, to unpause. Each said once.
+    package func suspension(of tags: [String], suspended now: Bool) -> (pause: [String], unpause: [String]) {
+        for tag in tags where panes[tag] != nil {
+            if now { suspended.insert(tag) } else { suspended.remove(tag) }
+        }
+        let touched = Set(tags.compactMap { panes[$0]?.name })
+        var pause: [String] = []
+        var unpause: [String] = []
+        for name in touched.sorted() {
+            let all = Set(self.tags(in: name))
+            if !all.isEmpty, all.isSubset(of: suspended), !paused.contains(name) {
+                paused.insert(name)
+                pause.append(name)
+            } else if !all.isSubset(of: suspended), paused.contains(name) {
+                paused.remove(name)
+                unpause.append(name)
+            }
+        }
+        return (pause, unpause)
+    }
+
     package func pane(_ tag: String) -> AgentContainerPane? { panes[tag] }
 
     /// How many panes are in `container` now.
@@ -160,7 +227,9 @@ package final class AgentContainerPanes {
     /// word to stop it.
     package func closed(_ tag: String) {
         if let config = configs.removeValue(forKey: tag) { try? FileManager.default.removeItem(at: config) }
+        suspended.remove(tag)
         guard let pane = panes.removeValue(forKey: tag) else { return }
+        if count(in: pane.name) == 0 { paused.remove(pane.name) }
         if count(in: pane.name) == 0 { lastClosed?(pane) }
     }
 

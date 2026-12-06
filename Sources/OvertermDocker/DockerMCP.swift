@@ -42,8 +42,11 @@ package enum DockerMCP {
             }
             return found
         }
-        if writes.contains(name), !Settings.shared.dockerAgentWrites {
-            throw BrowserMCP.ToolError.result(message: "Agents only read Docker here. The user can let agents act in Settings ▸ Docker.")
+        // DOCK-G1: a local engine as docker.agentWrites says; a remote or
+        // production one only where its docker.engines entry allows agents.
+        if writes.contains(name) {
+            let engine = docker.engineGuard ?? DockerEngineGuard(engineClass: .local, name: docker.runtime.name, scope: docker.runtime.name)
+            if let why = engine.agentRefusal(agentWrites: Settings.shared.dockerAgentWrites) { throw BrowserMCP.ToolError.result(message: why) }
         }
         switch name {
         case "docker_containers":
@@ -114,7 +117,12 @@ package enum DockerMCP {
             guard let action = string("action"), ["start", "stop", "restart", "pause", "unpause", "remove"].contains(action) else {
                 throw BrowserMCP.ToolError(message: "“action” is one of start, stop, restart, pause, unpause, remove.")
             }
-            guard try await allow("An agent wants to \(action) “\(target.name)”", target.Image + " — " + target.Status, destroys: action == "remove") else {
+            guard
+                try await allow(
+                    "An agent wants to \(action) “\(target.name)”", target.Image + " — " + target.Status, destroys: action == "remove",
+                    write: action == "remove" ? .remove : DockerWrite.of(DockerEngine.ContainerAction(rawValue: action) ?? .start), docker: docker
+                )
+            else {
                 throw BrowserMCP.ToolError.result(message: "The user declined.")
             }
             if action == "remove" {
@@ -141,7 +149,8 @@ package enum DockerMCP {
                 project, action: action, service: service, endpoint: docker.endpoint, files: ComposePortStore.shared.files(for: project))
             guard
                 try await allow(
-                    "An agent wants to run compose \(action) on “\(project.name)”" + (service.map { " (\($0))" } ?? ""), command, destroys: action == "down")
+                    "An agent wants to run compose \(action) on “\(project.name)”" + (service.map { " (\($0))" } ?? ""), command, destroys: action == "down",
+                    write: action == "down" ? .down : action == "stop" ? .stop : action == "restart" ? .restart : .other, docker: docker)
             else {
                 throw BrowserMCP.ToolError.result(message: "The user declined.")
             }
@@ -170,7 +179,7 @@ package enum DockerMCP {
             }
             // Quoted as a shell reads it: joined with spaces, where one
             // argument ended and the next began didn't show.
-            guard try await allow("An agent wants to run this in “\(target.name)”", command.map(DockerCommands.quote).joined(separator: " ")) else {
+            guard try await allow("An agent wants to run this in “\(target.name)”", command.map(DockerCommands.quote).joined(separator: " "), write: .exec, docker: docker) else {
                 throw BrowserMCP.ToolError.result(message: "The user declined.")
             }
             // An agent's command may never end, or never stop writing.
@@ -239,7 +248,7 @@ package enum DockerMCP {
         }
         if let problem = settings.problem { throw BrowserMCP.ToolError(message: problem) }
         guard let change = settings.update else { return BrowserMCP.textResult("\(target.name) already has those settings.") }
-        guard try await allow("An agent wants to change “\(target.name)”", settings.line(prefix: DockerCommands.prefix(for: docker.endpoint))) else {
+        guard try await allow("An agent wants to change “\(target.name)”", settings.line(prefix: DockerCommands.prefix(for: docker.endpoint)), docker: docker) else {
             throw BrowserMCP.ToolError.result(message: "The user declined.")
         }
         let warnings = try await engine.update(container: target.Id, change)
@@ -248,19 +257,46 @@ package enum DockerMCP {
             "\(target.name): \(settings.summary)." + compose + (warnings.isEmpty ? "" : " Docker says: " + warnings.joined(separator: " ")))
     }
 
-    /// `destroys`: a remove or a down — Return is "Don't"'s (D-1).
-    package static func allow(_ title: String, _ detail: String, destroys: Bool = false) async throws -> Bool {
+    /// Set by tests: answers a question that asks for the engine's name
+    /// with what was typed (nil: declined), instead of `askOverride`.
+    package static var typedOverride: ((String) -> String?)?
+
+    /// `destroys`: a remove or a down — Return is "Don't"'s (D-1). Every
+    /// question names the engine (DOCK-G1); on production `write` decides
+    /// whether its name is typed — a wrong one throws, nothing done — and
+    /// an engine that changed while it was asked stops it.
+    package static func allow(
+        _ title: String, _ detail: String, destroys: Bool = false, write: DockerWrite = .other, docker: DockerModel = .shared
+    ) async throws -> Bool {
         let shown = displayed(detail)
+        let engine = docker.engineGuard
+        let typedName: String? = if case .typed(let name) = engine?.gate(write) { name } else { nil }
+        let scope = engine?.questionScope
         // Who asks: the calling pane's tab and agent (MCPAsker).
         let asker = await MCPAsker.current()
-        if let answer = askOverride { return answer(([title, asker].compactMap(\.self) + [shown]).joined(separator: "\n")) }
-        // The one confirmation every write is asked with; all of it shown,
-        // never cut — the calling pane's sheet or Inbox card (MCPApprovals).
-        let docker = DockerModel.shared
-        let confirmation = WriteConfirmation(
-            title: title, scope: destroys ? docker.endpoint?.confirmationScope(runtime: docker.runtime) : nil, detail: shown, button: "Allow", cancel: "Don't",
-            asker: asker, destroys: destroys)
-        return try await MCPApprovals.shared.ask(confirmation) != nil
+        let text = ([title, asker, scope].compactMap(\.self) + [shown] + (typedName.map { ["Type \($0) to allow it."] } ?? [])).joined(separator: "\n")
+        let typed: String?
+        if let typedName, let answer = typedOverride {
+            typed = answer(text)
+        } else if let answer = askOverride {
+            typed = answer(text) ? (typedName ?? "") : nil
+        } else {
+            // The one confirmation every write is asked with; all of it shown,
+            // never cut — the calling pane's sheet or Inbox card (MCPApprovals).
+            let production = engine?.isProduction == true
+            let confirmation = WriteConfirmation(
+                title: title, scope: scope, production: production, detail: shown, button: "Allow", cancel: "Don't", typedName: typedName,
+                critical: production, asker: asker, destroys: destroys)
+            typed = try await MCPApprovals.shared.ask(confirmation)
+        }
+        guard let typed else { return false }
+        if let typedName, !DestructiveKeys.arms(typed, name: typedName) {
+            throw BrowserMCP.ToolError.result(message: "The name typed wasn't \(typedName): nothing was changed.")
+        }
+        guard docker.engineGuard == engine else {
+            throw BrowserMCP.ToolError.result(message: "The engine, or its settings, changed while it was asked: nothing was changed.")
+        }
+        return true
     }
 
     /// What a write's confirmation shows (`VisibleText.displayed`).

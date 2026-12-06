@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import OvertermDocker
 
 /// Tab Info: where the tab is, and what it is running.
 package struct TabInfoView: View {
@@ -50,6 +51,7 @@ package struct TabInfoView: View {
             header
             locationSection
             processSection
+            containerSection
             terraformSection
             portSection
             AgentCallsSection(log: .shared, panes: model.tab.terminals.map(\.processTag), theme: theme)
@@ -158,6 +160,39 @@ package struct TabInfoView: View {
                     .help("Real memory (RSS): \(Self.memory(model.totalMemory))" as String)
             }
             .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+        }
+    }
+
+    /// What runs in the agent containers its panes are in: `docker top`,
+    /// since this Mac's tree holds only the `docker` that execs there.
+    @ViewBuilder private var containerSection: some View {
+        ForEach(model.containerProcesses) { top in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: "In the container \(top.container)").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase)
+                    .foregroundStyle(theme.dimText)
+                if let problem = top.problem {
+                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(top.processes) { process in
+                                HStack(spacing: 8) {
+                                    Text(verbatim: process.pid).frame(width: 56, alignment: .trailing).foregroundStyle(theme.dimText)
+                                    Text(verbatim: process.user).frame(width: 64, alignment: .leading).foregroundStyle(theme.dimText)
+                                    Text(verbatim: ActivityText.title(process.command)).lineLimit(1).truncationMode(.middle)
+                                    Spacer(minLength: 0)
+                                }
+                                .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+                                .frame(height: ChromeMetrics.row(20))
+                                .help(Text(verbatim: "pid \(process.pid) in the container's VM — not this Mac's"))
+                            }
+                        }
+                    }
+                    .frame(height: CGFloat(min(max(top.processes.count, 1), 8)) * 20)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("tabInfo.container")
         }
     }
 

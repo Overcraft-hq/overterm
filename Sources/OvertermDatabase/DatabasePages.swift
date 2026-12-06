@@ -77,6 +77,15 @@ package final class DatabaseServerModel: ObservableObject {
     /// Sessions are cancelled only where the connection writes.
     package var canCancel: Bool { session?.connection.readOnly == false }
 
+    /// A session's stop as it is asked: the connection by name, the
+    /// command, what it does; on production its name typed. Pure.
+    package static func stopQuestion(_ stop: SessionStop, on connection: DatabaseConnection?) -> WriteConfirmation {
+        let question = WriteConfirmation(
+            title: stop.title, scope: connection?.name, detail: stop.command + "\n\n" + stop.effect, button: stop.button, cancel: "Don't",
+            destroys: stop.terminate)
+        return connection.map { DatabaseProduction.guarded(question, on: $0) } ?? question
+    }
+
     /// How a session is stopped here: the kind's own ways (none: not
     /// offered), else the SQL engines' two.
     package func stops(for activity: DatabaseActivity) -> [SessionStop] {

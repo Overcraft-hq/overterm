@@ -546,10 +546,19 @@ task — New Task's Isolation = container for Claude Code in a Linux
 project on Docker Desktop, Build Image…, the tab's `docker exec`, the
 chip, a split in the same container, restore, removal with the worktree,
 and the MCP config with the browser's and API client's tools only
-(docs/architecture.md, "The agent's Linux container"). Still open from
-stage 1: Claude Code's identity inside the container (spike 3), attention
-signals, forwarded ports, Tab Info's processes, Suspend as pause. Stage 2
-(the network policy) is not started.
+(docs/architecture.md, "The agent's Linux container"). Then (same day,
+"While it runs" there): Claude Code's folder on a named volume per
+repository (`CLAUDE_CONFIG_DIR`, `/login` once a repository, never the
+host's `~/.claude` or keychain); the screen check reading a contained
+pane's agent, OSC notifications and progress passing through `docker exec`'s
+terminal as they would locally; the task's port block published at the same
+numbers and its listeners read from `/proc/net/tcp*` for the pane's pills;
+Tab Info's processes by `docker top`; Suspend as `docker pause`; a launch
+sweep of this app's own unrecorded containers (an owner label). Still open
+from stage 1: spikes 3 and 5 below, which only the owner can run — the
+`claude setup-token` path stays unbuilt until spike 3 shows the token works
+in the container — and Codex in the image. Stage 2 (the network policy) is
+not started.
 
 ## What spikes 3 and 5 need from the owner
 

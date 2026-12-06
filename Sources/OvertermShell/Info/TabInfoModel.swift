@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OvertermDocker
 
 /// What Tab Info shows for one tab, refreshed while the popover is open:
 /// the census's light slice for its tab, every second while it is open
@@ -74,6 +75,11 @@ package final class TabInfoModel: ObservableObject {
     private static var diskCache: [URL: (at: Date, report: DiskReport)] = [:]
     package static let diskCacheLifetime: TimeInterval = 60
     @Published package private(set) var location: Location?
+    /// What runs in the containers its panes are in (`docker top`), read
+    /// with the session every 3 s while it is open; empty for none.
+    @Published package private(set) var containerProcesses: [AgentContainerTop] = []
+    /// How they are read: set by the window for a tab with a contained pane.
+    package var containerTop: (() async -> [AgentContainerTop])?
 
     /// How often its slice is read while it is open (6.12).
     package static let interval: Duration = .seconds(1)
@@ -139,9 +145,17 @@ package final class TabInfoModel: ObservableObject {
             self?.measureDisk()
             while !Task.isCancelled {
                 await self?.refreshSession()
+                await self?.refreshContainerProcesses()
                 try? await Task.sleep(for: .seconds(3))
             }
         }
+    }
+
+    /// The containers' processes, read now.
+    package func refreshContainerProcesses() async {
+        guard let containerTop else { return }
+        let tops = await containerTop()
+        if tops != containerProcesses { containerProcesses = tops }
     }
 
     package func stop() {

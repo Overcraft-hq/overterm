@@ -336,8 +336,9 @@ package enum SettingsSchema {
     package nonisolated(unsafe) static var entryFieldsStorage: [String: [SettingField]] = [:]
 
     /// The names that make a root production when its settings say
-    /// nothing (`TerraformClassifier.defaultPattern`).
-    package static let terraformDefaultProductionPattern = #"(^|[-_/.:@])(prod|prd|production|live)\d*([-_/.:@]|$)"#
+    /// nothing (`TerraformClassifier.defaultPattern`): the shared rule,
+    /// `ProductionNames.pattern`.
+    package static let terraformDefaultProductionPattern = ProductionNames.pattern
 
     package static let all: [SettingSpec] =
         general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + notifications
@@ -979,6 +980,11 @@ package enum SettingsSchema {
             key: "database.agentWrites", section: .database, group: "Agents", title: "Agents can ask to change the databases",
             help: "A statement that writes is shown to you in the window, and runs only if you say so. Read-only connections refuse it anyway.",
             kind: .toggle, defaultValue: .bool(false), requires: "database.agentAccess", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "database.agentWritesOnProduction", section: .database, group: "Agents", title: "Agents can ask to change production databases",
+            help:
+                "Off: an agent's write on a production connection — its name, host or database says prod, prd, production or live, or it is set so — is refused. On: asked every time, naming the tab, the agent and the connection, with the connection's name typed.",
+            kind: .toggle, defaultValue: .bool(false), requires: "database.agentWrites", heldWhenEditedOutside: true),
     ]
 
     private static let docker: [SettingSpec] = [
@@ -1019,8 +1025,14 @@ package enum SettingsSchema {
         SettingSpec(
             key: "docker.agentWrites", section: .docker, group: "Agents", title: "Agents can ask to change Docker",
             help:
-                "Start, stop, restart or remove a container, change its memory, CPUs or restart policy, run compose, exec in a container — each asked first — on the agent's window when it is in front, else in the Inbox — and run only if you say so.",
+                "Start, stop, restart or remove a container, change its memory, CPUs or restart policy, run compose, exec in a container — each asked first, naming the engine — on the agent's window when it is in front, else in the Inbox — and run only if you say so. On a remote or production engine only where its Engines entry sets agentWrites true.",
             kind: .toggle, defaultValue: .bool(true), requires: "docker.agentAccess", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "docker.engines", section: .docker, group: "Engines", title: "Each engine's own settings",
+            help:
+                "By the context's name, else the engine's host: its class (production, remote or local; unset, a production-looking name or host makes it production, an engine on this Mac local, the rest remote — set by hand it only raises), writable (false: Overterm changes nothing there, production included) and agentWrites (a remote or production engine's: agents may ask to change it only when true). On production, remove, down, Clean Up and a shell in a container ask with the engine's name typed; stop and restart ask first.",
+            kind: .entries(SettingEntries(noun: "engine", fields: entryFields("docker.engines"))), defaultValue: .entries([:]),
+            requires: "docker.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "docker.showAllContainers", section: .docker, group: "Panel", title: "The panel lists what runs elsewhere too",
             help:

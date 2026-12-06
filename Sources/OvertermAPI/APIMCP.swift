@@ -157,7 +157,7 @@ package enum APIMCP {
         let confirmation = WriteConfirmation(
             title: title, scope: scope, production: production,
             detail: VisibleText.displayed(detail) + (typed.map { "\n\nType “\($0)” to send it." } ?? ""), button: "Send It", cancel: "Don't Send",
-            typedName: typed, critical: production, asker: await MCPAsker.current())
+            typedName: typed, critical: production, asker: await MCPAsker.current(), destroys: production)
         let answer: String? = if let askOverride { askOverride(confirmation) } else { try await MCPApprovals.shared.ask(confirmation) }
         guard let answer, MCPApprovals.accepts(answer, name: typed) else { throw BrowserMCP.ToolError.result(message: APIAgentGate.declined) }
     }

@@ -190,6 +190,9 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     package var bigQueryAuth = BigQueryAuth.serviceAccount
     /// Only reads: anything that would write is refused before it is sent.
     package var readOnly = false
+    /// Set production by hand: raises the class its names suggest
+    /// (`isProduction`), never lowers it. Not a secret, so kept here.
+    package var production = false
     /// S3: whose it is (its endpoint and addressing), bucket names in the
     /// path rather than the host (MinIO), and credentials from an AWS CLI
     /// profile instead of a key in the keychain.
@@ -262,7 +265,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, host, port, user, database, sslMode, filePath, project, location, bigQueryAuth, readOnly, provider,
             pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv,
-            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService
+            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService, production
     }
 
     package init(from decoder: Decoder) throws {
@@ -280,6 +283,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         location = try c.decodeIfPresent(String.self, forKey: .location) ?? ""
         bigQueryAuth = try c.decodeIfPresent(BigQueryAuth.self, forKey: .bigQueryAuth) ?? .serviceAccount
         readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
+        production = try c.decodeIfPresent(Bool.self, forKey: .production) ?? false
         provider = try c.decodeIfPresent(StorageProvider.self, forKey: .provider) ?? .aws
         pathStyle = try c.decodeIfPresent(Bool.self, forKey: .pathStyle) ?? false
         awsProfile = try c.decodeIfPresent(String.self, forKey: .awsProfile) ?? ""

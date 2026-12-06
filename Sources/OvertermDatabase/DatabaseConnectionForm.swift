@@ -86,6 +86,7 @@ package struct DatabaseConnectionForm: View {
                 default: serverFields
                 }
                 Toggle("Read-only — refuse anything that writes", isOn: $connection.readOnly)
+                productionField
             }
             .formStyle(.grouped)
             .frame(minHeight: 300)
@@ -99,6 +100,21 @@ package struct DatabaseConnectionForm: View {
         }
         .padding(20)
         .frame(width: 500)
+    }
+
+    /// Production (DB-G2): suggested by its names — then on and fixed, a
+    /// hand change only raises — else set here by hand.
+    @ViewBuilder private var productionField: some View {
+        let suggested = connection.suggestedProduction
+        Toggle(
+            "Production — label it, and ask with its name typed before what destroys",
+            isOn: Binding(get: { connection.isProduction }, set: { connection.production = $0 })
+        )
+        .disabled(suggested != nil)
+        .accessibilityIdentifier("connectionProduction")
+        if let suggested {
+            Text(verbatim: "Its \(suggested) says production.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder private var serverFields: some View {

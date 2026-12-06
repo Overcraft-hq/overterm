@@ -204,21 +204,33 @@ extension E2ERunner {
         page.command?.text = "containers name:web"
         page.runCommand()
         check(":containers name:web filters the list", page.command == nil && page.section == .containers && page.filter == "name:web", page.filter)
-        // DOCK-U2: a section's filter stays with it.
+        // DOCK-U2: a section's filter stays with it. A network of this
+        // check's own: a list with none says "No networks", whatever the filter.
+        fake.addNetwork("ot-filtered")
         page.section = .networks
         check("another section has its own filter, empty", page.filter.isEmpty, page.filter)
         page.filter = "no-such-network"
         Self.accessibilityTree(true)
-        let saidNothing = await eventually(5) {
-            self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.networks.empty", in: $0) } != nil || docker.networks.isEmpty
+        func said(_ identifier: String) -> String {
+            self.app.pages.view(.docker).flatMap { Self.accessibilityElement(identifier, in: $0) }?.text ?? ""
         }
+        // The networks are read when their section first shows, a turn of
+        // the main queue after it is picked: until then the list has
+        // nothing to match and the page is drawn as the section before —
+        // each waited for by what it says.
+        let saidNothing = await eventually(5) { said("docker.networks.empty").contains("Nothing matches") }
         // DOCK-U9: the icon buttons say what they are.
-        let keysSaid = self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.keysButton", in: $0) }?.text ?? ""
-        let filterSaid = self.app.pages.view(.docker).flatMap { Self.accessibilityElement("docker.filter", in: $0) }?.text ?? ""
+        let keysSaid = said("docker.keysButton")
+        _ = await eventually(5) { said("docker.filter").contains("Networks") }
+        let filterSaid = said("docker.filter")
         Self.accessibilityTree(false)
-        check("a list its filter empties says Nothing matches", saidNothing)
+        check("a list its filter empties says Nothing matches", saidNothing, "\(docker.networks.count) networks")
         check("the keys button is labelled", keysSaid.contains("Keys"), keysSaid)
         check("the filter says whose it is", filterSaid.contains("Networks"), filterSaid)
+        // The engine as it was: the sections' own checks count its networks.
+        try? await docker.engine?.remove(network: "ot-filtered")
+        docker.load(.networks)
+        check("the check's network gone again", await eventually(5) { docker.networks.isEmpty }, "\(docker.networks.map(\.Name))")
         page.filter = ""
         page.section = .containers
         check("and the containers' is where it was typed", page.filter == "name:web", page.filter)
@@ -4328,8 +4340,10 @@ extension E2ERunner {
         await appleContainersChecks()
         await agentContainerChecks(fake)
         await agentContainerTaskChecks(fake)
+        await agentContainerRuntimeChecks(fake)
         await agentChecks(fake, web: web)
         await remoteChecks(socket: socket, web: web, folder: folder)
+        await dockerProductionChecks(fake, socket: socket)
         app.hideOverlay()
 
         // ⌥⌘P twice: back to the terminal, the page kept in the strip.

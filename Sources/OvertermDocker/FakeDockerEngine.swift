@@ -89,6 +89,11 @@ package final class FakeDockerEngine: @unchecked Sendable {
             package var Source: String
             package var Target: String
             package var ReadOnly: Bool?
+            /// A named volume's: the labels the engine gives it as it makes it.
+            package var VolumeOptions: VolumeOptions?
+        }
+        package struct VolumeOptions: Decodable, Equatable, Sendable {
+            package var Labels: [String: String]?
         }
         package struct PortBinding: Decodable, Equatable, Sendable {
             package var HostIp: String?
@@ -170,6 +175,11 @@ package final class FakeDockerEngine: @unchecked Sendable {
     private var imagePlatforms: [String: [ImagePlatform]] = [:]
     private var execs: [String: (container: String, command: [String])] = [:]
     private var runningExecs: Set<String> = []
+    /// What an exec of a command answers in a container, by its name
+    /// (`setExecAnswer`): an agent container's `/proc/net/tcp`.
+    private var execAnswers: [String: [[String]: String]] = [:]
+    /// `docker top`'s answer for a container, by its name (`setTop`).
+    private var tops: [String: (titles: [String], processes: [[String]])] = [:]
     private var committed: [Commit] = []
     /// What a committed image holds of a config, by its id.
     private var imageRecords: [String: ImageRecord] = [:]
@@ -941,6 +951,10 @@ package final class FakeDockerEngine: @unchecked Sendable {
             let frames = lines.reduce(into: Data()) { $0 += Self.frame($1.stream, $1.time + " " + $1.text + "\n") }
             if query["follow"] == "1" { return .follow(id, frames) }
             return .raw(200, frames, [("Content-Type", "application/vnd.docker.multiplexed-stream")])
+        case (.GET, "top") where locked({ tops[container.summary.name] != nil }):
+            let top = locked { tops[container.summary.name] }
+            let body = try? JSONSerialization.data(withJSONObject: ["Titles": top?.titles ?? [], "Processes": top?.processes ?? []])
+            return .json(200, body ?? Data())
         case (.GET, "top"):
             return .json(200, Data(#"{"Titles":["PID","USER","TIME","COMMAND"],"Processes":[["42","root","0:00","sleep infinity"],["57","nginx","0:01","nginx: worker process"]]}"#.utf8))
         case (.GET, "changes"):
@@ -1307,6 +1321,7 @@ package final class FakeDockerEngine: @unchecked Sendable {
 
     private func run(_ command: [String], in id: String) -> (Int, String, String) {
         if command == ["sh", "-c", "true"] { return (0, "", "") }
+        if let name = locked({ containers[id]?.summary.name }), let answer = locked({ execAnswers[name]?[command] }) { return (0, answer, "") }
         guard command.first == "sh", command.contains("overterm-ls"), let folder = command.last else {
             return (127, "", "\(command.first ?? ""): not found\n")
         }
@@ -1370,6 +1385,13 @@ package final class FakeDockerEngine: @unchecked Sendable {
         for name in Set(binds.values) where !name.hasPrefix("/") && locked({ !volumes.contains { $0.Name == name } }) {
             addVolume(name, size: 0, refCount: 0)
         }
+        // `Mounts`' named volumes (an agent container's identity): made with their labels.
+        for mount in request.HostConfig?.Mounts ?? [] where mount.Type == "volume" {
+            binds[mount.Target] = mount.Source
+            if locked({ !volumes.contains { $0.Name == mount.Source } }) {
+                addVolume(mount.Source, size: 0, refCount: 0, labels: mount.VolumeOptions?.Labels ?? [:])
+            }
+        }
         locked {
             containers[id]?.binds = binds
             containers[id]?.created = request
@@ -1429,6 +1451,12 @@ package final class FakeDockerEngine: @unchecked Sendable {
 
     /// What a container's create asked for.
     package func created(_ id: String) -> CreateRequest? { locked { containers[id]?.created } }
+
+    /// What `command` prints when exec'd in the container named `name`.
+    package func setExecAnswer(_ name: String, _ command: [String], stdout: String) { locked { execAnswers[name, default: [:]][command] = stdout } }
+
+    /// What `docker top` answers for the container named `name`.
+    package func setTop(_ name: String, titles: [String], processes: [[String]]) { locked { tops[name] = (titles, processes) } }
 
     /// The volume a path is in, and where in it: `/volume/conf/a` in a
     /// helper with `pgdata` at `/volume` → (pgdata, `conf/a`); the mount
