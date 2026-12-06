@@ -211,7 +211,13 @@ package enum DatabaseRowMenus {
             .item("Copy Name") { copy(table.name) },
             .item("Copy Qualified Name") { copy(qualified(table, on: connection)) },
             .item("Copy SELECT") { copy(select(table, limit: 100, on: connection)) },
-        ] + ddlEntry(table, connection: connection, session: session)
+        ] + ddlEntry(table, connection: connection, session: session) + importEntry(table, connection: connection, actions: actions)
+    }
+
+    /// Import CSV… (DB-G9): a table's, where rows are added — never a view's, nor on a read-only connection.
+    private static func importEntry(_ table: CatalogTable, connection: DatabaseConnection, actions: DatabaseActions) -> [RowMenuEntry] {
+        guard CSVImport.kinds.contains(connection.kind), !table.isView, !connection.readOnly else { return [] }
+        return [.divider, .item("Import CSV…") { actions.importCSV(connection, table) }]
     }
 
     /// Copy DDL (DB-G4): the table's definition, read when asked.

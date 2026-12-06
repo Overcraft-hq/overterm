@@ -37,6 +37,8 @@ package struct DatabaseActions {
     package var rename: (_ title: String, _ current: String, _ done: @escaping (String) -> Void) -> Void = { _, _, _ in }
     /// Says what went wrong, in the window (a Duplicate the keychain refused).
     package var report: (Error) -> Void = { _ in }
+    /// Import CSV… on a table: the file picked, matched, asked, run (DB-G9).
+    package var importCSV: (DatabaseConnection, CatalogTable) -> Void = { _, _ in }
     /// Asked on the window's sheet; `then` on its button (a Disconnect over an open transaction).
     package var confirm: (WriteConfirmation, @escaping () -> Void) -> Void = { _, _ in }
     /// A query into the connection's console at the caret, not run (a saved query's click).
