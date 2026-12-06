@@ -33,6 +33,8 @@ package struct DatabaseActions {
     package var deleteRedisKey: (DatabaseSession, Int, String) -> Void = { _, _, _ in }
     /// Asks for a new name (title, the current one), then gives it.
     package var rename: (_ title: String, _ current: String, _ done: @escaping (String) -> Void) -> Void = { _, _, _ in }
+    /// Says what went wrong, in the window (a Duplicate the keychain refused).
+    package var report: (Error) -> Void = { _ in }
 
     package init(
         edit: @escaping (DatabaseConnection?, DatabaseKind?) -> Void, delete: @escaping (DatabaseConnection) -> Void, console: @escaping (DatabaseConnection) -> Void,

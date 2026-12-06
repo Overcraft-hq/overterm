@@ -298,6 +298,7 @@ version is tagged `v<version>`.
 - Database: the panel's tree works from the keyboard — ↑↓ move, → ← open and close, Return does the row's click, m opens its menu — and in a result's grid Return or F2 edits the cell, Delete marks rows deleted and ⌘S saves; Run All, Next and Previous Result Tab and Focus Results can be bound in Settings
 - Database: Stop stops the statement on the server — PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite and ksqlDB — and the tab says "Stopped on the server", or that it may still be running there where the kind can't stop it
 - Database: a connection the server or its SSH tunnel closed is shown as lost instead of open, with Reconnect on its row and in the result's tab; a read is run once more on a new connection by itself, a write never is
+- Database: Duplicate is in a bucket store's menu too, and a copy the keychain refuses is said instead of silently missing
 
 ## 1.6.8 — 2026-11-26
 

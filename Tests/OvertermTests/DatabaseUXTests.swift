@@ -198,6 +198,36 @@ final class DatabaseUXTests: XCTestCase {
         await session.close()
     }
 
+    // MARK: DB-U6
+
+    func testDuplicateCarriesEverySecretAndWritesNoneToTheFile() throws {
+        let secrets = MemoryDatabaseSecrets()
+        let store = DatabaseStore(file: file, secrets: secrets)
+        var tunnelled = DatabaseConnection(name: "Prod", kind: .postgres)
+        tunnelled.host = "db.internal"
+        try store.save(tunnelled, password: "pg-secret", sshSecret: "ssh-key-passphrase")
+        var bucket = DatabaseConnection(name: "Assets", kind: .s3)
+        bucket.user = "AKIA"
+        try store.save(bucket, password: "s3-secret")
+        let model = DatabaseModel(store: store)
+
+        let copy = try model.duplicate(tunnelled)
+        XCTAssertEqual(copy.name, "Prod copy")
+        XCTAssertNotEqual(copy.id, tunnelled.id)
+        XCTAssertEqual(secrets.value(.password, for: copy.id), "pg-secret")
+        XCTAssertEqual(secrets.value(.ssh, for: copy.id), "ssh-key-passphrase", "the tunnel's secret goes with it")
+        let storage = try model.duplicate(bucket)
+        XCTAssertEqual(secrets.value(.password, for: storage.id), "s3-secret", "a bucket store is duplicated too")
+        XCTAssertEqual(store.connections.map(\.name), ["Prod", "Assets", "Prod copy", "Assets copy"])
+        let written = try String(contentsOf: file, encoding: .utf8)
+        for secret in ["pg-secret", "ssh-key-passphrase", "s3-secret"] { XCTAssertFalse(written.contains(secret), secret) }
+
+        let actions = DatabaseActions(edit: { _, _ in }, delete: { _ in }, console: { _ in }, run: { _, _ in })
+        XCTAssertTrue(
+            RowMenuEntry.titles(DatabaseRowMenus.storageConnection(bucket, session: model.storage(bucket), model: model, actions: actions)).contains("Duplicate"),
+            "a bucket store's menu has Duplicate")
+    }
+
     func testTheConsolesCommandsAreBindableAndUnbound() {
         for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
             let command = KeyCommands.byID[id]

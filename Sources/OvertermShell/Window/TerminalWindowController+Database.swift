@@ -5,7 +5,7 @@ import SwiftUI
 /// connection's console in the editor, and the sheet that makes one.
 extension TerminalWindowController {
     package var databaseActions: DatabaseActions {
-        DatabaseActions(
+        var actions = DatabaseActions(
             edit: { [weak self] connection, kind in self?.editDatabaseConnection(connection, kind: kind) },
             delete: { [weak self] in self?.deleteDatabaseConnection($0) },
             console: { [weak self] in self?.openDatabaseConsole($0) },
@@ -39,6 +39,8 @@ extension TerminalWindowController {
                 }
             }
         )
+        actions.report = { [weak self] in self?.reportDatabaseError($0) }
+        return actions
     }
 
     package func wireDatabase() {

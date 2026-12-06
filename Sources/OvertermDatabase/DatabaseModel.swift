@@ -401,6 +401,21 @@ package final class DatabaseModel: ObservableObject {
         expanded = expanded.filter { !$0.hasPrefix(connection.id.uuidString) }
     }
 
+    /// A copy of the connection, named "<name> copy", with every secret
+    /// it has — its password or key, its tunnel's, its kind's others —
+    /// from the keychain to the keychain, never through a file.
+    @discardableResult
+    package func duplicate(_ connection: DatabaseConnection) throws -> DatabaseConnection {
+        var copy = connection
+        copy.id = UUID()
+        copy.name += " copy"
+        let secrets = store.secrets
+        try store.save(
+            copy, password: secrets.value(.password, for: connection.id), serviceAccount: secrets.value(.serviceAccount, for: connection.id),
+            sshSecret: secrets.value(.ssh, for: connection.id), secrets: DatabaseSession.otherSecrets(connection, secrets))
+        return copy
+    }
+
     package func delete(_ connection: DatabaseConnection) throws {
         disconnect(connection)
         sessions[connection.id] = nil

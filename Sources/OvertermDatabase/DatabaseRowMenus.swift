@@ -45,22 +45,20 @@ package enum DatabaseRowMenus {
         entries += [
             .divider,
             .item("Edit Connection…") { actions.edit(connection, nil) },
-            .item("Duplicate") { duplicate(connection, model: model) },
+            .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
             .item("Delete Connection…", destructive: true) { actions.delete(connection) },
         ]
         return entries
     }
 
-    /// A copy of the connection, its secrets with it.
-    package static func duplicate(_ connection: DatabaseConnection, model: DatabaseModel) {
-        var copy = connection
-        copy.id = UUID()
-        copy.name += " copy"
-        try? model.store.save(
-            copy, password: model.store.secrets.value(.password, for: connection.id),
-            serviceAccount: model.store.secrets.value(.serviceAccount, for: connection.id),
-            sshSecret: model.store.secrets.value(.ssh, for: connection.id),
-            secrets: DatabaseSession.otherSecrets(connection, model.store.secrets))
+    /// Duplicate: a copy with every secret of the connection's; a copy the
+    /// store or the keychain refused is said, never dropped (DB-U6).
+    package static func duplicate(_ connection: DatabaseConnection, model: DatabaseModel, actions: DatabaseActions) {
+        do {
+            try model.duplicate(connection)
+        } catch {
+            actions.report(error)
+        }
     }
 
     package static func schema(_ schema: String, connection: DatabaseConnection, session: DatabaseSession, actions: DatabaseActions) -> [RowMenuEntry] {
@@ -241,6 +239,7 @@ package enum DatabaseRowMenus {
         if session.isOpen { entries.append(.item("Disconnect") { model.disconnect(connection) }) }
         entries += [
             .item("Edit Connection…") { actions.edit(connection, nil) },
+            .item("Duplicate") { duplicate(connection, model: model, actions: actions) },
             .item("Delete Connection…", destructive: true) { actions.delete(connection) },
         ]
         return entries
