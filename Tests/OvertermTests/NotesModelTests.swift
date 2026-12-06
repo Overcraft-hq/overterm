@@ -133,6 +133,29 @@ final class NotesModelTests: XCTestCase {
         XCTAssertThrowsError(try model.createLinkedNote("../Outside", from: source))
     }
 
+    /// `.obsidian/` is read, never written: a link, New Note (from a
+    /// template too), a drawing or a folder made there is refused, said.
+    func testNothingIsMadeInObsidiansFolder() throws {
+        try write(".obsidian/app.json", "{}")
+        try write("Templates/T.md", "# {{title}}")
+        let model = NotesModel(vault: NotesVault(root: dir))
+        let source = dir.appendingPathComponent("Plan.md")
+        let refusal = NotesVault.WriteRefusal(message: NotesVault.obsidianFolderRefusal)
+        XCTAssertThrowsError(try model.createLinkedNote(".obsidian/plugins/x/main", from: source)) {
+            XCTAssertEqual($0 as? NotesVault.WriteRefusal, refusal)
+        }
+        XCTAssertThrowsError(try model.createLinkedNote(".Obsidian/workspace", from: source), "the disk ignores case")
+        let config = dir.appendingPathComponent(".obsidian", isDirectory: true)
+        XCTAssertThrowsError(try model.newNote(named: "T", in: config, template: dir.appendingPathComponent("Templates/T.md")))
+        XCTAssertThrowsError(try model.newFolder(in: config))
+        XCTAssertThrowsError(try model.newDrawing(in: config))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: config.appendingPathComponent("plugins").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: config.appendingPathComponent("T.md").path))
+        try FileManager.default.createSymbolicLink(at: dir.appendingPathComponent("Settings"), withDestinationURL: config)
+        XCTAssertFalse(model.vault.writable(dir.appendingPathComponent("Settings/new.md")), "nor through a link")
+        XCTAssertTrue(model.vault.writable(dir.appendingPathComponent("Area/obsidian notes.md")))
+    }
+
     func testTodaysNoteIsMadeFromTheTemplateOnce() throws {
         try write(".obsidian/daily-notes.json", #"{"folder": "Daily/", "format": "YYYY/MM-DD", "template": "Templates/Day"}"#)
         try write("Templates/Day.md", "# {{title}}\n- [ ] ")
