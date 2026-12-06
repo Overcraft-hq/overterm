@@ -91,6 +91,86 @@ extension E2ERunner {
 
         // The session keeps it: the census's record carries the pane's isolation.
         check("the pane's isolation is what a restore reads", pane.sandbox.isolation == .sandbox)
+
+        await deniesChecks(repo: repo, tab: tab, pane: pane, worktree: worktree)
+    }
+
+    /// Stage 2: credentials and the other worktrees denied, the bridge's
+    /// token kept out of the commands, a refusal said on the pane, and the
+    /// sandbox carried by a saved layout and by Try with several agents.
+    private func deniesChecks(repo: URL, tab: Tab, pane: TerminalView, worktree: URL) async {
+        func real(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
+        // From the main checkout, the tasks' worktrees are others'.
+        let main = app.agentCommand(.claude, in: repo, isolation: .sandbox)
+        guard case .sandboxed(let profile) = main.sandbox else { return check("the main checkout's launch is sandboxed", false) }
+        let others = profile.otherWorktrees.map(real)
+        check("the task's worktree is another worktree from the main checkout", others.contains(real(worktree.path)), "\(others)")
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        check(
+            "only Y8's credential paths, those there", Set(profile.credentials).isSubset(of: AgentSandbox.credentialPaths(home: home)),
+            "\(profile.credentials)")
+        let file = main.command.components(separatedBy: "--settings '").dropFirst().first?.prefix { $0 != "'" }.description ?? ""
+        let text = (try? String(contentsOf: URL(fileURLWithPath: file), encoding: .utf8)) ?? ""
+        let json = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+        let sandbox = json["sandbox"] as? [String: Any] ?? [:]
+        let filesystem = sandbox["filesystem"] as? [String: Any] ?? [:]
+        let reads = (filesystem["denyRead"] as? [String] ?? []).map(real)
+        let writes = (filesystem["denyWrite"] as? [String] ?? []).map(real)
+        check("the other worktree is denied reading", reads.contains(real(worktree.path)), text)
+        check("and writing", writes.contains(real(worktree.path)), text)
+        check("credentials denied reading", Set(profile.credentials.map(real)).isSubset(of: Set(reads)), text)
+        let envVars = (sandbox["credentials"] as? [String: Any])?["envVars"] as? [[String: String]] ?? []
+        check("the bridge's token kept out of its commands (Y7)", envVars == [["name": "OVERTERM_MCP_TOKEN", "mode": "deny"]], text)
+        check(
+            "a refusal hook for Bash, where hooks are on",
+            !BrowserBridge.shared.takesHooks || ((json["hooks"] as? [String: Any])?["PostToolUse"] != nil), text)
+        let codex = app.agentCommand(.codex, in: repo, isolation: .sandbox)
+        check(
+            "Codex: the same worktree denied, the token filtered",
+            codex.command.contains(#""\#(worktree.standardizedFileURL.path)"="deny""#)
+                && codex.command.contains(#"shell_environment_policy.filters.OVERTERM_MCP_TOKEN="exclude""#), codex.command)
+        let help = AgentSandbox.said(pane.sandbox, agent: .claude)?.help ?? ""
+        check("the chip's help says the token is out of its commands", help.contains("bridge token isn't in its commands' environment"), help)
+
+        // What failed because of the sandbox: the hook's word, on the pane.
+        let blocks = app.blocks(of: pane)
+        check("nothing refused yet", blocks.sandboxRefusal == nil)
+        let heard = app.receiveAgentHook(
+            tag: pane.processTag, event: .refused(.init(name: "Bash", detail: "cat ~/.ssh/id_test"), line: "cat: ~/.ssh/id_test: Operation not permitted"))
+        check("the refusal reaches its pane", heard && blocks.sandboxRefusal?.command == "cat ~/.ssh/id_test", "\(String(describing: blocks.sandboxRefusal))")
+        Self.accessibilityTree(true)
+        let drawn = await eventually(5) {
+            Self.accessibilityElementTexts(self.window.contentView ?? NSView()).contains { $0.contains("refused · cat ~/.ssh/id_test") }
+        }
+        check("its pane's header says what the sandbox refused", drawn)
+        Self.accessibilityTree(false)
+        app.receiveAgentHook(tag: pane.processTag, event: .refused(.init(name: "Bash", detail: "ls ../other"), line: "ls: ../other: Operation not permitted"))
+        check("counted, the last one named", blocks.sandboxRefusal?.count == 2 && blocks.sandboxRefusal?.command == "ls ../other")
+        app.forgetAgentHook(pane.processTag)
+        check("gone with its agent", blocks.sandboxRefusal == nil)
+
+        // A saved layout keeps it, and opens it sandboxed in another checkout.
+        let layout = app.layout(of: [tab], checkout: worktree, name: "boxed")
+        check("the layout's agent pane is saved sandboxed", layout.tabs.first?.panes.leaves.first?.isolation == .sandbox, "\(layout)")
+        let opened = app.openLayout(layout, in: repo)
+        let reopened = opened.first?.terminals.first
+        if case .sandboxed(let again)? = reopened?.sandbox {
+            check("opened sandboxed, its profile made for where it opens", again.gitWorktree == nil, "\(again)")
+        } else {
+            check("the layout's pane opens sandboxed", false, "\(String(describing: reopened?.sandbox))")
+        }
+
+        // Try with several agents: each sibling in its own sandbox.
+        do {
+            try await app.createComparison(
+                repo: repo, branch: "feat/tried", base: "main", agents: [.claude, .codex], startAgents: false, isolation: .sandbox)
+        } catch {
+            return check("a sandboxed Try with… is made", false, error.localizedDescription)
+        }
+        let siblings = app.store.tabs.filter { $0.customTitle?.hasPrefix("feat/tried-") == true }
+        check(
+            "every sibling is sandboxed", siblings.count == 2 && siblings.allSatisfy { if case .sandboxed = $0.terminal.sandbox { true } else { false } },
+            siblings.map { "\($0.customTitle ?? "?"): \($0.terminal.sandbox)" }.joined(separator: ", "))
     }
 
     /// Codex in a sandboxed task: the line New Task's tab would type holds

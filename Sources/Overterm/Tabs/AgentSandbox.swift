@@ -50,6 +50,17 @@ package enum AgentIsolation: String, Codable, CaseIterable, Identifiable, Sendab
 /// - **Gemini CLI**: stage 3, after Spike H8.
 /// - **opencode, pi**: no sandbox of their own (Y3): said, never offered.
 ///
+/// Stage 2, the same for both launches (`Profile`): the fixed list of
+/// credential paths denied for reading (Y8, `credentialPaths`) — those
+/// that exist —, the repository's other linked worktrees denied reading
+/// and writing (`otherWorktrees`), and the bridge's token stripped from
+/// the commands' environment (Y7, as Spike H6 settled it: the agent's own
+/// MCP client and hooks keep it). Claude Code: `filesystem.denyRead`,
+/// `denyWrite`, `credentials.envVars`; a refusal its commands met is told
+/// back by a `PostToolUse` hook and shown on the pane (`refusal(in:)`).
+/// Codex: `deny` entries in the profile's `filesystem`,
+/// `shell_environment_policy.filters`; it tells nothing back.
+///
 /// What a launch takes is read from `AgentLaunch.make` itself (`added`),
 /// so New Task's choice, the pane's chip and Settings ▸ Agents' column
 /// can't disagree with the line typed (Y13). Pure but for `profile(in:)`,
@@ -71,16 +82,31 @@ package enum AgentSandbox {
         /// A `Package.swift` or an Xcode project at the checkout's top:
         /// its builds and tests fail inside (H4), so they run outside, asked (Y12).
         package var macOSProject: Bool
+        /// Credential paths denied for reading (Y8): `credentialPaths`
+        /// that exist on this Mac.
+        package var credentials: [String]
+        /// The repository's other linked worktrees, denied reading and
+        /// writing: another task's files and secrets (`.env`) are not this
+        /// one's. The main checkout isn't among them — the shared `.git`
+        /// is in it; its files are outside the writable roots anyway.
+        package var otherWorktrees: [String]
 
         package init(
-            gitInfo: String? = nil, gitCommon: String? = nil, gitWorktree: String? = nil, loopback: Bool = true, macOSProject: Bool = false
+            gitInfo: String? = nil, gitCommon: String? = nil, gitWorktree: String? = nil, loopback: Bool = true, macOSProject: Bool = false,
+            credentials: [String] = [], otherWorktrees: [String] = []
         ) {
             self.gitInfo = gitInfo
             self.gitCommon = gitCommon
             self.gitWorktree = gitWorktree
             self.loopback = loopback
             self.macOSProject = macOSProject
+            self.credentials = credentials
+            self.otherWorktrees = otherWorktrees
         }
+
+        /// Every path denied for reading, in order: credentials, then the
+        /// other worktrees.
+        package var deniedReads: [String] { credentials + otherWorktrees }
     }
 
     /// What a pane's agent was started with.
@@ -169,20 +195,49 @@ package enum AgentSandbox {
 
     // MARK: Claude Code
 
-    /// The `sandbox` block of Claude Code's settings for `profile`.
+    /// The `sandbox` block of Claude Code's settings for `profile`: on,
+    /// local ports as Y6 says, `.git/info` and the other worktrees denied
+    /// writes, the credentials and the other worktrees denied reads, and
+    /// the bridge's token kept out of its commands' environment (Y7).
     package static func claudeSandbox(_ profile: Profile) -> [String: Any] {
-        var sandbox: [String: Any] = ["enabled": true, "network": ["allowLocalBinding": profile.loopback]]
-        if let info = profile.gitInfo { sandbox["filesystem"] = ["denyWrite": [info]] }
+        var sandbox: [String: Any] = [
+            "enabled": true, "network": ["allowLocalBinding": profile.loopback],
+            "credentials": ["envVars": strippedVariables.map { ["name": $0, "mode": "deny"] }],
+        ]
+        var filesystem: [String: Any] = [:]
+        let writes = (profile.gitInfo.map { [$0] } ?? []) + profile.otherWorktrees
+        if !writes.isEmpty { filesystem["denyWrite"] = writes }
+        if !profile.deniedReads.isEmpty { filesystem["denyRead"] = profile.deniedReads }
+        if !filesystem.isEmpty { sandbox["filesystem"] = filesystem }
         return sandbox
     }
 
+    /// The variables a sandboxed command's environment goes without: the
+    /// bridge's token (Y7). The agent keeps it — its MCP client expands it,
+    /// its hooks post with it (Spike H6) — so its tools still work. A
+    /// first layer, not a wall: H6 read it back out of the agent's own
+    /// environment (`KERN_PROCARGS2`).
+    package static let strippedVariables = [AgentHooks.tokenVariable]
+
+    /// The hook a sandboxed launch adds to the hooks file's: each Bash
+    /// command's result posted to the pane's hook address, for the
+    /// refusals the sandbox made (`refusal(in:)`).
+    package static let refusalHookEvent = "PostToolUse"
+
     /// Overterm's `--settings` file for a sandboxed launch: the hooks
     /// file's settings (`hooks`, its JSON text) with the `sandbox` block
-    /// beside them. One file, so whether two `--settings` merge never matters.
+    /// beside them, and — when there are hooks — a `PostToolUse` one for
+    /// Bash, so a command the sandbox refused is said on the pane. One
+    /// file, so whether two `--settings` merge never matters.
     package static func claudeSettings(hooks: String?, profile: Profile) -> String {
         var settings: [String: Any] = [:]
         if let hooks, let data = hooks.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
             settings = object
+            var events = object["hooks"] as? [String: Any] ?? [:]
+            events[refusalHookEvent] = [
+                ["matcher": "Bash", "hooks": [["type": "command", "command": AgentHooks.command, "async": true, "timeout": 5]]]
+            ]
+            settings["hooks"] = events
         }
         settings["sandbox"] = claudeSandbox(profile)
         guard let data = try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]) else {
@@ -261,12 +316,25 @@ package enum AgentSandbox {
     /// is the gitdir: granted once, the same three read. Outside a
     /// repository, none: plain `:workspace`.
     package static func codexFilesystem(_ profile: Profile) -> [(path: String, access: String)] {
-        guard let common = profile.gitCommon else { return [] }
-        var entries = [(path: common, access: "write")]
-        if let own = profile.gitWorktree, own != common { entries.append((own, "write")) }
-        let base = URL(fileURLWithPath: common, isDirectory: true)
-        for name in ["config", "hooks", "info"] { entries.append((base.appendingPathComponent(name).path, "read")) }
+        var entries: [(path: String, access: String)] = []
+        if let common = profile.gitCommon {
+            entries.append((common, "write"))
+            if let own = profile.gitWorktree, own != common { entries.append((own, "write")) }
+            let base = URL(fileURLWithPath: common, isDirectory: true)
+            for name in ["config", "hooks", "info"] { entries.append((base.appendingPathComponent(name).path, "read")) }
+        }
+        // Stage 2: the credentials and the other worktrees, neither read nor written.
+        for path in profile.deniedReads { entries.append((path, "deny")) }
         return entries
+    }
+
+    /// The `-c` that keeps the bridge's token out of Codex's commands
+    /// (Y7): `shell_environment_policy`'s keyed filters, which merge with
+    /// the user's own (the legacy `exclude` list given by `-c` would
+    /// replace theirs). Codex's MCP client reads `bearer_token_env_var`
+    /// from its own process, untouched [code, Spike H6].
+    package static var codexTokenFilter: String {
+        strippedVariables.map { "-c " + AgentLaunch.quoted("shell_environment_policy.filters.\($0)=\"exclude\"") }.joined(separator: " ")
     }
 
     /// The `-c` overrides of a sandboxed Codex launch, each one shell
@@ -284,7 +352,40 @@ package enum AgentSandbox {
         }
         values.append("permissions.\(name).network.enabled=\(profile.loopback)")
         values.append("default_permissions=\"\(name)\"")
-        return values.map { "-c " + AgentLaunch.quoted($0) }.joined(separator: " ")
+        return values.map { "-c " + AgentLaunch.quoted($0) }.joined(separator: " ") + " " + codexTokenFilter
+    }
+
+    // MARK: What it refused
+
+    /// A command of a sandboxed agent that met a refusal: what failed
+    /// because of the sandbox (stage 2), told back by Claude Code's
+    /// `PostToolUse` hook (`AgentHooks.refusalLine`). Codex tells nothing
+    /// back while it runs; its pane says nothing of this kind.
+    package struct Refusal: Equatable, Sendable {
+        /// The command, masked (`AgentHooks.detail`).
+        package var command: String
+        /// The line of its output that says so, masked.
+        package var line: String
+        package var at: Date
+        /// How many refusals this pane has met so far, this one included.
+        package var count: Int
+
+        package init(command: String, line: String, at: Date = Date(), count: Int = 1) {
+            self.command = command
+            self.line = line
+            self.at = at
+            self.count = count
+        }
+
+        /// The header's words.
+        package var text: String { count > 1 ? "refused \(count)× · \(AgentHooks.clipped(command, 40))" : "refused · \(AgentHooks.clipped(command, 40))" }
+
+        /// The header's help: what failed, the line, and the way out (Y11).
+        package func help(agent: Agent?) -> String {
+            let name = agent?.productName ?? "The agent"
+            return
+                "Probably refused by the sandbox: \(command) — “\(line)”. Credentials (~/.ssh, ~/.aws, ~/.kube…), other worktrees, Docker's socket and anything outside this checkout are closed to its commands. \(name) may retry it outside the sandbox, asking first."
+        }
     }
 
     // MARK: The chip
@@ -309,6 +410,8 @@ package enum AgentSandbox {
                 codex
                     ? "Docker's socket and SSH's agent are out of reach"
                     : "Docker's socket and SSH's agent are out of reach; the Keychain asks before giving anything",
+                credentialsNote(profile),
+                "Overterm's bridge token isn't in its commands' environment; \(codex ? "Codex's" : "its") MCP tools still have it",
                 codex ? "Codex itself and its MCP tools run outside the sandbox" : "The agent itself, its MCP tools and its hooks run outside the sandbox",
                 "A command that fails inside may be retried outside: \(name) asks first",
             ]
@@ -317,6 +420,20 @@ package enum AgentSandbox {
             if profile.macOSProject { text += " · builds outside" }
             return (text, help.joined(separator: ". ") + ".")
         }
+    }
+
+    /// What a launch denies its commands reading (Y8), in the chip's help.
+    package static func credentialsNote(_ profile: Profile) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
+        let named = profile.credentials.map { $0.hasPrefix(home + "/") ? "~" + $0.dropFirst(home.count) : $0 }
+        var parts: [String] = []
+        if !named.isEmpty { parts.append("Its commands can't read " + named.joined(separator: ", ")) }
+        if !profile.otherWorktrees.isEmpty {
+            parts.append(
+                "\(profile.otherWorktrees.count == 1 ? "the repository's other worktree" : "the repository's \(profile.otherWorktrees.count) other worktrees") can't be read or written")
+        }
+        guard !parts.isEmpty else { return "No credential folder to deny was found" }
+        return parts.joined(separator: "; ")
     }
 
     /// The chip's network words: Claude Code opens local ports alone;
@@ -347,14 +464,54 @@ package enum AgentSandbox {
     /// `folder`'s profile: its repository's shared git folder and
     /// `.git/info`, a linked worktree's own gitdir, whether it is a macOS
     /// project, and the loopback setting.
-    package static func profile(in folder: URL, loopback: Bool) -> Profile {
+    /// `home`: whose credential paths are denied (the account's, but in
+    /// a test).
+    package static func profile(
+        in folder: URL, loopback: Bool, home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Profile {
         let top = checkoutTop(of: folder)
         let dirs = top.flatMap { gitDirectories(of: $0) }
         let common = dirs?.common.standardizedFileURL
         let own = dirs.flatMap { $0.gitdir.standardizedFileURL == $0.common.standardizedFileURL ? nil : $0.gitdir.standardizedFileURL }
+        let credentials = credentialPaths(home: home).filter { FileManager.default.fileExists(atPath: $0) }
+        let others = common.map { otherWorktrees(common: $0, except: top ?? folder) } ?? []
         return Profile(
             gitInfo: common?.appendingPathComponent("info", isDirectory: true).standardizedFileURL.path, gitCommon: common?.path,
-            gitWorktree: own?.path, loopback: loopback, macOSProject: isMacOSProject(top ?? folder))
+            gitWorktree: own?.path, loopback: loopback, macOSProject: isMacOSProject(top ?? folder), credentials: credentials,
+            otherWorktrees: others)
+    }
+
+    /// Y8's fixed list under `home`, the same for every agent that takes
+    /// it: SSH's keys, the clouds' and the clusters' credentials, `gh`'s
+    /// token, Docker's config, `.netrc`, and the Keychains' files (the
+    /// Keychain itself asks before giving anything: Y9). Pure.
+    package static func credentialPaths(home: URL) -> [String] {
+        [
+            ".ssh", ".aws", ".kube", ".config/gh", ".config/gcloud", ".azure", ".docker/config.json", ".netrc", ".git-credentials",
+            "Library/Keychains",
+        ].map { home.appendingPathComponent($0).standardizedFileURL.path }
+    }
+
+    /// The repository's linked worktrees but the one at `top`: each named
+    /// by its gitdir's `gitdir` file (`<worktree>/.git`) under the shared
+    /// folder's `worktrees/`, those still there. Files only, no git run;
+    /// bounded.
+    package static func otherWorktrees(common: URL, except top: URL) -> [String] {
+        let base = common.appendingPathComponent("worktrees", isDirectory: true)
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? []).sorted().prefix(256)
+        let own = top.standardizedFileURL.resolvingSymlinksInPath().path
+        var found: [String] = []
+        for name in names {
+            guard let text = try? String(contentsOf: base.appendingPathComponent(name).appendingPathComponent("gitdir"), encoding: .utf8) else {
+                continue
+            }
+            let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard line.hasPrefix("/") else { continue }
+            let folder = URL(fileURLWithPath: line).deletingLastPathComponent().standardizedFileURL
+            guard FileManager.default.fileExists(atPath: folder.path), folder.resolvingSymlinksInPath().path != own else { continue }
+            found.append(folder.path)
+        }
+        return found
     }
 
     /// The checkout `folder` is in: the nearest folder up holding `.git`

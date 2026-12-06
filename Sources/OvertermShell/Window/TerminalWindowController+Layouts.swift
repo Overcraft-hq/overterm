@@ -44,7 +44,7 @@ extension TerminalWindowController {
                         return SavedLayout.Leaf(
                             folder: SavedLayout.folder(pane.workingDirectory ?? tab.workingDirectory, relativeTo: root), agent: agent,
                             command: agent == nil ? blocks(of: pane).ledger.running?.command : nil, kubeContext: pin?.context,
-                            kubeNamespace: pin?.namespace)
+                            kubeNamespace: pin?.namespace, isolation: pane.sandbox.isolation)
                     },
                     focusedPane: tab.isSplit ? tab.terminals.firstIndex { $0 === tab.terminal } : nil)
             })
@@ -142,7 +142,11 @@ extension TerminalWindowController {
     /// a pane pinned to production, or one whose pin couldn't be made
     /// again, left for the person's Return. Returns the tabs it opened.
     @discardableResult
-    package func openLayout(_ layout: SavedLayout, in checkout: URL, island: String? = nil, joining first: Tab? = nil) -> [Tab] {
+    /// `isolation`: New Task's, for every agent pane — a pane saved
+    /// sandboxed is sandboxed whatever it says.
+    package func openLayout(
+        _ layout: SavedLayout, in checkout: URL, island: String? = nil, joining first: Tab? = nil, isolation: AgentIsolation = .none
+    ) -> [Tab] {
         let root = checkout.standardizedFileURL.path
         let fontSize = store.selected?.terminal.inheritedSettings().fontSize
         let pinned = layout.tabs.contains { $0.panes.leaves.contains { $0.kubeContext != nil } }
@@ -159,8 +163,10 @@ extension TerminalWindowController {
                     context: context, cluster: "", user: "", namespace: leaf.kubeNamespace, displayName: context, isProduction: false)
                 outcome = KubeTerminalRestore.pane(wanted, list: kube.list, kubeconfigs: kube.files)
             }
+            let boxed: AgentIsolation = leaf.isolation == .sandbox || isolation == .sandbox ? .sandbox : .none
             let agent = leaf.agent.map {
-                agentCommand($0, in: URL(fileURLWithPath: folder, isDirectory: true), kubePin: outcome?.pin, kubeLost: outcome?.lost != nil)
+                agentCommand(
+                    $0, in: URL(fileURLWithPath: folder, isDirectory: true), kubePin: outcome?.pin, kubeLost: outcome?.lost != nil, isolation: boxed)
             }
             let hold = outcome?.pin?.isProduction == true || outcome?.lost != nil
             let command = leaf.command.map { line in outcome.flatMap { KubeTerminalLaunch.pinnedLine(line, environment: $0.environment) } ?? line }
@@ -173,6 +179,7 @@ extension TerminalWindowController {
             pane.terraformAgentGuard = agent?.launch ?? .none
             pane.killGuard = agent?.kills ?? .none
             pane.policyGuard = agent?.policy ?? .none
+            pane.sandbox = agent?.sandbox ?? .none
             if AppEnvironment.isIsolated, let input { layoutStartInputs[ObjectIdentifier(pane)] = input }
             return pane
         }
@@ -201,7 +208,7 @@ extension TerminalWindowController {
                 }
             }
             for (pane, agent) in zip(made, agents) {
-                if let agent { tab.paneResumes[ObjectIdentifier(pane)] = AgentResume(agent: agent) }
+                if let agent { tab.paneResumes[ObjectIdentifier(pane)] = AgentResume(agent: agent, isolation: pane.sandbox.isolation) }
             }
             tab.customTitle = saved.title
             tab.color = saved.color.flatMap(TabColor.init(rawValue:))

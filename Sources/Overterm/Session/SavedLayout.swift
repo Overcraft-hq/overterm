@@ -98,13 +98,21 @@ package struct SavedLayout: Codable, Equatable, Sendable, Identifiable {
         /// namespace: looked up again in the kubeconfigs when opened.
         package var kubeContext: String?
         package var kubeNamespace: String?
+        /// Its agent was in its own sandbox (`AgentSandbox`): started so
+        /// again, the profile made anew for the checkout it opens in. Nil
+        /// in layouts saved before it.
+        package var isolation: AgentIsolation?
 
-        package init(folder: String = "", agent: Agent? = nil, command: String? = nil, kubeContext: String? = nil, kubeNamespace: String? = nil) {
+        package init(
+            folder: String = "", agent: Agent? = nil, command: String? = nil, kubeContext: String? = nil, kubeNamespace: String? = nil,
+            isolation: AgentIsolation? = nil
+        ) {
             self.folder = folder
             self.agent = agent
             self.command = command.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
             self.kubeContext = kubeContext
             self.kubeNamespace = kubeNamespace
+            self.isolation = agent == nil ? nil : isolation
         }
     }
 

@@ -2822,8 +2822,39 @@ profile isn't added (which would win was never checked), the chip says "no
 sandbox · <flag>", New Task says it in red under the picker and Settings ▸
 Agents' row says it for Settings' own arguments; a restore still asks for
 the sandbox. Gemini
-CLI is stage 3; opencode and pi have none (Y3). Try with several agents
-starts them unsandboxed. Scenario: `agents`' `sandboxChecks`.
+CLI is stage 3; opencode and pi have none (Y3). Scenario: `agents`'
+`sandboxChecks`.
+
+**Stage 2, the denies** (the same `Profile` for both launches). Y8's
+fixed list (`credentialPaths`: `~/.ssh`, `~/.aws`, `~/.kube`, `gh`'s and
+gcloud's folders, `~/.azure`, Docker's `config.json`, `.netrc`,
+`.git-credentials`, `~/Library/Keychains`), those that exist, is denied
+reading; the repository's other linked worktrees (`otherWorktrees`: the
+shared folder's `worktrees/*/gitdir` files, the pane's own and pruned ones
+left out — from the main checkout, every one under it) are denied reading
+and writing. The main checkout is never among them: the shared `.git` is
+in it, and its files are outside the writable roots anyway. Claude Code:
+`filesystem.denyRead`, `denyWrite` beside `.git/info`. Codex: `deny`
+entries after the git grants in the profile's `filesystem` [code; not run
+with a model]. The bridge's token is kept out of the commands' environment
+(Y7, as Spike H6 settled it, `strippedVariables`): Claude's
+`credentials.envVars` `deny` (its MCP client and hooks still authenticate,
+[run]), Codex's `-c shell_environment_policy.filters.OVERTERM_MCP_TOKEN=
+"exclude"` (`codexTokenFilter`; its MCP client reads the variable from its
+own process, [code]) — a first layer, not a wall: H6 read the token back
+out of the agent's environment. What failed because of the sandbox: the
+sandbox file adds a `PostToolUse` hook for Bash (only where hooks are on;
+an unsandboxed launch never posts results), `AgentHooks.parse` reads a
+result whose output says "Operation not permitted" or holds Claude's
+`<sandbox_violations>` block (`refusalLine`, masked) as `.refused`, and
+`receiveAgentHook` keeps it on the pane's `PaneBlocks.sandboxRefusal`
+(`AgentSandbox.Refusal`, counted, cleared when the agent goes): the
+header's `SandboxRefusalLabel` ("refused · <command>", the line and the
+way out in its help). Codex tells nothing back while it runs. Try with
+several agents takes New Task's Isolation for every sibling (an agent
+without a sandbox says so on its pane), and a saved layout keeps each agent
+pane's (`SavedLayout.Leaf.isolation`), its profile made anew for the
+checkout it opens in; a layout New Task opens takes the task's too.
 
 ## Usage
 

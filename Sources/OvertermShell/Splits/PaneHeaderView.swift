@@ -91,6 +91,9 @@ package struct PaneHeaderView: View {
             TerraformRunWarningLabel(tag: pane.processTag, pinnedRoot: pane.terraformRoot, agentGuard: pane.terraformAgentGuard)
             KillsNotGuardedLabel(guard: pane.killGuard, policy: pane.policyGuard)
             SandboxLabel(launch: pane.sandbox, agent: tab.resume(of: pane)?.agent ?? tab.agent, theme: theme)
+            if let refusal = blocks.sandboxRefusal {
+                SandboxRefusalLabel(refusal: refusal, agent: tab.resume(of: pane)?.agent ?? tab.agent)
+            }
             if isFocused, secure.protects(pane) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
@@ -783,6 +786,30 @@ package struct SandboxLabel: View {
             .accessibilityLabel(said.text)
             .accessibilityIdentifier("pane.sandbox")
         }
+    }
+}
+
+/// What failed because of the sandbox (stage 2, `AgentSandbox.Refusal`):
+/// the last refused command and how many so far, the line in its help.
+package struct SandboxRefusalLabel: View {
+    package let refusal: AgentSandbox.Refusal
+    package var agent: Agent?
+
+    package var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "hand.raised.fill").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).accessibilityHidden(true)
+            Text(verbatim: refusal.text).font(.system(size: ChromeMetrics.text(10), weight: .medium))
+        }
+        .foregroundStyle(TerraformPanelView.remote)
+        .padding(.horizontal, 5)
+        .frame(height: 16)
+        .background(RoundedRectangle(cornerRadius: 4).stroke(TerraformPanelView.remote.opacity(0.6)))
+        .lineLimit(1)
+        .fixedSize()
+        .help(refusal.help(agent: agent))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(refusal.text)
+        .accessibilityIdentifier("pane.sandboxRefusal")
     }
 }
 

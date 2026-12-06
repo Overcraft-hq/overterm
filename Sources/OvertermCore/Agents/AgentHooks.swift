@@ -60,6 +60,10 @@ package enum AgentHooks {
         case waits(asking: Bool, message: String)
         /// The turn ended; its last words' first line, masked.
         case turnEnded(String?)
+        /// A command finished with what looks like a sandbox's refusal
+        /// (`refusalLine`): the command, and that line, masked. Only a
+        /// sandboxed launch's settings ask for this hook (`AgentSandbox`).
+        case refused(Tool, line: String)
     }
 
     /// A tool, as a card says it: its name and what it acts on, masked.
@@ -102,11 +106,38 @@ package enum AgentHooks {
             case "idle_prompt": return .waits(asking: false, message: message)
             default: return nil
             }
+        case "PostToolUse":
+            guard object["tool_name"] as? String == "Bash", let tool = tool() else { return nil }
+            let response = object["tool_response"]
+            let text: String
+            if let fields = response as? [String: Any] {
+                text = [fields["stdout"], fields["stderr"]].compactMap { $0 as? String }.joined(separator: "\n")
+            } else {
+                text = response as? String ?? ""
+            }
+            return refusalLine(in: text).map { .refused(tool, line: $0) }
         case "Stop":
             let last = (object["last_assistant_message"] as? String)?.split(separator: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             return .turnEnded(last.map { mask(clipped(String($0), limit)) })
         default: return nil
         }
+    }
+
+    /// What Seatbelt's refusals look like in a command's output: the errno
+    /// it gives (`EPERM`, "Operation not permitted", zsh's lower case
+    /// too) and Claude Code's own `<sandbox_violations>` block.
+    package static let refusalMarkers = ["Operation not permitted", "operation not permitted", "<sandbox_violations>"]
+
+    /// The first line of `output` that says a sandbox refused something,
+    /// masked and clipped; nil when none does. Spike H6's denied reads
+    /// and writes all said "Operation not permitted". Pure.
+    package static func refusalLine(in output: String) -> String? {
+        guard output.utf8.count <= 1 << 20 else { return nil }
+        for line in output.split(separator: "\n", omittingEmptySubsequences: true) where refusalMarkers.contains(where: line.contains) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return clipped(mask(trimmed == "<sandbox_violations>" ? "The sandbox reported a violation" : trimmed), limit)
+        }
+        return nil
     }
 
     /// What a tool acts on: a command (its secrets masked), a file, a
@@ -183,6 +214,9 @@ package struct AgentHookPane: Equatable, Sendable {
             return AgentHookPane(phase: .idle, message: message.isEmpty ? state?.message : message, since: moved(.idle))
         case .turnEnded(let last):
             return AgentHookPane(phase: .idle, message: last, since: now)
+        case .refused(let tool, _):
+            // Said on the pane (`AgentSandbox.Refusal`); its phase goes on as it was.
+            return state ?? AgentHookPane(phase: .working, tool: tool, since: now)
         }
     }
 
