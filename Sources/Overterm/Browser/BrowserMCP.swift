@@ -55,10 +55,13 @@ package struct BrowserNetworkReading {
     /// False where WebKit's resource-load delegate is missing.
     package var available: Bool
     package var url: URL?
+    /// Recorded by the fallback's scripts, not WebKit's delegate.
+    package var byScript: Bool
 
-    package init(log: BrowserNetworkLog, available: Bool, url: URL?) {
+    package init(log: BrowserNetworkLog, available: Bool, url: URL?, byScript: Bool = false) {
         self.log = log
         self.available = available
+        self.byScript = byScript
         self.url = url
     }
 }
@@ -395,7 +398,8 @@ package enum BrowserMCP {
         }
         let filter = BrowserNetworkFilter(text: arguments["filter"] as? String ?? "", failedOnly: arguments["failed_only"] as? Bool ?? false)
         let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 500)
-        return BrowserNetworkText.agentList(reading.log, page: page, filter: filter, limit: limit, shown: shown)
+        let list = BrowserNetworkText.agentList(reading.log, page: page, filter: filter, limit: limit, shown: shown)
+        return reading.byScript ? BrowserNetworkRecorder.scriptNote + "\n" + list : list
     }
 
     /// How a production-pinned tab's screenshot is asked: `MCPApprovals`,

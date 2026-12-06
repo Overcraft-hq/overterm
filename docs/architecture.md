@@ -3771,8 +3771,23 @@ driving it are in the same window as the code.
   whether or not the inspector is open: method, address, type, status,
   timing, request and response headers, a request's body (64 KB each, 2 MB
   a page, older ones let go first); never a response's body. Without the
-  selector the Network tab and `browser_network` say the log is
-  unavailable on this macOS and point to the inspector's Network tab.
+  selector the fallback records by script (`BrowserNetworkScript`, the
+  analysis's 3.2): a `fetch`/`XMLHttpRequest` wrapper in the page's world —
+  the only world whose `fetch` the page calls — says each request and its
+  end as a JSON string on a `CustomEvent` named for that page alone
+  (`overterm-network-<uuid>`), and a listener in Overterm's own content
+  world (`OvertermNetwork`, out of the page's reach, the only one that can
+  post to the app's handler) takes them, adds the document and every other
+  load from `PerformanceObserver` resource timing (address and time, no
+  headers), and posts them; `BrowserNetworkScript.event` checks and bounds
+  every field, ids above WebKit's. The rows are the delegate's: the same
+  log, failed first, masked the same way; the request headers are only
+  those the page set, and a page could add rows to its own log, never read
+  another's. The Network tab says "by script" and `browser_network` starts
+  with the same note. `BrowserNetworkRecorder.prefersDelegate` off makes a
+  new page take the fallback where the delegate is there — the `browser`
+  scenario's second page. With neither, the tab and `browser_network` say
+  the log is unavailable and point to the inspector's Network tab.
   Memory only: at most 1,000 requests a page — past it the oldest
   successful ones go first, failed ones outlive them —, a new main-frame
   document starting a new log unless Preserve Log is on, dropped with the
