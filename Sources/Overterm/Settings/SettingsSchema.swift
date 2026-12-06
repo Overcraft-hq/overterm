@@ -980,7 +980,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "database.agentAccess", section: .database, group: "Agents", title: "Agents can read the databases and buckets",
             help:
-                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list your connections, read a schema, run a query that reads, and browse a bucket and read a file in it. Never a password or a key.",
+                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list your connections, read a schema, run a query that reads, and browse a bucket and read a file in it. Never a password or a key. Each connection's form narrows it: off, schema only, read, or ask every time — a production one asks unless set.",
             kind: .toggle, defaultValue: .bool(true), requires: "database.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "database.agentWrites", section: .database, group: "Agents", title: "Agents can ask to change the databases",

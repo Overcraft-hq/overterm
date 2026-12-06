@@ -87,6 +87,7 @@ package struct DatabaseConnectionForm: View {
                 }
                 Toggle("Read-only — refuse anything that writes", isOn: $connection.readOnly)
                 productionField
+                agentFields
             }
             .formStyle(.grouped)
             .frame(minHeight: 300)
@@ -114,6 +115,27 @@ package struct DatabaseConnectionForm: View {
         .accessibilityIdentifier("connectionProduction")
         if let suggested {
             Text(verbatim: "Its \(suggested) says production.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+        }
+    }
+
+    /// What agents may do here (DB-G3), under Settings ▸ Database's switches.
+    @ViewBuilder private var agentFields: some View {
+        Picker("Agents", selection: $connection.agentAccess) {
+            Text(verbatim: "As its class — \(DatabaseAgentAccess.standard(production: connection.isProduction).title)").tag(DatabaseAgentAccess?.none)
+            ForEach(DatabaseAgentAccess.allCases) { access in Text(verbatim: access.title).tag(DatabaseAgentAccess?.some(access)) }
+        }
+        .accessibilityIdentifier("databaseFormAgents")
+        if [.read, .ask].contains(connection.effectiveAgentAccess) {
+            Toggle(isOn: $connection.agentSeesSecrets) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Agents see columns named like secrets")
+                    Text(verbatim: "Off, a column named like password, token or secret is masked in an agent's rows — a guess by name: a column under another name isn't.")
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+                }
+            }
+        }
+        if !Settings.shared.databaseAgentAccess {
+            Text(verbatim: "Settings ▸ Database keeps agents off every connection.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
         }
     }
 

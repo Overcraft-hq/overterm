@@ -12,12 +12,20 @@ package enum DatabaseMCP {
     package static func call(_ name: String, _ arguments: [String: Any], model: DatabaseModel) async throws -> [String: Any] {
         func string(_ key: String) -> String? { (arguments[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         func connection(storage: Bool) throws -> DatabaseConnection {
-            let candidates = model.store.connections.filter { $0.kind.isStorage == storage }
+            // A connection closed to agents isn't one of theirs (DB-G3).
+            let all = model.store.connections.filter { $0.kind.isStorage == storage }
+            let candidates = all.filter { $0.effectiveAgentAccess != .off }
             guard let wanted = string("connection") else {
                 if candidates.count == 1 { return candidates[0] }
                 throw BrowserMCP.ToolError(message: "\(name) needs “connection” — \(storage ? "storage_connections" : "db_connections") lists them.")
             }
-            guard let found = candidates.first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame || $0.id.uuidString == wanted })
+            func named(_ connection: DatabaseConnection) -> Bool {
+                connection.name.caseInsensitiveCompare(wanted) == .orderedSame || connection.id.uuidString == wanted
+            }
+            if let closed = all.first(where: named), closed.effectiveAgentAccess == .off {
+                throw BrowserMCP.ToolError.result(message: DatabaseAgentAccess.closed(closed.name))
+            }
+            guard let found = candidates.first(where: named)
             else {
                 throw BrowserMCP.ToolError.result(
                     message: "No \(storage ? "storage" : "database") connection “\(wanted)”. There are: "
@@ -27,7 +35,7 @@ package enum DatabaseMCP {
         }
         switch name {
         case "db_connections":
-            return BrowserMCP.textResult(describe(model.store.connections.filter { !$0.kind.isStorage }, storage: false))
+            return BrowserMCP.textResult(describe(model.store.connections.filter { !$0.kind.isStorage && $0.effectiveAgentAccess != .off }, storage: false))
         case "db_schema":
             let session = model.session(try connection(storage: false))
             await session.open()
@@ -45,6 +53,9 @@ package enum DatabaseMCP {
         case "db_query":
             let target = try connection(storage: false)
             guard let sql = string("sql") else { throw BrowserMCP.ToolError(message: "db_query needs “sql”.") }
+            // Its rows only where the connection lets agents read them (DB-G3).
+            let gate = target.effectiveAgentAccess.gate(reading: "a query", on: target.name)
+            if case .refused(let words) = gate { throw BrowserMCP.ToolError.result(message: words) }
             let statements = target.kind.statements(in: sql).map { (sql as NSString).substring(with: $0) }
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             guard statements.count == 1, let statement = statements.first else {
@@ -85,6 +96,10 @@ package enum DatabaseMCP {
                     }
                 }
                 guard try await allow(statement, on: target, preview: preview) else { throw BrowserMCP.ToolError.result(message: "The user declined to run it.") }
+            } else if gate == .asked {
+                guard try await allowRead("this statement", detail: VisibleText.displayed(statement), on: target) else {
+                    throw BrowserMCP.ToolError.result(message: "The user declined to run it.")
+                }
             }
             let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 1000)
             var answer: Result<QueryResult, Error>?
@@ -94,7 +109,7 @@ package enum DatabaseMCP {
             switch answer {
             case .success(let result):
                 model.record(statement, on: target.id, rows: result.hasRows ? result.rows.count : result.affected, error: nil, by: by)
-                return BrowserMCP.textResult(report(result))
+                return BrowserMCP.textResult(report(result, revealSecrets: target.agentSeesSecrets))
             case .failure(let error):
                 model.record(statement, on: target.id, rows: nil, error: error.localizedDescription, by: by)
                 return BrowserMCP.errorResult(error.localizedDescription)
@@ -103,9 +118,17 @@ package enum DatabaseMCP {
             }
         case "db_server", "db_activity", "db_slow_queries", "db_locks":
             let target = try connection(storage: false)
+            switch target.effectiveAgentAccess.gate(reading: "its server's sessions and statements", on: target.name) {
+            case .refused(let words): throw BrowserMCP.ToolError.result(message: words)
+            case .asked:
+                guard try await allowRead("its server (\(name))", detail: "What the server is running and has run, statements cut to a line.", on: target) else {
+                    throw BrowserMCP.ToolError.result(message: "The user declined.")
+                }
+            case .allowed: break
+            }
             return BrowserMCP.textResult(try await monitor(name, on: target, model: model, arguments: arguments))
         case "storage_connections":
-            return BrowserMCP.textResult(describe(model.store.connections.filter(\.kind.isStorage), storage: true))
+            return BrowserMCP.textResult(describe(model.store.connections.filter { $0.kind.isStorage && $0.effectiveAgentAccess != .off }, storage: true))
         case "storage_list":
             let session = model.storage(try connection(storage: true))
             await session.open()
@@ -118,10 +141,20 @@ package enum DatabaseMCP {
             let page = try await session.client.list(bucket: bucket, prefix: prefix, after: string("after"))
             return BrowserMCP.textResult(describe(page, bucket: bucket, prefix: prefix))
         case "storage_read":
-            let session = model.storage(try connection(storage: true))
+            let target = try connection(storage: true)
+            let session = model.storage(target)
             guard let bucket = string("bucket") ?? (session.connection.database.isEmpty ? nil : session.connection.database),
                 let key = string("key")
             else { throw BrowserMCP.ToolError(message: "storage_read needs “bucket” and “key” — storage_list finds them.") }
+            // A file only where the connection lets agents read (DB-G3).
+            switch target.effectiveAgentAccess.gate(reading: "a file", on: target.name) {
+            case .refused(let words): throw BrowserMCP.ToolError.result(message: words)
+            case .asked:
+                guard try await allowRead("a file", detail: session.client.path(bucket: bucket, key: key), on: target) else {
+                    throw BrowserMCP.ToolError.result(message: "The user declined.")
+                }
+            case .allowed: break
+            }
             let metadata = try await session.client.head(bucket: bucket, key: key)
             let limit = Int64(min(max(arguments["max_bytes"] as? Int ?? 100_000, 100), 2_000_000))
             var out = "\(session.client.path(bucket: bucket, key: key)) — \(FilePreview.size(metadata.size))"
@@ -230,6 +263,18 @@ package enum DatabaseMCP {
     /// sheet — what was typed, nil for Don't Run.
     package static var questionOverride: ((WriteConfirmation) -> String?)?
 
+    /// A read an agent wants on a connection set to ask every time (DB-G3),
+    /// put to the user as a write is — but nothing to type: it changes nothing.
+    package static func allowRead(_ what: String, detail: String, on connection: DatabaseConnection) async throws -> Bool {
+        if let answer = askOverride { return answer(detail) }
+        let confirmation = WriteConfirmation(
+            title: "An agent wants to read \(what) on “\(connection.name)”",
+            scope: connection.isProduction ? WriteConfirmation.productionMark + connection.name : nil, production: connection.isProduction,
+            detail: detail + "\n\nThis connection asks before every read by an agent.", button: "Allow", cancel: "Don't Allow",
+            asker: await MCPAsker.current())
+        return try await MCPApprovals.shared.ask(confirmation) != nil
+    }
+
     /// Set by tests and the E2E runner: answers instead of the alert.
     package static var askOverride: ((String) -> Bool)?
 
@@ -245,6 +290,8 @@ package enum DatabaseMCP {
             if !connection.database.isEmpty { line += storage ? ", bucket \(connection.database)" : ", \(connection.database)" }
             if connection.readOnly { line += " (read-only)" }
             if connection.isProduction { line += " (production)" }
+            // What it lets agents do, when not plain reads (DB-G3).
+            if connection.effectiveAgentAccess != .read { line += " (\(connection.effectiveAgentAccess.said))" }
             return line
         }.joined(separator: "\n")
     }
@@ -330,14 +377,15 @@ package enum DatabaseMCP {
     }
 
     /// A result as an agent reads it best: a Markdown table, bounded.
-    package static func report(_ result: QueryResult, maxChars: Int = 60_000) -> String {
+    /// `revealSecrets`: the connection lets agents see secret-looking columns.
+    package static func report(_ result: QueryResult, maxChars: Int = 60_000, revealSecrets: Bool = false) -> String {
         guard result.hasRows else {
             return [result.affected.map { "\($0) row\($0 == 1 ? "" : "s") affected." }, result.message].compactMap { $0 }.joined(separator: " ")
                 .nonEmpty ?? "Done."
         }
         // A column whose name says it holds a secret is masked whole (DB-G3):
         // a bcrypt hash or a session token has no shape `AgentText` knows.
-        let secret = result.columns.map(Secrets.isSecretColumn)
+        let secret = revealSecrets ? result.columns.map { _ in false } : result.columns.map(Secrets.isSecretColumn)
         let rows =
             secret.contains(true)
             ? result.rows.map { row in
@@ -349,7 +397,12 @@ package enum DatabaseMCP {
         var text = ResultExport.text(.markdown, columns: result.columns, rows: rows)
         if text.count > maxChars { text = String(text.prefix(maxChars)) + "\n… (cut at \(maxChars) characters)" }
         let more = result.truncated ? " — there are more; add a LIMIT, or raise “limit”" : ""
-        return text + "\n\(result.rows.count) row\(result.rows.count == 1 ? "" : "s")\(more)."
+        // A guess by name, said so: an aliased column gets through.
+        let masked = zip(result.columns, secret).filter { $0.1 }.map { $0.0 }
+        let note =
+            masked.isEmpty
+            ? "" : "\nMasked by their names, which look secret: \(masked.joined(separator: ", ")). A guess — a column under another name isn't masked."
+        return text + "\n\(result.rows.count) row\(result.rows.count == 1 ? "" : "s")\(more)." + note
     }
 
     package static func describe(_ page: StorageListing, bucket: String, prefix: String) -> String {
@@ -364,7 +417,10 @@ package enum DatabaseMCP {
     // MARK: Tools
 
     package static let tools: [[String: Any]] = [
-        tool("db_connections", "The user's saved database connections (Overterm's Database panel): name, kind, database, read-only.", [:]),
+        tool(
+            "db_connections",
+            "The user's saved database connections (Overterm's Database panel): name, kind, database, read-only, and what agents may do on each — schema only, or each read asked, where not plain reads.",
+            [:]),
         tool(
             "db_schema",
             "A database's schema: its tables with their columns — or, with “table”, one table's columns. Without “schema”, the connection's default.",
