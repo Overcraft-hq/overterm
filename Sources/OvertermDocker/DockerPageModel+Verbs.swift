@@ -14,7 +14,8 @@ extension DockerPageModel {
         act: ((DockerEngine.ContainerAction) -> Void)? = nil
     ) -> [ResourceVerb] {
         let targets = targets ?? [container]
-        let act = act ?? { [weak self] action in self?.act(action, on: targets) }
+        // The panel's own act asked on production as the page's is (DOCK-G1).
+        let act = gated(act, targets)
         let endpoint = docker.endpoint
         let running = container.state == .running
         let notRunning = running ? nil : "It isn't running."
@@ -34,7 +35,7 @@ extension DockerPageModel {
         verbs += [
             ResourceVerb(title: "Restart", symbol: "arrow.clockwise", place: .button, key: "r") { act(.restart) },
             ResourceVerb(title: "Shell in a Tab", label: "Shell", symbol: "terminal", place: .button, key: "e", unavailable: notRunning) {
-                [weak self] in self?.actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil)
+                [weak self] in self?.reachIn(container, "Open a Shell") { self?.actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil) }
             },
         ]
         // A database's own client, signed in from its env (DockerClient).
@@ -57,7 +58,9 @@ extension DockerPageModel {
         }
         verbs += [
             ResourceVerb(title: "Debug Shell Beside It", symbol: "ladybug", key: "E", unavailable: notRunning) { [weak self] in
-                self?.actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
+                self?.reachIn(container, "Open a Debug Shell") {
+                    self?.actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
+                }
             },
             ResourceVerb(title: "Follow Logs in a Tab", symbol: "text.alignleft", key: "t") { [weak self] in
                 self?.actions?.run(DockerCommands.followLogs(of: container, endpoint: endpoint), nil)
@@ -121,6 +124,16 @@ extension DockerPageModel {
         return verbs
     }
 
+    /// `given` asked on production as the page's own `act` is; nil, the
+    /// page's own.
+    private func gated(_ given: ((DockerEngine.ContainerAction) -> Void)?, _ targets: [ContainerSummary]) -> (DockerEngine.ContainerAction) -> Void {
+        guard let given else { return { [weak self] action in self?.act(action, on: targets) } }
+        return { [weak self] action in
+            guard let self else { return given(action) }
+            self.askingOnProduction(action, targets) { given(action) }
+        }
+    }
+
     // MARK: Emulation
 
     /// What runs an emulated container natively (`DockerCommands.native`),
@@ -173,7 +186,7 @@ extension DockerPageModel {
         let lasting = project.containers.filter { !$0.isOneOff }
         let facts = composeFacts(for: project)
         func run(_ verb: String, _ action: DockerEngine.ContainerAction, _ containers: [ContainerSummary]) {
-            if let act { act(action, containers) } else { compose(verb, project) }
+            if let act { askingOnProduction(action, containers) { act(action, containers) } } else { compose(verb, project) }
         }
         var verbs = [
             ResourceVerb(title: "Up (in a Tab)", label: "Up", symbol: "play.fill", place: .button, key: "u") { [weak self] in self?.compose("up", project) }
@@ -316,7 +329,7 @@ extension DockerPageModel {
             ResourceVerb(
                 title: "Restart", symbol: "arrow.clockwise", place: .button, unavailable: lasting.isEmpty ? "Compose hasn't made it yet." : nil
             ) { [weak self] in
-                if let act { act(.restart, lasting) } else { self?.act(.restart, on: lasting) }
+                if let act { self?.askingOnProduction(.restart, lasting) { act(.restart, lasting) } } else { self?.act(.restart, on: lasting) }
             },
             ResourceVerb(title: "Show Its Logs", label: "Logs", symbol: "text.alignleft", place: .button, unavailable: never) { [weak self] in
                 if let showLogs { showLogs(service) } else { self?.showLogs(of: service, in: project) }

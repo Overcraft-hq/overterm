@@ -1033,6 +1033,17 @@ package enum SettingsSchema {
                 "Start, stop, restart or remove a container, change its memory, CPUs or restart policy, run compose, exec in a container — each asked first — on the agent's window when it is in front, else in the Inbox — and run only if you say so.",
             kind: .toggle, defaultValue: .bool(true), requires: "docker.agentAccess", heldWhenEditedOutside: true),
         SettingSpec(
+            key: "docker.agentRemoteWrites", section: .docker, group: "Agents", title: "Agents can ask to change a remote engine",
+            help:
+                "Off: an agent's start, stop, remove, update, compose or exec on an engine over ssh or on another host is refused; it still reads it. On: each is asked as on this Mac — on a production engine with the engine's name typed.",
+            kind: .toggle, defaultValue: .bool(false), requires: "docker.agentWrites", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "docker.productionEngines", section: .docker, group: "Docker", title: "Production engines",
+            help:
+                "Engines taken as production besides those whose context or host says so (prod, prd, production, live): a context's name, a host, or an address as DOCKER_HOST spells it. Production's remove, compose down, Clean Up and shells are asked with the engine's name typed; its stop, restart, pause and kill are asked. Nothing is locked.",
+            kind: .list(placeholder: "a context, a host, or tcp://host:2376"), defaultValue: .list([]), requires: "docker.enabled",
+            heldWhenEditedOutside: true),
+        SettingSpec(
             key: "docker.showAllContainers", section: .docker, group: "Panel", title: "The panel lists what runs elsewhere too",
             help:
                 "Under the selected tab's checkout's stack, the containers of other projects and of none that are running — Testcontainers' test runs in one row.",

@@ -80,6 +80,7 @@ extension TerminalWindowController {
             askAgent: { [weak self] in self?.askAgent(about: $0) }
         )
         actions.destroy = { [weak self] title, detail, button, then in self?.confirmDocker(title, detail, button, destroys: true, then) }
+        actions.typed = { [weak self] title, detail, button, then in self?.confirmDocker(title, detail, button, typed: true, then) }
         actions.showProject = { [weak self] in self?.showDockerProject($0) }
         return actions
     }
@@ -726,14 +727,23 @@ extension TerminalWindowController {
         }
     }
 
-    package func confirmDocker(_ title: String, _ detail: String, _ button: String, destroys: Bool = false, _ then: @escaping () -> Void) {
+    package func confirmDocker(_ title: String, _ detail: String, _ button: String, destroys: Bool = false, typed: Bool = false, _ then: @escaping () -> Void) {
         guard let window else { return }
-        if destroys {
+        let docker = DockerModel.shared
+        // A production engine (DOCK-G1): its name typed, whatever deletes
+        // or reaches into it; nothing is locked.
+        let production = docker.isProduction
+        if destroys || typed && production {
             // The shared sheet (D-1): which engine, Return on Cancel.
-            let docker = DockerModel.shared
+            let name = production ? docker.engineName : nil
             WriteConfirmation(
-                title: title, scope: docker.endpoint?.confirmationScope(runtime: docker.runtime), detail: detail, button: button, destroys: true
-            ).present(on: window) { _ in then() }
+                title: title, scope: docker.confirmationScope, production: production,
+                detail: detail + (name.map { "\n\nType “\($0)” to go on." } ?? ""), button: button, typedName: name, critical: production,
+                destroys: destroys
+            ).present(on: window) { answer in
+                guard let name else { return then() }
+                if DockerEngineClass.typedMatches(answer, name: name) { then() }
+            }
             return
         }
         let alert = NSAlert()
@@ -847,7 +857,8 @@ extension TerminalWindowController {
                 if run {
                     self.revealOnDockerPage(container.Id)
                 } else if container.state == .running {
-                    self.runDockerCommand(DockerCommands.shell(in: container, endpoint: docker.endpoint), in: nil)
+                    let command = DockerCommands.shell(in: container, endpoint: docker.endpoint)
+                    self.dockerPage.reachIn(container, "Open a Shell") { [weak self] in self?.runDockerCommand(command, in: nil) }
                 } else {
                     self.dockerPage.act(.start, on: [container])
                 }

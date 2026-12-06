@@ -5641,6 +5641,18 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   `/v1/backend_state` for whether the VM is up (`DISABLED` is up, with
   Kubernetes off). Podman answers the same API (podman-compose writes
   Compose's labels too, but never `oneoff`).
+- **A production engine** (`DockerEngineClass`, pure; D-3 (b), DOCK-G1):
+  its context's or remote host's name says so (Kubernetes' pattern), or
+  `docker.productionEngines` raises it by context, host or address —
+  never lowered, held when edited outside. The card's red Production
+  mark (`DockerProductionMark`); its removes, compose down, Clean Up
+  (`cleanUp` → `cleanUpNow`) and shells and clients (`reachIn`) ask with
+  the engine's name typed (`TerminalWindowController.confirmDocker`,
+  `DockerActions.typed`/`onProduction`); its stop, restart, pause and
+  kill ask plainly (`askingOnProduction`, the panel's `act` through the
+  same verbs). An agent's write there names it and has the name typed
+  (`DockerMCP.allow`); on a remote engine agents' writes are refused
+  unless `docker.agentRemoteWrites`.
 - **A remote engine** (`ssh://user@host`, a context's or `DOCKER_HOST`;
   `DockerSSH`): the system's ssh forwards a socket here to the engine's on
   the host (`-L local.sock:/var/run/docker.sock`, the local end the user's

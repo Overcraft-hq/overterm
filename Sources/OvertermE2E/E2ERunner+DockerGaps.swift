@@ -1,0 +1,77 @@
+#if E2E
+import AppKit
+
+/// What issue-tracker#99 filled in on the Docker page, against the fake
+/// engine: a production engine (DOCK-G1), then each other gap's checks.
+extension E2ERunner {
+    /// An agent's MCP call, as `agentChecks` makes one: its text, and
+    /// whether it was an error.
+    func dockerGapsCall(_ name: String, _ arguments: [String: Any] = [:]) async -> (text: String, isError: Bool) {
+        let message: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": name, "arguments": arguments]]
+        let answer = await BrowserMCP.handle(message, browser: { nil })
+        if let error = answer?["error"] as? [String: Any] { return (error["message"] as? String ?? "", true) }
+        let result = answer?["result"] as? [String: Any]
+        return (((result?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? "", result?["isError"] as? Bool == true)
+    }
+
+    /// The local engine raised to production by hand: the card says so,
+    /// stop asks plainly, an agent's write names the engine and asks for
+    /// its name, start goes as it did; lowered again, nothing asks.
+    func dockerProductionChecks(_ fake: FakeDockerEngine, web: String, socket: String) async {
+        let docker = DockerModel.shared
+        let page = app.dockerPage
+        check("the local engine isn't production by its name", !docker.isProduction, docker.engineName)
+        Settings.shared.set("docker.productionEngines", .list(["unix://" + socket]))
+        defer { Settings.shared.set("docker.productionEngines", nil) }
+        check("raised by hand, it is", docker.isProduction)
+        check(
+            "its questions say production first",
+            docker.confirmationScope?.hasPrefix(WriteConfirmation.productionMark) == true, docker.confirmationScope ?? "nil")
+        if app.store.showingOverlay != .docker { app.toggleDockerPage(nil) }
+        if let view = app.pages.view(.docker) {
+            Self.accessibilityTree(true)
+            let marked = await eventually(5) { Self.accessibilityElement("docker.engine.production", in: view)?.text.contains("production engine") == true }
+            Self.accessibilityTree(false)
+            check("the engine card marks it production", marked)
+        }
+        let confirm = page.actions?.confirm
+        var asked: [String] = []
+        page.actions?.confirm = { title, _, _, _ in asked.append(title) }
+        defer { if let confirm { page.actions?.confirm = confirm } }
+        guard let container = docker.container(web), container.state == .running else { return check("web runs for the production checks", false) }
+        page.act(.stop, on: [container])
+        await pause(0.3)
+        check("a stop on production is asked first", asked.last?.hasPrefix("Stop “ot-shop-web-1” on") == true, "\(asked)")
+        check("and not done unasked", fake.summary(web)?.state == .running, "\(String(describing: fake.summary(web)?.state))")
+        let before = asked.count
+        page.reachIn(container, "Open a Shell") {}
+        check("a shell on production is asked, its name typed", asked.count == before + 1 && asked.last?.contains("Open a Shell") == true, "\(asked)")
+        var question = ""
+        DockerMCP.askOverride = { said in
+            question = said
+            return false
+        }
+        defer { DockerMCP.askOverride = nil }
+        _ = await dockerGapsCall("docker_action", ["container": "ot-shop-web-1", "action": "restart"])
+        check(
+            "an agent's write on production names it and asks for its name",
+            question.contains(WriteConfirmation.productionMark) && question.contains("Type “\(docker.engineName)”"), question)
+        Settings.shared.set("docker.productionEngines", nil)
+        let quiet = asked.count
+        page.act(.pause, on: [container])
+        _ = await eventually(5) { docker.container(web)?.state == .paused }
+        page.act(.unpause, on: docker.container(web).map { [$0] } ?? [])
+        _ = await eventually(5) { docker.container(web)?.state == .running }
+        check("lowered again, nothing is asked", asked.count == quiet, "\(asked)")
+    }
+
+    /// While the engine is remote: an agent reads it, its writes refused
+    /// until Settings ▸ Docker lets them be asked.
+    func dockerRemoteAgentChecks() async {
+        let read = await dockerGapsCall("docker_containers")
+        check("an agent reads a remote engine", !read.isError && read.text.contains("ot-shop-web-1"), read.text)
+        let refused = await dockerGapsCall("docker_action", ["container": "ot-shop-web-1", "action": "stop"])
+        check("its writes there are refused by default", refused.isError && refused.text.contains("remote"), refused.text)
+    }
+}
+#endif

@@ -592,6 +592,12 @@ package final class Settings: ObservableObject {
     package var dockerCheckPorts: Bool { dockerEnabled && bool("docker.checkPorts") }
     package var dockerAgentAccess: Bool { dockerEnabled && bool("docker.agentAccess") }
     package var dockerAgentWrites: Bool { dockerAgentAccess && bool("docker.agentWrites") }
+    /// Agents' writes on a remote engine, each asked (DOCK-G1); off, refused.
+    package var dockerAgentRemoteWrites: Bool { dockerAgentWrites && bool("docker.agentRemoteWrites") }
+    /// Engines raised to production by hand (D-3 (b)): a context's name, a host or an address.
+    package var dockerProductionEngines: [String] {
+        (value("docker.productionEngines")?.list ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
     /// Activity's page, switcher and ⌘K items (docs/design/activity/analysis.md, 6.13).
     package var activityEnabled: Bool { bool("activity.enabled") }
     /// How often the census reads (`ActivityMonitor.interval`): 1, 2 or 5 s.

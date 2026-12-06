@@ -3581,6 +3581,7 @@ extension E2ERunner {
         check("an ssh:// engine is reached through its host", await eventually(10) { docker.connection.isRunning }, "\(docker.connection)")
         check(
             "and lists what a local one does", await eventually(5) { page.groups.map(\.id) == ["project:ot-shop", "loose"] }, "\(page.groups.map(\.id))")
+        await dockerRemoteAgentChecks()
         check(
             "as an engine on that host, never this Mac's Docker Desktop", docker.runtime == .engine && docker.publishedHost == "127.0.0.1",
             "\(docker.runtime) \(docker.publishedHost ?? "nil")")
@@ -4373,6 +4374,7 @@ extension E2ERunner {
         await appleContainersChecks()
         await agentContainerChecks(fake)
         await agentChecks(fake, web: web)
+        await dockerProductionChecks(fake, web: web, socket: socket)
         await remoteChecks(socket: socket, web: web, folder: folder)
         app.hideOverlay()
 

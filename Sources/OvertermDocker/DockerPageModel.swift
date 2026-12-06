@@ -10,7 +10,21 @@ package struct DockerActions {
     /// it was made (a scenario answering for the person), it answers for
     /// the deletes too: `destroy` is dropped with the old one.
     package var confirm: (_ title: String, _ detail: String, _ button: String, _ then: @escaping () -> Void) -> Void {
-        didSet { destroy = nil }
+        didSet {
+            destroy = nil
+            typed = nil
+        }
+    }
+    /// Asked with the engine's name typed — on a production engine, what
+    /// isn't a delete but reaches into it: a shell, Clean Up (DOCK-G1).
+    /// Unset, `confirm` asks.
+    package var typed: ((_ title: String, _ detail: String, _ button: String, _ then: @escaping () -> Void) -> Void)? = nil
+
+    /// What reaches into a production engine — a shell, a client — asked
+    /// with its name typed (`typed`, else `confirm`); elsewhere done at once.
+    @MainActor package func onProduction(_ docker: DockerModel, _ title: String, _ detail: String, _ button: String, _ then: @escaping () -> Void) {
+        guard docker.isProduction else { return then() }
+        if let typed { typed(title, detail, button, then) } else { confirm(title, detail, button, then) }
     }
     /// The same for what deletes (D-1): the window's says which engine and
     /// leaves Return on Cancel. Unset, `confirm` asks.
@@ -894,6 +908,28 @@ package final class DockerPageModel: ObservableObject {
     }
 
     package func act(_ action: DockerEngine.ContainerAction, on containers: [ContainerSummary]) {
+        askingOnProduction(action, containers) { [weak self] in self?.performAction(action, on: containers) }
+    }
+
+    /// On a production engine, a verb that interrupts what runs — stop,
+    /// restart, pause, kill — is asked plainly first (DOCK-G1); anything
+    /// else, and anywhere else, goes at once.
+    package func askingOnProduction(_ action: DockerEngine.ContainerAction, _ containers: [ContainerSummary], _ then: @escaping () -> Void) {
+        guard !containers.isEmpty, docker.isProduction, DockerEngineClass.asksPlainly(action), let actions else { return then() }
+        let question = DockerEngineClass.plainQuestion(action, names: containers.map(\.name), engine: docker.engineName)
+        actions.confirm(question.title, question.detail, question.button, then)
+    }
+
+    /// A shell, a debug shell or a client in `container`: on a production
+    /// engine asked with the engine's name typed (DOCK-G1), else at once.
+    package func reachIn(_ container: ContainerSummary, _ what: String, _ then: @escaping () -> Void) {
+        guard let actions else { return }
+        let engine = docker.engineName
+        actions.onProduction(
+            docker, "\(what) in “\(container.name)” on \(engine)?", "\(engine) is a production engine: what is typed there runs on it.", what, then)
+    }
+
+    private func performAction(_ action: DockerEngine.ContainerAction, on containers: [ContainerSummary]) {
         for container in containers {
             busy.insert(container.Id)
             Task {
@@ -982,11 +1018,13 @@ package final class DockerPageModel: ObservableObject {
         case .shell:
             guard selected.contains(where: { $0.state == .running }) else { return refuse(key, among: selected) }
             for container in selected.prefix(4) where container.state == .running {
-                actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil)
+                reachIn(container, "Open a Shell") { [weak self] in self?.actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil) }
             }
         case .debugShell:
             guard let container = selected.first(where: { $0.state == .running }) else { return refuse(key, among: selected) }
-            actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
+            reachIn(container, "Open a Debug Shell") { [weak self] in
+                self?.actions?.run(DockerCommands.debugShell(beside: container, image: Settings.shared.dockerDebugImage, endpoint: endpoint), nil)
+            }
         case .client:
             let client = selected.first { $0.state == .running && (clientKind(of: $0) != nil || DockerClient.listsImageByID($0)) }
             guard let client else { return refuse(key, among: selected) }

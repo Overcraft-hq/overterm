@@ -83,10 +83,11 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    nothing is locked. The class is suggested from names and only raised
    by hand; a setting edited outside the page is held until confirmed
    (`SettingsHeldBanner`). *Today:* Kubernetes contexts, Terraform roots,
-   API environments (`APIEnvironmentClass`, `api.productionEnvironments`)
+   Docker engines (`DockerEngineClass`, `docker.productionEngines`), API
+   environments (`APIEnvironmentClass`, `api.productionEnvironments`)
    and database connections (`DatabaseProduction`, DB-G2 — its mark kept
-   in `connections.json`, not settings.json, so not held); remote Docker
-   engines have no class yet — P10 (#20), decision D-3 (#45).
+   in `connections.json`, not settings.json, so not held) — P10 (#20),
+   decision D-3 (#45).
 
 ## Words
 

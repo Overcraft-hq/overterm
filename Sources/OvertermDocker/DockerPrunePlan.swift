@@ -36,6 +36,18 @@ package struct DockerPrunePlan: Equatable, Sendable {
         images.reduce(0) { $0 + $1.Size } + volumes.reduce(0) { $0 + ($1.UsageData?.Size ?? 0) } + buildCache
     }
 
+    /// What it removes, in one sentence: what a production Clean Up's
+    /// question says (DOCK-G1).
+    package var summary: String {
+        let counts: [(Int, String)] = [(containers.count, "container"), (images.count, "image"), (volumes.count, "volume"), (networks.count, "network")]
+        var parts: [String] = []
+        for (count, word) in counts where count > 0 { parts.append("\(count) \(word)" + (count == 1 ? "" : "s")) }
+        if buildCache > 0 { parts.append("the build cache") }
+        guard !parts.isEmpty else { return "Nothing is listed to remove." }
+        let joined = parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts[parts.count - 1]
+        return "It removes " + joined + "."
+    }
+
     package static func make(
         _ choice: Choice, containers: [ContainerSummary], images: [ImageSummary], volumes: [VolumeSummary], networks: [NetworkSummary],
         buildCache: [DockerDiskUsage.BuildCacheEntry]

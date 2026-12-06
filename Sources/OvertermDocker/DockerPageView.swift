@@ -163,6 +163,7 @@ package struct DockerPageView: View {
                 DockerStatusDot(engineStatus, idle: theme.text3)
                 Text(verbatim: docker.runtime.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
                 remoteMark
+                DockerProductionMark(docker: docker)
                 Spacer(minLength: 0)
                 Menu {
                     ForEach([DockerRuntime.Action.start, .stop, .restart], id: \.self) { action in
@@ -551,5 +552,28 @@ package struct DockerPageView: View {
 package enum DockerEngineMark {
     package static func remoteHelp(host: String) -> String {
         "A remote engine on \(host): every verb on this page reaches it there, not this Mac"
+    }
+
+    package static func productionHelp(engine: String) -> String {
+        "\(engine) is a production engine: removes, compose down, Clean Up and shells ask for its name typed; stop, restart, pause and kill ask first"
+    }
+}
+
+/// A production engine's mark on the card (DOCK-G1), drawn again as the
+/// settings that raise it change.
+struct DockerProductionMark: View {
+    @ObservedObject var docker: DockerModel
+    @ObservedObject var settings: Settings = .shared
+
+    var body: some View {
+        if docker.isProduction {
+            let help = DockerEngineMark.productionHelp(engine: docker.engineName)
+            Text("Production").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 5).frame(height: 16)
+                .background(Capsule().fill(Color(nsColor: WriteConfirmation.productionRed)))
+                .help(help)
+                .accessibilityLabel(Text(verbatim: help))
+                .accessibilityIdentifier("docker.engine.production")
+        }
     }
 }

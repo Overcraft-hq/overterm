@@ -60,6 +60,10 @@ package enum DockerMCP {
         if writes.contains(name), !Settings.shared.dockerAgentWrites {
             throw BrowserMCP.ToolError.result(message: "Agents only read Docker here. The user can let agents act in Settings ▸ Docker.")
         }
+        // A remote engine is read, not changed, unless the user says so (DOCK-G1).
+        if writes.contains(name), let host = docker.endpoint?.remoteHost, !Settings.shared.dockerAgentRemoteWrites {
+            throw BrowserMCP.ToolError.result(message: DockerEngineClass.remoteRefusal(host: host))
+        }
         switch name {
         case "docker_containers":
             let all = arguments["all"] as? Bool ?? true
@@ -286,19 +290,26 @@ package enum DockerMCP {
             "\(target.name): \(settings.summary)." + compose + (warnings.isEmpty ? "" : " Docker says: " + warnings.joined(separator: " ")))
     }
 
-    /// `destroys`: a remove or a down — Return is "Don't"'s (D-1).
+    /// `destroys`: a remove or a down — Return is "Don't"'s (D-1). On a
+    /// production engine every write names the engine and has its name
+    /// typed (DOCK-G1).
     package static func allow(_ title: String, _ detail: String, destroys: Bool = false) async throws -> Bool {
-        let shown = displayed(detail)
+        let docker = DockerModel.shared
+        let production = docker.isProduction
+        let name = production ? docker.engineName : nil
+        let shown = displayed(detail) + (name.map { "\n\nType “\($0)” to allow it." } ?? "")
         // Who asks: the calling pane's tab and agent (MCPAsker).
         let asker = await MCPAsker.current()
-        if let answer = askOverride { return answer(([title, asker].compactMap(\.self) + [shown]).joined(separator: "\n")) }
+        let scope = destroys || production ? docker.confirmationScope : nil
+        if let answer = askOverride { return answer(([title, asker, scope].compactMap(\.self) + [shown]).joined(separator: "\n")) }
         // The one confirmation every write is asked with; all of it shown,
         // never cut — the calling pane's sheet or Inbox card (MCPApprovals).
-        let docker = DockerModel.shared
         let confirmation = WriteConfirmation(
-            title: title, scope: destroys ? docker.endpoint?.confirmationScope(runtime: docker.runtime) : nil, detail: shown, button: "Allow", cancel: "Don't",
+            title: title, scope: scope, production: production, detail: shown, button: "Allow", cancel: "Don't", typedName: name, critical: production,
             asker: asker, destroys: destroys)
-        return try await MCPApprovals.shared.ask(confirmation) != nil
+        let typed = try await MCPApprovals.shared.ask(confirmation)
+        guard let name else { return typed != nil }
+        return DockerEngineClass.typedMatches(typed, name: name)
     }
 
     /// What a write's confirmation shows (`VisibleText.displayed`).

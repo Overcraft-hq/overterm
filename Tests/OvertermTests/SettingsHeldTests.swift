@@ -78,6 +78,8 @@ final class SettingsHeldTests: XCTestCase {
                 "agents.claudePermissionMode", "agents.codexPermissionMode", "agents.geminiPermissionMode",
                 // API-G1 (D-3 (b)): production environments, and agents' requests there.
                 "api.agentProduction", "api.productionEnvironments",
+                // DOCK-G1 (D-3 (b)): production engines, and agents' writes on a remote one.
+                "docker.productionEngines", "docker.agentRemoteWrites",
             ])
         // Agents' access anywhere, and the binaries Overterm runs with a cluster's credentials.
         for spec in SettingsSchema.all where spec.key.hasPrefix("kubernetes.agent") || spec.key.hasSuffix("Path") && spec.key.hasPrefix("kubernetes.") {

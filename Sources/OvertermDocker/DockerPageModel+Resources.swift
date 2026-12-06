@@ -83,7 +83,8 @@ extension DockerPageModel {
             do {
                 let detail = try await engine.container(container.Id)
                 guard let kind = DockerClient.kind(of: container, reference: detail.Config.Image) else { return }
-                actions?.run(DockerClient.command(kind, in: container, env: DockerClient.names(in: detail.env), endpoint: endpoint), nil)
+                let command = DockerClient.command(kind, in: container, env: DockerClient.names(in: detail.env), endpoint: endpoint)
+                reachIn(container, "Open \(kind.program)") { [weak self] in self?.actions?.run(command, nil) }
             } catch {
                 let what = known.map { "\($0.program) in \(container.name)" } ?? "\(container.name)'s client"
                 self.error = "\(what): \(error.localizedDescription)"
@@ -838,6 +839,17 @@ extension DockerPageModel {
     /// The engine's prunes, in the order that frees most: containers first,
     /// so their images and volumes are unused by the time those go.
     package func cleanUp() {
+        guard docker.isProduction, let actions else { return cleanUpNow() }
+        // Production's prunes (DOCK-G1): the engine's name typed first.
+        let engine = docker.engineName
+        let plan = cleanPlan
+        cleaning = false
+        actions.onProduction(
+            docker, "Clean up \(engine)?", "\(engine) is a production engine. \(plan.summary)", "Clean Up"
+        ) { [weak self] in self?.cleanUpNow() }
+    }
+
+    private func cleanUpNow() {
         guard let engine = docker.engine else { return }
         let choice = cleanChoice
         // A volume a helper holds is in use, and a prune leaves it.
