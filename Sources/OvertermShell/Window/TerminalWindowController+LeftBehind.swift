@@ -166,14 +166,18 @@ extension TerminalWindowController {
         return survivors(of: panes, in: snapshot).anyKeepRunning
     }
 
-    /// What the latest census says goes on running after closing `panes`,
-    /// for a sheet with no checkboxes — a window's close, quitting: named,
-    /// so a question asked for it alone says why. Empty when nothing does.
-    package static func survivorsListed(_ panes: [TerminalView]) -> String {
-        guard let snapshot = ActivityMonitor.shared.snapshot else { return "" }
-        let survivors = survivors(of: panes, in: snapshot)
-        guard !survivors.isEmpty else { return "" }
-        return survivors.listed + "\nActivity ▸ Left Behind lists them once closed."
+    /// What the latest census says `tabs` leave running, each tab's under
+    /// its title — a window's close and quitting (ACT-G1), which answer at
+    /// once and so take no census of their own: what is ticked is read
+    /// again at the button. Empty when nothing does.
+    package static func survivorsByTab(_ tabs: [Tab]) -> [ActivitySurvivors.Group] {
+        guard let snapshot = ActivityMonitor.shared.snapshot else { return [] }
+        return ActivitySurvivors.grouped(tabs.map { ActivitySurvivors.Group(title: $0.title, survivors: survivors(of: $0.terminals, in: snapshot)) })
+    }
+
+    /// The sheet's words for `groups`, with where they show once closed.
+    package static func survivorsSaid(_ groups: [ActivitySurvivors.Group]) -> String {
+        groups.isEmpty ? "" : ActivitySurvivors.said(groups) + "\nActivity ▸ Left Behind lists them once closed."
     }
 
     /// A one-off census, or nil when none lands within `limit`.
@@ -210,6 +214,58 @@ extension TerminalWindowController {
         return (stack, boxes)
     }
 
+    /// The checkboxes of several tabs, under each tab's title when there
+    /// are several, all unticked (ACT-G1).
+    package static func survivorBoxes(_ groups: [ActivitySurvivors.Group]) -> (NSView, [(NSButton, ActivitySurvivors.Survivor)])? {
+        if groups.count == 1 { return survivorBoxes(groups[0].survivors) }
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 4
+        var boxes: [(NSButton, ActivitySurvivors.Survivor)] = []
+        for group in groups {
+            guard let made = survivorBoxes(group.survivors) else { continue }
+            let title = NSTextField(labelWithString: "In “\(DockerMCP.displayed(group.title))”:")
+            title.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+            stack.addArrangedSubview(title)
+            stack.addArrangedSubview(made.0)
+            boxes += made.1
+        }
+        guard !boxes.isEmpty else { return nil }
+        stack.frame = NSRect(x: 0, y: 0, width: 420, height: stack.fittingSize.height)
+        return (stack, boxes)
+    }
+
+    /// The unticked kept, as a close keeps them.
+    package static func keepUnticked(_ boxes: [(NSButton, ActivitySurvivors.Survivor)]) {
+        LeftBehindLedger.shared.keep(boxes.filter { $0.0.state != .on }.map(\.1.identity))
+    }
+
+    /// Before a window's close or the quit goes on (ACT-G1) — the window,
+    /// or the app, may be gone after: the ticked read again from a fresh
+    /// census and asked of the policy (`LeftBehindStop`, each picked
+    /// alone), SIGTERM to each it lets go, awaited. What wasn't sent, a
+    /// line each; nil when there was no census, or it came after
+    /// `deadline`: then nothing is sent.
+    package func stopTicked(_ boxes: [(NSButton, ActivitySurvivors.Survivor)], before deadline: ContinuousClock.Instant? = nil) async -> [String]? {
+        let targets = boxes.filter { $0.0.state == .on }.map { ActivitySignalTarget($0.1.identity, path: $0.1.path) }
+        guard !targets.isEmpty else { return [] }
+        guard let checked = await leftBehindChecked(targets, pick: .picked) else { return nil }
+        if let deadline, ContinuousClock.now >= deadline { return nil }
+        let send = checked.send
+        let answers = await withCheckedContinuation { (continuation: CheckedContinuation<[TickedAnswer], Never>) in
+            DispatchQueue.global(qos: .userInitiated).async { @Sendable in
+                let signals = ProcessSignals()
+                continuation.resume(returning: send.map { TickedAnswer(pid: $0.identity.pid, answer: signals.send(.term, to: $0, alone: false)) })
+            }
+        }
+        return checked.refused.prefix(20).map { DockerMCP.displayed($0.line) }
+            + answers.compactMap { item in
+                if case .sent = item.answer { return nil }
+                return "pid \(item.pid): \(ActivityPortFree.answer(item.answer, pid: item.pid) ?? "not sent")"
+            }
+    }
+
     /// After a close: the ticked stopped by identity, the unticked kept.
     package func settleSurvivors(_ boxes: [(NSButton, ActivitySurvivors.Survivor)]) {
         let ticked = boxes.filter { $0.0.state == .on }.map(\.1)
@@ -218,6 +274,12 @@ extension TerminalWindowController {
         // Each picked alone: the policy's Stop rule, not the bulk one (6.10).
         if !ticked.isEmpty { leftBehindStop(ticked.map { ActivitySignalTarget($0.identity, path: $0.path) }, pick: .picked) }
     }
+}
+
+/// A ticked survivor's SIGTERM, as `ProcessSignals` answered.
+private struct TickedAnswer: Sendable {
+    let pid: pid_t
+    let answer: ActivitySignalAnswer
 }
 
 /// One answer of two.

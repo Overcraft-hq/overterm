@@ -155,6 +155,10 @@ package struct TabInfoView: View {
             HStack {
                 Text("Total").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
                 Spacer()
+                // Its last 15 minutes beside the number (6.12, ACT-G3).
+                if let strip = model.cpuStrip {
+                    CPUStripView(percents: strip, dark: theme.isDark, track: theme.text3, identifier: "info.cpuStrip")
+                }
                 Text(verbatim: Self.cpu(model.totalCPU)).frame(width: 60, alignment: .trailing)
                 Text(verbatim: Self.memory(model.totalFootprint)).frame(width: 80, alignment: .trailing)
                     .help("Real memory (RSS): \(Self.memory(model.totalMemory))" as String)

@@ -193,6 +193,15 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     /// Set production by hand: raises the class its names suggest
     /// (`isProduction`), never lowers it. Not a secret, so kept here.
     package var production = false
+    /// What agents may do here (DB-G3); nil, its class's default —
+    /// production asks, any other reads (`effectiveAgentAccess`).
+    package var agentAccess: DatabaseAgentAccess?
+    /// Whether an agent's rows keep the values of columns whose names look
+    /// secret (`Secrets.isSecretColumn`); off, they are masked.
+    package var agentSeesSecrets = false
+    /// The panel's group it is listed under (DB-G13); empty, none — or
+    /// Production for a production connection.
+    package var group = ""
     /// S3: whose it is (its endpoint and addressing), bucket names in the
     /// path rather than the host (MinIO), and credentials from an AWS CLI
     /// profile instead of a key in the keychain.
@@ -265,7 +274,8 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, host, port, user, database, sslMode, filePath, project, location, bigQueryAuth, readOnly, provider,
             pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv,
-            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService, production
+            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService, production,
+            agentAccess, agentSeesSecrets, group
     }
 
     package init(from decoder: Decoder) throws {
@@ -303,6 +313,10 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         tokenURL = try c.decodeIfPresent(String.self, forKey: .tokenURL) ?? ""
         oauthScope = try c.decodeIfPresent(String.self, forKey: .oauthScope) ?? ""
         kerberosService = try c.decodeIfPresent(String.self, forKey: .kerberosService) ?? ""
+        // A value a later version adds reads as unset, never as a failure.
+        agentAccess = try? c.decodeIfPresent(DatabaseAgentAccess.self, forKey: .agentAccess)
+        agentSeesSecrets = try c.decodeIfPresent(Bool.self, forKey: .agentSeesSecrets) ?? false
+        group = try c.decodeIfPresent(String.self, forKey: .group) ?? ""
     }
 
     /// Where it is, for its row and its tooltip.
@@ -614,6 +628,13 @@ package final class DatabaseStore: ObservableObject {
     }
 
     package func connection(_ id: UUID?) -> DatabaseConnection? { connections.first { $0.id == id } }
+
+    /// One place up (-1) or down (+1) among its group's (DB-G13).
+    package func move(_ connection: DatabaseConnection, by step: Int) throws {
+        guard let moved = DatabaseConnectionGroups.moved(connection, by: step, in: connections) else { return }
+        connections = moved
+        try write()
+    }
 
     private struct Saved: Codable {
         var version = 1

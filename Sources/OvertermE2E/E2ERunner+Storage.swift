@@ -61,6 +61,22 @@ extension E2ERunner {
             check("finished transfers are dismissed", session.transfers.isEmpty, "\(session.transfers)")
         }
 
+        // DB-G11: a file copied on the server, then renamed — the copy made
+        // before the old key goes.
+        if root?.objects.first != nil {
+            let copied = await session.copy("cities.csv", in: bucket, to: "cities copy.csv", move: false, refreshing: "")
+            check(
+                "Copy… makes a second file on the server", copied && session.listing(bucket, "")?.objects.map(\.key) == ["cities copy.csv", "cities.csv"],
+                "\(String(describing: session.listing(bucket, ""))) \(session.lastError ?? "")")
+            let renamed = await session.copy("cities copy.csv", in: bucket, to: "logs/cities.csv", move: true, refreshing: "")
+            check(
+                "Move… puts it in another folder and the old key goes",
+                renamed && session.listing(bucket, "")?.objects.map(\.key) == ["cities.csv"]
+                    && session.listing(bucket, "logs/")?.objects.contains { $0.key == "logs/cities.csv" } == true,
+                "\(String(describing: session.listing(bucket, "logs/"))) \(session.lastError ?? "")")
+            await session.delete(["logs/cities.csv"], in: bucket, refreshing: "logs/")
+        }
+
         // A CSV opens as rows; a log as text.
         if let csv = root?.objects.first {
             app.openStorageObject(session, bucket, csv)

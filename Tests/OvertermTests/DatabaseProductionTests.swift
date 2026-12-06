@@ -112,6 +112,23 @@ final class DatabaseProductionTests: XCTestCase {
         XCTAssertEqual(local.scope, "orders-local")
     }
 
+    /// The Users page's statements — a grant, a revoke, a password — are
+    /// asked as production's other writes are.
+    func testAUsersPageStatementIsTypedOnProduction() {
+        let revoke = [UserStatement("REVOKE SELECT ON orders FROM app")]
+        let prod = UsersConfirm.question("Revoke from app?", revoke, button: "Revoke", sql: true, on: connection("orders-prod"))
+        XCTAssertEqual(prod.typedName, "orders-prod")
+        XCTAssertTrue(prod.production)
+        XCTAssertEqual(prod.scope, "PRODUCTION · orders-prod")
+        XCTAssertTrue(prod.detail.hasPrefix("REVOKE SELECT ON orders FROM app;"), prod.detail)
+        XCTAssertFalse(DatabaseProduction.accepts("", for: prod))
+        XCTAssertTrue(DatabaseProduction.accepts("orders-prod", for: prod))
+        let local = UsersConfirm.question("Revoke from app?", revoke, button: "Revoke", sql: true, on: connection("orders-local"))
+        XCTAssertNil(local.typedName)
+        XCTAssertEqual(local.scope, "orders-local")
+        XCTAssertTrue(DatabaseProduction.accepts("", for: local))
+    }
+
     // MARK: Agents
 
     func testAnAgentsWriteOnProductionIsOffByDefault() {

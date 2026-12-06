@@ -11,6 +11,8 @@ extension EditorBuffer {
 extension SQLConsole: EditorConsole {
     package func unsavedEdits() -> Int { unsavedEdits(in: nil) }
 
+    package func closeQuestion() -> String? { openTransactionNote() }
+
     package static func askDiscardRowEdits(_ edits: Int, on window: NSWindow) async -> Bool {
         await EditorViewController.askDiscardRowEdits(edits, on: window)
     }

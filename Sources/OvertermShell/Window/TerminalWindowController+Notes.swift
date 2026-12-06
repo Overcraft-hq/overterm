@@ -1,5 +1,7 @@
 import AppKit
 import Combine
+import GhosttyKit
+import UniformTypeIdentifiers
 
 /// Notes: the sidebar's panel over the vault (NotesModel, the app's one) —
 /// or, beside it, a checkout's docs (NOTE-N10, `notesVaults`) — its notes
@@ -110,6 +112,30 @@ extension TerminalWindowController {
         updateNotesVisibility(panel: .notes)
     }
 
+    /// View ▸ Notes ▸ Previous and Next Daily Note (NOTE-G8): the daily note
+    /// before or after the one open — or today, when the note in front isn't
+    /// one — the nearest the vault has, from the index's paths.
+    @objc package func openPreviousDailyNote(_ sender: Any?) { stepDailyNote(forward: false) }
+    @objc package func openNextDailyNote(_ sender: Any?) { stepDailyNote(forward: true) }
+
+    package func stepDailyNote(forward: Bool) {
+        guard Settings.shared.notesEnabled else { return }
+        let notes = self.notes
+        notes.whenLoaded { [weak self] in
+            guard let self else { return }
+            let settings = notes.vault.settings
+            let days = DailyNotes.all(in: notes.index.paths, settings: settings)
+            let open = self.editor?.active?.url.flatMap { url in
+                notes.vault.contains(url) ? DailyNotes.day(of: notes.vault.relativePath(of: url), settings: settings) : nil
+            }
+            let from = open ?? Calendar.current.startOfDay(for: Date())
+            guard let path = DailyNotes.neighbour(of: from, forward: forward, in: days) else {
+                return self.sayNotes(NotesSaid.noDailyNote(forward: forward))
+            }
+            self.openNote(notes.vault.root.appendingPathComponent(path))
+        }
+    }
+
     /// Today's note in the editor — made from the daily template the first time.
     @objc package func openDailyNote(_ sender: Any?) {
         guard Settings.shared.notesEnabled else { return }
@@ -128,7 +154,7 @@ extension TerminalWindowController {
     /// "Untitled" offered (numbered past the ones there), the field's text
     /// selected as it takes the keyboard, in
     /// the folder Obsidian's settings say. Cancel makes nothing.
-    package func newNote(in folder: URL?) {
+    package func newNote(in folder: URL?, template: URL? = nil) {
         guard Settings.shared.notesEnabled else { return }
         let notes = notesModel(for: folder)
         let folder = notes.newNoteFolder(in: folder, beside: notes.current)
@@ -140,7 +166,7 @@ extension TerminalWindowController {
             guard let self else { return nil }
             if let problem = NoteNaming.problem(name, in: folder) { return problem }
             do {
-                self.openNote(try notes.newNote(named: name, in: folder))
+                self.openNote(try notes.newNote(named: name, in: folder, template: template))
             } catch {
                 self.reportNotesError(error)
             }
@@ -232,7 +258,7 @@ extension TerminalWindowController {
     }
 
     package var notesActions: NotesActions {
-        NotesActions(
+        var actions = NotesActions(
             open: { [weak self] in self?.openNote($0) },
             newNote: { [weak self] in self?.newNote(in: $0) },
             newDrawing: { [weak self] in self?.newDrawing(in: $0) },
@@ -248,6 +274,16 @@ extension TerminalWindowController {
             move: { [weak self] urls, folder in self?.moveNotes(urls, into: folder) },
             searchContents: { [weak self] in self?.searchNoteContents($0) },
             keyboard: { [weak self] in _ = self?.focusColumn(.sidebar) })
+        actions.newNoteFromTemplate = { [weak self] in self?.newNote(in: nil, template: $0) }
+        actions.createLinked = { [weak self] target, source in
+            guard let self else { return }
+            do {
+                self.openNote(try self.notesModel(for: source).createLinkedNote(target, from: source))
+            } catch {
+                self.reportNotesError(error)
+            }
+        }
+        return actions
     }
 
     // MARK: The tree by keyboard (NOTE-U3)
@@ -331,16 +367,102 @@ extension TerminalWindowController {
         editor?.toggleLivePreview()
     }
 
+    /// View ▸ Notes ▸ Print Note… (NOTE-G13): the note in front as its
+    /// reading view draws it — nothing fetched that the page wouldn't.
+    @objc package func printNote(_ sender: Any?) {
+        guard Settings.shared.notesEnabled, let editor, editor.active?.isNote == true else { return NSSound.beep() }
+        editor.printNote()
+    }
+
+    /// View ▸ Notes ▸ Export Note as PDF… (NOTE-G13): where, asked; then
+    /// the reading view printed to that file, in pages.
+    @objc package func exportNoteAsPDF(_ sender: Any?) {
+        guard Settings.shared.notesEnabled, let editor, let url = editor.active?.url, editor.active?.isNote == true, let window else {
+            return NSSound.beep()
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + ".pdf"
+        panel.canCreateDirectories = true
+        panel.beginSheetModal(for: window) { [weak editor] response in
+            guard response == .OK, let target = panel.url else { return }
+            MainActor.assumeIsolated { editor?.printNote(saveTo: target) }
+        }
+    }
+
+    /// View ▸ Notes ▸ Copy Drawing as PNG / SVG (NOTE-G12): the drawing in
+    /// front as a picture, on the clipboard — an isolated run's own.
+    @objc package func copyDrawingAsPNG(_ sender: Any?) { copyDrawing(svg: false) }
+    @objc package func copyDrawingAsSVG(_ sender: Any?) { copyDrawing(svg: true) }
+
+    package func copyDrawing(svg: Bool, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        guard let drawing = editor?.active?.drawing else {
+            NSSound.beep()
+            return done(false)
+        }
+        Task { @MainActor [weak self] in
+            guard let data = await drawing.view.exportImage(svg: svg) else {
+                self?.sayNotes(NotesSaid.drawingNotExported)
+                return done(false)
+            }
+            guard let board = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD) else { return done(false) }
+            board.clearContents()
+            if svg {
+                // As an image for apps that take SVG, as text for the rest.
+                board.setData(data, forType: NSPasteboard.PasteboardType("public.svg-image"))
+                board.setString(String(decoding: data, as: UTF8.self), forType: .string)
+            } else {
+                board.setData(data, forType: .png)
+            }
+            done(true)
+        }
+    }
+
+    /// View ▸ Notes ▸ Export Drawing… (NOTE-G12): where, asked — a `.png`,
+    /// or `.svg` by the name's extension — then written there.
+    @objc package func exportDrawing(_ sender: Any?) {
+        guard let drawing = editor?.active?.drawing, let url = editor?.active?.url, let window else { return NSSound.beep() }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png, .svg]
+        panel.allowsOtherFileTypes = false
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = DrawingFile.title(of: url) + ".png"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let target = panel.url else { return }
+            MainActor.assumeIsolated { self?.exportDrawing(drawing, to: target) }
+        }
+    }
+
+    /// The drawing as a picture at `target` — SVG for a `.svg`, else PNG.
+    package func exportDrawing(_ drawing: DrawingModel, to target: URL, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        let svg = target.pathExtension.lowercased() == "svg"
+        Task { @MainActor [weak self] in
+            guard let data = await drawing.view.exportImage(svg: svg) else {
+                self?.sayNotes(NotesSaid.drawingNotExported)
+                return done(false)
+            }
+            do {
+                try data.write(to: target, options: .atomic)
+                done(true)
+            } catch {
+                self?.sayNotes("The drawing couldn't be saved: \(error.localizedDescription)")
+                done(false)
+            }
+        }
+    }
+
     /// The notes' menu items that need a note in front, greyed without one;
     /// Live Preview ticked while the note is in it. Nil for any other item.
     package func validateNotesMenuItem(_ item: NSMenuItem) -> Bool? {
         switch item.action {
-        case #selector(askAgentAboutNote(_:)):
+        case #selector(copyDrawingAsPNG(_:)), #selector(copyDrawingAsSVG(_:)), #selector(exportDrawing(_:)):
+            return Settings.shared.notesEnabled && editor?.active?.drawing != nil
+        case #selector(askAgentAboutNote(_:)), #selector(printNote(_:)), #selector(exportNoteAsPDF(_:)):
             return Settings.shared.notesEnabled && editor?.active?.isNote == true
         case #selector(toggleNoteLivePreview(_:)):
             item.state = editor?.active?.isNote == true && editor?.active?.livePreview == true ? .on : .off
             return Settings.shared.notesEnabled && editor?.active?.isNote == true
-        case #selector(newNote(_:)), #selector(showBranchNote(_:)):
+        case #selector(newNote(_:)), #selector(showBranchNote(_:)), #selector(openPreviousDailyNote(_:)), #selector(openNextDailyNote(_:)):
             return Settings.shared.notesEnabled
         default:
             return nil
@@ -375,6 +497,16 @@ extension TerminalWindowController {
         }
     }
 
+    /// A new branch note's text: from the template `notes.branchTemplate`
+    /// names, read off the main thread, else Overterm's own (NOTE-G9).
+    package func branchNoteText(repo: String, branch: String, checkout: String, date: Date) async -> String {
+        let vault = notes.vault
+        let setting = Settings.shared.notesBranchTemplate
+        var template: String?
+        if !setting.isEmpty { template = await Task.detached(priority: .userInitiated) { vault.branchTemplate(setting) }.value }
+        return BranchNote.text(repo: repo, branch: branch, checkout: checkout, date: date, template: template, settings: vault.settings)
+    }
+
     /// The vault's note for `root`'s branch, written the first time it is
     /// asked for (never over one iCloud hasn't fetched); nil, said, for a
     /// checkout on no branch (NOTE-U11) — or a report when it can't be written.
@@ -392,7 +524,8 @@ extension TerminalWindowController {
         let url = notes.vault.root.appendingPathComponent(BranchNote.path(repo: repo, branch: branch))
         do {
             if !FileManager.default.fileExists(atPath: url.path), !NoteFiles.isEvicted(url) {
-                try NoteFiles.write(BranchNote.text(repo: repo, branch: branch, checkout: top ?? root.path, date: Date()), to: url)
+                let text = await branchNoteText(repo: repo, branch: branch, checkout: top ?? root.path, date: Date())
+                try NoteFiles.write(text, to: url)
                 notes.reload()
             }
             return url

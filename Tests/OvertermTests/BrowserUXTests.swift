@@ -125,15 +125,20 @@ final class BrowserUXTests: XCTestCase {
 
     /// BROW-U11: Device ▸ has Lock, App Switcher and Appearance — the
     /// buttons only while the device takes input, Appearance for any booted
-    /// one, never Rotate or Shake — and the screen is one element for
-    /// VoiceOver.
+    /// one, never Rotate or Shake —, then BROW-G11's apps, and the screen
+    /// is one element for VoiceOver.
     func testTheDeviceMenuAndTheScreensAccessibility() throws {
         XCTAssertEqual(SimulatorControl.appearanceArguments("CCC", dark: true), ["simctl", "ui", "CCC", "appearance", "dark"])
         XCTAssertEqual(SimulatorControl.appearanceArguments("CCC", dark: false), ["simctl", "ui", "CCC", "appearance", "light"])
         let simulator = SimulatorViewController(chrome: ChromeTheme(background: .black, foreground: .white), background: .black)
         let menu = simulator.deviceMenu()
         let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
-        XCTAssertEqual(titles, ["Home", "Lock", "App Switcher", "Light Appearance", "Dark Appearance"])
+        XCTAssertEqual(
+            titles,
+            [
+                "Home", "Lock", "App Switcher", "Light Appearance", "Dark Appearance",
+                "Open URL…", "Install App…", "Launch App…", "Terminate App",
+            ], "BROW-G11's apps after the device's own buttons")
         XCTAssertTrue(menu.items.allSatisfy { !$0.isEnabled || $0.isSeparatorItem }, "no device: nothing to do")
         XCTAssertFalse(titles.contains { $0.contains("Rotate") || $0.contains("Shake") })
         XCTAssertTrue(simulator.display.isAccessibilityElement())
@@ -183,7 +188,7 @@ final class BrowserUXTests: XCTestCase {
         let menu = try XCTUnwrap(browser.tabMenu(for: 0))
         XCTAssertEqual(
             menu.items.filter { !$0.isSeparatorItem }.map(\.title),
-            ["Reload", "Duplicate", "Copy Address", "Open in Your Browser", "Close Tab", "Close Other Tabs", "Reopen Closed Tab"])
+            ["Reload", "Reload When Files Are Saved", "Duplicate", "Copy Address", "Open in Your Browser", "Close Tab", "Close Other Tabs", "Reopen Closed Tab"])
         XCTAssertNil(browser.tabMenu(for: 5), "no such tab: no menu")
     }
 

@@ -21,14 +21,31 @@ package struct APIResponse: Equatable, Sendable {
     /// The body as sent, cut the same way.
     package private(set) var rawDisplay: String = ""
     package private(set) var isJSON = false
+    /// An event stream's events as they came (API-G11); nil for any other
+    /// body.
+    package var events: [APIStreamEvent]?
+    /// Milliseconds from the request leaving to its first event.
+    package var firstEvent: Double?
+    /// Why the stream ended before the server closed it — "Stopped", a
+    /// timeout, a dropped connection —; nil when the server ended it.
+    package var streamEnd: String?
+    /// The `Cookie` header the session added from the collection's cookies
+    /// (API-G6), for the timeline; nil when it added none.
+    package var sentCookie: String?
 
-    package init(status: Int, headers: [Header], body: Data, duration: Double, url: URL? = nil, timeline: Timeline? = nil) {
+    package init(
+        status: Int, headers: [Header], body: Data, duration: Double, url: URL? = nil, timeline: Timeline? = nil, events: [APIStreamEvent]? = nil,
+        firstEvent: Double? = nil, streamEnd: String? = nil
+    ) {
         self.status = status
         self.headers = headers
         self.body = body
         self.duration = duration
         self.url = url
         self.timeline = timeline
+        self.events = events
+        self.firstEvent = firstEvent
+        self.streamEnd = streamEnd
         (display, rawDisplay, isJSON) = Self.format(body)
     }
 
@@ -244,8 +261,24 @@ package final class APIClient: Sendable {
         session.configuration.httpCookieStorage?.removeCookies(since: .distantPast)
     }
 
-    /// Sends `plan`; cancelling the calling task cancels the request.
-    package func send(_ plan: APIRequestPlan, options: Options = Options()) async throws -> APIResponse {
+    package func deleteCookie(_ cookie: HTTPCookie) {
+        session.configuration.httpCookieStorage?.deleteCookie(cookie)
+    }
+
+    /// The `Cookie` header the session adds to a request for `url` from
+    /// what it keeps; nil when it keeps none for it.
+    package func cookieHeader(for url: URL) -> String? {
+        guard let cookies = session.configuration.httpCookieStorage?.cookies(for: url), !cookies.isEmpty else { return nil }
+        return HTTPCookie.requestHeaderFields(with: cookies)["Cookie"]
+    }
+
+    /// Sends `plan`; cancelling the calling task cancels the request — or,
+    /// once an event stream has begun, ends it with what came so far.
+    /// - Parameter onEvent: each event of a `text/event-stream` response
+    ///   as it comes (API-G11), on the session's thread.
+    package func send(
+        _ plan: APIRequestPlan, options: Options = Options(), onEvent: (@Sendable (APIStreamEvent) -> Void)? = nil
+    ) async throws -> APIResponse {
         var request = URLRequest(url: plan.url, timeoutInterval: options.timeout)
         request.httpMethod = plan.method
         for header in plan.headers { request.setValue(header.value, forHTTPHeaderField: header.name) }
@@ -264,11 +297,55 @@ package final class APIClient: Sendable {
             return state.flush
         }
         await flush?.value
+        // What the session adds from the collection's cookies, for the
+        // timeline (API-G6) — unless the request sets its own.
+        let sentCookie = plan.header("Cookie") == nil ? cookieHeader(for: plan.url) : nil
         let started = Date()
         let task = APITaskDelegate(options: options)
-        let (data, response) = try await session.data(for: request, delegate: task)
+        // Read as it comes: an event stream's events are shown before it
+        // ends, which may be never (API-G11); any other body is gathered.
+        let (bytes, response) = try await session.bytes(for: request, delegate: task)
+        let http = response as? HTTPURLResponse
+        var data = Data()
+        var events: [APIStreamEvent]?
+        var firstEvent: Double?
+        var streamEnd: String?
+        if APIEventParser.isEventStream(http?.value(forHTTPHeaderField: "Content-Type") ?? "") {
+            var parser = APIEventParser()
+            var found: [APIStreamEvent] = []
+            var line: [UInt8] = []
+            func took(_ event: APIStreamEvent?) {
+                guard let event else { return }
+                if firstEvent == nil { firstEvent = event.at }
+                found.append(event)
+                onEvent?(event)
+            }
+            do {
+                for try await byte in bytes {
+                    data.append(byte)
+                    guard byte == 0x0A else {
+                        line.append(byte)
+                        continue
+                    }
+                    if line.last == 0x0D { line.removeLast() }
+                    took(parser.feed(String(decoding: line, as: UTF8.self), at: Date().timeIntervalSince(started) * 1000))
+                    line.removeAll(keepingCapacity: true)
+                }
+                if !line.isEmpty { took(parser.feed(String(decoding: line, as: UTF8.self), at: Date().timeIntervalSince(started) * 1000)) }
+                took(parser.finish(at: Date().timeIntervalSince(started) * 1000))
+            } catch {
+                // Begun, then ended here: what came is the response.
+                streamEnd = Self.streamEnd(error)
+            }
+            events = found
+        } else {
+            var buffer: [UInt8] = []
+            if let expected = http?.expectedContentLength, expected > 0 { buffer.reserveCapacity(Int(min(expected, 64 << 20))) }
+            for try await byte in bytes { buffer.append(byte) }
+            data = Data(buffer)
+        }
         let duration = Date().timeIntervalSince(started) * 1000
-        guard let http = response as? HTTPURLResponse else {
+        guard let http else {
             return APIResponse(status: 0, headers: [], body: data, duration: duration, url: response.url, timeline: task.timeline)
         }
         // allHeaderFields is a dictionary: order and case as the server sent
@@ -277,8 +354,21 @@ package final class APIClient: Sendable {
             guard let name = key as? String else { return nil }
             return APIResponse.Header(name: name, value: "\(value)")
         }.sorted { $0.name.lowercased() < $1.name.lowercased() }
-        return APIResponse(
-            status: http.statusCode, headers: headers, body: data, duration: duration, url: http.url, timeline: task.timeline)
+        var answer = APIResponse(
+            status: http.statusCode, headers: headers, body: data, duration: duration, url: http.url, timeline: task.timeline, events: events,
+            firstEvent: firstEvent, streamEnd: streamEnd)
+        answer.sentCookie = sentCookie
+        return answer
+    }
+
+    /// Why a stream that had begun ended here, in a few words.
+    package static func streamEnd(_ error: Error) -> String {
+        if error is CancellationError { return "Stopped" }
+        switch (error as? URLError)?.code {
+        case .cancelled?: return "Stopped"
+        case .timedOut?: return "Ended: nothing came for the request's timeout"
+        default: return "Ended: \(error.localizedDescription)"
+        }
     }
 }
 

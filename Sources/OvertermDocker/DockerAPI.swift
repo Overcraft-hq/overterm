@@ -600,6 +600,18 @@ extension DockerEngine {
         try await send(.DELETE, "/images/\(id)", ["force": force ? "1" : "0"])
     }
 
+    /// An empty volume, as `docker volume create` makes one (DOCK-G5).
+    package func createVolume(_ name: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["Name": name])
+        try await send(.POST, "/volumes/create", body: body, headers: [("Content-Type", "application/json")])
+    }
+
+    /// A bridge network, as `docker network create` makes one (DOCK-G5).
+    package func createNetwork(_ name: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["Name": name, "Driver": "bridge", "CheckDuplicate": true])
+        try await send(.POST, "/networks/create", body: body, headers: [("Content-Type", "application/json")])
+    }
+
     package func tag(image id: String, repository: String, tag: String) async throws {
         try await send(.POST, "/images/\(id)/tag", ["repo": repository, "tag": tag])
     }

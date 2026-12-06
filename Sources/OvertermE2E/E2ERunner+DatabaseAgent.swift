@@ -71,6 +71,9 @@ extension E2ERunner {
         // default; allowed, each is asked with the connection's name typed.
         var prod = DatabaseConnection(name: "agent-prod", kind: .sqlite)
         prod.filePath = file.path
+        // Its reads go unasked here (DB-G3's own check asks them): these
+        // checks are about its writes.
+        prod.agentAccess = .read
         try? model.store.save(prod)
         let listedProd = await call("db_connections")
         check("db_connections says which is production", listedProd.text.contains("agent-prod: SQLite (production)"), listedProd.text)

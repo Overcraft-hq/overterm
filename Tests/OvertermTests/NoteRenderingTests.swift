@@ -166,4 +166,21 @@ final class NoteRenderingTests: XCTestCase {
 private final class TickedTask: NSObject {
     var text = "- [x] ship"
     @objc func untick() { text = "- [ ] ship" }
+
+    /// NOTE-G4: a medium is read by ranges — a player asks for one part at
+    /// a time; a range that isn't one (several, outside the file) is the
+    /// whole file.
+    @MainActor func testAMediumIsAnsweredByRanges() {
+        XCTAssertEqual(NoteResources.byteRange("bytes=0-1", size: 10), 0..<2)
+        XCTAssertEqual(NoteResources.byteRange("bytes=4-", size: 10), 4..<10)
+        XCTAssertEqual(NoteResources.byteRange("bytes=-3", size: 10), 7..<10)
+        XCTAssertEqual(NoteResources.byteRange("bytes=8-99", size: 10), 8..<10, "cut at the file's end")
+        XCTAssertNil(NoteResources.byteRange(nil, size: 10))
+        XCTAssertNil(NoteResources.byteRange("bytes=10-", size: 10), "past the end")
+        XCTAssertNil(NoteResources.byteRange("bytes=0-1,4-5", size: 10), "several")
+        XCTAssertNil(NoteResources.byteRange("bytes=5-2", size: 10))
+        XCTAssertNil(NoteResources.byteRange("items=0-1", size: 10))
+        XCTAssertEqual(NoteResources.mimeType("webm"), "video/webm")
+        XCTAssertEqual(NoteResources.mimeType("m4a"), "audio/mp4")
+    }
 }

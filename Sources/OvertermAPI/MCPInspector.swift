@@ -164,9 +164,19 @@ package final class MCPInspector: ObservableObject {
         states[server.id] = .connecting
         let id = server.id
         let environment = ShellEnvironment.environment()
-        let client = MCPClient(server, environment: environment) { [weak self] direction, text in
-            Task { @MainActor in self?.logged(direction, text, server: id) }
-        }
+        // The checkout as its root, and its lists read again when it says
+        // they changed (API-G14).
+        let client = MCPClient(
+            server, environment: environment, roots: checkout.map { [$0] } ?? [],
+            onTraffic: { [weak self] direction, text in
+                Task { @MainActor in self?.logged(direction, text, server: id) }
+            },
+            onListChanged: { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.selected?.id == id, self.states[id] == .connected else { return }
+                    await self.refresh()
+                }
+            })
         clients[id] = client
         Task {
             do {

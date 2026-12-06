@@ -88,8 +88,19 @@
       const title = `<a href="#" class="embed-title internal-link" data-target="${escapeHtml(link.target)}" data-anchor="${escapeHtml(link.anchor ?? "")}">${escapeHtml(link.alias || key)}</a>`;
       return `<div class="embed">${title}${md.render(text, { depth: depth + 1 })}</div>`;
     }
+    // The vault's own audio and video (NOTE-G4): a player, loaded through
+    // overterm-note: as an image is — never from elsewhere.
+    const ext = (resolved.path.split(".").pop() || "").toLowerCase();
+    const medium = AUDIO.has(ext) ? "audio" : VIDEO.has(ext) ? "video" : null;
+    if (medium) {
+      const src = escapeHtml(vaultURL(resolved.path));
+      return `<div class="embed media"><${medium} controls preload="metadata" src="${src}" title="${escapeHtml(link.alias || link.target)}"></${medium}></div>`;
+    }
     return `<div class="embed file">${renderLink(link)}</div>`;
   }
+
+  const AUDIO = new Set(["mp3", "m4a", "wav", "ogg", "flac", "aac"]);
+  const VIDEO = new Set(["mp4", "m4v", "mov", "webm", "ogv"]);
 
   // MARK: Tags, highlights, comments, math
 

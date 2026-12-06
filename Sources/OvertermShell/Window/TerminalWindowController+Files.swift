@@ -1,7 +1,8 @@
 import AppKit
 
-/// The file tree's New File…, New Folder…, Rename… and Move to Trash…:
-/// each asks in a sheet, then does it, and the tree and the editor follow.
+/// The file tree's New File…, New Folder…, Rename…, Duplicate, a drop on
+/// a folder and Move to Trash…: each asks in a sheet where it must, then
+/// does it, and the tree and the editor follow.
 extension TerminalWindowController {
     /// Asks for a name and creates an empty file (then opens it) or a folder.
     package func createItem(in folder: URL, folder isFolder: Bool) {
@@ -43,14 +44,81 @@ extension TerminalWindowController {
             } catch {
                 return error.localizedDescription
             }
-            self.editor?.filesMoved(from: url, to: target)
-            // An open .bru's request, and what it last got, follow it too.
-            self.apiWorkspace.moveResults(from: url, resolved: resolved, to: target)
-            self.editor?.requestsMoved()
-            if self.apiWorkspace.visible { self.apiWorkspace.reload() }
+            self.followMove(from: url, resolved: resolved, to: target)
             self.tree.reload()
             return nil
         }
+    }
+
+    /// What follows a file or folder that moved: its tabs in the editor
+    /// (and the language server, closed and opened under the new name), an
+    /// open .bru's request and what it last got. `resolved`: its path
+    /// through symlinks, read before the move.
+    package func followMove(from url: URL, resolved: String, to target: URL) {
+        editor?.filesMoved(from: url, to: target)
+        apiWorkspace.moveResults(from: url, resolved: resolved, to: target)
+        editor?.requestsMoved()
+        if apiWorkspace.visible { apiWorkspace.reload() }
+    }
+
+    /// A row dropped on a folder's (EDIT-G7): moved into it, or with
+    /// `copy` (⌥ at the drop) copied. Only inside the tree's checkout, and
+    /// never a folder into itself — said in a sheet. A name already there
+    /// is asked about first: Keep Both names the new one as Finder names a
+    /// duplicate; nothing is ever replaced.
+    package func transferItem(_ source: URL, into folder: URL, copy: Bool) {
+        if let refusal = FileTreeTransfer.refusal(moving: source, into: folder, root: tree.root, copy: copy) {
+            if let message = refusal.message, let window {
+                let alert = NSAlert()
+                alert.messageText = copy ? "Can't copy “\(source.lastPathComponent)” there" : "Can't move “\(source.lastPathComponent)” there"
+                alert.informativeText = message
+                alert.beginSheetModal(for: window)
+            }
+            return
+        }
+        let target = FileTreeTransfer.target(for: source, in: folder)
+        guard Self.itemExists(target) else { return performTransfer(source, to: target, copy: copy) }
+        guard let window else { return }
+        let isFolder = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        let kept = folder.appendingPathComponent(
+            FileTreeTransfer.duplicateName(source.lastPathComponent, isDirectory: isFolder) { Self.itemExists(folder.appendingPathComponent($0)) })
+        let asked = WriteConfirmation(
+            title: "“\(source.lastPathComponent)” is already in “\(folder.lastPathComponent)”",
+            scope: "In \((folder.path as NSString).abbreviatingWithTildeInPath)",
+            detail: "Keep Both \(copy ? "copies" : "moves") it there as “\(kept.lastPathComponent)”. Nothing is replaced.", button: "Keep Both")
+        asked.present(on: window) { [weak self] _ in self?.performTransfer(source, to: kept, copy: copy) }
+    }
+
+    /// Duplicate: a copy beside it, "name copy.ext" (then "copy 2"…).
+    package func duplicateItem(_ url: URL) {
+        let folder = url.deletingLastPathComponent()
+        let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        let name = FileTreeTransfer.duplicateName(url.lastPathComponent, isDirectory: isFolder) {
+            Self.itemExists(folder.appendingPathComponent($0))
+        }
+        performTransfer(url, to: folder.appendingPathComponent(name), copy: true)
+    }
+
+    /// The move or copy itself, to a path nothing holds; a failure said.
+    private func performTransfer(_ source: URL, to target: URL, copy: Bool) {
+        do {
+            if copy {
+                try FileManager.default.copyItem(at: source, to: target)
+            } else {
+                let resolved = source.resolvingSymlinksInPath().path
+                try FileManager.default.moveItem(at: source, to: target)
+                followMove(from: source, resolved: resolved, to: target)
+            }
+        } catch {
+            if let window { NSAlert(error: error).beginSheetModal(for: window) }
+            return
+        }
+        tree.reload()
+    }
+
+    /// Something is at `url` — a broken symlink too (lstat, not stat).
+    package nonisolated static func itemExists(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
     }
 
     /// Asks, then moves it to the Trash (so it can come back). Its tabs in

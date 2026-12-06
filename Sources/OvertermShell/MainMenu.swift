@@ -55,6 +55,9 @@ package enum MainMenu {
         command(fileMenu, "Suspend / Resume Tab", #selector(TerminalWindowController.toggleSuspendTab(_:)), "tabs.suspend")
         fileMenu.addItem(.separator())
         command(fileMenu, "Save", #selector(EditorViewController.saveDocument(_:)), "file.save")
+        // The window's: from any focus, the editor's files (EDIT-G8).
+        command(fileMenu, "Save As…", #selector(TerminalWindowController.saveEditorFileAs(_:)), "file.saveAs")
+        command(fileMenu, "Save All", #selector(TerminalWindowController.saveAllEditorFiles(_:)), "file.saveAll")
         // The list of the page on screen — Docker's, Kubernetes', Activity's
         // (CON-G2); enabled while it lists something (validateMenuItem). Its
         // id is the one Kubernetes' own item had, so a key bound to it stays.
@@ -255,6 +258,8 @@ package enum MainMenu {
         let notes = submenu(viewMenu, "Notes")
         command(notes, "Show Notes", #selector(TerminalWindowController.showNotes(_:)), "notes.show")
         command(notes, "Today’s Note", #selector(TerminalWindowController.openDailyNote(_:)), "notes.daily")
+        command(notes, "Previous Daily Note", #selector(TerminalWindowController.openPreviousDailyNote(_:)), "notes.previousDaily")
+        command(notes, "Next Daily Note", #selector(TerminalWindowController.openNextDailyNote(_:)), "notes.nextDaily")
         command(notes, "Graph View", #selector(TerminalWindowController.showNotesGraph(_:)), "notes.graph")
         notes.addItem(.separator())
         command(notes, "New Note…", #selector(TerminalWindowController.newNote(_:)), "notes.new")
@@ -264,6 +269,12 @@ package enum MainMenu {
         command(notes, "Ask an Agent About This Note…", #selector(TerminalWindowController.askAgentAboutNote(_:)), "notes.askAgent")
         command(notes, "Live Preview", #selector(TerminalWindowController.toggleNoteLivePreview(_:)), "notes.livePreview")
         command(notes, "Quick Note…", #selector(TerminalWindowController.showQuickNote(_:)), "notes.quickNote")
+        notes.addItem(.separator())
+        command(notes, "Print Note…", #selector(TerminalWindowController.printNote(_:)), "notes.print")
+        command(notes, "Export Note as PDF…", #selector(TerminalWindowController.exportNoteAsPDF(_:)), "notes.exportPDF")
+        command(notes, "Copy Drawing as PNG", #selector(TerminalWindowController.copyDrawingAsPNG(_:)), "notes.copyDrawingPNG")
+        command(notes, "Copy Drawing as SVG", #selector(TerminalWindowController.copyDrawingAsSVG(_:)), "notes.copyDrawingSVG")
+        command(notes, "Export Drawing…", #selector(TerminalWindowController.exportDrawing(_:)), "notes.exportDrawing")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 
