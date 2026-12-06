@@ -8,6 +8,7 @@ import Network
 /// - `/status/<code>`: that status.
 /// - `/redirect`: 302 to `/echo`, or to `?to=`.
 /// - `/cookie/set?name=value`: sets the cookie; `/cookie/get`: the Cookie header back.
+/// - `/events?n=&gap=&open`: an event stream, written as it goes.
 /// - `/openapi.json`: a small OpenAPI document describing this server.
 /// - a path a scenario `serve`d: its bytes, as its media type.
 /// - anything else: 200 and `{method, path, query, headers, body}` as JSON.
@@ -94,6 +95,9 @@ package final class E2EEchoServer: @unchecked Sendable {
         case "/cookie/get":
             return respond(
                 connection, status: 200, headers: ["Content-Type": "text/plain"], body: Data((request.headers["cookie"] ?? "").utf8))
+        case "/events":
+            // An event stream: `n` events `gap` ms apart, then closed — or left open with `open`.
+            return stream(connection, count: Int(query["n"] ?? "") ?? 3, gap: Int(query["gap"] ?? "") ?? 50, keepOpen: query["open"] != nil)
         case "/openapi.json":
             return respond(connection, status: 200, headers: ["Content-Type": "application/json"], body: Data(Self.openAPI.utf8))
         case "/graphql":
@@ -109,6 +113,26 @@ package final class E2EEchoServer: @unchecked Sendable {
             let body = (try? JSONSerialization.data(withJSONObject: echo, options: [.sortedKeys])) ?? Data()
             respond(connection, status: 200, headers: ["Content-Type": "application/json", "X-Echo": "1"], body: body)
         }
+    }
+
+    /// A `text/event-stream` answer, written as it goes: no length, a
+    /// comment first, then `event: tick` events numbered from 0, CRLF line
+    /// ends on every other one.
+    private func stream(_ connection: NWConnection, count: Int, gap: Int, keepOpen: Bool) {
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n: hello\n\n"
+        let queue = queue
+        @Sendable func next(_ index: Int) {
+            guard index < count else {
+                if !keepOpen { connection.send(content: nil, isComplete: true, completion: .contentProcessed { _ in connection.cancel() }) }
+                return
+            }
+            queue.asyncAfter(deadline: .now() + .milliseconds(gap)) {
+                let end = index % 2 == 0 ? "\n" : "\r\n"
+                let event = "event: tick\(end)id: \(index)\(end)data: {\"n\":\(index)}\(end)\(end)"
+                connection.send(content: Data(event.utf8), completion: .contentProcessed { _ in next(index + 1) })
+            }
+        }
+        connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in next(0) })
     }
 
     private func respond(_ connection: NWConnection, status: Int, headers: [String: String], body: Data) {

@@ -1044,6 +1044,20 @@ package final class E2ERunner {
                 "one passes, one fails", api.runner.passedCount == 1 && api.runner.failedCount == 1,
                 "\(api.runner.entries.map { "\($0.name): \($0.result?.response?.status ?? 0)" })")
         }
+        // An event stream: its events shown as they come, Stop keeping them (API-G11).
+        let ticks = root.appendingPathComponent("Ticks.bru")
+        let ticksFile = BruFile.newRequest(name: "Ticks", url: "{{baseUrl}}/events?n=2&gap=150&open=1", seq: 9)
+        write("Ticks.bru", ticksFile.text)
+        api.ensureLoaded(for: ticks)
+        api.send(ticksFile, at: ticks)
+        check("a stream's events show before it ends", await eventually(5) { (api.liveEvents(for: ticks)?.count ?? 0) >= 2 })
+        api.cancel(ticks)
+        check(
+            "Stop ends it, keeping what came",
+            await eventually(5) { api.result(for: ticks)?.response?.streamEnd == "Stopped" && api.result(for: ticks)?.response?.events?.count == 2 },
+            "\(api.result(for: ticks)?.response?.streamEnd ?? api.result(for: ticks)?.error ?? "-")")
+        try? FileManager.default.removeItem(at: ticks)
+
         // A 404 its assertion expects: passed, in the run and in the panel.
         let gone = root.appendingPathComponent("Users/Gone.bru")
         write("Users/Gone.bru", BruFile.newRequest(name: "Gone", url: "{{baseUrl}}/status/404", seq: 2).text + "\nassert {\n  res.status: eq 404\n}\n")
