@@ -864,7 +864,7 @@ package struct APIAuthEditor: View {
                         .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
                     Button("Move to a Secret of “\(environment)”" as String) { model.moveToSecret(offer) }
                         .controlSize(.small)
-                        .help("Keeps the value in the keychain and puts {{\(offer.name)}} in the file")
+                        .help("Keeps the value in the keychain and puts {{\(offer.name)}} in the file" as String)
                         .accessibilityIdentifier("apiMoveToSecret")
                 } else {
                     Text("Written into the .bru file as it is. Pick an environment to keep it in the keychain as a secret instead.")
