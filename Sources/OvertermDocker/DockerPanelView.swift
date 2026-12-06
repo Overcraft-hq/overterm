@@ -68,12 +68,18 @@ package final class DockerPanelModel: ObservableObject {
     /// (DOCK-U6): listed elsewhere, red, for a while.
     @Published package private(set) var failures = DockerElsewhereFailures()
     private var failureWatch: AnyCancellable?
+    /// The stops asked for lately (`kill`, `stop` events): their exits are
+    /// no failure.
+    private var stopsAsked = DockerStopsAsked()
+    private var stopWatch: AnyCancellable?
 
     package init(docker: DockerModel = .shared, checkoutCompose: ComposeFileModel? = nil) {
         self.docker = docker
         self.checkoutCompose = checkoutCompose ?? ComposeFileModel(docker: docker)
         // The emitted list: @Published fires before it lands.
         failureWatch = docker.$containers.sink { [weak self] containers in self?.noteFailures(containers) }
+        // Sent before the list is read again, so a stop is known by its exit.
+        stopWatch = docker.events.sink { [weak self] event in self?.stopsAsked.note(event, at: Date()) }
         streams = Publishers.CombineLatest4($picked, $tab, $slotVisible, $pickedProject)
             .combineLatest($projectTab)
             .sink { [weak self] _ in
@@ -168,7 +174,7 @@ package final class DockerPanelModel: ObservableObject {
     /// once the newest of them is due to go.
     private func noteFailures(_ containers: [ContainerSummary]) {
         var next = failures
-        next.note(containers, now: Date())
+        next.note(containers, now: Date(), asked: stopsAsked)
         guard next != failures else { return }
         let added = !Set(next.since.keys).subtracting(failures.since.keys).isEmpty
         failures = next

@@ -7,6 +7,8 @@ import Foundation
 /// so a stray container's crash used to leave it without a trace: the
 /// attention mark goes only to the tab of the checkout a project's folder
 /// is in. Not a test run's: their containers end 137 and 143 by design.
+/// Not one someone asked to stop (`DockerStopsAsked`): `docker stop`, the
+/// page's and the panel's stop, compose down and a kill end 143 or 137 too.
 /// One a container never seen up (a crash from before Overterm looked) is
 /// none of these. Pure.
 package struct DockerElsewhereFailures: Equatable, Sendable {
@@ -23,8 +25,9 @@ package struct DockerElsewhereFailures: Equatable, Sendable {
 
     package init() {}
 
-    /// The engine's list read again, at `now`.
-    package mutating func note(_ containers: [ContainerSummary], now: Date) {
+    /// The engine's list read again, at `now`; `asked`, the stops asked
+    /// for lately, from the engine's events.
+    package mutating func note(_ containers: [ContainerSummary], now: Date, asked: DockerStopsAsked = DockerStopsAsked()) {
         var seen: Set<String> = []
         var kept: [String: Date] = [:]
         var still: Set<String> = []
@@ -42,7 +45,7 @@ package struct DockerElsewhereFailures: Equatable, Sendable {
                 kept[id] = since[id] ?? now
             } else if let at = since[id] {
                 if now.timeIntervalSince(at) < Self.keep { kept[id] = at }
-            } else if seenUp.contains(id), DockerAttention.trouble(of: container) != nil {
+            } else if seenUp.contains(id), !asked.asked(id, now: now), DockerAttention.trouble(of: container) != nil {
                 kept[id] = now
             }
         }
@@ -58,4 +61,26 @@ package struct DockerElsewhereFailures: Equatable, Sendable {
     }
 
     package func shows(_ id: String) -> Bool { since[id] != nil }
+}
+
+/// The containers someone asked to stop, as `DockerAttention.note` tells
+/// them: a `kill` or `stop` event, and a `die` within `DockerAttention.asked`
+/// of it is the one asked for — `docker stop` waits ten seconds before it
+/// kills. Pure.
+package struct DockerStopsAsked: Equatable, Sendable {
+    package private(set) var at: [String: Date] = [:]
+
+    package init() {}
+
+    /// One of the engine's events, at `now`.
+    package mutating func note(_ event: DockerEvent, at now: Date) {
+        at = at.filter { now.timeIntervalSince($0.value) < DockerAttention.asked }
+        guard event.Type == "container", ["kill", "stop"].contains(event.verb) else { return }
+        at[event.Actor.ID] = now
+    }
+
+    /// Whether `id`'s stop was asked for within the while before `now`.
+    package func asked(_ id: String, now: Date) -> Bool {
+        at[id].map { now.timeIntervalSince($0) < DockerAttention.asked } ?? false
+    }
 }

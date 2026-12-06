@@ -152,6 +152,26 @@ final class DockerPanelTests: XCTestCase {
         XCTAssertFalse(failures.shows("api"), "gone after it")
     }
 
+    /// One stopped on purpose — a `kill` (or `stop`) event, then its 137 —
+    /// is no failure; one that dies 137 with no stop asked, or long after
+    /// one, is.
+    func testAContainerStoppedOnPurposeIsNotAFailure() {
+        var failures = DockerElsewhereFailures()
+        var asked = DockerStopsAsked()
+        let start = Date()
+        failures.note([summary("api", "running", "Up 2 minutes"), summary("web", "running", "Up 2 minutes")], now: start, asked: asked)
+        let kill = DockerEvent(Type: "container", Action: "kill", Actor: .init(ID: "api", Attributes: ["signal": "15"]))
+        asked.note(kill, at: start.addingTimeInterval(1))
+        let down = [summary("api", "exited", "Exited (137) 1 second ago"), summary("web", "exited", "Exited (137) 1 second ago")]
+        failures.note(down, now: start.addingTimeInterval(11), asked: asked)
+        XCTAssertFalse(failures.shows("api"), "asked to stop: not listed")
+        XCTAssertTrue(failures.shows("web"), "no stop asked: a failure")
+        var late = DockerElsewhereFailures()
+        late.note([summary("api", "running", "Up")], now: start, asked: asked)
+        late.note([summary("api", "exited", "Exited (137) 1 second ago")], now: start.addingTimeInterval(1 + DockerAttention.asked + 1), asked: asked)
+        XCTAssertTrue(late.shows("api"), "a stop asked long before isn't this exit's")
+    }
+
     /// One unhealthy stays while it is; dismissed, it is gone until it is
     /// up and well again.
     func testAnUnhealthyOneStaysUntilDismissed() {
