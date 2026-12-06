@@ -4063,7 +4063,9 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   OPTIONS, and a run of a folder or of anything that changes something,
   is asked on production with the environment's name typed
   (`APIWorkspace.send`, `confirmRun` — the runner's Run Again too), then
-  sent to the environment asked about; elsewhere nothing is asked. An
+  sent to the environment asked about; a gRPC call is asked there every
+  time, its method saying nothing of whether it writes (`sendGRPC`,
+  `grpcQuestion`); elsewhere nothing is asked. An
   agent's call goes through `APIAgentGate` (pure): GET, HEAD and OPTIONS
   go, every other method and every `api_run` is asked through
   `MCPApprovals` naming the tab, the agent and the environment;
