@@ -64,6 +64,14 @@ package struct TerraformRootSettings: Equatable, Sendable {
     package static func all(from value: SettingValue?) -> [String: TerraformRootSettings] {
         (value?.entries ?? [:]).mapValues(TerraformRootSettings.init(fields:))
     }
+
+    /// `path`'s entry in `roots`: under its path as written, else — for the
+    /// top folder, whose path is "" — under ".", the key the root's form
+    /// saves it by. Every reader of an entry goes through here, so a top
+    /// root's plan-only or name is seen whichever key holds it. Pure.
+    package static func entry<Value>(for path: String, in roots: [String: Value]) -> Value? {
+        roots[path] ?? (path.isEmpty ? roots["."] : nil)
+    }
 }
 
 /// Everything 5.1's signals are read from, by name only — never a

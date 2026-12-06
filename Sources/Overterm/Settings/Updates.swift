@@ -54,12 +54,102 @@ package final class UpdateChecker: ObservableObject {
         do {
             let data = try await GitHub.run(["api", "repos/\(Self.repository)/releases/latest"], in: FileManager.default.homeDirectoryForCurrentUser)
             let release = try Self.parse(latest: data)
+            ghProblem = nil
             state = Self.isNewer(release.version, than: currentVersion) ? .available(release) : .upToDate
         } catch GitHub.Failure.failed(let message) where message.contains("404") || message.contains("Not Found") {
+            ghProblem = nil
             state = .upToDate  // no release published yet
         } catch {
+            ghProblem = Self.ghProblem(for: error)
             state = .failed(error.localizedDescription)
         }
+    }
+
+    // MARK: Without gh, and with Homebrew (SET-U12)
+
+    /// Why the check can't ask GitHub: gh not installed, or not signed in.
+    package enum GHProblem: Equatable, Sendable {
+        case missing, signedOut
+    }
+
+    /// What the last check's failure said of gh; nil after one that reached GitHub.
+    @Published package private(set) var ghProblem: GHProblem?
+
+    /// gh's problem now: not installed is known without asking (no gh where
+    /// it is installed — looked at each time About is drawn), signed out
+    /// only from a check that failed so.
+    package var ghProblemNow: GHProblem? { Self.ghProblem(last: ghProblem, installed: GitHub.executable != nil) }
+
+    /// gh's problem from the last check's and whether gh is there now: a
+    /// "missing" from before gh was installed is forgotten — signed in or
+    /// not is the next check's to say. Pure.
+    package nonisolated static func ghProblem(last: GHProblem?, installed: Bool) -> GHProblem? {
+        guard installed else { return .missing }
+        return last == .missing ? nil : last
+    }
+
+    /// A check's failure as gh's problem, or nil for any other. Pure.
+    package nonisolated static func ghProblem(for error: Error) -> GHProblem? {
+        switch error as? GitHub.Failure {
+        case .notInstalled: return .missing
+        case .failed(let message):
+            let text = message.lowercased()
+            return text.contains("gh auth login") || text.contains("not logged") ? .signedOut : nil
+        case nil: return nil
+        }
+    }
+
+    /// A failed check's own message, said in red under the switches — or
+    /// nil when gh's problem now is said beside them instead (`ghSaid`):
+    /// both read gh's problem now, so a failure is said once, and a
+    /// "missing" forgotten once gh is installed shows the failure again. Pure.
+    package nonisolated static func failureSaid(_ message: String, problemNow: GHProblem?) -> String? {
+        problemNow == nil ? message : nil
+    }
+
+    /// What Settings ▸ About says of it, once, beside the switch. Pure.
+    package nonisolated static func ghSaid(_ problem: GHProblem) -> String {
+        switch problem {
+        case .missing:
+            "Updates aren't checked: the GitHub CLI (gh) isn't installed. Install it (brew install gh), then run gh auth login."
+        case .signedOut: "Updates aren't checked: gh isn't signed in to GitHub. Run gh auth login in a terminal."
+        }
+    }
+
+    /// The line that updates a Homebrew install — typed into a tab, never run.
+    package nonisolated static let brewUpgrade = "brew upgrade --cask overterm"
+
+    /// Where Homebrew's cask keeps an installed Overterm, the first that
+    /// `exists`: Apple silicon's prefix, then Intel's. nil: not installed by
+    /// the cask. Pure.
+    package nonisolated static func caskroom(exists: (String) -> Bool) -> String? {
+        ["/opt/homebrew/Caskroom/overterm", "/usr/local/Caskroom/overterm"].first(where: exists)
+    }
+
+    /// Whether `bundle`, the running app's path, is the one the cask
+    /// manages: Homebrew moves it to /Applications (or ~/Applications, its
+    /// `--appdir`) as Overterm.app, or links it from `caskroom`. A copy run
+    /// from anywhere else — a download, a build — isn't, even with the
+    /// cask installed: its upgrade would update the other one. Pure.
+    package nonisolated static func isCaskApp(_ bundle: String, caskroom: String, home: String) -> Bool {
+        let places = ["/Applications/Overterm.app", (home as NSString).appendingPathComponent("Applications/Overterm.app")]
+        return places.contains(bundle) || bundle.hasPrefix(caskroom + "/")
+    }
+
+    /// A scenario's Caskroom; an isolated run looks at none of the Mac's.
+    @Published package var caskroomOverride: String?
+
+    /// The Caskroom folder when this Overterm, the one running, was
+    /// installed by the cask.
+    package var homebrewCask: String? {
+        if let caskroomOverride { return caskroomOverride }
+        guard !AppEnvironment.isIsolated, let caskroom = Self.caskroom(exists: { FileManager.default.fileExists(atPath: $0) }) else {
+            return nil
+        }
+        let bundle = Bundle.main.bundleURL
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let paths = [bundle.standardizedFileURL.path, bundle.resolvingSymlinksInPath().path]
+        return paths.contains { Self.isCaskApp($0, caskroom: caskroom, home: home) } ? caskroom : nil
     }
 
     /// Once a day at launch, when Settings allows it; quiet unless newer.
@@ -178,6 +268,9 @@ package final class UpdateChecker: ObservableObject {
             state = .downloaded(dmg)
             if !AppEnvironment.isIsolated { NSWorkspace.shared.open(dmg) }
         } catch {
+            // As a check's: gh gone or signed out since is said beside the
+            // switch, once, not in red too.
+            ghProblem = Self.ghProblem(for: error)
             state = .failed(error.localizedDescription)
         }
     }
