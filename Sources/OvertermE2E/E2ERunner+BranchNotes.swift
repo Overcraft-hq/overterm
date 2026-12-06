@@ -70,6 +70,8 @@ extension E2ERunner {
         check("with its open tasks", said.contains("- [ ] say the age") && !said.contains("- [ ] read the status"), said)
         await agentFolderChecks(notes: notes, pane: tab.terminal.processTag, path: path)
 
+        await quickNoteBranchChecks(tab: tab, note: url, worktree: worktree)
+
         await sessionNoteChecks(tab: tab, worktree: worktree, branch: branch, branchNote: url, repoName: repoName)
 
         // The Pull Request pane lists the note's open tasks.

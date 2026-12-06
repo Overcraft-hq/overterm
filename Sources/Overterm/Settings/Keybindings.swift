@@ -425,6 +425,8 @@ package enum KeyCommands {
         .init("terraform.page", "Terraform: Every Checkout's Roots", group: "Panels"),
         .init("notes.daily", "Today’s Note", group: "Panels", key: "alt+cmd+t"),
         .init("notes.graph", "Graph View", group: "Panels", key: "alt+cmd+k"),
+        // NOTE-N4: no key by default; bindable.
+        .init("notes.quickNote", "Quick Note…", group: "Panels"),
         .init("changes.toggle", "Changes", group: "Panels", key: "alt+cmd+d"),
         .init("review.branch", "Review Branch", group: "Panels", key: "shift+cmd+r"),
         // No key by default: it opens a pull request (asked), bindable.

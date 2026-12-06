@@ -291,24 +291,35 @@ extension TerminalWindowController {
     package func openBranchNote(in root: URL) {
         guard Settings.shared.notesEnabled else { return NSSound.beep() }
         Task { [weak self] in
-            let branch = (try? await Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let top = (try? await Git.run(["rev-parse", "--show-toplevel"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let self, let branch, !branch.isEmpty, branch != "HEAD" else { return NSSound.beep() }
-            // The main checkout's name, not a worktree's folder.
-            let common = (try? await Git.run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root))?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let repo = common.map { URL(fileURLWithPath: $0).deletingLastPathComponent().lastPathComponent } ?? root.lastPathComponent
-            let url = self.notes.vault.root.appendingPathComponent(BranchNote.path(repo: repo, branch: branch))
-            do {
-                if !FileManager.default.fileExists(atPath: url.path), !NoteFiles.isEvicted(url) {
-                    try NoteFiles.write(
-                        BranchNote.text(repo: repo, branch: branch, checkout: top ?? root.path, date: Date()), to: url)
-                    self.notes.reload()
-                }
-                self.openNote(url)
-            } catch {
-                self.reportNotesError(error)
+            guard let self, let url = await self.branchNote(in: root) else { return }
+            self.openNote(url)
+        }
+    }
+
+    /// The vault's note for `root`'s branch, written the first time it is
+    /// asked for (never over one iCloud hasn't fetched); nil, with a beep,
+    /// for a checkout on no branch — or a report when it can't be written.
+    package func branchNote(in root: URL) async -> URL? {
+        let branch = (try? await Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let top = (try? await Git.run(["rev-parse", "--show-toplevel"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let branch, !branch.isEmpty, branch != "HEAD" else {
+            NSSound.beep()
+            return nil
+        }
+        // The main checkout's name, not a worktree's folder.
+        let common = (try? await Git.run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let repo = common.map { URL(fileURLWithPath: $0).deletingLastPathComponent().lastPathComponent } ?? root.lastPathComponent
+        let url = notes.vault.root.appendingPathComponent(BranchNote.path(repo: repo, branch: branch))
+        do {
+            if !FileManager.default.fileExists(atPath: url.path), !NoteFiles.isEvicted(url) {
+                try NoteFiles.write(BranchNote.text(repo: repo, branch: branch, checkout: top ?? root.path, date: Date()), to: url)
+                notes.reload()
             }
+            return url
+        } catch {
+            reportNotesError(error)
+            return nil
         }
     }
 
@@ -327,15 +338,23 @@ extension TerminalWindowController {
             return reportNotesError(error)
         }
         let entry = NoteAppend.entry(text, command: command, folder: folder, date: Date(), settings: notes.vault.settings)
+        appendToNote(url) { NoteAppend.append(entry, to: $0) }
+    }
+
+    /// A note's text changed at its end by `change` — in its buffer when
+    /// the note is open in any window (an edit like any, undoable), else in
+    /// the file through `NoteFiles`, fetched from iCloud first if it must
+    /// be. The note isn't opened.
+    package func appendToNote(_ url: URL, _ change: @escaping (String) -> String) {
         if let (editor, buffer) = openNoteBuffers(url).first {
-            editor.replaceText(of: buffer, with: NoteAppend.append(entry, to: buffer.storage.string))
+            editor.replaceText(of: buffer, with: change(buffer.storage.string))
             return
         }
         NoteFiles.whenDownloaded(url) { [weak self] arrived in
             guard let self else { return }
             do {
                 guard arrived else { throw NoteFiles.Problem.notDownloaded(url.deletingPathExtension().lastPathComponent) }
-                try NoteFiles.write(NoteAppend.append(entry, to: try NoteFiles.read(url)), to: url)
+                try NoteFiles.write(change(try NoteFiles.read(url)), to: url)
                 self.notes.reload()
             } catch {
                 self.reportNotesError(error)

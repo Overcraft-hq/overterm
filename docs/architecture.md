@@ -3743,6 +3743,19 @@ one (below).
   were written; a task ticked anywhere is its `[ ]` in the text (the open
   buffer's, else the file's); templates, daily notes, pasted images,
   terminal text and branch notes go where Obsidian's settings put them.
+- **Quick Note** (`QuickNote`, pure; `TerminalWindowController+QuickNote`,
+  NOTE-N4): View ▸ Notes ▸ Quick Note… and ⌘K, no key by default
+  (`notes.quickNote`), open a one-line field in a popover over the
+  selected pane. Return puts the line at the end of today's note — or,
+  when the tab is in a checkout, its branch note (`branchNote(in:)`, made
+  the first time) — as a list item, `- [ ] ` when Task is ticked, under a
+  `#### <time>` heading in the vault's time format; today's heading names
+  the tab's checkout and branch. A second line in the same minute and
+  place joins the heading above it. The write is `appendToNote`'s, the
+  same as terminal text's: the note's open buffer (an undoable edit), else
+  the file through `NoteFiles`; the note isn't opened and the keyboard goes
+  back to the terminal. The last choice of note and Task is kept for the
+  window's session, nothing of it on disk.
 - **Drawings** (`DrawingFile`, `DrawingView`, `EditorViewController+Drawing`):
   Excalidraw, in Obsidian Excalidraw's own file, so a drawing made in either
   opens in the other. A `.excalidraw.md` is markdown: the frontmatter and

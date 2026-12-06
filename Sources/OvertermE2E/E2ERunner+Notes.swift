@@ -242,6 +242,7 @@ extension E2ERunner {
         app.appendToTodaysNote("BUILD OK", command: "make app", folder: nil)
         let todays = (try? String(contentsOf: daily, encoding: .utf8)) ?? ""
         check("terminal text goes to today's note, fenced under its command", todays.contains("`make app`\n```\nBUILD OK\n```"), todays)
+        await quickNoteChecks(daily: daily)
 
         // The graph, in the right-hand pane.
         app.openNote(plan)
