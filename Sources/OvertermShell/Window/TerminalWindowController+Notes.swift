@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import GhosttyKit
 import UniformTypeIdentifiers
 
 /// Notes: the sidebar's panel over the vault (NotesModel, the app's one) —
@@ -381,10 +382,73 @@ extension TerminalWindowController {
         }
     }
 
+    /// View ▸ Notes ▸ Copy Drawing as PNG / SVG (NOTE-G12): the drawing in
+    /// front as a picture, on the clipboard — an isolated run's own.
+    @objc package func copyDrawingAsPNG(_ sender: Any?) { copyDrawing(svg: false) }
+    @objc package func copyDrawingAsSVG(_ sender: Any?) { copyDrawing(svg: true) }
+
+    package func copyDrawing(svg: Bool, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        guard let drawing = editor?.active?.drawing else {
+            NSSound.beep()
+            return done(false)
+        }
+        Task { @MainActor [weak self] in
+            guard let data = await drawing.view.exportImage(svg: svg) else {
+                self?.sayNotes(NotesSaid.drawingNotExported)
+                return done(false)
+            }
+            guard let board = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD) else { return done(false) }
+            board.clearContents()
+            if svg {
+                // As an image for apps that take SVG, as text for the rest.
+                board.setData(data, forType: NSPasteboard.PasteboardType("public.svg-image"))
+                board.setString(String(decoding: data, as: UTF8.self), forType: .string)
+            } else {
+                board.setData(data, forType: .png)
+            }
+            done(true)
+        }
+    }
+
+    /// View ▸ Notes ▸ Export Drawing… (NOTE-G12): where, asked — a `.png`,
+    /// or `.svg` by the name's extension — then written there.
+    @objc package func exportDrawing(_ sender: Any?) {
+        guard let drawing = editor?.active?.drawing, let url = editor?.active?.url, let window else { return NSSound.beep() }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png, .svg]
+        panel.allowsOtherFileTypes = false
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = DrawingFile.title(of: url) + ".png"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let target = panel.url else { return }
+            MainActor.assumeIsolated { self?.exportDrawing(drawing, to: target) }
+        }
+    }
+
+    /// The drawing as a picture at `target` — SVG for a `.svg`, else PNG.
+    package func exportDrawing(_ drawing: DrawingModel, to target: URL, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        let svg = target.pathExtension.lowercased() == "svg"
+        Task { @MainActor [weak self] in
+            guard let data = await drawing.view.exportImage(svg: svg) else {
+                self?.sayNotes(NotesSaid.drawingNotExported)
+                return done(false)
+            }
+            do {
+                try data.write(to: target, options: .atomic)
+                done(true)
+            } catch {
+                self?.sayNotes("The drawing couldn't be saved: \(error.localizedDescription)")
+                done(false)
+            }
+        }
+    }
+
     /// The notes' menu items that need a note in front, greyed without one;
     /// Live Preview ticked while the note is in it. Nil for any other item.
     package func validateNotesMenuItem(_ item: NSMenuItem) -> Bool? {
         switch item.action {
+        case #selector(copyDrawingAsPNG(_:)), #selector(copyDrawingAsSVG(_:)), #selector(exportDrawing(_:)):
+            return Settings.shared.notesEnabled && editor?.active?.drawing != nil
         case #selector(askAgentAboutNote(_:)), #selector(printNote(_:)), #selector(exportNoteAsPDF(_:)):
             return Settings.shared.notesEnabled && editor?.active?.isNote == true
         case #selector(toggleNoteLivePreview(_:)):

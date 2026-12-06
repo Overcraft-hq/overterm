@@ -66,7 +66,9 @@
           excalidrawAPI: (a) => (api = a),
           onChange,
           theme: dark ? "dark" : "light",
-          UIOptions: { canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: null } },
+          // Excalidraw's own export saves through the browser's downloads,
+          // which this page has none of: the app's Copy and Export (NOTE-G12).
+          UIOptions: { canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: null, export: false, saveAsImage: false } },
           onLinkOpen: (element, event) => {
             event.preventDefault();
             post({ link: element.link });
@@ -94,6 +96,30 @@
       api.updateScene({ elements: [...api.getSceneElementsIncludingDeleted(), ...added] });
       api.scrollToContent(added, { fitToContent: false });
       return added.length;
+    },
+
+    /**
+     * The drawing as a picture (NOTE-G12): an SVG's text, or a PNG as a data
+     * URL — Excalidraw's own export, light, with its background. Null for an
+     * empty canvas.
+     */
+    async exportImage(kind) {
+      if (!api) return null;
+      const elements = api.getSceneElements();
+      if (!elements.length) return null;
+      const appState = { ...api.getAppState(), exportBackground: true, exportWithDarkMode: false };
+      const files = api.getFiles();
+      if (kind === "svg") {
+        const svg = await X.exportToSvg({ elements, appState, files, exportPadding: 16 });
+        return svg.outerHTML;
+      }
+      const blob = await X.exportToBlob({ elements, appState, files, mimeType: "image/png", exportPadding: 16 });
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
     },
 
     /** What is on the canvas, for checks. */

@@ -4264,7 +4264,12 @@ one (below).
   A change on the canvas goes back as the scene's text, the editor writes it
   into the buffer (`replaceText`, as a `.bru` request does) and saves a
   second later: a drawing has no Save to forget. A change on disk (Obsidian,
-  an agent) is redrawn. ⇧⌘V shows the text.
+  an agent) is redrawn. ⇧⌘V shows the text. View ▸ Notes ▸ Copy Drawing
+  as PNG / SVG and Export Drawing… (`notes.copyDrawingPNG`…, no key;
+  NOTE-G12) take Excalidraw's own `exportToBlob`/`exportToSvg`, light with
+  its background, through `DrawingView.exportImage`
+  (`callAsyncJavaScript`); Excalidraw's own Export and Save as Image are
+  hidden — they save through downloads the page has none of.
 
   A note embedding a drawing (`![[Board.excalidraw]]`) shows its picture:
   Swift hands the reading view the scene (`NoteRenderPayload.drawings`), and
