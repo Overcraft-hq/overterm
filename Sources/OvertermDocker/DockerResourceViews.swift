@@ -97,14 +97,6 @@ package struct DockerImagesView: View {
     @State private var pullName = ""
     @State private var found: [DockerEngine.SearchResult] = []
 
-    private var shown: [ImageSummary] {
-        let words = page.filter.lowercased().split(separator: " ").map(String.init)
-        return docker.images.filter { image in
-            let text = (image.tags.joined(separator: " ") + " " + image.Id).lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
-    }
-
     package var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -146,41 +138,59 @@ package struct DockerImagesView: View {
                 if let pull = page.pulls[name] { pullRow(pull) }
             }
             ResourceDetailSplit(page: "docker") {
-                List(selection: $page.imageSelection) {
-                    ForEach(shown) { image in
-                        let users = docker.containers(using: image)
-                        DockerResourceRow(
-                            symbol: image.isDangling ? "square.dashed" : "square.stack.3d.down.right",
-                            title: image.tags.first ?? "<none>",
-                            subtitle: [image.shortID, docker.platforms[image.Id]?.description, image.tags.count > 1 ? "+\(image.tags.count - 1) tags" : nil]
-                                .compactMap { $0 }.joined(separator: " · "),
-                            figures: [scans.scan(for: image.Id)?.state.report?.shortSummary].compactMap { $0 } + [
-                                users.isEmpty ? "unused" : "\(users.count) container\(users.count == 1 ? "" : "s")", bytes(image.Size), ago(image.Created),
-                            ],
-                            dim: users.isEmpty, theme: theme, imageID: image.Id, docker: docker,
-                            badge: badge(image).map(\.words), badgeHelp: badge(image)?.help
-                        )
-                        .tag(image.Id)
-                        .listRowSeparator(.hidden)
-                        .contextMenu {
-                            let selected = docker.images.filter { page.imageSelection.contains($0.Id) }
-                            ResourceVerbMenu(verbs: page.verbs(for: image, targets: page.imageSelection.contains(image.Id) ? selected : nil))
-                        }
-                    }
-                    if shown.isEmpty, !docker.images.isEmpty, !page.filter.isEmpty {
-                        Text(verbatim: DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
-                            .accessibilityIdentifier("docker.images.empty")
-                    }
-                }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
-                .accessibilityIdentifier("docker.images")
+                imageList
                 if page.showDetail, page.imageSelection.count == 1, let image = docker.images.first(where: { page.imageSelection.contains($0.Id) }) {
                     ResourceDetailPane(theme: theme) {
                         DockerImageDetail(image: image, docker: docker, page: page, updates: updates, scans: scans, theme: theme, actions: actions).id(image.Id)
                     }
                 }
             }
+        }
+    }
+
+    /// The images in a resource table (DOCK-U3): Used By, Size and Created
+    /// columns, sorted by a click on a title; what an empty list says.
+    @ViewBuilder private var imageList: some View {
+        let rows = page.imageRows
+        if rows.isEmpty {
+            DockerListEmpty(
+                total: docker.images.count, filter: page.filter, identifier: "docker.images.empty", theme: theme,
+                none: ("No images", "Pull one in the field above — postgres:16 — or build one, and it shows here."))
+        } else {
+            ResourceTable(
+                rows: rows, selection: $page.imageSelection, columns: DockerResourceLists.imageColumns, sort: $page.imageSort,
+                cell: { row, column in DockerTableCell.wrap(imageCell(row, column?.id ?? "name"), theme: theme, shown: page.visible) },
+                verbs: { ids in
+                    let selected = docker.images.filter { ids.contains($0.Id) }
+                    guard let first = selected.first else { return [] }
+                    return page.verbs(for: first, targets: selected.count > 1 ? selected : nil)
+                },
+                copy: {
+                    let names = docker.images.filter { page.imageSelection.contains($0.Id) }.map { $0.tags.first ?? $0.shortID }
+                    if !names.isEmpty { actions.copy(names.joined(separator: "\n")) }
+                }, accessibilityIdentifier: "docker.images", accessibilityLabel: { DockerTableCell.label(image: $0) }
+            )
+        }
+    }
+
+    private func imageCell(_ row: DockerImageTableRow, _ column: String) -> AnyView {
+        let image = row.image
+        switch column {
+        case "users": return AnyView(DockerTableCell.text(DockerResourceLists.users(row.users), dim: row.users.isEmpty, theme: theme))
+        case "size": return AnyView(DockerTableCell.text(bytes(image.Size), mono: true, theme: theme))
+        case "created": return AnyView(DockerTableCell.text(ago(image.Created), theme: theme))
+        default:
+            return AnyView(
+                DockerResourceRow(
+                    symbol: image.isDangling ? "square.dashed" : "square.stack.3d.down.right",
+                    title: image.tags.first ?? "<none>",
+                    subtitle: [image.shortID, docker.platforms[image.Id]?.description, image.tags.count > 1 ? "+\(image.tags.count - 1) tags" : nil]
+                        .compactMap { $0 }.joined(separator: " · "),
+                    figures: [scans.scan(for: image.Id)?.state.report?.shortSummary].compactMap { $0 },
+                    dim: row.users.isEmpty, theme: theme, imageID: image.Id, docker: docker,
+                    badge: badge(image).map(\.words), badgeHelp: badge(image)?.help
+                )
+                .padding(.horizontal, 6))
         }
     }
 
@@ -427,40 +437,9 @@ package struct DockerVolumesView: View {
     @ObservedObject package var theme: ChromeTheme
     package let actions: DockerActions
 
-    private var shown: [VolumeSummary] {
-        let words = page.filter.lowercased().split(separator: " ").map(String.init)
-        return docker.volumes.filter { volume in
-            let text = (volume.Name + " " + (volume.composeProject ?? "")).lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
-    }
-
     package var body: some View {
         ResourceDetailSplit(page: "docker") {
-            List(selection: $page.volumeSelection) {
-                ForEach(shown) { volume in
-                    let users = docker.containers(mounting: volume)
-                    DockerResourceRow(
-                        symbol: volume.isAnonymous ? "externaldrive.badge.questionmark" : "externaldrive",
-                        title: volume.shortName,
-                        subtitle: [volume.isAnonymous ? "anonymous" : nil, volume.composeProject.map { "compose: \($0)" }, volume.Driver]
-                            .compactMap { $0 }.joined(separator: " · "),
-                        figures: [users.isEmpty ? "unused" : users.map(\.name).joined(separator: ", "), volume.UsageData.map { bytes($0.Size) } ?? "—"],
-                        dim: users.isEmpty, theme: theme
-                    )
-                    .tag(volume.Name)
-                    .listRowSeparator(.hidden)
-                    .contextMenu { ResourceVerbMenu(verbs: page.verbs(for: volume)) }
-                }
-                if shown.isEmpty, !docker.volumes.isEmpty, !page.filter.isEmpty {
-                    Text(verbatim: DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
-                        .accessibilityIdentifier("docker.volumes.empty")
-                }
-            }
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
-            .accessibilityIdentifier("docker.volumes")
-            .contextMenu { Button("Import Into a New Volume…") { page.importVolumeAsking() } }
+            list
             if page.showDetail, page.volumeSelection.count == 1, let volume = docker.volumes.first(where: { page.volumeSelection.contains($0.Name) }) {
                 ResourceDetailPane(theme: theme) {
                     DockerVolumeDetail(volume: volume, docker: docker, page: page, theme: theme, actions: actions)
@@ -468,6 +447,47 @@ package struct DockerVolumesView: View {
                         .accessibilityIdentifier("docker.volume.detail")
                 }
             }
+        }
+    }
+
+    /// The volumes in a resource table (DOCK-U3), sorted by a click on a
+    /// column's title; empty, Import is the button.
+    @ViewBuilder private var list: some View {
+        let rows = page.volumeRows
+        if rows.isEmpty {
+            DockerListEmpty(
+                total: docker.volumes.count, filter: page.filter, identifier: "docker.volumes.empty", theme: theme,
+                none: ("No volumes", "A volume shows here once a container or Compose makes one — or import one from a tar."), symbol: "externaldrive",
+                actions: [ResourceStateAction("Import Into a New Volume…") { page.importVolumeAsking() }])
+        } else {
+            ResourceTable(
+                rows: rows, selection: $page.volumeSelection, columns: DockerResourceLists.volumeColumns, sort: $page.volumeSort,
+                cell: { row, column in DockerTableCell.wrap(cell(row, column?.id ?? "name"), theme: theme, shown: page.visible) },
+                verbs: { ids in docker.volumes.first { ids.contains($0.Name) }.map { page.verbs(for: $0) } ?? [] },
+                copy: {
+                    let names = docker.volumes.filter { page.volumeSelection.contains($0.Name) }.map(\.Name)
+                    if !names.isEmpty { actions.copy(names.joined(separator: "\n")) }
+                }, accessibilityIdentifier: "docker.volumes", accessibilityLabel: { DockerTableCell.label(volume: $0) }
+            )
+        }
+    }
+
+    private func cell(_ row: DockerVolumeTableRow, _ column: String) -> AnyView {
+        let volume = row.volume
+        switch column {
+        case "users": return AnyView(DockerTableCell.text(DockerResourceLists.users(row.users), dim: row.users.isEmpty, theme: theme))
+        case "size": return AnyView(DockerTableCell.text(volume.UsageData.map { bytes($0.Size) } ?? "—", mono: true, theme: theme))
+        case "created": return AnyView(DockerTableCell.text(volume.CreatedAt.map { ContainerDetailView.date($0) } ?? "—", theme: theme))
+        default:
+            return AnyView(
+                DockerResourceRow(
+                    symbol: volume.isAnonymous ? "externaldrive.badge.questionmark" : "externaldrive",
+                    title: volume.shortName,
+                    subtitle: [volume.isAnonymous ? "anonymous" : nil, volume.composeProject.map { "compose: \($0)" }, volume.Driver]
+                        .compactMap { $0 }.joined(separator: " · "),
+                    figures: [], dim: row.users.isEmpty, theme: theme
+                )
+                .padding(.horizontal, 6))
         }
     }
 }
@@ -564,34 +584,48 @@ package struct DockerNetworksView: View {
     @ObservedObject package var theme: ChromeTheme
     package let actions: DockerActions
 
-    private var shown: [NetworkSummary] {
-        let words = page.filter.lowercased().split(separator: " ").map(String.init)
-        return docker.networks.filter { network in words.allSatisfy { (network.Name + " " + (network.Driver ?? "")).lowercased().contains($0) } }
+    /// The networks in a resource table (DOCK-U3), sorted by a click on a
+    /// column's title.
+    @ViewBuilder private var list: some View {
+        let rows = page.networkRows
+        if rows.isEmpty {
+            DockerListEmpty(
+                total: docker.networks.count, filter: page.filter, identifier: "docker.networks.empty", theme: theme,
+                none: ("No networks", "Compose makes one for each project, and `docker network create` makes one; they show here."),
+                symbol: "point.3.filled.connected.trianglepath.dotted")
+        } else {
+            ResourceTable(
+                rows: rows, selection: $page.networkSelection, columns: DockerResourceLists.networkColumns, sort: $page.networkSort,
+                cell: { row, column in DockerTableCell.wrap(cell(row, column?.id ?? "name"), theme: theme, shown: page.visible) },
+                verbs: { ids in docker.networks.first { ids.contains($0.Id) }.map { page.verbs(for: $0) } ?? [] },
+                copy: {
+                    let names = docker.networks.filter { page.networkSelection.contains($0.Id) }.map(\.Name)
+                    if !names.isEmpty { actions.copy(names.joined(separator: "\n")) }
+                }, accessibilityIdentifier: "docker.networks", accessibilityLabel: { DockerTableCell.label(network: $0) }
+            )
+        }
+    }
+
+    private func cell(_ row: DockerNetworkTableRow, _ column: String) -> AnyView {
+        let network = row.network
+        switch column {
+        case "users": return AnyView(DockerTableCell.text(DockerResourceLists.users(row.members, none: "empty"), dim: row.members.isEmpty, theme: theme))
+        case "subnet": return AnyView(DockerTableCell.text(network.subnet ?? "—", mono: true, theme: theme))
+        case "created": return AnyView(DockerTableCell.text(network.Created.map { ContainerDetailView.date($0) } ?? "—", theme: theme))
+        default:
+            return AnyView(
+                DockerResourceRow(
+                    symbol: network.isBuiltIn ? "lock" : "point.3.filled.connected.trianglepath.dotted", title: network.Name,
+                    subtitle: [network.Driver, network.Scope, network.isBuiltIn ? "Docker's own" : nil].compactMap { $0 }.joined(separator: " · "),
+                    figures: [], dim: row.members.isEmpty, theme: theme
+                )
+                .padding(.horizontal, 6))
+        }
     }
 
     package var body: some View {
         ResourceDetailSplit(page: "docker") {
-            List(selection: $page.networkSelection) {
-                ForEach(shown) { network in
-                    let members = docker.containers(on: network)
-                    DockerResourceRow(
-                        symbol: network.isBuiltIn ? "lock" : "point.3.filled.connected.trianglepath.dotted", title: network.Name,
-                        subtitle: [network.Driver, network.Scope, network.isBuiltIn ? "Docker's own" : nil].compactMap { $0 }.joined(separator: " · "),
-                        figures: [members.isEmpty ? "empty" : "\(members.count) container\(members.count == 1 ? "" : "s")", network.subnet ?? ""],
-                        dim: members.isEmpty, theme: theme
-                    )
-                    .tag(network.Id)
-                    .listRowSeparator(.hidden)
-                    .contextMenu { ResourceVerbMenu(verbs: page.verbs(for: network)) }
-                }
-                if shown.isEmpty, !docker.networks.isEmpty, !page.filter.isEmpty {
-                    Text(verbatim: DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
-                        .accessibilityIdentifier("docker.networks.empty")
-                }
-            }
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
-            .accessibilityIdentifier("docker.networks")
+            list
             if page.showDetail, page.networkSelection.count == 1, let network = docker.networks.first(where: { page.networkSelection.contains($0.Id) }) {
                 ResourceDetailPane(theme: theme) {
                     ScrollView {

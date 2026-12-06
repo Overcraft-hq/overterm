@@ -44,6 +44,68 @@ final class DockerPageUXTests: XCTestCase {
         XCTAssertEqual(DockerResourceLists.emptySentence(total: 3, shown: 0, filter: "web", none: "No images."), "Nothing matches “web”.")
     }
 
+    // MARK: DOCK-U3
+
+    private func container(_ name: String, project: String? = nil, state: String = "running") -> ContainerSummary {
+        ContainerSummary(
+            Id: name + "-0123456789", Names: ["/" + name], Image: "nginx", Created: 1,
+            Labels: project.map { ["com.docker.compose.project": $0, "com.docker.compose.service": name] } ?? [:], State: state, Status: "Up 1 minute")
+    }
+
+    func testImagesFilterWordsAndOrder() {
+        let web = container("web", project: "shop")
+        let images = [
+            ImageSummary(Id: "sha256:aaa", RepoTags: ["nginx:1.27"], Created: 300, Size: 50),
+            ImageSummary(Id: "sha256:bbb", RepoTags: ["postgres:16"], Created: 100, Size: 400),
+            ImageSummary(Id: "sha256:ccc", RepoTags: nil, Created: 200, Size: 10),
+        ]
+        let users: (ImageSummary) -> [ContainerSummary] = { $0.Id == "sha256:aaa" ? [web] : [] }
+        func ids(_ filter: String, _ sort: ResourceSort? = nil) -> [String] {
+            DockerResourceLists.images(images, users: users, filter: DockerFilter(filter), sort: sort).map(\.image.Id)
+        }
+        XCTAssertEqual(ids(""), ["sha256:aaa", "sha256:bbb", "sha256:ccc"], "nil sort: the model's order")
+        XCTAssertEqual(ids("is:unused"), ["sha256:bbb", "sha256:ccc"])
+        XCTAssertEqual(ids("is:used"), ["sha256:aaa"])
+        XCTAssertEqual(ids("is:dangling"), ["sha256:ccc"])
+        XCTAssertEqual(ids("-is:dangling is:unused"), ["sha256:bbb"])
+        XCTAssertEqual(ids("project:shop"), ["sha256:aaa"], "through the containers using it")
+        XCTAssertEqual(ids("postgres"), ["sha256:bbb"])
+        XCTAssertEqual(ids("", ResourceSort(column: "size", ascending: false)), ["sha256:bbb", "sha256:aaa", "sha256:ccc"], "biggest first")
+        XCTAssertEqual(ids("", ResourceSort(column: "created")), ["sha256:bbb", "sha256:ccc", "sha256:aaa"])
+        XCTAssertEqual(ids("", ResourceSort(column: "users", ascending: false)).first, "sha256:aaa")
+        XCTAssertEqual(
+            DockerResourceLists.images(images, users: users, filter: DockerFilter(""), sort: nil).first?.users, ["web"], "the row says who uses it")
+    }
+
+    func testVolumesAndNetworksFilterWords() {
+        let db = container("db", project: "shop")
+        let volumes = [
+            VolumeSummary(Name: "shop_data", Driver: "local", Mountpoint: "/v/1", Labels: ["com.docker.compose.project": "shop"]),
+            VolumeSummary(Name: String(repeating: "f", count: 64), Driver: "local", Mountpoint: "/v/2", Labels: ["com.docker.volume.anonymous": ""]),
+        ]
+        func volumes(_ filter: String) -> [String] {
+            DockerResourceLists.volumes(volumes, users: { $0.Name == "shop_data" ? [db] : [] }, filter: DockerFilter(filter), sort: nil).map(\.volume.Name)
+        }
+        XCTAssertEqual(volumes("is:unused"), [String(repeating: "f", count: 64)])
+        XCTAssertEqual(volumes("is:anonymous"), [String(repeating: "f", count: 64)])
+        XCTAssertEqual(volumes("project:shop"), ["shop_data"])
+        XCTAssertEqual(volumes("status:running"), ["shop_data"], "its users' status")
+
+        let networks = [
+            NetworkSummary(Name: "shop_default", Id: "n1", Driver: "bridge", Labels: ["com.docker.compose.project": "shop"]),
+            NetworkSummary(Name: "bridge", Id: "n2", Driver: "bridge"),
+        ]
+        func networks(_ filter: String, _ sort: ResourceSort? = nil) -> [String] {
+            DockerResourceLists.networks(networks, members: { $0.Id == "n1" ? [db] : [] }, filter: DockerFilter(filter), sort: sort).map(\.network.Name)
+        }
+        XCTAssertEqual(networks("is:unused"), ["bridge"])
+        XCTAssertEqual(networks("is:builtin"), ["bridge"])
+        XCTAssertEqual(networks("p:shop"), ["shop_default"])
+        XCTAssertEqual(networks("", ResourceSort(column: "name")), ["bridge", "shop_default"])
+        XCTAssertEqual(DockerResourceLists.users(["a", "b", "c", "d"]), "a, b +2")
+        XCTAssertEqual(DockerResourceLists.users([]), "unused")
+    }
+
     func testBuildsAndModelsAreFiltered() {
         let builds = [
             DockerBuildRecord(

@@ -185,6 +185,11 @@ package final class DockerPageModel: ObservableObject {
     /// stays there — another section's list is never emptied by words it
     /// reads otherwise.
     @Published package var filters: [Section: String] = [:]
+    /// Images', volumes' and networks' order, by a column's title
+    /// (DOCK-U3): nil, the model's — by name, what nobody named last.
+    @Published package var imageSort: ResourceSort?
+    @Published package var volumeSort: ResourceSort?
+    @Published package var networkSort: ResourceSort?
     /// The filter of the section on screen.
     package var filter: String {
         get { filters[section] ?? "" }
@@ -632,6 +637,21 @@ package final class DockerPageModel: ObservableObject {
         Self.groups(
             projects: docker.projects, planned: planned, loose: docker.loose, sessions: docker.testcontainers, filter: DockerFilter(filter),
             runningOnly: runningOnly, sort: sort, usage: usage)
+    }
+
+    /// The images as listed: their section's filter, their order.
+    package var imageRows: [DockerImageTableRow] {
+        DockerResourceLists.images(docker.images, users: { docker.containers(using: $0) }, filter: DockerFilter(filters[.images] ?? ""), sort: imageSort)
+    }
+
+    package var volumeRows: [DockerVolumeTableRow] {
+        DockerResourceLists.volumes(
+            docker.volumes, users: { docker.containers(mounting: $0) }, filter: DockerFilter(filters[.volumes] ?? ""), sort: volumeSort)
+    }
+
+    package var networkRows: [DockerNetworkTableRow] {
+        DockerResourceLists.networks(
+            docker.networks, members: { docker.containers(on: $0) }, filter: DockerFilter(filters[.networks] ?? ""), sort: networkSort)
     }
 
     /// The rows as the keyboard walks them: a project's row, then its

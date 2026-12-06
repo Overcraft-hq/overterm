@@ -249,6 +249,17 @@ extension E2ERunner {
             "what uses one is known", await eventually(3) { docker.images.first { $0.Id == debian }.map { docker.containers(using: $0).map(\.Id) } == [old] },
             "\(docker.containers.map { "\($0.name) \($0.ImageID ?? "")" }) vs \(debian)")
         check("and their sizes on the left", await eventually(5) { docker.diskUsage != nil })
+        // DOCK-U3: a table sorted by a column, filter words of their own.
+        page.filter = "is:dangling"
+        check("is:dangling lists the untagged image", page.imageRows.map(\.image.Id) == [dangling], "\(page.imageRows.map(\.image.tags))")
+        page.filter = "is:unused"
+        check("is:unused leaves out what a container uses", !page.imageRows.contains { $0.image.Id == debian } && page.imageRows.contains { $0.image.Id == redis })
+        page.filter = ""
+        page.imageSort = ResourceSort(column: "size", ascending: false)
+        check("Size sorts the biggest first", page.imageRows.first?.image.Id == debian, "\(page.imageRows.map(\.image.Size))")
+        let table = await eventually(5) { Self.find(NSTableView.self, in: self.app.dockerView) { $0.accessibilityIdentifier() == "docker.images" } != nil }
+        check("Images is a table with a header", table)
+        page.imageSort = nil
         page.pull("busybox:1.36")
         check(
             "a pull shows its progress, then the image",
