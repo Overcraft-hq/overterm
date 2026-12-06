@@ -65,6 +65,8 @@ package final class DockerModel: ObservableObject {
 
     /// Each listed event as it comes — what the attention marks read.
     package let events = PassthroughSubject<DockerEvent, Never>()
+    /// The containers' events kept, for the Events tabs (DOCK-G10).
+    package let eventLog = DockerEventLog()
 
     /// What its running containers use, while a page's Containers section
     /// shows.
@@ -185,6 +187,8 @@ package final class DockerModel: ObservableObject {
             }
             if self.endpoint != endpoint {
                 closeForward()
+                // Another engine's events are not this one's.
+                eventLog.clear()
                 self.endpoint = endpoint
                 publishedHost = endpoint.remoteHost
                 if case .ssh(let target) = endpoint.address, let name = await DockerSSHForward.hostName(of: target) { publishedHost = name }
@@ -227,6 +231,7 @@ package final class DockerModel: ObservableObject {
                 for resource in wanted.keys { load(resource) }
                 for try await event in events {
                     self.events.send(event)
+                    eventLog.add(event)
                     switch event.Type {
                     case "image":
                         reloadWanted(.images)

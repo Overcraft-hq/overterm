@@ -159,6 +159,36 @@ final class DockerGapsTests: XCTestCase {
         XCTAssertEqual(DockerCommands.push("ghcr.io/acme/web:1.2"), "docker push ghcr.io/acme/web:1.2")
     }
 
+    // MARK: DOCK-G10
+
+    private func event(_ action: String, _ id: String, _ attributes: [String: String] = [:], type: String = "container", time: Int = 100) -> DockerEvent {
+        DockerEvent(Type: type, Action: action, Actor: .init(ID: id, Attributes: attributes), time: time)
+    }
+
+    @MainActor func testTheEventLogKeepsContainersEventsNewestFirstAndBounded() {
+        let log = DockerEventLog()
+        log.add(event("start", "a", ["name": "web", "com.docker.compose.project": "shop", "com.docker.compose.service": "web", "SECRET_LABEL": "x"]))
+        log.add(event("die", "a", ["exitCode": "137", "com.docker.compose.project": "shop"], time: 101))
+        log.add(event("health_status: unhealthy", "b", ["com.docker.compose.project": "shop"], time: 102))
+        log.add(event("pull", "nginx", type: "image"))
+        XCTAssertEqual(log.entries.count, 3, "containers' alone")
+        XCTAssertEqual(log.of(container: "a").map(\.summary), ["Died — exit 137", "Started"])
+        XCTAssertEqual(log.of(project: "shop").map(\.verb), ["health_status", "die", "start"])
+        XCTAssertEqual(log.of(project: "shop").first?.summary, "Health: unhealthy")
+        XCTAssertEqual(log.entries.first?.service, "web")
+        XCTAssertEqual(log.entries.first?.time, Date(timeIntervalSince1970: 100))
+        XCTAssertTrue(DockerEventsPane.failed(log.of(container: "a")[0]))
+        XCTAssertFalse(DockerEventsPane.failed(log.of(container: "a")[1]))
+        for index in 0..<(DockerEventLog.capacity + 10) { log.add(event("restart", "c\(index)")) }
+        XCTAssertEqual(log.entries.count, DockerEventLog.capacity, "bounded")
+        XCTAssertTrue(log.of(container: "a").isEmpty, "the oldest go first")
+        log.clear()
+        XCTAssertTrue(log.entries.isEmpty)
+        XCTAssertEqual(
+            DockerEventLog.summary(event("kill", "a", ["signal": "9"])), "Sent a signal — 9")
+        XCTAssertEqual(DockerEventLog.summary(event("rename", "a", ["oldName": "/old"])), "Renamed from old")
+    }
+
     func testCleanUpsSummarySaysWhatGoes() {
         var plan = DockerPrunePlan()
         XCTAssertEqual(plan.summary, "Nothing is listed to remove.")

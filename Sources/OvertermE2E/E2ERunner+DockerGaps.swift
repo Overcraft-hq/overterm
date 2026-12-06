@@ -197,6 +197,32 @@ extension E2ERunner {
         docker.load(.networks)
     }
 
+    /// DOCK-G10: what Kill did earlier is on web's and its project's
+    /// Events tab, newest first, from the events the model kept.
+    func dockerEventsChecks(web: String) async {
+        let docker = DockerModel.shared
+        let page = app.dockerPage
+        let kept = docker.eventLog.of(container: web)
+        check(
+            "the engine's events are kept: Kill's signal and death",
+            kept.contains { $0.summary == "Sent a signal — 9" }
+                && kept.contains { $0.summary == "Died — exit 137" }, "\(kept.prefix(6).map(\.summary))")
+        check("newest first", zip(kept, kept.dropFirst()).allSatisfy { $0.id > $1.id })
+        check("and on its project's", docker.eventLog.of(project: "ot-shop").contains { $0.container == web })
+        if app.store.showingOverlay != .docker { app.toggleDockerPage(nil) }
+        page.section = .containers
+        page.selection = [web]
+        page.showDetail = true
+        page.detailTab = .events
+        if let view = app.pages.view(.docker) {
+            Self.accessibilityTree(true)
+            let listed = await eventually(5) { Self.accessibilityElement("docker.event", in: view) != nil }
+            Self.accessibilityTree(false)
+            check("the container's Events tab lists them", listed)
+        }
+        page.detailTab = .overview
+    }
+
     /// While the engine is remote: an agent reads it, its writes refused
     /// until Settings ▸ Docker lets them be asked.
     func dockerRemoteAgentChecks() async {
