@@ -85,7 +85,7 @@ package final class APIWorkspace: ObservableObject {
         secrets: APISecretStore = AppEnvironment.makeSecretStore(), scripts: APIScriptRuntime = .shared,
         personalRoot: URL? = APIWorkspace.defaultPersonalRoot, session: APISession = APISession(), tls: APITLSExceptions? = nil
     ) {
-        self.tls = tls ?? APITLSExceptions()
+        self.tls = tls ?? .shared
         self.session = session
         self.secrets = secrets
         self.scripts = scripts

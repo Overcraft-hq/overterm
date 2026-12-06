@@ -272,6 +272,25 @@ final class APIRequestViewModelTests: XCTestCase {
         XCTAssertFalse(APITLSExceptions(file: tls.file).isRelaxed("dev.local", in: root))
     }
 
+    /// Two windows, two instances, one file: what one changes the other
+    /// reads at once, a removal too, and neither writes back a stale map.
+    func testAnExceptionChangedInOneWindowIsChangedInEvery() throws {
+        let file = dir.appendingPathComponent("support/API/RelaxedTLS.json")
+        let root = dir.appendingPathComponent("c", isDirectory: true)
+        let one = APITLSExceptions(file: file)
+        let other = APITLSExceptions(file: file)
+        XCTAssertFalse(other.isRelaxed("dev.local", in: root), "read before anything was written")
+        try one.set(true, host: "dev.local", in: root)
+        XCTAssertTrue(other.isRelaxed("dev.local", in: root))
+        try other.set(true, host: "api.local", in: root)
+        try one.set(false, host: "dev.local", in: root)
+        XCTAssertFalse(other.isRelaxed("dev.local", in: root), "taken off in one: off in the other")
+        XCTAssertTrue(one.isRelaxed("api.local", in: root), "the other's exception kept, not overwritten")
+        try other.set(true, host: "third.local", in: root)
+        XCTAssertFalse(one.isRelaxed("dev.local", in: root), "the removal isn't written back by the other")
+        XCTAssertEqual(one.relaxed(in: root), ["api.local", "third.local"])
+    }
+
     func testTheExceptionIsNeverInTheCollectionsFiles() {
         XCTAssertTrue(APITLSExceptions.defaultFile.path.hasPrefix(AppEnvironment.supportDirectory.path))
     }
