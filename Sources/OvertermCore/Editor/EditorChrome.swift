@@ -545,6 +545,9 @@ package final class EditorStatusBar: NSView {
     private let indent = NSTextField(labelWithString: "")
     private let language = NSTextField(labelWithString: "")
     private let server = NSTextField(labelWithString: "")
+    /// The file's line endings and, when not UTF-8, its encoding (EDIT-G9).
+    private let ending = NSTextField(labelWithString: "")
+    private let encoding = NSTextField(labelWithString: "")
     /// The caret line's blame (GIT-G7): who, when, what — a press opens the commit.
     private let blame = NSButton()
     private var background: NSColor
@@ -573,7 +576,7 @@ package final class EditorStatusBar: NSView {
         blame.identifier = NSUserInterfaceItemIdentifier("editorBlame")
         blame.setAccessibilityIdentifier("editorBlame")
         blame.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
-        for label in [mode, position, indent, language, server] {
+        for label in [mode, position, indent, ending, encoding, language, server] {
             label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
             label.textColor = text.withAlphaComponent(0.6)
             label.lineBreakMode = .byTruncatingTail
@@ -584,7 +587,11 @@ package final class EditorStatusBar: NSView {
         mode.identifier = NSUserInterfaceItemIdentifier("editorMode")
         let left = NSStackView(views: [problems, mode, blame])
         left.spacing = 14
-        let right = NSStackView(views: [position, indent, language, server])
+        ending.identifier = NSUserInterfaceItemIdentifier("editorLineEnding")
+        encoding.identifier = NSUserInterfaceItemIdentifier("editorEncoding")
+        ending.isHidden = true
+        encoding.isHidden = true
+        let right = NSStackView(views: [position, indent, ending, encoding, language, server])
         right.spacing = 16
         for view in [left, right] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -614,9 +621,11 @@ package final class EditorStatusBar: NSView {
     }
 
     private func recolorLabels() {
-        for label in [mode, position, indent, language, server] {
+        for label in [mode, position, indent, ending, language, server] {
             label.textColor = text.withAlphaComponent(0.6)
         }
+        // Not UTF-8 is worth seeing: Latin-1 is read only.
+        encoding.textColor = NSColor.systemOrange
         problems.contentTintColor = text.withAlphaComponent(0.7)
         blame.contentTintColor = text.withAlphaComponent(0.6)
         blame.attributedTitle = NSAttributedString(
@@ -690,6 +699,24 @@ package final class EditorStatusBar: NSView {
             self.server.toolTip = server.map { "Language server: \($0)" }
         }
     }
+
+    /// The line endings ("LF", "CRLF", "Mixed"; nil hides it) and the
+    /// encoding — said only when it isn't UTF-8, with why when it is read
+    /// only.
+    package func update(ending: String?, encoding: String?, encodingHelp: String?) {
+        if self.ending.stringValue != ending ?? "" {
+            self.ending.stringValue = ending ?? ""
+            self.ending.toolTip = ending == "Mixed" ? "Line endings: both LF and CRLF" : ending.map { "Line endings: \($0)" }
+        }
+        if self.ending.isHidden != (ending == nil) { self.ending.isHidden = ending == nil }
+        if self.encoding.stringValue != encoding ?? "" { self.encoding.stringValue = encoding ?? "" }
+        if self.encoding.isHidden != (encoding == nil) { self.encoding.isHidden = encoding == nil }
+        if self.encoding.toolTip != encodingHelp { self.encoding.toolTip = encodingHelp }
+    }
+
+    /// What the bar says of the line endings and the encoding — the tests' read.
+    package var endingShown: String? { ending.isHidden ? nil : ending.stringValue }
+    package var encodingShown: String? { encoding.isHidden ? nil : encoding.stringValue }
 
     @objc private func showProblems() { onProblems?() }
 }

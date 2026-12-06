@@ -46,7 +46,7 @@ final class EditorDocumentTests: XCTestCase {
     }
 
     @MainActor
-    func testBinaryAndNonUTF8AreNotEditable() throws {
+    func testBinaryIsNotEditableAndNonUTF8IsReadAsLatin1ReadOnly() throws {
         let bin = dir.appendingPathComponent("logo.png")
         try Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x01]).write(to: bin)
         let doc = EditorDocument()
@@ -55,10 +55,48 @@ final class EditorDocumentTests: XCTestCase {
         doc.markEdited()
         XCTAssertFalse(doc.isDirty, "nothing to edit")
 
+        // EDIT-G9: shown as Latin-1, and never written in another encoding.
         let latin = dir.appendingPathComponent("old.txt")
-        try Data([0x63, 0x61, 0x66, 0xE9]).write(to: latin)
+        let bytes = Data([0x63, 0x61, 0x66, 0xE9])
+        try bytes.write(to: latin)
         doc.load(latin)
-        XCTAssertEqual(doc.unavailable, "Not UTF-8 text.")
+        XCTAssertNil(doc.unavailable)
+        XCTAssertEqual(doc.text, "café")
+        XCTAssertEqual(doc.encoding, .latin1)
+        XCTAssertNotNil(doc.encodingRefusal)
+        XCTAssertThrowsError(try doc.save("cafe"))
+        XCTAssertEqual(try Data(contentsOf: latin), bytes, "the file is left as it was")
+
+        doc.load(dir.appendingPathComponent("logo.png"))
+        XCTAssertEqual(doc.encoding, .utf8, "a load starts over")
+    }
+
+    @MainActor
+    func testUTF16WithItsMarkOpensAndSavesBackTheSameWay() throws {
+        let url = dir.appendingPathComponent("win.txt")
+        try (Data([0xFF, 0xFE]) + "hi\r\n".data(using: .utf16LittleEndian)!).write(to: url)
+        let doc = EditorDocument()
+        doc.load(url)
+        XCTAssertNil(doc.unavailable, "its NULs are UTF-16's, not a binary file's")
+        XCTAssertEqual(doc.text, "hi\r\n")
+        XCTAssertEqual(doc.encoding, .utf16LittleEndian)
+        try doc.save("ho\r\n")
+        XCTAssertEqual(try Data(contentsOf: url), Data([0xFF, 0xFE]) + "ho\r\n".data(using: .utf16LittleEndian)!)
+
+        let big = dir.appendingPathComponent("mac.txt")
+        try (Data([0xFE, 0xFF]) + "ok".data(using: .utf16BigEndian)!).write(to: big)
+        doc.load(big)
+        XCTAssertEqual(doc.text, "ok")
+        XCTAssertEqual(doc.encoding.name, "UTF-16 BE")
+        XCTAssertNil(TextEncoding.decode(Data([0x61, 0x00, 0x62, 0x00])), "UTF-16 without its mark reads as binary, as git does")
+    }
+
+    func testLineEndings() {
+        XCTAssertEqual(LineEnding.of("a\nb\n" as NSString), .lf)
+        XCTAssertEqual(LineEnding.of("a\r\nb\r\n" as NSString), .crlf)
+        XCTAssertEqual(LineEnding.of("a\r\nb\n" as NSString), .mixed)
+        XCTAssertNil(LineEnding.of("one line" as NSString))
+        XCTAssertEqual(LineEnding.of("\n" as NSString), .lf)
     }
 
     @MainActor
