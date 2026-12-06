@@ -355,7 +355,7 @@ package final class DatabaseModel: ObservableObject {
         didSet { revealed = reveals(filter) }
     }
     /// The folders open to show a match of the filter, beside `expanded`.
-    @Published package private(set) var revealed: Set<String> = []
+    @Published package internal(set) var revealed: Set<String> = []
     /// The row the keyboard stands on (DB-U1), by its tree key: ↑↓ move
     /// it, → ← open and close, ↩ does the row's click, `m` its menu.
     @Published package var keyRow: String?
