@@ -242,6 +242,13 @@ package struct DockerEmulationNote: View {
     package let verb: ResourceVerb?
     @ObservedObject package var theme: ChromeTheme
 
+    /// The container's verb that runs it natively: the one whose note is
+    /// the emulation's. Other verbs have notes too (Kill's): the first
+    /// with any note put Kill in the box, its words in place of why. Pure.
+    package static func fix(in verbs: [ResourceVerb], for emulation: DockerEmulation) -> ResourceVerb? {
+        verbs.first { $0.note?.hasPrefix(emulation.summary) == true }
+    }
+
     package var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
@@ -262,6 +269,9 @@ package struct DockerEmulationNote: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(TabStatusStyle.waiting.opacity(0.12)))
+        // An element of its own, as the port-conflict box: on a plain
+        // stack the identifier was given to every child, its button's too.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("docker.emulation")
     }
 }

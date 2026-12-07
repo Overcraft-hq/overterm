@@ -42,7 +42,7 @@ package struct ContainerDetailView: View {
                         if let error = session.error { problem(error) }
                         if let emulation = docker.emulation(of: container) {
                             // The verb's words: only the page knows what its files build.
-                            let fix = verbs().first { $0.note != nil }
+                            let fix = DockerEmulationNote.fix(in: verbs(), for: emulation)
                             DockerEmulationNote(
                                 emulation: emulation, text: fix?.note ?? emulation.summary + " " + emulation.advice(for: container, built: nil), verb: fix,
                                 theme: theme)
