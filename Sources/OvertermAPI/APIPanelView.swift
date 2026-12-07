@@ -156,6 +156,11 @@ package struct APIPanelView: View {
                         Button("New Folder…") { newFolder(in: workspace.collection?.root) }
                         Divider()
                         importItems
+                        if workspace.askAgent != nil, workspace.root != nil {
+                            Divider()
+                            Button("Ask an Agent to Write Requests…") { workspace.askAgentToWriteRequests() }
+                                .help("Hands an agent the API's description found here and Bruno's format; it writes .bru files you review in Changes")
+                        }
                     } label: {
                         Image(systemName: "plus").font(.system(size: ChromeMetrics.text(11))).frame(width: 22, height: 22)
                     }
@@ -440,6 +445,10 @@ package struct APIPanelView: View {
             startButton("Import a File…", symbol: "square.and.arrow.down") { importFile() }
             startButton("New Request from cURL in the Clipboard", symbol: "doc.on.clipboard") { importCurl() }
                 .disabled(!Self.clipboardHasCurl)
+            if workspace.askAgent != nil {
+                startButton("Ask an Agent to Write Requests…", symbol: "sparkle") { workspace.askAgentToWriteRequests() }
+                    .accessibilityIdentifier("apiAskAgentToWrite")
+            }
         }
         .padding(12)
     }

@@ -148,14 +148,18 @@ package struct APIResponseView: View {
                 .accessibilityIdentifier("apiHistory")
             }
             if model.workspace?.askAgent != nil {
-                Button {
-                    model.askAgent()
+                Menu {
+                    Button("Ask About This Response…") { model.askAgent() }
+                    Button("Write Tests for This Request…") { model.askAgentForTests() }
                 } label: {
                     Image(systemName: "sparkle").font(.system(size: ChromeMetrics.text(11)))
                 }
-                .buttonStyle(.plain)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
                 .foregroundStyle(theme.text2)
-                .help("Ask an agent about this request and its response")
+                .help("Ask an agent about this request and its response, or to write its tests")
+                .accessibilityLabel(Text("Ask an Agent"))
                 .accessibilityIdentifier("apiAskAgent")
             }
             if result.response != nil {
