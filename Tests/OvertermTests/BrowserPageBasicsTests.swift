@@ -188,7 +188,13 @@ final class BrowserPageBasicsTests: XCTestCase {
         ]
         for kind in kinds {
             let dialog = BrowserPageDialog(kind: kind, host: "127.0.0.1", message: "Delete it?")
-            XCTAssertTrue(dialog.agentSentence.contains("agents can't answer it"), "\(kind)")
+            switch kind {
+            case .alert, .confirm, .prompt:
+                // Stage 9: the page's own dialogs an agent may answer.
+                XCTAssertTrue(dialog.agentSentence.contains("browser_dialog") && dialog.agentSentence.contains("Delete it?"), "\(kind)")
+            default:
+                XCTAssertTrue(dialog.agentSentence.contains("agents can't answer it"), "\(kind)")
+            }
             XCTAssertFalse(dialog.title.isEmpty)
             XCTAssertFalse(dialog.buttons.isEmpty)
         }

@@ -44,14 +44,36 @@ package protocol AgentBrowser: AnyObject {
     /// Loads a stopped GET once allowed, in the page it came from — still
     /// under the guard while held.
     func follow(_ blocked: BlockedNavigation, timeout: TimeInterval) async throws
-    /// A key pressed on a control by ref, or on what has the focus (BROW-G7).
-    func press(key: String, ref: String?) async throws
-    /// Waits until `text` shows or `selector` matches a control that shows;
-    /// false when `timeout` passed first (BROW-G7).
-    func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool
     /// A page's network log (`browser_network`): the page at `index` of
     /// `tabsDescription`, or the one the tools act on; nil for none.
     func networkLog(ofTab index: Int?) -> BrowserNetworkReading?
+
+    // Stage 9 (`BrowserAgentTools`): on script and delegates, the page's
+    // own events — never the system's input. Defaults say "not here".
+
+    /// The JavaScript dialog the page waits on, if one is open.
+    var pendingDialog: BrowserAgentTools.Dialog? { get }
+    /// Answers it as its OK or Cancel would; throws when none is open.
+    func answerDialog(accept: Bool, text: String?) throws
+    /// `BrowserAgentTools.scrollArguments`' checked arguments.
+    func scroll(_ arguments: [String: Any]) async throws -> BrowserAgentTools.ScrollPlace
+    func hover(ref: String) async throws
+    /// What the key did besides its events ("typed", "submitted", …).
+    func pressKey(_ key: BrowserAgentTools.Key, ref: String?) async throws -> String
+    /// The options chosen, by label.
+    func select(ref: String, values: [String]) async throws -> [String]
+    /// Whether a selector and a text are on the page now (open shadow roots, same-origin frames).
+    func probe(selector: String?, text: String?) async throws -> BrowserAgentTools.Probe
+    /// Requests of the page not finished yet; nil where the network log isn't kept.
+    var requestsInFlight: Int? { get }
+    /// The cookies sent to the page's address (values never in them).
+    func cookies() async -> [BrowserAgentTools.Cookie]
+    /// Every cookie value of the page's address: what a tool's answer is cleaned of.
+    func cookieValues() async -> [String]
+    /// The page's origin's localStorage and sessionStorage, values read only when `values`.
+    func storage(values: Bool) async throws -> [BrowserAgentTools.Storage]
+    /// Sets a key, or removes it for a nil value.
+    func setStorage(_ kind: BrowserAgentTools.StorageKind, key: String, value: String?) async throws
 }
 
 /// One page's network log as `browser_network` reads it.
@@ -72,8 +94,6 @@ package struct BrowserNetworkReading {
 }
 
 extension AgentBrowser {
-    package func press(key: String, ref: String?) async throws { throw BrowserError.script("This browser can't press keys.") }
-    package func waitFor(text: String?, selector: String?, timeout: TimeInterval) async throws -> Bool { false }
     package func networkLog(ofTab index: Int?) -> BrowserNetworkReading? { nil }
 }
 
@@ -193,6 +213,11 @@ package enum BrowserMCP {
                 return reply(errorResult(provider.said(error)))
             }
         }
+        // Safari's set_viewport_size or set_emulated_media, or a guess at one:
+        // said plainly, there is no device mode (decision 8).
+        if BrowserAgentTools.asksForEmulation(name), !tools.contains(where: { $0["name"] as? String == name }) {
+            return reply(errorResult(BrowserAgentTools.noEmulation))
+        }
         // A name no feature and not the browser has: the call is wrong, not the browser away.
         guard tools.contains(where: { $0["name"] as? String == name }) else { return failure(-32602, "Unknown tool: \(name)") }
         guard settings.browserAgentControl, let browser = browser() else {
@@ -281,17 +306,29 @@ package enum BrowserMCP {
             }
             return browser.takeBlockedNavigation() == nil ? nil : "The page kept sending itself to other hosts: stopped after three."
         }
-        /// After an action the page may navigate or re-render: what it shows then.
+        /// After an action the page may navigate or re-render: what it shows
+        /// then — or the dialog it opened, which pauses its script (Stage 9).
         func settledSnapshot(_ action: () async throws -> Void) async throws -> [String: Any] {
-            if let said = try await holding({
-                try await action()
-                try await Task.sleep(nanoseconds: 250_000_000)
-                try? await browser.waitForLoad(timeout: 10)
-            }) {
-                return textResult(said)
+            do {
+                if let said = try await holding({
+                    try await action()
+                    if browser.pendingDialog != nil { return }
+                    try await Task.sleep(nanoseconds: 250_000_000)
+                    try? await browser.waitForLoad(timeout: 10)
+                }) {
+                    return textResult(said)
+                }
+            } catch {
+                guard let dialog = browser.pendingDialog else { throw error }
+                return textResult(dialog.described)
             }
+            if let dialog = browser.pendingDialog { return textResult(dialog.described) }
             try await onAllowedHost("read the page")
-            return textResult(try await browser.snapshot())
+            return textResult(await withoutCookieValues(try await browser.snapshot(), browser))
+        }
+        // A page paused on an alert, confirm or prompt runs no script until it is answered.
+        if BrowserAgentTools.pausedByDialog.contains(name), let dialog = browser.pendingDialog {
+            return textResult(dialog.blocking)
         }
         switch name {
         case "browser_navigate":
@@ -300,10 +337,10 @@ package enum BrowserMCP {
             try await gate.check(url, list: hosts, doing: "open a page")
             if let said = try await holding({ try await browser.navigate(url, timeout: 20) }) { return textResult(said) }
             try await onAllowedHost("read the page")
-            return textResult(try await browser.snapshot())
+            return textResult(await withoutCookieValues(try await browser.snapshot(), browser))
         case "browser_snapshot":
             try await onAllowedHost("read the page")
-            return textResult(try await browser.snapshot())
+            return textResult(await withoutCookieValues(try await browser.snapshot(), browser))
         case "browser_click":
             let ref = try string("ref")
             try await onAllowedHost("click on the page")
@@ -314,26 +351,6 @@ package enum BrowserMCP {
             let ref = try string("ref")
             try await onAllowedHost(submit ? "type into the page and submit it" : "type into the page")
             return try await settledSnapshot { try await browser.type(ref: ref, text: text, submit: submit) }
-        case "browser_press":
-            let key = try string("key")
-            guard BrowserKeys.event(for: key) != nil else { throw ToolError(message: BrowserKeys.unknown(key)) }
-            let ref = (arguments["ref"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            try await onAllowedHost("press a key on the page")
-            return try await settledSnapshot { try await browser.press(key: key, ref: ref) }
-        case "browser_wait":
-            let text = (arguments["text"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            let selector = (arguments["selector"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            guard text != nil || selector != nil else { throw ToolError(message: "browser_wait needs “text” or “selector”.") }
-            let timeout = min(max((arguments["timeout"] as? NSNumber)?.doubleValue ?? 10, 0.5), 30)
-            try await onAllowedHost("read the page")
-            let seen = try await browser.waitFor(text: text, selector: selector, timeout: timeout)
-            // The page may have gone elsewhere meanwhile: its host again before it is read.
-            try await onAllowedHost("read the page")
-            guard seen else {
-                let what = text.map { "“\($0)”" } ?? "a control matching \(selector ?? "")"
-                throw ToolError.result(message: "Didn't see \(what) within \(Int(timeout.rounded())) s.")
-            }
-            return textResult(try await browser.snapshot())
         case "browser_screenshot":
             try await onAllowedHost("take a screenshot of the page")
             if browser.isProductionPinned {
@@ -363,19 +380,33 @@ package enum BrowserMCP {
         case "browser_evaluate":
             let script = try string("script")
             try await onAllowedHost("run JavaScript in the page")
+            // Script that names cookies or storage reads what the origin
+            // keeps: asked as browser_storage's values are (Stage 9).
+            let origin = BrowserAgentTools.origin(of: browser.currentURL)
+            if let origin, BrowserAgentTools.touchesStorage(script) {
+                try await BrowserStorageGate.shared.checkRead(
+                    origin, doing: "run script that reads its cookies or stored values", production: browser.isProductionPinned)
+            }
             var value = ""
             // Held past the script's return, as a click is: `location.href = …`
             // asks WebKit's policy after the script is done.
-            if let said = try await holding({
-                value = try await browser.evaluate(script)
-                try await Task.sleep(nanoseconds: 250_000_000)
-                try? await browser.waitForLoad(timeout: 10)
-            }) {
-                return textResult(said)
+            do {
+                if let said = try await holding({
+                    value = try await browser.evaluate(script)
+                    if browser.pendingDialog != nil { return }
+                    try await Task.sleep(nanoseconds: 250_000_000)
+                    try? await browser.waitForLoad(timeout: 10)
+                }) {
+                    return textResult(said)
+                }
+            } catch {
+                guard let dialog = browser.pendingDialog else { throw error }
+                return textResult(dialog.described)
             }
+            if let dialog = browser.pendingDialog { return textResult(dialog.described) }
             // A script that sent the page elsewhere: what it said is that page's no more.
             try await onAllowedHost("read the page")
-            return textResult(value)
+            return textResult(await evaluatedValue(value, browser, origin: origin))
         case "browser_back":
             // A single-page app's back stays inside it, never asking WebKit's policy: its host first.
             try await onAllowedHost("go back on the page")
@@ -403,6 +434,8 @@ package enum BrowserMCP {
             try browser.closeTab(index)
             return textResult(browser.tabsDescription(showing: shown))
         default:
+            let context = AgentCall(browser: browser, hosts: hosts, gate: gate, onAllowedHost: onAllowedHost, settled: settledSnapshot)
+            if let answer = try await agentTool(name, arguments, context) { return answer }
             throw ToolError(message: "Unknown tool: \(name)")
         }
     }
@@ -450,7 +483,7 @@ package enum BrowserMCP {
         var parts: [String] = []
         if settings.browserAgentControl {
             parts.append(
-                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists; browser_console shows the page's errors, browser_network its requests."
+                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests; browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. There is no viewport-size or emulated-media tool: Overterm has no device mode; the person can open the page in Safari for Responsive Design Mode."
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
@@ -526,73 +559,60 @@ package enum BrowserMCP {
     package static func textResult(_ text: String) -> [String: Any] { ["content": [["type": "text", "text": text]]] }
     package static func errorResult(_ text: String) -> [String: Any] { ["content": [["type": "text", "text": text]], "isError": true] }
 
-    package static let tools: [[String: Any]] = [
-        tool(
-            "browser_navigate", "Open a URL (or localhost:3000, :3000) in the browser and return the page's snapshot.",
-            ["url": ["type": "string", "description": "The address, as you'd type it in a browser."]], required: ["url"]),
-        tool(
-            "browser_snapshot",
-            "The page now: title, URL, visible text, and the controls you can act on, each with a ref (e1, e2…) for browser_click and browser_type.",
-            [:]),
-        tool(
-            "browser_click", "Click a control by its ref from the latest snapshot; returns the snapshot after.",
-            ["ref": ["type": "string", "description": "A ref from browser_snapshot, like e3."]], required: ["ref"]),
-        tool(
-            "browser_type", "Type into a field (replacing its value) by ref; submit: press Enter / submit its form after.",
-            [
-                "ref": ["type": "string", "description": "A ref from browser_snapshot."],
-                "text": ["type": "string", "description": "What to type."],
-                "submit": ["type": "boolean", "description": "Press Enter after typing."],
-            ], required: ["ref", "text"]),
-        tool(
-            "browser_press",
-            "Press a key on a control by ref, or on what has the focus; returns the snapshot after. The page's handlers hear it; of the browser's own actions only Enter (submit a field's form, press a button or link) and Space on a button happen.",
-            [
-                "key": ["type": "string", "description": "Enter, Escape, Tab, Backspace, Delete, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, or one character."],
-                "ref": ["type": "string", "description": "A ref from browser_snapshot to press it on. Optional."],
-            ], required: ["key"]),
-        tool(
-            "browser_wait",
-            "Wait until text shows on the page or a CSS selector matches something visible (shadow roots and same-origin frames too); returns the snapshot, or an error after the timeout.",
-            [
-                "text": ["type": "string", "description": "Text to wait for."],
-                "selector": ["type": "string", "description": "A CSS selector to wait for."],
-                "timeout": ["type": "number", "description": "Seconds, up to 30. Default 10."],
-            ]),
-        tool(
-            "browser_screenshot",
-            "A screenshot of what the browser shows (PNG). Password and secret fields, token-shaped text and the tab's secret env values are boxed out; the reply says how many regions.",
-            [:]),
-        tool(
-            "browser_console", "What the page logged: console calls, uncaught errors, failed loads.",
-            ["errors_only": ["type": "boolean", "description": "Only errors and warnings."]]),
-        tool(
-            "browser_network",
-            "The page's network requests (memory only, kept since it loaded): method, status, type, time and address, failed ones (errors, 4xx, 5xx) first. Credential headers and values are masked; bodies are never included. Give an id for one request's headers.",
-            [
-                "failed_only": ["type": "boolean", "description": "Only the requests that failed."],
-                "filter": ["type": "string", "description": "Only requests whose address, method, status or type contains this."],
-                "id": ["type": "integer", "description": "One request's detail, by its #id from the list."],
-                "tab": ["type": "integer", "description": "A browser tab's index from browser_tabs; the current one if left out."],
-                "limit": ["type": "integer", "description": "At most this many of each section, newest kept (default 100)."],
-            ]),
-        tool(
-            "browser_evaluate", "Run JavaScript in the page and return its value (await works).",
-            ["script": ["type": "string", "description": "An expression or statements; the last value is returned."]],
-            required: ["script"]),
-        tool("browser_back", "Go back a page.", [:]),
-        tool("browser_reload", "Reload the page.", [:]),
-        tool("browser_tabs", "The browser's tabs: index, title and address; * marks the one the other tools act on.", [:]),
-        tool(
-            "browser_tab_new", "Open a new tab (and a URL in it, if given); it becomes the one the tools act on.",
-            ["url": ["type": "string", "description": "What to open, as typed in a browser. Optional."]]),
-        tool(
-            "browser_tab_select", "Switch to a tab by its index from browser_tabs; returns its snapshot.",
-            ["index": ["type": "integer", "description": "The tab's index."]], required: ["index"]),
-        tool(
-            "browser_tab_close", "Close a tab by its index from browser_tabs.",
-            ["index": ["type": "integer", "description": "The tab's index."]], required: ["index"]),
-    ]
+    package static let tools: [[String: Any]] =
+        [
+            tool(
+                "browser_navigate", "Open a URL (or localhost:3000, :3000) in the browser and return the page's snapshot.",
+                ["url": ["type": "string", "description": "The address, as you'd type it in a browser."]], required: ["url"]),
+            tool(
+                "browser_snapshot",
+                "The page now: title, URL, visible text, and the controls you can act on, each with a ref (e1, e2…) and its state (checked, disabled, expanded, selected…) — through open shadow roots and same-origin frames; a password or secret field says only whether it is filled.",
+                [:]),
+            tool(
+                "browser_click", "Click a control by its ref from the latest snapshot; returns the snapshot after.",
+                ["ref": ["type": "string", "description": "A ref from browser_snapshot, like e3."]], required: ["ref"]),
+            tool(
+                "browser_type", "Type into a field (replacing its value) by ref; submit: press Enter / submit its form after.",
+                [
+                    "ref": ["type": "string", "description": "A ref from browser_snapshot."],
+                    "text": ["type": "string", "description": "What to type."],
+                    "submit": ["type": "boolean", "description": "Press Enter after typing."],
+                ], required: ["ref", "text"]),
+            tool(
+                "browser_screenshot",
+                "A screenshot of what the browser shows (PNG). Password and secret fields, token-shaped text and the tab's secret env values are boxed out; the reply says how many regions.",
+                [:]),
+            tool(
+                "browser_console", "What the page logged: console calls, uncaught errors, failed loads.",
+                ["errors_only": ["type": "boolean", "description": "Only errors and warnings."]]),
+            tool(
+                "browser_network",
+                "The page's network requests (memory only, kept since it loaded): method, status, type, time and address, failed ones (errors, 4xx, 5xx) first. Credential headers and values are masked; bodies are never included. Give an id for one request's headers.",
+                [
+                    "failed_only": ["type": "boolean", "description": "Only the requests that failed."],
+                    "filter": ["type": "string", "description": "Only requests whose address, method, status or type contains this."],
+                    "id": ["type": "integer", "description": "One request's detail, by its #id from the list."],
+                    "tab": ["type": "integer", "description": "A browser tab's index from browser_tabs; the current one if left out."],
+                    "limit": ["type": "integer", "description": "At most this many of each section, newest kept (default 100)."],
+                ]),
+            tool(
+                "browser_evaluate",
+                "Run JavaScript in the page and return its value (await works). Script that names cookies or storage is asked first, once per origin (every time on a production-pinned tab); cookie values are masked in what it returns, and stored values too unless the origin's were allowed.",
+                ["script": ["type": "string", "description": "An expression or statements; the last value is returned."]],
+                required: ["script"]),
+            tool("browser_back", "Go back a page.", [:]),
+            tool("browser_reload", "Reload the page.", [:]),
+            tool("browser_tabs", "The browser's tabs: index, title and address; * marks the one the other tools act on.", [:]),
+            tool(
+                "browser_tab_new", "Open a new tab (and a URL in it, if given); it becomes the one the tools act on.",
+                ["url": ["type": "string", "description": "What to open, as typed in a browser. Optional."]]),
+            tool(
+                "browser_tab_select", "Switch to a tab by its index from browser_tabs; returns its snapshot.",
+                ["index": ["type": "integer", "description": "The tab's index."]], required: ["index"]),
+            tool(
+                "browser_tab_close", "Close a tab by its index from browser_tabs.",
+                ["index": ["type": "integer", "description": "The tab's index."]], required: ["index"]),
+        ] + BrowserAgentTools.tools
 
     private static func tool(_ name: String, _ description: String, _ properties: [String: Any], required: [String] = []) -> [String: Any] {
         [

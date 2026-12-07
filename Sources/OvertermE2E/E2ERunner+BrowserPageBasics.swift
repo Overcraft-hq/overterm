@@ -58,8 +58,8 @@ extension E2ERunner {
         let started = Date()
         let read = text(await tool("browser_snapshot", [:]))
         check(
-            "an agent's tool is told a dialog waits on the person",
-            read.contains("agents can't answer it") && read.contains("Delete it?") && Date().timeIntervalSince(started) < 5, read)
+            "an agent's tool is told a dialog waits, and that browser_dialog answers it",
+            read.contains("browser_dialog") && read.contains("Delete it?") && Date().timeIntervalSince(started) < 5, read)
         if let confirm { session.answer(confirm.id, .cancel) }
         check("Cancel answers false", await eventually(3) { session.title == "C:false" }, session.title)
         check("…and the sheet comes down", await eventually(3) { window?.attachedSheet == nil })
@@ -79,7 +79,9 @@ extension E2ERunner {
             snapshot.components(separatedBy: "\n").first { $0.contains("“Delete”") }?.components(separatedBy: "[").dropFirst().first?
             .components(separatedBy: "]").first ?? ""
         let clicked = text(await tool("browser_click", ["ref": ref]))
-        check("an agent's click that opens confirm() is told so", clicked.contains("confirm() question"), "ref \(ref): \(clicked)")
+        check(
+            "an agent's click that opens confirm() is told so, and how to answer it",
+            clicked.contains("asks to confirm: “Delete it?”") && clicked.contains("browser_dialog"), "ref \(ref): \(clicked)")
         if let open = session.dialogs.first { session.answer(open.id, .ok) }
         check("…and the person's OK answers it", await eventually(3) { session.title == "C:true" }, session.title)
 
