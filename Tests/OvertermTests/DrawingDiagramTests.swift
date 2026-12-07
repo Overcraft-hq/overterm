@@ -73,4 +73,35 @@ final class DrawingDiagramTests: XCTestCase {
         XCTAssertNil(ComposeDiagram.line(of: "data", in: text), "a volume isn't a service")
         XCTAssertNil(ComposeDiagram.line(of: "api", in: nil))
     }
+
+    private func change(_ address: String, _ actions: [String]) -> TerraformPlan.ResourceChange {
+        TerraformPlan.ResourceChange(
+            address: address, previousAddress: nil, module: nil, mode: "managed", type: "t", name: "n", index: nil, provider: "aws", actions: actions,
+            reason: nil, replacePaths: [], importingID: nil, before: nil, after: nil, changedPaths: [])
+    }
+
+    func testAPlansChangesAndWhatTheyRead() {
+        var plan = TerraformPlan(formatVersion: "1.2", applyable: true, complete: true, errored: false)
+        plan.resourceChanges = [
+            change("aws_instance.web[0]", ["update"]), change("aws_instance.web[1]", ["update"]), change("aws_security_group.sg", ["delete", "create"]),
+            change("module.net.aws_subnet.a", ["create"]), change("module.net.aws_vpc.main", ["create"]), change("aws_s3_bucket.logs", ["no-op"]),
+        ]
+        plan.references = [
+            "aws_instance.web": ["vpc_security_group_ids": ["aws_security_group.sg.id", "aws_security_group.sg"], "subnet_id": ["module.net.subnet_id"]],
+            "module.net.aws_subnet.a": ["vpc_id": ["aws_vpc.main.id", "aws_vpc.main"]],
+        ]
+        let diagram = TerraformDiagram.diagram(plan, root: "infra/prod", workspace: "default")
+        XCTAssertEqual(diagram.title, "Terraform plan infra/prod @default")
+        XCTAssertEqual(diagram.nodes.count, 5, "no-op left out")
+        XCTAssertEqual(diagram.nodes.first { $0.id == "aws_security_group.sg" }?.lines.last, "replace")
+        XCTAssertEqual(
+            diagram.edges.map { $0.from + " → " + $0.to },
+            [
+                "aws_instance.web[0] → aws_security_group.sg", "aws_instance.web[1] → aws_security_group.sg",
+                "module.net.aws_subnet.a → module.net.aws_vpc.main",
+            ], "each instance its arrow, once; a module's references read inside it; an output isn't a resource")
+        XCTAssertEqual(TerraformDiagram.configAddress("module.a[\"x\"].aws_x.y[2]"), "module.a.aws_x.y")
+        XCTAssertEqual(TerraformDiagram.modulePrefix(of: "module.a.module.b.aws_x.y"), "module.a.module.b")
+        XCTAssertEqual(TerraformDiagram.modulePrefix(of: "aws_x.y"), "")
+    }
 }

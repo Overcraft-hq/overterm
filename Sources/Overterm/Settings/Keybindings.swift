@@ -461,6 +461,7 @@ package enum KeyCommands {
         .init("notes.postReviewNote", "Post Review Note as a Comment…", group: "Panels"),
         // NOTE-N9: no key by default; bindable.
         .init("notes.drawCompose", "Draw This Compose Stack", group: "Panels"),
+        .init("notes.drawPlan", "Draw This Terraform Plan", group: "Panels"),
         // NOTE-G12: a drawing as a picture; no key by default (D-21), bindable.
         .init("notes.copyDrawingPNG", "Copy Drawing as PNG", group: "Panels"),
         .init("notes.copyDrawingSVG", "Copy Drawing as SVG", group: "Panels"),

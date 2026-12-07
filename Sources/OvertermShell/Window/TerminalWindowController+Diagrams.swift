@@ -80,6 +80,18 @@ extension TerminalWindowController {
         drawDiagram(ComposeDiagram.diagram(project, composeText: text, composePath: path))
     }
 
+    /// View ▸ Notes ▸ Draw This Terraform Plan: the plan the right slot
+    /// shows — its masked model, held in memory — as a new drawing.
+    @objc package func drawTerraformPlan(_ sender: Any?) {
+        guard Settings.shared.notesEnabled else { return }
+        guard let run = terraformPlanPane.run, let plan = run.plan else {
+            return sayNotes("No Terraform plan is open — plan a root first, and draw it while its plan shows.")
+        }
+        let diagram = TerraformDiagram.diagram(plan, root: run.card.path, workspace: run.workspace)
+        guard !diagram.nodes.isEmpty else { return sayNotes("This plan changes nothing — there is nothing to draw.") }
+        drawDiagram(diagram)
+    }
+
     /// A new drawing of `diagram`, masked, where Obsidian Excalidraw puts
     /// drawings — never over a file that is there — opened in the editor.
     package func drawDiagram(_ diagram: DrawingDiagram) {
