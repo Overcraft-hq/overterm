@@ -33,6 +33,7 @@ extension TerminalWindowController {
         let title = "\(collection.name) — \(review.title)"
         apiWorkspace.confirmRun(items, title: title, in: collection) { [weak self, weak review] environment in
             guard let self else { return }
+            review?.apiRunSecrets = self.apiWorkspace.secretValues(of: collection)
             let id = self.apiWorkspace.runner.run(items, title: title, in: collection, workspace: self.apiWorkspace, environment: environment)
             review?.apiRun = id
             self.hideReviewPage(focus: false)
@@ -50,7 +51,11 @@ extension TerminalWindowController {
         guard let run = review.apiRun, runner.runID == run, runner.hasRun, !runner.isRunning else {
             return alert("Nothing to post", "Run the changed requests first: the comment is the Runner's results of that run.")
         }
-        let report = APIRunReport.markdown(runner.report, secrets: apiWorkspace.allSecretValues())
+        // The run's own collection's secrets — as it started, and what its
+        // scripts set since —, whichever checkout the workspace shows now.
+        let collection = apiWorkspace.collections.first { $0.root == runner.collectionRoot }
+        let secrets = Set(review.apiRunSecrets + (collection.map(apiWorkspace.secretValues(of:)) ?? []) + apiWorkspace.allSecretValues())
+        let report = Secrets.maskTokens(in: APIRunReport.markdown(runner.report, secrets: Array(secrets))).text
         Task { @MainActor [weak self] in
             guard let self else { return }
             let head = await Self.commit(of: "HEAD", in: review.root)

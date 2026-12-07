@@ -78,4 +78,29 @@ final class APIEnvironmentOverridesTests: XCTestCase {
         model.setOverride(at: base, nil)
         XCTAssertNil(model.override(at: base))
     }
+
+    /// A review's posted run is masked with its own collection's secrets
+    /// (API-N9): the keychain's, a secret-looking plain or overridden
+    /// value, what scripts set — never the URLs.
+    func testACollectionsSecretValuesAreWhatItCouldHaveSent() throws {
+        let root = try collection("api")
+        try "vars {\n  baseUrl: http://localhost:3000\n  apiKey: plain-key-1234\n}\nvars:secret [\n  token\n]\n".write(
+            to: root.appendingPathComponent("environments/Local.bru"), atomically: true, encoding: .utf8)
+        let secrets = MemorySecretStore()
+        let store = APIEnvironmentOverrides(url: dir.appendingPathComponent("overrides.json"))
+        let workspace = APIWorkspace(secrets: secrets, scripts: APIScriptRuntime(), personalRoot: nil)
+        workspace.overrides = store
+        workspace.setRoot(dir)
+        workspace.loadNow()
+        let shop = try XCTUnwrap(workspace.collections.first)
+        secrets.set("keychain-token-1", collection: shop.root, environment: "Local", name: "token")
+        store.set("http://localhost:3001", name: "baseUrl", environment: "Local", collection: shop.root)
+        store.set("override-key-2", name: "apiKey", environment: "Local", collection: shop.root)
+        workspace.session.runtime[shop.root] = ["sessionToken": "script-set-3", "copied": "Bearer keychain-token-1", "page": "2"]
+        let values = Set(workspace.secretValues(of: shop))
+        for value in ["keychain-token-1", "plain-key-1234", "override-key-2", "script-set-3", "Bearer keychain-token-1"] {
+            XCTAssertTrue(values.contains(value), value)
+        }
+        for value in ["http://localhost:3000", "http://localhost:3001", "2"] { XCTAssertFalse(values.contains(value), value) }
+    }
 }

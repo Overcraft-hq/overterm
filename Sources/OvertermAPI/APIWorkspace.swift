@@ -597,6 +597,31 @@ package final class APIWorkspace: ObservableObject {
         }
     }
 
+    /// Every secret value one collection could have filled in or been
+    /// given — whichever checkout's workspace it is in now: each
+    /// environment's keychain secrets, a plain variable or this checkout's
+    /// own value (API-N5) under a secret-looking name, what scripts set on
+    /// an environment, and the runtime variables a script set that are
+    /// named like a secret or hold one.
+    package func secretValues(of collection: BrunoCollection) -> [String] {
+        var values: [String] = []
+        for ref in collection.environments {
+            guard let file = environmentFile(ref.name, in: collection) else { continue }
+            let set = session.environmentOverrides[collection.root.path + "|" + ref.name] ?? [:]
+            for name in file.secretNames {
+                values += [secrets.value(collection: collection.root, environment: ref.name, name: name), set[name]].compactMap { $0 }
+            }
+            values += file.variables.filter { Secrets.isSecret($0.key) }.map(\.value)
+            values += overrides.values(collection: collection.root, environment: ref.name).filter { Secrets.isSecret($0.key) }.map(\.value)
+            values += set.filter { Secrets.isSecret($0.key) }.map(\.value)
+        }
+        let known = values.filter { $0.count >= 4 }
+        for (name, value) in runtimeVariables(collection) where Secrets.isSecret(name) || known.contains(where: { value.contains($0) }) {
+            values.append(value)
+        }
+        return Array(Set(values.filter { !$0.isEmpty })).sorted()
+    }
+
     package func clearRuntimeVariables() {
         guard let collection else { return }
         session.runtime[collection.root] = [:]
