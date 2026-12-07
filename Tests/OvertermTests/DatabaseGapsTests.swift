@@ -378,6 +378,26 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertNil(SQLTransactions.autocommitValue(in: "SET NAMES UTF8MB4"))
         XCTAssertEqual(SQLTransactions.autocommitValue(in: "SET AUTOCOMMIT=0;"), false)
         XCTAssertEqual(SQLTransactions.autocommitValue(in: "SET AUTOCOMMIT=1;"), true)
+        XCTAssertEqual(SQLTransactions.autocommitValue(in: "SET AUTOCOMMIT = 1 - 1"), false, "an expression isn't read as on")
+        XCTAssertNil(SQLTransactions.autocommitValue(in: "SET @AUTOCOMMIT = 0"), "a user variable")
+        XCTAssertNil(SQLTransactions.autocommitValue(in: "SET GLOBAL AUTOCOMMIT = 0"))
+        XCTAssertNil(SQLTransactions.autocommitValue(in: "SET @@GLOBAL.AUTOCOMMIT = 0"))
+        XCTAssertEqual(SQLTransactions.autocommitValue(in: "SET @@AUTOCOMMIT = OFF"), false)
+        XCTAssertEqual(
+            SQLTransactions.after(["BEGIN", "INSERT INTO t VALUES (1)", "SET autocommit = 1"], from: .init(open: false), kind: .mysql),
+            .init(open: true), "already on: the SET changes nothing and the transaction stays open")
+    }
+
+    func testOnlyWhatRanIsTracked() {
+        let before = SQLTransactions.State(open: false)
+        // BEGIN; INSERT; bad sql — the SET after it never ran.
+        let state = SQLTransactions.after(ran: ["BEGIN", "INSERT INTO t VALUES (1)"], uncertain: "bad sql", from: before, kind: .mysql)
+        XCTAssertEqual(state, .init(open: true))
+        let failedCommit = SQLTransactions.after(ran: ["BEGIN"], uncertain: "COMMIT", from: before, kind: .postgres)
+        XCTAssertTrue(failedCommit.open, "a COMMIT that failed may not have ended it")
+        let failedBegin = SQLTransactions.after(ran: [], uncertain: "BEGIN", from: before, kind: .mysql)
+        XCTAssertTrue(failedBegin.open, "a BEGIN whose answer was lost may have opened one")
+        XCTAssertEqual(SQLTransactions.after(ran: ["BEGIN", "COMMIT"], uncertain: nil, from: before, kind: .mysql), before)
     }
 
     // MARK: DB-G9
