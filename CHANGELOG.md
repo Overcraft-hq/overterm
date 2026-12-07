@@ -208,6 +208,7 @@ version is tagged `v<version>`.
 - Every text handed to an agent — a tool's answer, an Ask Agent prompt, a brief — has its tokens and passwords masked on the way out, and a query's password or token columns are masked
 - Ask Agent's sheet shows what is sent for a selection too, says how many values it masked, and can send them unmasked when asked
 - ⌘Z and ⇧⌘Z work in a note's reading view: a task ticked there is undone, the page drawn again
+- Browser: a Browser panel in the left rail lists the Browser Page's pages, this tab's and the checkout's other tabs', the tab's servers (containers' ports and Kubernetes forwards too) and the simulator, pinned addresses and recently closed pages; an address opens beside the terminal (or on the Browser Page, Settings ▸ Browser), each row also in Safari, and its address field suggests pinned and recently visited addresses — never a Private Page's
 - The group switcher (⌃⌘G) filters its groups as you type, and → walks the highlighted group's tabs
 - Writing in a note: Return carries a list, task or quote on (an empty item ends it), a URL pasted over a selection makes a link, and `/` at a line's start offers headings, lists, callouts, code and runnable blocks, tables and the date
 - Runnable notes: a shell block has ▶ Run in terminal — shown and asked first, then typed into the selected tab

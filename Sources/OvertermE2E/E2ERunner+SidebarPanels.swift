@@ -77,6 +77,9 @@ extension E2ERunner {
         check("…or the one Settings names", SidebarModel().panel == .files)
         Settings.shared.set("general.sidebarStartPanel", nil)
 
+        // The Browser panel: nothing built while hidden (browser Stage 4).
+        await sidebarBrowserPanelChecks()
+
         // The Snippets panel and its file.
         await snippetsPanelChecks()
 

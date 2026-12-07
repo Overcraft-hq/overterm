@@ -1,0 +1,215 @@
+#if E2E
+import AppKit
+
+/// Browser Stage 4: the rail's Browser panel. Hidden, it builds nothing
+/// however the pages change; shown, each section has its rows — the Browser
+/// Page's, this tab's, the checkout's other tabs', the tab's servers (a
+/// container's published port among them) and the simulator, pinned and
+/// recently closed — and a press opens each one's own place: a server
+/// beside the terminal by default, on the Browser Page with
+/// `browser.opensIn`. Pinned and closed addresses are kept in this run's
+/// support folder and read back as the next launch would; a Private Page
+/// is in neither. Pages are an echo server's on 127.0.0.1.
+extension E2ERunner {
+    package func browserPanelChecks(tab: Tab) async {
+        let server = E2EEchoServer()
+        do { try server.start() } catch { return check("the panel's echo server starts", false, "\(error)") }
+        defer { server.stop() }
+        let base = server.baseURL
+        let panel = app.browserPanel
+        app.store.select(tab)
+        guard let workspace = app.browserWorkspace(for: tab) else { return check("the tab has a browser", false) }
+
+        // Hidden: nothing built, whatever changes.
+        app.sidebarPanel.panel = .files
+        check("on another panel, the Browser panel isn't on screen", await eventually(3) { !panel.panelVisible })
+        let builtBefore = panel.builds
+        app.openInBrowser(URL(string: base + "/cookie/get?panel=hidden")!, for: tab, newPage: true)
+        _ = await eventually(5) { workspace.active?.isLoading == false && workspace.active?.url?.query == "panel=hidden" }
+        await pause(0.3)
+        check("hidden, it builds nothing while pages open and load", panel.builds == builtBefore, "\(builtBefore) → \(panel.builds)")
+
+        // Shown: built, this tab's pages listed.
+        app.showBrowserPanel(nil)
+        check("View ▸ Browser Panel shows it", await eventually(3) { self.app.sidebarPanel.panel == .browser && panel.panelVisible })
+        check("…and builds it at once", panel.builds > builtBefore)
+        check("the rail's globe is its icon", SidebarPanel.shown.contains(.browser) && SidebarPanel.browser.symbol == "globe")
+        check(
+            "This Tab lists the tab's page", await eventually(3) { panel.rows(.thisTab).contains { $0.url?.query == "panel=hidden" } },
+            "\(panel.rows(.thisTab).map(\.spoken))")
+
+        // The Browser Page's pages, and a press opening the page on one.
+        let docs = URL(string: base + "/cookie/get?panel=docs")!
+        app.showBrowserPage(docs)
+        guard let pageWorkspace = app.browserPageHost.workspace else { return check("the Browser Page has pages", false) }
+        _ = await eventually(5) { pageWorkspace.active?.url == docs && pageWorkspace.active?.isLoading == false }
+        let notes = URL(string: base + "/cookie/get?panel=notes")!
+        pageWorkspace.newPage(notes)
+        _ = await eventually(5) { pageWorkspace.active?.url == notes && pageWorkspace.active?.isLoading == false }
+        app.hideOverlay()
+        check(
+            "Browser Page lists the window's pages",
+            await eventually(3) { panel.rows(.browserPage).compactMap(\.url).filter { $0 == docs || $0 == notes }.count == 2 },
+            "\(panel.rows(.browserPage).map(\.spoken))")
+        if let row = panel.rows(.browserPage).first(where: { $0.url == docs }), case .windowPage(let index) = row.target {
+            app.openBrowserPanelRow(row)
+            check(
+                "a press on one opens the Browser Page on it",
+                await eventually(3) { self.app.store.showingOverlay == .browser && pageWorkspace.activeIndex == index })
+        } else {
+            check("a Browser Page row for the page", false)
+        }
+
+        // This tab's row: the terminal back, the column on the page.
+        workspace.newPage(URL(string: base + "/cookie/get?panel=second")!)
+        _ = await eventually(5) { workspace.active?.url?.query == "panel=second" && workspace.active?.isLoading == false }
+        if let row = await rowWhen(.thisTab, { $0.url?.query == "panel=hidden" }), case .tabPage(_, let index) = row.target {
+            app.openBrowserPanelRow(row)
+            check(
+                "a press on this tab's page opens the column on it, over the Browser Page",
+                await eventually(3) {
+                    self.app.store.showingOverlay == nil && self.app.browserItem?.isCollapsed == false && workspace.activeIndex == index
+                })
+        } else {
+            check("a This Tab row for the page", false, "\(panel.rows(.thisTab).map(\.spoken))")
+        }
+
+        // Another tab of this checkout: its pages, by tab; a press goes there.
+        app.newTab(nil)
+        guard let other = app.store.selected, other !== tab else { return check("a second tab", false) }
+        _ = await eventually(5) { other.checkoutSource?.root.standardizedFileURL == tab.checkoutSource?.root.standardizedFileURL }
+        let otherURL = URL(string: base + "/cookie/get?panel=other")!
+        app.openInBrowser(otherURL, for: other, newPage: true)
+        app.store.select(tab)
+        if let row = await rowWhen(.otherTabs, { $0.url == otherURL }) {
+            app.openBrowserPanelRow(row)
+            check(
+                "Other Tabs of This Checkout lists it, and a press selects that tab with its column",
+                await eventually(3) { self.app.store.selected === other && self.app.browserItem?.isCollapsed == false && self.app.browser?.workspace?.active?.url == otherURL })
+        } else {
+            check("Other Tabs of This Checkout lists the other tab's page", false, "\(panel.sections.map(\.title))")
+        }
+        app.store.select(tab)
+
+        // Servers: the tab's, a container's published one; beside the terminal by default.
+        let port = Int(server.port)
+        tab.containerPorts = [ListeningPort(pid: 0, process: "web", port: port, address: "127.0.0.1", container: "app-web-1", host: "127.0.0.1")]
+        if let row = await rowWhen(.servers, { $0.subtitle.contains("app-web-1") }) {
+            check("a container's published port is a server", row.symbol == "shippingbox", row.spoken)
+            let pagesBefore = workspace.pages.count
+            app.openBrowserPanelRow(row)
+            check(
+                "…and opens beside the terminal, in the tab's browser",
+                await eventually(5) { workspace.pages.count == pagesBefore + 1 && workspace.active?.url?.port == port && self.app.store.showingOverlay == nil })
+            // Open in Safari: recorded in an isolated run, never the person's Safari.
+            let recorded = BrowserOpenIn.recorded.count
+            app.browserPanelActions.openInSafari(row.url!)
+            check(
+                "…Open in Safari hands Safari the address alone", await eventually(3) { BrowserOpenIn.recorded.count == recorded + 1 && BrowserOpenIn.recorded.last?.url == row.url })
+            // Pinned, it opens where the setting says.
+            app.browserPanelActions.pin(row.url!, "Web")
+            if let pinned = await rowWhen(.pinned, { $0.url == row.url }) {
+                Settings.shared.set("browser.opensIn", .string("page"))
+                let pageCount = pageWorkspace.pages.count
+                app.openBrowserPanelRow(pinned)
+                check(
+                    "a pinned address opens on the Browser Page when browser.opensIn says so",
+                    await eventually(5) { self.app.store.showingOverlay == .browser && pageWorkspace.pages.count == pageCount + 1 && pageWorkspace.active?.url == row.url })
+                Settings.shared.set("browser.opensIn", nil)
+                app.hideOverlay()
+            } else {
+                check("Pin puts it in Pinned", false, "\(panel.rows(.pinned).map(\.spoken))")
+            }
+        } else {
+            check("the tab's container port is in Servers", false, "\(panel.rows(.servers).map(\.spoken))")
+        }
+        tab.containerPorts = []
+        if Settings.shared.simulatorEnabled {
+            check("the simulator has its row", panel.rows(.servers).contains { $0.target == .simulator })
+        }
+
+        // Recently Closed: a closed page, reopened where it was; a Private Page never.
+        if let index = workspace.pages.firstIndex(where: { $0.url?.query == "panel=second" }) { workspace.close(index) }
+        let secret = workspace.newPrivatePage(URL(string: base + "/cookie/get?panel=secret")!)
+        _ = await eventually(5) { secret.url?.query == "panel=secret" && !secret.isLoading }
+        workspace.close(workspace.pages.firstIndex { $0 === secret } ?? workspace.activeIndex)
+        if let row = await rowWhen(.recentlyClosed, { $0.url?.query == "panel=second" }) {
+            check("a Private Page is never in Recently Closed", !panel.rows(.recentlyClosed).contains { $0.url?.query == "panel=secret" })
+            let pagesBefore = workspace.pages.count
+            app.openBrowserPanelRow(row)
+            check(
+                "a press reopens it where it was closed, beside the terminal",
+                await eventually(5) { workspace.pages.count == pagesBefore + 1 && workspace.active?.url?.query == "panel=second" })
+            check("…and it leaves the list", await eventually(3) { !panel.rows(.recentlyClosed).contains { $0.url?.query == "panel=second" } })
+        } else {
+            check("a closed page is in Recently Closed", false, "\(panel.rows(.recentlyClosed).map(\.spoken))")
+        }
+        let book = BrowserAddressStore.shared.book
+        check("nor ever a visited address", !book.recent.contains { $0.url.contains("panel=secret") })
+        check("the address field suggests visited addresses", book.suggestions(for: "127.0.0.1").contains { $0.url.contains("panel=") }, "\(book.recent.map(\.url))")
+
+        // Kept in this run's support folder, read back as the next launch would.
+        pageWorkspace.close(pageWorkspace.pages.firstIndex { $0.url == notes } ?? 0)
+        BrowserAddressStore.shared.saveNow()
+        let file = AppEnvironment.browserAddressesFile
+        let real = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Overterm")
+        check(
+            "the address book is this run's support folder's, never the person's",
+            file.path.hasPrefix(AppEnvironment.supportDirectory.path) && !file.path.hasPrefix(real.path), file.path)
+        let relaunched = BrowserAddressStore(file: file)
+        check(
+            "after a relaunch, the pinned address is still pinned",
+            relaunched.book.pinned.contains { $0.url.hasSuffix(":\(port)") || $0.url.hasSuffix(":\(port)/") }, "\(relaunched.book.pinned)")
+        check(
+            "…and the Browser Page's closed page is still in Recently Closed, with its place",
+            relaunched.book.closed.contains { $0.url == notes.absoluteString && $0.place == .browserPage }, "\(relaunched.book.closed)")
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        check("…and the file holds nothing of the Private Page", !text.contains("panel=secret"))
+
+        // The header's New Private Page: a private page in the tab, beside the terminal.
+        app.browserPanelActions.newPrivatePage()
+        check("New Private Page opens one beside the terminal", await eventually(3) { workspace.active?.isPrivate == true })
+        if let index = workspace.pages.firstIndex(where: \.isPrivate) { workspace.close(index) }
+
+        // Hidden again: nothing built.
+        app.sidebarPanel.panel = .files
+        _ = await eventually(3) { !panel.panelVisible }
+        let hiddenBuilds = panel.builds
+        workspace.newPage(URL(string: base + "/cookie/get?panel=later")!)
+        BrowserAddressStore.shared.pin(URL(string: base + "/later")!, title: "Later")
+        await pause(0.3)
+        check("hidden again, nothing is built", panel.builds == hiddenBuilds, "\(hiddenBuilds) → \(panel.builds)")
+        BrowserAddressStore.shared.unpin(URL(string: base + "/later")!)
+        app.closeTabsWithoutAsking([other])
+        app.showBrowserPanel(nil)
+    }
+
+    /// The row of `section` that `matches`, once the panel has built it.
+    private func rowWhen(_ section: BrowserPanel.SectionID, _ matches: @escaping (BrowserPanel.Row) -> Bool) async -> BrowserPanel.Row? {
+        _ = await eventually(5) { self.app.browserPanel.rows(section).contains(where: matches) }
+        return app.browserPanel.rows(section).first(where: matches)
+    }
+
+    /// Settings ▸ General ▸ Sidebar's check: the Browser panel reads nothing
+    /// while another panel shows, and gives way with the browser off.
+    package func sidebarBrowserPanelChecks() async {
+        let panel = app.browserPanel
+        check("the browser's globe is in the rail", SidebarPanel.shown.contains(.browser))
+        app.sidebarPanel.panel = .files
+        _ = await eventually(3) { !panel.panelVisible }
+        let before = panel.builds
+        app.newTab(nil)
+        let added = app.store.selected
+        await pause(0.3)
+        defer { if let added { app.closeTabsWithoutAsking([added]) } }
+        check("on Files, the Browser panel builds nothing as tabs come", panel.builds == before, "\(before) → \(panel.builds)")
+        app.showBrowserPanel(nil)
+        check("shown, it builds", await eventually(3) { panel.panelVisible && panel.builds > before })
+        Settings.shared.set("browser.enabled", .bool(false))
+        check("Browser off: its icon goes", await eventually(3) { !SidebarPanel.shown.contains(.browser) })
+        check("…and the sidebar on it shows Files", await eventually(3) { self.app.sidebarPanel.panel == .files && !panel.panelVisible })
+        Settings.shared.set("browser.enabled", nil)
+        check("on again, it comes back", await eventually(3) { SidebarPanel.shown.contains(.browser) })
+    }
+}
+#endif

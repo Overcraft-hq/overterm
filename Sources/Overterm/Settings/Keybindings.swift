@@ -493,6 +493,7 @@ package enum KeyCommands {
         // v1.4.0's macOS defaults (⌥⌘ only W, I and the arrows; ⇧⌥⌘ only W
         // and J). Safari's ⇧⌘N is New Task's here.
         .init("browser.page", "Browser Page", group: "Panels", key: "alt+cmd+l"),
+        .init("browser.panel", "Browser Panel", group: "Panels"),
         .init("browser.privatePage", "New Private Page", group: "Panels", key: "shift+alt+cmd+n"),
         // BROW-U3: the address field from anywhere, the column opened if it
         // isn't. No key by default (D-21): bindable.
