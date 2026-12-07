@@ -451,6 +451,31 @@ package final class DatabaseModel: ObservableObject {
         package var error: String?
         /// Who ran it, when an agent did: MCPAsker's line (DB-U9); nil — you.
         package var agent: String?
+        /// An agent's statement that was refused or declined, never sent
+        /// (DB-N9); nil in one that ran, and in an older file's.
+        package var refused: Bool?
+    }
+
+    /// Whose statements a connection's history shows (DB-N9).
+    package enum HistoryWho: String, CaseIterable, Identifiable, Sendable {
+        case all, you, agents
+
+        package var id: String { rawValue }
+        package var title: String {
+            switch self {
+            case .all: "All"
+            case .you: "You"
+            case .agents: "Agents"
+            }
+        }
+
+        package func includes(_ item: HistoryItem) -> Bool {
+            switch self {
+            case .all: true
+            case .you: item.agent == nil
+            case .agents: item.agent != nil
+            }
+        }
     }
 
     package init(store: DatabaseStore? = nil) {
@@ -531,9 +556,12 @@ package final class DatabaseModel: ObservableObject {
     /// written to disk, the history included (DB-G1). The file is the
     /// user's alone.
     /// `by`: an agent's call, in MCPAsker's words; nil for the person.
-    package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?, by agent: String? = nil) {
+    /// `refused`: an agent's statement refused or declined, kept as one (DB-N9).
+    package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?, by agent: String? = nil, refused: Bool = false) {
         history.insert(
-            HistoryItem(connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent), at: 0)
+            HistoryItem(
+                connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent, refused: refused ? true : nil),
+            at: 0)
         history = Self.capped(history)
         Self.write(history, to: Self.historyFile)
     }
@@ -554,10 +582,10 @@ package final class DatabaseModel: ObservableObject {
 
     /// A connection's history, newest first, its statement or its error
     /// matching `search` — every word, case ignored. Pure over `history`.
-    package func history(for connection: UUID, matching search: String = "") -> [HistoryItem] {
+    package func history(for connection: UUID, matching search: String = "", who: HistoryWho = .all) -> [HistoryItem] {
         let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
         return history.filter { item in
-            item.connection == connection
+            item.connection == connection && who.includes(item)
                 && words.allSatisfy { word in
                     item.sql.localizedCaseInsensitiveContains(word) || item.error?.localizedCaseInsensitiveContains(word) == true
                         || item.agent?.localizedCaseInsensitiveContains(word) == true
