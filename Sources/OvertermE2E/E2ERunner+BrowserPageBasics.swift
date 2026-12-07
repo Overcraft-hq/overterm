@@ -161,6 +161,11 @@ extension E2ERunner {
         let downloads = BrowserDownloads.shared
         let folder = AppEnvironment.downloadsDirectory
         let before = downloads.items.count
+        // The person's own load: after any agent's step has let go of the
+        // page (its guard is held a moment past the call, `guardTail`).
+        let actingBefore = session.agentActing()
+        let released = await eventually(10) { !session.agentActing() }
+        check("no agent's step holds the page before the person's download", released, "acting before the wait \(actingBefore)")
         session.load(URL(string: "\(server.baseURL)/download")!)
         check(
             "a download goes to the Downloads folder",
@@ -324,7 +329,10 @@ extension E2ERunner {
             return found ? session.dialogs.first : nil
         }
 
-        // The camera: refused, then not asked again this run.
+        // The camera: refused, then not asked again this run. Asked by the
+        // page, not an agent's step (`agentActing` refuses those).
+        let actingBefore = session.agentActing()
+        check("no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() }, "acting before the wait \(actingBefore)")
         ask("{video: true}")
         guard let camera = await asked(.camera) else {
             return check("a page's camera request asks, naming the origin", false, "\(session.title) \(session.dialogs.first?.dialog as Any)")
