@@ -172,8 +172,8 @@ final class MainMenuTests: XCTestCase {
             XCTAssertTrue(top.contains(id), "\(id) stays at View's top level")
         }
         // 35 with the browser's Develop submenu (browser analysis, Stage 7);
-        // room for the inspector's beside it.
-        XCTAssertLessThan(view.items.count, 37, "View is no longer one long list")
+        // room for the inspector's beside it; 37 with the Browser Page (Stage 3).
+        XCTAssertLessThan(view.items.count, 38, "View is no longer one long list")
         let groups = try XCTUnwrap(view.items.first { $0.title == "Groups" }?.submenu)
         XCTAssertEqual(groups.items.filter { $0.identifier?.rawValue.hasPrefix("groups.goto") == true }.map(\.tag), Array(1...9))
     }

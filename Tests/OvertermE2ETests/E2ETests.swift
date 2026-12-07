@@ -417,6 +417,7 @@ final class E2ETests: XCTestCase {
     func testFileActions() throws { try run("fileActions") }
     func testBrowser() throws { try run("browser") }
     func testBrowserHosts() throws { try run("browserHosts") }
+    func testBrowserPage() throws { try run("browserPage") }
     func testDiff() throws { try run("diff") }
     func testBranchDiff() throws { try run("branchDiff") }
     func testWhy() throws { try run("why") }

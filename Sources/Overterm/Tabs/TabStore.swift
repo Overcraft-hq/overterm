@@ -70,6 +70,12 @@ package final class TabStore: ObservableObject {
         if reviewShowing != nil { reviewShowing = nil }
     }
 
+    /// In the strip, not shown: a page a session left there (the Browser
+    /// Page's), opened by its press.
+    package func addOverlay(_ overlay: WorkspaceOverlay) {
+        if !openOverlays.contains(overlay) { openOverlays.append(overlay) }
+    }
+
     /// The selected terminal tab uncovered; the pages stay in the strip.
     package func hideOverlay() {
         if showingOverlay != nil { showingOverlay = nil }

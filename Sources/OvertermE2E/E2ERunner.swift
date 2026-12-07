@@ -57,6 +57,7 @@ package final class E2ERunner {
         "fileActions": { await $0.fileActionsScenario() },
         "browser": { await $0.browserScenario() },
         "browserHosts": { await $0.browserHostsScenario() },
+        "browserPage": { await $0.browserPageScenario() },
         "diff": { await $0.diffScenario() },
         "branchDiff": { await $0.branchDiffScenario() },
         "why": { await $0.whyScenario() },

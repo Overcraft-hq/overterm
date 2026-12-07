@@ -95,8 +95,7 @@ extension TerminalWindowController {
         }
         browserWorkspaces[tab.id] = workspace
         if let saved = pendingBrowserPages.removeValue(forKey: tab.id) {
-            for url in saved.urls { workspace.newPage(url, select: false) }
-            workspace.select(saved.active)
+            workspace.restore(saved.urls, active: saved.active)
         }
         return workspace
     }
@@ -116,7 +115,7 @@ extension TerminalWindowController {
     /// Clear All Browser Data: asked first, naming whose store it is —
     /// the shared one, or this checkout's — then every site's data in it.
     package func askClearAllBrowserData() {
-        guard let window, let workspace = browser?.workspace else { return }
+        guard let window, let workspace = activeBrowser?.workspace else { return }
         let question = BrowserDataStores.clearAllQuestion(checkout: BrowserDataStores.checkout(of: workspace.activeDataStore))
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -173,9 +172,10 @@ extension TerminalWindowController {
 
     /// View ▸ Web Inspector's items: the showing page's inspector (the keys
     /// act only while the browser has the keyboard, `KeyCommand.browser`).
-    @objc package func toggleWebInspector(_ sender: Any?) { browser?.performBrowserCommand("browser.inspector") }
-    @objc package func showWebConsole(_ sender: Any?) { browser?.performBrowserCommand("browser.console") }
-    @objc package func startElementSelection(_ sender: Any?) { browser?.performBrowserCommand("browser.selectElement") }
+    /// The Browser Page's while it shows (`activeBrowser`).
+    @objc package func toggleWebInspector(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.inspector") }
+    @objc package func showWebConsole(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.console") }
+    @objc package func startElementSelection(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.selectElement") }
 
     /// The column is up, on the browser, with a page in it.
     package var isBrowserPageShowing: Bool {
@@ -391,6 +391,9 @@ extension TerminalWindowController {
         // tab's pages with it.
         if browserItem?.isCollapsed == false, browserColumn?.mode != .simulator { closeBrowser() }
         browser?.show(nil, ports: [])
+        // The Browser Page and its pages too.
+        closeOverlay(.browser)
+        browserPageHost.closeAll()
         for (id, workspace) in browserWorkspaces {
             workspace.closeAll()
             browserWorkspaces[id] = nil
@@ -437,7 +440,8 @@ extension TerminalWindowController {
             let problems = page.consoleText(onlyErrors: true, limit: 30)
             if !problems.isEmpty { lines.append("Console errors:\n\(problems)") }
             // For an agent: masked as its own browser_screenshot is.
-            let values = Settings.shared.browserAgentScreenshotMasking ? (self.browser?.workspace?.secretValues() ?? []) : nil
+            // The Browser Page's page masked by the selected tab's, whose agent it goes to.
+            let values = Settings.shared.browserAgentScreenshotMasking ? (self.browserWorkspace(holding: page)?.secretValues() ?? []) : nil
             if let shot = try? await page.screenshot(masking: values) {
                 let png = shot.png
                 if shot.masked { lines.append("Screenshot masking: \(shot.caption); it may miss some.") }

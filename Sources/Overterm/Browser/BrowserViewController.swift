@@ -528,6 +528,14 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         if url == nil { focusAddress() }
     }
 
+    /// New Private Page: one in this browser's workspace, the address to type.
+    package func newPrivatePage(_ url: URL? = nil) {
+        guard let workspace = workspace ?? makeWorkspace?() else { return }
+        if workspace !== self.workspace { show(workspace, ports: ports) }
+        workspace.newPrivatePage(url)
+        if url == nil { focusAddress() }
+    }
+
     package func closePage(_ index: Int) {
         workspace?.close(index)
         if workspace?.pages.isEmpty == true { focusAddress() }
@@ -582,6 +590,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         case "browser.inspector": toggleInspector()
         case "browser.console": showInspectorConsole()
         case "browser.selectElement": startElementSelection()
+        case "browser.privatePage": newPrivatePage()
         default: return false
         }
         return true
@@ -1489,7 +1498,7 @@ package final class BrowserTabStrip: NSView {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (index, page) in pages.enumerated() {
             let tab = BrowserTabView(
-                title: titles[index], tip: page.url?.absoluteString ?? "", loading: page.isLoading, isActive: index == active,
+                title: titles[index], tip: (page.isPrivate ? "Private Page — nothing of it is kept. " : "") + (page.url?.absoluteString ?? ""), loading: page.isLoading, isActive: index == active,
                 theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
                 menu: { [weak self] in self?.onMenu?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
@@ -1499,11 +1508,24 @@ package final class BrowserTabStrip: NSView {
         }
     }
 
-    package static func title(of page: BrowserSession) -> String {
-        if !page.title.isEmpty { return page.title }
-        if let url = page.url { return url.host.map { host in url.port.map { "\(host):\($0)" } ?? host } ?? url.lastPathComponent }
-        return "New Tab"
+    package static func title(of page: BrowserSession) -> String { title(page.title, url: page.url, isPrivate: page.isPrivate) }
+
+    /// A tab's words: its title, else its address, else New Tab — a
+    /// Private Page's said plainly in front of them.
+    package nonisolated static func title(_ title: String, url: URL?, isPrivate: Bool) -> String {
+        let words: String
+        if !title.isEmpty {
+            words = title
+        } else if let url {
+            words = url.host.map { host in url.port.map { "\(host):\($0)" } ?? host } ?? url.lastPathComponent
+        } else {
+            words = "New Tab"
+        }
+        return isPrivate ? "\(privateMark) \(words)" : words
     }
+
+    /// What a Private Page's tab begins with.
+    package nonisolated static let privateMark = "Private ·"
 
     @objc private func newTab() { onNew?() }
 }

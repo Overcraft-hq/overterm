@@ -270,6 +270,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The browser column: the browser, or the simulator in its place.
     package private(set) var browserColumn: BrowserColumnController?
     package private(set) var browserItem: NSSplitViewItem?
+    /// The window's own browser, the Browser Page's (`WorkspaceOverlay.browser`):
+    /// no tab's, so no agent's.
+    package let browserPageHost = BrowserPageHost()
     /// Each tab's browser (its pages), made when first used.
     package var browserWorkspaces: [UUID: BrowserWorkspace] = [:]
     /// A restored tab's pages, loaded when its browser is first shown.
@@ -1016,6 +1019,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         wireKubernetesPage()
         wireActivityPage()
         declarePage(setupWorkspacePage())
+        declarePage(browserWorkspacePage())
         wireDockerPanel()
         wireKubernetesPanel()
         wireTerraformPanel()
@@ -2171,7 +2175,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         takesNewTabs: $0.takesNewTabs, theme: $0.theme)
                 },
             scrollbackSavedAt: scrollback.isEmpty ? nil : savedAt,
-            editor: editor?.sessionFiles(shown: editorItem.map { !$0.isCollapsed || isEditorZoomed } ?? false))
+            editor: editor?.sessionFiles(shown: editorItem.map { !$0.isCollapsed || isEditorZoomed } ?? false),
+            browserPage: browserPageSession)
     }
 
     /// A tab's text size as the session keeps it: its focused pane's, only
@@ -2308,6 +2313,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let first = lost.first { kubernetesPage.terminalProblem = first.help }
         if let i = state.selectedIndex, store.tabs.indices.contains(i) { store.select(index: i) }
         if let saved = state.editor { restoreEditor(saved) }
+        if let saved = state.browserPage { restoreBrowserPage(saved) }
         // A tab inside a stashed or collapsed island must not stay selected.
         if let selected = store.selected, let group = store.group(of: selected), group.isStashed || group.isCollapsed,
             let out = store.tabs.first(where: { store.group(of: $0)?.isStashed != true && store.group(of: $0)?.isCollapsed != true })
@@ -2461,7 +2467,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .switchToLatest()
         // The editor's files too: a tab opened, closed or shown (EDIT-G2).
         let editorChanges = editor?.filesChanged.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()
-        tabChanges.merge(with: store.$selectedID.map { _ in () }, editorChanges)
+        // The Browser Page's pages, and the page put in or out of the strip.
+        let browserPageChanges = browserPageHost.changed.merge(with: store.$openOverlays.map { _ in () })
+        tabChanges.merge(with: store.$selectedID.map { _ in () }, editorChanges, browserPageChanges)
             .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] in self?.saveSession(to: url) }
             .store(in: &cancellables)
@@ -6296,10 +6304,15 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.browserEnabled
         }
         if menuItem.action == #selector(focusBrowserAddress(_:)) { return Settings.shared.browserEnabled }
+        if menuItem.action == #selector(toggleBrowserPage(_:)) {
+            menuItem.state = store.showingOverlay == .browser ? .on : .off
+            return Settings.shared.browserEnabled
+        }
+        if menuItem.action == #selector(newPrivateBrowserPage(_:)) { return Settings.shared.browserEnabled }
         let inspector: [Selector] = [#selector(toggleWebInspector(_:)), #selector(showWebConsole(_:)), #selector(startElementSelection(_:))]
         if let action = menuItem.action, inspector.contains(action) {
-            if action == #selector(toggleWebInspector(_:)) { menuItem.state = browser?.isInspectorOpen == true ? .on : .off }
-            return isBrowserPageShowing
+            if action == #selector(toggleWebInspector(_:)) { menuItem.state = activeBrowser?.isInspectorOpen == true ? .on : .off }
+            return store.showingOverlay == .browser ? isBrowserPageOverlayShowing : isBrowserPageShowing
         }
         if menuItem.action == #selector(toggleDiff(_:)) {
             menuItem.state = diffItem?.isCollapsed == false ? .on : .off

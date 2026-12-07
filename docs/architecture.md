@@ -3738,6 +3738,41 @@ for that one layout, and keeps the window's frame. Room is
   under 320 × 160 widens it too. Without `_setInspectorAttachmentView:`
   WebKit docks where it likes or opens its window; without `_inspector`
   the right-click's Inspect Element is the way in.
+- **The Browser Page** (browser Stage 3; docs/design/browser/analysis.md,
+  4.1, 4.2, 4.6): `WorkspaceOverlay.browser`, a page over the body declared
+  as a `WorkspacePage` (`TerminalWindowController+BrowserPage`), View ▸
+  Browser Page, ⌥⌘L (`browser.page`). It holds the window's own browser,
+  `BrowserPageHost`: a `BrowserWorkspace` that belongs to no tab and a
+  second `BrowserViewController` showing it — the same toolbar, tab strip,
+  find bar, console, network list and inspector, with the room of the whole
+  body (`setZoomed(true)`, no zoom button) — never the column's workspace.
+  No agent reaches it: the bridge resolves a pane only to its tab's
+  workspace (`agentBrowser(forPane:)` over `browserWorkspaces`), so
+  `browser_tabs` never lists these pages; its ✦ hands a page to the selected
+  tab's agent as the person's own act, masked by that tab's secrets. Its
+  workspace is made the first time the page shows — a session's addresses
+  wait until then (`pending`) —, its showing page is parked off screen while
+  the page is hidden (`setShowing`) and back when it shows; its ✕ asks
+  nothing and leaves the pages behind it, parked, until closed one by one
+  or with the window (`windowClosing`). The right slot and the columns are
+  untouched (`OvertermColumns` not bumped). While it shows, Develop
+  (`developPage`) and View ▸ Web Inspector act on it (`activeBrowser`).
+  Saved with its window: `SessionState.browserPage`, a `BrowserPageSession`
+  (pure: the addresses `BrowserPageSession.kept` keeps, which showed,
+  whether it was in the strip — `TabStore.addOverlay` puts it back there
+  unshown). ⌘K: Browser Page, New Private Page, Open in the Browser Page….
+  Seams: the rail's panel (Stage 4) lists `BrowserPageHost.workspace`;
+  Move (Stage 5) takes a `BrowserSession` from one workspace into the other,
+  its web view re-parented; a web-extension host (Stage 10) hears of every
+  workspace, a tab's or the window's, through `BrowserWorkspace.onMake`,
+  and gives a Private Page none (`BrowserSession.isPrivate`).
+- **Private Page** (decision 6; View ▸ New Private Page,
+  ⇧⌥⌘N, `browser.privatePage`): on the Browser Page while it shows, else in
+  the tab's column. `BrowserSession(isPrivate:)` gets a store of its own,
+  `WKWebsiteDataStore.nonPersistent()`, whatever the workspace's store is;
+  a popup and a duplicate of one are private too. Its tab says "Private ·"
+  (`BrowserTabStrip.title`); it is never in the session (`savedPages`) nor
+  in Reopen Closed Tab's list, and closing it drops its store with it.
 - **Cookies and site data** (`BrowserDataStores`, BROW-G8): one store
   shared by every page — WebKit's default, as before — or, with
   Settings ▸ Browser ▸ Cookies and site data (`browser.isolation`), one
