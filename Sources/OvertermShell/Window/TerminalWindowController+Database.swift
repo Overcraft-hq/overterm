@@ -46,9 +46,14 @@ extension TerminalWindowController {
             guard let self, let theme = self.theme else { return }
             self.presentSheet { close in SchemaCompareView(model: DatabaseModel.shared, left: connection, theme: theme, close: close) }
         }
-        actions.typeInTab = { [weak self] command, folder in
-            _ = self?.newTab(in: URL(fileURLWithPath: folder), environment: [:], kubePin: nil, typing: command)
+        actions.migrations = { [weak self] connection, checkout in
+            guard let self, let theme = self.theme else { return }
+            let typeInTab = self.databaseActionsTypeInTab
+            self.presentSheet { close in
+                MigrationsView(session: DatabaseModel.shared.session(connection), checkout: checkout, theme: theme, typeInTab: typeInTab, close: close)
+            }
         }
+        actions.typeInTab = databaseActionsTypeInTab
         actions.copyLinkValid = { [weak self] session, bucket, key, seconds in self?.copyStorageLink(session, bucket, key, expires: seconds) }
         actions.importCSV = { [weak self] connection, table in
             guard let window = self?.window else { return }
@@ -59,6 +64,11 @@ extension TerminalWindowController {
             confirmation.present(on: window) { typed in if DatabaseProduction.accepts(typed, for: confirmation) { then() } }
         }
         return actions
+    }
+
+    /// A command typed into a new tab in the folder, never run (DB-N6's Run in a Tab).
+    package var databaseActionsTypeInTab: (String, String) -> Void {
+        { [weak self] command, folder in _ = self?.newTab(in: URL(fileURLWithPath: folder), environment: [:], kubePin: nil, typing: command) }
     }
 
     package func wireDatabase() {

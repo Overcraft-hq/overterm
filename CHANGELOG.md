@@ -437,6 +437,7 @@ CHANGELOG.md
 - Database: a result of one table's rows follows its foreign keys — Go to Referenced Row on a key's cell opens the row it points at, and Rows Referencing This lists each table pointing at the row and opens its rows, each in a result tab of its own (PostgreSQL, MySQL, MariaDB, SQLite)
 - Database: a connection can be bound to a checkout (its menu's Bind to This Checkout, kept in Overterm's folder, never the repository) — the panel lists the window's checkout's connections first, and a local connection whose port that checkout's compose stack moved is listed there on the stack's own port, with the same settings and password; agents' db_connections lists their pane's checkout's first
 - Database: Compare Schema With… on a connection puts two connections' schemas side by side — tables only on one side, and for a table on both its columns (type, NULL), indexes and foreign keys that differ — read from each catalog, Copy for the whole comparison
+- Database: Migrations… on a connection of the window's checkout knows Prisma, Rails, Alembic, Flyway, golang-migrate and Django by their files, reads what the database applied from the tool's own table, and lists what is pending; Run in a Tab types the tool's command into a new tab in the checkout, never runs it
 
 ## 1.6.8 — 2026-11-26
 

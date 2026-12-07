@@ -54,6 +54,12 @@ package enum DatabaseRowMenus {
                     Task { await session.reconnect() }
                 })
         }
+        // The checkout's migrations against it (DB-N6): a connection of the window's checkout.
+        if let checkout = model.checkout, SQLParameters.dialect(connection.kind) != nil,
+            connection.derivedFrom != nil || model.isBound(connection, to: checkout)
+        {
+            entries.append(.item("Migrations…") { actions.migrations(connection, checkout) })
+        }
         // Derived for a checkout's moved port (DB-N5): the saved one is edited, not this.
         if let from = connection.derivedFrom {
             let original = model.store.connection(from)
