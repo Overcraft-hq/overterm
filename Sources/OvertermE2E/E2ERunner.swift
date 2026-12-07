@@ -4719,18 +4719,22 @@ package final class E2ERunner {
             return check("⌘F finds the file", false, app.spotlight.rows.map(\.id).joined(separator: " | "))
         }
         app.spotlight.selectedIndex = file
-        await eventually(2) { self.spotlightHasKeyboard }
+        let typing = await eventually(2) { self.spotlightHasKeyboard }
         let before = apps.opened.count
-        // ⌘↩ is a key equivalent: through the app's own event path, as a key press arrives.
-        NSApp.sendEvent(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
-                keyCode: 36)!)
+        // ⌘↩ is a key equivalent: offered to the window's views as AppKit
+        // offers one. Not through NSApp.sendEvent: that goes to the key
+        // window, and an E2E run's window is never made key — another app in
+        // front got the press, and nothing opened.
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
+            keyCode: 36)!
+        let handled = window.performKeyEquivalent(with: event)
         check(
             "⌘↩ opens the file in the app picked",
             await eventually(3) { apps.opened.count == before + 1 }
-                && apps.opened.last?.bundleID == viewer.bundleID && apps.opened.last?.file.lastPathComponent == "notes.md", "\(apps.opened)")
+                && apps.opened.last?.bundleID == viewer.bundleID && apps.opened.last?.file.lastPathComponent == "notes.md",
+            "\(apps.opened) handled \(handled), the field typing \(typing), first responder \(String(describing: window.firstResponder))")
         check("and closes the overlay", app.spotlightView?.isHidden == true)
     }
 
