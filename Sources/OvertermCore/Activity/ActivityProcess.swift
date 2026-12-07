@@ -30,6 +30,19 @@ package struct ActivityProcessID: Hashable, Comparable, Sendable, CustomStringCo
     /// "pid:start": what rows, folds and the selection are keyed by.
     package var id: String { "\(pid):\(start)" }
 
+    // Spelled out and inlinable, as the synthesized ones compare and hash:
+    // the census and the rows look identities up tens of thousands of
+    // times a tick from other modules, which otherwise call through the
+    // protocol's witnesses each time (10.4).
+    @inlinable package static func == (lhs: ActivityProcessID, rhs: ActivityProcessID) -> Bool {
+        lhs.pid == rhs.pid && lhs.start == rhs.start
+    }
+
+    @inlinable package func hash(into hasher: inout Hasher) {
+        hasher.combine(pid)
+        hasher.combine(start)
+    }
+
     package var description: String { id }
 
     /// Older first; a pid breaks a tie.

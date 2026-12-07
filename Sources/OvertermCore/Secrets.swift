@@ -35,7 +35,7 @@ package enum Secrets {
     package static func isSecret(_ key: String) -> Bool {
         let upper = key.uppercased()
         guard !harmless.contains(upper) else { return false }
-        return secretNames.contains(upper) || words.contains { upper.contains($0) } || !tokenWords.isDisjoint(with: tokens(key))
+        return secretNames.contains(upper) || words.contains { PlainText.contains(upper, $0) } || !tokenWords.isDisjoint(with: tokens(key))
     }
 
     /// Whether a result's column holds what an agent mustn't read
@@ -195,6 +195,13 @@ package enum Secrets {
     /// them all. A `${VAR}` stays as written.
     package static func maskArguments(_ words: [String]) -> [String] { maskArguments(words, among: [], depth: 0) }
 
+    /// The clients whose `-p` is a password (mongo's) or whose glued `-p`
+    /// is one (mysql's and MariaDB's).
+    private static let mongoClients: Set<String> = ["mongosh", "mongo"]
+    private static let mysqlClients: Set<String> = [
+        "mysql", "mysqladmin", "mysqldump", "mysqlshow", "mysqlcheck", "mariadb", "mariadb-admin", "mariadb-dump",
+    ]
+
     /// `outer`: the programs of the command a script's words are a word of
     /// (`maskScript`), whose flags they may be; `depth`: how many scripts
     /// the words are inside — 0, an argv's.
@@ -205,11 +212,11 @@ package enum Secrets {
             case secret(password: Bool)
             case userinfo
         }
-        let programs = outer.union(words.map { ($0 as NSString).lastPathComponent })
+        let programs = outer.union(words.map(PlainText.lastPathComponent))
         let redis = programs.contains("redis-cli")
         let curl = programs.contains("curl")
-        let mongo = !programs.isDisjoint(with: ["mongosh", "mongo"])
-        let mysql = !programs.isDisjoint(with: ["mysql", "mysqladmin", "mysqldump", "mysqlshow", "mysqlcheck", "mariadb", "mariadb-admin", "mariadb-dump"])
+        let mongo = !programs.isDisjoint(with: mongoClients)
+        let mysql = !programs.isDisjoint(with: mysqlClients)
         var pending: Pending?
         let masked = words.indices.map { index -> String in
             let word = words[index]
@@ -296,7 +303,7 @@ package enum Secrets {
             let option: Int
             if isShellOption(words[before]) {
                 option = before
-            } else if before > 0, takesValue(words[before - 1]), !scriptShells.contains((words[before] as NSString).lastPathComponent) {
+            } else if before > 0, takesValue(words[before - 1]), !scriptShells.contains(PlainText.lastPathComponent(words[before])) {
                 option = before - 1
             } else {
                 break
@@ -304,7 +311,7 @@ package enum Secrets {
             if words[option].hasPrefix("-"), !words[option].hasPrefix("--"), words[option].dropFirst().contains("c") { command = true }
             before = option - 1
         }
-        return command && before >= 0 && scriptShells.contains((words[before] as NSString).lastPathComponent)
+        return command && before >= 0 && scriptShells.contains(PlainText.lastPathComponent(words[before]))
     }
 
     /// The shells whose `-c` takes a script.
@@ -328,7 +335,7 @@ package enum Secrets {
     /// pass (`--requirepass`, `--pass`, `--db-pass`).
     package static func isSecretFlag(_ name: String) -> Bool {
         let lower = name.lowercased()
-        return isSecret(name.replacingOccurrences(of: "-", with: "_")) || lower.hasSuffix("pass") || lower.contains("passphrase")
+        return isSecret(PlainText.replacing("-", with: "_", in: name)) || lower.hasSuffix("pass") || PlainText.contains(lower, "passphrase")
     }
 
     /// A secret's name that says its value is a password or a token itself —
@@ -675,7 +682,7 @@ extension Secrets {
     /// `${VAR}` stays as written there (`maskPassword`).
     package static func maskProgramPasswords(_ words: [String]) -> [String] {
         let programs = words.indices.compactMap { index -> (Int, String)? in
-            let program = (words[index] as NSString).lastPathComponent
+            let program = PlainText.lastPathComponent(words[index])
             return passwordPrograms.contains(program) ? (index, program) : nil
         }
         guard !programs.isEmpty else { return words }

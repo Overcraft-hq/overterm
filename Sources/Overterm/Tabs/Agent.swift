@@ -176,19 +176,21 @@ package enum Agent: String, CaseIterable, Identifiable, Codable, Sendable {
     /// Gemini CLI's relaunched child, `node --max-old-space-size=… …/
     /// @google/gemini-cli/bundle/gemini.js`. Pure.
     package static func of(arguments: [String]) -> Agent? {
-        // The words as the line splits them: a word may hold several.
-        let words = arguments.flatMap { $0.split(separator: " ").map(String.init) }
-        guard let first = words.first else { return nil }
-        let base = (first as NSString).lastPathComponent
+        // The words as the line splits them: a word may hold several —
+        // split as far as they are read, the first and then the script.
+        var words = Words(arguments)
+        guard let first = words.next() else { return nil }
+        let base = PlainText.lastPathComponent(String(first))
         if let agent = Agent(rawValue: base) { return agent }
         guard interpreters.contains(base) || base.hasPrefix("node") else { return nil }
-        guard let script = words.dropFirst().first(where: { !$0.hasPrefix("-") }) else { return nil }
-        return of(script: script)
+        while let word = words.next(), word.hasPrefix("-") {}
+        guard let script = words.last else { return nil }
+        return of(script: String(script))
     }
 
     /// A script path an interpreter runs, by its name or its package.
     package static func of(script: String) -> Agent? {
-        var name = (script as NSString).lastPathComponent
+        var name = PlainText.lastPathComponent(script)
         for suffix in [".js", ".mjs", ".cjs", ".ts"] where name.hasSuffix(suffix) { name.removeLast(suffix.count) }
         if let agent = Agent(rawValue: name) { return agent }
         let packages: [(String, Agent)] = [
@@ -196,5 +198,38 @@ package enum Agent: String, CaseIterable, Identifiable, Codable, Sendable {
             ("/@openai/codex/", .codex), ("/@anthropic-ai/claude-code/", .claude), ("/opencode-ai/", .opencode),
         ]
         return packages.first { script.contains($0.0) }?.1
+    }
+
+    /// `arguments`' words split at spaces, empty ones left out — the
+    /// words `flatMap { $0.split(separator: " ") }` makes —, one at a
+    /// time; `last` the one `next` gave last.
+    struct Words {
+        private let arguments: [String]
+        private var argument = 0
+        private var rest: Substring?
+        private(set) var last: Substring?
+
+        init(_ arguments: [String]) { self.arguments = arguments }
+
+        mutating func next() -> Substring? {
+            while true {
+                if var text = rest {
+                    while text.first == " " { text = text.dropFirst() }
+                    if !text.isEmpty {
+                        let end = text.firstIndex(of: " ") ?? text.endIndex
+                        rest = text[end...]
+                        last = text[..<end]
+                        return last
+                    }
+                    rest = nil
+                }
+                guard argument < arguments.count else {
+                    last = nil
+                    return nil
+                }
+                rest = Substring(arguments[argument])
+                argument += 1
+            }
+        }
     }
 }

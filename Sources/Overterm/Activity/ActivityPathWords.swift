@@ -5,8 +5,9 @@ import Foundation
 /// path, another Overterm's app, a known engine's or macOS's agent. Strings
 /// only, read once an identity and kept while the strings it was read from
 /// are the same (10.4): a crowded Mac's owners split and searched thousands
-/// of paths a tick otherwise, every tick the same ones.
-package struct ActivityPathWords: Sendable {
+/// of paths a tick otherwise, every tick the same ones. A class: handed
+/// from cache to rule to rule, a copy is one retain, not twelve.
+package final class ActivityPathWords: Sendable {
     /// What it was read from: read again when any changed (an `exec`, a
     /// name read since).
     package let path: String?
@@ -45,13 +46,13 @@ package struct ActivityPathWords: Sendable {
         self.bundle = bundle
         if let path, let file {
             serviceOrVM =
-                ProcessRole.contains(path, ".xpc/") || ProcessRole.contains(path, "/XPCServices/") || file.contains("Virtualization")
-                || file.contains("VirtualMachine")
+                ProcessRole.contains(path, ".xpc/") || ProcessRole.contains(path, "/XPCServices/") || PlainText.contains(file, "Virtualization")
+                || PlainText.contains(file, "VirtualMachine")
         } else {
             serviceOrVM = false
         }
         let executable = file ?? shortName
-        vmExecutable = executable.contains("Virtualization") || executable.contains("VirtualMachine")
+        vmExecutable = PlainText.contains(executable, "Virtualization") || PlainText.contains(executable, "VirtualMachine")
         if let path, let file, ProcessRole.contains(path, "overterm"), let bundle, let app = ActivityAttribution.appName(of: bundle),
             app.hasPrefix("Overterm"), file == "Overterm"
         {
