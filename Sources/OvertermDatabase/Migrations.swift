@@ -84,6 +84,10 @@ package struct MigrationStatus: Equatable, Sendable {
     package var dirty = false
     /// The tool's table isn't there: nothing applied yet, or another database.
     package var noTable = false
+    /// Its table couldn't be read for another reason (rights, a lost
+    /// connection, an open transaction): what was said. Nothing pending is
+    /// known then.
+    package var error: String?
 }
 
 package enum Migrations {
@@ -164,6 +168,7 @@ package enum Migrations {
 
     /// What a status says in a line.
     package static func summary(_ status: MigrationStatus) -> String {
+        if let error = status.error { return "Its table couldn't be read — \(error)" }
         if status.noTable { return "Its table isn't in this database: nothing applied here." }
         var parts = ["\(status.applied.count) applied", status.pending.isEmpty ? "none pending" : "\(status.pending.count) pending"]
         if !status.unknown.isEmpty { parts.append("\(status.unknown.count) applied that no file here has (another branch's?)") }
@@ -255,20 +260,62 @@ package enum Migrations {
         return nil
     }
 
+    /// Whether an engine's error says a table isn't there: PostgreSQL's
+    /// `relation "x" does not exist`, MySQL's `Table 'db.x' doesn't exist`,
+    /// SQLite's `no such table`. Pure.
+    package static func isMissingTable(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        return lower.contains("42p01") || (lower.contains("relation") && lower.contains("does not exist"))
+            || (lower.contains("table") && lower.contains("doesn't exist")) || lower.contains("no such table") || lower.contains("1146")
+    }
+
     /// What the database applied for a set: the tool's table read on the
-    /// connection — a plain read, kept out of the history.
+    /// connection — a plain read, kept out of the history; never while the
+    /// console's transaction is open on that session (a failed read would
+    /// end it on PostgreSQL).
     @MainActor
     package static func applied(_ set: MigrationSet, session: DatabaseSession) async -> MigrationStatus {
+        if session.transactionOpen {
+            return MigrationStatus(error: "a transaction is open in the console: Commit or Roll Back it, then open Migrations… again.")
+        }
         var answer: Result<QueryResult, Error>?
         await session.run([set.tool.appliedQuery], limit: 100_000) { _, outcome in answer = outcome }
         switch answer {
         case .success(let result)?:
             return status(set, applied: result.rows)
-        default:
-            // The table isn't there (or can't be read): said, the files all pending.
-            var status = MigrationStatus(pending: set.ids)
-            status.noTable = true
-            return status
+        case .failure(let error)?:
+            let said = error.localizedDescription
+            // The table isn't there: nothing applied, the files all pending.
+            guard isMissingTable(said) else { return MigrationStatus(error: said) }
+            return MigrationStatus(pending: set.ids, noTable: true)
+        case nil:
+            return MigrationStatus(error: "the read didn't run.")
         }
+    }
+
+    /// `DATABASE_URL` for a tool run in a tab: the checked connection's
+    /// host, port and database, its user — never its password (the tool
+    /// asks, or reads its own settings). Nil for a kind no tool here takes so.
+    package static func databaseURL(_ connection: DatabaseConnection) -> String? {
+        let scheme: String
+        switch connection.kind {
+        case .postgres: scheme = "postgresql"
+        case .mysql, .mariadb: scheme = "mysql"
+        default: return nil
+        }
+        guard !connection.host.isEmpty else { return nil }
+        let user = connection.user.addingPercentEncoding(withAllowedCharacters: .urlUserAllowed) ?? ""
+        let host = connection.host.contains(":") ? "[\(connection.host)]" : connection.host
+        let port = connection.port ?? connection.kind.defaultPort
+        let database = connection.database.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? ""
+        return "\(scheme)://" + (user.isEmpty ? "" : user + "@") + host + (port.map { ":\($0)" } ?? "") + "/" + database
+    }
+
+    /// What the sheet says a tool run in a tab reaches.
+    package static func reaches(_ connection: DatabaseConnection) -> String {
+        let port = connection.port ?? connection.kind.defaultPort
+        let place = connection.host + (port.map { ":\($0)" } ?? "") + (connection.database.isEmpty ? "" : "/" + connection.database)
+        guard databaseURL(connection) != nil else { return "The tool uses its own settings — check they name \(place)." }
+        return "The tab's DATABASE_URL names \(place) (no password); a tool reading its own settings instead may reach another."
     }
 }

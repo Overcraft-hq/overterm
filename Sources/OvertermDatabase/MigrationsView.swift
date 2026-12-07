@@ -7,13 +7,14 @@ package struct MigrationsView: View {
     package let session: DatabaseSession
     package let checkout: String
     @ObservedObject package var theme: ChromeTheme
-    package let typeInTab: (_ command: String, _ folder: String) -> Void
+    package let typeInTab: (_ command: String, _ folder: String, _ environment: [String: String]) -> Void
     package let close: () -> Void
     @State private var sets: [MigrationSet]?
     @State private var statuses: [String: MigrationStatus] = [:]
 
     package init(
-        session: DatabaseSession, checkout: String, theme: ChromeTheme, typeInTab: @escaping (_ command: String, _ folder: String) -> Void,
+        session: DatabaseSession, checkout: String, theme: ChromeTheme,
+        typeInTab: @escaping (_ command: String, _ folder: String, _ environment: [String: String]) -> Void,
         close: @escaping () -> Void
     ) {
         self.session = session
@@ -28,6 +29,10 @@ package struct MigrationsView: View {
             Text(verbatim: "Migrations — \(session.connection.name)").font(.system(size: ChromeMetrics.text(13), weight: .semibold))
             Text(verbatim: "The checkout \(URL(fileURLWithPath: checkout).lastPathComponent)'s migration files against what this database applied.")
                 .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+            Text(verbatim: "Run in a Tab: " + Migrations.reaches(session.connection))
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("databaseMigrationsReaches")
             if let sets {
                 if sets.isEmpty {
                     Text("No migrations of Prisma, Rails, Alembic, Flyway, golang-migrate or Django in this checkout's usual folders.")
@@ -60,7 +65,8 @@ package struct MigrationsView: View {
                 Text(verbatim: "\(set.tool.title) · \(set.folder)").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
                 Spacer()
                 Button("Run in a Tab") {
-                    typeInTab(set.tool.command(folder: set.folder), checkout)
+                    let url = Migrations.databaseURL(session.connection)
+                    typeInTab(set.tool.command(folder: set.folder), checkout, url.map { ["DATABASE_URL": $0] } ?? [:])
                     close()
                 }
                 .controlSize(.small)
@@ -68,7 +74,8 @@ package struct MigrationsView: View {
             }
             if let status = statuses[set.id] {
                 Text(verbatim: Migrations.summary(status)).font(.system(size: ChromeMetrics.text(11)))
-                    .foregroundStyle(status.pending.isEmpty && !status.dirty ? theme.text2 : theme.orangeText)
+                    .foregroundStyle(status.pending.isEmpty && !status.dirty && status.error == nil ? theme.text2 : theme.orangeText)
+                    .textSelection(.enabled)
                 ForEach(status.pending.prefix(20), id: \.self) { id in
                     Text(verbatim: "pending  \(id)").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2)
                 }

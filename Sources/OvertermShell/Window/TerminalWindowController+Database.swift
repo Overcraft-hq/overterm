@@ -48,7 +48,10 @@ extension TerminalWindowController {
         }
         actions.migrations = { [weak self] connection, checkout in
             guard let self, let theme = self.theme else { return }
-            let typeInTab = self.databaseActionsTypeInTab
+            // The checked connection's DATABASE_URL in the new tab's environment, no password.
+            let typeInTab: (String, String, [String: String]) -> Void = { [weak self] command, folder, environment in
+                _ = self?.newTab(in: URL(fileURLWithPath: folder), environment: environment, kubePin: nil, typing: command)
+            }
             self.presentSheet { close in
                 MigrationsView(session: DatabaseModel.shared.session(connection), checkout: checkout, theme: theme, typeInTab: typeInTab, close: close)
             }

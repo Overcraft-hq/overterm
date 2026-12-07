@@ -71,4 +71,28 @@ final class MigrationsTests: XCTestCase {
         XCTAssertEqual(Migrations.flywayVersion("V2__x.sql"), "2")
         XCTAssertNil(Migrations.alembicRevision("print('hi')"))
     }
+
+    func testAMissingTableIsToldFromAnotherError() {
+        XCTAssertTrue(Migrations.isMissingTable(#"relation "_prisma_migrations" does not exist"#))
+        XCTAssertTrue(Migrations.isMissingTable("Table 'shop.schema_migrations' doesn't exist"))
+        XCTAssertTrue(Migrations.isMissingTable("no such table: django_migrations"))
+        XCTAssertFalse(Migrations.isMissingTable("permission denied for table schema_migrations"))
+        XCTAssertEqual(
+            Migrations.summary(MigrationStatus(error: "permission denied for table schema_migrations")),
+            "Its table couldn't be read — permission denied for table schema_migrations")
+    }
+
+    func testATabsDatabaseURLNamesTheConnectionWithoutItsPassword() {
+        var connection = DatabaseConnection(name: "Local", kind: .postgres)
+        connection.host = "127.0.0.1"
+        connection.port = 55432
+        connection.user = "app@x"
+        connection.database = "shop"
+        XCTAssertEqual(Migrations.databaseURL(connection), "postgresql://app%40x@127.0.0.1:55432/shop")
+        connection.port = nil
+        XCTAssertEqual(Migrations.databaseURL(connection), "postgresql://app%40x@127.0.0.1:5432/shop", "the kind's default port")
+        XCTAssertTrue(Migrations.reaches(connection).contains("127.0.0.1:5432/shop"))
+        connection.kind = .sqlite
+        XCTAssertNil(Migrations.databaseURL(connection))
+    }
 }
