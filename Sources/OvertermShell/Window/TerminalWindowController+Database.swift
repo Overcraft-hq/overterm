@@ -291,6 +291,16 @@ extension TerminalWindowController {
         }
         runInDatabaseConsole(tempo, id)
     }
+
+    /// A response's request or trace id (API-N7): the lines that name it,
+    /// in the first Loki connection's console.
+    package func searchLoki(for id: String) {
+        guard let loki = DatabaseModel.shared.store.connections.first(where: { $0.kind == .loki }) else {
+            reportDatabaseError(DatabaseError.failed("\(id) — add a Loki connection (Database ▸ + ▸ Loki) to search its logs here."))
+            return
+        }
+        runInDatabaseConsole(loki, APITraceIDs.lokiQuery(id))
+    }
 }
 
 // MARK: Redis

@@ -11,6 +11,12 @@ extension TerminalWindowController {
         BrowserBridge.shared.resolveAPI = { tag in Self.locate(pane: tag)?.0.agentAPI(forPane: tag) }
         apiWorkspace.askAgent = { [weak self] text, folder in self?.askAgentAboutAPI(text, folder: folder) }
         apiWorkspace.actions = makeAPIActions()
+        // A response's trace chip (API-N7): Tempo's and Loki's saved connections.
+        apiWorkspace.traceActions = APITraceActions(
+            hasTempo: { DatabaseModel.shared.store.connections.contains { $0.kind == .tempo } },
+            hasLoki: { DatabaseModel.shared.store.connections.contains { $0.kind == .loki } },
+            openTrace: { [weak self] id in self?.openTrace(id) },
+            searchLogs: { [weak self] id in self?.searchLoki(for: id) })
         // A container's published port's New API Request (API-N4): the window in front's.
         DockerPortPill.newRequest = { url in WindowList.front?.newAPIRequest(to: url) }
         // Where to look for an API being served: the selected tab's ports.
