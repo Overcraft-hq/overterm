@@ -91,6 +91,9 @@ package final class APIWorkspace: ObservableObject {
     package let personalRoot: URL?
     /// The environments marked production by hand: the app's (tests hand in their own).
     package var marks: APIEnvironmentMarks = .shared
+    /// Variables given another value in this checkout (API-N5): the app's
+    /// (tests hand in their own).
+    package var overrides: APIEnvironmentOverrides = .shared
 
     package init(
         secrets: APISecretStore = AppEnvironment.makeSecretStore(), scripts: APIScriptRuntime = .shared,
@@ -461,6 +464,12 @@ package final class APIWorkspace: ObservableObject {
         var values = APIVariables.map(file.variables)
         for secret in file.secretNames {
             values[secret] = includeSecrets ? secrets.value(collection: collection.root, environment: name, name: secret) ?? values[secret] ?? "" : nil
+        }
+        // This checkout's own values (API-N5) — a plain variable's only,
+        // and one the file has: never a secret's, never a new name.
+        for (key, value) in overrides.values(collection: collection.root, environment: name)
+        where !file.secretNames.contains(key) && file.variables.contains(where: { $0.key == key && $0.enabled }) {
+            values[key] = value
         }
         values.merge(session.environmentOverrides[collection.root.path + "|" + name] ?? [:]) { $1 }
         // After the overrides: a secret a script set with bru.setEnvVar is

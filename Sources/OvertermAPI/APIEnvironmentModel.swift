@@ -107,18 +107,26 @@ package final class APIEnvironmentModel: ObservableObject {
 
     package var name: String { url.deletingPathExtension().lastPathComponent }
 
-    package init(url: URL, text: String, secrets: APISecretStore?, collectionRoot: URL) {
+    /// Where this checkout's own values are kept (API-N5); nil: none here.
+    package let overrideStore: APIEnvironmentOverrides?
+    /// This checkout's own values, by variable name: what a request here
+    /// sends instead of the file's — never written into it.
+    @Published package private(set) var overridden: [String: String] = [:]
+
+    package init(url: URL, text: String, secrets: APISecretStore?, collectionRoot: URL, overrides: APIEnvironmentOverrides? = nil) {
         self.url = url
         self.secrets = secrets
         self.collectionRoot = collectionRoot
+        self.overrideStore = overrides
         let file = BruFile(parsing: text)
         self.file = file
         rows = APIEnvironmentTable.rows(of: file)
+        overridden = overrides?.values(collection: collectionRoot, environment: url.deletingPathExtension().lastPathComponent) ?? [:]
     }
 
     package convenience init(url: URL, text: String, workspace: APIWorkspace?) {
         let root = workspace?.collection(containing: url)?.root ?? url.deletingLastPathComponent().deletingLastPathComponent()
-        self.init(url: url, text: text, secrets: workspace?.secrets, collectionRoot: root)
+        self.init(url: url, text: text, secrets: workspace?.secrets, collectionRoot: root, overrides: workspace?.overrides)
         // The Secrets sheet changed a value: show it, never the one read before.
         subscription = workspace?.secretsChanged.sink { [weak self] in self?.refreshSecrets() }
     }
@@ -252,6 +260,29 @@ package final class APIEnvironmentModel: ObservableObject {
         var changed = rows
         changed[index].value = new
         commit(changed)
+    }
+
+    // MARK: This checkout's own values (API-N5)
+
+    /// Whether the row can be given a value of this checkout's: a plain
+    /// variable with a name, where there is a store.
+    package func canOverride(at index: Int) -> Bool {
+        overrideStore != nil && rows.indices.contains(index) && !rows[index].secret && !rows[index].name.isEmpty
+    }
+
+    /// The row's value in this checkout, nil when it has none.
+    package func override(at index: Int) -> String? {
+        guard rows.indices.contains(index), !rows[index].secret else { return nil }
+        return overridden[rows[index].name]
+    }
+
+    /// Gives the row a value of this checkout's — nil takes it away, the
+    /// file's value back. Kept in Overterm's folder; the file is left as it is.
+    package func setOverride(at index: Int, _ value: String?) {
+        guard canOverride(at: index), let overrideStore else { return }
+        let name = rows[index].name
+        overrideStore.set(value, name: name, environment: self.name, collection: collectionRoot)
+        overridden[name] = value
     }
 
     package func setEnabled(at index: Int, _ enabled: Bool) {
