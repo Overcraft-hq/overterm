@@ -277,6 +277,7 @@ package enum MainMenu {
         command(notes, "Export Drawing…", #selector(TerminalWindowController.exportDrawing(_:)), "notes.exportDrawing")
         command(notes, "Draw This Compose Stack", #selector(TerminalWindowController.drawComposeStack(_:)), "notes.drawCompose")
         command(notes, "Draw This Terraform Plan", #selector(TerminalWindowController.drawTerraformPlan(_:)), "notes.drawPlan")
+        command(notes, "Draw This Kubernetes Tree", #selector(TerminalWindowController.drawKubernetesTree(_:)), "notes.drawKubeTree")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 
