@@ -84,7 +84,12 @@ fi
 recorded_sdk() { otool -l "$1" | awk '/LC_BUILD_VERSION/ { found = 1 } found && $1 == "sdk" { print $2; exit }'; }
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 if [[ "$(recorded_sdk "$BIN_PATH")" != "$SDK_VERSION" ]]; then
-  MIN_OS="$(sed -nE 's/.*\.macOS\(\.v([0-9]+)\).*/\1.0/p' Package.swift | head -1)"
+  # Package.swift's `.macOS("15.4")` — the same as Info.plist's LSMinimumSystemVersion.
+  MIN_OS="$(sed -nE 's/.*\.macOS\("([0-9.]+)"\).*/\1/p' Package.swift | head -1)"
+  if [[ -z "$MIN_OS" ]]; then
+    echo "error: no .macOS(\"<version>\") in Package.swift" >&2
+    exit 1
+  fi
   echo "==> linking again against the macOS $SDK_VERSION SDK (it said $(recorded_sdk "$BIN_PATH"))"
   swift build -c "$CONFIG" ${TRAIT_ARGS[@]+"${TRAIT_ARGS[@]}"} -Xlinker -platform_version -Xlinker macos -Xlinker "$MIN_OS" -Xlinker "$SDK_VERSION"
   if [[ "$(recorded_sdk "$BIN_PATH")" != "$SDK_VERSION" ]]; then
@@ -174,7 +179,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
-    <string>15.0</string>
+    <string>15.4</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>

@@ -5,8 +5,7 @@ import UniformTypeIdentifiers
 
 /// Settings ▸ Browser ▸ Extensions: the person's list — add a folder or a
 /// `.zip`, turn each on or off, the sites it may read (each taken back
-/// with ×), Private Pages, Remove. Below macOS 15.4 only the sentence that
-/// says why there is none.
+/// with ×), Private Pages, Remove.
 struct BrowserExtensionsSettings: View {
     @ObservedObject var extensions: BrowserExtensions
     @ObservedObject var settings: Settings
@@ -15,32 +14,26 @@ struct BrowserExtensionsSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !BrowserExtensions.isAvailable {
-                Text("Web extensions need macOS 15.4 or later.")
-                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
-                    .accessibilityIdentifier("browserExtensionsUnavailable")
-            } else {
-                HStack {
-                    Text("Extensions").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText)
-                    Spacer()
-                    Button("Add Extension…") { pick() }
-                        .disabled(!settings.browserExtensions)
-                        .accessibilityIdentifier("browserExtensionsAdd")
-                }
-                Text(
-                    "A folder holding manifest.json, or its .zip — loaded as it is, nothing downloaded. An extension is code from outside: it asks before it reads a site, and you answer for every tab's browser."
-                )
-                .font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
-                if let problem {
-                    Text(verbatim: problem).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                }
-                if extensions.entries.isEmpty {
-                    Text("None added.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
-                }
-                ForEach(extensions.entries) { entry in
-                    BrowserExtensionRow(entry: entry, extensions: extensions, theme: theme)
-                    Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
-                }
+            HStack {
+                Text("Extensions").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText)
+                Spacer()
+                Button("Add Extension…") { pick() }
+                    .disabled(!settings.browserExtensions)
+                    .accessibilityIdentifier("browserExtensionsAdd")
+            }
+            Text(
+                "A folder holding manifest.json, or its .zip — loaded as it is, nothing downloaded. An extension is code from outside: it asks before it reads a site, and you answer for every tab's browser."
+            )
+            .font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
+            if let problem {
+                Text(verbatim: problem).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            if extensions.entries.isEmpty {
+                Text("None added.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.dimText)
+            }
+            ForEach(extensions.entries) { entry in
+                BrowserExtensionRow(entry: entry, extensions: extensions, theme: theme)
+                Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
             }
         }
         .padding(.top, 6)

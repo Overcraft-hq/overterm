@@ -192,7 +192,7 @@ final class BrowserExtensionsTests: XCTestCase {
             store: BrowserExtensionStore(file: folder.appendingPathComponent("none.json"), seal: MemoryExtensionSeal()))
         let configuration = WKWebViewConfiguration()
         extensions.attach(to: configuration, isPrivate: false)
-        if #available(macOS 15.4, *) { XCTAssertNil(configuration.webExtensionController) }
+        XCTAssertNil(configuration.webExtensionController)
     }
 }
 

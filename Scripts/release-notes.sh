@@ -37,7 +37,7 @@ ${entry}
 3. Each update is a new app to macOS, so a permission such as the microphone may
    be asked for again.
 
-Apple Silicon, macOS 15 or later. Your \`~/.config/ghostty/config\` applies as-is.
+Apple Silicon, macOS 15.4 or later. Your \`~/.config/ghostty/config\` applies as-is.
 NOTES
 
 if [[ -n "$DMG" && -f "$DMG" ]]; then

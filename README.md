@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-1d1d1f">
+  <img alt="macOS 15.4+" src="https://img.shields.io/badge/macOS-15.4%2B-1d1d1f">
   <img alt="Apple silicon" src="https://img.shields.io/badge/Apple%20silicon-arm64-1d1d1f">
   <img alt="Swift 6.4" src="https://img.shields.io/badge/Swift-6.4-f05138">
   <img alt="libghostty v1.4.0" src="https://img.shields.io/badge/libghostty-v1.4.0-2bb35d">
@@ -210,7 +210,7 @@ brew install --cask overcraft-hq/tap/overterm
 
 **Without Xcode — the release DMG.** Download `Overterm-<version>.dmg` from
 [Releases](https://github.com/Overcraft-hq/overterm/releases), open it and drag
-**Overterm** to **Applications** (Apple silicon, macOS 15+).
+**Overterm** to **Applications** (Apple silicon, macOS 15.4+).
 
 **From source** — see [Build](#build).
 
@@ -315,7 +315,7 @@ for a Keep or Revert.
 
 ## Build
 
-Requirements: macOS 15+, Xcode 27.2 (what CI and releases build with),
+Requirements: macOS 15.4+, Xcode 27.2 (what CI and releases build with),
 [mise](https://mise.jdx.dev). With another Xcode selected, point the shell at
 27.2 — the system's choice stays:
 

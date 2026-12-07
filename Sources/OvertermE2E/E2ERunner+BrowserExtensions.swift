@@ -13,10 +13,6 @@ import WebKit
 extension E2ERunner {
     func browserExtensionChecks(agentTools: [String]) async {
         let extensions = BrowserExtensions.shared
-        guard #available(macOS 15.4, *), BrowserExtensions.isAvailable else {
-            check("below macOS 15.4 no page carries an extension controller", !extensions.isOn)
-            return
-        }
         check(
             "no agent tool lists, adds or grants an extension",
             !agentTools.isEmpty && !agentTools.contains { $0.lowercased().contains("extension") }, "\(agentTools)")
