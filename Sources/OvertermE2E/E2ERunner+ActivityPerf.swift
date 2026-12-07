@@ -15,6 +15,12 @@ import SwiftUI
 /// or not, the list scrolled. Counts and times are all it says.
 extension E2ERunner {
     package func activityPerfScenario() async {
+        // Awake: its windows open behind the person's, and a covered app is
+        // napped — its threads on the efficiency cores, the same publish
+        // three to six times the CPU (an unfolded one 20 ms awake, 88–134
+        // napped), whichever the desktop happened to be.
+        let fullSpeed = Self.measuredAtFullSpeed()
+        defer { ProcessInfo.processInfo.endActivity(fullSpeed) }
         // This Mac's count: pids only, off the main thread.
         let live = await Self.processCount()
         let count = min(max(live, 1_300), 5_000)
