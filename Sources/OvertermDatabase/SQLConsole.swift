@@ -154,6 +154,14 @@ package final class SQLConsole: ObservableObject {
                     guard DatabaseProduction.accepts(await confirmNamed(question), for: question) else { return }
                     continue
                 }
+                // Its rows counted first and said (DB-N8) — one question, the danger's words in it too.
+                if Settings.shared.databaseCountBeforeWrite, !session.connection.readOnly, SQLRowCount.applies(to: sql, kind: session.connection.kind) {
+                    let outcome = await countRows(sql, session: session)
+                    let question = DatabaseProduction.guarded(
+                        SQLRowCount.question(sql, outcome: outcome, why: session.connection.kind.danger(of: sql), on: session.connection), on: session.connection)
+                    guard await confirmWrite(question) else { return }
+                    continue
+                }
                 if let why = session.connection.kind.danger(of: sql) {
                     if session.connection.isProduction {
                         // Production: always asked, whatever Settings ▸
@@ -205,6 +213,27 @@ package final class SQLConsole: ObservableObject {
                 runs.remove(at: old)
             }
             if !runs.contains(where: { $0.id == selected }) { selected = runs.last?.id }
+        }
+    }
+
+    /// An UPDATE's or a DELETE's rows, counted on its connection (DB-N8):
+    /// a plain read, kept out of the history.
+    private func countRows(_ sql: String, session: DatabaseSession) async -> SQLRowCount.Outcome {
+        switch SQLRowCount.count(for: sql, kind: session.connection.kind) {
+        case .failure(let refusal):
+            return .notCounted(refusal.words)
+        case .success(let count):
+            var answer: Result<QueryResult, Error>?
+            await session.run([count.sql], limit: 1) { _, outcome in answer = outcome }
+            switch answer {
+            case .success(let result)?:
+                guard let rows = SQLRowCount.rows(in: result) else { return .notCounted("the count gave no number") }
+                return .counted(rows, table: count.table, deletes: count.deletes)
+            case .failure(let error)?:
+                return .notCounted("the count failed — \(error.localizedDescription)")
+            case nil:
+                return .notCounted("the count didn't run")
+            }
         }
     }
 
