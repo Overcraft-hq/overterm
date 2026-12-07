@@ -179,7 +179,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         await driver?.close()
         driver = nil
         transactionOpen = false
-        autocommitOff = false
+        autocommitTouched = false
         tunnel?.close()
         tunnel = nil
         lost = false
@@ -321,10 +321,10 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// Whether the console's statements left a transaction open on this
     /// connection — the server's word where it says it (`SQLTransactions`).
     @Published package private(set) var transactionOpen = false
-    /// Whether the console's statements turned autocommit off (MySQL,
-    /// MariaDB: `SET autocommit = 0`) — a transaction may be open whatever
-    /// ran since, so nothing here starts one of its own.
-    package private(set) var autocommitOff = false
+    /// Whether the console ran a statement naming autocommit (MySQL,
+    /// MariaDB), whatever it set: a transaction may be open whatever ran
+    /// since, so nothing here starts one of its own until the connection opens again.
+    package private(set) var autocommitTouched = false
 
     /// Read again after a console's run: SQLite and PostgreSQL asked, the
     /// rest from the statements that ran — `statements`, those that
@@ -338,8 +338,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             return
         }
         let state = SQLTransactions.after(
-            ran: statements, uncertain: uncertain, from: .init(open: transactionOpen, autocommitOff: autocommitOff), kind: kind)
-        autocommitOff = state.autocommitOff
+            ran: statements, uncertain: uncertain, from: .init(open: transactionOpen, autocommitTouched: autocommitTouched), kind: kind)
+        autocommitTouched = state.autocommitTouched
         let tracked = state.open
         if kind == .postgres {
             // An aborted transaction refuses the question: it is still open.
@@ -404,7 +404,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         driver = nil
         // A connection gone takes its transaction with it.
         transactionOpen = false
-        autocommitOff = false
+        autocommitTouched = false
         await gone?.close()
         tunnel?.close()
         tunnel = nil

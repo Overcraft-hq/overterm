@@ -17,16 +17,18 @@ package enum SQLTransactions {
     package static let postgresProbe = "SELECT (now() <> statement_timestamp())::text"
 
     /// What the statements run here say of the connection: a transaction
-    /// open, and — MySQL and MariaDB — autocommit turned off
-    /// (`SET autocommit = 0`), after which every statement but one that
-    /// ends a transaction leaves one open.
+    /// open, and — MySQL and MariaDB — whether any statement named
+    /// autocommit, in any form or value. Its value isn't read: once named,
+    /// a transaction may be open after any statement, so each one but a
+    /// transaction's end leaves one open, and nothing here starts one of
+    /// its own (the count) until the connection is opened again.
     package struct State: Equatable, Sendable {
         package var open: Bool
-        package var autocommitOff = false
+        package var autocommitTouched = false
 
-        package init(open: Bool, autocommitOff: Bool = false) {
+        package init(open: Bool, autocommitTouched: Bool = false) {
             self.open = open
-            self.autocommitOff = autocommitOff
+            self.autocommitTouched = autocommitTouched
         }
     }
 
@@ -43,6 +45,7 @@ package enum SQLTransactions {
         var state = state
         for statement in statements {
             let text = SQLText.stripped(statement).uppercased()
+            if mysql, namesAutocommit(text) { state.autocommitTouched = true }
             let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
             guard let first = words.first?.trimmingCharacters(in: CharacterSet(charactersIn: ";")) else { continue }
             let second = words.dropFirst().first?.trimmingCharacters(in: CharacterSet(charactersIn: ";"))
@@ -56,59 +59,30 @@ package enum SQLTransactions {
             case "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "GRANT", "REVOKE", "LOCK":
                 // MySQL's and MariaDB's commit by themselves.
                 if mysql { state.open = false }
-            case "SET" where mysql && autocommitValue(in: text) != nil:
-                // autocommit = 1 commits what is open only when it was off;
-                // = 0 leaves it, and makes every statement after it open one.
-                if autocommitValue(in: text) == true {
-                    if state.autocommitOff { state.open = false }
-                    state.autocommitOff = false
-                } else {
-                    state.autocommitOff = true
-                }
             default:
-                // With autocommit off, any other statement — a read too — opens one.
-                if mysql, state.autocommitOff { state.open = true }
+                // Autocommit named, a SET of it too: this may have opened
+                // one. A SET never closes one.
+                if mysql, state.autocommitTouched { state.open = true }
             }
         }
         return state
     }
 
-    /// A MySQL `SET`'s session autocommit: true for on (1, ON, TRUE),
-    /// false for anything else — off, or a value not read here (an
-    /// expression, a string, a variable) taken as off —, nil when it
-    /// doesn't set the session's (a user variable `@autocommit`, GLOBAL's,
-    /// PERSIST's). `text` is stripped and upper-cased. Pure.
-    package static func autocommitValue(in text: String) -> Bool? {
-        var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard rest.hasPrefix("SET"), rest.dropFirst(3).first?.isWhitespace == true else { return nil }
-        rest = rest.dropFirst(3)
-        while rest.hasSuffix(";") { rest = rest.dropLast() }
-        // A leading SESSION or LOCAL is the list's first assignment's.
-        var found: Bool?
-        for assignment in rest.split(separator: ",") {
-            guard let equals = assignment.firstIndex(of: "=") else { continue }
-            var target = assignment[..<equals].trimmingCharacters(in: .whitespaces)
-            if target.hasSuffix(":") { target = String(target.dropLast()).trimmingCharacters(in: .whitespaces) }
-            for scope in ["SESSION ", "LOCAL ", "@@SESSION.", "@@LOCAL.", "@@"] where target.hasPrefix(scope) {
-                target = String(target.dropFirst(scope.count)).trimmingCharacters(in: .whitespaces)
-                break
-            }
-            guard target == "AUTOCOMMIT" else { continue }
-            let value = assignment[assignment.index(after: equals)...].trimmingCharacters(in: .whitespaces)
-            found = ["1", "ON", "TRUE"].contains(value)
-        }
-        return found
+    /// Whether a statement names autocommit anywhere outside its strings
+    /// and comments. `text` is stripped and upper-cased. Pure.
+    package static func namesAutocommit(_ text: String) -> Bool {
+        text.range(of: #"(^|[^A-Z0-9_$])AUTOCOMMIT([^A-Z0-9_$]|$)"#, options: .regularExpression) != nil
     }
 
     /// The state after a run that stopped partway: `ran`, the statements
     /// that answered, and `uncertain`, the one that failed — perhaps
     /// partly done — whose effect is taken only where it keeps a
-    /// transaction open or autocommit off; what came after it never ran.
+    /// transaction open or autocommit named; what came after it never ran.
     package static func after(ran: [String], uncertain: String?, from state: State, kind: DatabaseKind) -> State {
         let done = after(ran, from: state, kind: kind)
         guard let uncertain else { return done }
         let maybe = after(ran + [uncertain], from: state, kind: kind)
-        return State(open: done.open || maybe.open, autocommitOff: done.autocommitOff || maybe.autocommitOff)
+        return State(open: done.open || maybe.open, autocommitTouched: done.autocommitTouched || maybe.autocommitTouched)
     }
 
     /// PostgreSQL's answer to `postgresProbe`; nil when it said nothing usable.
