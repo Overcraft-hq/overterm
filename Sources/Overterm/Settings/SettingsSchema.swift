@@ -975,7 +975,7 @@ package enum SettingsSchema {
             key: "notes.keepChanges", section: .notes, group: "Editing", title: "Keep a copy before Overterm changes a closed note",
             help:
                 "A task ticked from the Tasks list, a line added to today's note, the links a move writes again: Overterm writes into notes no tab has open, which no Undo reaches. On: the note's text before is kept in Overterm's own folder — outside the vault, the last 20 changes for a week at most — and View ▸ Notes ▸ Undo Overterm’s Last Note Change… puts it back while the note still says what Overterm wrote. Off: none kept, and those kept are deleted.",
-            kind: .toggle, defaultValue: .bool(false), requires: "notes.enabled"),
+            kind: .toggle, defaultValue: .bool(true), requires: "notes.enabled"),
         SettingSpec(
             key: "notes.remoteImages", section: .notes, group: "Reading", title: "Load remote images",
             help:
@@ -1020,7 +1020,7 @@ package enum SettingsSchema {
             key: "database.countBeforeWrite", section: .database, group: "Queries", title: "Count the rows an UPDATE or DELETE changes, and ask",
             help:
                 "Before a console's UPDATE or DELETE is sent, the same table and WHERE are counted and the question says how many rows it changes on which connection. A statement over several tables, or one picking its rows with ORDER BY or LIMIT, is asked about saying it couldn't be counted.",
-            kind: .toggle, defaultValue: .bool(false), requires: "database.enabled"),
+            kind: .toggle, defaultValue: .bool(true), requires: "database.enabled"),
         SettingSpec(
             key: "database.agentAccess", section: .database, group: "Agents", title: "Agents can read the databases and buckets",
             help:
