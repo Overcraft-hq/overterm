@@ -30,8 +30,9 @@ package final class APIRequestModel: ObservableObject {
     /// What the last "Move to a secret" said: where the value went, or why
     /// it couldn't.
     @Published package var secretNote: String?
-    /// An earlier response compared with the latest (API-G3), in a sheet.
-    @Published package var comparing: APIHistoryEntry?
+    /// An earlier response, or the baseline, compared with the latest
+    /// (API-G3, API-N1), in a sheet.
+    @Published package var comparing: APIComparison?
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?
@@ -244,6 +245,50 @@ package final class APIRequestModel: ObservableObject {
     package func difference(from older: APIHistoryEntry) -> (text: String, added: Int, removed: Int)? {
         guard let latest = history.first, latest.id != older.id else { return nil }
         return APIHistory.difference(from: older, to: latest)
+    }
+
+    /// `older` against the latest response, in the sheet.
+    package func compare(with older: APIHistoryEntry) {
+        comparing = APIComparison(
+            title: "The response at \(APIHistory.time(older.sent)) against the latest", difference: difference(from: older), cut: older.cut)
+    }
+
+    // MARK: Baseline (API-N1)
+
+    /// The response kept to compare later ones with; nil for none.
+    package var baseline: APIBaseline? { workspace?.baseline(for: url) }
+
+    /// The latest response becomes the baseline.
+    package func keepLatestAsBaseline() {
+        guard let latest = history.first else { return }
+        workspace?.keepBaseline(latest, for: url)
+        objectWillChange.send()
+    }
+
+    /// The baseline against the latest response, in the sheet: the fields
+    /// it ignores left out.
+    package func compareWithBaseline() {
+        guard let baseline, let latest = history.first else { return }
+        comparing = APIComparison(
+            title: "The latest response against the baseline kept at \(APIHistory.time(baseline.entry.sent))",
+            difference: latest.id == baseline.entry.id ? nil : baseline.difference(to: latest), cut: baseline.entry.cut || latest.cut,
+            note: baseline.note)
+    }
+
+    /// Asks which JSON fields the comparison leaves out (ids, timestamps).
+    package func editBaselineIgnored() {
+        guard let workspace, let baseline else { return }
+        let url = url
+        workspace.actions?.prompt("Fields to Ignore — e.g. id, createdAt, items.updatedAt", baseline.ignored.joined(separator: ", ")) {
+            [weak self] text in
+            workspace.setBaselineIgnored(APIBaseline.fields(text), for: url)
+            self?.objectWillChange.send()
+        }
+    }
+
+    package func clearBaseline() {
+        workspace?.clearBaseline(for: url)
+        objectWillChange.send()
     }
 
     package func send() {

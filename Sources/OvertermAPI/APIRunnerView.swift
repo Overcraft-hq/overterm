@@ -40,7 +40,28 @@ package struct APIRunnerView: View {
             }
         }
         .accessibilityIdentifier("apiRunner")
+        .sheet(isPresented: Binding(get: { baselineReport != nil }, set: { if !$0 { baselineReport = nil } })) {
+            VStack(alignment: .leading, spacing: 10) {
+                ScrollView {
+                    Text(verbatim: baselineReport ?? "")
+                        .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minWidth: 520, minHeight: 280)
+                HStack {
+                    Button("Copy") { copy(baselineReport ?? "") }
+                    Spacer()
+                    Button("Done") { baselineReport = nil }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(16)
+            .accessibilityIdentifier("apiRunnerBaselineReport")
+        }
     }
+
+    /// The run compared with its baselines, shown in a sheet; nil for none.
+    @State private var baselineReport: String?
 
     /// How the next run goes (API-G8) — Run Again and the panel's Run take
     /// it; an agent's api_run doesn't — and the report of this one.
@@ -69,6 +90,19 @@ package struct APIRunnerView: View {
             .disabled(runner.isRunning || !runner.hasRun)
             .help("This run, masked as agents are told it: each request's status, time and failing tests")
             .accessibilityIdentifier("apiRunnerReport")
+            // API-N1: each request's response against its baseline.
+            Menu("Baselines") {
+                Button("Compare Run with Baselines") {
+                    let lines = APIRunComparison.compare(runner.entries, baselines: workspace.baselines)
+                    baselineReport = APIMCP.redact(APIRunComparison.text(lines, title: runner.title), workspace.allSecretValues())
+                }
+                Button("Keep This Run as Baselines") { workspace.keepBaselines(of: runner.entries) }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(runner.isRunning || !runner.hasRun)
+            .help("Keep each response of this run to compare later runs with, or compare this one with those kept")
+            .accessibilityIdentifier("apiRunnerBaselines")
         }
         .font(.system(size: ChromeMetrics.text(11.5)))
         .foregroundStyle(theme.text2)

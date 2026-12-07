@@ -35,8 +35,8 @@ package struct APIResponseView: View {
                 placeholder
             }
         }
-        .sheet(item: $model.comparing) { older in
-            APIHistoryDiffView(older: older, difference: model.difference(from: older), theme: theme) { model.comparing = nil }
+        .sheet(item: $model.comparing) { comparison in
+            APIHistoryDiffView(comparison: comparison, theme: theme) { model.comparing = nil }
         }
     }
 
@@ -112,13 +112,28 @@ package struct APIResponseView: View {
             }
             if model.isSending { ProgressView().controlSize(.small).scaleEffect(0.7) }
             Spacer()
-            // The responses before this one, this session (API-G3).
+            // The responses before this one, this session (API-G3), and the
+            // baseline kept to compare with (API-N1).
             let earlier = Array(model.history.dropFirst())
-            if !earlier.isEmpty {
+            if !model.history.isEmpty {
                 Menu {
-                    Section("Compare the Latest With") {
-                        ForEach(earlier) { entry in
-                            Button(entry.title) { model.comparing = entry }
+                    if let baseline = model.baseline {
+                        Section("Baseline — kept at \(APIHistory.time(baseline.entry.sent))" as String) {
+                            Button("Compare the Latest with the Baseline") { model.compareWithBaseline() }
+                            Button(baseline.ignored.isEmpty ? "Ignore Fields…" : "Ignored: \(baseline.ignored.joined(separator: ", "))…" as String) {
+                                model.editBaselineIgnored()
+                            }
+                            Button("Keep the Latest as the Baseline") { model.keepLatestAsBaseline() }
+                            Button("Forget the Baseline") { model.clearBaseline() }
+                        }
+                    } else {
+                        Button("Keep the Latest as the Baseline") { model.keepLatestAsBaseline() }
+                    }
+                    if !earlier.isEmpty {
+                        Section("Compare the Latest With") {
+                            ForEach(earlier) { entry in
+                                Button(entry.title) { model.compare(with: entry) }
+                            }
                         }
                     }
                 } label: {
