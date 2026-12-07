@@ -456,6 +456,7 @@ package enum KeyCommands {
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
         // NOTE-N8: no key by default; bindable.
         .init("notes.revertLastChange", "Undo Overterm’s Last Note Change…", group: "Panels"),
+        .init("notes.gitHistory", "This Note’s Git History", group: "Panels"),
         // NOTE-N7: no keys by default; bindable.
         .init("notes.reviewNote", "Review Note for This Pull Request", group: "Panels"),
         .init("notes.postReviewNote", "Post Review Note as a Comment…", group: "Panels"),
