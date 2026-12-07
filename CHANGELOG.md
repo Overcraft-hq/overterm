@@ -412,6 +412,7 @@ version is tagged `v<version>`.
 - Activity: Listening says "published by ngrok" (or cloudflared, ssh -R…) for a port a tunnel client reaches, and its tooltip says who can reach it from outside
 - API client: a gRPC request is called as gRPC by an agent's api_send and the Runner, and agents read a GraphQL or gRPC request's schema with api_schema
 - API client: a response can be kept as a request's baseline and later ones compared with it, ids and timestamps ignored — in the response's history menu, the Runner's Baselines menu, and agents' api_compare
+- Notes: ⌘K finds notes by name or alias once you type, and offers Create Note “…” when no note has that name
 
 ## 1.6.8 — 2026-11-26
 

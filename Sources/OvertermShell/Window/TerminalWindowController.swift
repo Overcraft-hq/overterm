@@ -4862,6 +4862,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         items += databasePaletteItems()
         items += apiPaletteItems()
         items += layoutPaletteItems()
+        items += notePaletteItems(matching: query)
         // Keys as bound now; then every menu command not offered yet, and
         // every setting (issue-tracker#22).
         items = PaletteCommands.withLiveKeys(items)
