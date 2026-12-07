@@ -170,8 +170,10 @@ extension E2ERunner {
             await pause(0.2)
         }
         if let window = view.window, let content = window.contentView {
-            let frame = view.convert(view.bounds, to: content)
-            check("the canvas is inside the window \(when)", frame.maxX <= content.bounds.width + 0.5, "canvas \(frame), window \(content.bounds.width)")
+            // Once the column's opening has laid it out: mid-animation the
+            // pane is still being given its width.
+            let inside = await eventually(3) { view.convert(view.bounds, to: content).maxX <= content.bounds.width + 0.5 }
+            check("the canvas is inside the window \(when)", inside, "canvas \(view.convert(view.bounds, to: content)), window \(content.bounds.width)")
         }
         check("the canvas fits its pane \(when)", fits, "view \(width), page \(last.page), box \(last.width), Excalidraw \(last.appWidth)")
     }
