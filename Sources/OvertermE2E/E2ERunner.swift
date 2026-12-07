@@ -738,6 +738,31 @@ package final class E2ERunner {
         defer { server.stop() }
         let checkout = out("shop")
         let root = checkout.appendingPathComponent("bruno", isDirectory: true)
+        // The scratch folder is under /var, which is /private/var: the
+        // editor and the tree may hold either spelling, so paths are
+        // compared by their real place (realpath, which keeps /private —
+        // resolvingSymlinksInPath drops it).
+        func real(_ url: URL) -> String {
+            guard let resolved = realpath(url.path, nil) else { return url.standardizedFileURL.path }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }
+        // In any collection read: the one picked may be another (an import's,
+        // My Requests) by the time it is asked.
+        func treeItem(_ url: URL) -> APIItem? {
+            let wanted = real(url)
+            func find(_ item: APIItem) -> APIItem? {
+                if real(item.url) == wanted { return item }
+                for child in item.children ?? [] {
+                    if let found = find(child) { return found }
+                }
+                return nil
+            }
+            for collection in app.apiWorkspace.collections {
+                if let found = find(collection.tree) { return found }
+            }
+            return nil
+        }
         func write(_ path: String, _ text: String) {
             let url = root.appendingPathComponent(path)
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -989,7 +1014,9 @@ package final class E2ERunner {
         // A failing assertion is a failure, said.
         let missing = root.appendingPathComponent("Users/Missing.bru")
         app.openInEditor(missing)
-        check("the second request opens", await eventually(3) { editor.active?.url == missing && editor.active?.request != nil })
+        check(
+            "the second request opens", await eventually(3) { editor.active?.url.map(real) == real(missing) && editor.active?.request != nil },
+            "\(editor.active?.url?.path ?? "none") request \(editor.active?.request != nil)")
         if let second = editor.active?.request {
             // The tree's ⌘↩ above sent it already: wait for this send's result, not that one.
             let earlier = second.result
@@ -1084,10 +1111,13 @@ package final class E2ERunner {
         write("Order/One.bru", BruFile.newRequest(name: "One", url: "{{baseUrl}}/one", seq: 1).text)
         write("Order/Two.bru", BruFile.newRequest(name: "Two", url: "{{baseUrl}}/two", seq: 2).text)
         api.loadNow()
+        // The shop's collection picked, as the panel shows it: an import's may
+        // be picked by now, and Move Down reorders within the picked one.
+        if let shop = api.collections.first(where: { real($0.root) == real(root) }) { api.selectedRoot = shop.root }
         let one = root.appendingPathComponent("Order/One.bru")
         let two = root.appendingPathComponent("Order/Two.bru")
         app.openInEditor(one)
-        if let item = api.treeItem(atPath: one.standardizedFileURL.path), let editor = app.editor,
+        if let item = treeItem(one), let editor = app.editor,
             await eventually(3, { editor.active?.url?.lastPathComponent == "One.bru" && editor.active?.request != nil }),
             let model = editor.active?.request
         {
@@ -1095,19 +1125,23 @@ package final class E2ERunner {
             check("Move Down is done", (try? app.reorderAPIItem(item, to: 1)) != nil)
             api.loadNow()
             check(
-                "…and the order is the new one", api.treeItem(atPath: root.appendingPathComponent("Order").standardizedFileURL.path)?.children?.map(\.name) == ["Two", "One"],
-                "\(api.treeItem(atPath: root.appendingPathComponent("Order").standardizedFileURL.path)?.children?.map(\.name) ?? [])")
+                "…and the order is the new one", treeItem(root.appendingPathComponent("Order"))?.children?.map(\.name) == ["Two", "One"],
+                "\(treeItem(root.appendingPathComponent("Order"))?.children?.map(\.name) ?? [])")
             let saved = (try? String(contentsOf: one, encoding: .utf8)) ?? ""
             check("…the unsaved edit saved first, its seq the new one", saved.contains("one?kept=1") && saved.contains("seq: 2"), saved)
         } else {
-            check("the request to move opens", false)
+            check(
+                "the request to move opens", false,
+                "\(treeItem(one) != nil) \(app.editor?.active?.url?.path ?? "none"), collections \(api.collections.map(\.root.path)), picked \(api.selectedRoot?.path ?? "none")")
         }
-        if let item = api.treeItem(atPath: two.standardizedFileURL.path) {
+        if let item = treeItem(two) {
             let moved = try? app.moveAPIItem(item, into: root.appendingPathComponent("Users"))
             check(
                 "Move to Folder moves the file", moved.map { FileManager.default.fileExists(atPath: $0.path) } == true && !FileManager.default.fileExists(atPath: two.path),
                 moved?.path ?? "nil")
             if let moved { try? FileManager.default.removeItem(at: moved) }
+        } else {
+            check("the request to move is in the tree", false)
         }
         try? FileManager.default.removeItem(at: root.appendingPathComponent("Order"))
         api.setRoot(shownRoot)
