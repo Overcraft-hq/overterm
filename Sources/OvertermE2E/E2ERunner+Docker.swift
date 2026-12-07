@@ -683,7 +683,7 @@ extension E2ERunner {
             "\(titles(volumeVerbs, .button))")
         check(
             "the rest behind More",
-            titles(volumeVerbs, .more) == ["Shell in a Tab", "Import Into a New Volume…", "Copy Name", "Copy Mountpoint"],
+            titles(volumeVerbs, .more) == ["Shell in a Tab", "Import Into a New Volume…", "New Volume…", "Copy Name", "Copy Mountpoint"],
             "\(titles(volumeVerbs, .more))")
         check("and removal last", titles(volumeVerbs, .remove) == ["Remove…"])
         volumeVerbs.first { $0.title == "Shell in a Tab" }?.perform()
