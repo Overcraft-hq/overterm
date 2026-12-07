@@ -434,6 +434,7 @@ CHANGELOG.md
 - Database: Ask Why on a failed statement, Ask an Agent About This Statement in the result bar, and Ask an Agent About This Query… or This Wait… on a Slow Queries or Locks row — the engine and version, the statement with its secrets masked, the error, and its tables' columns, keys and indexes go to Ask an Agent's sheet; selected rows only if you tick them
 - Database: a result with a date, number or text column and numbers beside it can be drawn — the result bar's chart button shows lines or bars over the rows fetched, the column along the bottom, the values and a column to split them into series picked above it
 - Database: the Server page's Overview draws its numbers over time while it shows — connections against their limit, transactions or queries a second, cache hit, sessions waiting on a lock, replica lag (PostgreSQL, MySQL, MariaDB, Redis) — the last half hour, in memory only
+- Database: a result of one table's rows follows its foreign keys — Go to Referenced Row on a key's cell opens the row it points at, and Rows Referencing This lists each table pointing at the row and opens its rows, each in a result tab of its own (PostgreSQL, MySQL, MariaDB, SQLite)
 
 ## 1.6.8 — 2026-11-26
 
