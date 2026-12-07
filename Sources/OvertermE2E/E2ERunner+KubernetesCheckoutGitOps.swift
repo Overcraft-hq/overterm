@@ -427,6 +427,16 @@ extension E2ERunner {
                 !request.isWatch && ["/apis/apps/v1/deployments", "/apis/apps/v1/statefulsets", "/apis/apps/v1/daemonsets", "/apis/argoproj.io/v1alpha1/rollouts"].contains(request.path)
             }
         }
+        /// Before a binding: the rail's pulse, following the checkout's
+        /// namespace while it has none, has made its reads (its list, then
+        /// its watch) — its list landing after `forgetRequests` was counted
+        /// against the binding made next.
+        func pulseSettled() async {
+            _ = await eventually(10) {
+                guard let scope = panel.pulse.scope, scope.hasPrefix("fake-dev · "), let namespace = scope.components(separatedBy: " · ").last else { return true }
+                return spoke.requests.contains { $0.isWatch && $0.path == "/api/v1/namespaces/\(namespace)/events" }
+            }
+        }
         /// What the rail may read: its bound namespace's rows, one object's GET there, option B's rows, discovery.
         func checkReads(_ part: String, bound namespace: String) {
             let requests = spoke.requests.filter { !$0.isDiscovery }
@@ -435,7 +445,9 @@ extension E2ERunner {
                 !request.path.contains("/namespaces/\(namespace)/") && !listedAcross().contains(request) && request.path != "/api/v1/namespaces"
                     && !request.path.hasSuffix("/customresourcedefinitions")
             }
-            check("\(part): only the bound namespace, one object's GET there, and the workloads' marks across the cluster", outside.isEmpty, "\(outside.map(\.path))")
+            check(
+                "\(part): only the bound namespace, one object's GET there, and the workloads' marks across the cluster", outside.isEmpty,
+                "\(outside.map { "\($0.path) \($0.isWatch ? "watch" : "list")" }), the pulse on \(panel.pulse.scope ?? "nothing")")
             check("\(part): GETs only", requests.allSatisfy { $0.method == "GET" })
             check("\(part): never a Secret, a ConfigMap or an Application", !requests.contains { $0.path.contains("/secrets") || $0.path.contains("/configmaps") || $0.path.contains("/applications") })
             check("\(part): the marks' rows never watched, never whole", listedAcross().allSatisfy { $0.query["includeObject"] == "Metadata" })
@@ -570,6 +582,7 @@ extension E2ERunner {
         let fleetReal = FileTreeModel.realPath(fleet.repo)
         check("the panel follows the config checkout", await eventually(10) { panel.checkout.map(FileTreeModel.realPath) == fleetReal })
         app.showKubernetesPanel(nil)
+        await pulseSettled()
         spoke.forgetRequests()
         check(
             "bound to fake-dev/team-0, its Helm-installed agent",
@@ -612,6 +625,7 @@ extension E2ERunner {
         let relayReal = FileTreeModel.realPath(relay.repo)
         check("the panel follows the relay checkout", await eventually(10) { panel.checkout.map(FileTreeModel.realPath) == relayReal })
         app.showKubernetesPanel(nil)
+        await pulseSettled()
         spoke.forgetRequests()
         check(
             "the relay checkout bound to fake-dev/team-0, its Helm-installed agent",
