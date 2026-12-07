@@ -123,8 +123,12 @@ final class NoteLinksTests: XCTestCase {
         XCTAssertNil(NoteCodeReference(path: "src/missing.swift").resolve(in: root))
         XCTAssertNil(NoteCodeReference(path: "src", line: 1).resolve(in: root), "a folder isn't a file")
         XCTAssertNil(NoteCodeReference(path: "src/out.txt", line: 1).resolve(in: root), "a link out of the checkout")
-        XCTAssertEqual(NoteCodeReference.checkout(fromProperty: root.path)?.path, root.path)
-        XCTAssertNil(NoteCodeReference.checkout(fromProperty: "relative/path"))
+        XCTAssertEqual(NoteCodeReference.checkout(fromProperty: root.path, known: [root])?.path, root.path)
+        XCTAssertEqual(NoteCodeReference.checkout(fromProperty: root.path + "/", known: [root])?.path, root.path)
+        XCTAssertNil(NoteCodeReference.checkout(fromProperty: "relative/path", known: [root]))
+        XCTAssertNil(NoteCodeReference.checkout(fromProperty: root.path, known: []), "a folder no window knows isn't a checkout")
+        XCTAssertNil(NoteCodeReference.checkout(fromProperty: "/etc", known: [root]))
+        XCTAssertNil(NoteCodeReference.checkout(fromProperty: root.appendingPathComponent("src").path, known: [root]), "a folder inside isn't the checkout")
     }
 
     func testTheExcerptNumbersTheLinesAround() {

@@ -5,10 +5,13 @@ import AppKit
 /// a click in Live Preview, F12 in the text, the reading view's inline code.
 extension EditorViewController {
     /// The checkout a note's code references are read against: its own
-    /// `checkout:` property (a branch note has one), else the window's.
+    /// `checkout:` property (a branch note has one) when that is a checkout
+    /// the app's windows know, else the window's.
     package func noteCheckout(of buffer: EditorBuffer) -> URL? {
         let properties = NoteParser.parse(buffer.storage.string).properties
-        return NoteCodeReference.checkout(fromProperty: properties["checkout"]?.display) ?? workspaceRoot?()
+        let window = workspaceRoot?()
+        let known = BranchNotes.shared.repos.keys.map { URL(fileURLWithPath: $0, isDirectory: true) } + (window.map { [$0] } ?? [])
+        return NoteCodeReference.checkout(fromProperty: properties["checkout"]?.display, known: known) ?? window
     }
 
     /// The code reference at `index` of the note, resolved to its file; nil

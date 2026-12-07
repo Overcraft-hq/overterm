@@ -117,14 +117,20 @@ package struct NoteCodeReference: Equatable, Hashable, Sendable {
     }
 
     /// The checkout a note's references are read against: its `checkout:`
-    /// property (a branch note's, `~` expanded) when that is a folder.
-    package static func checkout(fromProperty value: String?) -> URL? {
+    /// property (a branch note's, `~` expanded) when that is one of the
+    /// app's own checkouts, `known` — the windows' worktrees. A note is
+    /// anyone's text (synced, an agent's): its property never makes a
+    /// folder elsewhere on the Mac readable through a hover. Pure.
+    package static func checkout(fromProperty value: String?, known: [URL]) -> URL? {
         guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
         let path = (value as NSString).expandingTildeInPath
         guard path.hasPrefix("/") else { return nil }
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else { return nil }
-        return URL(fileURLWithPath: path, isDirectory: true)
+        func key(_ url: URL) -> String {
+            let path = url.standardizedFileURL.path
+            return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        }
+        let wanted = key(URL(fileURLWithPath: path, isDirectory: true))
+        return known.first { key($0) == wanted }
     }
 
     /// Copy Link for Notes: `file`'s place relative to `root` (a file
