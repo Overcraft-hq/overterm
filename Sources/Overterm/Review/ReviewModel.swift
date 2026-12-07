@@ -30,6 +30,9 @@ package final class ReviewModel: ObservableObject, Identifiable {
     /// The roots it touches and their plans (Terraform, stage 2f).
     /// Terraform's section of the review (`ReviewModel.terraform`), made when first asked.
     package var terraformStorage: AnyObject?
+    /// The Runner's run of the requests this review changes (API-N9), for
+    /// Post Results: only that run's results are posted as this review's.
+    @Published package var apiRun: UUID?
 
     @Published package private(set) var phase: Phase = .loading
     /// `?`'s sheet of the page's keys (`ReviewKey`): any key closes it.

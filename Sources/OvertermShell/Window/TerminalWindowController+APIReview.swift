@@ -1,0 +1,69 @@
+import AppKit
+
+// MARK: A review's API section (API-N9)
+
+extension TerminalWindowController {
+    package var apiReviewActions: APIReviewActions {
+        APIReviewActions(
+            run: { [weak self] review in self?.runAPIReview(review) },
+            post: { [weak self] review in self?.postAPIReview(review) },
+            open: { [weak self] review, path in self?.openInEditor(review.root.appendingPathComponent(path)) },
+            pullRequest: { [weak self] review in self?.terraformReviewPullRequest(review) },
+            hasRun: { [weak self] review in
+                guard let self, let run = review.apiRun else { return false }
+                let runner = self.apiWorkspace.runner
+                return runner.runID == run && runner.hasRun && !runner.isRunning
+            })
+    }
+
+    /// The requests the review changes that are still there, in the
+    /// Runner: the review's checkout's files as they are now — asked first
+    /// on production as any run is (API-G1).
+    package func runAPIReview(_ review: ReviewModel) {
+        guard Settings.shared.apiEnabled else { return NSSound.beep() }
+        let urls = APIReview.requests(review.files).filter { $0.kind != .deleted }.map { review.root.appendingPathComponent($0.path) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        for url in urls { apiWorkspace.ensureLoaded(for: url) }
+        guard let first = urls.first, let collection = apiWorkspace.collection(containing: first) else {
+            return alert("Nothing to run", "None of the requests this review changes is in a Bruno collection of this checkout.")
+        }
+        // One collection a run: the first's — a change touching two runs each in turn.
+        let items = urls.compactMap { collection.item(at: $0) }
+        guard !items.isEmpty else { return alert("Nothing to run", "The changed requests aren't in “\(collection.name)” as it was read.") }
+        let title = "\(collection.name) — \(review.title)"
+        apiWorkspace.confirmRun(items, title: title, in: collection) { [weak self, weak review] environment in
+            guard let self else { return }
+            let id = self.apiWorkspace.runner.run(items, title: title, in: collection, workspace: self.apiWorkspace, environment: environment)
+            review?.apiRun = id
+            self.hideReviewPage(focus: false)
+            self.rightPane.mode = .runner
+            if self.diffItem?.isCollapsed == true { self.toggleDiff(nil) }
+            self.updateRightPaneVisibility()
+        }
+    }
+
+    /// The Runner's run of the review's requests, as a comment on its pull
+    /// request: masked as agents are told it, shown first, posted by `gh`.
+    package func postAPIReview(_ review: ReviewModel) {
+        guard let number = terraformReviewPullRequest(review) else { return NSSound.beep() }
+        let runner = apiWorkspace.runner
+        guard let run = review.apiRun, runner.runID == run, runner.hasRun, !runner.isRunning else {
+            return alert("Nothing to post", "Run the changed requests first: the comment is the Runner's results of that run.")
+        }
+        let report = APIRunReport.markdown(runner.report, secrets: apiWorkspace.allSecretValues())
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let head = await Self.commit(of: "HEAD", in: review.root)
+            let text = APIReview.comment(report: report, checkout: review.root.lastPathComponent, head: head)
+            let confirmation = WriteConfirmation(
+                title: "Post to pull request #\(number)?", scope: "GitHub · a comment everyone who can read the pull request sees", production: false,
+                detail: "Posted as it reads here, masked as agents are told it:\n\n" + text, button: "Post")
+            guard await confirmation.ask(on: self.window) != nil else { return }
+            do {
+                _ = try await GitHub.run(["pr", "comment", "\(number)", "--body", text], in: review.root, timeout: 60)
+            } catch {
+                self.alert("Not posted", error.localizedDescription)
+            }
+        }
+    }
+}
