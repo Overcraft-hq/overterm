@@ -29,7 +29,7 @@ struct ServerTrendView: View {
             }
             Chart {
                 ForEach(Array(series.samples.enumerated()), id: \.offset) { _, sample in
-                    LineMark(x: .value("Time", sample.time), y: .value(series.name, sample.value))
+                    LineMark(x: .value("Time", sample.time), y: .value(series.name, sample.value), series: .value("Stretch", sample.segment))
                         .foregroundStyle(ObservabilityResultView.color(0))
                         .lineStyle(StrokeStyle(lineWidth: 1.4))
                 }

@@ -135,11 +135,14 @@ package struct ServerMeasure: Equatable, Sendable {
     /// A value as the chart's headline says it.
     package static func format(_ value: Double, unit: Unit) -> String {
         guard value.isFinite else { return "—" }
+        // Past what an Int holds exactly, a whole number is said in
+        // exponent form — never `Int(_:)` of a value it can't hold, a trap.
+        let whole: (Double) -> String = { $0.magnitude < 1e15 ? String(Int($0.rounded())) : String(format: "%.3g", $0) }
         switch unit {
-        case .count: return value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
+        case .count: return value.rounded() == value ? whole(value) : String(format: "%.1f", value)
         case .ratio: return OpsText.percent(value)
         case .seconds: return OpsText.duration(value)
-        case .perSecond: return value >= 100 ? "\(Int(value.rounded()))/s" : String(format: "%.1f/s", value)
+        case .perSecond: return value >= 100 ? whole(value) + "/s" : String(format: "%.1f/s", value)
         }
     }
 }
@@ -152,7 +155,15 @@ package struct ServerTrend: Equatable, Sendable {
     package struct Sample: Equatable, Sendable {
         package var time: Date
         package var value: Double
+        /// Its stretch of line: a new one after a gap in the readings (the
+        /// page hidden, a read failed), never a line drawn across it.
+        package var segment = 0
     }
+
+    /// The page's reading interval, and the gap past which a line breaks
+    /// and a counter's first rate isn't drawn: over it, an average.
+    package static let interval: TimeInterval = 5
+    package static let maxGap: TimeInterval = interval * 2.5
 
     package struct Series: Equatable, Sendable, Identifiable {
         package var name: String
@@ -178,13 +189,17 @@ package struct ServerTrend: Equatable, Sendable {
             if measure.cumulative {
                 let last = counters[measure.name]
                 counters[measure.name] = Sample(time: time, value: measure.value)
-                // The first reading, or a counter that went back (a restart): no rate yet.
-                guard let last, measure.value >= last.value, time.timeIntervalSince(last.time) > 0 else { continue }
+                // The first reading, a counter that went back (a restart), or
+                // one after a gap — a rate over it would be an average: no rate yet.
+                guard let last, measure.value >= last.value, time.timeIntervalSince(last.time) > 0, time.timeIntervalSince(last.time) <= Self.maxGap
+                else { continue }
                 value = (measure.value - last.value) / time.timeIntervalSince(last.time)
                 unit = .perSecond
             }
             if let at = series.firstIndex(where: { $0.name == measure.name }) {
-                series[at].samples.append(Sample(time: time, value: value))
+                let previous = series[at].samples.last
+                let segment = (previous?.segment ?? 0) + ((previous.map { time.timeIntervalSince($0.time) > Self.maxGap } ?? false) ? 1 : 0)
+                series[at].samples.append(Sample(time: time, value: value, segment: segment))
                 series[at].limit = measure.limit
                 if series[at].samples.count > Self.keep { series[at].samples.removeFirst(series[at].samples.count - Self.keep) }
             } else {
@@ -587,6 +602,8 @@ package enum OpsText {
 
     /// 0.004 → "4 ms", 75 → "1 min 15 s", 90061 → "1 d 1 h".
     package static func duration(_ seconds: Double) -> String {
+        // A reading no Int holds — a counter gone wrong — said, never trapped on.
+        guard seconds.isFinite, seconds.magnitude < 1e12 else { return seconds.isFinite ? String(format: "%.3g s", seconds) : "—" }
         if seconds < 1 { return "\(Int((seconds * 1000).rounded())) ms" }
         if seconds < 60 { return String(format: "%.1f s", seconds) }
         let whole = Int(seconds)
