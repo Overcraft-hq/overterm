@@ -82,11 +82,11 @@ extension E2ERunner {
         let snapshot = await tool("browser_snapshot", [:])
         check(
             "the snapshot goes into an open shadow root and a same-origin frame",
-            snapshot.contains("“Shadow button” · in a shadow root") && snapshot.contains("“Frame button” · in a frame")
-                && snapshot.contains("Read through"), snapshot)
+            snapshot.contains("“Shadow button” (in a component)") && snapshot.contains("“Frame button” (in a frame)")
+                && snapshot.contains("(read through"), snapshot)
         check(
             "…with each control's state and a select's options",
-            snapshot.contains("(disabled, checked)") && snapshot.contains("options: “France” | “Turkey”"), snapshot)
+            snapshot.contains("(disabled, checked)") && snapshot.contains("options: “France” (selected), “Turkey”"), snapshot)
         if BrowserAgentWorld.readsClosedShadowRoots {
             check("…and, on macOS 27, a closed shadow root", snapshot.contains("Closed root text"), snapshot)
         }
@@ -103,11 +103,11 @@ extension E2ERunner {
         check("browser_hover fires the page's mouseenter", hovered.contains("Tooltip shown"), String(hovered.prefix(600)))
 
         let field = ref(snapshot, "Word")
-        _ = await tool("browser_press_key", ["key": "o", "ref": field])
-        _ = await tool("browser_press_key", ["key": "k"])
-        let submitted = await tool("browser_press_key", ["key": "Enter"])
+        _ = await tool("browser_press", ["key": "o", "ref": field])
+        _ = await tool("browser_press", ["key": "k"])
+        let submitted = await tool("browser_press", ["key": "Enter"])
         check(
-            "browser_press_key types into the focused field and Enter submits its form",
+            "browser_press types into the focused field and Enter submits its form",
             submitted.hasPrefix("Pressed Enter (submitted).") && submitted.contains("Submitted: ok"), String(submitted.prefix(600)))
 
         let chosen = await tool("browser_select", ["ref": ref(snapshot, "France"), "values": ["Turkey"]])

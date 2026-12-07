@@ -30,7 +30,8 @@ package actor PostgresDriver: DatabaseCancelling {
 
     /// libpq's modes: prefer and require encrypt without checking whose
     /// certificate it is; verify-full checks it and the host's name.
-    package static func tls(_ mode: DatabaseSSLMode) throws -> PostgresConnection.Configuration.TLS {
+    /// `caFile`: a private CA's bundle Verify Full checks against (DB-G10).
+    package static func tls(_ mode: DatabaseSSLMode, caFile: String = "") throws -> PostgresConnection.Configuration.TLS {
         switch mode {
         case .disable: return .disable
         case .prefer, .require:
@@ -39,7 +40,7 @@ package actor PostgresDriver: DatabaseCancelling {
             let context = try NIOSSLContext(configuration: tls)
             return mode == .prefer ? .prefer(context) : .require(context)
         case .verifyFull:
-            return .require(try NIOSSLContext(configuration: .makeClientConfiguration()))
+            return .require(try NIOSSLContext(configuration: DatabaseTLSFiles.verifying(caFile: caFile)))
         }
     }
 
@@ -58,7 +59,7 @@ package actor PostgresDriver: DatabaseCancelling {
         guard connection == nil else { return }
         var configuration = PostgresConnection.Configuration(
             host: config.host, port: config.port ?? config.kind.defaultPort ?? 5432, username: config.user, password: password,
-            database: config.database.isEmpty ? nil : config.database, tls: try Self.tls(config.sslMode))
+            database: config.database.isEmpty ? nil : config.database, tls: try Self.tls(config.sslMode, caFile: config.caFile))
         // Through a tunnel the host is 127.0.0.1: the certificate is the database's.
         if let name = config.serverName { configuration.options.tlsServerName = name }
         do {

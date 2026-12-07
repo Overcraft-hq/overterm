@@ -40,13 +40,13 @@ package enum MCPToolAnnotations {
         var table: [String: Hints] = [:]
         func set(_ hints: Hints, _ names: [String]) { for name in names { table[name] = hints } }
         // The browser: a page is the open web, and its scripts run on a click.
-        set(.readsOutside, ["browser_snapshot", "browser_screenshot", "browser_console", "browser_network", "browser_tabs"])
-        set(.actsOutside, ["browser_navigate", "browser_click", "browser_type", "browser_evaluate", "browser_back", "browser_reload", "browser_tab_new"])
+        set(.readsOutside, ["browser_snapshot", "browser_screenshot", "browser_console", "browser_network", "browser_tabs", "browser_wait"])
+        set(.actsOutside, ["browser_navigate", "browser_click", "browser_type", "browser_press", "browser_evaluate", "browser_back", "browser_reload", "browser_tab_new"])
         set(.changes, ["browser_tab_select"])
         set(.destroys, ["browser_tab_close"])
         // Stage 9: waiting and reading change nothing; input runs the page's own handlers; storage writes are asked.
         set(.readsOutside, ["browser_wait", "browser_cookies", "browser_storage"])
-        set(.actsOutside, ["browser_scroll", "browser_hover", "browser_press_key", "browser_select", "browser_dialog", "browser_storage_set"])
+        set(.actsOutside, ["browser_scroll", "browser_hover", "browser_select", "browser_dialog", "browser_storage_set"])
         // The API client: a request goes wherever its URL says, any method.
         set(.reads, ["api_collections"])
         set(.actsOutside, ["api_send", "api_request", "api_run"])

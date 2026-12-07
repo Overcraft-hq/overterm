@@ -86,7 +86,10 @@ package struct DatabaseConnectionForm: View {
                 default: serverFields
                 }
                 Toggle("Read-only — refuse anything that writes", isOn: $connection.readOnly)
+                TextField("Group", text: $connection.group, prompt: Text(verbatim: "none — the panel lists it under this name"))
+                    .accessibilityIdentifier("databaseFormGroup")
                 productionField
+                agentFields
             }
             .formStyle(.grouped)
             .frame(minHeight: 300)
@@ -117,6 +120,27 @@ package struct DatabaseConnectionForm: View {
         }
     }
 
+    /// What agents may do here (DB-G3), under Settings ▸ Database's switches.
+    @ViewBuilder private var agentFields: some View {
+        Picker("Agents", selection: $connection.agentAccess) {
+            Text(verbatim: "As its class — \(DatabaseAgentAccess.standard(production: connection.isProduction).title)").tag(DatabaseAgentAccess?.none)
+            ForEach(DatabaseAgentAccess.allCases) { access in Text(verbatim: access.title).tag(DatabaseAgentAccess?.some(access)) }
+        }
+        .accessibilityIdentifier("databaseFormAgents")
+        if [.read, .ask].contains(connection.effectiveAgentAccess) {
+            Toggle(isOn: $connection.agentSeesSecrets) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Agents see columns named like secrets")
+                    Text(verbatim: "Off, a column named like password, token or secret is masked in an agent's rows — a guess by name: a column under another name isn't.")
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+                }
+            }
+        }
+        if !Settings.shared.databaseAgentAccess {
+            Text(verbatim: "Settings ▸ Database keeps agents off every connection.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+        }
+    }
+
     @ViewBuilder private var serverFields: some View {
         // A connection string pasted fills the fields; its password only the password's (DB-U5).
         TextField(
@@ -136,6 +160,19 @@ package struct DatabaseConnectionForm: View {
         TextField(connection.kind == .clickhouse ? "Database (default)" : "Database", text: $connection.database)
         Picker("SSL", selection: $connection.sslMode) {
             ForEach(DatabaseSSLMode.allCases) { Text($0.title).tag($0) }
+        }
+        // A private CA's bundle, for Verify Full (DB-G10).
+        if connection.sslMode == .verifyFull, DatabaseTLSFiles.kinds.contains(connection.kind) {
+            HStack {
+                TextField("CA bundle (optional — else the system's)", text: $connection.caFile)
+                Button("Choose…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseFiles = true
+                    panel.allowsOtherFileTypes = true
+                    if panel.runModal() == .OK, let url = panel.url { connection.caFile = (url.path as NSString).abbreviatingWithTildeInPath }
+                }
+            }
+            .accessibilityIdentifier("databaseFormCAFile")
         }
         Toggle("Through an SSH tunnel", isOn: $connection.sshEnabled)
         if connection.sshEnabled { sshFields }

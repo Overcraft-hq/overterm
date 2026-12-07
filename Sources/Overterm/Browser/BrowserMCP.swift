@@ -82,10 +82,13 @@ package struct BrowserNetworkReading {
     /// False where WebKit's resource-load delegate is missing.
     package var available: Bool
     package var url: URL?
+    /// Recorded by the fallback's scripts, not WebKit's delegate.
+    package var byScript: Bool
 
-    package init(log: BrowserNetworkLog, available: Bool, url: URL?) {
+    package init(log: BrowserNetworkLog, available: Bool, url: URL?, byScript: Bool = false) {
         self.log = log
         self.available = available
+        self.byScript = byScript
         self.url = url
     }
 }
@@ -455,7 +458,8 @@ package enum BrowserMCP {
         }
         let filter = BrowserNetworkFilter(text: arguments["filter"] as? String ?? "", failedOnly: arguments["failed_only"] as? Bool ?? false)
         let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 500)
-        return BrowserNetworkText.agentList(reading.log, page: page, filter: filter, limit: limit, shown: shown)
+        let list = BrowserNetworkText.agentList(reading.log, page: page, filter: filter, limit: limit, shown: shown)
+        return reading.byScript ? BrowserNetworkRecorder.scriptNote + "\n" + list : list
     }
 
     /// How a production-pinned tab's screenshot is asked: `MCPApprovals`,
@@ -479,7 +483,7 @@ package enum BrowserMCP {
         var parts: [String] = []
         if settings.browserAgentControl {
             parts.append(
-                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press_key, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests; browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. There is no viewport-size or emulated-media tool: Overterm has no device mode; the person can open the page in Safari for Responsive Design Mode."
+                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests; browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. There is no viewport-size or emulated-media tool: Overterm has no device mode; the person can open the page in Safari for Responsive Design Mode."
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }

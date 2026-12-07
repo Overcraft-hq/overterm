@@ -17,6 +17,12 @@ extension E2ERunner {
             "…with the keyboard in the address field",
             await eventually(2) { (self.window.firstResponder as? NSTextView)?.delegate === self.app.browser?.address },
             "\(window.firstResponder.map { "\(Swift.type(of: $0))" } ?? "nothing")")
+        // Opened while the close still animated: the close's end used to
+        // collapse it again a moment later, its button still lit.
+        await pause(0.8)
+        check(
+            "…and it stays open once the close's animation has ended",
+            app.browserItem?.isCollapsed == false && app.browserButton.isOpen, "collapsed \(app.browserItem?.isCollapsed as Any)")
         app.focusBrowserAddress(nil)
         check("asked again, it never shuts the column (⇧⌘B does)", app.browserItem?.isCollapsed == false)
         check("it is a command, in the menu", KeyCommands.byID["browser.focusAddress"] != nil && KeyCommands.byID["browser.focusAddress"]?.defaultKey == nil)
@@ -170,6 +176,12 @@ extension E2ERunner {
             }
             NSApp.sendAction(action, to: item.target, from: item)
         }
+        // BROW-G10: the page's own reload on save, over the setting (off by default).
+        let reloadItem = menu.items.first { $0.identifier?.rawValue == "browserTabReloadOnSave" }
+        check("the tab menu shows the page's reload on save as the setting's", reloadItem?.state == (Settings.shared.browserReloadOnSave ? .on : .off))
+        choose("browserTabReloadOnSave")
+        check("…and turns it the other way for this page alone", session.reloadsOnSave == !Settings.shared.browserReloadOnSave, "\(session.reloadsOnSave as Any)")
+        session.reloadsOnSave = nil
         choose("browserTabCopy")
         check("Copy Address puts the page's address on the clipboard", ImagePaste.pasteboard.string(forType: .string) == url.absoluteString)
         choose("browserTabDuplicate")

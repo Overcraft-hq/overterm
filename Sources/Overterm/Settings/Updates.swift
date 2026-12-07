@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 
 /// Is there a newer Overterm? The latest GitHub release of `repository`
 /// (private: asked through the user's gh), compared with this build's
@@ -14,7 +15,26 @@ package final class UpdateChecker: ObservableObject {
         package let version: String
         package let url: URL?
         package let dmgName: String?
+        /// The DMG's SHA-256 as the release publishes it, lowercase hex:
+        /// GitHub's digest of the asset, else the line the release notes
+        /// carry (`Scripts/release-notes.sh`). Nil when neither says one.
+        package var dmgDigest: String? = nil
     }
+
+    /// What the downloaded DMG's SHA-256 said against the release's (SET-G3).
+    package enum DownloadCheck: Equatable, Sendable {
+        /// The same: opened.
+        case matched
+        /// The release publishes none (one made before digests): opened, said unchecked.
+        case unpublished
+        /// Another: removed, never opened.
+        case mismatched(found: String)
+        /// The file couldn't be read: removed, never opened.
+        case unreadable
+    }
+
+    /// The last download's check, while `state` is `.downloaded`.
+    @Published package private(set) var downloadCheck: DownloadCheck?
 
     package enum State: Equatable {
         case idle, checking
@@ -257,16 +277,30 @@ package final class UpdateChecker: ObservableObject {
     }
 
     /// The release's DMG into ~/Downloads (through gh: the repository is
-    /// private), then opened — Finder mounts it; the app goes to Applications.
+    /// private), its SHA-256 checked against the release's (SET-G3), then
+    /// opened — Finder mounts it; the app goes to Applications. One that
+    /// doesn't match is removed, never opened. Installing it in place
+    /// waits on the signing decision (D-23, issue-tracker#55).
     package func download(_ release: Release, into folder: URL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]) async {
         state = .downloading(release)
+        downloadCheck = nil
         do {
             _ = try await GitHub.run(
                 ["release", "download", "v\(release.version)", "-R", Self.repository, "-p", "*.dmg", "-D", folder.path, "--clobber"],
                 in: FileManager.default.homeDirectoryForCurrentUser, timeout: nil)
             let dmg = folder.appendingPathComponent(release.dmgName ?? "Overterm-\(release.version).dmg")
-            state = .downloaded(dmg)
-            if !AppEnvironment.isIsolated { NSWorkspace.shared.open(dmg) }
+            // Hashed off the main thread: a DMG is tens of megabytes.
+            let expected = release.dmgDigest
+            let check = await Task.detached { UpdateChecker.verify(dmg, expected: expected) }.value
+            downloadCheck = check
+            guard let refusal = Self.refusal(check, name: dmg.lastPathComponent) else {
+                state = .downloaded(dmg)
+                if !AppEnvironment.isIsolated { NSWorkspace.shared.open(dmg) }
+                return
+            }
+            // Not what was published: never opened, never left to be.
+            try? FileManager.default.removeItem(at: dmg)
+            state = .failed(refusal)
         } catch {
             // As a check's: gh gone or signed out since is said beside the
             // switch, once, not in red too.
@@ -277,18 +311,84 @@ package final class UpdateChecker: ObservableObject {
 
     // MARK: Pure
 
-    /// `gh api …/releases/latest`: tag_name "v1.2.3", html_url, assets[].name.
+    /// `gh api …/releases/latest`: tag_name "v1.2.3", html_url,
+    /// assets[].name and .digest ("sha256:…"), and the notes' body.
     package nonisolated static func parse(latest data: Data) throws -> Release {
-        struct Asset: Decodable { let name: String }
+        struct Asset: Decodable {
+            let name: String
+            let digest: String?
+        }
         struct Latest: Decodable {
             let tag_name: String
             let html_url: String?
             let assets: [Asset]?
+            let body: String?
         }
         let latest = try JSONDecoder().decode(Latest.self, from: data)
         let version = latest.tag_name.hasPrefix("v") ? String(latest.tag_name.dropFirst()) : latest.tag_name
-        return Release(
-            version: version, url: latest.html_url.flatMap(URL.init), dmgName: latest.assets?.first { $0.name.hasSuffix(".dmg") }?.name)
+        let dmg = latest.assets?.first { $0.name.hasSuffix(".dmg") }
+        let fromAsset = dmg?.digest.flatMap { $0.hasPrefix("sha256:") ? sha256Hex(String($0.dropFirst("sha256:".count))) : nil }
+        let fromNotes = dmg.flatMap { asset in latest.body.flatMap { notesDigest($0, name: asset.name) } }
+        return Release(version: version, url: latest.html_url.flatMap(URL.init), dmgName: dmg?.name, dmgDigest: fromAsset ?? fromNotes)
+    }
+
+    /// 64 hex digits, lowercased; nil for anything else.
+    package nonisolated static func sha256Hex(_ text: String) -> String? {
+        let hex = text.trimmingCharacters(in: .whitespaces).lowercased()
+        return hex.count == 64 && hex.allSatisfy(\.isHexDigit) ? hex : nil
+    }
+
+    /// The release notes' line for `name` — "SHA-256 `Overterm-1.6.9.dmg`:
+    /// `<hex>`", as `Scripts/release-notes.sh` writes it.
+    package nonisolated static func notesDigest(_ body: String, name: String) -> String? {
+        let head = "SHA-256 `\(name)`: `"
+        for line in body.components(separatedBy: .newlines) {
+            guard let start = line.range(of: head) else { continue }
+            let rest = line[start.upperBound...]
+            guard let end = rest.firstIndex(of: "`") else { continue }
+            if let hex = sha256Hex(String(rest[..<end])) { return hex }
+        }
+        return nil
+    }
+
+    /// The file's SHA-256 against the release's, read a megabyte at a time.
+    package nonisolated static func verify(_ file: URL, expected: String?) -> DownloadCheck {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return .unreadable }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        // `read(upToCount:)` answers nil at the end of the file, not only
+        // empty data: only a throw is a file that couldn't be read.
+        while true {
+            let chunk: Data?
+            do { chunk = try handle.read(upToCount: 1 << 20) } catch { return .unreadable }
+            guard let chunk, !chunk.isEmpty else { break }
+            hasher.update(data: chunk)
+        }
+        let found = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        guard let expected else { return .unpublished }
+        return found == expected ? .matched : .mismatched(found: found)
+    }
+
+    /// Why a check refuses the download; nil when it may be opened.
+    package nonisolated static func refusal(_ check: DownloadCheck, name: String) -> String? {
+        switch check {
+        case .matched, .unpublished: nil
+        case .mismatched:
+            "\(name)'s SHA-256 isn't the one the release publishes, so it was removed, not opened. Try again, or download it from the release page."
+        case .unreadable: "\(name) couldn't be read to check its SHA-256, so it was removed, not opened."
+        }
+    }
+
+    /// What About says of a DMG opened: checked or not, then what to do.
+    package nonisolated static func downloadedText(_ name: String, check: DownloadCheck?) -> String {
+        let checked: String? =
+            switch check {
+            case .matched: "its SHA-256 matches the release's"
+            case .unpublished: "the release publishes no SHA-256, so it wasn't checked"
+            default: nil
+            }
+        let what = checked.map { " (\($0))" } ?? ""
+        return "Opened \(name)\(what) — drag Overterm to Applications, then relaunch."
     }
 
     /// SemVer's MAJOR.MINOR.PATCH, compared as numbers (1.10.0 > 1.9.0).

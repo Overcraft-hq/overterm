@@ -235,9 +235,11 @@ package enum BrowserAgentScripts {
             }
           }
         }
-        outer: for (const root of roots) {
+        let more = 0;
+        for (const root of roots) {
           for (const el of root.querySelectorAll(selector)) {
             if (el.type === 'hidden' || !__ot.visible(el)) continue;
+            if (elements.length >= 300) { more++; continue; }
             const ref = 'e' + (++n);
             el.setAttribute('data-overterm-ref', ref);
             const tag = el.tagName;
@@ -250,10 +252,11 @@ package enum BrowserAgentScripts {
             const said = [el.name, el.id, el.getAttribute('aria-label'), el.placeholder].filter(Boolean).join(' ');
             const secret = el.type === 'password' || /password|one-time-code|cc-number|cc-csc|cc-exp/.test(auto) || secretWords.test(said);
             let raw = ('value' in el && tag !== 'BUTTON' && el.type !== 'submit' && el.type !== 'checkbox' && el.type !== 'radio') ? String(el.value) : '';
-            let options = null;
+            let options = null, moreOptions = 0;
             if (tag === 'SELECT') {
-              const label = o => (o.label || o.text || o.value || '').trim().slice(0, 60);
-              options = Array.from(el.options).slice(0, 30).map(label);
+              const label = o => (o.label || o.text || o.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+              const all = Array.from(el.options);
+              if (!secret) { options = all.slice(0, 20).map(o => ({t: label(o), s: o.selected})); moreOptions = Math.max(0, all.length - 20); }
               raw = Array.from(el.selectedOptions).map(label).join(', ');
             }
             const value = secret ? (raw ? '‹hidden›' : '') : raw.slice(0, 80);
@@ -267,16 +270,19 @@ package enum BrowserAgentScripts {
             if (aria('selected') === 'true') states.push('selected');
             if (aria('pressed') === 'true') states.push('pressed');
             if (el.required || aria('required') === 'true') states.push('required');
-            if (el.readOnly && tag !== 'SELECT') states.push('readonly');
+            if (el.readOnly && tag !== 'SELECT') states.push('read-only');
             if (el.willValidate && el.validity && !el.validity.valid) states.push('invalid');
             if (el === focused) states.push('focused');
-            const place = root === document ? '' : (root.host ? 'shadow' : 'frame');
-            elements.push({ref, role, name, value, secret, states, options, place});
-            if (elements.length >= 300) break outer;
+            if (root !== document) states.push(root.host ? 'in a component' : 'in a frame');
+            const entry = {ref, role, name, value, secret, states};
+            if (options) { entry.options = options; entry.moreOptions = moreOptions; }
+            elements.push(entry);
           }
         }
-        const text = __ot.texts().join('\n').replace(/\n{3,}/g, '\n\n').slice(0, 8000);
-        return JSON.stringify({title: document.title, url: location.href, text, elements, shadows, frames, unread: unread.slice(0, 20), full: elements.length >= 300});
+        const full = __ot.texts().join('\n').replace(/\n{3,}/g, '\n\n');
+        const textCut = full.length > 8000 ? full.length : 0;
+        return JSON.stringify({title: document.title, url: location.href, text: full.slice(0, 8000), textCut, elements, more, shadows, frames,
+          unread: unread.length, unreadHosts: unread.slice(0, 20)});
         """#
 
     package static let click = #"""

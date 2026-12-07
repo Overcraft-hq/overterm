@@ -9,6 +9,8 @@ package struct NotesDetailView: View {
     package let actions: NotesActions
     /// The vault's tasks past the first notes' (NOTE-U10).
     @State private var allTaskNotes = false
+    /// The vault's tasks narrowed by their words or their note (NOTE-G10).
+    @State private var taskFilter = ""
 
     package var body: some View {
         VStack(spacing: 0) {
@@ -115,6 +117,7 @@ package struct NotesDetailView: View {
             if lines.isEmpty {
                 placeholder("No links to this note")
             } else {
+                sectionTitle("Linked from")
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, entry in
                     DetailRow(theme: theme, help: entry.source) {
                         VStack(alignment: .leading, spacing: 1) {
@@ -127,9 +130,46 @@ package struct NotesDetailView: View {
                     }
                 }
             }
+            outgoing(of: path)
         } else {
             placeholder("Open a note to see what links to it")
         }
+    }
+
+    /// What the note links to (NOTE-G1): the notes, then the names no note
+    /// has yet — "not written yet", a click writing it where a click on the
+    /// link would. From the index: nothing read.
+    @ViewBuilder private func outgoing(of path: String) -> some View {
+        let links = model.index.outgoing(of: path)
+        if !links.written.isEmpty || !links.unwritten.isEmpty {
+            sectionTitle("Links to")
+            ForEach(links.written, id: \.self) { target in
+                DetailRow(theme: theme, help: target) {
+                    Text(verbatim: NotesDetailView.subjectTitle(target)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text)
+                        .lineLimit(1)
+                } action: {
+                    actions.open(model.url(of: target))
+                }
+            }
+            ForEach(links.unwritten, id: \.self) { name in
+                DetailRow(theme: theme, help: "Not written yet — Create “\(name)”") {
+                    HStack(spacing: 6) {
+                        Text(verbatim: name).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(1)
+                        Text("not written yet").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("Create").font(.system(size: ChromeMetrics.text(10.5), weight: .medium)).foregroundStyle(theme.text2)
+                    }
+                } action: {
+                    actions.createLinked(name, model.url(of: path))
+                }
+                .accessibilityIdentifier("notesOutgoingUnwritten")
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
+            .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 2)
     }
 
     @ViewBuilder private var outline: some View {
@@ -207,10 +247,16 @@ package struct NotesDetailView: View {
     }
 
     @ViewBuilder private var vaultTasks: some View {
-        let every = NotesTaskGroups.all(model.index)
+        TextField("Filter tasks", text: $taskFilter)
+            .textFieldStyle(.roundedBorder)
+            .controlSize(.small)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 4)
+            .accessibilityIdentifier("notesTasksFilter")
+        let every = NotesTaskGroups.filtered(NotesTaskGroups.all(model.index), by: taskFilter)
         let groups = allTaskNotes ? every : Array(every.prefix(NotesTaskGroups.shown))
         if groups.isEmpty {
-            placeholder("No open tasks")
+            placeholder(taskFilter.trimmingCharacters(in: .whitespaces).isEmpty ? "No open tasks" : "No open tasks match")
         } else {
             ForEach(groups, id: \.path) { group in
                 let open = !model.foldedTaskNotes.contains(group.path)
@@ -277,11 +323,21 @@ package struct NotesDetailView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(task.isDone ? theme.accentText : theme.text3)
                 .help(task.isDone ? "Not done" : "Done")
-                Text(NotesTaskGroups.inline(task.text))
+                let dates = NoteTaskDates(task.text)
+                Text(NotesTaskGroups.inline(dates.text))
                     .font(.system(size: ChromeMetrics.text(11.5)))
                     .foregroundStyle(task.isDone ? theme.text3 : theme.text2)
                     .strikethrough(task.isDone)
                     .lineLimit(2)
+                // Its date, as the Tasks plugin and Dataview write it (NOTE-G10).
+                if let label = dates.label(done: task.isDone) {
+                    Spacer(minLength: 4)
+                    Text(verbatim: label)
+                        .font(.system(size: ChromeMetrics.text(10)))
+                        .foregroundStyle(!task.isDone && dates.isOverdue() ? theme.orangeText : theme.text3)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
         } action: {
             actions.openAt(model.url(of: path), task.line)
@@ -317,6 +373,82 @@ private struct DetailRow<Content: View>: View {
             .accessibilityElement(children: combined ? .combine : .contain)
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { action() }
+    }
+}
+
+/// A task's dates as the Tasks plugin writes them — 📅 due, ⏳ scheduled,
+/// 🛫 start, ✅ done, each `YYYY-MM-DD` — or Dataview's `[due:: …]`,
+/// `[scheduled:: …]`, `[start:: …]`, `[completion:: …]` (NOTE-G10); `text`
+/// the task without them. Pure.
+package struct NoteTaskDates: Equatable {
+    package var due: Date?
+    package var scheduled: Date?
+    package var start: Date?
+    package var done: Date?
+    package var text: String
+
+    private static let cache = RegexCache()
+    nonisolated(unsafe) private static let emoji: [(String, WritableKeyPath<NoteTaskDates, Date?>)] = [
+        ("📅", \.due), ("⏳", \.scheduled), ("🛫", \.start), ("✅", \.done),
+    ]
+    nonisolated(unsafe) private static let fields: [(String, WritableKeyPath<NoteTaskDates, Date?>)] = [
+        ("due", \.due), ("scheduled", \.scheduled), ("start", \.start), ("completion", \.done),
+    ]
+
+    package init(_ task: String, calendar: Calendar = .current) {
+        text = task
+        var out = task
+        for (mark, key) in Self.emoji {
+            guard let regex = Self.cache.regex("\\s*" + NSRegularExpression.escapedPattern(for: mark) + "\\uFE0F?\\s*(\\d{4}-\\d{2}-\\d{2})", []) else { continue }
+            let ns = out as NSString
+            if let match = regex.firstMatch(in: out, range: NSRange(location: 0, length: ns.length)) {
+                self[keyPath: key] = Self.day(ns.substring(with: match.range(at: 1)), calendar: calendar)
+                out = ns.replacingCharacters(in: match.range, with: "")
+            }
+        }
+        for (name, key) in Self.fields {
+            guard let regex = Self.cache.regex("\\s*[\\[(]" + name + "::\\s*(\\d{4}-\\d{2}-\\d{2})\\s*[\\])]", [.caseInsensitive]) else { continue }
+            let ns = out as NSString
+            if let match = regex.firstMatch(in: out, range: NSRange(location: 0, length: ns.length)) {
+                self[keyPath: key] = Self.day(ns.substring(with: match.range(at: 1)), calendar: calendar)
+                out = ns.replacingCharacters(in: match.range, with: "")
+            }
+        }
+        text = out.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func day(_ text: String, calendar: Calendar) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.isLenient = false
+        return formatter.date(from: text)
+    }
+
+    /// Open, its due day before `today`.
+    package func isOverdue(today: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let due else { return false }
+        return due < calendar.startOfDay(for: today)
+    }
+
+    /// What its row says: when it was done, else when it is due, else
+    /// scheduled — "due Mar 7", "today", "overdue" said by the colour.
+    package func label(done isDone: Bool, today: Date = Date(), calendar: Calendar = .current) -> String? {
+        func shown(_ date: Date) -> String {
+            if calendar.isDate(date, inSameDayAs: today) { return "today" }
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = calendar.component(.year, from: date) == calendar.component(.year, from: today) ? "MMM d" : "MMM d, yyyy"
+            return formatter.string(from: date)
+        }
+        if isDone, let done { return "done " + shown(done) }
+        if let due { return "due " + shown(due) }
+        if let scheduled { return "scheduled " + shown(scheduled) }
+        return nil
     }
 }
 
@@ -357,6 +489,23 @@ package enum NotesTaskGroups {
                 path: path, title: entry.document.title ?? name, folder: LinkResolver.folder(of: path), modified: entry.modified, tasks: open)
         }
         .sorted { $0.modified != $1.modified ? $0.modified > $1.modified : $0.path < $1.path }
+    }
+
+    /// The groups narrowed to the tasks whose words — or whose note's title
+    /// or path — hold every word of `query`, case and accents aside; a
+    /// group left with none goes. An empty query keeps them all. Pure.
+    package static func filtered(_ groups: [Group], by query: String) -> [Group] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return groups }
+        func holds(_ text: String) -> Bool {
+            words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+        return groups.compactMap { group in
+            if holds(group.title + " " + group.path) { return group }
+            var narrowed = group
+            narrowed.tasks = group.tasks.filter { holds($0.text) }
+            return narrowed.tasks.isEmpty ? nil : narrowed
+        }
     }
 
     /// A task's Markdown as it reads: **bold**, `code`, links — not its markup.

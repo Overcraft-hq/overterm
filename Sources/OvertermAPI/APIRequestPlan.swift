@@ -35,9 +35,12 @@ package struct APIRequestPlan: Equatable, Sendable {
         case unsupportedAuth(String)
         case missingFile(String)
         case badGraphQLVariables(String)
+        case awsProfile(String)
 
         package var errorDescription: String? {
             switch self {
+            case .awsProfile(let name):
+                "Overterm doesn't read AWS profiles (“\(name)”) — put the access key and secret in the request's auth, from the environment's secrets, or run this request with bru."
             case .badURL(let url): "“\(url)” isn't a URL."
             case .unsupportedAuth(let mode): "Overterm doesn't send \(mode) auth yet — run this request with bru."
             case .missingFile(let path): "The file \(path) isn't there."
@@ -60,6 +63,8 @@ package struct APIRequestPlan: Equatable, Sendable {
         /// Headers a pre-request script deleted (lower case): gone even when
         /// the collection or a folder sets them.
         package var removedHeaders: Set<String> = []
+        /// When AWS Sig v4 signs it; nil, now. A test's fixed moment.
+        package var signedAt: Date?
     }
 
     package static func make(_ file: BruFile, context: Context) throws -> APIRequestPlan {
@@ -102,6 +107,11 @@ package struct APIRequestPlan: Equatable, Sendable {
             if !key.isEmpty, authFile.value("placement", in: "auth:apikey") != "queryparams" {
                 add([BruPair(key: key, value: value)])
             }
+        case .awsv4:
+            // Signed last, over the headers and body as they go (`signAWS`).
+            let keyID = fill(authFile.value("accessKeyId", in: "auth:awsv4") ?? "")
+            let profile = fill(authFile.value("profileName", in: "auth:awsv4") ?? "")
+            if keyID.isEmpty, !profile.isEmpty { throw Problem.awsProfile(profile) }
         default:
             throw Problem.unsupportedAuth(authMode.title)
         }
@@ -170,8 +180,42 @@ package struct APIRequestPlan: Equatable, Sendable {
             headers.append(("Content-Type", type))
         }
 
+        if authMode == .awsv4 {
+            headers = signAWS(headers, method: file.method, url: url, body: body, auth: authFile, fill: fill, date: context.signedAt ?? Date())
+        }
+
         return APIRequestPlan(
             method: file.method, url: url, headers: headers, body: body, multipart: parts, unresolved: unresolved(file, variables: vars))
+    }
+
+    /// AWS Signature Version 4 over the request as it will go (API-G4):
+    /// Bruno's `auth:awsv4` — access key, secret, session token, service,
+    /// region — through `S3Signer`, the path encoded twice as AWS signs for
+    /// every service but S3. With no access key, left unsigned: the server
+    /// says so.
+    package static func signAWS(
+        _ headers: [(name: String, value: String)], method: String, url: URL, body: Data?, auth: BruFile, fill: (String) -> String, date: Date
+    ) -> [(name: String, value: String)] {
+        func value(_ key: String) -> String { fill(auth.value(key, in: "auth:awsv4") ?? "").trimmingCharacters(in: .whitespaces) }
+        let keyID = value("accessKeyId")
+        guard !keyID.isEmpty else { return headers }
+        let token = value("sessionToken")
+        let service = value("service").isEmpty ? "execute-api" : value("service")
+        var signer = S3Signer(
+            accessKey: keyID, secretKey: value("secretAccessKey"), sessionToken: token.isEmpty ? nil : token,
+            region: value("region").isEmpty ? "us-east-1" : value("region"), service: service)
+        signer.pathEncodedTwice = service != "s3"
+        // What the signature covers: these headers, as they are sent; those
+        // it adds replace any of the same name.
+        var unsigned = headers
+        let added = ["authorization", "x-amz-date", "x-amz-content-sha256", "x-amz-security-token", "host"]
+        unsigned.removeAll { added.contains($0.name.lowercased()) }
+        let signed = signer.sign(
+            method: method.uppercased(), url: url, headers: Dictionary(unsigned.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 }),
+            payloadHash: S3Signer.sha256(body ?? Data()), date: date)
+        var out = unsigned
+        for name in signed.keys.sorted() where !unsigned.contains(where: { $0.name == name }) { out.append((name, signed[name]!)) }
+        return out
     }
 
     /// Where Send would go — variables, :path params, an API key in the

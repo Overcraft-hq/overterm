@@ -15,16 +15,21 @@ package final class APIRunner: ObservableObject {
         package let folder: String
         package var state: State = .waiting
         package var result: APIExecution.Result?
+        /// Which time round the list it is, from 1 (`Options.iterations`).
+        package var iteration = 1
 
-        package init(url: URL, name: String, method: String, folder: String, state: State = .waiting, result: APIExecution.Result? = nil) {
+        package init(
+            url: URL, name: String, method: String, folder: String, state: State = .waiting, result: APIExecution.Result? = nil, iteration: Int = 1
+        ) {
             self.url = url
             self.name = name
             self.method = method
             self.folder = folder
             self.state = state
             self.result = result
+            self.iteration = iteration
         }
-        package var id: String { url.path }
+        package var id: String { iteration == 1 ? url.path : "\(iteration)|\(url.path)" }
 
         package var passed: Bool { result?.succeeded == true }
     }
@@ -41,6 +46,38 @@ package final class APIRunner: ObservableObject {
     @Published package private(set) var started: Date?
     @Published package private(set) var duration: TimeInterval = 0
     @Published package var filter: Filter = .all
+
+    /// How a run of the panel's goes (API-G8): stopped at its first
+    /// failure, a pause between requests, the list run more than once.
+    package struct Options: Equatable, Sendable {
+        package var stopAtFirstFailure = false
+        /// Milliseconds between one request's end and the next's start.
+        package var delay = 0
+        package var iterations = 1
+
+        package init(stopAtFirstFailure: Bool = false, delay: Int = 0, iterations: Int = 1) {
+            self.stopAtFirstFailure = stopAtFirstFailure
+            self.delay = delay
+            self.iterations = iterations
+        }
+
+        package static let maxIterations = 100
+        package static let maxDelay = 60_000
+
+        /// Within its bounds.
+        package var bounded: Options {
+            Options(
+                stopAtFirstFailure: stopAtFirstFailure, delay: min(max(delay, 0), Self.maxDelay), iterations: min(max(iterations, 1), Self.maxIterations))
+        }
+    }
+
+    /// The panel's next runs' options; an agent's api_run takes none of them.
+    @Published package var options = Options()
+    /// The options the run going on (or the last) was started with.
+    @Published package private(set) var runOptions = Options()
+    /// Why the run ended before its list did, when it did: "Stopped at the
+    /// first failure".
+    @Published package private(set) var endNote: String?
     /// What a run that was asked for covers, to run it again.
     package private(set) var lastItems: [APIItem] = []
     package private(set) var collectionRoot: URL?
@@ -75,12 +112,16 @@ package final class APIRunner: ObservableObject {
     /// Runs `items` (requests, folders) through `workspace`, in order;
     /// the run's identity, to wait on it.
     @discardableResult
+    /// - Parameter options: nil for the panel's (`options`).
     package func run(
-        _ items: [APIItem], title: String, in collection: BrunoCollection, workspace: APIWorkspace, environment: String? = nil
+        _ items: [APIItem], title: String, in collection: BrunoCollection, workspace: APIWorkspace, environment: String? = nil,
+        options: Options? = nil
     ) -> UUID {
         cancel()
         let id = UUID()
         runID = id
+        runOptions = (options ?? self.options).bounded
+        endNote = nil
         lastEnvironment = environment
         // An agent's, or the one picked now — for the whole run, "none" too.
         let pinned = workspace.fixed(environment.map(APIWorkspace.EnvironmentChoice.named) ?? .panel, for: collection)
@@ -89,8 +130,10 @@ package final class APIRunner: ObservableObject {
         collectionRoot = collection.root
         self.title = title
         let requests = items.flatMap(\.allRequests)
-        entries = requests.map { item in
-            Entry(url: item.url, name: item.name, method: item.method ?? "GET", folder: Self.folderLabel(item.url, in: collection))
+        entries = (1...runOptions.iterations).flatMap { iteration in
+            requests.map { item in
+                Entry(url: item.url, name: item.name, method: item.method ?? "GET", folder: Self.folderLabel(item.url, in: collection), iteration: iteration)
+            }
         }
         started = Date()
         duration = 0
@@ -135,7 +178,12 @@ package final class APIRunner: ObservableObject {
     private func loop(_ workspace: APIWorkspace, id: UUID, environment: APIWorkspace.EnvironmentChoice) async {
         var index = 0
         var steps = 0
-        while runID == id, index < entries.count, steps < Self.maxSteps, !Task.isCancelled {
+        let options = runOptions
+        while runID == id, index < entries.count, steps < Self.maxSteps * options.iterations, !Task.isCancelled {
+            if steps > 0, options.delay > 0 {
+                try? await Task.sleep(for: .milliseconds(options.delay))
+                guard !Task.isCancelled, runID == id else { break }
+            }
             steps += 1
             entries[index].state = .running
             let url = entries[index].url
@@ -151,7 +199,13 @@ package final class APIRunner: ObservableObject {
             entries[index].state = result.skipped ? .skipped : .done
             duration = Date().timeIntervalSince(started ?? Date())
             if result.stop { break }
-            if let next = result.nextRequest, let target = entries.firstIndex(where: { $0.name == next }) {
+            if options.stopAtFirstFailure, !result.skipped, !entries[index].passed {
+                endNote = "Stopped at the first failure"
+                break
+            }
+            // setNextRequest jumps within the same time round the list.
+            let round = entries[index].iteration
+            if let next = result.nextRequest, let target = entries.firstIndex(where: { $0.name == next && $0.iteration == round }) {
                 index = target
                 // A request visited again shows its latest run.
                 entries[target].state = .waiting

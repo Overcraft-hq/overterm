@@ -63,6 +63,53 @@ package enum SimulatorControl {
         }
     }
 
+    /// What the Device menu does to apps on a booted device (BROW-G11),
+    /// each one `simctl` line — what works whether or not the device takes
+    /// taps from this pane.
+    package enum Verb: Equatable, Sendable {
+        case openURL(String)
+        case install(URL)
+        case launch(String)
+        case terminate(String)
+
+        /// `simctl`'s arguments for it on `udid`. Pure.
+        package func arguments(_ udid: String) -> [String] {
+            switch self {
+            case .openURL(let url): ["simctl", "openurl", udid, url]
+            case .install(let app): ["simctl", "install", udid, app.path]
+            case .launch(let bundle): ["simctl", "launch", udid, bundle]
+            case .terminate(let bundle): ["simctl", "terminate", udid, bundle]
+            }
+        }
+
+        /// What the note line says when `simctl` refused it.
+        package var failure: String {
+            switch self {
+            case .openURL: "Couldn't open the address"
+            case .install(let app): "Couldn't install \(app.lastPathComponent)"
+            case .launch(let bundle): "Couldn't launch \(bundle)"
+            case .terminate(let bundle): "Couldn't terminate \(bundle)"
+            }
+        }
+    }
+
+    /// A scenario's recorder in place of `simctl`: it hears the arguments
+    /// and answers what `simctl` would have refused with, nil for done.
+    /// No device is booted by a test.
+    @MainActor package static var verbStandIn: (([String]) -> String?)?
+
+    /// Runs `verb` on a booted device; what `simctl` said when it refused, else nil.
+    @MainActor package static func perform(_ verb: Verb, on udid: String) async -> String? {
+        let arguments = verb.arguments(udid)
+        if let standIn = verbStandIn { return standIn(arguments) }
+        do {
+            _ = try await Git.run(xcrun, arguments, in: scratch, timeout: 120)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     /// `simctl openurl <device> <url>`: a page's address in the device's
     /// Safari (View ▸ Develop ▸ Open in Simulator). Pure.
     package static func openURLArguments(_ udid: String, url: URL) -> [String] {
@@ -78,6 +125,33 @@ package enum SimulatorControl {
         } catch {
             return error.localizedDescription
         }
+    }
+
+    /// An app bundle's identifier, read from its Info.plist: what Launch
+    /// and Terminate name after an install. Nil when it has none.
+    package static func bundleIdentifier(of app: URL) -> String? {
+        let plist = app.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: plist),
+            let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+            let identifier = info["CFBundleIdentifier"] as? String, !identifier.isEmpty
+        else { return nil }
+        return identifier
+    }
+
+    /// An address a person typed, as one `openurl` takes: a URL with a
+    /// scheme as it is, a bare host (`localhost:3000`) as http. Nil for
+    /// nothing or for what can't be one. Pure.
+    package static func openableURL(_ typed: String) -> String? {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !text.contains(" ") else { return nil }
+        if let url = URL(string: text), let scheme = url.scheme, !scheme.isEmpty, text.contains(":") {
+            // `localhost:3000` reads as scheme "localhost": a host, not a scheme.
+            if url.host == nil, let port = url.path.split(separator: "/").first, Int(port) != nil || text.hasPrefix("localhost:") {
+                return URL(string: "http://" + text).map(\.absoluteString)
+            }
+            return url.absoluteString
+        }
+        return URL(string: "http://" + text).flatMap { $0.host == nil ? nil : $0.absoluteString }
     }
 
     /// Simulator.app — the window we mirror is its.

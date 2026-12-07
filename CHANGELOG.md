@@ -19,7 +19,7 @@ version is tagged `v<version>`.
 - Agents: a container's network is chosen in New Task — open, internet only (never this Mac's local services) or allowed hosts only (Settings ▸ Agents' list) — through an egress container of Overterm's, its header saying which; Overterm's browser and API client tools reach it in all three. Codex can run in a container too, its sign-in on a volume of the repository's (codex login --device-auth, never your ~/.codex), the container as its sandbox
 - Agents: a sandboxed Claude Code or Codex can't read ~/.ssh, ~/.aws, ~/.kube, gh's and gcloud's credentials, Docker's config, .netrc or the Keychains' files, nor read or write the repository's other worktrees; Overterm's bridge token is kept out of its commands while its MCP tools still work; a command the sandbox refused is said in Claude Code's pane header; Try with several agents and saved layouts keep the sandbox
 - Agents: Settings ▸ Agents has a row per agent made from its launch — the line Overterm types with your arguments, whether it gets Overterm's tools, how it says it's waiting, whether the Inbox can answer it, and Terraform's guard
-- Database: a connection can be production — suggested by its name, host or database (prod, prd, production, live), raised by hand in its form; labelled on its panel row, its console and its result tabs; a statement that destroys, a row save or a session's end there is asked with its name typed, and agents' writes there are off unless Settings ▸ Database allows them, then asked every time
+- Database: a connection can be production — suggested by its name, host or database (prod, prd, production, live), raised by hand in its form; labelled on its panel row, its console and its result tabs; a statement that destroys, a row save, a session's end or a Users page change there is asked with its name typed, and agents' writes there are off unless Settings ▸ Database allows them, then asked every time
 - Terminal: ssh in a pane no longer fails when your Ghostty config turns on its ssh features; Settings ▸ Terminal ▸ SSH turns them on — TERM falling back to xterm-256color, and Ghostty's terminfo installed on hosts you connect to (written there with tic, once a host)
 - Terminal: ⌥⌘I no longer does nothing silently — the pane's header says Ghostty's inspector isn't part of Overterm; ⌘⏎ toggles full screen and ⇧⌘, reloads the terminal's configuration
 - Terminal: Copy Last Output, Rerun and Last Output to Note say why they have nothing to act on — shell integration isn't loaded, or a command such as ssh is still running and what runs inside it isn't recorded — once a pane in full
@@ -28,9 +28,10 @@ version is tagged `v<version>`.
 - Agents: policy profiles deny agents git force-push, merging pull requests, docker prune and — where their kubectl reaches a production context — kubectl and helm writes, at launch with the other guards (a seat belt, said as one; Codex and pi say "not guarded" on their pane); Settings ▸ Agents and New Task pick each agent's permission mode, never one that skips permissions
 - Agents: an agent can hand work back to you — a Terraform root's Init or Plan, freeing a port, stopping what agents left running — as an Inbox card in Overterm's own words; its button opens that page's own flow, where you press the real button
 - Agents: an agent can open a file of its checkout at a line, or a review of its branch, a range or a pull request, beside your terminal — never taking the keyboard or your tab; when you are looking elsewhere it waits as an Inbox card with Open (Settings ▸ Agents, six a minute)
-- Browser: a Network tab beside the console lists the page's requests (memory only, 1,000 a page) — failed ones counted on the strip, a filter, each request's headers and body, Copy as cURL with credentials masked unless you ask for them — and agents read the same list, masked, with browser_network
+- Browser: a Network tab beside the console lists the page's requests (memory only, 1,000 a page) — failed ones counted on the strip, a filter, each request's headers and body, Copy as cURL with credentials masked unless you ask for them — and agents read the same list, masked, with browser_network; where macOS's WebKit lacks the hook it reads, a script in the page records fetch and XMLHttpRequest whole and other loads by address, said in the tab
 - Browser: agents' browser tools match Safari's — waiting for a selector, text or a quiet network, scroll, hover, key presses and select through the page's own events, alerts, confirms and prompts read and answered, a snapshot that goes into shadow roots and same-origin frames with each control's state, cookie names and flags (never values), and stored values asked once a site; an evaluate that reads cookies or storage is asked, and their values come back masked otherwise
 - Browser: a link opened just after another, to a different site, gets a page of its own instead of taking the first one's place
+- Window: a column opened again while it is still closing (⇧⌘B twice, quickly) stays open instead of shutting a moment later with its button still lit
 - Notes: a checkout's docs/ folder opens as a second vault beside yours (the Notes panel's vault menu, This Checkout): its links, backlinks, reading view and graph as in a vault, labelled as the checkout's docs; nothing of Overterm's is written into it, and agents' notes tools don't reach it
 - Notes: an agent can ask to add a new note (Settings ▸ Notes ▸ Agents can ask to change the vault — new notes only, off by default) — you see its title, folder and first lines each time; it goes only into folders open to agents, never over a note that is there, headed with the agent, checkout and branch that wrote it, secrets masked
 - Notes: Settings ▸ Notes ▸ Folders agents can read says which of the vault's folders agents' notes tools reach (a note's own `agents: false` keeps it out too); a new install starts with Branches alone, an existing one keeps the whole vault
@@ -48,7 +49,7 @@ version is tagged `v<version>`.
 - Browser: screenshots hide what looks secret — password and secret fields, token-shaped text and the tab's secret env values are covered by opaque boxes and the picture says how many; agents' screenshots are always masked (Settings ▸ Browser can turn that off) and asked first on a tab pinned to production; ⌥-click the camera for the page unmasked
 - Simulator: the camera's screenshot boxes out token-shaped text and the tab's secret env values it reads by OCR on this Mac, and says how many and that OCR may miss some; no picture leaves when the text can't be read; ⌥-click for it unmasked
 - Browser: the Web Inspector is first-class — ⌥⌘I, ⌥⌘C (its Console) and ⇧⌘C (element selection) while the browser has the keyboard, and View ▸ Web Inspector; it docks inside the column (wide when the column has no room for it), closes when its page is parked or the column narrows and opens again when the page shows, and leaving a wide column (the browser's or the editor's) no longer widens the window
-- Browser: pages work as in a browser — alert, confirm and prompt as sheets on the window, the file chooser, a site's name and password (kept only for the run unless you tick Remember, then in your keychain), a client certificate from your keychain, a local server's untrusted certificate with Show Certificate and Proceed for the run, downloads to your Downloads folder (marked quarantined, never opened, progress and Show in Finder; one an agent's click starts is asked first), and the camera and microphone asked per site; an agent's tool meeting a question is told only you can answer it
+- Browser: pages work as in a browser — alert, confirm and prompt as sheets on the window, the file chooser (opening at the tab's checkout), a site's name and password (kept only for the run unless you tick Remember, then in your keychain), a client certificate from your keychain, a local server's untrusted certificate with Show Certificate and Proceed for the run, downloads to your Downloads folder (marked quarantined, never opened, progress and Show in Finder; one an agent's click starts is asked first), and the camera and microphone asked per site; an agent's tool meeting a question is told only you can answer it
 - Browser: the toolbar's eraser clears this site's data, or all of it (asked first), and Settings ▸ Browser can give each checkout its own cookies and site data, so two checkouts of one app on the same address stay signed in apart
 - Accessibility: the Open Folder… button in the Kubernetes and Terraform panels is named for assistive apps again
 - ⌘K over the Docker, Kubernetes and Activity pages lists the selected row's actions first, as its right-click menu has them: the ones that can't be done now dimmed with why, a write asked first as from the menu
@@ -340,6 +341,67 @@ version is tagged `v<version>`.
 - Simulator: Open Simulator's tooltip no longer says taps only work there while the pane is sending them itself
 - Simulator: booting a device shows a spinner in place of the Boot button, and a boot that fails says what simctl said in the pane's note line
 - Browser: a page's tab has a right-click menu — Reload, Duplicate, Copy Address, Open in Your Browser, Close Other Tabs — and ⇧⌘T in the browser reopens the pages you closed
+- Editor: the status bar says LF, CRLF or Mixed; a UTF-16 file with its byte-order mark opens and is saved back as UTF-16, and a file that isn't UTF-8 opens as Latin-1, read only, said in the bar, instead of not opening
+- Editor: File ▸ Save All (⌥⌘S) writes every edited file, from the terminal too, and Save As… writes the file showing under a new name, its tab following it; a cluster object's YAML or a pane's output is never written by either
+- Files: drop a row on a folder to move it there (⌥ copies), open editor tabs following it as after Rename, and Duplicate is in a row's menu; a name already in the folder is asked about with Keep Both, nothing replaced
+- Search (⌘F): on a file or a line, ⌥↩ types its path (with :line) into the terminal and ⌘↩ opens it in the app picked for files
+- Search (⌘F): Match Case, Whole Word and Regular Expression switches for file contents; a regular expression git can't read says so
+- Editor: typing a call's arguments shows the language server's parameter hints over the caret, the parameter being typed in bold; Esc or leaving the call puts them away (Show Parameter Hints asks by hand, no key until you bind one)
+- Editor: a file of another checkout than the selected tab's names that checkout on its tab and at the head of the path bar, so two worktrees' copies of one file aren't taken for each other
+- Editor: a press on the gutter's change mark shows the lines HEAD had there, with Revert… (asked, undoable, nothing written to git) and Show in Changes; Next/Previous Change and Revert Hunk follow the gutter's marks with the inline diff off too
+- API client: an agent's run no longer cancels the one you have going in the Runner — it is refused until yours has finished
+- API client: a gRPC Send on a production environment asks you to type its name, whatever its method
+- API client: a request keeps its last 20 responses this session, in memory only; the response bar's clock lists them and compares any with the latest — status, headers and body as a diff
+- API client: a server-sent events response shows its events as they come, with the time to the first, and Stop ends the stream keeping them; the response then has an Events tab
+- API client: a request's … menu lists the cookies its collection was given, by name and domain, to delete one or Clear Cookies; the Timeline shows the Cookie header they added
+- API client: a script calling a Bruno function Overterm doesn't have — bru.sendRequest, runRequest, the global environment, the cookie jar — says so in the console and to run the collection with bru, instead of a bare TypeError; bru.sleep says it didn't wait
+- API client: the response's Headers tab says its headers are sorted by name as Foundation reports them, without the server's order, case or repeats
+- API client: a gRPC server's gzip-compressed messages are read instead of failing the call
+- API client: Prettify lays out a GraphQL query — a field a line, arguments on the field's line — and indents its variables
+- API client: the Runner can stop at the first failure, pause between requests and go round several times, and Copy Report gives a run as Markdown or JUnit XML, secrets masked
+- MCP inspector: a server that says its tools, resources or prompts changed is read again, and one asking for its roots is told the checkout
+- API client: a request with AWS Sig v4 auth is signed and sent — access key, secret, session token, service and region — instead of saying to run it with bru; Copy as cURL carries the same signature
+- API client: Update from OpenAPI reads a document again against its collection — its new operations added, no request written over, the ones that differ or are gone listed
+- Database: each connection's form says what agents may do there — off, schema only, read, or ask every time (production asks unless set) — and whether they see columns named like secrets, masked otherwise
+- Database: Explain in the console shows the statement's plan as a tree on PostgreSQL, MySQL, MariaDB, SQLite and ClickHouse; Explain Analyze asks first, since it runs the statement, and a Slow Queries row has Explain in Console
+- Database: a result cut at the row limit has Load More, which runs it again for more rows; the status bar searches the fetched rows and counts the selected ones with their sum and mean, and an inspector shows the selected row whole, JSON laid out
+- Database: on PostgreSQL, MySQL, MariaDB and SQLite an opened table shows its primary, unique and foreign keys and defaults on its columns and an Indexes group, its menu has Copy DDL, and agents' db_schema says them too
+- Database: a SQL statement's `:name` placeholders are asked for when it runs, written in as values, and remembered by the console
+- Database: connections can be put in groups that fold — production ones under Production unless grouped — and moved up and down; Import Connection URLs… adds connections from pasted postgres://, mysql://, mariadb://, redshift:// and clickhouse:// URLs
+- Database: Prometheus, Loki and Tempo consoles take a Custom window from one time to another, a span dragged across a graph sets it, and a PromQL graph can refresh itself while its console shows
+- Database: an AWS profile that signs in with SSO or a credential process works for S3, DynamoDB and OpenSearch — resolved by your AWS CLI, kept in memory only — and PostgreSQL, Redshift, MySQL and MariaDB take a CA bundle for Verify Full
+- Storage: a file can be renamed, moved and copied on the server, and an S3 link copied valid for an hour, a day or a week
+- Database: a transaction left open in the console is shown with Commit and Roll Back; row saves wait for it, and closing the console or disconnecting asks first
+- Database: Import CSV… on a PostgreSQL, MySQL, MariaDB or SQLite table adds a file's rows in one transaction, its columns matched by name, asked first with what goes where
+- Notes: what an agent reads of a note has keys, tokens and passwords in it masked
+- Notes: searching the notes says how many weren't searched because iCloud hasn't downloaded them to this Mac
+- Notes: Bold, Italic and Toggle Task for Markdown, in ⌘K and bindable in Settings ▸ Shortcuts
+- Notes: New Note from Template in the panel's + menu, and a branch note can start from a template of yours (Settings ▸ Notes ▸ Branch note template)
+- Notes: Print Note… and Export Note as PDF… in View ▸ Notes, from the reading view
+- Notes: audio and video from the vault embedded in a note play in the reading view
+- Notes: Previous Daily Note and Next Daily Note step to the nearest daily note the vault has
+- Notes: a drawing can be copied as PNG or SVG, or exported to a file, from View ▸ Notes
+- Notes: the backlinks pane lists what the note links to too, with Create on a note not written yet
+- Notes: the vault's tasks can be filtered, and a task shows its due, scheduled or done date as the Tasks plugin and Dataview write it
+- Notes: in a note's properties block, keys the vault uses and tags are completed as you type
+- Docker: an agent's container list says which containers are its checkout's and which another's, and the question for an agent's stop, change, exec or compose on another checkout's says so in its title
+- Docker: Kill ends a container that won't stop at once (agents can ask to as well); a project's Down names its volumes and their sizes, and Down and Remove Volumes… takes them too, asked first
+- Docker: a container's Overview lists the health checks the engine keeps — time, exit code and output, secrets masked — how many failed in a row, and how many times it was restarted
+- Docker: a container's mounts can be copied; a bind mount's folder opens in Finder or Files when the engine is on this Mac, and a named volume's row shows it on Volumes
+- Docker: a secret-looking env value in a container's Overview has Show — unmasked for 30 seconds, here only — and Copy Value, neither on a remote or production engine
+- Docker: Volumes and Networks have New Volume… and New Network…, and a tagged image has Push in a Tab — the registry's sign-in stays the CLI's
+- Docker: a container's and a project's Events tab lists what the engine said happened — started, stopped, died, killed, health changed — newest first, kept in memory while Overterm is connected
+- Browser: an agent's snapshot reads web components and same-origin frames, says what is checked, disabled or expanded and a select's choices, and says what it left out; browser_wait waits for text or a selector and browser_press presses a key
+- Simulator: the Device menu opens a URL on the device, installs a .app, launches an app by its bundle identifier and terminates it — through simctl, so they work even where the device ignores taps from other apps
+- Simulator: where the device ignores taps from other apps (Xcode 27), the pane's note and Settings ▸ Browser say what still works
+- Browser: reload on save can be turned on or off for one page from its tab's menu, and Settings ▸ Browser can name the files whose save reloads it (*.html, templates/*)
+- Settings: Reset Section… in a section's header puts every setting changed there back to its default, after a question naming each one; settings.json's other lines and comments stay
+- Settings: Keyboard Shortcuts lists the Docker, Kubernetes and Activity pages' own keys, read only, and Settings' search finds them
+- Updates: a downloaded DMG is checked against the SHA-256 its release publishes before it opens — one that doesn't match is removed, never opened — and About says whether it was checked
+- Activity: closing a window or quitting lists what will keep running by tab with a checkbox each, as closing a tab does; what you tick is stopped first, read again, and what you leave is kept
+- Activity: Tab Info's Total row and each Agents card show the last 15 minutes of CPU as a small strip beside the number, a gap where nothing was read
+- Activity: an empty Left Behind says it finds a process with no terminal whose group's leader ended only once its folder was read
+- Activity: Listening says "published by ngrok" (or cloudflared, ssh -R…) for a port a tunnel client reaches, and its tooltip says who can reach it from outside
 
 ## 1.6.8 — 2026-11-26
 

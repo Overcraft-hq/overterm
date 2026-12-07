@@ -29,6 +29,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     @Published package private(set) var errorCount = 0
     /// A link opening another window, or a download — handed to the window.
     package var onOpenExternally: ((URL) -> Void)?
+    /// Reload on save for this page alone (BROW-G10): nil follows
+    /// Settings ▸ Browser, else the page's tab menu set it.
+    package var reloadsOnSave: Bool?
+    /// Where the page's file chooser opens: its tab's checkout (BROW-G1).
+    package var fileFolder: () -> URL? = { nil }
     /// target=_blank, window.open: a new page in the same browser (its tab
     /// strip), made with WebKit's configuration so the opener can talk to it.
     package var onOpenPage: ((WKWebViewConfiguration, URL?) -> WKWebView?)?
@@ -130,7 +135,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: Self.trustHandler)
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        network.attach(to: webView)
+        network.attach(to: webView, scripts: controller)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         // Safari's Web Inspector, from the toolbar or a right-click.
@@ -365,7 +370,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// and each control it can act on, with a ref (`e3`) to click or type
     /// into — refs hold until the next snapshot.
     package func snapshot() async throws -> String {
-        let raw = try await agentRun(Self.snapshotScript)
+        let raw = try await pageScript(Self.snapshotScript, in: BrowserAgentWorld.world)
         guard let json = raw, let data = json.data(using: .utf8),
             let page = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { throw BrowserError.script("The page didn't answer.") }
@@ -388,34 +393,44 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
                 let role = element["role"] as? String ?? ""
                 let name = element["name"] as? String ?? ""
                 var line = "- [\(element["ref"] as? String ?? "")] \(role) “\(name)”"
-                if let states = element["states"] as? [String], !states.isEmpty { line += " (" + states.joined(separator: ", ") + ")" }
+                let secret = element["secret"] as? Bool == true || role.contains("[password]") || isSecretField(name: name)
                 if let value = element["value"] as? String, !value.isEmpty {
-                    let secret = element["secret"] as? Bool == true || role.contains("[password]") || isSecretField(name: name)
                     line += " value=“\(secret ? secretMask : value)”"
                 }
-                if let options = element["options"] as? [String], !options.isEmpty {
-                    line += " options: " + options.map { "“\($0)”" }.joined(separator: " | ")
-                }
-                switch element["place"] as? String {
-                case "shadow": line += " · in a shadow root"
-                case "frame": line += " · in a frame"
-                default: break
+                // Checked, disabled, expanded… (BROW-G7).
+                if let states = element["states"] as? [String], !states.isEmpty { line += " (\(states.joined(separator: ", ")))" }
+                // A select's choices, the chosen marked; never a secret field's.
+                if !secret, let options = element["options"] as? [[String: Any]], !options.isEmpty {
+                    let said = options.map { option -> String in
+                        let text = option["t"] as? String ?? ""
+                        return option["s"] as? Bool == true ? "“\(text)” (selected)" : "“\(text)”"
+                    }
+                    line += " options: " + said.joined(separator: ", ")
+                    if let more = element["moreOptions"] as? Int, more > 0 { line += " and \(more) more" }
                 }
                 out += line + "\n"
             }
-            if page["full"] as? Bool == true { out += "(the first 300 controls)\n" }
         }
+        // What the snapshot left out, said rather than dropped (BROW-G7).
+        if let more = page["more"] as? Int, more > 0 { out += "(\(more) more controls not listed)\n" }
+        if let unread = page["unread"] as? Int, unread > 0 {
+            let hosts = page["unreadHosts"] as? [String] ?? []
+            out += "(\(unread) frames from other sites not read" + (hosts.isEmpty ? "" : ": " + hosts.joined(separator: ", ")) + ")\n"
+        }
+        // Where it looked (Stage 9): open shadow roots — closed ones too on
+        // macOS 27 — and same-origin frames.
         let shadows = (page["shadows"] as? NSNumber)?.intValue ?? 0
         let frames = (page["frames"] as? NSNumber)?.intValue ?? 0
         if shadows > 0 || frames > 0 {
-            out += "\nRead through \(shadows) shadow root\(shadows == 1 ? "" : "s") and \(frames) same-origin frame\(frames == 1 ? "" : "s").\n"
-        }
-        if let unread = page["unread"] as? [String], !unread.isEmpty {
-            out += "\nNot read: \(unread.count) cross-origin frame\(unread.count == 1 ? "" : "s") (\(unread.joined(separator: ", "))).\n"
+            out += "(read through \(shadows) shadow root\(shadows == 1 ? "" : "s") and \(frames) same-origin frame\(frames == 1 ? "" : "s"))\n"
         }
         out += "\nText:\n\(page["text"] as? String ?? "")"
+        if let total = page["textCut"] as? Int, total > 0 { out += "\n(text cut at \(snapshotTextLimit) of \(total) characters)" }
         return out
     }
+
+    /// The most of the page's text a snapshot gives.
+    package static let snapshotTextLimit = 8000
 
     /// A field's name that says it holds a secret.
     package static func isSecretField(name: String) -> Bool {
@@ -542,10 +557,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         })();
         """
 
-    /// The snapshot's script (`BrowserAgentScripts.snapshot`): controls
-    /// with refs and states, and text, through shadow roots and
-    /// same-origin frames.
-    package static var snapshotScript: String { BrowserAgentScripts.snapshot }
+    /// The snapshot's script: `BrowserAgentScripts.snapshot` after its
+    /// prelude, run in the agent's world (closed shadow roots too on
+    /// macOS 27) — controls with refs and states, and text, through shadow
+    /// roots (`el.shadowRoot`) and same-origin frames (`contentDocument`);
+    /// a secret field (`el.type === 'password'`…) only whether it is filled.
+    package static var snapshotScript: String { BrowserAgentScripts.prelude + BrowserAgentScripts.snapshot }
 
     private static func errorPage(_ message: String) -> String {
         let escaped = message.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")

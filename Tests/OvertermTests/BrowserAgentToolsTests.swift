@@ -210,11 +210,11 @@ final class BrowserAgentToolsTests: XCTestCase {
         let missing = await call("browser_hover", ["ref": "e7"])
         XCTAssertTrue(missing.error && missing.text.contains("e7"))
 
-        let pressed = await call("browser_press_key", ["key": "Enter", "ref": "e2"])
+        let pressed = await call("browser_press", ["key": "Enter", "ref": "e2"])
         XCTAssertTrue(pressed.text.hasPrefix("Pressed Enter (submitted)."), pressed.text)
-        let chord = await call("browser_press_key", ["key": "Control+a"])
+        let chord = await call("browser_press", ["key": "Control+a"])
         XCTAssertFalse(chord.error)
-        let bad = await call("browser_press_key", ["key": "Hyper+q"])
+        let bad = await call("browser_press", ["key": "Hyper+q"])
         XCTAssertTrue(bad.protocolError && bad.text.contains("Not a key"), bad.text)
 
         let chosen = await call("browser_select", ["ref": "e3", "values": ["Turkey"]])
@@ -424,21 +424,24 @@ final class BrowserAgentToolsTests: XCTestCase {
         let said = BrowserSession.describe([
             "title": "Form", "url": "http://localhost/", "text": "hi",
             "elements": [
-                ["ref": "e1", "role": "input[checkbox]", "name": "Remember me", "value": "", "states": ["checked", "disabled"], "place": ""],
-                ["ref": "e2", "role": "select", "name": "Country", "value": "Turkey", "options": ["France", "Turkey"], "states": [], "place": "shadow"],
-                ["ref": "e3", "role": "input[password]", "name": "Password", "value": "‹hidden›", "secret": true, "states": ["required"], "place": "frame"],
+                ["ref": "e1", "role": "input[checkbox]", "name": "Remember me", "value": "", "states": ["disabled", "checked"]],
+                [
+                    "ref": "e2", "role": "select", "name": "Country", "value": "Turkey",
+                    "options": [["t": "France", "s": false], ["t": "Turkey", "s": true]], "moreOptions": 0, "states": ["in a component"],
+                ],
+                ["ref": "e3", "role": "input[password]", "name": "Password", "value": "‹hidden›", "secret": true, "states": ["required", "in a frame"]],
                 ["ref": "e4", "role": "button", "name": "Menu", "states": ["collapsed"]],
             ],
-            "shadows": 1, "frames": 1, "unread": ["ads.example"],
+            "shadows": 1, "frames": 1, "unread": 1, "unreadHosts": ["ads.example"],
         ])
-        XCTAssertTrue(said.contains("- [e1] input[checkbox] “Remember me” (checked, disabled)"), said)
-        XCTAssertTrue(said.contains("“Country” value=“Turkey” options: “France” | “Turkey” · in a shadow root"), said)
-        XCTAssertTrue(said.contains("“Password” (required) value=“‹hidden›” · in a frame"), said)
+        XCTAssertTrue(said.contains("- [e1] input[checkbox] “Remember me” (disabled, checked)"), said)
+        XCTAssertTrue(said.contains("“Country” value=“Turkey” (in a component) options: “France”, “Turkey” (selected)"), said)
+        XCTAssertTrue(said.contains("“Password” value=“‹hidden›” (required, in a frame)"), said)
         XCTAssertTrue(said.contains("“Menu” (collapsed)"), said)
-        XCTAssertTrue(said.contains("Read through 1 shadow root and 1 same-origin frame."), said)
-        XCTAssertTrue(said.contains("Not read: 1 cross-origin frame (ads.example)."), said)
+        XCTAssertTrue(said.contains("(read through 1 shadow root and 1 same-origin frame)"), said)
+        XCTAssertTrue(said.contains("(1 frames from other sites not read: ads.example)"), said)
         // The script walks shadow roots and frames, and masks secrets as before.
-        let script = BrowserAgentScripts.prelude + BrowserAgentScripts.snapshot
+        let script = BrowserSession.snapshotScript
         XCTAssertTrue(script.contains("el.shadowRoot") && script.contains("contentDocument") && script.contains("el.type === 'password'"))
     }
 

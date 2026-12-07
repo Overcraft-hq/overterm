@@ -163,6 +163,8 @@ private struct FileRowView: View {
     /// Where `m` opens the row's menu, while the keyboard stands here.
     let anchor: RowMenuAnchor.Holder
     @State private var hovering = false
+    /// A row dragged over this folder's (EDIT-G7).
+    @State private var dropTargeted = false
 
     private var isSelected: Bool { tree.selection == row.id }
 
@@ -232,6 +234,20 @@ private struct FileRowView: View {
         // A drag carries the file, as Finder's does: onto a terminal (its
         // path), Finder, another app.
         .onDrag { FileTreeDrag.item(for: row.entry.url) }
+        // Onto a folder's row it moves there, ⌥ copies (EDIT-G7); the
+        // window refuses what is outside the checkout and asks before a
+        // name already there.
+        .onDrop(of: [.fileURL], isTargeted: row.entry.isDirectory ? $dropTargeted : nil) { providers in
+            guard row.entry.isDirectory else { return false }
+            let copy = NSEvent.modifierFlags.contains(.option)
+            let folder = row.entry.url
+            let transfer = actions.transfer
+            FileTreeDrag.urls(providers) { urls in
+                for url in urls { transfer(url, folder, copy) }
+            }
+            return true
+        }
+        .overlay { if dropTargeted { SidebarKeyRing(theme: theme) } }
         .contextMenu { menu }
         .background { if isSelected { RowMenuAnchor(anchor) } }
         .help(
@@ -714,6 +730,8 @@ package enum SidebarRowMenus {
             .item("Copy Real Path") { copy(url.resolvingSymlinksInPath().path) },
             .divider,
             .item("Rename…") { actions.rename(url) },
+            // Done at once, beside it, so no ellipsis (rule 9).
+            .item("Duplicate") { actions.duplicate(url) },
             .item("Move to Trash…") { actions.trash(url) },
         ]
         return entries

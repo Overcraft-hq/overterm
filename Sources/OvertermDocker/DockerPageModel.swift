@@ -53,6 +53,12 @@ package struct DockerActions {
     package var showInActivity: (Int, String, pid_t?, UUID?) -> Void = { _, _, _, _ in }
     /// A file on the Mac, in the editor.
     package var edit: (URL) -> Void = { _ in }
+    /// A bind mount's folder on this Mac, in Finder (DOCK-G8).
+    package var revealInFinder: (URL) -> Void = { _ in }
+    /// The same in the sidebar's Files.
+    package var showInFiles: (URL) -> Void = { _ in }
+    /// A named volume, on the page's Volumes section.
+    package var showVolume: (String) -> Void = { _ in }
     /// A copy made to be read, in the editor; removed when its tab closes.
     package var showCopy: (URL) -> Void = { _ in }
     /// Where to save something: a suggested name, then the place.
@@ -1169,12 +1175,16 @@ package final class DockerPageModel: ObservableObject {
         case "start": act(.start, on: lasting)
         case "stop": act(.stop, on: lasting.filter { $0.state.isUp })
         case "restart": act(.restart, on: lasting)
-        case "down":
+        case "down", "down -v":
+            // Its volumes named, with their sizes, staying or going (DOCK-G4).
+            let removing = verb == "down -v"
+            let volumes = ComposeDown.volumes(of: project.name, in: docker.volumes)
+            if docker.volumes.isEmpty { docker.load(.volumes) }
             askDestroying(
                 .down,
-                "Take “\(project.name)” down?",
-                "docker compose down stops and removes its containers and networks, in a terminal tab. Its volumes stay.", "Down"
-            ) { [weak self] in self?.actions?.run(DockerCommands.compose(project, "down", endpoint: endpoint), folder) }
+                removing ? "Take “\(project.name)” down and remove its volumes?" : "Take “\(project.name)” down?",
+                ComposeDown.detail(removingVolumes: removing, volumes: volumes, listed: !docker.volumes.isEmpty), removing ? "Down and Remove" : "Down"
+            ) { [weak self] in self?.actions?.run(DockerCommands.compose(project, verb, endpoint: endpoint), folder) }
         default: break
         }
     }

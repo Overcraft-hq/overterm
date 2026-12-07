@@ -6,11 +6,12 @@ package enum DockerFeature {
         // Which worktrees have an agent's container: their git takes its options.
         AgentContainers.loadRecords()
         SettingsSchema.entryFieldsStorage["docker.engines"] = DockerEngineSettings.fields
+        KeySheet.pageKeysStorage.append(KeySheet.PageKeys(page: "Docker") { KeySheet.groups(of: DockerKey.self) })
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(
                 handles: { $0.hasPrefix("docker_") }, enabled: { $0.dockerAgentAccess },
                 unavailable: "Docker isn't available to agents — Settings ▸ Docker.",
                 tools: { DockerMCP.tools }, instructions: { _ in DockerMCP.instructions },
-                call: { name, arguments, _ in try await DockerMCP.call(name, arguments, docker: DockerModel.shared) }))
+                call: { name, arguments, context in try await DockerMCP.call(name, arguments, docker: DockerModel.shared, pane: context.pane) }))
     }
 }

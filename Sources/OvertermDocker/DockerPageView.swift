@@ -375,6 +375,14 @@ package struct DockerPageView: View {
                 Toggle("Running only", isOn: $page.runningOnly).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
             }
             if docker.connection.isRunning, page.section == .images { updateButtons }
+            if docker.connection.isRunning, page.section == .volumes {
+                Button("New Volume…") { page.newVolumeAsking() }.font(.system(size: ChromeMetrics.text(12)))
+                    .help("An empty volume, by a name you give").accessibilityIdentifier("docker.newVolume")
+            }
+            if docker.connection.isRunning, page.section == .networks {
+                Button("New Network…") { page.newNetworkAsking() }.font(.system(size: ChromeMetrics.text(12)))
+                    .help("A bridge network, by a name you give").accessibilityIdentifier("docker.newNetwork")
+            }
             HStack(spacing: 4) {
                 Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
                 TextField("Filter  /", text: $page.filter)

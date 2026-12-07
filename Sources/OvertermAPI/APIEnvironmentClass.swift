@@ -43,6 +43,17 @@ package enum APIEnvironmentClass {
             button: "Send", typedName: environment, critical: true, destroys: true)
     }
 
+    /// A person's gRPC call to production: asked, the environment's name
+    /// typed — always, its method says nothing of whether it writes.
+    @MainActor package static func grpcQuestion(method: String, request: String, environment: String, collection: String) -> WriteConfirmation {
+        let called = method.isEmpty ? "a gRPC method" : method
+        return WriteConfirmation(
+            title: "Call \(called) of “\(request)” on production?",
+            scope: scope(environment: environment, collection: collection), production: true,
+            detail: "“\(environment)” is a production environment, and a gRPC call may change anything: it is asked as a write. Type “\(environment)” to send it.",
+            button: "Send", typedName: environment, critical: true, destroys: true)
+    }
+
     /// A person's run of a folder (or of requests that change something)
     /// on production: asked, the environment's name typed.
     @MainActor package static func runQuestion(title: String, requests: [APIItem], environment: String, collection: String) -> WriteConfirmation {

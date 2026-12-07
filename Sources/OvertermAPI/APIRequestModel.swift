@@ -30,6 +30,8 @@ package final class APIRequestModel: ObservableObject {
     /// What the last "Move to a secret" said: where the value went, or why
     /// it couldn't.
     @Published package var secretNote: String?
+    /// An earlier response compared with the latest (API-G3), in a sheet.
+    @Published package var comparing: APIHistoryEntry?
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?
@@ -45,7 +47,8 @@ package final class APIRequestModel: ObservableObject {
     }
 
     package enum ResponseTab: String, CaseIterable, Identifiable {
-        case body, headers, timeline, tests
+        /// `events` only for an event stream's response (API-G11).
+        case body, events, headers, timeline, tests
         package var id: String { rawValue }
         package var title: String { rawValue.capitalized }
     }
@@ -78,6 +81,15 @@ package final class APIRequestModel: ObservableObject {
                 .map { [key = APIWorkspace.key(url)] in $0[key] }
                 .removeDuplicates()
                 .dropFirst()
+                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .store(in: &cancellables)
+            // An event stream's events as they come (API-G11), at most ten
+            // redraws a second however fast they come.
+            workspace.$streaming
+                .map { [key = APIWorkspace.key(url)] in $0[key]?.last?.id }
+                .removeDuplicates()
+                .dropFirst()
+                .throttle(for: .milliseconds(100), scheduler: DispatchQueue.main, latest: true)
                 .sink { [weak self] _ in self?.objectWillChange.send() }
                 .store(in: &cancellables)
             workspace.$sending
@@ -221,6 +233,18 @@ package final class APIRequestModel: ObservableObject {
 
     package var result: APIExecution.Result? { workspace?.result(for: url) }
     package var isSending: Bool { workspace?.isSending(url) == true }
+    /// The events of this request's event stream going on (API-G11); nil
+    /// when none is.
+    package var liveEvents: [APIStreamEvent]? { workspace?.liveEvents(for: url) }
+    /// This request's responses this session, newest first (API-G3).
+    package var history: [APIHistoryEntry] { workspace?.history(for: url) ?? [] }
+
+    /// The difference from `older` to the latest response; nil when there
+    /// is no later one to compare with.
+    package func difference(from older: APIHistoryEntry) -> (text: String, added: Int, removed: Int)? {
+        guard let latest = history.first, latest.id != older.id else { return nil }
+        return APIHistory.difference(from: older, to: latest)
+    }
 
     package func send() {
         guard let workspace, kind == .request else { return }
@@ -416,6 +440,7 @@ package final class APIRequestModel: ObservableObject {
     /// The JSON body indented, or why it can't be: its JSON error, beside
     /// the button.
     package func prettifyBody() {
+        if file.bodyMode == .graphql { return prettifyGraphQL() }
         do {
             let pretty = try Self.prettyJSON(file.body(.json) ?? "")
             update { $0.setBody(.json, pretty) }
@@ -423,6 +448,23 @@ package final class APIRequestModel: ObservableObject {
         } catch {
             prettifyProblem = error.localizedDescription
         }
+    }
+
+    /// A GraphQL body's query laid out (API-G12), and its variables
+    /// indented when they are JSON; an empty query is said, not changed.
+    private func prettifyGraphQL() {
+        let query = file.body(.graphql) ?? ""
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            prettifyProblem = "Nothing to prettify: the query is empty."
+            return
+        }
+        let laid = GraphQLFormat.format(query)
+        let variables = file.graphQLVariables.flatMap { try? Self.prettyJSON($0) }
+        update { file in
+            if laid != query { file.setBody(.graphql, laid) }
+            if let variables, variables != file.graphQLVariables { file.graphQLVariables = variables }
+        }
+        prettifyProblem = nil
     }
 
     package struct PrettifyProblem: LocalizedError, Equatable {

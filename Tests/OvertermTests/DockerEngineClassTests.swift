@@ -260,6 +260,28 @@ final class DockerEngineClassTests: XCTestCase {
         XCTAssertTrue(fake.requests.dropFirst(requests).contains { $0.contains("/pause") }, "\(fake.requests.suffix(3))")
     }
 
+    /// `writable: false` makes nothing new either: New Volume… and New
+    /// Network… are refused with why, and nothing reaches the engine.
+    func testAReadOnlyEngineMakesNoVolumeOrNetwork() async throws {
+        Settings.shared.set("docker.engines", .entries(["build-box": ["writable": .bool(false)]]))
+        defer { Settings.shared.set("docker.engines", nil) }
+        let model = try await connect(context: "build-box")
+        defer { model.stop() }
+        XCTAssertNotNil(model.engineGuard?.readOnlyReason)
+        let page = DockerPageModel(docker: model)
+        var alerts: [String] = []
+        var actions = DockerActions(run: { _, _ in }, confirm: { _, _, _, _ in }, open: { _ in }, copy: { _ in }, settings: {})
+        actions.alert = { _, why in alerts.append(why) }
+        page.actions = actions
+        let requests = fake.requests.count
+        page.createVolume("scratch")
+        page.createNetwork("backend")
+        XCTAssertEqual(alerts.count, 2, "each refusal said")
+        XCTAssertTrue(alerts.allSatisfy { $0.contains("writable: false") }, "\(alerts)")
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(fake.requests.dropFirst(requests).contains { $0.contains("/volumes/create") || $0.contains("/networks/create") }, "\(fake.requests.suffix(3))")
+    }
+
     func testTheLocalPageIsUnchanged() async throws {
         let model = try await connect(context: nil)
         defer { model.stop() }

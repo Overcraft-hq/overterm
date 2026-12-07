@@ -61,7 +61,7 @@ package enum BrowserAgentTools {
             "Move the pointer over an element by ref, through the page's own pointer and mouse events (mouseover, mouseenter, mousemove), and return the snapshot — menus and tooltips that open on hover. CSS :hover styles don't apply: the events come from script, not the system.",
             ["ref": ["type": "string", "description": "A ref from browser_snapshot."]], required: ["ref"]),
         tool(
-            "browser_press_key",
+            "browser_press",
             "Press a key in the page — Enter, Escape, Tab, ArrowDown, Backspace, a character, or with modifiers like Control+a or Shift+Tab — on the focused element or a ref (focused first). Sent as the page's own keyboard events: Enter submits a field's form, Tab moves focus, a character is typed into a field; the page can tell them from a person's. Returns the snapshot.",
             [
                 "key": ["type": "string", "description": "The key, as KeyboardEvent.key names it, with + for modifiers (Control, Shift, Alt, Meta)."],
@@ -474,7 +474,7 @@ package enum BrowserAgentTools {
     /// say the dialog instead.
     package static let pausedByDialog: Set<String> = [
         "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_evaluate", "browser_back", "browser_reload",
-        "browser_scroll", "browser_hover", "browser_press_key", "browser_select", "browser_storage", "browser_storage_set",
+        "browser_scroll", "browser_hover", "browser_press", "browser_select", "browser_storage", "browser_storage_set",
     ]
 
     // MARK: Scroll

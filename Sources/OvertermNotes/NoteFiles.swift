@@ -54,6 +54,32 @@ package enum NoteFiles {
         return try result.get()
     }
 
+    /// The note's text only if it is on this Mac — never asking iCloud for
+    /// it: nil for a placeholder, a file iCloud lists as not downloaded, or
+    /// one that can't be read. Coordinated, as every read; for a search
+    /// that goes over the whole vault (NOTE-G7), where `read`'s download
+    /// would fetch every note the Mac made room by evicting.
+    package static func readIfDownloaded(_ url: URL) -> String? {
+        guard !isNotDownloaded(url) else { return nil }
+        var text: String?
+        var coordinationError: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { url in
+            text = try? String(contentsOf: url, encoding: .utf8)
+        }
+        return coordinationError == nil ? text : nil
+    }
+
+    /// Whether `url` is in iCloud but not on this Mac: a placeholder, or a
+    /// file under its own name iCloud says isn't downloaded (a dataless
+    /// file — reading it would fetch it).
+    package static func isNotDownloaded(_ url: URL) -> Bool {
+        if isEvicted(url) { return true }
+        guard let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus else {
+            return false
+        }
+        return status == .notDownloaded
+    }
+
     package static func write(_ text: String, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var result: Result<Void, Error> = .success(())

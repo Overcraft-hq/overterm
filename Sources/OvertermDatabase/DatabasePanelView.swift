@@ -20,6 +20,8 @@ package struct DatabaseActions {
     package var upload: (StorageSession, String, String) -> Void = { _, _, _ in }
     package var download: (StorageSession, String, StorageObject) -> Void = { _, _, _ in }
     package var copyLink: (StorageSession, String, String) -> Void = { _, _, _ in }
+    /// A presigned link good for so long (DB-G11).
+    package var copyLinkValid: (StorageSession, String, String, TimeInterval) -> Void = { _, _, _, _ in }
     /// A Redis key's page in the right-hand pane.
     package var openRedisKey: (DatabaseSession, Int, String) -> Void = { _, _, _ in }
     /// The new-key page, for a database.
@@ -35,6 +37,10 @@ package struct DatabaseActions {
     package var rename: (_ title: String, _ current: String, _ done: @escaping (String) -> Void) -> Void = { _, _, _ in }
     /// Says what went wrong, in the window (a Duplicate the keychain refused).
     package var report: (Error) -> Void = { _ in }
+    /// Import CSV… on a table: the file picked, matched, asked, run (DB-G9).
+    package var importCSV: (DatabaseConnection, CatalogTable) -> Void = { _, _ in }
+    /// Asked on the window's sheet; `then` on its button (a Disconnect over an open transaction).
+    package var confirm: (WriteConfirmation, @escaping () -> Void) -> Void = { _, _ in }
     /// A query into the connection's console at the caret, not run (a saved query's click).
     package var insert: (DatabaseConnection, String) -> Void = { _, _ in }
     /// Asks, then deletes the saved query.
@@ -102,13 +108,19 @@ package struct DatabasePanelView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(store.connections.filter(model.shows)) { connection in
-                                if connection.kind.isStorage {
-                                    StorageTree(
-                                        connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
-                                } else {
-                                    ConnectionTree(
-                                        connection: connection, session: model.session(connection), model: model, theme: theme, actions: actions)
+                            // Its groups, each folded by its header (DB-G13).
+                            ForEach(DatabaseConnectionGroups.sections(store.connections.filter(model.shows))) { section in
+                                if let title = section.title { groupHeader(title, count: section.connections.count) }
+                                if section.title.map(model.collapsedGroups.contains) != true {
+                                    ForEach(section.connections) { connection in
+                                        if connection.kind.isStorage {
+                                            StorageTree(
+                                                connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
+                                        } else {
+                                            ConnectionTree(
+                                                connection: connection, session: model.session(connection), model: model, theme: theme, actions: actions)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -202,6 +214,57 @@ package struct DatabasePanelView: View {
                     Button(kind.title) { actions.edit(nil, kind) }
                 }
             }
+        }
+        Divider()
+        // Plain text only: URLs pasted, never another client's files (DB-G13).
+        Button("Import Connection URLs…") { importURLs() }
+    }
+
+    /// A group's header: its name and count, a click folding it.
+    private func groupHeader(_ title: String, count: Int) -> some View {
+        let folded = model.collapsedGroups.contains(title)
+        return HStack(spacing: 4) {
+            Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(8), weight: .semibold)).frame(width: 10)
+            Text(verbatim: title.uppercased()).font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                .foregroundStyle(title == DatabaseConnectionGroups.production ? Color(nsColor: WriteConfirmation.productionRed) : theme.text3)
+            Text(verbatim: "\(count)").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if folded { model.collapsedGroups.remove(title) } else { model.collapsedGroups.insert(title) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("databaseGroup-\(title)")
+    }
+
+    private func importURLs() {
+        actions.prompt(
+            "Import Connection URLs", "Paste postgres://, mysql://, mariadb://, redshift:// or clickhouse:// URLs — any number, separated by spaces or commas. A password in one goes to the keychain."
+        ) { text in
+            DatabasePanelView.importConnections(text, store: store, report: actions.report)
+        }
+    }
+
+    /// The URLs' connections saved, each password to the keychain; what
+    /// couldn't be read said by count, never echoed.
+    package static func importConnections(_ text: String, store: DatabaseStore, report: (Error) -> Void) {
+        let (found, skipped) = DatabaseURLImport.parse(text, existing: store.connections.map(\.name))
+        for item in found {
+            do {
+                try store.save(item.connection, password: item.password)
+            } catch {
+                report(error)
+            }
+        }
+        if !skipped.isEmpty {
+            report(
+                DatabaseError.failed(
+                    "\(found.count) connection\(found.count == 1 ? "" : "s") added; \(skipped.count) not read — Overterm reads postgres://, mysql://, mariadb://, redshift:// and clickhouse:// URLs."))
         }
     }
 }
@@ -300,19 +363,53 @@ private struct ConnectionTree: View {
             toggle(key) { await session.loadColumns(table.schema) }
         }
         .id(key)
-        .contextMenu { RowMenuEntries(DatabaseRowMenus.table(table, connection: connection, actions: actions)) }
+        .contextMenu { RowMenuEntries(DatabaseRowMenus.table(table, connection: connection, actions: actions, session: session)) }
         if model.isOpen(key) {
             let columns = session.columns(of: table.name, in: table.schema)
+            // Keys, defaults and indexes, read as the table opens (DB-G4).
+            let structure = session.structures[DatabaseSession.structureKey(table.name, in: table.schema)]
             ForEach(columns, id: \.self) { column in
                 let columnKey = DatabaseModel.columnKey(key, column)
+                let facts = structure?.columns[column.name]
                 TreeRow(
-                    depth: 3, open: nil, symbol: "line.3.horizontal", title: column.name, detail: column.type, dot: nil, theme: theme,
+                    depth: 3, open: nil, symbol: facts?.primary == true ? "key.fill" : facts?.references != nil ? "link" : "line.3.horizontal",
+                    title: column.name, detail: [column.type, facts?.marks].compactMap { $0 }.joined(separator: " · "), dot: nil, theme: theme,
                     keyed: model.keyRow == columnKey, anchor: model.keyAnchor
                 ) { model.press(columnKey) }
                 .id(columnKey)
+                .help(Self.columnHelp(column, facts))
                 .contextMenu { RowMenuEntries(DatabaseRowMenus.column(column)) }
             }
+            if let structure, !structure.indexes.isEmpty {
+                let indexesKey = "\(key)/:indexes"
+                TreeRow(
+                    depth: 3, open: model.isOpen(indexesKey), symbol: "list.bullet.indent", title: "Indexes", detail: "\(structure.indexes.count)",
+                    dot: nil, theme: theme
+                ) { toggle(indexesKey) {} }
+                if model.isOpen(indexesKey) {
+                    ForEach(structure.indexes, id: \.name) { index in
+                        TreeRow(
+                            depth: 4, open: nil, symbol: index.primary ? "key.fill" : "arrow.up.arrow.down", title: index.name,
+                            detail: "(\(index.columns))" + (index.primary ? " primary" : index.unique ? " unique" : ""), dot: nil, theme: theme
+                        ) {}
+                    }
+                }
+            }
+            if let failure = structure?.failure { note("Keys and indexes: \(failure)", depth: 3, error: true) }
+            Color.clear.frame(height: 0)
+                .task(id: key) {
+                    guard TableStructure.kinds.contains(connection.kind) else { return }
+                    await session.loadStructure(table.name, in: table.schema, isView: table.isView)
+                }
         }
+    }
+
+    /// A column's tooltip: its type, whether it may be NULL, its keys and default.
+    static func columnHelp(_ column: CatalogColumn, _ facts: TableStructure.Column?) -> String {
+        var parts = ["\(column.name) — \(column.type)\(column.nullable ? "" : ", NOT NULL")"]
+        if let marks = facts?.marks { parts.append(marks) }
+        if let value = facts?.defaultValue { parts.append("default \(value)") }
+        return parts.joined(separator: "\n")
     }
 
     private func toggle(_ key: String, load: @escaping () async -> Void) {

@@ -34,7 +34,7 @@ extension BrowserMCP {
             let ref = try string("ref")
             try await call.onAllowedHost("move the pointer over the page")
             return try await call.settled { try await browser.hover(ref: ref) }
-        case "browser_press_key":
+        case "browser_press":
             let typed = try string("key")
             guard let key = BrowserAgentTools.key(typed) else {
                 throw ToolError(message: "Not a key: “\(typed)”. Give one key as KeyboardEvent.key names it — Enter, Escape, Tab, ArrowDown, a — with + for modifiers (Control+a).")
