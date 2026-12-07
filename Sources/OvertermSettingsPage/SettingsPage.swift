@@ -135,6 +135,18 @@ package final class SettingsPageModel: ObservableObject {
         if draftConflict != conflict { draftConflict = conflict }
     }
 
+    /// Another section shown while the JSON view stays: its file loaded —
+    /// unless something was typed since. Whatever changes the section has
+    /// already settled or dropped the old section's draft, and this runs
+    /// on the view's next update, later: a reload then threw away what was
+    /// typed in between, unasked. Nor after the page went back to its
+    /// controls (a section picked, Discard): the view going away still
+    /// sees the change, and a draft loaded then counted as the JSON view's.
+    package func sectionShown(saved: String) {
+        guard mode == .json, draft == nil else { return }
+        follow(saved: saved)
+    }
+
     /// The file's text taken: Reload.
     package func reload(saved: String) {
         draft = saved
@@ -1602,7 +1614,7 @@ private struct SettingsJSONView: View {
         .onChange(of: saved) { model.follow(saved: $1) }
         // Another section's file, while this view stays: load that one.
         .onChange(of: model.section) { _, section in
-            model.reload(saved: section == .shortcuts ? keybindings.fileText : settings.fileText)
+            model.sectionShown(saved: section == .shortcuts ? keybindings.fileText : settings.fileText)
         }
     }
 }

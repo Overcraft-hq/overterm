@@ -683,7 +683,7 @@ extension E2ERunner {
             "\(titles(volumeVerbs, .button))")
         check(
             "the rest behind More",
-            titles(volumeVerbs, .more) == ["Shell in a Tab", "Import Into a New Volume…", "Copy Name", "Copy Mountpoint"],
+            titles(volumeVerbs, .more) == ["Shell in a Tab", "Import Into a New Volume…", "New Volume…", "Copy Name", "Copy Mountpoint"],
             "\(titles(volumeVerbs, .more))")
         check("and removal last", titles(volumeVerbs, .remove) == ["Remove…"])
         volumeVerbs.first { $0.title == "Shell in a Tab" }?.perform()
@@ -3056,8 +3056,21 @@ extension E2ERunner {
         await capture("emulated")
         let button = await shownText { $0.contains("Rebuild as arm64") }
         if let button { await click(at: CGPoint(x: button.frame.midX, y: button.frame.midY)) }
-        let clicked = button != nil ? await eventually(5) { !commands.isEmpty } : false
-        check("its box's button is that verb", clicked, button?.text ?? "no button read")
+        var clicked = button != nil ? await eventually(5) { !commands.isEmpty } : false
+        // Vision may not read the button's words at this size: then the box's
+        // button pressed by its identifier, as VoiceOver would.
+        var pressed = false
+        if !clicked, let view = app.pages.view(.docker) {
+            Self.accessibilityTree(true)
+            pressed = await eventually(3) { Self.accessibilityPress("docker.emulation.fix", in: view) }
+            Self.accessibilityTree(false)
+            clicked = pressed ? await eventually(10) { !commands.isEmpty } : false
+        }
+        let boxVerb = docker.emulation(of: apiSummary).flatMap { DockerEmulationNote.fix(in: page.verbs(for: apiSummary), for: $0) }
+        check(
+            "its box's button is that verb", clicked,
+            "\(button?.text ?? "no button read"), pressed by identifier \(pressed), the box's verb \(boxVerb?.title ?? "none") \(boxVerb?.unavailable ?? "available"): "
+                + (app.pages.view(.docker).map { Self.debugIdentifiers(in: $0, prefix: "docker.emulation") }?.joined(separator: ",") ?? "no view"))
         if !clicked { page.verbs(for: apiSummary).first { $0.title == rebuildTitle }?.perform() }
         check(
             "which builds the service again for arm64, nothing pulled",

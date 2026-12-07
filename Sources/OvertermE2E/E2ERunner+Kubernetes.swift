@@ -2297,12 +2297,23 @@ extension E2ERunner {
         // The spec drawn in the editor: spec.nodeName is past the fold of a
         // window a laptop's height, so scrolled to, as a person would. In
         // the editor's monospace font its hyphens read as dashes: a key alone.
-        if let editor = page.yamlEditor {
+        // Revealed once the editor is laid out in the window, and again if
+        // a later layout of the tab put the top back: scrolled before it
+        // had its height, the line stayed past the fold.
+        var nodeNameDrawn = false
+        var revealed = false
+        for _ in 0..<3 where !nodeNameDrawn {
+            _ = await eventually(5) { (page.yamlEditor?.view.window != nil) && (page.yamlEditor?.view.bounds.height ?? 0) > 100 }
+            guard let editor = page.yamlEditor else { break }
             let range = (editor.textView.string as NSString).range(of: "nodeName:")
-            check("nodeName in the editor's text", range.location != NSNotFound)
-            if range.location != NSNotFound { editor.reveal(range, flash: false) }
+            guard range.location != NSNotFound else { break }
+            revealed = true
+            editor.reveal(range, flash: false)
+            nodeNameDrawn = await shownText(5) { $0.contains("nodeName:") } != nil
         }
-        check("drawn", await shownText(15) { $0.contains("nodeName:") } != nil)
+        // "drawn" first: the next check takes what Vision last read as its detail.
+        check("drawn", nodeNameDrawn, "editor \(page.yamlEditor.map { "\($0.view.bounds.size)" } ?? "none")")
+        check("nodeName in the editor's text", revealed)
         check("followed while it shows", pod.resource?.isFollowing == true)
         check("on fake-dev, read-only: Apply greyed, with why", await eventually(5) { pod.resource?.session.applyRefusal?.hasPrefix("This context is read-only") == true })
         check("why drawn", await shownText(15) { $0.contains("Apply is off") } != nil)

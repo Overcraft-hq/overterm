@@ -36,6 +36,29 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertNil(page.draftBase)
     }
 
+    /// Another section shown: the view loads its file on its next update —
+    /// but never over what was typed after the section changed.
+    func testASectionShownLaterKeepsWhatWasTypedSince() {
+        let page = SettingsPageModel()
+        page.show(.general)
+        page.mode = .json
+        page.follow(saved: "{}")
+        page.draft = "{ \"a\": 1 }"
+        page.sectionShown(saved: "{}")
+        XCTAssertTrue(page.draftEdited, "typed after the change: kept")
+        XCTAssertEqual(page.draft, "{ \"a\": 1 }")
+        page.show(.agents)
+        page.mode = .json
+        page.sectionShown(saved: "{ \"b\": 2 }")
+        XCTAssertEqual(page.draft, "{ \"b\": 2 }", "nothing typed: the new section's file")
+        XCTAssertFalse(page.draftEdited)
+        // Back to the controls (a section picked, Discard): the JSON view
+        // going away sees the change last, and loads nothing.
+        page.show(.general)
+        page.sectionShown(saved: "{}")
+        XCTAssertNil(page.draft, "the controls show: no draft")
+    }
+
     /// The window's close and the quit name an edited draft among the
     /// unsaved changes they ask about.
     func testAnEditedDraftIsNamedForTheWindowsCloseAndTheQuit() {

@@ -234,7 +234,9 @@ extension E2ERunner {
                 await eventually(4) {
                     self.app.sidebarItem?.isCollapsed == true && self.app.editorItem?.isCollapsed == true
                         && host.header(of: pane)?.isHidden == true && (pane.inheritedSettings().fontSize ?? 0) >= before + 5
-                }, "font \(pane.inheritedSettings().fontSize ?? 0) from \(before)")
+                },
+                "font \(pane.inheritedSettings().fontSize ?? 0) from \(before), sidebar shut \(String(describing: app.sidebarItem?.isCollapsed)), editor shut \(String(describing: app.editorItem?.isCollapsed)), header hidden \(String(describing: host.header(of: pane)?.isHidden))"
+            )
             NSApp.mainMenu?.update()
             check("the menu says so", app.isPresenting && app.validateMenuItem(present) && present.state == .on)
             _ = perform(present)

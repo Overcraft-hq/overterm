@@ -160,18 +160,22 @@ extension E2ERunner {
 
     /// The canvas is as wide as its pane — no wider (its tools went off the right), no narrower.
     private func checkDrawingFits(_ view: DrawingView, _ when: String) async {
-        let width = Int(view.bounds.width.rounded())
+        if let window = view.window, let content = window.contentView {
+            // Once the column's opening has laid it out: mid-animation the
+            // pane is still being given its width.
+            let inside = await eventually(3) { view.convert(view.bounds, to: content).maxX <= content.bounds.width + 0.5 }
+            check("the canvas is inside the window \(when)", inside, "canvas \(view.convert(view.bounds, to: content)), window \(content.bounds.width)")
+        }
+        // Against the pane's width as it is at each look, not as it was.
+        var width = Int(view.bounds.width.rounded())
         var last = DrawingView.State()
         var fits = false
         for _ in 0..<15 {
+            width = Int(view.bounds.width.rounded())
             last = await view.state()
             fits = abs(last.page - width) <= 1 && abs(last.width - width) <= 1 && abs(last.appWidth - width) <= 1
             if fits { break }
             await pause(0.2)
-        }
-        if let window = view.window, let content = window.contentView {
-            let frame = view.convert(view.bounds, to: content)
-            check("the canvas is inside the window \(when)", frame.maxX <= content.bounds.width + 0.5, "canvas \(frame), window \(content.bounds.width)")
         }
         check("the canvas fits its pane \(when)", fits, "view \(width), page \(last.page), box \(last.width), Excalidraw \(last.appWidth)")
     }

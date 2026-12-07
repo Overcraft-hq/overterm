@@ -26,8 +26,10 @@ package final class GapSplitView: NSSplitView {
         fatalError("init(coder:) is not supported")
     }
 
-    package override var dividerThickness: CGFloat { 0 }
-    package override var dividerColor: NSColor { .clear }
+    // Constants, and nonisolated: AppKit asks a view's ancestors these off
+    // the main thread too (`CardColumn.isFlipped`).
+    nonisolated package override var dividerThickness: CGFloat { 0 }
+    nonisolated package override var dividerColor: NSColor { .clear }
     package override func drawDivider(in rect: NSRect) {}
 }
 
@@ -107,8 +109,12 @@ package final class CardColumn: NSView {
     // whoever addresses a column (the layout dump, the E2E scenarios) now
     // reaches the card first — so the card reads top-down too, and hands on
     // the context menu it has none of.
-
-    package override var isFlipped: Bool { true }
+    //
+    // Nonisolated: AppKit asks it off the main thread too. A note printed to
+    // PDF is drawn on WebKit's print thread, which walks the print view's
+    // ancestors — this card among them — and a main-actor getter trapped in
+    // Swift 6's isolation check there, taking the app down.
+    nonisolated package override var isFlipped: Bool { true }
 
     /// A card starts under the tab strip, which is shorter than the title
     /// bar — so its top reaches into it, and AppKit would hand its SwiftUI

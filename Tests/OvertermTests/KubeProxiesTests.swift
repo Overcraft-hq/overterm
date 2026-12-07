@@ -927,6 +927,25 @@ final class KubeProxiesTests: XCTestCase {
         XCTAssertEqual(again.status, 200)
     }
 
+    /// A stream stopped while its proxy opened sends nothing once it is
+    /// open: the watch of a follow already stopped never reaches the server.
+    func testAStreamStoppedWhileItsProxyOpenedSendsNothing() async throws {
+        let proxies = proxies()
+        openings.hold("x")
+        let x = Self.context("x")
+        let watch = Task {
+            for try await _ in proxies.stream(x, role: .background, .GET, "/api/v1/namespaces/shop/events?watch=1") {}
+        }
+        try await until { self.openings.isHeld("x") }
+        watch.cancel()
+        openings.release("x")
+        try await until { self.opened.values.count == 1 }
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(25))
+            XCTAssertEqual(answers.count("x"), 0, "nothing sent for a stream already stopped")
+        }
+    }
+
     /// The Overview's pinned cards read in spare slots only: with
     /// `maxProxies` 2 and three pinned contexts, the one the background's
     /// slot can't hold is said not read — no proxy is closed for a card,

@@ -327,9 +327,9 @@ final class KubeAttentionTests: XCTestCase {
         let (a, b) = (KubeBindingStore.key(URL(fileURLWithPath: shop)), KubeBindingStore.key(URL(fileURLWithPath: pay)))
         watches.report(ObjectIdentifier(self), open: [a, b], selected: a)
         watches.refreshNow()
-        try await until(5, "shop watched") { watches.states[a] == .watching }
+        // Watching is said as its first watch opens: wait for the second too.
+        try await until(5, "shop watched, one namespace's two") { watches.states[a] == .watching && self.api.openWatches == 2 }
         XCTAssertNotNil(watches.states[b]?.notWatched, "over the budget")
-        XCTAssertEqual(api.openWatches, 2, "one namespace's two")
         // payments used now: it takes the budget.
         watches.report(ObjectIdentifier(self), open: [a, b], selected: b)
         watches.refreshNow()

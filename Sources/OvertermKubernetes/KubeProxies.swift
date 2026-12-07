@@ -407,6 +407,12 @@ package actor KubeProxies {
         }
         var first = proxy.signIn == .oidc
         do {
+            // Stopped while its proxy opened: nothing sent. The transport's
+            // stream starts its request at once, on a task of its own that
+            // knows nothing of this one's cancellation — a follow stopped
+            // meanwhile (the rail's pulse moved to the binding's namespace)
+            // still opened its watch.
+            try Task.checkCancellation()
             for try await piece in proxy.transport.stream(method, path, body: nil, headers: headers) {
                 if holds {
                     // Answered: signed in, the next sign-in may go.

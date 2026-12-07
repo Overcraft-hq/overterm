@@ -84,10 +84,11 @@ extension E2ERunner {
 
         // Activity's access alone keeps the bridge serving: with every other
         // group's off, turning it off stops the server and on starts it.
+        // Agents' hooks keep it listening too (`agents.hooks`): off here.
         let others = [
             "browser.agentControl", "api.agentControl", "notes.agentAccess", "database.agentAccess", "docker.agentAccess",
             "kubernetes.agentAccess", "terraform.agentAccess", "agents.gitAccess", "agents.coordination",
-            "agents.openInFront",
+            "agents.openInFront", "agents.hooks",
         ]
         let before = others.map { Settings.shared.fileValue($0) }
         for key in others { Settings.shared.set(key, .bool(false)) }

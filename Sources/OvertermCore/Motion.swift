@@ -104,10 +104,23 @@ package final class Motion: NSObject, ObservableObject {
         }
     }
 
+    /// `item` set at once, not animated, and remembered as its last ask:
+    /// an animation still running ends there rather than where it was
+    /// going. Set straight on the item, the editor Presentation Mode shut
+    /// as a file's open still animated was opened again at its end.
+    package func setAtOnce(_ item: NSSplitViewItem, _ collapsed: Bool) {
+        asked[ObjectIdentifier(item)] = collapsed
+        if item.isCollapsed != collapsed { item.isCollapsed = collapsed }
+    }
+
     /// What each item was last asked to be.
     private var asked: [ObjectIdentifier: Bool] = [:]
 
+    /// Animations ended, for tests: a check that waits for this, not a time.
+    package private(set) var landings = 0
+
     private func land(_ item: NSSplitViewItem) {
+        landings += 1
         guard let wanted = asked[ObjectIdentifier(item)], item.isCollapsed != wanted else { return }
         item.isCollapsed = wanted
     }

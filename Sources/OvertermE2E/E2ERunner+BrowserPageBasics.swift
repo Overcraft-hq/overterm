@@ -161,6 +161,11 @@ extension E2ERunner {
         let downloads = BrowserDownloads.shared
         let folder = AppEnvironment.downloadsDirectory
         let before = downloads.items.count
+        // The person's own load: after any agent's step has let go of the
+        // page (its guard is held a moment past the call, `guardTail`).
+        let actingBefore = session.agentActing()
+        let released = await eventually(10) { !session.agentActing() }
+        check("no agent's step holds the page before the person's download", released, "acting before the wait \(actingBefore)")
         session.load(URL(string: "\(server.baseURL)/download")!)
         check(
             "a download goes to the Downloads folder",
@@ -307,6 +312,24 @@ extension E2ERunner {
         // Left on: the page is closed right after these checks.
         if mockable { preferences.setValue(true, forKey: "mockCaptureDevicesEnabled") }
         check("WebKit's mock capture devices stand in for the camera and microphone", mockable)
+        // WebKit asks for a device only for a page it counts as visible, and
+        // a page whose window other windows cover is hidden to it: the run's
+        // window is rarely in front. Counted visible here, as a person's is.
+        let webView = session.webView
+        func detectOcclusion(_ on: Bool) {
+            // A BOOL argument: called through its implementation, not `perform` (objects only) or KVC (no such key).
+            let selector = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+            guard webView.responds(to: selector) else { return }
+            typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(webView.method(for: selector), to: Setter.self)(webView, selector, on)
+        }
+        detectOcclusion(false)
+        defer { detectOcclusion(true) }
+        func visibility() async -> String {
+            await withCheckedContinuation { (done: CheckedContinuation<String, Never>) in
+                webView.evaluateJavaScript("document.visibilityState") { value, _ in MainActor.assumeIsolated { done.resume(returning: (value as? String) ?? "unread") } }
+            }
+        }
         session.load(URL(string: "\(server.baseURL)/basics.html")!)
         guard await eventually(5, { session.title == "Basics" && !session.isLoading }) else { return check("the basics page again", false) }
         BrowserMediaGrants.shared.forgetAll()
@@ -324,10 +347,29 @@ extension E2ERunner {
             return found ? session.dialogs.first : nil
         }
 
-        // The camera: refused, then not asked again this run.
+        // The camera: refused, then not asked again this run. Asked by the
+        // page, not an agent's step (`agentActing` refuses those).
+        let actingBefore = session.agentActing()
+        check("no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() }, "acting before the wait \(actingBefore)")
+        // WebKit hears of the window's state on its own time: visible first.
+        var visible = await visibility()
+        for _ in 0..<50 where visible != "visible" {
+            await pause(0.1)
+            visible = await visibility()
+        }
+        check("the page counts itself visible", visible == "visible", visible)
         ask("{video: true}")
         guard let camera = await asked(.camera) else {
-            return check("a page's camera request asks, naming the origin", false, "\(session.title) \(session.dialogs.first?.dialog as Any)")
+            let view = session.webView
+            let state = await withCheckedContinuation { (done: CheckedContinuation<String, Never>) in
+                view.evaluateJavaScript("[document.visibilityState, document.hasFocus(), String(!!navigator.mediaDevices), window.isSecureContext].join(',')") { value, error in
+                    MainActor.assumeIsolated { done.resume(returning: (value as? String) ?? "\(error.map { "\($0)" } ?? "nil")") }
+                }
+            }
+            return check(
+                "a page's camera request asks, naming the origin", false,
+                "\(session.title) \(session.dialogs.first?.dialog as Any); page \(state); in a window \(view.window != nil), hidden \(view.isHiddenOrHasHiddenAncestor), visible \(view.visibleRect.size), mock \(preferences.value(forKey: "mockCaptureDevicesEnabled") as Any)"
+            )
         }
         check("a page's camera request asks, naming the origin", true)
         session.answer(camera.id, .cancel)

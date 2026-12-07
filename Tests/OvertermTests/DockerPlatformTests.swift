@@ -63,6 +63,16 @@ final class DockerPlatformTests: XCTestCase {
         XCTAssertNil(DockerPlatform(os: "linux", architecture: nil, variant: nil))
     }
 
+    /// An emulated container's box offers the verb that runs it natively,
+    /// never another verb with a note of its own (Kill's).
+    func testTheBoxOffersTheNativeVerbNotKill() throws {
+        let emulation = try XCTUnwrap(DockerEmulation(image: intel, engine: arm))
+        let kill = ResourceVerb(title: "Kill", symbol: "xmark.octagon", note: "Ends it at once with SIGKILL, without the ten seconds a stop waits.") {}
+        let native = ResourceVerb(title: "Rebuild as arm64 in a Tab", symbol: "cpu", note: emulation.summary + " Build it again.") {}
+        XCTAssertEqual(DockerEmulationNote.fix(in: [kill, native], for: emulation)?.title, "Rebuild as arm64 in a Tab")
+        XCTAssertNil(DockerEmulationNote.fix(in: [kill], for: emulation))
+    }
+
     func testWhatRunsEmulated() {
         XCTAssertEqual(DockerEmulation(image: intel, engine: arm)?.image.short, "amd64")
         XCTAssertNil(DockerEmulation(image: arm, engine: arm))

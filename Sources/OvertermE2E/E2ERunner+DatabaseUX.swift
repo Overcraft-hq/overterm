@@ -155,9 +155,17 @@ extension E2ERunner {
         check(
             "Focus Results gives the grid the keyboard",
             await eventually(3) { editor.perform("database.focusResults") && editor.view.window?.firstResponder is GridTableView })
-        guard let grid = EditorViewController.grid(in: editor.view), let coordinator = grid.coordinator else { return check("the grid", false) }
-        coordinator.pick(row: 1, column: 2)
-        check("↩ and F2 edit the column last clicked", coordinator.editColumn(row: 1) == 2)
+        // The tab picked is drawn on the next update: until then the grid is
+        // the last run's, a read that edits nothing. Its own grid waited for.
+        var found: GridTableView?
+        let editable = await eventually(3) {
+            guard let grid = EditorViewController.grid(in: editor.view), let coordinator = grid.coordinator else { return false }
+            coordinator.pick(row: 1, column: 2)
+            found = grid
+            return coordinator.editColumn(row: 1) == 2
+        }
+        guard let grid = found, let coordinator = grid.coordinator else { return check("the grid", false) }
+        check("↩ and F2 edit the column last clicked", editable, "\(String(describing: coordinator.editColumn(row: 1)))")
         if let delete = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: editor.view.window?.windowNumber ?? 0, context: nil,
             characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: false, keyCode: 51)

@@ -2842,6 +2842,10 @@ private final class FakeKubeHandler: ChannelInboundHandler, @unchecked Sendable 
         let answer = api.answer(
             request.method, request.uri, accept: request.headers["Accept"].joined(separator: ", "), body: body,
             contentType: request.headers["Content-Type"].first ?? "", on: channel)
+        // Every answer says the connection closes after it, as it does: a
+        // client that kept it for its next request (kubectl proxy, Go's
+        // pool) sent a POST down a socket closed under it — "http: server
+        // closed idle connection", an access review failed at random.
         func whole(_ status: Int, _ data: Data, _ headers: [(String, String)]) {
             let path = URLComponents(string: "http://localhost" + request.uri)?.percentEncodedPath ?? request.uri
             if let delay = api.slowness(path) {
@@ -2858,6 +2862,7 @@ private final class FakeKubeHandler: ChannelInboundHandler, @unchecked Sendable 
             }
             var head = HTTPResponseHead(version: request.version, status: HTTPResponseStatus(statusCode: status), headers: HTTPHeaders(headers))
             head.headers.add(name: "Content-Length", value: "\(data.count)")
+            head.headers.add(name: "Connection", value: "close")
             context.write(wrapOutboundOut(.head(head)), promise: nil)
             if !data.isEmpty { context.write(wrapOutboundOut(.body(.byteBuffer(ByteBuffer(bytes: data)))), promise: nil) }
             context.writeAndFlush(wrapOutboundOut(.end(nil))).whenComplete { _ in channel.close(promise: nil) }
@@ -2869,12 +2874,14 @@ private final class FakeKubeHandler: ChannelInboundHandler, @unchecked Sendable 
         case .log(let lines):
             var head = HTTPResponseHead(version: request.version, status: .ok, headers: HTTPHeaders([("Content-Type", "text/plain")]))
             head.headers.add(name: "Transfer-Encoding", value: "chunked")
+            head.headers.add(name: "Connection", value: "close")
             context.write(wrapOutboundOut(.head(head)), promise: nil)
             for line in lines { context.write(wrapOutboundOut(.body(.byteBuffer(ByteBuffer(bytes: line)))), promise: nil) }
             context.flush()
         case .watch(let lines, let end, let seconds):
             var head = HTTPResponseHead(version: request.version, status: .ok, headers: HTTPHeaders([("Content-Type", "application/json")]))
             head.headers.add(name: "Transfer-Encoding", value: "chunked")
+            head.headers.add(name: "Connection", value: "close")
             context.write(wrapOutboundOut(.head(head)), promise: nil)
             for line in lines { context.write(wrapOutboundOut(.body(.byteBuffer(ByteBuffer(bytes: line)))), promise: nil) }
             context.flush()
@@ -2895,6 +2902,7 @@ private final class FakeKubeHandler: ChannelInboundHandler, @unchecked Sendable 
     private static func send(_ channel: Channel, _ version: HTTPVersion, _ status: Int, _ data: Data, _ headers: [(String, String)]) {
         var head = HTTPResponseHead(version: version, status: HTTPResponseStatus(statusCode: status), headers: HTTPHeaders(headers))
         head.headers.add(name: "Content-Length", value: "\(data.count)")
+        head.headers.add(name: "Connection", value: "close")
         channel.write(HTTPServerResponsePart.head(head), promise: nil)
         if !data.isEmpty { channel.write(HTTPServerResponsePart.body(.byteBuffer(ByteBuffer(bytes: data))), promise: nil) }
         channel.writeAndFlush(HTTPServerResponsePart.end(nil)).whenComplete { _ in channel.close(promise: nil) }

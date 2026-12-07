@@ -20,8 +20,8 @@ package final class WindowGroundView: NSView {
         didSet { needsDisplay = true }
     }
 
-    package override var isFlipped: Bool { true }
-    package override var isOpaque: Bool { false }
+    nonisolated package override var isFlipped: Bool { true }
+    nonisolated package override var isOpaque: Bool { false }
     // Paint only: every click is for what lies over it.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }
 

@@ -38,7 +38,7 @@ extension TerminalWindowController {
         }
         if let editorItem, !editorItem.isCollapsed {
             shut.editor = true
-            editorItem.isCollapsed = true
+            Motion.shared.setAtOnce(editorItem, true)
         }
         if diffItem?.isCollapsed == false {
             shut.changes = true
@@ -65,7 +65,7 @@ extension TerminalWindowController {
         applyMetrics()
         resizeTerminalFonts(by: -Self.fontStep)
         if shut.sidebar, sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
-        if shut.editor { editorItem?.isCollapsed = false }
+        if shut.editor, let editorItem { Motion.shared.setAtOnce(editorItem, false) }
         if shut.changes, diffItem?.isCollapsed == true { toggleDiff(nil) }
         if let mode = shut.browser, browserItem?.isCollapsed == true { reopenBrowserColumn(mode) }
         if shut.inbox, inboxItem?.isCollapsed == true { toggleInbox(nil) }

@@ -173,6 +173,13 @@ extension E2ERunner {
         // (the default) with no switch, the name is asked.
         page.writeStatus = nil
         Settings.shared.set("kubernetes.contexts", Self.kubeContexts(["fake-prod": ["writable": .bool(false)]]))
+        // Writable again whatever happens here: the parts after this one
+        // write on fake-prod.
+        defer { Settings.shared.set("kubernetes.contexts", Self.kubeContexts()) }
+        // Listed once the page has the entry: a read-only context's proxy
+        // has other flags, and the one opening as the setting came was
+        // closed under the list ("closed while it opened").
+        check("fake-prod read-only by its entry", await eventually(10) { model.contexts.context(named: "fake-prod")?.isWritable == false })
         guard let prodWeb = await releases(on: "fake-prod") else { return }
         check("fake-prod set read-only by its entry", await eventually(10) { model.selected?.isWritable == false })
         let prodReadOnly = KubeProcessCheck.readOnly(.production)
