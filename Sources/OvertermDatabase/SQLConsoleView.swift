@@ -27,6 +27,27 @@ package struct SQLConsoleView: View {
     @State private var inspecting = false
     /// The shown result drawn as a chart instead of its grid (DB-N7).
     @State private var charting = false
+    /// The shown result's foreign keys both ways, by its run (DB-N4).
+    @State private var relations: (run: UUID, relations: ResultRelations)?
+
+    private var relationsKey: String {
+        guard let run = console.current else { return "" }
+        return "\(run.id.uuidString)/\(run.result?.columns.count ?? -1)/\(run.running)"
+    }
+
+    private func loadRelations() async {
+        guard let run = console.current, !run.running, let result = run.result, result.hasRows, result.payload == nil, let session = console.session,
+            session.isOpen, ResultRelations.kinds.contains(session.connection.kind), relations?.run != run.id
+        else { return }
+        if let read = await ResultRelations.read(sql: run.sql, columns: result.columns, session: session), !read.isEmpty {
+            relations = (run.id, read)
+        }
+    }
+
+    /// The relations of a run, when read for it.
+    private func foreignKeys(of run: SQLConsole.Run) -> ResultRelations? {
+        relations?.run == run.id ? relations?.relations : nil
+    }
     @ObservedObject package var model = DatabaseModel.shared
 
     package var body: some View {
@@ -48,6 +69,8 @@ package struct SQLConsoleView: View {
             selection = nil
             charting = false
         }
+        // Its table's foreign keys, read once its rows are in (DB-N4).
+        .task(id: relationsKey) { await loadRelations() }
         .background(theme.panelGround)
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
@@ -343,7 +366,7 @@ package struct SQLConsoleView: View {
                     HStack(spacing: 0) {
                         EditableGrid(
                             result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind, search: search,
-                            selectionChanged: { selection = $0 })
+                            selectionChanged: { selection = $0 }, relations: foreignKeys(of: run), open: { console.run([$0]) })
                         inspector
                     }
                     status(result, sql: run.sql, editor: editor, run: run)
@@ -351,7 +374,7 @@ package struct SQLConsoleView: View {
                     HStack(spacing: 0) {
                         ResultGrid(
                             result: result, theme: theme, table: table, kind: console.connection?.kind, search: search,
-                            selectionChanged: { selection = $0 })
+                            selectionChanged: { selection = $0 }, relations: foreignKeys(of: run), open: { console.run([$0]) })
                         inspector
                     }
                     status(result, sql: run.sql, run: run)
@@ -662,11 +685,13 @@ private struct EditableGrid: View {
     let kind: DatabaseKind?
     var search = ""
     var selectionChanged: ((ResultSelection) -> Void)? = nil
+    var relations: ResultRelations? = nil
+    var open: ((String) -> Void)? = nil
 
     var body: some View {
         ResultGrid(
             result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind, search: search,
-            selectionChanged: selectionChanged)
+            selectionChanged: selectionChanged, relations: relations, open: open)
     }
 }
 
