@@ -115,7 +115,7 @@ final class MotionTests: XCTestCase {
         window.contentViewController = split
         defer { window.close() }
         motion.setCollapsed(column, false)
-        column.isCollapsed = true
+        motion.setAtOnce(column, true)
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         XCTAssertTrue(column.isCollapsed, "set at once after the ask: it stays shut")
     }

@@ -93,29 +93,32 @@ package final class Motion: NSObject, ObservableObject {
     /// at once when motion is reduced. The last ask wins: a column opened
     /// again while its close still animates (⇧⌘B twice, quickly) was
     /// collapsed by that close's end a moment later, its button still lit —
-    /// so an animation whose ask was overtaken puts the item, at its end,
-    /// where the later ask wanted it. The last ask's own end changes
-    /// nothing: the item may have been set at once since (Presentation Mode
-    /// shuts the editor so), and that later word stands — putting it back
-    /// reopened the editor just shut.
+    /// so each animation's end puts the item where it was last asked to be.
     package func setCollapsed(_ item: NSSplitViewItem, _ collapsed: Bool) {
-        let key = ObjectIdentifier(item)
-        let ask = (asked[key]?.ask ?? 0) + 1
-        asked[key] = (ask, collapsed)
+        asked[ObjectIdentifier(item)] = collapsed
         if reduced {
             item.isCollapsed = collapsed
         } else {
-            let landing = Landing(motion: self, item: item, ask: ask)
+            let landing = Landing(motion: self, item: item)
             NSAnimationContext.runAnimationGroup({ _ in item.animator().isCollapsed = collapsed }, completionHandler: Self.landed(landing))
         }
     }
 
-    /// What each item was last asked to be, and how many asks it has had.
-    private var asked: [ObjectIdentifier: (ask: Int, collapsed: Bool)] = [:]
+    /// `item` set at once, not animated, and remembered as its last ask:
+    /// an animation still running ends there rather than where it was
+    /// going. Set straight on the item, the editor Presentation Mode shut
+    /// as a file's open still animated was opened again at its end.
+    package func setAtOnce(_ item: NSSplitViewItem, _ collapsed: Bool) {
+        asked[ObjectIdentifier(item)] = collapsed
+        if item.isCollapsed != collapsed { item.isCollapsed = collapsed }
+    }
 
-    private func land(_ item: NSSplitViewItem, ask: Int) {
-        guard let last = asked[ObjectIdentifier(item)], last.ask > ask, item.isCollapsed != last.collapsed else { return }
-        item.isCollapsed = last.collapsed
+    /// What each item was last asked to be.
+    private var asked: [ObjectIdentifier: Bool] = [:]
+
+    private func land(_ item: NSSplitViewItem) {
+        guard let wanted = asked[ObjectIdentifier(item)], item.isCollapsed != wanted else { return }
+        item.isCollapsed = wanted
     }
 
     /// The animation's end, built outside the main actor (CLAUDE.md: a
@@ -126,7 +129,7 @@ package final class Motion: NSObject, ObservableObject {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let item = landing.item else { return }
-                    landing.motion?.land(item, ask: landing.ask)
+                    landing.motion?.land(item)
                 }
             }
         }
@@ -135,12 +138,10 @@ package final class Motion: NSObject, ObservableObject {
     private final class Landing: @unchecked Sendable {
         weak var motion: Motion?
         weak var item: NSSplitViewItem?
-        let ask: Int
 
-        init(motion: Motion, item: NSSplitViewItem, ask: Int) {
+        init(motion: Motion, item: NSSplitViewItem) {
             self.motion = motion
             self.item = item
-            self.ask = ask
         }
     }
 }
