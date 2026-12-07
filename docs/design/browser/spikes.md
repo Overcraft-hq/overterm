@@ -149,7 +149,14 @@ and `Configuration(identifier:)`).
 - **`runtime.onInstalled` never fired**, on a first load or a later one,
   with either store. **[run]** Why is **[unverified]** (WebKit's source
   was not read for it). An extension that sets itself up there would
-  not; Stage 10 must look at this first.
+  not; Stage 10 must look at this first. **Settled in Stage 10 [read,
+  run]:** WebKit treats every context loaded within 5 s of the
+  controller's creation as the browser starting
+  (`WebExtensionController::freshlyCreatedTimeout`; the install reason is
+  set only when `!isFreshlyCreated()`), so it fires `onStartup` and never
+  `onInstalled` there; the spike loaded its extension at once. Loaded
+  after that window, a new extension gets `onInstalled` with reason
+  `install`. Overterm loads an extension the person adds after it.
 - **The context-menu item was not in `context.menuItems(for: tab)`**
   (empty), only in the action's own menu. **[run]** Whether the page's
   right-click menu gets it by itself is by hand (Section 4, item 11).
