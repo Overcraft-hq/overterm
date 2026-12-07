@@ -96,6 +96,42 @@ extension E2ERunner {
         check("allowed, the page goes there", !followed.error && arrived, followed.text)
         let read = await tool("browser_snapshot")
         check("…and is read without a second question", !read.error && MCPApprovals.shared.pending.isEmpty, read.text)
+
+        // Stage 9's tools keep to the hosts too: on the same page with the
+        // run's answer forgotten, the first asks for 127.0.0.1 on the tab's
+        // card; declined, it and every other is refused, nothing done.
+        AgentHostGate.shared.reset()
+        let gated: [(String, [String: Any])] = [
+            ("browser_wait", ["text": "never", "timeout": 1]),
+            ("browser_scroll", ["direction": "down"]),
+            ("browser_hover", ["ref": "e1"]),
+            ("browser_press", ["key": "Enter"]),
+            ("browser_select", ["ref": "e1", "values": ["a"]]),
+            ("browser_cookies", [:]),
+            ("browser_storage", ["values": true]),
+            ("browser_storage_set", ["kind": "local", "key": "k", "value": "v"]),
+            ("browser_evaluate", ["script": "localStorage.getItem('k')"]),
+            ("browser_network", [:]),
+            ("browser_network_request", ["id": 1]),
+        ]
+        let first = started(gated[0].0, gated[0].1)
+        if let question = await card("127.0.0.1") {
+            check("Stage 9's tools ask for an unlisted host, naming the tab", question.confirmation.asker?.contains("Asked through MCP") == true)
+            MCPApprovals.shared.answer(question.id, typed: nil)
+        } else {
+            check("Stage 9's tools ask for an unlisted host", false, "\(MCPApprovals.shared.pending.map(\.summary))")
+        }
+        let waited = await first.value
+        check("…declined, browser_wait is refused", waited.error && waited.text.contains("didn't allow 127.0.0.1"), waited.text)
+        let storedBefore = (try? await session.webView.evaluateJavaScript("String(localStorage.getItem('k'))")) as? String
+        for (name, arguments) in gated.dropFirst() {
+            let said = await tool(name, arguments)
+            check(
+                "…\(name) is refused without asking again", said.error && said.text.contains("didn't allow 127.0.0.1") && MCPApprovals.shared.pending.isEmpty,
+                said.text)
+        }
+        let storedAfter = (try? await session.webView.evaluateJavaScript("String(localStorage.getItem('k'))")) as? String
+        check("…and nothing was written", storedBefore == storedAfter && storedAfter != "v", "\(String(describing: storedAfter))")
         app.closeTabsWithoutAsking([tab])
 
         await browserSiteDataChecks()

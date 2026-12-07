@@ -3991,6 +3991,18 @@ for that one layout, and keeps the window's frame. Room is
   always, stored values unless the origin was allowed, so storage reached
   under another name still leaves masked. No viewport or emulated-media
   tool: an agent that asks is told there is no device mode (decision 8).
+  `browser_network_request` gives one request of the log by its id: its
+  headers masked as `browser_network`'s detail, and its request body only
+  once `BrowserBodyGate` has asked for the request's host (once a run,
+  every time on a tab pinned to production, a no sticks; a host outside
+  `browser.agentHosts` asked by the host gate first), then masked by
+  `BrowserNetworkText.agentBody` — a JSON or form value whose name looks
+  secret whole, token shapes and credential pairs anywhere, 16 KB at most.
+  Response bodies are not recorded (WebKit's delegate carries none) and it
+  says so. No tool reaches the Browser Page's pages: a pane's bridge path
+  resolves only through `agentBrowser(forPane:)`, its own tab's workspace,
+  and no tool moves a page; the `browserPage` scenario sweeps every index a
+  tool takes past the tab's own pages.
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
   simulator's toolbars each have one. The browser's takes the page, masked
   (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,

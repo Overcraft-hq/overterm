@@ -70,6 +70,26 @@ final class BrowserPageTests: XCTestCase {
         workspace.closeAll()
     }
 
+    /// Analysis 6.3: no tool lists, reads or acts on a page of the window's
+    /// Browser Page, and none moves a page. Every tool any setting offers is
+    /// one of the tab-scoped browser tools or another feature's; none takes
+    /// a page from anywhere but its own tab's workspace, and none moves one.
+    func testNoAgentToolReachesOrMovesTheBrowserPagesPages() {
+        let settings = Settings.shared
+        let names = BrowserMCP.offered(in: settings).compactMap { $0["name"] as? String }
+        let browserTools = names.filter { $0.hasPrefix("browser_") }
+        XCTAssertFalse(browserTools.isEmpty)
+        for name in names {
+            XCTAssertFalse(name.contains("move") || name.contains("adopt") || name.hasPrefix("browser_page"), name)
+        }
+        for tool in BrowserMCP.tools {
+            let description = tool["description"] as? String ?? ""
+            XCTAssertFalse(description.localizedCaseInsensitiveContains("Browser Page"), "\(tool["name"] ?? ""): \(description)")
+            let properties = ((tool["inputSchema"] as? [String: Any])?["properties"] as? [String: Any]) ?? [:]
+            XCTAssertFalse(properties.keys.contains { ["window", "page_host", "workspace", "destination"].contains($0) }, "\(tool["name"] ?? "") takes no place beyond its tab")
+        }
+    }
+
     func testAPrivatePagesTabSaysSo() {
         XCTAssertEqual(BrowserTabStrip.title("Docs", url: nil, isPrivate: false), "Docs")
         XCTAssertEqual(BrowserTabStrip.title("", url: url("http://localhost:3000/"), isPrivate: true), "Private · localhost:3000")

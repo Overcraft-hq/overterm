@@ -483,7 +483,7 @@ package enum BrowserMCP {
         var parts: [String] = []
         if settings.browserAgentControl {
             parts.append(
-                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests; browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. There is no viewport-size or emulated-media tool: Overterm has no device mode; the person can open the page in Safari for Responsive Design Mode."
+                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests and browser_network_request one request's body (asked); browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. There is no viewport-size or emulated-media tool: Overterm has no device mode; the person can open the page in Safari for Responsive Design Mode."
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
@@ -587,7 +587,7 @@ package enum BrowserMCP {
                 ["errors_only": ["type": "boolean", "description": "Only errors and warnings."]]),
             tool(
                 "browser_network",
-                "The page's network requests (memory only, kept since it loaded): method, status, type, time and address, failed ones (errors, 4xx, 5xx) first. Credential headers and values are masked; bodies are never included. Give an id for one request's headers.",
+                "The page's network requests (memory only, kept since it loaded): method, status, type, time and address, failed ones (errors, 4xx, 5xx) first. Credential headers and values are masked; bodies are never included. Give an id for one request's headers; browser_network_request gives its body (asked).",
                 [
                     "failed_only": ["type": "boolean", "description": "Only the requests that failed."],
                     "filter": ["type": "string", "description": "Only requests whose address, method, status or type contains this."],
