@@ -116,7 +116,10 @@ final class MotionTests: XCTestCase {
         defer { window.close() }
         motion.setCollapsed(column, false)
         motion.setAtOnce(column, true)
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        // Until the open's end has run, bounded.
+        let deadline = Date().addingTimeInterval(5)
+        while motion.landings == 0, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertEqual(motion.landings, 1, "the open's end ran")
         XCTAssertTrue(column.isCollapsed, "set at once after the ask: it stays shut")
     }
 }

@@ -116,7 +116,11 @@ package final class Motion: NSObject, ObservableObject {
     /// What each item was last asked to be.
     private var asked: [ObjectIdentifier: Bool] = [:]
 
+    /// Animations ended, for tests: a check that waits for this, not a time.
+    package private(set) var landings = 0
+
     private func land(_ item: NSSplitViewItem) {
+        landings += 1
         guard let wanted = asked[ObjectIdentifier(item)], item.isCollapsed != wanted else { return }
         item.isCollapsed = wanted
     }
