@@ -51,7 +51,28 @@ package enum BrowserRequestBru {
     /// (lowercased) → the variable its value was kept as; every other
     /// credential header is left out. `secretValues`: the tab's
     /// environment's, taken out wherever they show.
-    package static func make(_ request: BrowserNetworkLog.Request, kept: [String: String] = [:], secretValues: [String] = []) throws -> Made {
+    /// `url` with its start written as the environment's variable that
+    /// holds it (API-N2): `http://localhost:3000/users` → `{{baseUrl}}/users`
+    /// when `baseUrl` is `http://localhost:3000`. Only a variable whose
+    /// value is an address, matched up to a `/`, `?` or `#` or the end;
+    /// `baseUrl` first, then the longest. Nil when none matches.
+    package static func templated(_ url: String, variables: [String: String]) -> String? {
+        let candidates = variables.compactMap { name, value -> (name: String, value: String)? in
+            let base = value.hasSuffix("/") ? String(value.dropLast()) : value
+            guard base.lowercased().hasPrefix("http://") || base.lowercased().hasPrefix("https://"), base.count > "https://".count else { return nil }
+            guard url.hasPrefix(base) else { return nil }
+            let rest = url.dropFirst(base.count)
+            guard rest.isEmpty || ["/", "?", "#"].contains(rest.first!) else { return nil }
+            return (name, base)
+        }
+        let picked = candidates.first { $0.name == "baseUrl" } ?? candidates.max { ($0.value.count, $1.name) < ($1.value.count, $0.name) }
+        guard let picked else { return nil }
+        return "{{\(picked.name)}}" + url.dropFirst(picked.value.count)
+    }
+
+    package static func make(
+        _ request: BrowserNetworkLog.Request, kept: [String: String] = [:], secretValues: [String] = [], variables: [String: String] = [:]
+    ) throws -> Made {
         let command = BrowserNetworkText.curl(request, withCredentials: false)
         var notes: [String] = []
         var lines: [String] = []
@@ -60,6 +81,10 @@ package enum BrowserRequestBru {
         }
         let cleaned = Secrets.redact(lines.joined(separator: "\n"), values: secretValues.filter { $0.count >= 4 })
         var file = try CurlParser.parse(cleaned)
+        if let templated = templated(file.url, variables: variables) {
+            file.url = templated
+            notes.append("Its address starts with \(templated.prefix { $0 != "}" })}}, the environment's.")
+        }
         var left: [String] = []
         file.headers = file.headers.compactMap { pair in
             guard BrowserNetworkText.isCredentialHeader(pair.key) else { return pair }
@@ -123,7 +148,9 @@ extension APIWorkspace {
                 notes.append("No environment is picked for \(target.name), so the credentials had nowhere safe to go.")
             }
         }
-        var made = try BrowserRequestBru.make(request, kept: kept, secretValues: secretValues)
+        // The environment's own address, as its {{variable}} (API-N2).
+        let variables = environmentValues(target, name: pickedEnvironment(for: target), includeSecrets: false)
+        var made = try BrowserRequestBru.make(request, kept: kept, secretValues: secretValues, variables: variables)
         made.notes = notes + made.notes
         let draft = try newDraft(in: target.root)
         try made.file.text.write(to: draft, atomically: true, encoding: .utf8)
