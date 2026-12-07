@@ -21,7 +21,7 @@ package final class APIRepeatModel: ObservableObject, Identifiable {
 
     package var name: String { request.file.name.isEmpty ? request.url.deletingPathExtension().lastPathComponent : request.file.name }
 
-    /// Sends them — asked first only on production that isn't this Mac.
+    /// Sends them — asked first on production, and for a write anywhere.
     package func start() {
         guard !running, let workspace = request.workspace else { return }
         let plan: APIRequestPlan
@@ -34,10 +34,14 @@ package final class APIRepeatModel: ObservableObject, Identifiable {
         problem = nil
         let repeatPlan = APIRepeat.Plan(count: count, concurrency: concurrency)
         let production = workspace.productionEnvironment(for: request.url)
-        guard let production, !APIRepeat.goesUnasked(url: plan.url, production: true) else {
+        guard !APIRepeat.goesUnasked(method: plan.method, production: production != nil) else {
             return go(plan, repeatPlan, workspace: workspace)
         }
         guard let confirm = workspace.actions?.confirm else { return NSSound.beep() }
+        guard let production else {
+            let question = APIEnvironmentClass.repeatWriteQuestion(method: plan.method, request: name, count: repeatPlan.count, url: plan.url)
+            return confirm(question) { [weak self] _ in self?.go(plan, repeatPlan, workspace: workspace) }
+        }
         let question = APIEnvironmentClass.repeatQuestion(
             method: plan.method, request: name, count: repeatPlan.count, environment: production.environment, collection: production.collection.name)
         confirm(question) { [weak self] typed in
@@ -78,7 +82,7 @@ struct APIRepeatView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: "Repeat “\(model.name)”")
                 .font(.system(size: ChromeMetrics.text(13), weight: .semibold))
-            Text("Sent as Send makes it, without its scripts. To this Mac or an environment that isn't production it goes at once; production is asked.")
+            Text("Sent as Send makes it, without its scripts. A read to an environment that isn't production goes at once; production, and a write anywhere, is asked.")
                 .font(.system(size: ChromeMetrics.text(11.5)))
                 .foregroundStyle(theme.text3)
                 .fixedSize(horizontal: false, vertical: true)

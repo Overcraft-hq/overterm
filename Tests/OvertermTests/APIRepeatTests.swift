@@ -41,12 +41,15 @@ final class APIRepeatTests: XCTestCase {
         XCTAssertEqual(APIRepeat.Plan(count: 0, concurrency: 0).count, 1)
     }
 
-    func testOnlyProductionAwayFromThisMacIsAsked() {
-        XCTAssertTrue(APIRepeat.goesUnasked(url: URL(string: "http://localhost:3000/x")!, production: true))
-        XCTAssertTrue(APIRepeat.goesUnasked(url: URL(string: "http://127.0.0.1:3000")!, production: true))
-        XCTAssertTrue(APIRepeat.goesUnasked(url: URL(string: "http://[::1]:3000")!, production: true))
-        XCTAssertTrue(APIRepeat.goesUnasked(url: URL(string: "https://staging.example.com")!, production: false))
-        XCTAssertFalse(APIRepeat.goesUnasked(url: URL(string: "https://api.example.com")!, production: true))
+    func testOnlyReadsOffProductionGoUnasked() {
+        XCTAssertTrue(APIRepeat.goesUnasked(method: "GET", production: false))
+        XCTAssertTrue(APIRepeat.goesUnasked(method: "head", production: false))
+        XCTAssertFalse(APIRepeat.goesUnasked(method: "GET", production: true), "production is asked, this Mac's address too")
+        for method in ["POST", "PUT", "PATCH", "DELETE"] {
+            XCTAssertFalse(APIRepeat.goesUnasked(method: method, production: false), method)
+            XCTAssertFalse(APIRepeat.goesUnasked(method: method, production: true), method)
+        }
+        XCTAssertTrue(APIRepeat.isLoopback(URL(string: "http://[::1]:3000")!))
     }
 
     func testARepeatSendsEachAndKeepsToItsConcurrency() async throws {

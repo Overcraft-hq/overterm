@@ -108,9 +108,13 @@ package enum APIRepeat {
         return host == "localhost" || host.hasSuffix(".localhost") || host == "::1" || host.hasPrefix("127.")
     }
 
-    /// Whether a repeat goes without a question: to this Mac, or to an
-    /// environment that isn't production.
-    package static func goesUnasked(url: URL, production: Bool) -> Bool { isLoopback(url) || !production }
+    /// Whether a repeat goes without a question: only reads to an
+    /// environment that isn't production. Production is always asked — a
+    /// loopback address may be a tunnel or a forward to it —, and a write
+    /// is asked anywhere, this Mac too: N of them change N things.
+    package static func goesUnasked(method: String, production: Bool) -> Bool {
+        !production && APIEnvironmentClass.reads(method)
+    }
 
     /// Sends `plan`'s request `repeatPlan.count` times, `concurrency` at
     /// once; `progress` is told how many have come back.
