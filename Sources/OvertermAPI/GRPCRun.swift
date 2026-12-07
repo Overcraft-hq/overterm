@@ -174,6 +174,49 @@ extension APIWorkspace {
 
     package func grpcResult(for url: URL) -> GRPCResult? { grpcResults[Self.key(url)] }
 
+    /// One call of `plan`, start to end: its schema (`known`, else read),
+    /// its messages encoded by the method's input type, the replies
+    /// decoded by its output type. `began` is told the method's kind and
+    /// what is sent once it is known; `received`, each reply as it comes.
+    /// What the editor's Send, an agent's `api_send` and the Runner share.
+    package nonisolated static func callGRPC(
+        _ plan: GRPCPlan, registry known: Protobuf.Registry?, timeout: TimeInterval,
+        began: @escaping @Sendable (_ kind: String, _ sent: [JSONValue]) -> Void = { _, _ in },
+        received: @escaping @Sendable (JSONValue) -> Void = { _ in }
+    ) async throws -> (result: GRPCResult, registry: Protobuf.Registry) {
+        let started = Date()
+        let registry: Protobuf.Registry
+        if let known { registry = known } else { registry = try await Self.registry(for: plan) }
+        guard !plan.method.isEmpty else { throw GRPCPlan.Problem(message: "Pick a method.") }
+        guard let (_, method) = registry.method(path: plan.method) else {
+            throw GRPCPlan.Problem(message: "The server has no method \(plan.method) — it has \(registry.paths.joined(separator: ", ")).")
+        }
+        // One message for a unary call or a server stream; every one for the rest.
+        let messages = method.clientStreaming ? plan.messages : Array(plan.messages.prefix(1))
+        let encoded = try (messages.isEmpty ? [JSONValue.object([:])] : messages).map {
+            try Protobuf.encode($0, as: method.input, registry: registry)
+        }
+        guard let endpoint = GRPCConnection.endpoint(plan.address) else { throw GRPCPlan.Problem(message: "The URL isn't an address: “\(plan.address)”.") }
+        let connection = try await GRPCConnection.connect(host: endpoint.host, port: endpoint.port, tls: endpoint.tls)
+        defer { connection.close() }
+        began(method.kind, messages)
+        let output = method.output
+        let reply = try await connection.call(endpoint.prefix + plan.method, metadata: plan.metadata, messages: encoded, timeout: timeout) { data in
+            received((try? Protobuf.decode(data, as: output, registry: registry)) ?? .string(data.base64EncodedString()))
+        }
+        let replies = try reply.messages.map { try Protobuf.decode($0, as: output, registry: registry) }
+        let result = GRPCResult(
+            method: plan.method, kind: method.kind, sent: messages, received: replies, status: reply.status, statusMessage: reply.statusMessage,
+            headers: reply.headers.map { "\($0.name): \($0.value)" }, trailers: reply.trailers.map { "\($0.name): \($0.value)" },
+            duration: Date().timeIntervalSince(started))
+        return (result, registry)
+    }
+
+    /// The schema read for `plan` already, if it was.
+    private func knownRegistry(_ plan: GRPCPlan) -> Protobuf.Registry? {
+        if case .loaded(let registry)? = grpcSchemas[Self.grpcSchemaKey(plan)] { registry } else { nil }
+    }
+
     /// Sends it, unasked — `sendGRPC` asks first on production: its schema
     /// read (or reused), its messages encoded by the method's input type,
     /// the replies shown as they arrive. `environment`: the one a
@@ -193,55 +236,51 @@ extension APIWorkspace {
         }
         grpcResults[key] = result
         let schemaKey = Self.grpcSchemaKey(plan)
-        let known: Protobuf.Registry? = if case .loaded(let registry)? = grpcSchemas[schemaKey] { registry } else { nil }
+        let known = knownRegistry(plan)
         let timeout = options.timeout
         grpcTasks[key] = Task { [weak self] in
             let started = Date()
             do {
-                let registry: Protobuf.Registry
-                if let known {
-                    registry = known
-                } else {
-                    registry = try await Self.registry(for: plan)
-                    self?.grpcSchemas[schemaKey] = .loaded(registry)
-                }
-                guard !plan.method.isEmpty else { throw GRPCPlan.Problem(message: "Pick a method.") }
-                guard let (_, method) = registry.method(path: plan.method) else {
-                    throw GRPCPlan.Problem(message: "The server has no method \(plan.method) — it has \(registry.paths.joined(separator: ", ")).")
-                }
-                // One message for a unary call or a server stream; every one for the rest.
-                let messages = method.clientStreaming ? plan.messages : Array(plan.messages.prefix(1))
-                let encoded = try (messages.isEmpty ? [JSONValue.object([:])] : messages).map {
-                    try Protobuf.encode($0, as: method.input, registry: registry)
-                }
-                guard let endpoint = GRPCConnection.endpoint(plan.address) else { throw GRPCPlan.Problem(message: "The URL isn't an address: “\(plan.address)”.") }
-                let connection = try await GRPCConnection.connect(host: endpoint.host, port: endpoint.port, tls: endpoint.tls)
-                defer { connection.close() }
-                await MainActor.run {
-                    self?.grpcResults[key]?.kind = method.kind
-                    self?.grpcResults[key]?.sent = messages
-                }
-                let reply = try await connection.call(endpoint.prefix + plan.method, metadata: plan.metadata, messages: encoded, timeout: timeout) { data in
-                    let json = (try? Protobuf.decode(data, as: method.output, registry: registry)) ?? .string(data.base64EncodedString())
-                    Task { @MainActor in self?.grpcResults[key]?.received.append(json) }
-                }
-                let received = try reply.messages.map { try Protobuf.decode($0, as: method.output, registry: registry) }
+                let (done, registry) = try await Self.callGRPC(
+                    plan, registry: known, timeout: timeout,
+                    began: { kind, sent in
+                        Task { @MainActor in
+                            self?.grpcResults[key]?.kind = kind
+                            self?.grpcResults[key]?.sent = sent
+                        }
+                    },
+                    received: { json in Task { @MainActor in self?.grpcResults[key]?.received.append(json) } })
                 guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    self?.grpcResults[key] = GRPCResult(
-                        method: plan.method, kind: method.kind, sent: messages, received: received, status: reply.status,
-                        statusMessage: reply.statusMessage, headers: reply.headers.map { "\($0.name): \($0.value)" },
-                        trailers: reply.trailers.map { "\($0.name): \($0.value)" }, duration: Date().timeIntervalSince(started))
-                }
+                self?.grpcSchemas[schemaKey] = .loaded(registry)
+                self?.grpcResults[key] = done
             } catch {
                 guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    self?.grpcResults[key]?.running = false
-                    self?.grpcResults[key]?.error = error.localizedDescription
-                    self?.grpcResults[key]?.duration = Date().timeIntervalSince(started)
-                }
+                self?.grpcResults[key]?.running = false
+                self?.grpcResults[key]?.error = error.localizedDescription
+                self?.grpcResults[key]?.duration = Date().timeIntervalSince(started)
             }
         }
+    }
+
+    /// Calls the gRPC request in `file` and waits for it — an agent's
+    /// `api_send` and the Runner's way in (API-N8). Its result is the
+    /// request's, as the editor shows it.
+    package func runGRPC(_ file: BruFile, at url: URL, environment: EnvironmentChoice = .panel) async -> GRPCResult {
+        let key = Self.key(url)
+        var result = GRPCResult(method: file.grpcMethod)
+        let started = Date()
+        do {
+            let plan = try grpcPlan(file, at: url, environment: environment)
+            let (done, registry) = try await Self.callGRPC(plan, registry: knownRegistry(plan), timeout: options.timeout)
+            grpcSchemas[Self.grpcSchemaKey(plan)] = .loaded(registry)
+            result = done
+        } catch {
+            result.error = error.localizedDescription
+            result.duration = Date().timeIntervalSince(started)
+        }
+        // A call of the editor's going on keeps its own.
+        if grpcResults[key]?.running != true { grpcResults[key] = result }
+        return result
     }
 
     package func cancelGRPC(_ url: URL) {

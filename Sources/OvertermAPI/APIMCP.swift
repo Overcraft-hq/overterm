@@ -23,6 +23,10 @@ package protocol AgentAPI: AnyObject {
     func isProduction(_ environment: String, in collection: BrunoCollection) -> Bool
     /// The title of the run going on in the Runner, nil when none is.
     var runningTitle: String? { get }
+    /// A gRPC request called as gRPC (API-N8); nil when its file can't be read.
+    func runGRPCFile(_ url: URL, environment: APIWorkspace.EnvironmentChoice) async -> GRPCResult?
+    /// A GraphQL or gRPC request's schema, as text (`api_schema`).
+    func schemaText(for url: URL, environment: APIWorkspace.EnvironmentChoice) async throws -> String
 }
 
 /// The API client's MCP tools, beside the browser's on the same server
@@ -73,6 +77,18 @@ package enum APIMCP {
             let collection = api.collection(containing: url)
             let chosen = try choice(for: collection)
             let file = (try? String(contentsOf: url, encoding: .utf8)).map(BruFile.init(parsing:))
+            if let file, file.isGRPC {
+                // Called as gRPC, never sent as HTTP (API-N8). Its method
+                // says nothing of whether it writes: asked, as a POST is.
+                try await gate(
+                    tool: name, method: "GRPC", environment: chosen, collection: collection, api: api,
+                    title: "An agent wants to call gRPC “\(file.name.isEmpty ? url.lastPathComponent : file.name)”",
+                    detail: "\(file.grpcMethod) at \(file.grpcURL)")
+                guard let called = await api.runGRPCFile(url, environment: chosen) else {
+                    throw BrowserMCP.ToolError.result(message: "\(url.lastPathComponent) can't be read.")
+                }
+                return redacted(grpcReport(called, address: file.grpcURL, limit: limit(arguments)))
+            }
             let method = file?.method.uppercased() ?? "GET"
             try await gate(
                 tool: name, method: method, environment: chosen, collection: collection, api: api,
@@ -135,6 +151,25 @@ package enum APIMCP {
                 return BrowserMCP.textResult("The user started another run in the Runner, or stopped this one, before it finished.")
             }
             return redacted(summary(entries, title: title))
+        case "api_schema":
+            guard let target = string("request") else { throw BrowserMCP.ToolError(message: "api_schema needs “request”: a GraphQL or gRPC request's path or name.") }
+            guard let url = find(target, in: api) else {
+                throw BrowserMCP.ToolError.result(message: "No request “\(target)” — api_collections lists them.")
+            }
+            let collection = api.collection(containing: url)
+            let chosen = try choice(for: collection)
+            let file = (try? String(contentsOf: url, encoding: .utf8)).map(BruFile.init(parsing:))
+            // A schema is read, never written: api_send's rule for a GET —
+            // production closed unless the user lets agents ask (API-G1).
+            try await gate(
+                tool: name, method: "GET", environment: chosen, collection: collection, api: api,
+                title: "An agent wants to read the schema of “\(file?.name ?? url.lastPathComponent)”",
+                detail: file.map { $0.isGRPC ? $0.grpcURL : $0.url } ?? "")
+            do {
+                return redacted(try await api.schemaText(for: url, environment: chosen))
+            } catch {
+                throw BrowserMCP.ToolError.result(message: redact(error.localizedDescription, api.allSecretValues()))
+            }
         default:
             throw BrowserMCP.ToolError(message: "Unknown tool: \(name)")
         }
@@ -309,6 +344,33 @@ package enum APIMCP {
         return lines.joined(separator: "\n")
     }
 
+    /// A gRPC call as an agent is told it (API-N8): the method and where,
+    /// the status, the metadata that came back (credentials masked), what
+    /// was sent and every reply.
+    package static func grpcReport(_ result: GRPCResult, address: String, limit: Int) -> String {
+        var lines = ["gRPC \(result.method.isEmpty ? "(no method)" : result.method)\(result.kind.isEmpty ? "" : " — \(result.kind)") at \(Secrets.maskURL(address))"]
+        if let error = result.error { lines.append("Error: \(error)") }
+        if let status = result.status {
+            lines.append(
+                "Status: \(result.statusName) (\(status))" + (result.statusMessage.isEmpty ? "" : " — \(result.statusMessage)") + " — "
+                    + APIResponse.formatDuration(result.duration * 1000))
+        }
+        func masked(_ line: String) -> String {
+            guard let colon = line.range(of: ": ") else { return line }
+            let name = String(line[..<colon.lowerBound])
+            return "\(name): \(maskedHeader(name, String(line[colon.upperBound...])))"
+        }
+        if !result.headers.isEmpty { lines.append("Headers:\n" + result.headers.map(masked).joined(separator: "\n")) }
+        if !result.trailers.isEmpty { lines.append("Trailers:\n" + result.trailers.map(masked).joined(separator: "\n")) }
+        if !result.sent.isEmpty { lines.append("Sent:\n" + result.sent.map(\.pretty).joined(separator: "\n")) }
+        if result.status != nil {
+            var received = result.received.map(\.pretty).joined(separator: "\n")
+            if received.count > limit { received = String(received.prefix(limit)) + "\n… cut at \(limit) characters" }
+            lines.append("Received (\(result.received.count) message\(result.received.count == 1 ? "" : "s")):\n" + received)
+        }
+        return lines.joined(separator: "\n")
+    }
+
     package static func summary(_ entries: [APIRunner.Entry], title: String) -> String {
         let done = entries.filter { $0.state == .done }
         let failed = done.filter { !$0.passed }
@@ -366,6 +428,13 @@ package enum APIMCP {
                 "folder": ["type": "string", "description": "A folder's path or name; the whole collection if omitted."],
                 "environment": ["type": "string", "description": "An environment's name; the one the user picked if omitted."],
             ]),
+        tool(
+            "api_schema",
+            "The schema behind one of the collection's GraphQL or gRPC requests: a GraphQL endpoint's types and fields (by introspection, as the request is sent), or a gRPC server's services, methods and message shapes (its .proto files, else reflection). Read as a GET is: at once, but production environments are closed to agents unless the user allows asking.",
+            [
+                "request": ["type": "string", "description": "A GraphQL or gRPC request's path in the collection or its name."],
+                "environment": ["type": "string", "description": "An environment's name; the one the user picked if omitted."],
+            ], required: ["request"]),
     ]
 }
 
@@ -388,6 +457,11 @@ extension APIWorkspace: AgentAPI {
     package func runFile(_ url: URL, environment: EnvironmentChoice) async -> APIExecution.Result? {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         return await run(BruFile(parsing: text), at: url, environment: environment)
+    }
+
+    package func runGRPCFile(_ url: URL, environment: EnvironmentChoice) async -> GRPCResult? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return await runGRPC(BruFile(parsing: text), at: url, environment: environment)
     }
 
     package func runAdHoc(_ file: BruFile, in collection: BrunoCollection?, environment: EnvironmentChoice) async -> APIExecution.Result {
