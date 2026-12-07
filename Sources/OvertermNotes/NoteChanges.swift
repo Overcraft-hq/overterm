@@ -141,7 +141,10 @@ package final class NoteChanges: @unchecked Sendable {
     package func forget(_ change: NoteChange) {
         lock.lock()
         defer { lock.unlock() }
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.fileName(change)))
+        // By its id: the date read back from the file is whole seconds, its name's milliseconds.
+        for url in files() where url.lastPathComponent.hasSuffix("-" + change.id + ".json") {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     /// Every one forgotten (the setting turned off).
