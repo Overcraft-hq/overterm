@@ -855,6 +855,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             self.setEditorZoomed(!self.isEditorZoomed)
         }
         editor.workspaceRoot = { [weak self] in self?.diff.root ?? self?.tree.root }
+        editor.onNotesMentioning = { [weak self] path in self?.searchNoteContents(path) }
         editor.onShowCommit = { [weak self] folder, sha in self?.showCommit(sha: sha, in: folder) }
         editor.onFileHistory = { [weak self] in self?.showFileHistory($0) }
         wireEditorConflicts(editor)

@@ -91,6 +91,7 @@ extension EditorViewController {
         ])
         reader.onOpenLink = { [weak self] target, anchor, markdown, _ in self?.followNoteLink(target, anchor: anchor, markdown: markdown, from: .reader) }
         reader.onOpenURL = { [weak self] in self?.openNoteURL($0) }
+        reader.onCodeText = { [weak self] in self?.openNoteCodeText($0) }
         reader.onToggleTask = { [weak self] line in self?.toggleNoteTask(line: line) }
         reader.onTag = { [weak self] tag in self?.onNoteTag?(tag) }
         reader.onRunBlock = { [weak self] line in self?.runNoteBlock(openingAt: line) }
@@ -698,6 +699,11 @@ extension EditorViewController {
         }
         if let link = storage.attribute(.noteURL, at: index, effectiveRange: nil) as? String, let url = URL(string: link) {
             openNoteURL(url)
+            return true
+        }
+        // `Sources/App/Main.swift:42`: the checkout's file at that line (NOTE-N6).
+        if let found = noteCodeReference(at: index, in: buffer) {
+            openNoteCodeReference(found.reference, from: buffer)
             return true
         }
         return false
