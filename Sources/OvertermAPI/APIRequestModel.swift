@@ -388,6 +388,15 @@ package final class APIRequestModel: ObservableObject {
         workspace.askAgent?(text, collection?.root)
     }
 
+    /// Asks an agent to write this request's tests (API-N3): its file, and
+    /// its last response as agents' tools are told it — masked.
+    package func askAgentForTests() {
+        guard let workspace else { return }
+        let report = result.map { APIMCP.forAgent($0, secrets: workspace.allSecretValues(), limit: 8000) }
+        let name = file.name.isEmpty ? url.deletingPathExtension().lastPathComponent : file.name
+        workspace.askAgent?(APIAgentPrompts.writeTests(name: name, file: workspace.place(of: url), report: report), collection?.root)
+    }
+
     package func copyCurl() {
         let text: String
         do {

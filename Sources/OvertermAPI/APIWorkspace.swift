@@ -556,6 +556,19 @@ package final class APIWorkspace: ObservableObject {
     /// Hands a request and what came back to an agent — the window answers.
     package var askAgent: ((String, URL?) -> Void)?
 
+    /// Asks an agent to write the checkout's requests (API-N3): the API's
+    /// descriptions found here, the collection picked (never a personal
+    /// one: the checkout's, else where to make one), Bruno's format.
+    package func askAgentToWriteRequests() {
+        guard let root, let askAgent else { return }
+        let target = collection.flatMap { $0.isPersonal ? nil : $0 } ?? checkoutCollections.first
+        let sources = importable.filter { source in
+            if case .file(_, let kind) = source { return kind == .openAPI }
+            return true
+        }
+        askAgent(APIAgentPrompts.writeRequests(checkout: root, collection: target, sources: sources), target?.root ?? root)
+    }
+
     package func runtimeVariables(_ collection: BrunoCollection) -> [String: String] { session.runtime[collection.root] ?? [:] }
 
     /// Every secret value the checkout's collections could fill in — each
