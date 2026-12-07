@@ -31,6 +31,9 @@ package struct PaneHeaderActions {
     package var copyBridgeLine: (AgentBridgeHint, TerminalView) -> Void = { _, _ in }
     /// The pane's prompt queue (ERA-N4).
     package var showPromptQueue: (TerminalView) -> Void = { _ in }
+    /// New API Request to :N (API-N4): a draft in the API client, its
+    /// address the port's.
+    package var newAPIRequest: (ListeningPort) -> Void = { _ in }
 }
 
 /// The bar across the top of every terminal pane: what is running here,
@@ -504,6 +507,17 @@ private struct PortPill: View {
                             actions.freePort(port, pane)
                         }
                     }
+                }
+                if Settings.shared.apiEnabled, let url = port.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                    Button {
+                        showing = false
+                        actions.newAPIRequest(port)
+                    } label: {
+                        Label("New API Request to :\(port.port)" as String, systemImage: "arrow.left.arrow.right")
+                    }
+                    .buttonStyle(.link).font(.system(size: ChromeMetrics.text(11.5)))
+                    .help("A new, unsaved request in the API client, its address this port's")
+                    .accessibilityIdentifier("pill.newAPIRequest")
                 }
                 if Settings.shared.activityEnabled {
                     Button {

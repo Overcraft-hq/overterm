@@ -119,10 +119,36 @@ package enum BrowserRequestBru {
 }
 
 extension APIWorkspace {
+    /// A listener's base address for a new request (API-N4): its scheme,
+    /// host and port, with `/` — http and https only; nil for anything
+    /// else (a database's port, UDP, a link-local address).
+    package nonisolated static func requestBase(_ url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = url.host, !host.isEmpty else { return nil }
+        let bracketed = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        return "\(scheme)://\(bracketed)" + (url.port.map { ":\($0)" } ?? "") + "/"
+    }
+
+    /// A new, unsaved request to what listens at `url` (API-N4) — "New
+    /// Request to :8080" on a pane's port, a forward, a container's
+    /// published port, Activity's Listening: a draft of the collection
+    /// picked, else My Requests, its address the base — as the picked
+    /// environment's `{{variable}}` when that is where it points.
+    package func newDraft(toListener url: URL) async throws -> URL {
+        guard let base = Self.requestBase(url) else { throw BrowserRequestProblem.notHTTP(url.absoluteString) }
+        await loadIfNeeded()
+        guard let target = collection ?? personalRoot.flatMap(Self.personalCollection(at:)) else { throw BrowserRequestProblem.noCollection }
+        let variables = environmentValues(target, name: pickedEnvironment(for: target), includeSecrets: false)
+        return try newDraft(in: target.root, url: BrowserRequestBru.templated(base, variables: variables) ?? base)
+    }
+
     package enum BrowserRequestProblem: LocalizedError {
         case noCollection
+        case notHTTP(String)
         package var errorDescription: String? {
-            "No collection to open it in: this tab has no checkout, and there is no My Requests."
+            switch self {
+            case .noCollection: "No collection to open it in: this tab has no checkout, and there is no My Requests."
+            case .notHTTP(let address): "\(address) isn't an HTTP address: the API client sends HTTP requests to it."
+            }
         }
     }
 

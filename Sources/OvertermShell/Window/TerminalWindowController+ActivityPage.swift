@@ -79,6 +79,11 @@ extension TerminalWindowController {
         activityPage.actions.beep = { NSSound.beep() }
         // Several rows: one sheet listing each (6.10).
         activityPage.actions.actOnSelection = { [weak self] verb, rows in self?.activityActOnSelection(verb, rows) }
+        // A listener's New API Request (API-N4), while the API client is on.
+        activityPage.actions.newRequest = { [weak self] url in
+            guard Settings.shared.apiEnabled else { return NSSound.beep() }
+            self?.newAPIRequest(to: url)
+        }
         activityPage.actions.save = { [weak self] name, text in
             self?.saveListFile(name, text) { [weak self] problem in self?.activityPage.exportProblem = problem }
         }
