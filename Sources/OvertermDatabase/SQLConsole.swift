@@ -255,18 +255,24 @@ package final class SQLConsole: ObservableObject {
             // Read only, under a time limit, where the engine has them;
             // the transaction ended whatever the count did.
             let sending = SQLRowCount.sending(count, kind: session.connection.kind)
-            var answer: Result<QueryResult, Error>?
+            guard !Task.isCancelled else { return .notCounted("the run was stopped") }
             counting = true
-            if !sending.before.isEmpty { await session.run(sending.before, limit: 1) { _, outcome in if case .failure = outcome { answer = outcome } } }
-            if answer == nil { await session.run([sending.count], limit: 1) { _, outcome in answer = outcome } }
-            if !sending.after.isEmpty {
-                // Whatever Stop did: a task of its own isn't cancelled with
-                // this one, so the ROLLBACK is sent and the connection never
-                // stays in the count's read-only transaction.
-                let cleanup = Task { @MainActor in await session.run(sending.after, limit: 1) { _, _ in } }
-                countCleanup = cleanup
-                await cleanup.value
+            // Its transaction from start to ROLLBACK in a task of its own:
+            // Stop doesn't cancel it (the server is asked to stop the
+            // count), so the ROLLBACK is always sent; and it is published
+            // before anything is, so every run after waits for it — none
+            // sends a statement inside the count's transaction.
+            let work = Task { @MainActor () -> Result<QueryResult, Error>? in
+                var answer: Result<QueryResult, Error>?
+                if !sending.before.isEmpty {
+                    await session.run(sending.before, limit: 1) { _, outcome in if case .failure = outcome { answer = outcome } }
+                }
+                if answer == nil { await session.run([sending.count], limit: 1) { _, outcome in answer = outcome } }
+                if !sending.after.isEmpty { await session.run(sending.after, limit: 1) { _, _ in } }
+                return answer
             }
+            countCleanup = Task { @MainActor in _ = await work.value }
+            let answer = await work.value
             counting = false
             switch answer {
             case .success(let result)?:
@@ -330,6 +336,9 @@ package final class SQLConsole: ObservableObject {
             }
             let mine = beginRun()
             defer { endRun(mine) }
+            // A stopped count's ROLLBACK goes first.
+            await countCleanup?.value
+            guard !Task.isCancelled else { return }
             runs.append(Run(sql: statement, running: true))
             let id = runs[runs.count - 1].id
             selected = id
@@ -381,8 +390,8 @@ package final class SQLConsole: ObservableObject {
 
     /// A row count (DB-N8) on its way to the server.
     private var counting = false
-    /// A count's ROLLBACK, sent even when the run was stopped: the next run
-    /// waits for it, so its statements never go inside the count's transaction.
+    /// A count's transaction, from its start to its ROLLBACK — sent even when
+    /// the run was stopped: Run, Explain and More wait for it, so their statements never go inside it.
     private var countCleanup: Task<Void, Never>?
 
     /// The run going now, by number: Stop clears `isRunning` at once, and
@@ -457,6 +466,8 @@ package final class SQLConsole: ObservableObject {
         editors[id] = nil
         task = Task { @MainActor in
             defer { endRun(mine) }
+            // A stopped count's ROLLBACK goes first.
+            await countCleanup?.value
             await session.run([sql], limit: limit) { [weak self] _, outcome in
                 guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
                 self.runs[at].running = false
