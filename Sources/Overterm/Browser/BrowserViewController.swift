@@ -27,6 +27,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package var onOpenRequestInAPI: ((BrowserSession, BrowserNetworkLog.Request, Bool) -> Void)?
     /// "Clear All Browser Data…": the window asks first, then clears.
     package var onClearAllData: (() -> Void)?
+    /// Browser Stage 5: the verb that moves a page to the other place —
+    /// the column's to the Browser Page, the Browser Page's into the tab —
+    /// in words that say what it means for the tab's agents; nil when the
+    /// page can't move. The window decides; this only offers it.
+    package var moveVerb: ((BrowserSession) -> String?)?
+    package var onMovePage: ((BrowserSession) -> Void)?
     /// The selected tab's browser, made if it has none (the empty state's
     /// buttons, the address bar, ⌘T).
     package var makeWorkspace: (() -> BrowserWorkspace?)?
@@ -100,6 +106,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package nonisolated static let consoleHeightKey = "browser.consoleHeight"
     package private(set) var isConsoleOpen = false
     package private(set) var zoomButton = NSButton()
+    /// The toolbar's Move (browser Stage 5), shown while the page can move.
+    package private(set) var moveButton = NSButton()
     /// Find in the page (BROW-U12): ⌘F shows it, ⌘G ⇧⌘G go on, Esc hides.
     private let findBar = BrowserBackground(color: .clear)
     package private(set) var findField = NSSearchField()
@@ -151,6 +159,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         button(siteData, "eraser", "Site Data", #selector(showSiteDataMenu(_:)), id: "browserSiteData")
         let external = NSButton()
         button(external, "safari", "Open in Your Browser", #selector(openExternally), id: "browserExternal")
+        button(moveButton, "rectangle.2.swap", "Move Page", #selector(movePagePressed), id: "browserMovePage")
+        moveButton.isHidden = true
         button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Browser", #selector(toggleZoom), id: "browserZoom")
         let close = NSButton()
         button(close, "xmark", "Close Browser", #selector(closeBrowser), id: "closeBrowser")
@@ -182,7 +192,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, inspect, siteData, external, zoomButton, close]
+        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, inspect, siteData, external, moveButton, zoomButton, close]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -354,7 +364,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             ask.trailingAnchor.constraint(equalTo: inspect.leadingAnchor, constant: -2),
             inspect.trailingAnchor.constraint(equalTo: siteData.leadingAnchor, constant: -2),
             siteData.trailingAnchor.constraint(equalTo: external.leadingAnchor, constant: -2),
-            external.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
+            external.trailingAnchor.constraint(equalTo: moveButton.leadingAnchor, constant: -2),
+            moveButton.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
             zoomButton.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -2),
             close.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
             self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
@@ -422,7 +433,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             noteLabel.bottomAnchor.constraint(equalTo: noteBox.bottomAnchor, constant: -6),
             noteLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
         ])
-        for view in [back, forward, reload, cameraButton, ask, inspect, siteData, external, zoomButton, close] {
+        for view in [back, forward, reload, cameraButton, ask, inspect, siteData, external, moveButton, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -514,6 +525,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             updateNetwork(BrowserNetworkLog(), available: true)
         }
         extensionBar.show(session, in: workspace)
+        updateMoveButton()
         let showsEmpty = session?.url == nil
         empty.isHidden = !showsEmpty
         if showsEmpty { fillEmpty(ports: ports) }
@@ -623,6 +635,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         item("Duplicate", #selector(duplicateTab(_:)), enabled: hasAddress, id: "browserTabDuplicate")
         item("Copy Address", #selector(copyTabAddress(_:)), enabled: hasAddress, id: "browserTabCopy")
         item("Open in Your Browser", #selector(openTabExternally(_:)), enabled: page.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false, id: "browserTabExternal")
+        if let move = moveVerb?(page) {
+            menu.addItem(.separator())
+            item(move, #selector(moveTab(_:)), id: "browserTabMove")
+        }
         menu.addItem(.separator())
         item("Close Tab", #selector(closeTab(_:)), id: "browserTabClose")
         item("Close Other Tabs", #selector(closeOtherTabs(_:)), enabled: workspace.pages.count > 1, id: "browserTabCloseOthers")
@@ -637,6 +653,20 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     @objc private func reloadTab(_ sender: NSMenuItem) { page(sender)?.reload() }
+    @objc private func moveTab(_ sender: NSMenuItem) { page(sender).map { onMovePage?($0) } }
+
+    /// The toolbar's Move: the page showing, to the other place.
+    @objc private func movePagePressed() { session.map { onMovePage?($0) } }
+
+    /// The toolbar's Move shown, with the verb's words, while the page
+    /// showing can move — asked again at each show and when the window says.
+    package func updateMoveButton() {
+        guard isViewLoaded else { return }
+        let verb = session.flatMap { moveVerb?($0) }
+        moveButton.isHidden = verb == nil
+        moveButton.toolTip = verb
+        moveButton.setAccessibilityLabel(verb ?? "Move Page")
+    }
 
     /// The page's reload on save turned the other way from what it does now.
     @objc private func toggleReloadOnSave(_ sender: NSMenuItem) {

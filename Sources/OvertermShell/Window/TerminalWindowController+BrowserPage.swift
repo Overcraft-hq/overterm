@@ -36,6 +36,9 @@ extension TerminalWindowController {
         controller.onClose = { [weak self] in self?.closeOverlay(.browser) }
         controller.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         controller.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        // Move to This Tab (Stage 5): the tab menu's and the toolbar's.
+        controller.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
+        controller.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }
         controller.onOpenExternally = { NSWorkspace.shared.open($0) }
         controller.makeWorkspace = { [weak self] in self?.windowBrowserWorkspace() }
         controller.view.setAccessibilityIdentifier("browserPage")

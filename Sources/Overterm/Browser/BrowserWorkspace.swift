@@ -61,32 +61,19 @@ package final class BrowserWorkspace: ObservableObject {
     @discardableResult
     package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true, isPrivate: Bool = false) -> BrowserSession {
         let page = BrowserSession(configuration: configuration, dataStore: configuration == nil && !isPrivate ? dataStore() : nil, isPrivate: isPrivate)
-        page.onOpenExternally = { [weak self] in self?.onOpenExternally?($0) }
-        page.onProblem = { [weak self, weak page] text in
-            guard let self, let page else { return }
-            self.onProblem?(page, text)
-        }
-        page.onAskAboutElement = { [weak self] in self?.onAskAboutElement?($0) }
-        page.fileFolder = { [weak self] in self?.fileFolder() }
         // An agent's call holds the page it acts on and those that page
         // opens (`holdAgentGuard`) — never the person's other pages.
-        let id = ObjectIdentifier(page)
-        if guardHolds > 0, configuration != nil { guardedPages.insert(id) }
-        page.agentGuard = { [weak self] url in
-            guard let self, self.guardHolds > 0, self.guardedPages.contains(id), let allows = self.guardAllows else { return true }
-            return allows(url)
-        }
-        page.onAgentBlocked = { [weak self] in self?.blocked[id] = $0 }
-        page.agentActing = { [weak self] in
-            guard let self else { return false }
-            return self.guardHolds > 0 && self.guardedPages.contains(id)
-        }
-        page.onOpenPage = { [weak self] configuration, url in
-            // window.open hands the page its URL itself; a plain _blank link
-            // has nothing to load until WebKit does. A private page's popup
-            // is private: its opener's store, and marked so.
-            self?.newPage(nil, configuration: configuration, isPrivate: isPrivate).webView
-        }
+        if guardHolds > 0, configuration != nil { guardedPages.insert(ObjectIdentifier(page)) }
+        insert(page, select: select)
+        if let url { page.load(url) }
+        changed.send()
+        return page
+    }
+
+    /// `page` made one of this workspace's: what it tells goes to this
+    /// workspace, it goes after the one showing.
+    private func insert(_ page: BrowserSession, select: Bool) {
+        wire(page)
         let index = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
         pages.insert(page, at: index)
         pageObservers[ObjectIdentifier(page)] = page.$title.combineLatest(page.$url, page.$isLoading)
@@ -101,9 +88,77 @@ package final class BrowserWorkspace: ObservableObject {
             }
         if select { activeIndex = index }
         BrowserExtensions.shared.pageOpened(page, in: self)
-        if let url { page.load(url) }
+    }
+
+    /// The page's hooks, each to this workspace — set again when a page
+    /// moves in (`adopt`), so nothing it does reaches the one it left.
+    private func wire(_ page: BrowserSession) {
+        page.onOpenExternally = { [weak self] in self?.onOpenExternally?($0) }
+        page.onProblem = { [weak self, weak page] text in
+            guard let self, let page else { return }
+            self.onProblem?(page, text)
+        }
+        page.onAskAboutElement = { [weak self] in self?.onAskAboutElement?($0) }
+        page.fileFolder = { [weak self] in self?.fileFolder() }
+        let id = ObjectIdentifier(page)
+        page.agentGuard = { [weak self] url in
+            guard let self, self.guardHolds > 0, self.guardedPages.contains(id), let allows = self.guardAllows else { return true }
+            return allows(url)
+        }
+        page.onAgentBlocked = { [weak self] in self?.blocked[id] = $0 }
+        page.agentActing = { [weak self] in
+            guard let self else { return false }
+            return self.guardHolds > 0 && self.guardedPages.contains(id)
+        }
+        let isPrivate = page.isPrivate
+        page.onOpenPage = { [weak self] configuration, url in
+            // window.open hands the page its URL itself; a plain _blank link
+            // has nothing to load until WebKit does. A private page's popup
+            // is private: its opener's store, and marked so.
+            self?.newPage(nil, configuration: configuration, isPrivate: isPrivate).webView
+        }
+    }
+
+    // MARK: Moving a page (browser Stage 5)
+
+    /// `page` taken out of this workspace, not closed — to be adopted by
+    /// another (`BrowserMove`): its web view, history, console and store
+    /// go on as they were. What waits on it ends with `endingCalls` (an
+    /// agent's call, when it leaves a tab); an agent's guard lets go of it.
+    /// False when it isn't one of this workspace's pages.
+    @discardableResult
+    package func take(_ page: BrowserSession, endingCalls error: Error? = nil) -> Bool {
+        guard let index = pages.firstIndex(where: { $0 === page }) else { return false }
+        pages.remove(at: index)
+        let id = ObjectIdentifier(page)
+        lastVisit[id] = nil
+        pageObservers[id] = nil
+        guardedPages.remove(id)
+        blocked[id] = nil
+        // Nothing it does reaches this workspace any more.
+        page.onOpenExternally = nil
+        page.onProblem = nil
+        page.onAskAboutElement = nil
+        page.fileFolder = { nil }
+        page.agentGuard = nil
+        page.onAgentBlocked = nil
+        page.agentActing = { false }
+        page.onOpenPage = nil
+        if let error { page.endCalls(error) }
+        BrowserExtensions.shared.pageClosed(page, in: self)
+        if activeIndex >= pages.count { activeIndex = max(0, pages.count - 1) } else if index < activeIndex { activeIndex -= 1 }
+        BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
-        return page
+        return true
+    }
+
+    /// A page another workspace let go of (`take`), after the one showing,
+    /// and showing: the same object, its one web view, nothing loaded again.
+    package func adopt(_ page: BrowserSession) {
+        guard !pages.contains(where: { $0 === page }) else { return select(pages.firstIndex { $0 === page } ?? activeIndex) }
+        insert(page, select: true)
+        BrowserExtensions.shared.pageSelected(in: self)
+        changed.send()
     }
 
     package func select(_ index: Int) {

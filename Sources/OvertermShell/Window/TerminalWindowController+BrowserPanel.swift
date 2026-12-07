@@ -138,6 +138,11 @@ extension TerminalWindowController {
         actions.pin = { url, title in BrowserAddressStore.shared.pin(url, title: title) }
         actions.unpin = { BrowserAddressStore.shared.unpin($0) }
         actions.close = { [weak self] in self?.closeBrowserPanelPage($0) }
+        actions.moveTitle = { [weak self] row in self?.browserPanelPage(row).flatMap { self?.browserMove(for: $0)?.title } }
+        actions.move = { [weak self] row in
+            guard let self, let page = self.browserPanelPage(row) else { return }
+            self.moveBrowserPage(page)
+        }
         actions.newPage = { [weak self] in self?.openBrowserPanelNewPage(isPrivate: false) }
         actions.newPrivatePage = { [weak self] in self?.openBrowserPanelNewPage(isPrivate: true) }
         actions.openTyped = { [weak self] typed in
@@ -208,6 +213,22 @@ extension TerminalWindowController {
             guard let tab = store.selected, let workspace = browserWorkspace(for: tab) else { return }
             workspace.newPage()
             focusBrowserAddress(nil)
+        }
+    }
+
+    /// A page row's page, made: the Browser Page's, or the selected tab's —
+    /// another tab's isn't moved from here (it goes to the Browser Page
+    /// from its own tab).
+    package func browserPanelPage(_ row: BrowserPanel.Row) -> BrowserSession? {
+        switch row.target {
+        case .windowPage(let index):
+            guard let workspace = browserPageHost.workspace, workspace.pages.indices.contains(index) else { return nil }
+            return workspace.pages[index]
+        case .tabPage(let id, let index):
+            guard id == store.selectedID, let workspace = browserWorkspaces[id], workspace.pages.indices.contains(index) else { return nil }
+            return workspace.pages[index]
+        default:
+            return nil
         }
     }
 

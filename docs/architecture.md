@@ -3771,6 +3771,34 @@ for that one layout, and keeps the window's frame. Room is
   its web view re-parented; a web-extension host (Stage 10) hears of every
   workspace, a tab's or the window's, through `BrowserWorkspace.onMake`,
   and gives a Private Page none (`BrowserSession.isPrivate`).
+- **Moving a page** (browser Stage 5; docs/design/browser/analysis.md,
+  4.4): Move to the Browser Page (the column's page) and Move to This Tab
+  (the Browser Page's, into the selected tab — the tab it came from may be
+  gone), on the page's tab menu, the toolbar's swap button
+  (`BrowserViewController.moveVerb`/`onMovePage`, the window deciding), the
+  panel's This Tab and Browser Page rows (`BrowserPanelActions.moveTitle`)
+  and View ▸ Move Page / ⌘K (`browser.movePage`, no key by default). What
+  moves is the `BrowserSession` itself: `BrowserWorkspace.take` removes it
+  without closing it — its hooks cleared, the agent guard's hold on it and
+  what it stopped dropped, its extension tab closed — and `adopt` puts it
+  after the page showing and shows it, its hooks (`wire`) to the new
+  workspace; the one web view is re-parented, so history, script state,
+  console, network log, zoom and a Private Page's store come with it, and
+  nothing loads again. The place it leaves lets go synchronously
+  (`show` on the old workspace parks it, its inspector closed and
+  remembered) before the new place shows it, where the inspector opens
+  again docked (`scheduleInspectorReturn`). The verbs' words (`BrowserMove`,
+  pure) say what it means for the tab's agents: out of a tab with an agent
+  "agents in this tab will no longer see it", into a tab always "will be
+  able to see it". Agents reach only their tab's workspace
+  (`agentBrowser(forPane:)`), so a page moved out leaves their tools —
+  a call in flight on it ends with `BrowserError.moved`
+  (`BrowserSession.endCalls`: its loads and scripts waited on) — and one
+  moved in enters them, the host gate checking at the next read. No tool
+  moves a page. The session follows where each page lives: the tab's
+  `browserPages`, the window's `BrowserPageSession` (a Private Page in
+  neither). Checked by `BrowserMoveTests` and the `browserPage` scenario's
+  `browserPageMoveChecks`.
 - **The rail's Browser panel** (browser Stage 4; docs/design/browser/
   analysis.md, 4.3, 4.5): `SidebarPanel.browser`, the globe in the rail
   (on with `browser.enabled`), View ▸ Browser Panel (`browser.panel`, no
