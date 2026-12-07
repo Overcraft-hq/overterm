@@ -25,6 +25,11 @@ package struct NoteChange: Codable, Equatable, Sendable {
     package struct Move: Codable, Equatable, Sendable {
         package var from: String
         package var to: String
+
+        package init(from: String, to: String) {
+            self.from = from
+            self.to = to
+        }
     }
 
     package var id = UUID().uuidString
