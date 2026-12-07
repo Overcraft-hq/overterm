@@ -62,6 +62,8 @@ package enum DatabaseRowMenus {
                 .unavailable("On this checkout's port \(connection.port.map(String.init) ?? "?"), from “\(original?.name ?? "a saved connection")”"),
             ] + (original.map { saved in [.item("Edit “\(saved.name)”…") { actions.edit(saved, nil) }] } ?? [])
         }
+        // Two schemas side by side (DB-N3).
+        if SQLParameters.dialect(connection.kind) != nil { entries.append(.item("Compare Schema With…") { actions.compareSchemas(connection) }) }
         // Bound to the window's checkout: listed first there, and first to its agents.
         if let checkout = model.checkout {
             let bound = model.isBound(connection, to: checkout)

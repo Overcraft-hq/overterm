@@ -42,6 +42,13 @@ extension TerminalWindowController {
         actions.report = { [weak self] in self?.reportDatabaseError($0) }
         actions.insert = { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) }
         actions.deleteSaved = { [weak self] in self?.deleteSavedQuery($0) }
+        actions.compareSchemas = { [weak self] connection in
+            guard let self, let theme = self.theme else { return }
+            self.presentSheet { close in SchemaCompareView(model: DatabaseModel.shared, left: connection, theme: theme, close: close) }
+        }
+        actions.typeInTab = { [weak self] command, folder in
+            _ = self?.newTab(in: URL(fileURLWithPath: folder), environment: [:], kubePin: nil, typing: command)
+        }
         actions.copyLinkValid = { [weak self] session, bucket, key, seconds in self?.copyStorageLink(session, bucket, key, expires: seconds) }
         actions.importCSV = { [weak self] connection, table in
             guard let window = self?.window else { return }

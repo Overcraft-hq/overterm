@@ -45,6 +45,10 @@ package struct DatabaseActions {
     package var insert: (DatabaseConnection, String) -> Void = { _, _ in }
     /// Asks, then deletes the saved query.
     package var deleteSaved: (DatabaseModel.SavedQuery) -> Void = { _ in }
+    /// Compare Schema With… (DB-N3): the window's sheet.
+    package var compareSchemas: (DatabaseConnection) -> Void = { _ in }
+    /// A command typed into a new tab in a folder, never run (DB-N6).
+    package var typeInTab: (_ command: String, _ folder: String) -> Void = { _, _ in }
 
     package init(
         edit: @escaping (DatabaseConnection?, DatabaseKind?) -> Void, delete: @escaping (DatabaseConnection) -> Void, console: @escaping (DatabaseConnection) -> Void,
