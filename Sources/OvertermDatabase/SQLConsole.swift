@@ -135,6 +135,8 @@ package final class SQLConsole: ObservableObject {
         isRunning = true
         task = Task { @MainActor in
             defer { isRunning = false }
+            // A stopped count's ROLLBACK goes first.
+            await countCleanup?.value
             for sql in statements {
                 guard !Task.isCancelled else { return }
                 // A write the connection refuses anyway isn't asked about.
@@ -163,6 +165,8 @@ package final class SQLConsole: ObservableObject {
                 // Its rows counted first and said (DB-N8) — one question, the danger's words in it too.
                 if Settings.shared.databaseCountBeforeWrite, !session.connection.readOnly, SQLRowCount.applies(to: sql, kind: session.connection.kind) {
                     let outcome = await countRows(sql, session: session)
+                    // Stopped while counting: nothing more is asked.
+                    guard !Task.isCancelled else { return }
                     let question = DatabaseProduction.guarded(
                         SQLRowCount.question(sql, outcome: outcome, why: session.connection.kind.danger(of: sql), on: session.connection), on: session.connection)
                     guard await confirmWrite(question), !Task.isCancelled else { return }
@@ -243,7 +247,14 @@ package final class SQLConsole: ObservableObject {
             counting = true
             if !sending.before.isEmpty { await session.run(sending.before, limit: 1) { _, outcome in if case .failure = outcome { answer = outcome } } }
             if answer == nil { await session.run([sending.count], limit: 1) { _, outcome in answer = outcome } }
-            if !sending.after.isEmpty { await session.run(sending.after, limit: 1) { _, _ in } }
+            if !sending.after.isEmpty {
+                // Whatever Stop did: a task of its own isn't cancelled with
+                // this one, so the ROLLBACK is sent and the connection never
+                // stays in the count's read-only transaction.
+                let cleanup = Task { @MainActor in await session.run(sending.after, limit: 1) { _, _ in } }
+                countCleanup = cleanup
+                await cleanup.value
+            }
             counting = false
             switch answer {
             case .success(let result)?:
@@ -358,6 +369,9 @@ package final class SQLConsole: ObservableObject {
 
     /// A row count (DB-N8) on its way to the server.
     private var counting = false
+    /// A count's ROLLBACK, sent even when the run was stopped: the next run
+    /// waits for it, so its statements never go inside the count's transaction.
+    private var countCleanup: Task<Void, Never>?
 
     /// Runs stopped by Stop: what their statements answer later is not shown.
     private var stopped: Set<UUID> = []
