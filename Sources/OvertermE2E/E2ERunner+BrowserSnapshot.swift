@@ -82,7 +82,7 @@ extension E2ERunner {
         let later = await tool("browser_wait", ["text": "Loaded later", "timeout": 5])
         check("browser_wait waits for what comes later", !later.error && later.text.contains("Loaded later"), later.text)
         let never = await tool("browser_wait", ["selector": "#never-there", "timeout": 1])
-        check("…and says when it didn't come", never.error && never.text.contains("Didn't see"), never.text)
+        check("…and says when it didn't come", never.error && never.text.contains("Waited") && never.text.contains("not found"), never.text)
     }
 }
 #endif

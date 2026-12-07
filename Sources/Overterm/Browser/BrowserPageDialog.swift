@@ -84,8 +84,15 @@ package struct BrowserPageDialog: Equatable, Sendable {
     }
 
     /// What an agent's browser tool answers while this is open: the page
-    /// is paused on the person, and only the person answers it.
+    /// is paused. An alert, confirm or prompt the agent may answer with
+    /// `browser_dialog` (Stage 9) as the person may on the sheet; every
+    /// other question only the person answers.
     package var agentSentence: String {
+        switch kind {
+        case .alert, .confirm, .prompt:
+            return agentDialog.blocking
+        default: break
+        }
         let asked: String =
             switch kind {
             case .alert: "an alert (“\(message.prefix(200))”)"
@@ -100,6 +107,19 @@ package struct BrowserPageDialog: Equatable, Sendable {
             }
         return
             "The page is waiting on \(asked), which the person answers in Overterm; agents can't answer it. Nothing more can be done on this page until then: tell the person, then try again."
+    }
+}
+
+extension BrowserPageDialog {
+    /// As an agent reads it (Stage 9): an alert, confirm or prompt with
+    /// its words; anything else only that the person answers it.
+    package var agentDialog: BrowserAgentTools.Dialog {
+        switch kind {
+        case .alert: BrowserAgentTools.Dialog(kind: .alert, message: message, host: host)
+        case .confirm: BrowserAgentTools.Dialog(kind: .confirm, message: message, host: host)
+        case .prompt(let defaultText): BrowserAgentTools.Dialog(kind: .prompt, message: message, defaultText: defaultText, host: host)
+        default: BrowserAgentTools.Dialog(kind: .personOnly, message: agentSentence, host: host)
+        }
     }
 }
 

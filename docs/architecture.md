@@ -3840,8 +3840,8 @@ for that one layout, and keeps the window's frame. Room is
   workspace's guard), and while any dialog is open — or the moment one
   opens — a `browser_` tool that runs script in the page, or waits on it,
   ends at once with `BrowserError.dialog`, the dialog's `agentSentence`:
-  what waits, and that only the person answers it. Answering dialogs
-  from a tool is Stage 9's.
+  what waits, and that only the person answers it — but for an alert,
+  confirm or prompt, which Stage 9's `browser_dialog` may answer (below).
 - **The network log** (Stage 6 of docs/design/browser/analysis.md,
   `BrowserNetworkLog`, pure): each page's requests, fed by WebKit's private
   resource-load delegate — `-[WKWebView _setResourceLoadDelegate:]`,
@@ -3924,6 +3924,38 @@ for that one layout, and keeps the window's frame. Room is
   masked as `browser_screenshot`'s go to the Ask Agent sheet. The Web
   Inspector's selection will reach the same path through
   `askAboutElement(of:selector:)`.
+- **Agents' tools at Safari's level** (Stage 9, `BrowserAgentTools`, pure;
+  `BrowserMCP+AgentTools`, `BrowserSession+AgentTools`,
+  `BrowserWorkspace+AgentTools`): Safari's `safaridriver --mcp` is the
+  yardstick, run on script and WebKit's delegates only — no automation
+  session. `browser_wait` (a selector, text, an address or network idle
+  from the network log; 10 s by default, 30 at most, ended by a dialog),
+  `browser_scroll`, `browser_hover`, `browser_press` and
+  `browser_select` act through the page's own script events
+  (`dispatchEvent`, untrusted to the page, never OS-level input — the tool
+  descriptions say so). Their scripts, the snapshot's, click's and type's
+  run in a content world of the app's own (`BrowserAgentWorld`; on macOS 27
+  it reads closed shadow roots, `allowAccessingClosedShadowRoots`); the
+  snapshot goes through open shadow roots and same-origin frames (bounded:
+  depth 12, 300 controls, 8,000 characters), gives each control's states
+  and a select's options, and names the cross-origin frames it did not
+  read. Dialogs are Stage 2's (`BrowserSession.dialogs`, a sheet when the
+  page shows): the script waiting on one ends with its description
+  (`BrowserPageDialog.agentDialog`), other tools say the page is paused,
+  and `browser_dialog` reads it or answers an alert, confirm or prompt as
+  the sheet's button would; every other question (a password, a file, a
+  certificate, a download) stays the person's. `browser_cookies` gives names and
+  flags of the page's cookies, never a value, HttpOnly ones not listed;
+  `browser_storage` lists localStorage/sessionStorage keys, their values
+  only once `BrowserStorageGate` has asked for the origin (once a run;
+  every time on a tab pinned to production; a no sticks), secret-named
+  keys' values always masked; `browser_storage_set` is asked every time.
+  `browser_evaluate` naming `document.cookie`, `localStorage`,
+  `sessionStorage`, `indexedDB` or `caches` is asked as a storage read
+  first, and every answer is checked after: cookie values are masked
+  always, stored values unless the origin was allowed, so storage reached
+  under another name still leaves masked. No viewport or emulated-media
+  tool: an agent that asks is told there is no device mode (decision 8).
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
   simulator's toolbars each have one. The browser's takes the page, masked
   (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,
@@ -4110,21 +4142,17 @@ for that one layout, and keeps the window's frame. Room is
   console, network, evaluate, back, reload, and the tabs (list, new,
   select, close). Ask Agent (✦) sends a page's address, errors and a
   screenshot the ⌘L way.
-- **The snapshot** (BROW-G7): `BrowserSession.rootsScript` walks the
-  document, each open shadow root and each same-origin frame (a frame
-  from another site counted and said unread; 200 roots, 30,000 elements
-  at most), and refs are found in all of them (`overtermFind`). Each
-  control says its state — checked, mixed, pressed, selected,
-  expanded/collapsed, open/closed, disabled, read-only, required, invalid,
-  in a component, in a frame — and a select its first 20 choices, the
-  chosen marked (never a secret field's). Past 300 controls the rest are
-  counted ("N more controls not listed"), and text past 8,000 characters
-  says it was cut. `browser_press` (`BrowserKeys`, pure) dispatches a
-  key's events on a ref or the focused control — a script's events carry
-  no default action, so only Enter's (submit a field's form, press a
-  button or link) and Space's on a button are done by hand.
-  `browser_wait` looks every 200 ms (`BrowserSession.waitFor`) for text or
-  a selector matching something visible, up to 30 s, through loads.
+- **The snapshot** (BROW-G7, deepened by Stage 9): `BrowserAgentScripts`'
+  prelude walks the document, each shadow root — closed ones too on
+  macOS 27, in `BrowserAgentWorld` — and each same-origin frame (a frame
+  from another site counted and said unread, with its host; depth 12, 200
+  roots), and refs are found in all of them. Each control says its state
+  — checked, unchecked, mixed, pressed, selected, expanded/collapsed,
+  disabled, read-only, required, invalid, focused, in a component, in a
+  frame — and a select its first 20 choices, the chosen marked (never a
+  secret field's). Past 300 controls the rest are counted ("N more
+  controls not listed"), and text past 8,000 characters says it was cut.
+  `browser_press` and `browser_wait` are Stage 9's (below).
 - **How a call that gets no answer ends** (MCP-U6): one rule for every
   feature. A call the agent made wrong — a missing or malformed argument,
   an unknown tool — is a JSON-RPC error (-32602); what the tool decided —

@@ -886,7 +886,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "browser.agentControl", section: .browser, group: "Agents", title: "Agents can use the browser",
             help:
-                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, take a screenshot, read the console.",
+                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, scroll, hover, press keys, answer its dialogs, take a screenshot, read the console. Cookie values never; stored values and an evaluate that reads cookies or storage are asked first.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "browser.agentScreenshotMasking", section: .browser, group: "Agents", title: "Hide secrets in agents' screenshots",

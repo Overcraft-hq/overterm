@@ -36,17 +36,6 @@ final class BrowserSnapshotTests: XCTestCase {
         XCTAssertTrue(BrowserSession.snapshotScript.contains("el.type === 'password'"), "secret fields still masked")
     }
 
-    func testKeys() {
-        XCTAssertEqual(BrowserKeys.event(for: "Enter"), BrowserKeys.Event(key: "Enter", code: "Enter", keyCode: 13))
-        XCTAssertEqual(BrowserKeys.event(for: "esc")?.key, "Escape")
-        XCTAssertEqual(BrowserKeys.event(for: "ARROWDOWN")?.keyCode, 40)
-        XCTAssertEqual(BrowserKeys.event(for: "space")?.key, " ")
-        XCTAssertEqual(BrowserKeys.event(for: "a"), BrowserKeys.Event(key: "a", code: "KeyA", keyCode: 65))
-        XCTAssertEqual(BrowserKeys.event(for: "7"), BrowserKeys.Event(key: "7", code: "Digit7", keyCode: 55))
-        XCTAssertNil(BrowserKeys.event(for: "Hyper"))
-        XCTAssertTrue(BrowserKeys.unknown("Hyper").contains("Enter, Escape"))
-    }
-
     private func call(_ name: String, _ arguments: [String: Any]) async -> [String: Any]? {
         let workspace = BrowserWorkspace()
         return await BrowserMCP.handle(["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": name, "arguments": arguments]]) {
@@ -59,6 +48,6 @@ final class BrowserSnapshotTests: XCTestCase {
         let press = await call("browser_press", ["key": "Hyper"])
         XCTAssertEqual((press?["error"] as? [String: Any])?["code"] as? Int, -32602, "an unknown key is the call's mistake")
         let wait = await call("browser_wait", [:])
-        XCTAssertTrue(((wait?["error"] as? [String: Any])?["message"] as? String)?.contains("“text” or “selector”") == true, "\(wait ?? [:])")
+        XCTAssertTrue(((wait?["error"] as? [String: Any])?["message"] as? String)?.contains("needs something to wait for") == true, "\(wait ?? [:])")
     }
 }
