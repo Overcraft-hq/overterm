@@ -60,8 +60,11 @@ package struct ResultRelations: Equatable, Sendable {
 
     // MARK: Statements
 
-    /// A value as SQL: a plain number as it is, else a string literal.
-    package func literal(_ value: String) -> String { SQLParameters.value(value, dialect: dialect) }
+    /// A cell's value as SQL: always a string literal — the engines compare
+    /// it with a number or a uuid column as that type. A cell's text is its
+    /// value: "NULL" is the string, only a nil value is NULL (no row), and
+    /// `1 OR 1=1` stays one quoted word.
+    package func literal(_ value: String) -> String { dialect.literal(value) }
 
     private func qualified(_ schema: String?, _ table: String) -> String {
         dialect.qualified(TableName(schema: schema, name: table))

@@ -15,7 +15,10 @@ final class ResultRelationsTests: XCTestCase {
         let relations = ResultRelations(
             parents: ["user_id": .init(schema: "public", table: "users", column: "id")],
             children: [.init(schema: "public", table: "order_items", column: "order_id", referenced: "id")], dialect: .postgres)
-        XCTAssertEqual(relations.referencedRow(column: "user_id", value: "42"), "SELECT * FROM \"public\".\"users\" WHERE \"id\" = 42 LIMIT 1")
+        XCTAssertEqual(relations.referencedRow(column: "user_id", value: "42"), "SELECT * FROM \"public\".\"users\" WHERE \"id\" = '42' LIMIT 1")
+        XCTAssertEqual(
+            relations.referencedRow(column: "user_id", value: "NULL"), "SELECT * FROM \"public\".\"users\" WHERE \"id\" = 'NULL' LIMIT 1",
+            "a cell that says NULL is the string")
         XCTAssertNil(relations.referencedRow(column: "user_id", value: nil), "NULL points nowhere")
         XCTAssertNil(relations.referencedRow(column: "note", value: "x"))
         XCTAssertEqual(
