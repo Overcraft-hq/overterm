@@ -92,6 +92,17 @@ extension TerminalWindowController {
         drawDiagram(diagram)
     }
 
+    /// View ▸ Notes ▸ Draw This Kubernetes Tree: the tree the Kubernetes
+    /// page's detail read for its Tree tab — nothing asked of the cluster
+    /// for it — as a new drawing.
+    @objc package func drawKubernetesTree(_ sender: Any?) {
+        guard Settings.shared.notesEnabled else { return }
+        guard let tree = kubernetesPage.detail?.tree?.tree else {
+            return sayNotes("No Kubernetes tree is read yet — open an object's Tree tab on the Kubernetes page first.")
+        }
+        drawDiagram(KubeDiagram.diagram(tree))
+    }
+
     /// A new drawing of `diagram`, masked, where Obsidian Excalidraw puts
     /// drawings — never over a file that is there — opened in the editor.
     package func drawDiagram(_ diagram: DrawingDiagram) {

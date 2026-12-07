@@ -2,6 +2,7 @@ import XCTest
 
 @testable import OvertermCore
 @testable import OvertermDocker
+@testable import OvertermKubernetes
 @testable import OvertermNotes
 @testable import OvertermShell
 
@@ -103,5 +104,24 @@ final class DrawingDiagramTests: XCTestCase {
         XCTAssertEqual(TerraformDiagram.configAddress("module.a[\"x\"].aws_x.y[2]"), "module.a.aws_x.y")
         XCTAssertEqual(TerraformDiagram.modulePrefix(of: "module.a.module.b.aws_x.y"), "module.a.module.b")
         XCTAssertEqual(TerraformDiagram.modulePrefix(of: "aws_x.y"), "")
+    }
+
+    func testAKubernetesTreeIsItsOwnerChainAndWhatItUses() {
+        func node(_ kind: String, _ name: String, _ relation: KubeTreeNode.Relation, how: String? = nil, children: [KubeTreeNode] = []) -> KubeTreeNode {
+            KubeTreeNode(
+                id: kind + "/" + name, kind: kind, name: name, namespace: "shop", apiVersion: "v1", relation: relation, how: how, health: .good,
+                status: nil, children: children)
+        }
+        let pod = node("Pod", "web-1", .owns)
+        let tree = KubeTree(
+            root: node(
+                "Deployment", "web", .root,
+                children: [node("ReplicaSet", "web-7d", .owns, children: [pod]), node("ConfigMap", "web-config", .uses, how: "envFrom")]))
+        let diagram = KubeDiagram.diagram(tree)
+        XCTAssertEqual(diagram.title, "Kubernetes: Deployment web")
+        XCTAssertEqual(diagram.nodes.map { $0.lines[0] }, ["Deployment web", "ReplicaSet web-7d", "Pod web-1", "ConfigMap web-config"])
+        XCTAssertEqual(diagram.nodes[0].lines[1], "Healthy · shop")
+        XCTAssertEqual(diagram.edges.map(\.label), [nil, nil, "envFrom"])
+        XCTAssertEqual(diagram.layers()["k0"], 2, "the owner above what it owns")
     }
 }
