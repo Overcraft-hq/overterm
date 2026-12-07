@@ -167,16 +167,6 @@ package final class NoteChanges: @unchecked Sendable {
         }
     }
 
-    /// Every one kept until `date` forgotten (the setting off at launch).
-    package func forget(before date: Date) {
-        lock.lock()
-        defer { lock.unlock() }
-        let cutoff = date.timeIntervalSince1970 * 1000
-        for url in files() where (Double(url.lastPathComponent.prefix(13)) ?? 0) <= cutoff {
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
     /// Every one forgotten (the setting turned off).
     package func forgetAll() {
         lock.lock()
@@ -194,16 +184,14 @@ package final class NoteChanges: @unchecked Sendable {
     /// The hourly sweep, while the app runs.
     private var timer: DispatchSourceTimer?
 
-    /// At launch, off the main thread: every copy kept before now forgotten
-    /// when Settings no longer keeps them (`keeping` false) — one recorded
-    /// after, the setting turned on meanwhile, stays —, else the expired
-    /// swept; then the expired swept again every `interval` while the app
-    /// runs — a copy a week old never waits for the next change to go.
+    /// At launch, off the main thread: every copy forgotten when Settings
+    /// no longer keeps them (`keeping` false), else the expired swept; then
+    /// the expired swept again every `interval` while the app runs — a copy
+    /// a week old never waits for the next change to go.
     package func startSweeping(keeping: Bool, every interval: TimeInterval = 3600) {
         let queue = DispatchQueue(label: "overterm.note-changes.sweep", qos: .utility)
-        let launch = Date()
         let first: @Sendable () -> Void = { [self] in
-            if keeping { sweep() } else { forget(before: launch) }
+            if keeping { sweep() } else { forgetAll() }
         }
         queue.async(execute: first)
         let source = DispatchSource.makeTimerSource(queue: queue)
