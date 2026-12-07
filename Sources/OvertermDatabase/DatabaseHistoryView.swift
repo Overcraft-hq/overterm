@@ -11,6 +11,7 @@ struct HistoryPopover: View {
     @ObservedObject var theme: ChromeTheme
     let insert: (String) -> Void
     @State private var search = ""
+    @State private var who = DatabaseModel.HistoryWho.all
     @State private var naming: DatabaseModel.HistoryItem?
     @State private var name = ""
 
@@ -27,14 +28,27 @@ struct HistoryPopover: View {
     }
 
     @ViewBuilder private var list: some View {
-        let items = model.history(for: connection.id, matching: search)
+        let items = model.history(for: connection.id, matching: search, who: who)
         HStack {
             Text(verbatim: "History — \(connection.name)").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
             Spacer()
             Text(verbatim: DatabaseHistoryText.count(items.count)).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
         }
-        TextField("Search statements, errors, agents", text: $search).textFieldStyle(.roundedBorder)
-            .accessibilityIdentifier("consoleHistorySearch")
+        HStack(spacing: 8) {
+            // Whose, and what agents tried here (DB-N9).
+            Picker("", selection: $who) {
+                ForEach(DatabaseModel.HistoryWho.allCases) { Text(verbatim: $0.title).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            .accessibilityLabel("Whose statements")
+            .accessibilityIdentifier("consoleHistoryWho")
+            TextField("Search statements, errors, agents", text: $search).textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("consoleHistorySearch")
+        }
+        if let agents = DatabaseHistoryText.agentSummary(model.history(for: connection.id, who: .agents)) {
+            Text(verbatim: agents).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                .accessibilityIdentifier("consoleHistoryAgents")
+        }
         if items.isEmpty {
             Text(verbatim: search.isEmpty ? "Nothing run on this connection yet." : "Nothing matches “\(search)”.")
                 .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
@@ -128,6 +142,7 @@ package enum DatabaseHistoryText {
 
     /// Its rows, or its error.
     package static func outcome(_ item: DatabaseModel.HistoryItem) -> String {
+        if item.refused == true { return "Not run: " + (item.error ?? "refused").replacingOccurrences(of: "\n", with: " ") }
         if let error = item.error { return "Failed: " + error.replacingOccurrences(of: "\n", with: " ") }
         guard let rows = item.rows else { return "Done" }
         return rows == 1 ? "1 row" : "\(rows) rows"
@@ -135,4 +150,13 @@ package enum DatabaseHistoryText {
 
     /// Who ran it: you, or the agent's call as MCPAsker named it.
     package static func who(_ item: DatabaseModel.HistoryItem) -> String { item.agent ?? "You" }
+
+    /// What agents did on the connection (DB-N9): "Agents: 12 run, 3 refused
+    /// or declined"; nil when no agent has asked here.
+    package static func agentSummary(_ agents: [DatabaseModel.HistoryItem]) -> String? {
+        guard !agents.isEmpty else { return nil }
+        let refused = agents.filter { $0.refused == true }.count
+        let ran = agents.count - refused
+        return "Agents: \(ran) run" + (refused > 0 ? ", \(refused) refused or declined" : "")
+    }
 }

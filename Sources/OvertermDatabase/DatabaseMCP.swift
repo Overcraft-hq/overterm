@@ -61,68 +61,75 @@ package enum DatabaseMCP {
         case "db_query":
             let target = try connection(storage: false)
             guard let sql = string("sql") else { throw BrowserMCP.ToolError(message: "db_query needs “sql”.") }
-            // Its rows only where the connection lets agents read them (DB-G3).
-            let gate = target.effectiveAgentAccess.gate(reading: "a query", on: target.name)
-            if case .refused(let words) = gate { throw BrowserMCP.ToolError.result(message: words) }
-            let statements = target.kind.statements(in: sql).map { (sql as NSString).substring(with: $0) }
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-            guard statements.count == 1, let statement = statements.first else {
-                throw BrowserMCP.ToolError(message: "One statement at a time — this has \(statements.count).")
-            }
-            if target.kind == .kafka, case .tail? = try? KafkaText.parse(statement) {
-                throw BrowserMCP.ToolError.result(message: "TAIL follows a topic live in a person's console tab; an agent reads its newest records with PEEK <topic> [n].")
-            }
-            if !target.kind.agentReads(statement) {
-                guard Settings.shared.databaseAgentWrites else {
-                    // DuckDB's read of a file or a URL is held as a write is.
-                    if target.kind == .duckdb, let outside = DuckText.outside(statement) {
+            do {
+                // Its rows only where the connection lets agents read them (DB-G3).
+                let gate = target.effectiveAgentAccess.gate(reading: "a query", on: target.name)
+                if case .refused(let words) = gate { throw BrowserMCP.ToolError.result(message: words) }
+                let statements = target.kind.statements(in: sql).map { (sql as NSString).substring(with: $0) }
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                guard statements.count == 1, let statement = statements.first else {
+                    throw BrowserMCP.ToolError(message: "One statement at a time — this has \(statements.count).")
+                }
+                if target.kind == .kafka, case .tail? = try? KafkaText.parse(statement) {
+                    throw BrowserMCP.ToolError.result(message: "TAIL follows a topic live in a person's console tab; an agent reads its newest records with PEEK <topic> [n].")
+                }
+                if !target.kind.agentReads(statement) {
+                    guard Settings.shared.databaseAgentWrites else {
+                        // DuckDB's read of a file or a URL is held as a write is.
+                        if target.kind == .duckdb, let outside = DuckText.outside(statement) {
+                            throw BrowserMCP.ToolError.result(
+                                message: "\(outside) Agents only read the database itself here. The user can allow more in Settings ▸ Database — each asked first.")
+                        }
                         throw BrowserMCP.ToolError.result(
-                            message: "\(outside) Agents only read the database itself here. The user can allow more in Settings ▸ Database — each asked first.")
+                            message: "Agents only read here: \(target.kind.verb(of: statement)) writes. The user can allow writes in Settings ▸ Database.")
                     }
-                    throw BrowserMCP.ToolError.result(
-                        message: "Agents only read here: \(target.kind.verb(of: statement)) writes. The user can allow writes in Settings ▸ Database.")
-                }
-                // A DuckDB read of a file is asked, not refused, on a read-only
-                // connection: DuckDB keeps the database itself read-only.
-                guard !target.readOnly || (target.kind == .duckdb && DuckText.onlyReads(statement)) else {
-                    throw BrowserMCP.ToolError.result(message: "“\(target.name)” is read-only.")
-                }
-                // Production: off for agents unless the user allows it; then
-                // asked every time, the connection's name typed.
-                if let refusal = productionRefusal(target, allowed: Settings.shared.databaseAgentWritesOnProduction) {
-                    throw BrowserMCP.ToolError.result(message: refusal)
-                }
-                // A reset's EXECUTE, a Connect config's UPDATE or REPLACE: asked with what its preview read — each partition's or key's old → new.
-                var preview: QueryResult?
-                if let read = target.kind.preview(of: statement) {
-                    var answer: Result<QueryResult, Error>?
-                    await model.session(target).run([read], limit: 1000) { _, result in answer = result }
-                    switch answer {
-                    case .success(let result): preview = result
-                    case .failure(let error): return BrowserMCP.errorResult(error.localizedDescription)
-                    case nil: return BrowserMCP.errorResult("Nothing ran.")
+                    // A DuckDB read of a file is asked, not refused, on a read-only
+                    // connection: DuckDB keeps the database itself read-only.
+                    guard !target.readOnly || (target.kind == .duckdb && DuckText.onlyReads(statement)) else {
+                        throw BrowserMCP.ToolError.result(message: "“\(target.name)” is read-only.")
+                    }
+                    // Production: off for agents unless the user allows it; then
+                    // asked every time, the connection's name typed.
+                    if let refusal = productionRefusal(target, allowed: Settings.shared.databaseAgentWritesOnProduction) {
+                        throw BrowserMCP.ToolError.result(message: refusal)
+                    }
+                    // A reset's EXECUTE, a Connect config's UPDATE or REPLACE: asked with what its preview read — each partition's or key's old → new.
+                    var preview: QueryResult?
+                    if let read = target.kind.preview(of: statement) {
+                        var answer: Result<QueryResult, Error>?
+                        await model.session(target).run([read], limit: 1000) { _, result in answer = result }
+                        switch answer {
+                        case .success(let result): preview = result
+                        case .failure(let error): return BrowserMCP.errorResult(error.localizedDescription)
+                        case nil: return BrowserMCP.errorResult("Nothing ran.")
+                        }
+                    }
+                    guard try await allow(statement, on: target, preview: preview) else { throw BrowserMCP.ToolError.result(message: "The user declined to run it.") }
+                } else if gate == .asked {
+                    guard try await allowRead("this statement", detail: VisibleText.displayed(statement), on: target) else {
+                        throw BrowserMCP.ToolError.result(message: "The user declined to run it.")
                     }
                 }
-                guard try await allow(statement, on: target, preview: preview) else { throw BrowserMCP.ToolError.result(message: "The user declined to run it.") }
-            } else if gate == .asked {
-                guard try await allowRead("this statement", detail: VisibleText.displayed(statement), on: target) else {
-                    throw BrowserMCP.ToolError.result(message: "The user declined to run it.")
+                let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 1000)
+                var answer: Result<QueryResult, Error>?
+                await model.session(target).run([statement], limit: limit) { _, result in answer = result }
+                // Kept as an agent's, with who asked (DB-U9).
+                let by = await MCPAsker.current() ?? "An agent"
+                switch answer {
+                case .success(let result):
+                    model.record(statement, on: target.id, rows: result.hasRows ? result.rows.count : result.affected, error: nil, by: by)
+                    return BrowserMCP.textResult(report(result, revealSecrets: target.agentSeesSecrets))
+                case .failure(let error):
+                    model.record(statement, on: target.id, rows: nil, error: error.localizedDescription, by: by)
+                    return BrowserMCP.errorResult(error.localizedDescription)
+                case nil:
+                    return BrowserMCP.errorResult("Nothing ran.")
                 }
-            }
-            let limit = min(max(arguments["limit"] as? Int ?? 100, 1), 1000)
-            var answer: Result<QueryResult, Error>?
-            await model.session(target).run([statement], limit: limit) { _, result in answer = result }
-            // Kept as an agent's, with who asked (DB-U9).
-            let by = await MCPAsker.current() ?? "An agent"
-            switch answer {
-            case .success(let result):
-                model.record(statement, on: target.id, rows: result.hasRows ? result.rows.count : result.affected, error: nil, by: by)
-                return BrowserMCP.textResult(report(result, revealSecrets: target.agentSeesSecrets))
-            case .failure(let error):
-                model.record(statement, on: target.id, rows: nil, error: error.localizedDescription, by: by)
-                return BrowserMCP.errorResult(error.localizedDescription)
-            case nil:
-                return BrowserMCP.errorResult("Nothing ran.")
+            } catch let error as BrowserMCP.ToolError where error.kind == .result {
+                // Refused or declined: kept beside what agents ran, with who asked (DB-N9).
+                let by = await MCPAsker.current() ?? "An agent"
+                model.record(sql, on: target.id, rows: nil, error: error.message, by: by, refused: true)
+                throw error
             }
         case "db_server", "db_activity", "db_slow_queries", "db_locks":
             let target = try connection(storage: false)

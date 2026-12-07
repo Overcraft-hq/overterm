@@ -410,6 +410,7 @@ version is tagged `v<version>`.
 - Activity: Listening says "published by ngrok" (or cloudflared, ssh -R…) for a port a tunnel client reaches, and its tooltip says who can reach it from outside
 - Database: Format Statement lays a console's statement out a clause a line in one undoable edit (only whitespace moves), and a table's Copy Statement writes SELECT with every column named and INSERT, UPDATE and DELETE with its real columns as :name placeholders, its primary key in the WHERE
 - Database: Settings ▸ Database can count the rows an UPDATE or DELETE changes before it is sent — the question says "This changes N rows of <table> on <connection>", or that it couldn't count a statement over several tables or one picked by ORDER BY or LIMIT
+- Database: a connection's history keeps what an agent asked to run and was refused or declined, says it "Not run", filters by You or Agents, and counts what agents ran and were refused there
 
 ## 1.6.8 — 2026-11-26
 
