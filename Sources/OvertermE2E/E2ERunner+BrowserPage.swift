@@ -98,6 +98,34 @@ extension E2ERunner {
         check("an agent's browser_tabs answers", !text.isEmpty, "\(String(describing: answer))")
         check("…and never lists the Browser Page's pages", !text.contains(pageURL.query ?? "page=docs"), text)
         check("the pane's browser is its tab's, never the window's", app.agentBrowser(forPane: tag) as AnyObject? !== app.browserPageHost.workspace)
+
+        // Every tool that takes a tab index, over every index past the
+        // tab's own pages — where the Browser Page's would be if a tool
+        // could reach them: none lists, reads, selects or closes one, and
+        // no tool offered moves a page anywhere.
+        let listed = await post(["jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": [:]])
+        let names = (((listed?["result"] as? [String: Any])?["tools"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }
+        check(
+            "no tool offered moves a page or names the Browser Page",
+            !names.isEmpty && !names.contains { $0.contains("move") || $0.contains("browser_page") || $0.contains("adopt") }, "\(names)")
+        guard let pageWorkspace = app.browserPageHost.workspace else { return check("the Browser Page has its pages", false) }
+        let pagesBefore = pageWorkspace.pages.map { ObjectIdentifier($0) }
+        let activeBefore = pageWorkspace.activeIndex
+        let own = app.browserWorkspaces[tab.id]?.pages.count ?? 0
+        var said: [String] = []
+        for index in own..<(own + pageWorkspace.pages.count + 2) {
+            for (name, key) in [("browser_tab_select", "index"), ("browser_network", "tab"), ("browser_network_request", "tab"), ("browser_tab_close", "index")] {
+                var arguments: [String: Any] = [key: index]
+                if name == "browser_network_request" { arguments["id"] = 1 }
+                let answer = await post(["jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": ["name": name, "arguments": arguments]])
+                said.append((((answer?["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? "\(answer as Any)")
+            }
+        }
+        check("…no index reaches the Browser Page's pages", !said.contains { $0.contains(pageURL.query ?? "page=docs") }, said.joined(separator: "\n"))
+        check(
+            "…which are all still there, as they were",
+            pageWorkspace.pages.map { ObjectIdentifier($0) } == pagesBefore && pageWorkspace.activeIndex == activeBefore
+                && !app.browserWorkspaces.values.contains { $0 === pageWorkspace })
     }
 
     /// A Private Page: its own store, in memory; its cookie nowhere else,

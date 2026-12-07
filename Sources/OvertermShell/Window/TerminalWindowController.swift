@@ -289,6 +289,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The selected tab's ports, followed for the empty browser column's
     /// list (BROW-U4).
     package var browserPortsObserver: AnyCancellable?
+    /// The rail's Browser panel (browser Stage 4): built only while on screen.
+    package let browserPanel = BrowserPanelModel()
+    /// The selected tab's servers and pages, followed for the panel.
+    package var browserPanelTabObserver: AnyCancellable?
     /// The title bar's globe.
     package let browserButton = BrowserButtonState()
     /// Which column fills the window, and how the others were.
@@ -663,6 +667,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 dockerPanel: dockerPanel,
                 kubernetesPanel: kubernetesPanel,
                 terraformPanel: terraformPanel,
+                browserPanel: browserPanel,
                 store: store,
                 opener: opener,
                 theme: theme,
@@ -700,6 +705,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 databaseActions: databaseActions,
                 dockerActions: dockerActions,
                 terraformActions: terraformPanelActions,
+                browserActions: browserPanelActions,
                 openKubernetesPage: { [weak self] in self?.toggleKubernetesPage(nil) },
                 railAction: { [weak self] in self?.performRailAction($0) },
                 startAction: { [weak self] in self?.performStartAction($0) },
@@ -1023,6 +1029,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         wireDockerPanel()
         wireKubernetesPanel()
         wireTerraformPanel()
+        wireBrowserPanel()
         wireTerraformPage()
         wireDockerPorts()
         wireDockerAttention()
@@ -6022,6 +6029,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         updateDockerVisibility()
         updateKubernetesPanelVisibility()
         updateTerraformPanelVisibility()
+        updateBrowserPanelVisibility()
         // Collapsing can strand keyboard focus in the hidden panel — it goes
         // to the editor while that fills the window, not to the terminal
         // (which would end the zoom).

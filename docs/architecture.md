@@ -3775,6 +3775,35 @@ for that one layout, and keeps the window's frame. Room is
   same extension buttons; a Private Page gets none unless allowed.
   `BrowserWorkspace.onMake` stays a seam for a host that must hear of a
   workspace before its first page.
+- **The rail's Browser panel** (browser Stage 4; docs/design/browser/
+  analysis.md, 4.3, 4.5): `SidebarPanel.browser`, the globe in the rail
+  (on with `browser.enabled`), View ▸ Browser Panel (`browser.panel`, no
+  key by default). One list of everything the window can show in a
+  browser, as `BrowserPanel.sections` (pure) makes it from
+  `BrowserPanel.Inputs`: Browser Page (`BrowserPageHost.workspace`, or its
+  pending addresses), This Tab, Other Tabs of This Checkout (tabs whose
+  `checkoutSource` root is the selected tab's; their workspaces or
+  `pendingBrowserPages`), Servers (the selected tab's `ports`,
+  `containerPorts` and `forwardPorts`, once an address, and the simulator's
+  row with the device the column already knows), Pinned and Recently
+  Closed. A page row opens its own place (`openBrowserPanelRow`); a server,
+  a pinned or a typed address opens beside the terminal, or on the Browser
+  Page with Settings ▸ Browser ▸ `browser.opensIn`; each has Open in the
+  Browser Page and Open in Safari (`BrowserOpenIn`, recorded in an isolated
+  run). `BrowserPanelModel` builds only while it is the panel on screen
+  (`updateBrowserPanelVisibility`): every workspace's `changed` reaches it
+  through `BrowserWorkspace.anyChanged`, the tabs and the selected tab's
+  ports through their own publishers, and while hidden each only finds it
+  hidden — nothing gathered, `builds` unchanged (the `sidebarPanels` and
+  `browser` scenarios check it); it asks git, `docker` or a cluster
+  nothing. The address book (`BrowserAddressBook`, pure, and
+  `BrowserAddressStore`) is the app's: pinned addresses, the last 200
+  visited (`BrowserWorkspace.onVisited`, the web's only) and the last 20
+  pages closed by a person or an agent with where they were
+  (`onPageClosed` — never by a tab or window going, `closeAll`), in
+  `AppEnvironment.browserAddressesFile` (0600; an isolated run's own), a
+  user and password dropped from every address, a Private Page never in
+  it. The header's address field suggests from it, pinned first.
 - **Private Page** (decision 6; View ▸ New Private Page,
   ⇧⌥⌘N, `browser.privatePage`): on the Browser Page while it shows, else in
   the tab's column. `BrowserSession(isPrivate:)` gets a store of its own,
@@ -4000,6 +4029,18 @@ for that one layout, and keeps the window's frame. Room is
   always, stored values unless the origin was allowed, so storage reached
   under another name still leaves masked. No viewport or emulated-media
   tool: an agent that asks is told there is no device mode (decision 8).
+  `browser_network_request` gives one request of the log by its id: its
+  headers masked as `browser_network`'s detail, and its request body only
+  once `BrowserBodyGate` has asked for the request's host (once a run,
+  every time on a tab pinned to production, a no sticks; a host outside
+  `browser.agentHosts` asked by the host gate first), then masked by
+  `BrowserNetworkText.agentBody` — a JSON or form value whose name looks
+  secret whole, token shapes and credential pairs anywhere, 16 KB at most.
+  Response bodies are not recorded (WebKit's delegate carries none) and it
+  says so. No tool reaches the Browser Page's pages: a pane's bridge path
+  resolves only through `agentBrowser(forPane:)`, its own tab's workspace,
+  and no tool moves a page; the `browserPage` scenario sweeps every index a
+  tool takes past the tab's own pages.
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
   simulator's toolbars each have one. The browser's takes the page, masked
   (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,

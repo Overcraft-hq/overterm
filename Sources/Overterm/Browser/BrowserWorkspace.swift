@@ -12,7 +12,24 @@ package final class BrowserWorkspace: ObservableObject {
     /// them all (web extensions, Stage 10) hears of each.
     package static var onMake: (@MainActor (BrowserWorkspace) -> Void)?
 
-    package init() { Self.onMake?(self) }
+    package init() {
+        Self.onMake?(self)
+        changedRelay = changed.sink { Self.anyChanged.send() }
+    }
+
+    /// Any workspace's `changed`, every window's: what the rail's Browser
+    /// panel redraws on while it is on screen (Stage 4) — it subscribes to
+    /// no workspace of its own.
+    package static let anyChanged = PassthroughSubject<Void, Never>()
+    private var changedRelay: AnyCancellable?
+    /// A page (never a private one) finished loading an address: the
+    /// address book's recent visits (Stage 4).
+    package var onVisited: ((URL, String) -> Void)?
+    /// A page (never a private one) closed by a person or an agent — not by
+    /// the tab or window going: the panel's Recently Closed (Stage 4).
+    package var onPageClosed: ((URL, String) -> Void)?
+    /// The last visit told of each page, so a title redrawn tells nothing twice.
+    private var lastVisit: [ObjectIdentifier: String] = [:]
 
     @Published package private(set) var pages: [BrowserSession] = []
     @Published package private(set) var activeIndex = 0
@@ -73,7 +90,15 @@ package final class BrowserWorkspace: ObservableObject {
         let index = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
         pages.insert(page, at: index)
         pageObservers[ObjectIdentifier(page)] = page.$title.combineLatest(page.$url, page.$isLoading)
-            .sink { [weak self] _, _, _ in self?.changed.send() }
+            .sink { [weak self, weak page] title, url, loading in
+                self?.changed.send()
+                // The emitted values: the page's own aren't set yet.
+                guard let self, let page, !page.isPrivate, !loading, let url else { return }
+                let key = "\(url.absoluteString)\u{0}\(title)"
+                guard self.lastVisit[ObjectIdentifier(page)] != key else { return }
+                self.lastVisit[ObjectIdentifier(page)] = key
+                self.onVisited?(url, title)
+            }
         if select { activeIndex = index }
         BrowserExtensions.shared.pageOpened(page, in: self)
         if let url { page.load(url) }
@@ -95,9 +120,13 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// Closes a page; its neighbour shows. The last one closing leaves the
     /// browser empty (its ports to open, an address to type).
-    package func close(_ index: Int) {
+    package func close(_ index: Int) { remove(index, told: true) }
+
+    private func remove(_ index: Int, told: Bool) {
         guard pages.indices.contains(index) else { return }
         let page = pages.remove(at: index)
+        lastVisit[ObjectIdentifier(page)] = nil
+        if told, !page.isPrivate, let url = page.url { onPageClosed?(url, page.title) }
         // A private page leaves nothing behind, not even its address.
         if !page.isPrivate, let url = page.url, url.scheme != "about", url.scheme != "data" {
             closedPages.append(url)
@@ -111,8 +140,10 @@ package final class BrowserWorkspace: ObservableObject {
         changed.send()
     }
 
+    /// Every page closes — the tab or the window going, not a page closed:
+    /// nothing goes to Recently Closed.
     package func closeAll() {
-        while !pages.isEmpty { close(pages.count - 1) }
+        while !pages.isEmpty { remove(pages.count - 1, told: false) }
     }
 
     /// Every page but `index`'s closes (each remembered to reopen).

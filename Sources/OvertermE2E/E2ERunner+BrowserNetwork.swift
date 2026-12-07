@@ -103,6 +103,31 @@ extension E2ERunner {
         check("…one request's headers by its id, masked", detail.contains("Authorization: ••••••") && detail.contains("(not included)"), detail)
         check(
             "…and no credential or body in either", !(secrets + ["Ada"]).contains { list.contains($0) || detail.contains($0) }, list + "\n" + detail)
+
+        // One request's body: asked once for its host, then masked.
+        let bodyAsk = BrowserBodyGate.shared.ask
+        var bodyAsked: [WriteConfirmation] = []
+        BrowserBodyGate.shared.reset()
+        BrowserBodyGate.shared.ask = { question in
+            bodyAsked.append(question)
+            return ""
+        }
+        defer {
+            BrowserBodyGate.shared.ask = bodyAsk
+            BrowserBodyGate.shared.reset()
+        }
+        let headersOnly = await tool("browser_network_request", ["id": post.id, "body": false])
+        check(
+            "browser_network_request with body: false gives the headers masked, nothing asked",
+            bodyAsked.isEmpty && headersOnly.contains("Authorization: ••••••") && !(secrets + ["Ada"]).contains { headersOnly.contains($0) }, headersOnly)
+        let withBody = await tool("browser_network_request", ["id": post.id])
+        check(
+            "…its body asked once for the host, then given with the password masked",
+            bodyAsked.count == 1 && bodyAsked.first?.scope == "127.0.0.1:\(server.port)" && withBody.contains(#""name":"Ada""#)
+                && withBody.contains(#""password":"••••••""#) && !secrets.contains { withBody.contains($0) }, "\(bodyAsked.count): \(withBody)")
+        let again = await tool("browser_network_request", ["id": post.id])
+        check("…not asked again for that host this run", bodyAsked.count == 1 && again.contains(#""name":"Ada""#), again)
+        check("…and says response bodies aren't recorded", withBody.contains(BrowserNetworkText.responseBodyLine), withBody)
     }
 
     /// The fallback where WebKit's resource-load delegate is missing, forced

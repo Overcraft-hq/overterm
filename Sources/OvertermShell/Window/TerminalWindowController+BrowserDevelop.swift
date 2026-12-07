@@ -182,7 +182,7 @@ extension TerminalWindowController {
         }
     }
 
-    private func developAlert(_ title: String, _ message: String) {
+    package func developAlert(_ title: String, _ message: String) {
         guard let window else { return }
         let alert = NSAlert()
         alert.messageText = title
