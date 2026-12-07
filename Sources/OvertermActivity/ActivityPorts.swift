@@ -279,7 +279,10 @@ package enum ActivityPorts {
 
     package static func make(of rows: [ActivityProcessRow], in snapshot: ActivitySnapshot, inputs: Inputs) -> Made {
         let byIdentity = Dictionary(rows.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
-        let own = rows.filter(\.isOwn).sorted { ($0.identity.start, $0.identity.pid) < ($1.identity.start, $1.identity.pid) }
+        // The user's rows holding a socket record: all that lists or pairs
+        // one — the rest's facts aren't looked up again and again (10.4).
+        let own = rows.filter { row in row.isOwn && snapshot.facts[row.identity]?.sockets.map { !$0.records.isEmpty } == true }
+            .sorted { ($0.identity.start, $0.identity.pid) < ($1.identity.start, $1.identity.pid) }
         var listeners = holders(own, in: snapshot, published: inputs.context.published)
         for index in listeners.indices { attribute(&listeners[index], process: byIdentity[listeners[index].holder!], snapshot: snapshot, inputs: inputs) }
         listeners += unseenContainers(listeners, in: snapshot, inputs: inputs)

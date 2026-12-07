@@ -58,6 +58,16 @@ package enum ProcessRole: String, Hashable, Sendable, CaseIterable {
         return .other
     }
 
+    /// The role `of` gives the same name and command listening on TCP,
+    /// from the one it gives them not listening: a server, unless an MCP
+    /// server or a shell — read once, not twice (10.4).
+    package var listening: ProcessRole {
+        switch self {
+        case .mcp, .shell: self
+        case .server, .build, .other: .server
+        }
+    }
+
     /// Whether `text` holds `needle` whatever its case: `strcasestr` over
     /// the string's own bytes, no copy of a native string.
     package static func contains(_ text: String, _ needle: String) -> Bool {
@@ -125,8 +135,8 @@ package enum ProcessRole: String, Hashable, Sendable, CaseIterable {
     /// the protocol's own scope.
     package static func isMCP(_ word: String) -> Bool {
         let lower = word.lowercased()
-        if lower.contains("@modelcontextprotocol/") || lower.contains("mcp-server") { return true }
-        guard lower.contains("mcp") else { return false }
+        if PlainText.contains(lower, "@modelcontextprotocol/") || PlainText.contains(lower, "mcp-server") { return true }
+        guard PlainText.contains(lower, "mcp") else { return false }
         return lower.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains("mcp")
     }
 

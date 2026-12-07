@@ -781,9 +781,8 @@ package struct ActivityAttribution: Sendable {
             if let cached = madeRoles[identity] ?? knownRoles[identity], cached.name == name, cached.command == facts?.command {
                 owner.role = tcp ? cached.listening : cached.quiet
             } else {
-                let cached = ProcessRole.Cached(
-                    name: name, command: facts?.command, quiet: ProcessRole.of(name: name, command: facts?.command, listensTCP: false),
-                    listening: ProcessRole.of(name: name, command: facts?.command, listensTCP: true))
+                let quiet = ProcessRole.of(name: name, command: facts?.command, listensTCP: false)
+                let cached = ProcessRole.Cached(name: name, command: facts?.command, quiet: quiet, listening: quiet.listening)
                 madeRoles[identity] = cached
                 owner.role = tcp ? cached.listening : cached.quiet
             }

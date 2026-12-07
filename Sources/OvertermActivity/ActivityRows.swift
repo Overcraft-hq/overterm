@@ -838,7 +838,10 @@ package enum ActivityRows {
         for slice in snapshot.panes { panesByTab[slice.tab, default: []].append(slice.tag) }
         var agentTabs: [ActivityProcessID: UUID] = [:]
         for slice in snapshot.panes { if let agent = slice.agent { agentTabs[agent] = slice.tab } }
-        let before = options.marksNew ? Dictionary(options.previous.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
+        // The rows shown before, by identity: what was new, and each row's
+        // id as made then — the same "pid:start", not formatted again.
+        let before = options.previous.isEmpty ? [:] : Dictionary(options.previous.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
+        let wholeMac = options.scope == .mac
         var rows: [ActivityProcessRow] = []
         rows.reserveCapacity(snapshot.table.processes.count)
         var threads = 0
@@ -860,7 +863,7 @@ package enum ActivityRows {
             if !own, !options.everyone { continue }
             let owner = attribution?[identity]
             if process.isStopped, stopped.count < 1_000, tabs[identity] != nil || owner?.place == .leftBehind { stopped.append(identity) }
-            guard inScope(owner, options.scope, tabs: tabFacts, context: options.context, identity: identity) else { continue }
+            guard wholeMac || inScope(owner, options.scope, tabs: tabFacts, context: options.context, identity: identity) else { continue }
             let tab = tabs[identity]
             let started = Date(timeIntervalSince1970: Double(identity.start) / 1_000_000)
             let minute = identity.start / 60_000_000
@@ -879,18 +882,20 @@ package enum ActivityRows {
                 user = userName(named)
                 users[named] = user
             }
+            let was = before[identity]
             var row = ActivityProcessRow(
-                id: identity.id, identity: identity, name: snapshot.name(of: identity) ?? process.shortName, cpu: facts?.rates?.cpuPercent,
+                id: was?.id ?? identity.id, identity: identity, name: snapshot.name(of: identity) ?? process.shortName, cpu: facts?.rates?.cpuPercent,
                 memory: facts?.usage?.footprint, threads: facts?.usage?.threads,
                 state: ActivityState(status: process.status, runningThreads: own ? facts?.usage?.runningThreads : nil),
                 started: started, startedText: startedWords, user: user, isOwn: own, tab: tab, tabTitle: tab.flatMap { titles[$0] })
             row.owner = owner
             row.checkout = tab.flatMap { tabFacts[$0]?.checkout }.map(folderName)
             row.branch = tab.flatMap { tabFacts[$0]?.branch }
-            let records = facts?.sockets?.records ?? []
-            row.listening = Array(Set(records.filter(\.isListening).map { Int($0.localPort) })).sorted()
-            row.boundUDP = Array(Set(records.filter(\.isBoundUDP).map { Int($0.localPort) })).sorted()
-            row.connected = records.contains { $0.kind == .tcp && $0.state == .established }
+            if let records = facts?.sockets?.records, !records.isEmpty {
+                row.listening = Array(Set(records.filter(\.isListening).map { Int($0.localPort) })).sorted()
+                row.boundUDP = Array(Set(records.filter(\.isBoundUDP).map { Int($0.localPort) })).sorted()
+                row.connected = records.contains { $0.kind == .tcp && $0.state == .established }
+            }
             row.parentPID = process.parentPID
             row.group = process.group
             row.nice = process.nice
@@ -915,7 +920,7 @@ package enum ActivityRows {
                 row.chips = ActivityChips.of(identity, agentWaitingSince: waiting, isAgent: agentTab != nil, in: snapshot)
             }
             if options.marksNew {
-                if let was = before[identity] {
+                if let was {
                     // Tinted on: a tick at least, 3 s at least.
                     if was.isNew, let since = was.newSince, snapshot.date.timeIntervalSince(since) < ActivityRows.newFor {
                         row.isNew = true
