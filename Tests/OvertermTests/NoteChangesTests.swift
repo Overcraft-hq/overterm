@@ -123,8 +123,19 @@ final class NoteChangesTests: XCTestCase {
         store.record(NoteChange(label: "kept", vault: vault, files: [.init(path: "/a", before: "", after: "")]))
         store.startSweeping(keeping: false)
         let path = dir.path
-        let gone = expectation(for: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: path) }, evaluatedWith: nil)
+        let gone = expectation(
+            for: NSPredicate { _, _ in ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []).isEmpty }, evaluatedWith: nil)
         wait(for: [gone], timeout: 5)
+    }
+
+    func testForgettingAtLaunchKeepsWhatCameAfter() throws {
+        let store = NoteChanges(folder: dir)
+        let launch = Date()
+        store.record(NoteChange(label: "before", vault: vault, files: [.init(path: "/a", before: "", after: "")], date: launch.addingTimeInterval(-60)))
+        store.record(NoteChange(label: "after", vault: vault, files: [.init(path: "/a", before: "", after: "")], date: launch.addingTimeInterval(1)))
+        store.forget(before: launch)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).count, 1)
+        XCTAssertEqual(store.last()?.label, "after", "a copy recorded after launch, the setting turned on, stays")
     }
 
     func testNothingChangedIsNotKept() {
