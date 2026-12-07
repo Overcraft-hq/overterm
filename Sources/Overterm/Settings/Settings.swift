@@ -609,6 +609,8 @@ package final class Settings: ObservableObject {
     package var snippetsEnabled: Bool { bool("general.snippets") }
     package var databaseRowLimit: Int { Int(number("database.rowLimit") ?? 500) }
     package var databaseConfirmDestructive: Bool { databaseEnabled && bool("database.confirmDestructive") }
+    /// DB-N8: an UPDATE's or a DELETE's rows counted first, and asked.
+    package var databaseCountBeforeWrite: Bool { databaseEnabled && bool("database.countBeforeWrite") }
     package var databaseAgentAccess: Bool { databaseEnabled && bool("database.agentAccess") }
     package var databaseAgentWrites: Bool { databaseAgentAccess && bool("database.agentWrites") }
     /// Agents' writes on a production connection: off unless set, then

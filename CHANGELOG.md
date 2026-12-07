@@ -429,6 +429,7 @@ CHANGELOG.md
 CHANGELOG.md
 CHANGELOG.md
 - Database: Format Statement lays a console's statement out a clause a line in one undoable edit (only whitespace moves), and a table's Copy Statement writes SELECT with every column named and INSERT, UPDATE and DELETE with its real columns as :name placeholders, its primary key in the WHERE
+- Database: Settings ▸ Database can count the rows an UPDATE or DELETE changes before it is sent — the question says "This changes N rows of <table> on <connection>", or that it couldn't count a statement over several tables or one picked by ORDER BY or LIMIT
 
 ## 1.6.8 — 2026-11-26
 

@@ -1017,6 +1017,11 @@ package enum SettingsSchema {
             help: "DROP, TRUNCATE, and an UPDATE or DELETE without WHERE are asked about before they are sent.",
             kind: .toggle, defaultValue: .bool(true), requires: "database.enabled"),
         SettingSpec(
+            key: "database.countBeforeWrite", section: .database, group: "Queries", title: "Count the rows an UPDATE or DELETE changes, and ask",
+            help:
+                "Before a console's UPDATE or DELETE is sent, the same table and WHERE are counted and the question says how many rows it changes on which connection. A statement over several tables, or one picking its rows with ORDER BY or LIMIT, is asked about saying it couldn't be counted.",
+            kind: .toggle, defaultValue: .bool(false), requires: "database.enabled"),
+        SettingSpec(
             key: "database.agentAccess", section: .database, group: "Agents", title: "Agents can read the databases and buckets",
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list your connections, read a schema, run a query that reads, and browse a bucket and read a file in it. Never a password or a key. Each connection's form narrows it: off, schema only, read, or ask every time — a production one asks unless set.",
