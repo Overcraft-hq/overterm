@@ -3915,7 +3915,10 @@ for that one layout, and keeps the window's frame. Room is
   and to the keychain only when Remember is ticked (`BrowserPasswords`,
   memory in an isolated run); a client certificate picked with Security's
   identity chooser from the keychain's identities, kept for the run
-  (`BrowserClientIdentities`; none read in an isolated run). A certificate
+  (`BrowserClientIdentities`; an isolated run reads no keychain and offers
+  only its stand-ins, `isolatedIdentities` — the scenario's self-signed
+  identity imported in memory, against an echo server that requires a
+  client certificate). A certificate
   this Mac doesn't trust (`BrowserTrust`, pure): the server-trust challenge
   goes to the system; when the load fails with a certificate error the page
   shows what was refused, Show Certificate (`SFCertificatePanel`) and, only
@@ -3936,7 +3939,10 @@ for that one layout, and keeps the window's frame. Room is
   (`requestMediaCapturePermissionFor`): asked per origin and device, the
   answer kept for the run (`BrowserMediaGrants`); the app's Info.plist has
   `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`, so macOS
-  asks after Overterm does. **Agents** get no new power: a download their
+  asks after Overterm does. The `browser` scenario asks with WebKit's mock
+  capture devices on the page's preferences (`mockCaptureDevicesEnabled`):
+  the permission decision is the real one, no device of the Mac is
+  opened. **Agents** get no new power: a download their
   step starts is asked of the person first (`agentActing`, from the
   workspace's guard), and while any dialog is open — or the moment one
   opens — a `browser_` tool that runs script in the page, or waits on it,

@@ -98,6 +98,7 @@ extension E2ERunner {
         await browserAuthChecks(session: session, server: server)
         await browserDownloadChecks(session: session, server: server, tool: tool)
         await browserTrustChecks(session: session)
+        await browserClientCertificateChecks(session: session)
         await browserMediaChecks(session: session, server: server)
         if let index = workspace.pages.firstIndex(where: { $0 === session }) { workspace.close(index) }
         let sheetGone = await eventually(3) { self.window.attachedSheet == nil }
@@ -238,30 +239,114 @@ extension E2ERunner {
         BrowserTrustExceptions.shared.forgetAll()
     }
 
-    /// The camera: asked per origin, the answer kept for the run.
+    /// A server asking for a client certificate: the identities offered
+    /// are the scenario's own stand-in (its self-signed identity, imported
+    /// in memory — `BrowserClientIdentities.isolatedIdentities`), never the
+    /// keychain's; the person picks one on a sheet, the server gets it, and
+    /// the choice is kept for that host and port for the run, in memory.
+    private func browserClientCertificateChecks(session: BrowserSession) async {
+        guard let identity = Self.selfSignedIdentity() else { return check("the test identity imports (in memory)", false) }
+        let tls = E2EEchoServer(identity: identity, asksClientCertificate: true)
+        do { try tls.start() } catch { return check("the client-certificate server starts", false, "\(error)") }
+        defer { tls.stop() }
+        tls.serve("/mtls.html", type: "text/html", body: Data("<html><head><title>Mutual TLS</title></head><body>Hello, client</body></html>".utf8))
+        let url = URL(string: "\(tls.baseURL)/mtls.html")!
+        let target = BrowserTrust.Target(host: "127.0.0.1", port: Int(tls.port))
+        BrowserTrustExceptions.shared.forgetAll()
+        BrowserClientIdentities.shared.forgetAll()
+        let savedIdentities = BrowserClientIdentities.isolatedIdentities
+        BrowserClientIdentities.isolatedIdentities = [identity]
+        defer {
+            BrowserClientIdentities.isolatedIdentities = savedIdentities
+            BrowserClientIdentities.shared.forgetAll()
+            BrowserTrustExceptions.shared.forgetAll()
+        }
+        // Its own certificate is self-signed too: proceeded first, as a person would.
+        session.load(url)
+        guard await eventually(8, { session.trustPage?.target == target }) else {
+            return check("the client-certificate server's own certificate page", false, session.title)
+        }
+        session.askToProceed()
+        guard await eventually(3, { !session.dialogs.isEmpty }), let proceed = session.dialogs.first, case .proceedTrust = proceed.dialog.kind else {
+            return check("Proceed is asked for the client-certificate server", false, "\(session.dialogs.first?.dialog as Any)")
+        }
+        session.answer(proceed.id, .ok)
+        let asked = await eventually(8) {
+            if case .identity(let count) = session.dialogs.first?.dialog.kind { return count == 1 }
+            return false
+        }
+        check(
+            "a server asking for a client certificate asks the person, offering the run's identity",
+            asked, "\(session.title) \(session.dialogs.first?.dialog as Any)")
+        guard asked, let ask = session.dialogs.first else { return }
+        check("…and nothing is chosen before the person picks", BrowserClientIdentities.shared.identity(for: target) == nil)
+        session.answer(ask.id, .identity(0))
+        // Answered from elsewhere, Security's own sheet came down once it
+        // was the sheet ended, not its panel object.
+        check(
+            "…and Security's chooser sheet comes down", await eventually(3) { session.webView.window?.attachedSheet == nil },
+            "\(session.webView.window?.attachedSheet as Any)")
+        check("picked, the server gets the certificate and the page loads", await eventually(10) { session.title == "Mutual TLS" }, session.title)
+        check("…the server saw a client certificate", tls.clientCertificatesSeen > 0, "\(tls.clientCertificatesSeen)")
+        check("…the choice kept for that host and port, in memory", BrowserClientIdentities.shared.identity(for: target) != nil)
+        session.load(URL(string: "about:blank")!)
+        _ = await eventually(3) { !session.isLoading }
+        session.load(url)
+        check(
+            "loaded again, it isn't asked twice this run",
+            await eventually(10) { session.title == "Mutual TLS" } && session.dialogs.isEmpty, "\(session.title) \(session.dialogs.count)")
+    }
+
+    /// The camera and the microphone: asked per origin, the answer kept
+    /// for the run. WebKit's mock capture devices stand in for the Mac's
+    /// (`mockCaptureDevicesEnabled`, set on this page's preferences only):
+    /// the permission decision is the real one, no real device is opened.
     private func browserMediaChecks(session: BrowserSession, server: E2EEchoServer) async {
+        let preferences = session.webView.configuration.preferences
+        let mockable = preferences.responds(to: NSSelectorFromString("_setMockCaptureDevicesEnabled:"))
+        // Left on: the page is closed right after these checks.
+        if mockable { preferences.setValue(true, forKey: "mockCaptureDevicesEnabled") }
+        check("WebKit's mock capture devices stand in for the camera and microphone", mockable)
         session.load(URL(string: "\(server.baseURL)/basics.html")!)
         guard await eventually(5, { session.title == "Basics" && !session.isLoading }) else { return check("the basics page again", false) }
         BrowserMediaGrants.shared.forgetAll()
-        let call = "navigator.mediaDevices.getUserMedia({video: true}).then(() => { document.title = 'M:ok' }, e => { document.title = 'M:' + e.name })"
-        session.webView.evaluateJavaScript("setTimeout(() => { \(call) }, 0); 0", completionHandler: nil)
-        let asked = await eventually(5) {
-            if case .media(let request) = session.dialogs.first?.dialog.kind { return request.device == .camera && request.origin == server.baseURL }
-            return false
+        defer { BrowserMediaGrants.shared.forgetAll() }
+        func ask(_ constraints: String) {
+            let call =
+                "navigator.mediaDevices.getUserMedia(\(constraints)).then(s => { s.getTracks().forEach(t => t.stop()); document.title = 'M:ok' }, e => { document.title = 'M:' + e.name })"
+            session.webView.evaluateJavaScript("document.title = 'asking'; setTimeout(() => { \(call) }, 0); 0", completionHandler: nil)
         }
-        // No camera, or WebKit refusing before asking, leaves it to the by-hand list.
-        if !asked {
-            check("the camera question (none on this Mac: by hand)", true, "\(session.title) \(session.dialogs.first?.dialog as Any)")
-            return
+        func asked(_ device: BrowserMediaRequest.Device) async -> BrowserSession.PendingDialog? {
+            let found = await eventually(5) {
+                if case .media(let request) = session.dialogs.first?.dialog.kind { return request.device == device && request.origin == server.baseURL }
+                return false
+            }
+            return found ? session.dialogs.first : nil
         }
-        check("a page's camera request asks, naming the origin", asked)
-        if let ask = session.dialogs.first { session.answer(ask.id, .cancel) }
+
+        // The camera: refused, then not asked again this run.
+        ask("{video: true}")
+        guard let camera = await asked(.camera) else {
+            return check("a page's camera request asks, naming the origin", false, "\(session.title) \(session.dialogs.first?.dialog as Any)")
+        }
+        check("a page's camera request asks, naming the origin", true)
+        session.answer(camera.id, .cancel)
         check("…Don't Allow refuses it", await eventually(5) { session.title == "M:NotAllowedError" }, session.title)
-        session.webView.evaluateJavaScript("document.title = 'again'; setTimeout(() => { \(call) }, 0); 0", completionHandler: nil)
+        ask("{video: true}")
         check(
             "…and asking again isn't asked twice this run",
             await eventually(5) { session.title == "M:NotAllowedError" } && session.dialogs.isEmpty, session.title)
-        BrowserMediaGrants.shared.forgetAll()
+
+        // The microphone: allowed, the page gets its (mock) stream; kept.
+        ask("{audio: true}")
+        guard let microphone = await asked(.microphone) else {
+            return check("a page's microphone request asks, naming the origin", false, "\(session.title) \(session.dialogs.first?.dialog as Any)")
+        }
+        check("a page's microphone request asks, naming the origin", true)
+        session.answer(microphone.id, .ok)
+        check("…Allow gives the page its stream", await eventually(5) { session.title == "M:ok" }, session.title)
+        ask("{audio: true}")
+        check("…and allowed, it isn't asked again this run", await eventually(5) { session.title == "M:ok" } && session.dialogs.isEmpty, session.title)
     }
 
     /// The scenario's self-signed certificate for 127.0.0.1 (made with

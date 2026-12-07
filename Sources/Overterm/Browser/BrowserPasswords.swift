@@ -74,12 +74,18 @@ package final class BrowserClientIdentities {
 
     package func identity(for target: BrowserTrust.Target) -> SecIdentity? { chosen[target] }
     package func choose(_ identity: SecIdentity, for target: BrowserTrust.Target) { chosen[target] = identity }
+    /// Every choice forgotten (a scenario's own, between its checks).
+    package func forgetAll() { chosen = [:] }
+
+    /// What an isolated run offers in place of the keychain: a scenario's
+    /// own identity, imported in memory. Never read outside one.
+    package static var isolatedIdentities: [SecIdentity] = []
 
     /// The keychain's identities whose issuer the server names (all of
-    /// them when it names none). None in an isolated run: a scenario never
-    /// reads the user's keychain.
+    /// them when it names none). In an isolated run only its stand-ins
+    /// (`isolatedIdentities`): a scenario never reads the user's keychain.
     package static func available(issuers: [Data]?) -> [SecIdentity] {
-        guard !AppEnvironment.isIsolated else { return [] }
+        guard !AppEnvironment.isIsolated else { return isolatedIdentities }
         var query: [String: Any] = [
             kSecClass as String: kSecClassIdentity, kSecReturnRef as String: true, kSecMatchLimit as String: kSecMatchLimitAll,
         ]
