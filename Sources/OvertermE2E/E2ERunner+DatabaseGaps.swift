@@ -83,7 +83,10 @@ extension E2ERunner {
             return names == ["id"] ? ["id": "3"] : nil
         }
         console.run(["SELECT note FROM orders WHERE id = :id"])
-        check("a placeholder's value is asked and written in", await eventually(5) { console.current?.result?.rows == [["third"]] }, console.current?.error ?? "-")
+        // Its result comes before the console is done: a run asked meanwhile is ignored.
+        check(
+            "a placeholder's value is asked and written in", await eventually(5) { !console.isRunning && console.current?.result?.rows == [["third"]] },
+            console.current?.error ?? "-")
         console.run(["SELECT note FROM orders WHERE id = :id"])
         check("…and remembered the next time", await eventually(5) { asked.count == 2 && asked.last?["id"] == "3" }, "\(asked)")
     }

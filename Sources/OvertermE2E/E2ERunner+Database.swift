@@ -79,6 +79,8 @@ extension E2ERunner {
             counted.append(question)
             return false
         }
+        // ⌘↩'s result comes before the console is done: a run asked meanwhile is ignored.
+        _ = await eventually(5) { !console.isRunning }
         console.run(["DELETE FROM orders"])
         check(
             "a DELETE is asked with the rows it takes",
