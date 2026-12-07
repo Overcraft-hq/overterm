@@ -35,4 +35,17 @@ final class APIReviewTests: XCTestCase {
         XCTAssertTrue(text.contains("`shop-feature` at `0123456789ab`"), text)
         XCTAssertTrue(text.hasSuffix("| a | b |"))
     }
+
+    func testOnlyARunOfThePullRequestsHeadCommittedIsPosted() {
+        let head = "0123456789abcdef0123456789abcdef01234567"
+        XCTAssertNil(APIReview.postRefusal(runHead: head, changed: false, pullRequestHead: head, checkout: "shop"))
+        XCTAssertNil(APIReview.postRefusal(runHead: head, changed: false, pullRequestHead: String(head.prefix(12)), checkout: "shop"))
+        let other = APIReview.postRefusal(runHead: "fedcba9876543210", changed: false, pullRequestHead: head, checkout: "shop")
+        XCTAssertEqual(other?.contains("not the pull request's head 0123456"), true)
+        XCTAssertNotNil(APIReview.postRefusal(runHead: head, changed: true, pullRequestHead: head, checkout: "shop"), "uncommitted requests")
+        XCTAssertNotNil(APIReview.postRefusal(runHead: head, changed: nil, pullRequestHead: head, checkout: "shop"), "git couldn't say")
+        XCTAssertNotNil(APIReview.postRefusal(runHead: nil, changed: false, pullRequestHead: head, checkout: "shop"))
+        XCTAssertNotNil(APIReview.postRefusal(runHead: head, changed: false, pullRequestHead: nil, checkout: "shop"))
+        XCTAssertFalse(APIReview.sameCommit("012345", "0123456789"), "never under 7")
+    }
 }

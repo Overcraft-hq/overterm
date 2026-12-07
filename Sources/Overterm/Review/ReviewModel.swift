@@ -36,6 +36,11 @@ package final class ReviewModel: ObservableObject, Identifiable {
     /// The run's collection's secret values as the run started — what the
     /// posted results are masked with, beside those its scripts set since.
     package var apiRunSecrets: [String] = []
+    /// The checkout's HEAD as that run started, and whether the
+    /// collection's files differed from it (nil: git couldn't say) — a
+    /// pull request's results are only a run of its head commit's code.
+    package var apiRunHead: String?
+    package var apiRunChanged: Bool?
 
     @Published package private(set) var phase: Phase = .loading
     /// `?`'s sheet of the page's keys (`ReviewKey`): any key closes it.

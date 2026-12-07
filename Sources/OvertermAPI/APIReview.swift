@@ -44,6 +44,40 @@ package enum APIReview {
         }
     }
 
+    /// Why a run can't be posted as a pull request's results, nil when it
+    /// can: only a run of the pull request's head commit, its collection's
+    /// files as committed there, is that pull request's.
+    /// - Parameters:
+    ///   - runHead: the checkout's HEAD as the run started.
+    ///   - changed: whether the collection's files differed from it then
+    ///     (nil: git couldn't say).
+    ///   - pullRequestHead: the head commit gh says the pull request has.
+    package static func postRefusal(runHead: String?, changed: Bool?, pullRequestHead: String?, checkout: String) -> String? {
+        guard let pullRequestHead, !pullRequestHead.isEmpty else {
+            return "gh didn't say which commit the pull request is at, so the run can't be said to be of its code: Reload the review, then run again."
+        }
+        guard let runHead else {
+            return "git couldn't say which commit \(checkout) was at when the run started: nothing was posted."
+        }
+        guard sameCommit(runHead, pullRequestHead) else {
+            return "The run was of \(checkout) at \(runHead.prefix(7)), not the pull request's head \(pullRequestHead.prefix(7)): check that commit out there, run again, then post."
+        }
+        switch changed {
+        case .some(false): return nil
+        case .some(true):
+            return "\(checkout)'s requests weren't all committed when the run started, so the run isn't of the pull request's code: commit or put them back, run again, then post."
+        case .none: return "git couldn't say whether \(checkout)'s requests were committed when the run started: nothing was posted."
+        }
+    }
+
+    /// Two commits the same — one may be abbreviated, never under 7.
+    package static func sameCommit(_ a: String, _ b: String) -> Bool {
+        let a = a.lowercased()
+        let b = b.lowercased()
+        guard min(a.count, b.count) >= 7 else { return false }
+        return a.hasPrefix(b) || b.hasPrefix(a)
+    }
+
     /// The comment a run's report is posted as (Post Results to the Pull
     /// Request): said whose code it ran, masked as agents are told it.
     package static func comment(report markdown: String, checkout: String, head: String?) -> String {

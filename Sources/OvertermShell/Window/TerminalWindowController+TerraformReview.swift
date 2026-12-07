@@ -136,7 +136,7 @@ extension TerminalWindowController {
     package func terraformReviewPullRequest(_ review: ReviewModel) -> Int? { reviewPullRequest(review)?.number }
 
     /// That pull request's number, head commit and branch, as gh said them.
-    private func reviewPullRequest(_ review: ReviewModel) -> (number: Int, head: String?, branch: String?)? {
+    package func reviewPullRequest(_ review: ReviewModel) -> (number: Int, head: String?, branch: String?)? {
         if case .pullRequest(let number) = review.source {
             return (number, review.pullRequest?.summary.headOid, review.pullRequest?.summary.branch)
         }

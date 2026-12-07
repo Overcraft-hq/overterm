@@ -31,25 +31,41 @@ extension TerminalWindowController {
         let items = urls.compactMap { collection.item(at: $0) }
         guard !items.isEmpty else { return alert("Nothing to run", "The changed requests aren't in “\(collection.name)” as it was read.") }
         let title = "\(collection.name) — \(review.title)"
-        apiWorkspace.confirmRun(items, title: title, in: collection) { [weak self, weak review] environment in
+        Task { @MainActor [weak self, weak review] in
+            // Which commit the run is of, read before it starts: Post
+            // compares it with the pull request's head.
+            let head = await Self.commit(of: "HEAD", in: collection.root)
+            let status = try? await Git.run(["--no-optional-locks", "status", "--porcelain", "--", "."], in: collection.root)
             guard let self else { return }
-            review?.apiRunSecrets = self.apiWorkspace.secretValues(of: collection)
-            let id = self.apiWorkspace.runner.run(items, title: title, in: collection, workspace: self.apiWorkspace, environment: environment)
-            review?.apiRun = id
-            self.hideReviewPage(focus: false)
-            self.rightPane.mode = .runner
-            if self.diffItem?.isCollapsed == true { self.toggleDiff(nil) }
-            self.updateRightPaneVisibility()
+            self.apiWorkspace.confirmRun(items, title: title, in: collection) { [weak self, weak review] environment in
+                guard let self else { return }
+                review?.apiRunSecrets = self.apiWorkspace.secretValues(of: collection)
+                review?.apiRunHead = head
+                review?.apiRunChanged = status.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                let id = self.apiWorkspace.runner.run(items, title: title, in: collection, workspace: self.apiWorkspace, environment: environment)
+                review?.apiRun = id
+                self.hideReviewPage(focus: false)
+                self.rightPane.mode = .runner
+                if self.diffItem?.isCollapsed == true { self.toggleDiff(nil) }
+                self.updateRightPaneVisibility()
+            }
         }
     }
 
     /// The Runner's run of the review's requests, as a comment on its pull
     /// request: masked as agents are told it, shown first, posted by `gh`.
     package func postAPIReview(_ review: ReviewModel) {
-        guard let number = terraformReviewPullRequest(review) else { return NSSound.beep() }
+        guard let pullRequest = reviewPullRequest(review) else { return NSSound.beep() }
+        let number = pullRequest.number
         let runner = apiWorkspace.runner
         guard let run = review.apiRun, runner.runID == run, runner.hasRun, !runner.isRunning else {
             return alert("Nothing to post", "Run the changed requests first: the comment is the Runner's results of that run.")
+        }
+        let checkout = runner.collectionRoot.map { $0.lastPathComponent } ?? review.root.lastPathComponent
+        if let refusal = APIReview.postRefusal(
+            runHead: review.apiRunHead, changed: review.apiRunChanged, pullRequestHead: pullRequest.head, checkout: checkout)
+        {
+            return alert("Not the pull request's code", refusal)
         }
         // The run's own collection's secrets — as it started, and what its
         // scripts set since —, whichever checkout the workspace shows now.
@@ -58,8 +74,7 @@ extension TerminalWindowController {
         let report = Secrets.maskTokens(in: APIRunReport.markdown(runner.report, secrets: Array(secrets))).text
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let head = await Self.commit(of: "HEAD", in: review.root)
-            let text = APIReview.comment(report: report, checkout: review.root.lastPathComponent, head: head)
+            let text = APIReview.comment(report: report, checkout: checkout, head: review.apiRunHead)
             let confirmation = WriteConfirmation(
                 title: "Post to pull request #\(number)?", scope: "GitHub · a comment everyone who can read the pull request sees", production: false,
                 detail: "Posted as it reads here, masked as agents are told it:\n\n" + text, button: "Post")
