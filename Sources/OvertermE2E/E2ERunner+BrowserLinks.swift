@@ -70,9 +70,15 @@ extension E2ERunner {
             session.console.map(\.message).joined(separator: " | "))
 
         // (c) The tab's attention.
-        check(
-            "a page error marks the tab while you are elsewhere", tab.activity.mark == .failed && tab.activity.note != nil,
-            "\(tab.activity.mark) \(tab.activity.note ?? "")")
+        // "Elsewhere": Overterm behind another app. A run it came to the
+        // front in shows the tab — rightly unmarked, so only that is checked.
+        if app.isVisible(tab) {
+            check("a page error leaves a tab you are looking at unmarked", tab.activity.mark == .none, "\(tab.activity.mark)")
+        } else {
+            check(
+                "a page error marks the tab while you are elsewhere", await eventually(5) { tab.activity.mark == .failed && tab.activity.note != nil },
+                "\(tab.activity.mark) \(tab.activity.note ?? "")")
+        }
 
         // (a) A stack frame → the editor.
         browser.showConsoleArea(.console)
