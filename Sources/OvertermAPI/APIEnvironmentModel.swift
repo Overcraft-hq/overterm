@@ -266,8 +266,17 @@ package final class APIEnvironmentModel: ObservableObject {
 
     /// Whether the row can be given a value of this checkout's: a plain
     /// variable with a name, where there is a store.
-    package func canOverride(at index: Int) -> Bool {
-        overrideStore != nil && rows.indices.contains(index) && !rows[index].secret && !rows[index].name.isEmpty
+    package func canOverride(at index: Int) -> Bool { overrideStore != nil && overrideRefusal(at: index) == nil }
+
+    /// Why the row can't be given a value of this checkout's, nil when it
+    /// can: a secret's value is the keychain's already, and a value under a
+    /// name that looks secret belongs there too — not in a plain file of
+    /// Overterm's.
+    package func overrideRefusal(at index: Int) -> String? {
+        guard rows.indices.contains(index), !rows[index].name.isEmpty else { return "A variable without a name." }
+        if rows[index].secret { return "A secret's value is in the keychain, per checkout already." }
+        if Secrets.isSecret(rows[index].name) { return "A secret-looking name: make it a secret, and its value goes to the keychain." }
+        return nil
     }
 
     /// The row's value in this checkout, nil when it has none.
@@ -279,7 +288,8 @@ package final class APIEnvironmentModel: ObservableObject {
     /// Gives the row a value of this checkout's — nil takes it away, the
     /// file's value back. Kept in Overterm's folder; the file is left as it is.
     package func setOverride(at index: Int, _ value: String?) {
-        guard canOverride(at: index), let overrideStore else { return }
+        // Taking one away is always allowed: one kept before its name was refused.
+        guard canOverride(at: index) || (value == nil && override(at: index) != nil), let overrideStore else { return }
         let name = rows[index].name
         overrideStore.set(value, name: name, environment: self.name, collection: collectionRoot)
         overridden[name] = value

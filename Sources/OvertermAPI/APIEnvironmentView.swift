@@ -152,9 +152,12 @@ package struct APIEnvironmentView: View {
     /// the file's back.
     private func overrideButton(_ index: Int) -> some View {
         let overridden = model.override(at: index) != nil
+        let refusal = model.overrideRefusal(at: index)
         let help =
             overridden
-            ? "Back to the file's value" : "Override in this checkout: a value of this worktree's own, kept in Overterm — never written to the file"
+            ? "Back to the file's value"
+            : refusal ?? "Override in this checkout: a value of this worktree's own, kept in Overterm — never written to the file"
+        let secret = model.rows.indices.contains(index) && model.rows[index].secret
         return Button {
             guard model.rows.indices.contains(index) else { return }
             model.setOverride(at: index, overridden ? nil : model.rows[index].value)
@@ -164,8 +167,8 @@ package struct APIEnvironmentView: View {
         .buttonStyle(.plain)
         .foregroundStyle(overridden ? theme.accentText : theme.text3)
         .frame(width: 14)
-        .disabled(!model.canOverride(at: index))
-        .opacity(model.canOverride(at: index) ? 1 : 0)
+        .disabled(!model.canOverride(at: index) && !overridden)
+        .opacity(secret && !overridden ? 0 : 1)
         .help(help)
         .accessibilityIdentifier("apiEnvironmentOverrideToggle-\(index)")
     }

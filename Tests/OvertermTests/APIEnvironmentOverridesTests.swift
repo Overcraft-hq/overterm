@@ -79,6 +79,26 @@ final class APIEnvironmentOverridesTests: XCTestCase {
         XCTAssertNil(model.override(at: base))
     }
 
+    func testASecretLookingNameIsNotOverriddenInAPlainFile() throws {
+        let root = try collection("api")
+        let environment = root.appendingPathComponent("environments/Local.bru")
+        try "vars {\n  baseUrl: http://localhost:3000\n  apiKey: k\n}\n".write(to: environment, atomically: true, encoding: .utf8)
+        let store = APIEnvironmentOverrides(url: dir.appendingPathComponent("overrides.json"))
+        let model = APIEnvironmentModel(
+            url: environment, text: try String(contentsOf: environment, encoding: .utf8), secrets: MemorySecretStore(), collectionRoot: root, overrides: store)
+        let key = try XCTUnwrap(model.rows.firstIndex { $0.name == "apiKey" })
+        XCTAssertFalse(model.canOverride(at: key))
+        XCTAssertEqual(model.overrideRefusal(at: key)?.hasPrefix("A secret-looking name: make it a secret"), true)
+        model.setOverride(at: key, "leaked")
+        XCTAssertEqual(store.values(collection: root, environment: "Local"), [:], "nothing kept")
+        // One kept before can still be taken away.
+        store.set("old", name: "apiKey", environment: "Local", collection: root)
+        let again = APIEnvironmentModel(
+            url: environment, text: try String(contentsOf: environment, encoding: .utf8), secrets: MemorySecretStore(), collectionRoot: root, overrides: store)
+        again.setOverride(at: key, nil)
+        XCTAssertEqual(store.values(collection: root, environment: "Local"), [:])
+    }
+
     /// A review's posted run is masked with its own collection's secrets
     /// (API-N9): the keychain's, a secret-looking plain or overridden
     /// value, what scripts set — never the URLs.
