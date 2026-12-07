@@ -3,7 +3,7 @@ import SwiftUI
 /// What a review changes of the API (API-N9): the Bruno requests it adds,
 /// changes or removes, and the files that look like the API's routes. Pure.
 package enum APIReview {
-    package struct Request: Equatable, Identifiable, Sendable {
+    package struct Request: Equatable, Identifiable {
         /// Its path in the checkout.
         package let path: String
         package let kind: ChangedFile.Kind

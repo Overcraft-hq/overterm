@@ -36,7 +36,7 @@ package struct APIBaseline: Equatable, Sendable {
         var lines = [entry.status.map { "\($0) \(entry.statusText)" } ?? "Error: \(entry.error ?? "no response")"]
         let wanted = Set((["content-type"] + headers).map { $0.lowercased() })
         for header in entry.headers where wanted.contains(header.name.lowercased()) {
-            lines.append("\(header.name.lowercased()): \(APIMCP.maskedHeader(header.name, header.value))")
+            lines.append("\(header.name.lowercased()): \(masked(header.name, header.value))")
         }
         lines.append("")
         lines.append(body(entry.body, ignored: ignored) + (entry.cut ? "\n… cut at \(APIHistory.bodyLimit) characters" : ""))
@@ -58,6 +58,12 @@ package struct APIBaseline: Equatable, Sendable {
     }
 
     package static let ignoredMark = "‹ignored›"
+
+    /// A header's value as compared: a credential's masked, as agents read
+    /// it (`APIMCP.maskedHeader`'s rule).
+    package static func masked(_ name: String, _ value: String) -> String {
+        Secrets.isSecret(name) || ["cookie", "set-cookie", "proxy-authorization"].contains(name.lowercased()) ? Secrets.mask(value) : value
+    }
 
     private static func blank(_ value: Any, path: [String], patterns: [[String]]) -> Any {
         if let object = value as? [String: Any] {
