@@ -14,16 +14,15 @@ package enum DatabaseMCP {
         // The pane's checkout's first (DB-N5): bound to it, or derived for its stack's moved ports.
         var paneCheckout: String?
         if let pane = MCPAsker.pane, let read = MCPAsker.paneCheckout { paneCheckout = await read(pane)?.path }
-        let here = DatabaseCheckouts.here(model.store.connections, checkout: paneCheckout, bindings: model.bindings, moves: model.moves(for: paneCheckout))
+        let here = model.here(for: paneCheckout)
         let known = here + model.store.connections.filter { saved in !here.contains { $0.id == saved.id } }
         func connection(storage: Bool) throws -> DatabaseConnection {
             // A connection closed to agents isn't one of theirs (DB-G3).
             let all = known.filter { $0.kind.isStorage == storage }
             let candidates = all.filter { $0.effectiveAgentAccess != .off }
             guard let wanted = string("connection") else {
-                let ours = candidates.filter { candidate in here.contains { $0.id == candidate.id } }
-                if ours.count == 1 { return ours[0] }
-                if candidates.count == 1 { return candidates[0] }
+                // Never one derived for a moved port unless it is named.
+                if let only = DatabaseCheckouts.agentDefault(candidates, here: here) { return only }
                 throw BrowserMCP.ToolError(message: "\(name) needs “connection” — \(storage ? "storage_connections" : "db_connections") lists them.")
             }
             func named(_ connection: DatabaseConnection) -> Bool {

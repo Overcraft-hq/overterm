@@ -95,6 +95,13 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         opening = nil
     }
 
+    /// Asks whether a derived connection may connect with the password of
+    /// the saved one it came from (`DatabaseCheckouts.reuseQuestion`), set
+    /// by the shell; nil: never lent.
+    package static var askToLend: ((DatabaseConnection) async -> Bool)?
+    /// Derived connections whose saved password was lent this session.
+    package static var lent: Set<UUID> = []
+
     /// A failure to connect, as it can be acted on. A server that wants a
     /// password nobody gave says only `authMechanismRequiresPassword`; why
     /// there was none — none saved, or the keychain wouldn't hand it over —
@@ -111,10 +118,21 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         state = .connecting
         let driver: any DatabaseDriver
         let password = secrets.value(.password, for: connection.secretsOwner)
+        let derived = connection.derivedFrom != nil
+        // Another connection's password, lent to a moved port (DB-N5):
+        // asked once, naming where it goes.
+        if derived, password != nil, !Self.lent.contains(connection.id) {
+            guard let ask = Self.askToLend, await ask(connection) else {
+                state = .failed("Not connected: the saved connection's password wasn't sent to \(connection.host):\(connection.port.map(String.init) ?? "?").")
+                return
+            }
+            Self.lent.insert(connection.id)
+        }
         do {
             let opened = try await DatabaseDrivers.open(
                 connection, password: password,
-                serviceAccount: secrets.value(.serviceAccount, for: connection.secretsOwner), sshSecret: secrets.value(.ssh, for: connection.secretsOwner),
+                serviceAccount: derived ? nil : secrets.value(.serviceAccount, for: connection.secretsOwner),
+                sshSecret: derived ? nil : secrets.value(.ssh, for: connection.secretsOwner),
                 secrets: Self.otherSecrets(connection, secrets))
             driver = opened.driver
             tunnel = opened.tunnel
@@ -140,7 +158,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     /// A connection's secrets beyond its password, key and tunnel's: those its kind reads.
     package static func otherSecrets(_ connection: DatabaseConnection, _ secrets: DatabaseSecrets) -> [DatabaseSecretKind: String] {
-        guard connection.kind == .kafka else { return [:] }
+        // A derived connection (DB-N5) borrows its saved one's password only.
+        guard connection.kind == .kafka, connection.derivedFrom == nil else { return [:] }
         var out: [DatabaseSecretKind: String] = [:]
         for kind in [DatabaseSecretKind.registry, .clientKey, .clientPassphrase] { out[kind] = secrets.value(kind, for: connection.secretsOwner) }
         return out
@@ -483,6 +502,10 @@ package final class DatabaseModel: ObservableObject {
     @Published package var checkout: String?
     /// Connections bound to checkouts (DB-N5), kept in the support folder.
     @Published package internal(set) var bindings: [UUID: [String]] = [:]
+    /// `DatabaseCheckouts.key` of each checkout asked about (`checkoutKey`).
+    var checkoutKeys: [String: String] = [:]
+    /// The checkout each derived connection seen was derived for (`anyConnection`).
+    var derivedCheckouts: [UUID: String] = [:]
 
     package init(store: DatabaseStore? = nil) {
         self.store = store ?? DatabaseStore.shared

@@ -82,6 +82,13 @@ extension TerminalWindowController {
         DatabaseAgentBrief.present = { brief in WindowList.front?.presentDatabaseBrief(brief) }
         // A click on a Database row puts the keyboard there (DB-U1): the model is the app's.
         DatabaseModel.shared.takeKeyboard = { _ = WindowList.front?.focusColumn(.sidebar) }
+        // A saved connection's password lent to its checkout's moved port (DB-N5): asked once.
+        DatabaseSession.askToLend = { connection in
+            guard let window = WindowList.front?.window, let from = connection.derivedFrom, let saved = DatabaseModel.shared.store.connection(from) else {
+                return false
+            }
+            return await DatabaseCheckouts.reuseQuestion(connection, from: saved.name).ask(on: window) != nil
+        }
     }
 
     /// A database brief in Ask an Agent's sheet (DB-N1): the selected tab's

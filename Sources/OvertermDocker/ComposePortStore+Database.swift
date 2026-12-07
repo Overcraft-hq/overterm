@@ -8,9 +8,14 @@ extension ComposePortStore {
     }
 
     /// TCP moves of the overrides whose folder is the checkout or inside it. Pure.
+    /// Both sides' paths resolved alike (`/tmp` is `/private/tmp`).
     package nonisolated static func moves(of overrides: [ComposePortOverride], in checkout: String) -> [DatabasePortMove] {
+        let checkout = DatabaseCheckouts.key(checkout)
         let inside = checkout.hasSuffix("/") ? checkout : checkout + "/"
-        return overrides.filter { $0.folder == checkout || $0.folder.hasPrefix(inside) }.flatMap(\.moves).filter { $0.proto == "tcp" }
-            .map { DatabasePortMove(from: $0.from, to: $0.to) }
+        let here = overrides.filter { override in
+            let folder = DatabaseCheckouts.key(override.folder)
+            return folder == checkout || folder.hasPrefix(inside)
+        }
+        return here.flatMap(\.moves).filter { $0.proto == "tcp" }.map { DatabasePortMove(from: $0.from, to: $0.to) }
     }
 }
