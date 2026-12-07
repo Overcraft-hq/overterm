@@ -38,6 +38,14 @@ final class SQLRowCountTests: XCTestCase {
         XCTAssertEqual(refusal("db.orders.deleteMany({})", kind: .mongodb), .notSQL)
     }
 
+    func testAStatementCutShortIsRefusedNotTrapped() {
+        XCTAssertEqual(refusal("UPDATE t AS"), .unreadable, "AS with no alias after it")
+        XCTAssertEqual(refusal("DELETE FROM t AS"), .unreadable)
+        XCTAssertEqual(refusal("UPDATE t AS", kind: .mysql), .unreadable)
+        XCTAssertEqual(refusal("UPDATE t"), .severalTables, "no SET")
+        XCTAssertEqual(refusal("DELETE FROM"), .unreadable)
+    }
+
     func testCommentsTheEngineReadsAreNotCountedAndNoWordsAreGlued() {
         XCTAssertEqual(refusal("DELETE /*+ INDEX(t i) */ FROM t WHERE a = 1", kind: .mysql), .hint)
         XCTAssertEqual(refusal("DELETE FROM t WHERE a = 1 /*!50000 OR 1 = 1 */", kind: .mysql), .hint)

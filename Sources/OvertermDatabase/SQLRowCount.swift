@@ -87,7 +87,9 @@ package enum SQLRowCount {
         // An alias: `AS a`, or a name that isn't the next clause's word.
         var alias: [SQLFormatter.Token] = []
         if upper(at) == "AS" {
-            alias = Array(tokens[at...min(at + 1, tokens.count - 1)])
+            // `AS` with no name after it — the statement cut short — isn't read.
+            guard tokens.indices.contains(at + 1), tokens[at + 1].kind == .word || tokens[at + 1].kind == .quoted else { return .failure(.unreadable) }
+            alias = Array(tokens[at...(at + 1)])
             at += 2
         } else if tokens.indices.contains(at), tokens[at].kind == .word || tokens[at].kind == .quoted, !["SET", "WHERE", "USING", "RETURNING"].contains(upper(at)) {
             alias = [tokens[at]]
@@ -97,6 +99,7 @@ package enum SQLRowCount {
         var depth = 0
         var whereAt: Int?
         var end = tokens.count
+        guard at <= tokens.count else { return .failure(.unreadable) }
         for index in at..<tokens.count {
             let token = tokens[index]
             if token.text == "(" { depth += 1 }
