@@ -184,7 +184,7 @@ final class BrowserMCPTests: XCTestCase {
                 "browser_tab_close",
             ]).union(BrowserAgentTools.names))
         // The API client's, on the same server, while Settings gives them.
-        let api: Set<String> = Settings.shared.apiAgentControl ? ["api_collections", "api_send", "api_request", "api_run"] : []
+        let api: Set<String> = Settings.shared.apiAgentControl ? ["api_collections", "api_send", "api_request", "api_run", "api_compare", "api_schema"] : []
         XCTAssertEqual(Set(listed.filter { $0.hasPrefix("api_") }), api)
     }
 

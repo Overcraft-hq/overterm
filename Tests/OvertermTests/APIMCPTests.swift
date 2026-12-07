@@ -346,6 +346,6 @@ final class APIMCPTests: XCTestCase {
         }
         XCTAssertEqual(
             BrowserMCP.offered.compactMap { $0["name"] as? String }.filter { $0.hasPrefix("api_") }.count,
-            Settings.shared.apiAgentControl ? 4 : 0)
+            Settings.shared.apiAgentControl ? 6 : 0)
     }
 }
