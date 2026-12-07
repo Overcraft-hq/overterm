@@ -34,6 +34,7 @@ version is tagged `v<version>`.
 - Browser: the Browser Page (⌥⌘L, View ▸ Browser Page, ⌘K) — the window's own browser over the body, like Docker's page, with the toolbar, console, network list and Web Inspector given the whole window; its pages belong to the window, not a tab, so no agent sees them, and they are kept across tab switches and relaunches; New Private Page (⇧⌥⌘N, File ▸ New Private Page) opens a page whose cookies and storage live only in memory, marked in its tab, never saved, gone when it closes
 - Browser: a console error's file:line opens the checkout's file at that line, through an inline or same-origin source map on a page of this Mac (else the Web Inspector); a request opens in the API client as an unsaved request with its credentials left out (or kept in the keychain, asked first); a page's errors mark its tab and Ask Why hands them to the agent masked; Ask an Agent About This Element… on a right-click
 - Window: a column opened again while it is still closing (⇧⌘B twice, quickly) stays open instead of shutting a moment later with its button still lit
+- Settings: what you type in the JSON view right after picking a section is kept, and Discard leaves no draft behind
 - Notes: Export as PDF no longer quits the app
 - Window: Presentation Mode keeps the editor shut when it was still opening — a column shut at once mid-animation stays shut
 - Docker: an emulated container's box offers its arm64 rebuild or pull again, not Kill, and VoiceOver reaches the box's button

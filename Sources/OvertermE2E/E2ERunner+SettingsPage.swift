@@ -90,7 +90,11 @@ extension E2ERunner {
         page.mode = .json
         check(
             "the JSON view is the app's editor, showing the page's buffer",
-            await eventually(3) { page.madeJSONEditor?.active === page.jsonBuffer && page.jsonBuffer.storage.string == settings.fileText })
+            // In the window too: the editor is made before the view that
+            // shows it, and completion asks its window where to draw.
+            await eventually(3) {
+                page.madeJSONEditor?.active === page.jsonBuffer && page.jsonBuffer.storage.string == settings.fileText && page.madeJSONEditor?.view.window != nil
+            })
         guard let editor = page.madeJSONEditor else { return }
         check("coloured as JSON", page.jsonBuffer.language?.id == "json", page.jsonBuffer.language?.id ?? "nil")
         let typed = "{\n  \"general.confirmClose\": \"whenRunning\",\n  \"appearance.font"
@@ -100,7 +104,8 @@ extension E2ERunner {
         let offered = editor.updateSettingsJSONCompletion(keybindings: false)
         check(
             "a key completes from the schema", offered && editor.completion?.candidates.contains { $0.label == "appearance.fontSize" } == true,
-            editor.completion?.candidates.prefix(5).map(\.label).joined(separator: ", ") ?? "nil")
+            (editor.completion?.candidates.prefix(5).map(\.label).joined(separator: ", ") ?? "nil")
+                + " offered \(offered), in a window \(editor.view.window != nil), selection \(editor.textView.selectedRange()), text \(editor.textView.string.suffix(30))")
         editor.dismissCompletion()
         page.reload(saved: settings.fileText)
         check("a reload reaches the editor", page.jsonBuffer.storage.string == settings.fileText && !page.draftEdited)
@@ -241,25 +246,37 @@ extension E2ERunner {
         page.mode = .json
         page.follow(saved: settings.fileText)
         check("an untouched JSON view isn't marked", !page.draftEdited)
+        // Typed once the view shows its editor, as a person types. The
+        // section's change reaches the view on that update: it used to load
+        // the file again then, over what was typed (`sectionShown`).
+        check(
+            "the JSON view shows its editor", await eventually(3) { page.madeJSONEditor?.active === page.jsonBuffer && page.madeJSONEditor?.view.window != nil })
         page.draft = settings.fileText + "// typed in the JSON view\n"
         check("an edit marks it", page.draftEdited)
         if let view = app.settingsView {
             Self.accessibilityTree(true)
             check(
-                "a dot beside JSON says so", await eventually(3) { Self.accessibilityPress("settings.json.unsaved", in: view, press: false) })
+                "a dot beside JSON says so", await eventually(3) { Self.accessibilityPress("settings.json.unsaved", in: view, press: false) },
+                "edited \(page.draftEdited), draft \(page.draft == nil ? "none" : "kept"), mode \(page.mode), section \(page.section)")
             Self.accessibilityTree(false)
         }
         page.select(.agents, settings: settings, keybindings: keys)
-        check("another section asks first", await eventually(2) { self.window.attachedSheet != nil })
+        check(
+            "another section asks first", await eventually(2) { self.window.attachedSheet != nil },
+            "edited \(page.draftEdited), section \(page.section), a window to ask on \(page.hostWindow?() != nil)")
         check(
             "Save / Discard / Cancel, about settings.json",
             sheetTexts().contains("Save your changes to settings.json?") && clickSheetButton("Cancel"), "\(sheetTexts())")
-        let cancelled = await eventually(2) { self.window.attachedSheet == nil }
+        // Answered once the page has heard it, not when the sheet goes: a
+        // question asked before then is the one still open, and ignored.
+        let cancelled = await eventually(2) { self.window.attachedSheet == nil && !page.draftQuestionOpen }
         check("Cancel stays, the edits kept", cancelled && page.section == .general && page.draftEdited)
         page.select(.agents, settings: settings, keybindings: keys)
         _ = await eventually(2) { self.window.attachedSheet != nil }
         let discarded = clickSheetButton("Discard")
-        check("Discard goes on", await eventually(2) { discarded && page.section == .agents && page.draft == nil })
+        check(
+            "Discard goes on", await eventually(2) { discarded && page.section == .agents && page.draft == nil },
+            "pressed \(discarded), section \(page.section), draft \(page.draft == nil ? "none" : "kept"), mode \(page.mode)")
         check("and the file is as it was", settings.fileText == before)
 
         // Closing the tab asks too; Save writes the edits, then it closes.
@@ -273,7 +290,8 @@ extension E2ERunner {
         let saved = clickSheetButton("Save")
         check(
             "Save writes them, then it closes",
-            await eventually(3) { saved && !self.app.store.settingsOpen && settings.fileText.contains("// saved on close") }, settings.fileText)
+            await eventually(3) { saved && !self.app.store.settingsOpen && settings.fileText.contains("// saved on close") },
+            "saved \(saved), open \(app.store.settingsOpen), sheet \(sheetTexts()), edited \(page.draftEdited): \(settings.fileText)")
         settings.save(text: before)
         _ = await eventually(3) { settings.fileText == before }
     }
