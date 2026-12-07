@@ -36,6 +36,19 @@ package enum SQLRowCount {
         return verb == "UPDATE" || verb == "DELETE"
     }
 
+    /// Whether a statement of a run comes after one that may change rows:
+    /// every question is asked before any statement runs, so its count would
+    /// read the rows as they were before the earlier one. Opening a
+    /// transaction or a savepoint changes none.
+    package static func changedEarlier(in statements: [String], before index: Int, kind: DatabaseKind) -> Bool {
+        statements.prefix(max(0, index)).contains { statement in
+            !kind.onlyReads(statement) && !["BEGIN", "START", "SAVEPOINT"].contains(SQLText.verb(of: statement))
+        }
+    }
+
+    /// Why a later write of a run isn't counted.
+    package static let earlierChange = "an earlier statement in this run changes rows first, and the count would read them as they are now"
+
     /// The count to run; else why it can't be.
     package static func count(for statement: String, kind: DatabaseKind) -> Result<Count, Refusal> {
         guard let dialect = SQLFormatter.dialect(kind) else { return .failure(.notSQL) }

@@ -38,6 +38,18 @@ final class SQLRowCountTests: XCTestCase {
         XCTAssertEqual(refusal("db.orders.deleteMany({})", kind: .mongodb), .notSQL)
     }
 
+    func testOnlyARunsFirstChangeIsCounted() {
+        let run = ["UPDATE t SET v = 0 WHERE v = 1", "DELETE FROM t WHERE v = 0"]
+        XCTAssertFalse(SQLRowCount.changedEarlier(in: run, before: 0, kind: .postgres))
+        XCTAssertTrue(SQLRowCount.changedEarlier(in: run, before: 1, kind: .postgres), "the UPDATE changes what the DELETE matches")
+        let opened = ["BEGIN", "SELECT * FROM t", "SAVEPOINT a", "DELETE FROM t WHERE v = 0"]
+        XCTAssertFalse(SQLRowCount.changedEarlier(in: opened, before: 3, kind: .postgres), "reads and a transaction's start change nothing")
+        XCTAssertFalse(SQLRowCount.changedEarlier(in: ["START TRANSACTION", "UPDATE t SET a = 1"], before: 1, kind: .mysql))
+        XCTAssertTrue(SQLRowCount.changedEarlier(in: ["INSERT INTO t VALUES (1)", "UPDATE t SET a = 1"], before: 1, kind: .mysql))
+        XCTAssertTrue(SQLRowCount.changedEarlier(in: ["ROLLBACK", "UPDATE t SET a = 1"], before: 1, kind: .postgres), "a rollback may undo rows")
+        XCTAssertTrue(SQLRowCount.earlierChange.contains("earlier statement"))
+    }
+
     func testAStatementCutShortIsRefusedNotTrapped() {
         XCTAssertEqual(refusal("UPDATE t AS"), .unreadable, "AS with no alias after it")
         XCTAssertEqual(refusal("DELETE FROM t AS"), .unreadable)

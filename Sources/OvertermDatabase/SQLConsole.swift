@@ -137,7 +137,7 @@ package final class SQLConsole: ObservableObject {
             defer { endRun(mine) }
             // A stopped count's ROLLBACK goes first.
             await countCleanup?.value
-            for sql in statements {
+            for (index, sql) in statements.enumerated() {
                 guard !Task.isCancelled else { return }
                 // A write the connection refuses anyway isn't asked about.
                 if let preview = session.connection.kind.preview(of: sql), !session.connection.readOnly {
@@ -164,7 +164,14 @@ package final class SQLConsole: ObservableObject {
                 }
                 // Its rows counted first and said (DB-N8) — one question, the danger's words in it too.
                 if Settings.shared.databaseCountBeforeWrite, !session.connection.readOnly, SQLRowCount.applies(to: sql, kind: session.connection.kind) {
-                    let outcome = await countRows(sql, session: session)
+                    // Only before the run's first change: the later ones'
+                    // counts would read rows the earlier ones haven't changed yet.
+                    let outcome: SQLRowCount.Outcome
+                    if SQLRowCount.changedEarlier(in: statements, before: index, kind: session.connection.kind) {
+                        outcome = .notCounted(SQLRowCount.earlierChange)
+                    } else {
+                        outcome = await countRows(sql, session: session)
+                    }
                     // Stopped while counting: nothing more is asked.
                     guard !Task.isCancelled else { return }
                     let question = DatabaseProduction.guarded(
