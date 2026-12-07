@@ -70,12 +70,20 @@ extension E2ERunner {
         check("an alias completes its table's columns", columns == ["total"], "\(columns)")
         editor.dismissCompletion()
 
-        // A statement that destroys is asked about; refused, it isn't sent.
+        // A statement that destroys is asked about, the rows it takes
+        // counted first (DB-N8); refused, it isn't sent. The editor's own
+        // answer is a sheet nobody presses here: the console's is the scenario's.
         console.confirm = { _, _ in false }
+        var counted: [WriteConfirmation] = []
+        console.confirmWrite = { question in
+            counted.append(question)
+            return false
+        }
         console.run(["DELETE FROM orders"])
-        // Refused once its question is answered: it counts the rows it
-        // would take first, and the console runs nothing else meanwhile.
-        _ = await eventually(10) { !console.isRunning }
+        check(
+            "a DELETE is asked with the rows it takes",
+            await eventually(10) { !console.isRunning } && counted.count == 1
+                && counted.last?.detail.hasPrefix("This deletes 3 rows of orders on “Shop”") == true, counted.last?.detail ?? "none")
         console.run(["SELECT count(*) FROM orders"])
         check("a refused DELETE without WHERE isn't sent", await eventually(5) { console.current?.result?.rows == [["3"]] })
 

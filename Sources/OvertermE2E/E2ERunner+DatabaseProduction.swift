@@ -39,9 +39,11 @@ extension E2ERunner {
 
         let confirm = console.confirm
         let confirmNamed = console.confirmNamed
+        let confirmWrite = console.confirmWrite
         defer {
             console.confirm = confirm
             console.confirmNamed = confirmNamed
+            console.confirmWrite = confirmWrite
             console.use(local)
         }
         console.use(prod)
@@ -80,15 +82,19 @@ extension E2ERunner {
         console.run(["SELECT count(*) FROM scratch"])
         check("with its name typed, it runs", await eventually(5) { console.current?.error?.contains("scratch") == true }, console.current?.error ?? "-")
 
-        // Off production nothing changes: the plain question, no name.
+        // Off production nothing changes: the counted question, no name.
         console.use(local)
         asked = []
-        console.confirm = { _, _ in
-            plainAsked += 1
+        var counted: [WriteConfirmation] = []
+        console.confirmWrite = { question in
+            counted.append(question)
             return false
         }
         console.run(["DELETE FROM orders"])
-        check("a local connection is asked as before", await eventually(5) { plainAsked == 1 } && asked.isEmpty)
+        check(
+            "a local connection is asked as before",
+            await eventually(10) { counted.count == 1 } && counted.last?.typedName == nil && counted.last?.production == false && asked.isEmpty,
+            counted.last.map { "\($0.title) \($0.typedName ?? "-")" } ?? "none")
         try? model.store.delete(prod)
     }
 }
