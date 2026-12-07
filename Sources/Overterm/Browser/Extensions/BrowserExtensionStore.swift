@@ -380,7 +380,6 @@ package enum BrowserExtensionError: Error, Equatable, LocalizedError {
     case badManifest(String)
     case unzip(String)
     case alreadyAdded(String)
-    case unavailable
 
     package var errorDescription: String? {
         switch self {
@@ -388,7 +387,6 @@ package enum BrowserExtensionError: Error, Equatable, LocalizedError {
         case .badManifest(let why): "Its manifest.json can't be read: \(why)."
         case .unzip(let why): "The .zip can't be opened: \(why)."
         case .alreadyAdded(let name): "\(name) is already in the list."
-        case .unavailable: "Web extensions need macOS 15.4 or later."
         }
     }
 }
