@@ -312,6 +312,19 @@ extension E2ERunner {
         // Left on: the page is closed right after these checks.
         if mockable { preferences.setValue(true, forKey: "mockCaptureDevicesEnabled") }
         check("WebKit's mock capture devices stand in for the camera and microphone", mockable)
+        // WebKit asks for a device only for a page it counts as visible, and
+        // a page whose window other windows cover is hidden to it: the run's
+        // window is rarely in front. Counted visible here, as a person's is.
+        let webView = session.webView
+        func detectOcclusion(_ on: Bool) {
+            // A BOOL argument: called through its implementation, not `perform` (objects only) or KVC (no such key).
+            let selector = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+            guard webView.responds(to: selector) else { return }
+            typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(webView.method(for: selector), to: Setter.self)(webView, selector, on)
+        }
+        detectOcclusion(false)
+        defer { detectOcclusion(true) }
         session.load(URL(string: "\(server.baseURL)/basics.html")!)
         guard await eventually(5, { session.title == "Basics" && !session.isLoading }) else { return check("the basics page again", false) }
         BrowserMediaGrants.shared.forgetAll()
@@ -335,7 +348,16 @@ extension E2ERunner {
         check("no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() }, "acting before the wait \(actingBefore)")
         ask("{video: true}")
         guard let camera = await asked(.camera) else {
-            return check("a page's camera request asks, naming the origin", false, "\(session.title) \(session.dialogs.first?.dialog as Any)")
+            let view = session.webView
+            let state = await withCheckedContinuation { (done: CheckedContinuation<String, Never>) in
+                view.evaluateJavaScript("[document.visibilityState, document.hasFocus(), String(!!navigator.mediaDevices), window.isSecureContext].join(',')") { value, error in
+                    MainActor.assumeIsolated { done.resume(returning: (value as? String) ?? "\(error.map { "\($0)" } ?? "nil")") }
+                }
+            }
+            return check(
+                "a page's camera request asks, naming the origin", false,
+                "\(session.title) \(session.dialogs.first?.dialog as Any); page \(state); in a window \(view.window != nil), hidden \(view.isHiddenOrHasHiddenAncestor), visible \(view.visibleRect.size), mock \(preferences.value(forKey: "mockCaptureDevicesEnabled") as Any)"
+            )
         }
         check("a page's camera request asks, naming the origin", true)
         session.answer(camera.id, .cancel)
