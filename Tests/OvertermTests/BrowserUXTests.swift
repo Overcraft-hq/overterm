@@ -202,11 +202,13 @@ final class BrowserUXTests: XCTestCase {
         let first = URL(string: "http://localhost:9/echo?a=1")!
         let page = workspace.newPage(first)
         XCTAssertEqual(page.url, first)
+        XCTAssertTrue(page.isLoading, "at its address and loading, never at it and done before it began")
         let other = URL(string: "http://127.0.0.1:9/echo?docs=1")!
         XCTAssertEqual(BrowserLinks.placement(for: other, pages: workspace.pages.map(\.url), active: workspace.activeIndex), .new)
         let same = URL(string: "http://localhost:9/echo?b=2")!
         XCTAssertEqual(BrowserLinks.placement(for: same, pages: workspace.pages.map(\.url), active: workspace.activeIndex), .load(0))
         page.load(same)
         XCTAssertEqual(page.url, same)
+        XCTAssertTrue(page.isLoading)
     }
 }

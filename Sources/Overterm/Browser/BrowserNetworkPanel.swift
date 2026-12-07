@@ -23,6 +23,23 @@ package final class BrowserNetworkPanel: NSView, NSTableViewDataSource, NSTableV
     /// The rows shown, in order — the scenario's.
     package private(set) var rows: [BrowserNetworkLog.Request] = []
     package var onClear: (() -> Void)?
+    /// Open in API Client (Stage 8 (b)): the request, and whether with
+    /// its credentials (asked first, `confirmAPICredentials`).
+    package var onOpenInAPI: ((BrowserNetworkLog.Request, Bool) -> Void)?
+    /// Ask Why on a failed request (Stage 8 (c)).
+    package var onAskWhy: ((BrowserNetworkLog.Request) -> Void)?
+
+    /// How Open in API Client with Credentials is asked: a modal alert; a
+    /// scenario's stand-in.
+    package static var confirmAPICredentials: @MainActor (BrowserNetworkLog.Request) -> Bool = { request in
+        let alert = NSAlert()
+        alert.messageText = "Open this request in the API client with its credentials?"
+        alert.informativeText =
+            "\(request.method) \(request.url.host ?? "")'s Authorization, cookies and tokens go into the keychain as secrets of the environment picked in the API panel; the request file names them and never holds them. With no environment picked, they are left out."
+        alert.addButton(withTitle: "Open with Credentials")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
 
     /// How Copy with Credentials is asked: a modal alert; a scenario's
     /// stand-in.
@@ -258,6 +275,41 @@ package final class BrowserNetworkPanel: NSView, NSTableViewDataSource, NSTableV
         item("Copy as cURL", #selector(copyMasked(_:)), "browserNetworkCopyCurl")
         item("Copy as cURL with Credentials…", #selector(copyWithCredentials(_:)), "browserNetworkCopyCurlCredentials")
         item("Copy Address", #selector(copyAddress(_:)), "browserNetworkCopyAddress")
+        if onOpenInAPI != nil {
+            menu.addItem(.separator())
+            item("Open in API Client", #selector(openInAPI(_:)), "browserNetworkOpenInAPI")
+            item("Open in API Client with Credentials…", #selector(openInAPIWithCredentials(_:)), "browserNetworkOpenInAPICredentials")
+        }
+        if onAskWhy != nil, rows[row].isFailed {
+            menu.addItem(.separator())
+            item("Ask Why", #selector(askWhy(_:)), "browserNetworkAskWhy")
+            menu.items.last?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        }
+    }
+
+    /// Opens `request` in the API client as a new, unsaved request:
+    /// masked, or — asked first — with its credentials kept as secrets.
+    /// False when the question was declined.
+    @discardableResult
+    package func openInAPI(_ request: BrowserNetworkLog.Request, withCredentials: Bool) -> Bool {
+        if withCredentials, !Self.confirmAPICredentials(request) { return false }
+        onOpenInAPI?(request, withCredentials)
+        return true
+    }
+
+    @objc private func openInAPI(_ sender: NSMenuItem) {
+        guard rows.indices.contains(sender.tag) else { return }
+        openInAPI(rows[sender.tag], withCredentials: false)
+    }
+
+    @objc private func openInAPIWithCredentials(_ sender: NSMenuItem) {
+        guard rows.indices.contains(sender.tag) else { return }
+        openInAPI(rows[sender.tag], withCredentials: true)
+    }
+
+    @objc private func askWhy(_ sender: NSMenuItem) {
+        guard rows.indices.contains(sender.tag) else { return }
+        onAskWhy?(rows[sender.tag])
     }
 
     @objc private func copyMasked(_ sender: NSMenuItem) {
