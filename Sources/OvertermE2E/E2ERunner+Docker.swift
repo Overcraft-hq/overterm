@@ -3066,7 +3066,7 @@ extension E2ERunner {
             Self.accessibilityTree(false)
             clicked = pressed ? await eventually(10) { !commands.isEmpty } : false
         }
-        let boxVerb = page.verbs(for: apiSummary).first { $0.note != nil }
+        let boxVerb = docker.emulation(of: apiSummary).flatMap { DockerEmulationNote.fix(in: page.verbs(for: apiSummary), for: $0) }
         check(
             "its box's button is that verb", clicked,
             "\(button?.text ?? "no button read"), pressed by identifier \(pressed), the box's verb \(boxVerb?.title ?? "none") \(boxVerb?.unavailable ?? "available"): "

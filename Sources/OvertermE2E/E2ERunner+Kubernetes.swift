@@ -2311,8 +2311,9 @@ extension E2ERunner {
             editor.reveal(range, flash: false)
             nodeNameDrawn = await shownText(5) { $0.contains("nodeName:") } != nil
         }
-        check("nodeName in the editor's text", revealed)
+        // "drawn" first: the next check takes what Vision last read as its detail.
         check("drawn", nodeNameDrawn, "editor \(page.yamlEditor.map { "\($0.view.bounds.size)" } ?? "none")")
+        check("nodeName in the editor's text", revealed)
         check("followed while it shows", pod.resource?.isFollowing == true)
         check("on fake-dev, read-only: Apply greyed, with why", await eventually(5) { pod.resource?.session.applyRefusal?.hasPrefix("This context is read-only") == true })
         check("why drawn", await shownText(15) { $0.contains("Apply is off") } != nil)
