@@ -30,21 +30,21 @@ final class MCPSavedCallsTests: XCTestCase {
     func testANestedSecretIsSplitOutByItsPathAtAnyDepth() {
         let arguments = JSONValue.object([
             "query": .string("users"),
-            "auth": .object(["client_secret": .string("cs-123456"), "user": .string("ada")]),
+            "login": .object(["client_secret": .string("cs-123456"), "user": .string("ada")]),
             "headers": .array([.object(["name": .string("x"), "token": .object(["value": .string("t-9876")])])]),
             "a/b": .object(["password": .string("pw")]),
         ])
         let (kept, secrets) = MCPSavedCall.split(arguments)
-        XCTAssertEqual(secrets.keys.sorted(), ["/a~1b/password", "/auth/client_secret", "/headers/0/token"])
-        XCTAssertEqual(kept["auth"]["client_secret"], .string(MCPSavedCall.placeholder))
-        XCTAssertEqual(kept["auth"]["user"], .string("ada"))
+        XCTAssertEqual(secrets.keys.sorted(), ["/a~1b/password", "/headers/0/token", "/login/client_secret"])
+        XCTAssertEqual(kept["login"]["client_secret"], .string(MCPSavedCall.placeholder))
+        XCTAssertEqual(kept["login"]["user"], .string("ada"))
         XCTAssertEqual(kept["headers"].array?.first?["token"], .string(MCPSavedCall.placeholder), "the whole value under a secret key")
         XCTAssertFalse(kept.pretty.contains("cs-123456") || kept.pretty.contains("t-9876") || kept.pretty.contains("\"pw\""), kept.pretty)
         XCTAssertEqual(MCPSavedCall.restore(kept, secrets: secrets), arguments)
         // One the keychain no longer has stays the placeholder.
         var partial = secrets
-        partial["/auth/client_secret"] = nil
-        XCTAssertEqual(MCPSavedCall.restore(kept, secrets: partial)["auth"]["client_secret"], .string(MCPSavedCall.placeholder))
+        partial["/login/client_secret"] = nil
+        XCTAssertEqual(MCPSavedCall.restore(kept, secrets: partial)["login"]["client_secret"], .string(MCPSavedCall.placeholder))
     }
 
     func testACallSavedByAnEarlierVersionKeepsItsTopLevelSecret() {
@@ -74,7 +74,7 @@ final class MCPSavedCallsTests: XCTestCase {
         again.save(name: "List tmp", tool: "list_files", arguments: .object(["path": .string("/var")]), server: "user:files")
         XCTAssertEqual(again.calls(server: "user:files").count, 1)
         XCTAssertNil(secrets.value(server: "calls|user:files|\(call.id.uuidString)", name: "/token"), "the old secret is gone")
-        XCTAssertNil(secrets.value(server: "calls|user:files|\(call.id.uuidString)", name: "/auth/password"))
+        XCTAssertNil(secrets.value(server: "calls|user:files|\(call.id.uuidString)", name: "/auth"), "an object under a secret key went whole")
 
         again.remove(try XCTUnwrap(again.calls(server: "user:files").first), server: "user:files")
         XCTAssertTrue(MCPSavedCalls(file: file, secrets: secrets).calls(server: "user:files").isEmpty)
