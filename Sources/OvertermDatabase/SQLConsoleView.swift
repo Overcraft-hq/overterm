@@ -16,6 +16,8 @@ package struct SQLConsoleView: View {
     package var openTrace: (String) -> Void = { _ in }
     /// The statement at the caret, or the selection — what Save keeps.
     package var statement: () -> String? = { nil }
+    /// Format Statement (DB-N10): the statement at the caret laid out, one undoable edit.
+    package var format: () -> Void = {}
     @State private var saving = false
     @State private var savedName = ""
     @State private var showingHistory = false
@@ -128,6 +130,16 @@ package struct SQLConsoleView: View {
                 .accessibilityLabel("Save Query")
                 .accessibilityIdentifier("consoleSave")
                 .popover(isPresented: $saving, arrowEdge: .bottom) { savePopover(connection) }
+            }
+            if let kind = console.connection?.kind, SQLFormatter.dialect(kind) != nil {
+                Button(action: format) {
+                    Image(systemName: "text.alignleft").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text2)
+                .help("Format the statement at the caret, or the selection — a clause a line; only whitespace changes, and one Undo puts it back")
+                .accessibilityLabel("Format Statement")
+                .accessibilityIdentifier("consoleFormat")
             }
             if console.isRunning {
                 ProgressView().controlSize(.mini)

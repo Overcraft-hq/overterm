@@ -408,6 +408,7 @@ version is tagged `v<version>`.
 - Activity: Tab Info's Total row and each Agents card show the last 15 minutes of CPU as a small strip beside the number, a gap where nothing was read
 - Activity: an empty Left Behind says it finds a process with no terminal whose group's leader ended only once its folder was read
 - Activity: Listening says "published by ngrok" (or cloudflared, ssh -R…) for a port a tunnel client reaches, and its tooltip says who can reach it from outside
+- Database: Format Statement lays a console's statement out a clause a line in one undoable edit (only whitespace moves), and a table's Copy Statement writes SELECT with every column named and INSERT, UPDATE and DELETE with its real columns as :name placeholders, its primary key in the WHERE
 
 ## 1.6.8 — 2026-11-26
 

@@ -64,7 +64,8 @@ extension EditorViewController {
                     newConnection: { Self.onNewDatabaseConnection?() },
                     insert: { [weak self] sql in self?.insertIntoConsole(sql) },
                     openTrace: { id in Self.onOpenTrace?(id) },
-                    statement: { [weak self] in self?.consoleStatementText() })
+                    statement: { [weak self] in self?.consoleStatementText() },
+                    format: { [weak self] in _ = self?.formatConsoleStatement() })
             })
         // Results arriving make room for them; the toolbar alone is a strip.
         consoleObserver = console.$runs.map(\.isEmpty).removeDuplicates().sink { [weak self] empty in
@@ -129,6 +130,33 @@ extension EditorViewController {
             // The statement run, marked a moment, as DataGrip does.
             textView.showFindIndicator(for: range)
         }
+        return true
+    }
+
+    /// Format Statement (DB-N10): the selection, else the statement at the
+    /// caret, laid out a clause a line — one edit, undone at once. Only
+    /// whitespace moves (`SQLFormatter`); a statement it can't read is left
+    /// as it is, with a beep.
+    @discardableResult
+    package func formatConsoleStatement() -> Bool {
+        guard let buffer = active, let console = buffer.sqlConsole else { return false }
+        let kind = console.connection?.kind ?? .postgres
+        let text = textView.string as NSString
+        let selection = textView.selectedRange()
+        guard let range = selection.length > 0 ? selection : kind.statement(at: selection.location, in: text as String) else { return false }
+        let original = text.substring(with: range)
+        let lead = String(original.prefix { $0.isWhitespace })
+        let trail = String(original.reversed().prefix { $0.isWhitespace }.reversed())
+        guard let formatted = SQLFormatter.format(original, kind: kind) else {
+            NSSound.beep()
+            return false
+        }
+        let replacement = lead + formatted + (trail.count == original.count ? "" : trail)
+        guard replacement != original else { return true }
+        replaceText(of: buffer, with: text.replacingCharacters(in: range, with: replacement))
+        let placed = NSRange(location: range.location + (lead as NSString).length, length: (formatted as NSString).length)
+        textView.setSelectedRange(selection.length > 0 ? placed : NSRange(location: placed.location, length: 0))
+        textView.scrollRangeToVisible(placed)
         return true
     }
 
