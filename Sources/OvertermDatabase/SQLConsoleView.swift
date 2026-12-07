@@ -25,6 +25,8 @@ package struct SQLConsoleView: View {
     @State private var search = ""
     @State private var selection: ResultSelection?
     @State private var inspecting = false
+    /// The shown result drawn as a chart instead of its grid (DB-N7).
+    @State private var charting = false
     @ObservedObject package var model = DatabaseModel.shared
 
     package var body: some View {
@@ -44,6 +46,7 @@ package struct SQLConsoleView: View {
         .onChange(of: console.current?.id) { _, _ in
             search = ""
             selection = nil
+            charting = false
         }
         .background(theme.panelGround)
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
@@ -332,7 +335,11 @@ package struct SQLConsoleView: View {
                 status(result, sql: run.sql)
             } else if result.hasRows {
                 let table = SQLText.tables(in: run.sql).first?.name ?? "table_name"
-                if let editor = console.editor(for: run) {
+                if charting, ResultChart.chartable(result) {
+                    // The rows drawn (DB-N7); the grid a press away.
+                    ResultChartView(result: result, theme: theme).id(run.id)
+                    status(result, sql: run.sql, run: run)
+                } else if let editor = console.editor(for: run) {
                     HStack(spacing: 0) {
                         EditableGrid(
                             result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind, search: search,
@@ -440,6 +447,18 @@ package struct SQLConsoleView: View {
                 TextField("Search fetched rows", text: $search).textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 160)
                     .help("Shows only the fetched rows holding every word — the database isn't asked")
                     .accessibilityIdentifier("consoleSearch")
+                if ResultChart.chartable(result) {
+                    Button {
+                        charting.toggle()
+                    } label: {
+                        Image(systemName: charting ? "tablecells" : "chart.xyaxis.line").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(charting ? theme.accentText : theme.text2)
+                    .help(charting ? "Back to the rows" : "Draw the rows fetched: a time or text column along the bottom, the numbers as lines or bars")
+                    .accessibilityLabel(charting ? "Show Rows" : "Show Chart")
+                    .accessibilityIdentifier("consoleChart")
+                }
                 Button {
                     inspecting.toggle()
                 } label: {
