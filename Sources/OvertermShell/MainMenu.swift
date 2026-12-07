@@ -276,6 +276,7 @@ package enum MainMenu {
         command(notes, "Copy Drawing as SVG", #selector(TerminalWindowController.copyDrawingAsSVG(_:)), "notes.copyDrawingSVG")
         command(notes, "Export Drawing…", #selector(TerminalWindowController.exportDrawing(_:)), "notes.exportDrawing")
         command(notes, "Draw This Compose Stack", #selector(TerminalWindowController.drawComposeStack(_:)), "notes.drawCompose")
+        command(notes, "Draw This Terraform Plan", #selector(TerminalWindowController.drawTerraformPlan(_:)), "notes.drawPlan")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 
