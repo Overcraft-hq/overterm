@@ -164,6 +164,9 @@ private struct BrowserPanelRowView: View {
         switch row.target {
         case .windowPage, .tabPage:
             Divider()
+            if let move = actions.moveTitle(row) {
+                Button(move) { actions.move(row) }
+            }
             Button("Close Page") { actions.close(row) }
         default:
             EmptyView()

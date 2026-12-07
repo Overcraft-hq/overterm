@@ -147,6 +147,9 @@ package enum MainMenu {
         // The window's own browser, a page over the body (browser Stage 3);
         // its key again goes back to the terminal.
         command(viewMenu, "Browser Page", #selector(TerminalWindowController.toggleBrowserPage(_:)), "browser.page")
+        // A page to the other place: the column's to the Browser Page, the
+        // Browser Page's into this tab (browser Stage 5); titled as it moves.
+        command(viewMenu, "Move Page to the Browser Page", #selector(TerminalWindowController.moveShownBrowserPage(_:)), "browser.movePage")
         // The title bar's phone; off with Settings ▸ Simulator.
         command(viewMenu, "Simulator", #selector(TerminalWindowController.toggleSimulator(_:)), "simulator.toggle")
         command(viewMenu, "Pull Request", #selector(TerminalWindowController.showPullRequest(_:)), "pullRequest.show")

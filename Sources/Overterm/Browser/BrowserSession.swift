@@ -212,6 +212,14 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         for id in Array(scriptCalls.keys) { endScript(id, .failure(CancellationError())) }
     }
 
+    /// What waits on the page ends now with `error`: a load waited for, a
+    /// script's answer (browser Stage 5 — the page moved out of the tab
+    /// whose agent waited). The page itself goes on as it was.
+    package func endCalls(_ error: Error) {
+        failLoads(error)
+        for id in Array(scriptCalls.keys) { endScript(id, .failure(error)) }
+    }
+
     // MARK: Navigation
 
     package func load(_ url: URL) {
@@ -646,6 +654,9 @@ package enum BrowserError: LocalizedError {
     case noTab(Int)
     /// The page waits on a sheet only the person answers (`BrowserPageDialog.agentSentence`).
     case dialog(String)
+    /// The person moved the page out of the agent's tab, to the window's
+    /// Browser Page (browser Stage 5): a call on it ends with this.
+    case moved
 
     package var errorDescription: String? {
         switch self {
@@ -655,6 +666,7 @@ package enum BrowserError: LocalizedError {
         case .noBrowser: "No browser for this tab — is Settings ▸ Browser on?"
         case .noTab(let index): "No tab \(index) — browser_tabs lists them."
         case .dialog(let sentence): sentence
+        case .moved: BrowserMove.movedOut
         }
     }
 }

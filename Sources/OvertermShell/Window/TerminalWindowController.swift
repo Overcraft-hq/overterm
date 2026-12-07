@@ -4855,6 +4855,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         items += branchPaletteItems()
         items += browserPaletteItems()
+        items += browserMovePaletteItems()
         items += terraformPaletteItems()
         items += terraformPlanPaletteItems()
         items += databasePaletteItems()
@@ -6317,6 +6318,15 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.browserEnabled
         }
         if menuItem.action == #selector(newPrivateBrowserPage(_:)) { return Settings.shared.browserEnabled }
+        if menuItem.action == #selector(moveShownBrowserPage(_:)) {
+            // The verb's own words, what it means for the tab's agents.
+            guard let page = shownMovablePage, let move = browserMove(for: page) else {
+                menuItem.title = "Move Page to the Browser Page"
+                return false
+            }
+            menuItem.title = move.title
+            return true
+        }
         let inspector: [Selector] = [
             #selector(toggleWebInspector(_:)), #selector(showWebConsole(_:)), #selector(startElementSelection(_:)), #selector(showPageSource(_:)),
             #selector(toggleTimelineRecording(_:)),

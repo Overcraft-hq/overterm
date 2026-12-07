@@ -61,6 +61,11 @@ package struct BrowserPanelActions {
     package var unpin: (URL) -> Void = { _ in }
     /// A page row's Close.
     package var close: (BrowserPanel.Row) -> Void = { _ in }
+    /// A page row's Move (browser Stage 5): its words — what it means for
+    /// the tab's agents — or nil where it can't move (another tab's page);
+    /// and the move.
+    package var moveTitle: (BrowserPanel.Row) -> String? = { _ in nil }
+    package var move: (BrowserPanel.Row) -> Void = { _ in }
     package var newPage: () -> Void = {}
     package var newPrivatePage: () -> Void = {}
     /// The header's address field, ↩: as `browser.opensIn` says.

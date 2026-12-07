@@ -32,6 +32,9 @@ extension TerminalWindowController {
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        // Move to the Browser Page (Stage 5): the tab menu's and the toolbar's.
+        browser.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
+        browser.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }
         wireBrowserLinks()
         if let simulator = browserColumn?.simulator {
             simulator.onClose = { [weak self] in self?.closeBrowser() }
@@ -141,6 +144,8 @@ extension TerminalWindowController {
         let create = browserItem?.isCollapsed == false && pendingBrowserPages[tab.id] != nil
         browser.show(browserWorkspace(for: tab, create: create), ports: tab.ports + tab.containerPorts + tab.forwardPorts)
         followPorts(of: tab)
+        // Move to This Tab names the tab selected now.
+        browserPageHost.controller?.updateMoveButton()
     }
 
     /// The empty column's list follows the tab's servers while it shows
@@ -251,7 +256,7 @@ extension TerminalWindowController {
         showBrowserColumn()
     }
 
-    private func showBrowserColumn() {
+    func showBrowserColumn() {
         guard let browserItem else { return }
         takeRightSlot(.browser)
         if browserItem.isCollapsed { Motion.shared.setCollapsed(browserItem, false) }
