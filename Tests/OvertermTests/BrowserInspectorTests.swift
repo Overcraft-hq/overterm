@@ -88,7 +88,10 @@ final class BrowserInspectorTests: XCTestCase {
     /// their menu items carry no key, and Ghostty keeps ⌥⌘I in the terminal.
     @MainActor
     func testTheInspectorsKeysAreTheBrowsers() throws {
-        let keys = ["browser.inspector": "alt+cmd+i", "browser.console": "alt+cmd+c", "browser.selectElement": "shift+cmd+c"]
+        let keys = [
+            "browser.inspector": "alt+cmd+i", "browser.console": "alt+cmd+c", "browser.selectElement": "shift+cmd+c", "browser.pageSource": "alt+cmd+u",
+            "browser.timeline": "shift+alt+cmd+t",
+        ]
         for (id, key) in keys {
             let command = try XCTUnwrap(KeyCommands.byID[id])
             XCTAssertEqual(command.defaultKey, key)
@@ -99,6 +102,7 @@ final class BrowserInspectorTests: XCTestCase {
         // Elsewhere the keys stay where they were.
         XCTAssertEqual(KeyCommands.byID["tabs.newClaude"]?.defaultKey, "alt+cmd+c")
         XCTAssertEqual(KeyCommands.byID["terminal.copyOutput"]?.defaultKey, "shift+cmd+c")
+        XCTAssertEqual(KeyCommands.byID["usage.show"]?.defaultKey, "alt+cmd+u")
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -106,5 +110,18 @@ final class BrowserInspectorTests: XCTestCase {
         XCTAssertFalse(bindings.ghosttyLines.contains { $0.hasPrefix("keybind = alt+super+i=") }, "⌥⌘I stays Ghostty's inspector")
         let inspector = try XCTUnwrap(KeyCommands.byID["browser.inspector"])
         XCTAssertEqual(bindings.holders(of: try XCTUnwrap(KeyCombo("alt+cmd+c")), besides: inspector).map(\.id), ["browser.console"], "scoped apart from New Claude Tab")
+    }
+
+    /// Without `_inspector`, the timeline's calls answer nothing.
+    @MainActor
+    func testTimelineWithoutAnInspectorIsOff() {
+        let saved = BrowserInspector.inspectorSelector
+        BrowserInspector.inspectorSelector = "_overtermNoSuchInspector"
+        defer { BrowserInspector.inspectorSelector = saved }
+        let page = BrowserSession()
+        defer { page.close() }
+        let inspector = BrowserInspector(page.webView)
+        XCTAssertFalse(inspector.togglePageProfiling())
+        XCTAssertFalse(inspector.isProfilingPage)
     }
 }

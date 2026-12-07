@@ -39,6 +39,12 @@ extension E2ERunner {
         let all = items(NSApp.mainMenu)
         let develop = ids.compactMap { id in all.first { $0.identifier?.rawValue == id } }
         check("View ▸ Develop has its items", develop.count == ids.count, "\(develop.compactMap(\.identifier?.rawValue))")
+        // Safari's inspector rows open Develop, each a command (and so a ⌘K row).
+        let developMenu = all.first { $0.submenu?.title == "Develop" }?.submenu
+        let inspectorRows = (developMenu?.items ?? []).prefix { !$0.isSeparatorItem }.compactMap(\.identifier?.rawValue)
+        check(
+            "Develop starts with the inspector's rows",
+            inspectorRows == ["browser.inspector", "browser.console", "browser.pageSource", "browser.selectElement", "browser.timeline"], "\(inspectorRows)")
         let presets = all.filter { $0.action == #selector(TerminalWindowController.setBrowserUserAgent(_:)) }
         check("User Agent lists Default and Safari's nine", presets.count == 10, "\(presets.map(\.title))")
 
@@ -51,6 +57,20 @@ extension E2ERunner {
         check("Develop acts on the tab's page", app.developPage === session)
         let enabled = develop.filter { app.validateMenuItem($0) }
         check("…and its items are enabled with a page", enabled.count == develop.count, "\(enabled.compactMap(\.identifier?.rawValue))")
+        // ⌘K: each row found by its title, as the person types it.
+        app.showPalette(nil)
+        var missing: [String] = []
+        for id in inspectorRows + ids {
+            guard let title = all.first(where: { $0.identifier?.rawValue == id })?.title else {
+                missing.append(id)
+                continue
+            }
+            app.palette.query = title
+            let found = await eventually(3) { self.app.palette.results.contains { $0.id == "menu.\(id)" || $0.command == id } }
+            if !found { missing.append(id) }
+        }
+        app.hidePalette()
+        check("every Develop row is a ⌘K row while a page shows", missing.isEmpty, "missing \(missing)")
         let preview = all.first { $0.identifier?.rawValue == "browser.openInTechnologyPreview" }
         if let preview { _ = app.validateMenuItem(preview) }
         check(

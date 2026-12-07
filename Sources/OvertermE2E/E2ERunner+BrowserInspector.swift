@@ -127,6 +127,26 @@ extension E2ERunner {
             app.closeTabsWithoutAsking([other])
         }
 
+        // Develop's other inspector rows (Stage 7): Show Page Source opens
+        // it; Start Timeline Recording opens it recording, the menu's row
+        // then reading Stop, and stops it again.
+        if browser.session === session {
+            let performed = browser.performBrowserCommand("browser.pageSource")
+            check("Show Page Source opens the inspector", await eventually(5) { performed && inspector.isOpen })
+            let timelineItem = NSMenuItem(title: "", action: #selector(TerminalWindowController.toggleTimelineRecording(_:)), keyEquivalent: "")
+            check("…no timeline recording before it is asked for", !inspector.isProfilingPage)
+            app.toggleTimelineRecording(nil)
+            check("Start Timeline Recording records the page", await eventually(5) { inspector.isOpen && inspector.isProfilingPage })
+            _ = app.validateMenuItem(timelineItem)
+            check("…its row then reads Stop Timeline Recording", timelineItem.title == "Stop Timeline Recording", timelineItem.title)
+            app.toggleTimelineRecording(nil)
+            check("…and stops it", await eventually(5) { !inspector.isProfilingPage })
+            _ = app.validateMenuItem(timelineItem)
+            check("…Start again", timelineItem.title == "Start Timeline Recording", timelineItem.title)
+            browser.performBrowserCommand("browser.inspector")
+            _ = await eventually(3) { !inspector.isOpen }
+        }
+
         // The fallback: a WebKit without the attachment call docks where it
         // likes or opens its window — never a crash; without `_inspector`
         // nothing opens.

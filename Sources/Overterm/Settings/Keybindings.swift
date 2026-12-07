@@ -504,6 +504,11 @@ package enum KeyCommands {
         .init("browser.inspector", "Show Web Inspector", group: "Panels", key: "alt+cmd+i", browser: true),
         .init("browser.console", "Show JavaScript Console", group: "Panels", key: "alt+cmd+c", browser: true),
         .init("browser.selectElement", "Start Element Selection", group: "Panels", key: "shift+cmd+c", browser: true),
+        // Develop's other inspector rows, Safari's keys as well and only in
+        // the browser: ⌥⌘U stays Usage everywhere else; ⇧⌥⌘T is none of
+        // KeyCommands' nor Ghostty v1.4.0's macOS defaults.
+        .init("browser.pageSource", "Show Page Source", group: "Panels", key: "alt+cmd+u", browser: true),
+        .init("browser.timeline", "Start Timeline Recording", group: "Panels", key: "shift+alt+cmd+t", browser: true),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),

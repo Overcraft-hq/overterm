@@ -170,12 +170,14 @@ extension TerminalWindowController {
         }
     }
 
-    /// View ▸ Web Inspector's items: the showing page's inspector (the keys
+    /// View ▸ Develop's inspector rows: the showing page's inspector (the keys
     /// act only while the browser has the keyboard, `KeyCommand.browser`).
     /// The Browser Page's while it shows (`activeBrowser`).
     @objc package func toggleWebInspector(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.inspector") }
     @objc package func showWebConsole(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.console") }
     @objc package func startElementSelection(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.selectElement") }
+    @objc package func showPageSource(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.pageSource") }
+    @objc package func toggleTimelineRecording(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.timeline") }
 
     /// The column is up, on the browser, with a page in it.
     package var isBrowserPageShowing: Bool {

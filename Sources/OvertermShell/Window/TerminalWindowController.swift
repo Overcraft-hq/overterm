@@ -6309,9 +6309,15 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.browserEnabled
         }
         if menuItem.action == #selector(newPrivateBrowserPage(_:)) { return Settings.shared.browserEnabled }
-        let inspector: [Selector] = [#selector(toggleWebInspector(_:)), #selector(showWebConsole(_:)), #selector(startElementSelection(_:))]
+        let inspector: [Selector] = [
+            #selector(toggleWebInspector(_:)), #selector(showWebConsole(_:)), #selector(startElementSelection(_:)), #selector(showPageSource(_:)),
+            #selector(toggleTimelineRecording(_:)),
+        ]
         if let action = menuItem.action, inspector.contains(action) {
             if action == #selector(toggleWebInspector(_:)) { menuItem.state = activeBrowser?.isInspectorOpen == true ? .on : .off }
+            if action == #selector(toggleTimelineRecording(_:)) {
+                menuItem.title = activeBrowser?.isRecordingTimeline == true ? "Stop Timeline Recording" : "Start Timeline Recording"
+            }
             return store.showingOverlay == .browser ? isBrowserPageOverlayShowing : isBrowserPageShowing
         }
         if menuItem.action == #selector(toggleDiff(_:)) {

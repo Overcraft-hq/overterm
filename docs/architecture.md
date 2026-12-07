@@ -3716,8 +3716,13 @@ driving it are in the same window as the code.
   write the dock side into the app's defaults). ⌥⌘I, ⌥⌘C (its Console) and
   ⇧⌘C (element selection) are `KeyCommand`s scoped to the browser
   (`KeyCommand.browser`): `BrowserViewController.handleKey` takes them
-  before the menu while the browser has the keyboard, View ▸ Web Inspector's
-  items carry no key, and Ghostty keeps ⌥⌘I in the terminal. The page's
+  before the menu while the browser has the keyboard, View ▸ Develop's
+  inspector rows carry no key, and Ghostty keeps ⌥⌘I in the terminal.
+  Develop also has Safari's Show Page Source (⌥⌘U in the browser; the
+  inspector at its Sources, the main resource) and Start Timeline
+  Recording (⇧⌥⌘T; `_WKInspector.togglePageProfiling`, the item reading
+  Stop Timeline Recording while `isProfilingPage`); like every menu
+  command they are ⌘K rows too. The page's
   web view sits in a frame-based container (`pageContainer`) named with
   `_setInspectorAttachmentView:`, so WebKit docks the inspector beside it
   in the page area; the side and the size are WebKit's, one for the app,
@@ -3756,7 +3761,7 @@ for that one layout, and keeps the window's frame. Room is
   nothing and leaves the pages behind it, parked, until closed one by one
   or with the window (`windowClosing`). The right slot and the columns are
   untouched (`OvertermColumns` not bumped). While it shows, Develop
-  (`developPage`) and View ▸ Web Inspector act on it (`activeBrowser`).
+  (`developPage`) and its inspector rows act on it (`activeBrowser`).
   Saved with its window: `SessionState.browserPage`, a `BrowserPageSession`
   (pure: the addresses `BrowserPageSession.kept` keeps, which showed,
   whether it was in the strip — `TabStore.addOverlay` puts it back there

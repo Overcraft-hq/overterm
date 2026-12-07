@@ -211,18 +211,6 @@ package enum MainMenu {
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
 
-        // Safari's Web Inspector for the browser's page (analysis 4.7). The
-        // keys act only while a browser has the keyboard, so the items carry
-        // none: their tooltips say which.
-        let inspector = submenu(viewMenu, "Web Inspector")
-        for (title, action, id) in [
-            ("Show Web Inspector", #selector(TerminalWindowController.toggleWebInspector(_:)), "browser.inspector"),
-            ("Show JavaScript Console", #selector(TerminalWindowController.showWebConsole(_:)), "browser.console"),
-            ("Start Element Selection", #selector(TerminalWindowController.startElementSelection(_:)), "browser.selectElement"),
-        ] {
-            let item = command(inspector, title, action, id)
-            if let key = KeyCommands.byID[id]?.defaultKey.flatMap(KeyCombo.init) { item.toolTip = "\(key.display) while the browser has the keyboard" }
-        }
         viewMenu.addItem(.separator())
 
         // A page over the body, as Settings; ⌥⌘P again goes back to the terminal.
@@ -329,6 +317,20 @@ package enum MainMenu {
     /// presets are Safari's list, not commands; Other… is.
     private static func developMenu(_ viewMenu: NSMenu) {
         let develop = submenu(viewMenu, "Develop")
+        // Safari's Web Inspector rows (analysis 4.7), first as in Safari's
+        // Develop menu. Their keys act only while a browser has the
+        // keyboard, so the items carry none: their tooltips say which.
+        for (title, action, id) in [
+            ("Show Web Inspector", #selector(TerminalWindowController.toggleWebInspector(_:)), "browser.inspector"),
+            ("Show JavaScript Console", #selector(TerminalWindowController.showWebConsole(_:)), "browser.console"),
+            ("Show Page Source", #selector(TerminalWindowController.showPageSource(_:)), "browser.pageSource"),
+            ("Start Element Selection", #selector(TerminalWindowController.startElementSelection(_:)), "browser.selectElement"),
+            ("Start Timeline Recording", #selector(TerminalWindowController.toggleTimelineRecording(_:)), "browser.timeline"),
+        ] {
+            let item = command(develop, title, action, id)
+            if let key = KeyCommands.byID[id]?.defaultKey.flatMap(KeyCombo.init) { item.toolTip = "\(key.display) while the browser has the keyboard" }
+        }
+        develop.addItem(.separator())
         let agents = submenu(develop, "User Agent")
         let safari = BrowserUserAgents.installedSafariVersion
         command(agents, "Default (Automatically Chosen)", #selector(TerminalWindowController.setBrowserUserAgent(_:)), "browser.userAgent.default")
