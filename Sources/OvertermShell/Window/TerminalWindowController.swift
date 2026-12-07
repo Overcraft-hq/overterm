@@ -3081,14 +3081,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
     }
 
-    package func openInEditor(_ url: URL, line: Int? = nil) {
+    package func openInEditor(_ url: URL, line: Int? = nil, column: Int = 1) {
         guard let editor, let editorItem else { return }
         editor.open(url) { [weak self] opened in
             guard opened else { return }
             if editorItem.isCollapsed { Motion.shared.setCollapsed(editorItem, false) }
             // As asked for: a file opens filling the window (⇧⎋ gives it back).
             if Settings.shared.editorOpenZoomed { self?.setEditorZoomed(true) }
-            if let line { editor.go(toLine: line) }
+            if let line { editor.go(toLine: line, column: column) }
             editor.focus()
         }
     }
