@@ -107,6 +107,94 @@ package struct ServerOverview: Equatable, Sendable {
     package var facts: [ServerFact] = []
     /// What the engine wants said beside them (a privilege missing…).
     package var notes: [String] = []
+    /// The numbers the page draws over time while it shows (DB-N2).
+    package var measures: [ServerMeasure] = []
+}
+
+/// One of the Overview's numbers as a number (DB-N2): connections, a rate,
+/// a hit ratio, a lag — what `ServerTrend` keeps while the page shows.
+package struct ServerMeasure: Equatable, Sendable {
+    package enum Unit: Equatable, Sendable { case count, ratio, seconds, perSecond }
+
+    package var name: String
+    package var value: Double
+    package var unit: Unit
+    /// Its ceiling, drawn as a line: max_connections, maxclients.
+    package var limit: Double?
+    /// A counter since the server started: drawn as its rate a second.
+    package var cumulative = false
+
+    package init(_ name: String, _ value: Double, unit: Unit = .count, limit: Double? = nil, cumulative: Bool = false) {
+        self.name = name
+        self.value = value
+        self.unit = unit
+        self.limit = limit
+        self.cumulative = cumulative
+    }
+
+    /// A value as the chart's headline says it.
+    package static func format(_ value: Double, unit: Unit) -> String {
+        guard value.isFinite else { return "—" }
+        switch unit {
+        case .count: return value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
+        case .ratio: return OpsText.percent(value)
+        case .seconds: return OpsText.duration(value)
+        case .perSecond: return value >= 100 ? "\(Int(value.rounded()))/s" : String(format: "%.1f/s", value)
+        }
+    }
+}
+
+/// The Overview's numbers over time (DB-N2): a reading every few seconds
+/// while the Server page shows it, the last `keep` of each — about half an
+/// hour — in memory only; a counter's readings kept as their rate. Nothing
+/// is read for it: it keeps what the page read anyway. Pure.
+package struct ServerTrend: Equatable, Sendable {
+    package struct Sample: Equatable, Sendable {
+        package var time: Date
+        package var value: Double
+    }
+
+    package struct Series: Equatable, Sendable, Identifiable {
+        package var name: String
+        package var unit: ServerMeasure.Unit
+        package var limit: Double?
+        package var samples: [Sample] = []
+        package var id: String { name }
+    }
+
+    /// Readings kept a series: 360 at the page's 5 s, half an hour.
+    package static let keep = 360
+
+    package private(set) var series: [Series] = []
+    /// A counter's last reading, its rate's start.
+    private var counters: [String: Sample] = [:]
+
+    package init() {}
+
+    package mutating func add(_ overview: ServerOverview, at time: Date) {
+        for measure in overview.measures where measure.value.isFinite {
+            var value = measure.value
+            var unit = measure.unit
+            if measure.cumulative {
+                let last = counters[measure.name]
+                counters[measure.name] = Sample(time: time, value: measure.value)
+                // The first reading, or a counter that went back (a restart): no rate yet.
+                guard let last, measure.value >= last.value, time.timeIntervalSince(last.time) > 0 else { continue }
+                value = (measure.value - last.value) / time.timeIntervalSince(last.time)
+                unit = .perSecond
+            }
+            if let at = series.firstIndex(where: { $0.name == measure.name }) {
+                series[at].samples.append(Sample(time: time, value: value))
+                series[at].limit = measure.limit
+                if series[at].samples.count > Self.keep { series[at].samples.removeFirst(series[at].samples.count - Self.keep) }
+            } else {
+                series.append(Series(name: measure.name, unit: unit, limit: measure.limit, samples: [Sample(time: time, value: value)]))
+            }
+        }
+    }
+
+    /// The series with enough readings to draw a line.
+    package var drawable: [Series] { series.filter { $0.samples.count >= 2 } }
 }
 
 /// A session or connection, as the engine lists it: who, from where, doing what.

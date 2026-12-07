@@ -174,6 +174,11 @@ package struct DatabaseServerView: View {
     private var overview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                // Is it getting worse: the numbers over time, above the facts (DB-N2).
+                if !model.trend.drawable.isEmpty {
+                    ServerTrendView(trend: model.trend, theme: theme)
+                    chrome.caption("Read every 5 s while this page shows — the last half hour of it, kept in memory only.")
+                }
                 if let overview = model.overview {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                         ForEach(Array(overview.facts.enumerated()), id: \.offset) { _, fact in chrome.stat(fact) }

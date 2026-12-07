@@ -239,7 +239,8 @@ package enum PostgresOps {
           current_database() AS database, pg_database_size(current_database()) AS database_size,
           (SELECT sum(xact_commit)::int8 FROM pg_stat_database) AS commits,
           (SELECT sum(xact_rollback)::int8 FROM pg_stat_database) AS rollbacks,
-          (SELECT sum(deadlocks)::int8 FROM pg_stat_database) AS deadlocks
+          (SELECT sum(deadlocks)::int8 FROM pg_stat_database) AS deadlocks,
+          (SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock')::int8 AS waiting
         """
 
     package static let redshiftOverviewSQL = """
@@ -421,7 +422,14 @@ package enum PostgresOps {
         }
         facts.append(ServerFact(title: "Transactions", value: row["commits"] ?? "—", detail: row["rollbacks"].map { "\($0) rolled back" }))
         facts.append(ServerFact(title: "Deadlocks", value: row["deadlocks"] ?? "—", detail: "since the statistics were reset"))
-        return ServerOverview(facts: facts)
+        // Drawn over time while the page shows (DB-N2).
+        var measures: [ServerMeasure] = []
+        if let used = row.double("connections") { measures.append(ServerMeasure("Connections", used, limit: row.double("max_connections"))) }
+        if let commits = row.double("commits") { measures.append(ServerMeasure("Transactions/s", commits, cumulative: true)) }
+        if let hit = row.double("cache_hit") { measures.append(ServerMeasure("Cache hit", hit, unit: .ratio)) }
+        if let waiting = row.double("waiting") { measures.append(ServerMeasure("Waiting on a lock", waiting)) }
+        if row.bool("replica"), let lag = row.double("lag") { measures.append(ServerMeasure("Replica lag", lag, unit: .seconds)) }
+        return ServerOverview(facts: facts, measures: measures)
     }
 
     package static func activity(_ result: QueryResult) -> [DatabaseActivity] {
