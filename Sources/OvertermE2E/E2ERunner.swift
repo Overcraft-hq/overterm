@@ -1441,6 +1441,7 @@ package final class E2ERunner {
         await browserFocusAddressChecks(tab: tab, second: scratch.appendingPathComponent("second.html"))
         await browserPortsChecks()
         await browserLinkPlacementChecks()
+        await browserExtensionChecks(agentTools: listedTools.compactMap { $0["name"] as? String })
         await browserDevelopChecks(tab: tab)
 
         // Off in Settings: no column, no pages, links go to your browser.
