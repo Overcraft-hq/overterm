@@ -33,6 +33,33 @@ final class NoteChangesTests: XCTestCase {
         XCTAssertNotNil(change.refusal(read: { _ in nil }, exists: { _ in false }), "the note moved on again")
     }
 
+    func testARenameOfCaseOnlyIsNotItsOwnOldPlaceTaken() {
+        let move = NoteChange.Move(from: "/vault/plan.md", to: "/vault/Plan.md")
+        let change = NoteChange(label: "Moved", vault: vault, files: [], move: move)
+        // A disk that ignores case: both names are there, and one file.
+        XCTAssertNil(change.refusal(read: { _ in nil }, exists: { _ in true }, sameFile: { _, _ in true }))
+        XCTAssertNotNil(change.refusal(read: { _ in nil }, exists: { _ in true }, sameFile: { _, _ in false }), "another file took it")
+    }
+
+    func testAPutBackStoppedPartwayKeepsOnlyWhatIsLeftWhereItIsNow() throws {
+        let move = NoteChange.Move(from: "/vault/Old", to: "/vault/New")
+        let a = NoteChange.File(path: "/vault/New/a.md", before: "a0", after: "a1")
+        let b = NoteChange.File(path: "/vault/Other.md", before: "b0", after: "b1")
+        let change = NoteChange(label: "Moved", vault: vault, files: [a, b], move: move)
+        let left = try XCTUnwrap(change.remainder(restored: [a], moveUndone: true))
+        XCTAssertNil(left.move, "the move is undone already")
+        XCTAssertEqual(left.files.map(\.path), ["/vault/Other.md"])
+        XCTAssertEqual(left.label, change.label)
+        XCTAssertNotEqual(left.id, change.id)
+        let notMoved = try XCTUnwrap(change.remainder(restored: [], moveUndone: false))
+        XCTAssertEqual(notMoved.move, move)
+        XCTAssertEqual(change.remainder(restored: [a], moveUndone: true)?.files.first?.path, "/vault/Other.md")
+        XCTAssertEqual(
+            NoteChange(label: "x", vault: vault, files: [a], move: move).remainder(restored: [], moveUndone: true)?.files.map(\.path), ["/vault/Old/a.md"],
+            "a file under the moved folder is where the undone move put it")
+        XCTAssertNil(NoteChange(label: "x", vault: vault, files: [a]).remainder(restored: [a], moveUndone: false), "nothing left")
+    }
+
     func testAMovedFoldersNotesGoBackUnderItsOldPlace() {
         let move = NoteChange.Move(from: "/vault/Old", to: "/vault/New")
         let files: [NoteChange.File] = [

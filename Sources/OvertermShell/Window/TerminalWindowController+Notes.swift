@@ -701,7 +701,7 @@ extension TerminalWindowController {
                 // What the move wrote into closed notes, kept to undo (NOTE-N8).
                 let written = outcome.rewrites.compactMap { entry -> NoteChange.File? in
                     let (path, text) = entry
-                    guard unsaved[path] == nil, let before = outcome.before[path] else { return nil }
+                    guard unsaved[path] == nil, !outcome.failed.contains(path), let before = outcome.before[path] else { return nil }
                     return NoteChange.File(path: root.appendingPathComponent(moves[path] ?? path).path, before: before, after: text)
                 }
                 self.keepNoteChange(
@@ -722,6 +722,8 @@ extension TerminalWindowController {
         var before: [String: String] = [:]
         var moveError: Error?
         var writeErrors: [Error] = []
+        /// The rewrites that couldn't be written: nothing of Overterm's in them to undo.
+        var failed: Set<String> = []
     }
 
     /// The move and the files' rewrites — off the main thread: reading a
@@ -751,6 +753,7 @@ extension TerminalWindowController {
                 try NoteFiles.write(text, to: root.appendingPathComponent(moves[path] ?? path))
             } catch {
                 outcome.writeErrors.append(error)
+                outcome.failed.insert(path)
             }
         }
         return outcome
@@ -794,24 +797,50 @@ extension TerminalWindowController {
             return "“\(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)” is open with edits not saved — save or close it first."
         }
         return change.refusal(
-            read: { try? NoteFiles.read(URL(fileURLWithPath: $0)) }, exists: { FileManager.default.fileExists(atPath: $0) })
+            read: { try? NoteFiles.read(URL(fileURLWithPath: $0)) }, exists: { FileManager.default.fileExists(atPath: $0) },
+            sameFile: Self.sameFile)
+    }
+
+    /// Whether two paths are one file, by its identity on the disk: a
+    /// rename of case only on a disk that ignores case.
+    private nonisolated static func sameFile(_ a: String, _ b: String) -> Bool {
+        func identity(_ path: String) -> (any NSObjectProtocol & NSCopying & NSSecureCoding)? {
+            (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier
+        }
+        guard let first = identity(a), let second = identity(b) else { return false }
+        return first.isEqual(second)
     }
 
     /// Read again at the button, then the move undone and each note's text put back.
     private func putBack(_ change: NoteChange) {
         if let refusal = noteChangeRefusal(change) { return sayNotes(refusal) }
+        var moveUndone = false
+        var restored: [NoteChange.File] = []
         do {
             if let move = change.move {
                 let from = URL(fileURLWithPath: move.from)
                 let to = URL(fileURLWithPath: move.to)
                 try NoteFiles.move(to, to: from)
+                moveUndone = true
                 for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
                     controller.editor?.filesMoved(from: to, to: from)
                 }
             }
-            for file in change.files { try NoteFiles.write(file.before, to: URL(fileURLWithPath: change.restoredPath(of: file))) }
+            for file in change.files {
+                try NoteFiles.write(file.before, to: URL(fileURLWithPath: change.restoredPath(of: file)))
+                restored.append(file)
+            }
         } catch {
-            return reportNotesError(error)
+            // Stopped partway: what was done is forgotten, what is left kept
+            // where it is now — never a change that can't be put back.
+            if moveUndone || !restored.isEmpty {
+                NoteChanges.shared.forget(change)
+                if let left = change.remainder(restored: restored, moveUndone: moveUndone) { NoteChanges.shared.record(left) }
+            }
+            reportNotesError(error)
+            for model in [notes] + NotesModel.openedDocs { model.reload() }
+            tree.reload()
+            return
         }
         NoteChanges.shared.forget(change)
         for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {

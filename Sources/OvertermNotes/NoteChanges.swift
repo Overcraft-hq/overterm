@@ -54,8 +54,10 @@ package struct NoteChange: Codable, Equatable, Sendable {
 
     /// Why it can't be put back now — a note changed since, gone, or the
     /// moved one's old place taken — or nil. `read` reads a note's text now
-    /// (nil: not there); `exists`, whether a path is there.
-    package func refusal(read: (String) -> String?, exists: (String) -> Bool) -> String? {
+    /// (nil: not there); `exists`, whether a path is there; `sameFile`,
+    /// whether two paths are one file — a rename of case only is, on a
+    /// disk that ignores case, its old name "taken" by itself.
+    package func refusal(read: (String) -> String?, exists: (String) -> Bool, sameFile: (String, String) -> Bool = { _, _ in false }) -> String? {
         for file in files {
             let name = ((file.path as NSString).lastPathComponent as NSString).deletingPathExtension
             guard let now = read(file.path) else { return "“\(name)” isn't there any more." }
@@ -63,7 +65,9 @@ package struct NoteChange: Codable, Equatable, Sendable {
         }
         if let move {
             if !exists(move.to) { return "“\((move.to as NSString).lastPathComponent)” isn't where Overterm moved it any more." }
-            if exists(move.from) { return "Something is at “\((move.from as NSString).lastPathComponent)”'s old place now." }
+            if exists(move.from), !sameFile(move.from, move.to) {
+                return "Something is at “\((move.from as NSString).lastPathComponent)”'s old place now."
+            }
         }
         return nil
     }
@@ -74,6 +78,22 @@ package struct NoteChange: Codable, Equatable, Sendable {
         if file.path == move.to { return move.from }
         if file.path.hasPrefix(move.to + "/") { return move.from + file.path.dropFirst(move.to.count) }
         return file.path
+    }
+
+    /// What is left to put back after a put back that stopped partway —
+    /// the move undone (`moveUndone`) and `restored` written —: the other
+    /// files, where they are now, under the same label and date; nil when
+    /// nothing is. Kept in its place, so it can neither be put back twice
+    /// nor stay refused for good.
+    package func remainder(restored: [File], moveUndone: Bool) -> NoteChange? {
+        let left = files.filter { !restored.contains($0) }.map { file in
+            var file = file
+            if moveUndone { file.path = restoredPath(of: file) }
+            return file
+        }
+        let move = moveUndone ? nil : move
+        guard !left.isEmpty || move != nil else { return nil }
+        return NoteChange(label: label, vault: URL(fileURLWithPath: vault), files: left, move: move, date: date)
     }
 
     /// The question before it is undone: what, when, which notes.
