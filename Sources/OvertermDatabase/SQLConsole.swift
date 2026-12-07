@@ -132,10 +132,12 @@ package final class SQLConsole: ObservableObject {
         // Running from the first question on — a count, a preview, what is
         // asked —: Stop shows, and Run, Commit and Roll Back wait, so two
         // never go at once.
-        isRunning = true
+        let mine = beginRun()
         task = Task { @MainActor in
-            defer { isRunning = false }
-            for sql in statements {
+            defer { endRun(mine) }
+            // A stopped count's ROLLBACK goes first.
+            _ = await countTask?.value
+            for (index, sql) in statements.enumerated() {
                 guard !Task.isCancelled else { return }
                 // A write the connection refuses anyway isn't asked about.
                 if let preview = session.connection.kind.preview(of: sql), !session.connection.readOnly {
@@ -162,7 +164,16 @@ package final class SQLConsole: ObservableObject {
                 }
                 // Its rows counted first and said (DB-N8) — one question, the danger's words in it too.
                 if Settings.shared.databaseCountBeforeWrite, !session.connection.readOnly, SQLRowCount.applies(to: sql, kind: session.connection.kind) {
-                    let outcome = await countRows(sql, session: session)
+                    // Only before the run's first change: the later ones'
+                    // counts would read rows the earlier ones haven't changed yet.
+                    let outcome: SQLRowCount.Outcome
+                    if SQLRowCount.changedEarlier(in: statements, before: index, kind: session.connection.kind) {
+                        outcome = .notCounted(SQLRowCount.earlierChange)
+                    } else {
+                        outcome = await countRows(sql, session: session, run: mine)
+                    }
+                    // Stopped while counting: nothing more is asked.
+                    guard !Task.isCancelled else { return }
                     let question = DatabaseProduction.guarded(
                         SQLRowCount.question(sql, outcome: outcome, why: session.connection.kind.danger(of: sql), on: session.connection), on: session.connection)
                     guard await confirmWrite(question), !Task.isCancelled else { return }
@@ -183,8 +194,13 @@ package final class SQLConsole: ObservableObject {
             let first = runs.count
             runs += statements.map { Run(sql: $0, running: true) }
             selected = runs[first].id
+            // What ran, for the transaction's state: those that answered,
+            // and the one that failed — whatever came after never ran.
+            var answered = 0
+            var failed: Int?
             // Old tabs go: the last ten runs are kept.
             await session.run(statements, limit: Settings.shared.databaseRowLimit) { [weak self] index, outcome in
+                if case .success = outcome { answered = max(answered, index + 1) } else { failed = index }
                 guard let self else { return }
                 let at = first + index
                 guard self.runs.indices.contains(at) else { return }
@@ -210,7 +226,7 @@ package final class SQLConsole: ObservableObject {
             // Statements not reached (one before failed): their tabs go.
             runs.removeAll { $0.running }
             // Whether they left a transaction open (DB-G8).
-            await session.noteTransaction(after: statements)
+            await session.noteTransaction(after: Array(statements.prefix(answered)), uncertain: failed.map { statements[$0] })
             // The oldest go past ten — never one with row edits not saved.
             while runs.count > 10, let old = runs.firstIndex(where: { unsavedEdits(in: $0) == 0 }) {
                 runs[old].tail?.stop()
@@ -223,7 +239,7 @@ package final class SQLConsole: ObservableObject {
 
     /// An UPDATE's or a DELETE's rows, counted on its connection (DB-N8):
     /// a plain read, kept out of the history.
-    private func countRows(_ sql: String, session: DatabaseSession) async -> SQLRowCount.Outcome {
+    private func countRows(_ sql: String, session: DatabaseSession, run number: Int) async -> SQLRowCount.Outcome {
         switch SQLRowCount.count(for: sql, kind: session.connection.kind) {
         case .failure(let refusal):
             return .notCounted(refusal.words)
@@ -231,15 +247,38 @@ package final class SQLConsole: ObservableObject {
             // Inside the console's transaction its own BEGIN and ROLLBACK
             // would end it: not counted, said.
             if session.transactionOpen { return .notCounted("a transaction is open in the console, and counting inside it could end it") }
+            // MySQL's START TRANSACTION commits whatever is open first:
+            // autocommit changed in this session, one may be, so none is started.
+            if [.mysql, .mariadb].contains(session.connection.kind), session.autocommitTouched {
+                return .notCounted("autocommit was changed in this session, so a transaction may be open, and counting would commit it")
+            }
             // Read only, under a time limit, where the engine has them;
             // the transaction ended whatever the count did.
             let sending = SQLRowCount.sending(count, kind: session.connection.kind)
-            var answer: Result<QueryResult, Error>?
-            counting = true
-            if !sending.before.isEmpty { await session.run(sending.before, limit: 1) { _, outcome in if case .failure = outcome { answer = outcome } } }
-            if answer == nil { await session.run([sending.count], limit: 1) { _, outcome in answer = outcome } }
-            if !sending.after.isEmpty { await session.run(sending.after, limit: 1) { _, _ in } }
-            counting = false
+            guard !Task.isCancelled else { return .notCounted("the run was stopped") }
+            countingRun = number
+            // Its transaction from start to ROLLBACK, one task of its own,
+            // kept before anything is sent: every run after — Run, Commit,
+            // Roll Back, Explain, More — waits for it, so none sends a
+            // statement inside the count's transaction. Stop cancels it (a
+            // DuckDB count is interrupted so; the others are also asked on
+            // the server, under their time limit), and its ROLLBACK is sent
+            // all the same, from a task the cancellation doesn't reach.
+            let work = Task { @MainActor () -> Result<QueryResult, Error>? in
+                var answer: Result<QueryResult, Error>?
+                if !sending.before.isEmpty {
+                    await session.run(sending.before, limit: 1) { _, outcome in if case .failure = outcome { answer = outcome } }
+                }
+                if answer == nil { await session.run([sending.count], limit: 1) { _, outcome in answer = outcome } }
+                if !sending.after.isEmpty {
+                    let cleanup = Task { @MainActor in await session.run(sending.after, limit: 1) { _, _ in } }
+                    await cleanup.value
+                }
+                return answer
+            }
+            countTask = work
+            let answer = await work.value
+            if countingRun == number { countingRun = nil }
             switch answer {
             case .success(let result)?:
                 guard let rows = SQLRowCount.rows(in: result) else { return .notCounted("the count gave no number") }
@@ -300,8 +339,11 @@ package final class SQLConsole: ObservableObject {
                 }
                 guard await confirmWrite(QueryPlan.analyzeQuestion(sql, writes: writes, on: connection)) else { return }
             }
-            isRunning = true
-            defer { isRunning = false }
+            let mine = beginRun()
+            defer { endRun(mine) }
+            // A stopped count's ROLLBACK goes first.
+            _ = await countTask?.value
+            guard !Task.isCancelled else { return }
             runs.append(Run(sql: statement, running: true))
             let id = runs[runs.count - 1].id
             selected = id
@@ -329,8 +371,10 @@ package final class SQLConsole: ObservableObject {
         task?.cancel()
         task = nil
         isRunning = false
-        // A count going on: asked to stop on the server too.
-        if counting, let session {
+        // A count going on: its task cancelled — DuckDB's interrupted so,
+        // its ROLLBACK still sent — and asked to stop on the server too.
+        countTask?.cancel()
+        if countingRun != nil, let session {
             stopping = Task { @MainActor in _ = await session.cancelOnServer() }
         }
         var stoppedNow: [UUID] = []
@@ -351,8 +395,27 @@ package final class SQLConsole: ObservableObject {
         }
     }
 
-    /// A row count (DB-N8) on its way to the server.
-    private var counting = false
+    /// The run whose row count (DB-N8) is on its way to the server: only
+    /// that run clears it.
+    private var countingRun: Int?
+    /// A count's whole transaction, from its start to its ROLLBACK — sent
+    /// even when Stop cancels it: Run, Commit, Roll Back, Explain and More
+    /// wait for it, so their statements never go inside it.
+    private var countTask: Task<Result<QueryResult, Error>?, Never>?
+
+    /// The run going now, by number: Stop clears `isRunning` at once, and
+    /// a stopped run's end clears it again only while no newer run began.
+    private var runNumber = 0
+
+    private func beginRun() -> Int {
+        runNumber += 1
+        isRunning = true
+        return runNumber
+    }
+
+    private func endRun(_ number: Int) {
+        if runNumber == number { isRunning = false }
+    }
 
     /// Runs stopped by Stop: what their statements answer later is not shown.
     private var stopped: Set<UUID> = []
@@ -407,11 +470,13 @@ package final class SQLConsole: ObservableObject {
         else { return }
         let sql = runs[at].sql
         let limit = Self.nextLimit(after: runs[at].limit, step: Settings.shared.databaseRowLimit)
-        isRunning = true
+        let mine = beginRun()
         runs[at].running = true
         editors[id] = nil
         task = Task { @MainActor in
-            defer { isRunning = false }
+            defer { endRun(mine) }
+            // A stopped count's ROLLBACK goes first.
+            _ = await countTask?.value
             await session.run([sql], limit: limit) { [weak self] _, outcome in
                 guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
                 self.runs[at].running = false

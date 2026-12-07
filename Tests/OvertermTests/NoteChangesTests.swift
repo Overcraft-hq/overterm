@@ -105,6 +105,28 @@ final class NoteChangesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
     }
 
+    func testTheExpiredGoWithoutAChange() throws {
+        let store = NoteChanges(folder: dir)
+        let now = Date()
+        store.record(NoteChange(label: "new", vault: vault, files: [.init(path: "/a", before: "", after: "")], date: now))
+        // A week and a day old, as a copy left from an earlier run is.
+        let old = String(format: "%013.0f", (now.timeIntervalSince1970 - 8 * 86_400) * 1000) + "-old.json"
+        XCTAssertTrue(FileManager.default.createFile(atPath: dir.appendingPathComponent(old).path, contents: Data("{}".utf8)))
+        store.sweep(now: now)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertFalse(kept.contains(old), "swept without a record or a read")
+        XCTAssertEqual(kept.count, 1)
+    }
+
+    func testStartingWithoutKeepingForgetsEveryCopy() {
+        let store = NoteChanges(folder: dir)
+        store.record(NoteChange(label: "kept", vault: vault, files: [.init(path: "/a", before: "", after: "")]))
+        store.startSweeping(keeping: false)
+        let path = dir.path
+        let gone = expectation(for: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: path) }, evaluatedWith: nil)
+        wait(for: [gone], timeout: 5)
+    }
+
     func testNothingChangedIsNotKept() {
         let store = NoteChanges(folder: dir)
         store.record(NoteChange(label: "none", vault: vault, files: []))
