@@ -65,6 +65,7 @@ package final class BrowserWorkspace: ObservableObject {
         pageObservers[ObjectIdentifier(page)] = page.$title.combineLatest(page.$url, page.$isLoading)
             .sink { [weak self] _, _, _ in self?.changed.send() }
         if select { activeIndex = index }
+        BrowserExtensions.shared.pageOpened(page, in: self)
         if let url { page.load(url) }
         changed.send()
         return page
@@ -73,6 +74,7 @@ package final class BrowserWorkspace: ObservableObject {
     package func select(_ index: Int) {
         guard pages.indices.contains(index), index != activeIndex else { return }
         activeIndex = index
+        BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
     }
 
@@ -92,8 +94,10 @@ package final class BrowserWorkspace: ObservableObject {
             if closedPages.count > Self.closedLimit { closedPages.removeFirst(closedPages.count - Self.closedLimit) }
         }
         pageObservers[ObjectIdentifier(page)] = nil
+        BrowserExtensions.shared.pageClosed(page, in: self)
         page.close()
         if activeIndex >= pages.count { activeIndex = max(0, pages.count - 1) } else if index < activeIndex { activeIndex -= 1 }
+        BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
     }
 
@@ -234,7 +238,9 @@ extension BrowserWorkspace: AgentBrowser {
         let page: BrowserSession?
         if let index { page = pages.indices.contains(index) ? pages[index] : nil } else { page = active }
         guard let page else { return nil }
-        return BrowserNetworkReading(log: page.network.log, available: page.network.isAvailable, url: page.webView.url ?? page.url)
+        return BrowserNetworkReading(
+            log: page.network.log, available: page.network.isAvailable, url: page.webView.url ?? page.url,
+            byScript: page.network.source == .script)
     }
 
     package func takeBlockedNavigation() -> BlockedNavigation? {

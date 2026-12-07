@@ -17,6 +17,12 @@ extension E2ERunner {
             "…with the keyboard in the address field",
             await eventually(2) { (self.window.firstResponder as? NSTextView)?.delegate === self.app.browser?.address },
             "\(window.firstResponder.map { "\(Swift.type(of: $0))" } ?? "nothing")")
+        // Opened while the close still animated: the close's end used to
+        // collapse it again a moment later, its button still lit.
+        await pause(0.8)
+        check(
+            "…and it stays open once the close's animation has ended",
+            app.browserItem?.isCollapsed == false && app.browserButton.isOpen, "collapsed \(app.browserItem?.isCollapsed as Any)")
         app.focusBrowserAddress(nil)
         check("asked again, it never shuts the column (⇧⌘B does)", app.browserItem?.isCollapsed == false)
         check("it is a command, in the menu", KeyCommands.byID["browser.focusAddress"] != nil && KeyCommands.byID["browser.focusAddress"]?.defaultKey == nil)

@@ -90,12 +90,49 @@ package final class Motion: NSObject, ObservableObject {
     }
 
     /// A column collapsed or expanded: through the split view's animator, or
-    /// at once when motion is reduced.
+    /// at once when motion is reduced. The last ask wins: a column opened
+    /// again while its close still animates (⇧⌘B twice, quickly) was
+    /// collapsed by that close's end a moment later, its button still lit —
+    /// so each animation's end puts the item where it was last asked to be.
     package func setCollapsed(_ item: NSSplitViewItem, _ collapsed: Bool) {
+        asked[ObjectIdentifier(item)] = collapsed
         if reduced {
             item.isCollapsed = collapsed
         } else {
-            item.animator().isCollapsed = collapsed
+            let landing = Landing(motion: self, item: item)
+            NSAnimationContext.runAnimationGroup({ _ in item.animator().isCollapsed = collapsed }, completionHandler: Self.landed(landing))
+        }
+    }
+
+    /// What each item was last asked to be.
+    private var asked: [ObjectIdentifier: Bool] = [:]
+
+    private func land(_ item: NSSplitViewItem) {
+        guard let wanted = asked[ObjectIdentifier(item)], item.isCollapsed != wanted else { return }
+        item.isCollapsed = wanted
+    }
+
+    /// The animation's end, built outside the main actor (CLAUDE.md: a
+    /// completion handler written in a `@MainActor` type traps when called
+    /// elsewhere) and handed to it.
+    private nonisolated static func landed(_ landing: Landing) -> @Sendable () -> Void {
+        {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let item = landing.item else { return }
+                    landing.motion?.land(item)
+                }
+            }
+        }
+    }
+
+    private final class Landing: @unchecked Sendable {
+        weak var motion: Motion?
+        weak var item: NSSplitViewItem?
+
+        init(motion: Motion, item: NSSplitViewItem) {
+            self.motion = motion
+            self.item = item
         }
     }
 }

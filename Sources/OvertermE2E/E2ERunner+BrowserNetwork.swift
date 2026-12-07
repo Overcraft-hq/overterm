@@ -104,5 +104,83 @@ extension E2ERunner {
         check(
             "…and no credential or body in either", !(secrets + ["Ada"]).contains { list.contains($0) || detail.contains($0) }, list + "\n" + detail)
     }
+
+    /// The fallback where WebKit's resource-load delegate is missing, forced
+    /// (`BrowserNetworkRecorder.prefersDelegate` off for one new page): the
+    /// same page's requests recorded by the scripts — the `fetch`es and an
+    /// `XMLHttpRequest` POST whole, the document and the stylesheet by
+    /// resource timing — failed first and masked as the delegate's are.
+    func browserNetworkScriptChecks(workspace: BrowserWorkspace, tool: (String, [String: Any]) async -> String) async {
+        guard let browser = app.browser else { return check("a browser", false) }
+        let server = E2EEchoServer()
+        do { try server.start() } catch { return check("the echo server starts", false, "\(error)") }
+        defer { server.stop() }
+        let bearer = "script-bearer-value-5521"
+        let queryToken = "script-query-token-8830"
+        let password = "script-password-value-1174"
+        let page = """
+            <html><head><title>Net by script</title><link rel="stylesheet" href="/net.css"></head><body><h1>Network</h1><script>
+            fetch('/status/404'); fetch('/status/500');
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/echo?access_token=\(queryToken)');
+            xhr.setRequestHeader('Authorization', 'Bearer \(bearer)');
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.send(JSON.stringify({name: 'Ada', password: '\(password)'}));
+            </script></body></html>
+            """
+        server.serve("/script.html", type: "text/html", body: Data(page.utf8))
+        server.serve("/net.css", type: "text/css", body: Data("h1 { color: teal }".utf8))
+        let shownBefore = workspace.activeIndex
+        BrowserNetworkRecorder.prefersDelegate = false
+        workspace.newPage(URL(string: "\(server.baseURL)/script.html"))
+        BrowserNetworkRecorder.prefersDelegate = true
+        guard let session = workspace.active else { return check("a page for the script's network log", false) }
+        defer {
+            browser.showConsoleArea(nil)
+            if let index = workspace.pages.firstIndex(where: { $0 === session }) { workspace.close(index) }
+            if workspace.pages.indices.contains(shownBefore) { workspace.select(shownBefore) }
+        }
+        check("without the delegate, the page records by script", session.network.isAvailable && session.network.source == .script)
+        func request(_ path: String, _ method: String = "GET") -> BrowserNetworkLog.Request? {
+            session.network.log.requests.first { $0.url.path == path && $0.method == method && $0.isFinished }
+        }
+        check(
+            "the script's log has the document, the stylesheet, the 404, the 500 and the POST",
+            await eventually(8) {
+                request("/script.html")?.kind == .document && request("/script.html")?.mainFrame == true && request("/net.css")?.kind == .stylesheet
+                    && request("/status/404")?.status == 404 && request("/status/500")?.status == 500 && request("/echo", "POST")?.kind == .xhr
+                    && request("/echo", "POST")?.status == 200
+            }, session.network.log.requests.map { "\($0.method) \($0.url.path) \($0.status ?? -1) \($0.kind)" }.joined(separator: ", "))
+        guard let post = request("/echo", "POST") else { return }
+        check(
+            "…the XMLHttpRequest's POST with the headers the page set and its body",
+            post.requestHeader("Authorization") == "Bearer \(bearer)" && String(decoding: post.body ?? Data(), as: UTF8.self).contains(password)
+                && post.url.query?.contains(queryToken) == true,
+            "\(post.requestHeaders) \(post.bodySize)")
+        let failed = session.network.log.failedCount
+        browser.showConsoleArea(.network)
+        check(
+            "…its failed requests counted on the strip", failed >= 2 && browser.networkButtonTitle.contains("✕ \(failed)"),
+            "\(failed): \(browser.networkButtonTitle)")
+        let panel = browser.networkPanel
+        check(
+            "the Network tab says the log is by script", await eventually(3) { panel.summaryText.contains("by script") && panel.rows.contains { $0.id == post.id } },
+            panel.summaryText)
+        let secrets = [bearer, queryToken, password]
+        panel.copyCurl(post, withCredentials: false)
+        let plain = ImagePaste.pasteboard.string(forType: .string) ?? ""
+        check(
+            "…Copy as cURL masks its credentials as the delegate's",
+            plain.contains("-X 'POST'") && plain.contains("Authorization: ••••••") && !secrets.contains { plain.contains($0) }, plain)
+        let list = await tool("browser_network", [:])
+        check(
+            "browser_network says it is by script and lists failed first",
+            list.hasPrefix(BrowserNetworkRecorder.scriptNote) && list.contains("Failed (") && list.contains("POST 200 xhr")
+                && (list.range(of: "GET 404").map { $0.lowerBound < list.range(of: "POST 200")!.lowerBound } ?? false), list)
+        let detail = await tool("browser_network", ["id": post.id])
+        check(
+            "…masked, with no credential or body", detail.contains("Authorization: ••••••") && !(secrets + ["Ada"]).contains { list.contains($0) || detail.contains($0) },
+            list + "\n" + detail)
+    }
 }
 #endif

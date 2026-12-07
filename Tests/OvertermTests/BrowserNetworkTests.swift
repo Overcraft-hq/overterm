@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import XCTest
 
 @testable import Overterm
@@ -240,17 +241,106 @@ final class BrowserNetworkMaskingTests: XCTestCase {
             for secret in Self.secrets { XCTAssertFalse(text.contains(secret), "\(secret) in:\n\(text)") }
             XCTAssertFalse(text.contains("Ada"), "no body: \(text)")
         }
+        browser.byScript = true
+        let byScript = await call([:])
+        XCTAssertTrue(byScript.hasPrefix(BrowserNetworkRecorder.scriptNote) && byScript.contains("Failed (1)"), byScript)
         browser.available = false
         let unavailable = await call([:])
         XCTAssertEqual(unavailable, BrowserNetworkRecorder.unavailableText)
     }
 
-    /// The delegate missing: nothing called, the recorder says so.
+    /// The delegate missing and nowhere for scripts: nothing called, the
+    /// recorder says so.
     func testWithoutTheDelegateNothingIsCalled() {
         let recorder = BrowserNetworkRecorder()
         XCTAssertFalse(recorder.attach(to: NSObject()))
         XCTAssertFalse(recorder.isAvailable)
+        XCTAssertNil(recorder.source)
         recorder.detach(from: NSObject())
+    }
+
+    /// The delegate missing (an object that doesn't answer the setter): the
+    /// fallback's two scripts, the page's wrapper saying nothing to the app.
+    func testWithoutTheDelegateTheScriptsRecord() {
+        let recorder = BrowserNetworkRecorder()
+        let scripts = WKUserContentController()
+        XCTAssertTrue(recorder.attach(to: NSObject(), scripts: scripts))
+        XCTAssertTrue(recorder.isAvailable)
+        XCTAssertEqual(recorder.source, .script)
+        XCTAssertEqual(scripts.userScripts.count, 2)
+        let world = scripts.userScripts[0].source, page = scripts.userScripts[1].source
+        XCTAssertTrue(world.contains("messageHandlers.\(BrowserNetworkScript.handlerName)"), "Overterm's world posts to the app")
+        XCTAssertFalse(page.contains("messageHandlers"), "the page's world has no way to the app")
+        XCTAssertTrue(page.contains("window.fetch = function") && page.contains("XHR.prototype.send = function"))
+        func eventName(_ source: String) -> String? {
+            source.range(of: "overterm-network-[0-9a-f]{32}", options: .regularExpression).map { String(source[$0]) }
+        }
+        let event = eventName(page)
+        XCTAssertNotNil(event)
+        XCTAssertTrue(world.contains(event ?? "-"), "the world listens for the page's own event")
+        let other = WKUserContentController()
+        let second = BrowserNetworkRecorder()
+        second.attach(to: NSObject(), scripts: other)
+        XCTAssertNotEqual(event, eventName(other.userScripts[1].source), "a page's event name is its own")
+        second.detach(from: NSObject())
+        recorder.detach(from: NSObject())
+    }
+
+    /// Where WebKit's delegate answers, the fallback can still be forced:
+    /// the scenario's way to run it on this macOS.
+    func testTheFallbackCanBeForced() {
+        let recorder = BrowserNetworkRecorder()
+        let webView = WKWebView()
+        let scripts = webView.configuration.userContentController
+        BrowserNetworkRecorder.prefersDelegate = false
+        defer { BrowserNetworkRecorder.prefersDelegate = true }
+        XCTAssertTrue(recorder.attach(to: webView, scripts: scripts))
+        XCTAssertEqual(recorder.source, .script)
+        recorder.detach(from: webView)
+    }
+
+    /// The scripts' messages, as the page's world could make them: checked
+    /// field by field, the rows the delegate's would be, failed first and
+    /// masked in what an agent reads.
+    func testTheScriptsMessagesAreRowsMaskedAsTheDelegates() {
+        XCTAssertNil(BrowserNetworkScript.event(from: "text"))
+        XCTAssertNil(BrowserNetworkScript.event(from: ["t": "sent", "id": 1]), "no address")
+        XCTAssertNil(BrowserNetworkScript.event(from: ["t": "other", "id": 1]))
+        XCTAssertNil(BrowserNetworkScript.event(from: ["t": "done", "id": -4]))
+        let recorder = BrowserNetworkRecorder()
+        recorder.preserves = { false }
+        let messages: [[String: Any]] = [
+            ["t": "sent", "id": 1, "url": "http://localhost:3000/", "method": "GET", "kind": "document", "main": true, "headers": [], "size": 0, "at": 1_000],
+            [
+                "t": "sent", "id": 2, "url": "http://localhost:3000/api?access_token=\(Self.queryToken)", "method": "POST", "kind": "xhr", "main": true,
+                "headers": [["Authorization", Self.bearer], ["Content-Type", "application/json"]],
+                "body": "{\"name\":\"Ada\",\"password\":\"\(Self.password)\"}", "size": 40, "at": 1_010,
+            ],
+            ["t": "sent", "id": 3, "url": "http://localhost:3000/app.css", "kind": "stylesheet", "headers": [], "at": 1_020],
+            ["t": "done", "id": 3, "status": 200, "headers": [], "at": 1_030],
+            ["t": "done", "id": 2, "status": 500, "headers": [["Set-Cookie", "sid=abc-session-def"]], "mime": "application/json", "at": 1_040],
+            ["t": "done", "id": 1, "at": 1_050],
+            ["t": "sent", "id": 4, "url": "http://localhost:3000/gone", "kind": "fetch", "headers": [], "at": 1_060],
+            ["t": "done", "id": 4, "error": "Load failed", "at": 1_070],
+        ]
+        for message in messages { if let event = BrowserNetworkScript.event(from: message) { recorder.apply(event) } }
+        let log = recorder.log
+        XCTAssertEqual(log.requests.map(\.url.path), ["/", "/api", "/app.css", "/gone"])
+        XCTAssertEqual(log.requests.map(\.kind), [.document, .xhr, .stylesheet, .fetch])
+        XCTAssertTrue(log.requests.allSatisfy { $0.loadID >= BrowserNetworkScript.idBase }, "never a WebKit id")
+        XCTAssertEqual(log.failedCount, 2)
+        let post = log.requests[1]
+        XCTAssertEqual(post.requestHeaders.map(\.name), ["Authorization", "Content-Type"])
+        XCTAssertTrue(String(decoding: post.body ?? Data(), as: UTF8.self).contains(Self.password), "the person's detail has the body")
+        XCTAssertEqual(post.started, Date(timeIntervalSince1970: 1.010))
+        let list = BrowserNetworkText.agentList(log, page: "p", filter: BrowserNetworkFilter(), limit: 10, shown: \.absoluteString)
+        XCTAssertTrue(list.range(of: "#2 POST 500")!.lowerBound < list.range(of: "#1 GET")!.lowerBound, "failed first: \(list)")
+        XCTAssertTrue(list.contains("Load failed"), list)
+        let detail = BrowserNetworkText.agentDetail(post, shown: \.absoluteString)
+        let curl = BrowserNetworkText.curl(post, withCredentials: false)
+        for text in [list, detail, curl] {
+            for secret in ["s3cr3t-bearer-value-9f8e7d", Self.queryToken, Self.password, "abc-session-def"] { XCTAssertFalse(text.contains(secret), "\(secret) in:\n\(text)") }
+        }
     }
 }
 
@@ -258,9 +348,10 @@ final class BrowserNetworkMaskingTests: XCTestCase {
 private final class NetworkBrowser: AgentBrowser {
     var log = BrowserNetworkLog()
     var available = true
+    var byScript = false
     var currentURL: URL? { URL(string: "http://localhost:3000/") }
     func networkLog(ofTab index: Int?) -> BrowserNetworkReading? {
-        index == nil ? BrowserNetworkReading(log: log, available: available, url: currentURL) : nil
+        index == nil ? BrowserNetworkReading(log: log, available: available, url: currentURL, byScript: byScript) : nil
     }
     func navigate(_ url: URL, timeout: TimeInterval) async throws {}
     func snapshot() async throws -> String { "" }

@@ -60,7 +60,7 @@ final class SettingsHeldTests: XCTestCase {
                 // DOCK-G1: each engine's class, writable and agents' writes.
                 "docker.engines",
                 // P11 (MCP-G1): where an agent's browser goes without asking.
-                "browser.agentHosts", "browser.agentScreenshotMasking",
+                "browser.agentHosts", "browser.agentScreenshotMasking", "browser.extensions",
                 // ERA-N8: status lines and questions, other worktrees' file names.
                 "agents.coordination", "agents.worktreeFileNames",
                 // MCP-G13: a file or a review opened for the person.

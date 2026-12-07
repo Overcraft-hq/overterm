@@ -96,6 +96,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package private(set) var lastFindMatched: Bool?
     /// The page's zoom when it isn't 100% (BROW-U12): pressed, back to 100%.
     private let zoomLevel = NSButton()
+    /// The web extensions' buttons, between the address and the camera (Stage 10).
+    package private(set) lazy var extensionBar = BrowserExtensionBar(tint: theme.text)
 
     package init(chrome: ChromeTheme, background: NSColor) {
         self.chrome = chrome
@@ -166,7 +168,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, cameraButton, ask, inspect, siteData, external, zoomButton, close]
+        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, inspect, siteData, external, zoomButton, close]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -295,7 +297,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 2),
             reload.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 2),
             field.leadingAnchor.constraint(equalTo: reload.trailingAnchor, constant: 6),
-            field.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -6),
+            field.trailingAnchor.constraint(equalTo: extensionBar.leadingAnchor, constant: -4),
+            extensionBar.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
+            extensionBar.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             cameraButton.trailingAnchor.constraint(equalTo: ask.leadingAnchor, constant: -2),
             field.heightAnchor.constraint(equalToConstant: 24),
             field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
@@ -460,6 +464,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             updateConsole([])
             updateNetwork(BrowserNetworkLog(), available: true)
         }
+        extensionBar.show(session, in: workspace)
         let showsEmpty = session?.url == nil
         empty.isHidden = !showsEmpty
         if showsEmpty { fillEmpty(ports: ports) }
@@ -499,6 +504,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         if let combo = KeyCombo(event: event), let command = KeyCommands.all.first(where: { $0.browser && Keybindings.shared.key(for: $0) == combo }) {
             return performBrowserCommand(command.id)
         }
+        // An extension's command bound to this key (Stage 10).
+        if BrowserExtensions.shared.performCommand(for: event) { return true }
         let flags = event.modifierFlags.intersection([.command, .control, .shift, .option])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (flags, key, event.keyCode) {
@@ -1159,7 +1166,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         networkButton.attributedTitle = title
         networkButton.setAccessibilityLabel(available ? "Network: \(log.requests.count) requests, \(failed) failed" : "Network: unavailable")
         networkButton.toolTip = available ? "The page's requests — failed ones counted" : BrowserNetworkRecorder.unavailableText
-        if isConsoleOpen && showsNetwork { networkPanel.update(log, available: available) }
+        if isConsoleOpen && showsNetwork {
+            networkPanel.byScript = session?.network.source == .script
+            networkPanel.update(log, available: available)
+        }
     }
 
     /// The Network button's words now — the scenario's.

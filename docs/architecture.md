@@ -3789,6 +3789,51 @@ for that one layout, and keeps the window's frame. Room is
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **Web extensions** (`Browser/Extensions/`, Stage 10; macOS 15.4 and
+  later, `BrowserExtensions.isAvailable` — below that Settings says so and
+  no page carries a controller): `BrowserExtensionHost` owns one
+  `WKWebExtensionController` for the app, its default store the shared
+  profile's. It is set on a page's configuration in `BrowserSession.init`
+  before the web view is made, and only while the list holds an extension
+  (with a controller even an empty one, the page's world has a `browser`
+  object a site could see). Every `BrowserWorkspace` is an extension
+  window (`ExtensionWindow`) and each page a tab (`ExtensionTab`): the
+  workspace tells the host a page opened, closed or was selected, the host
+  follows each page's address, title and loading, and the column showing
+  a workspace focuses its window (`BrowserExtensionBar.show`). A Private
+  Page — a page whose store is in memory and is neither the shared one
+  nor a checkout's (`BrowserExtensions.isPrivate`) — gets the controller
+  only when an extension allowed there runs, and is then a private window
+  of its own. The list (`BrowserExtensionStore`, `browser-extensions.json`
+  in the support folder) keeps each extension's folder — loaded in place;
+  a `.zip` opened by `ditto` into `BrowserExtensions/<id>` —, on or off,
+  the API permissions it was turned on with, the sites granted (a day or
+  always) and refused, and Private Pages. Its `id` is the context's
+  `uniqueIdentifier` and the host of its fixed `baseURL`, so
+  `storage.local` lasts across launches (WebKit's folder for the user's
+  controller, `Configuration(identifier:)` with a fixed UUID; an isolated
+  run's in its own support folder through the guarded
+  `_setStorageDirectoryPath:`, else in memory). Each record's digest is
+  sealed in the keychain (`KeychainExtensionSeal`; memory in an isolated
+  run): one written outside Overterm is held off, its sites forgotten,
+  until the person turns it on in Settings, and `browser.extensions` is
+  held when edited outside — an agent can neither add nor turn on nor
+  grant one, and no MCP tool names extensions. Sites are never granted in
+  advance: the toolbar's button (`BrowserExtensionBar`: icon, label,
+  badge, a dot while it waits for this site) asks when pressed
+  (`BrowserExtensionSites`, pure: Allow for One Day, Always on This
+  Website, Don't Allow), as do WebKit's three `promptForPermission…`
+  calls; every website only from Settings. Grants are given to WebKit
+  whole each load (`grantedPermissionMatchPatterns`): it keeps none of
+  its own across launches. The popup is WebKit's popover, shown from the
+  button; options pages and `tabs.create` open as pages of the workspace
+  showing; a command's key reaches `performCommand(for:)` while the
+  browser has the keyboard; a `devtools_page` runs when the page's
+  inspector opens (contexts are `isInspectable`). Native messaging is
+  denied. `runtime.onInstalled`: WebKit counts every load within 5 s of
+  making the controller as the browser starting (`onStartup`, never an
+  install — `freshlyCreatedTimeout` in WebKit's source), so an extension
+  added in Settings is loaded after that window.
 - **A page's basics** (browser plan, Stage 2; `BrowserSession+PageBasics`):
   everything a page waits on the person for is a `BrowserPageDialog`
   (pure: its title, words, buttons, and the sentence an agent reads) queued
@@ -3844,8 +3889,23 @@ for that one layout, and keeps the window's frame. Room is
   whether or not the inspector is open: method, address, type, status,
   timing, request and response headers, a request's body (64 KB each, 2 MB
   a page, older ones let go first); never a response's body. Without the
-  selector the Network tab and `browser_network` say the log is
-  unavailable on this macOS and point to the inspector's Network tab.
+  selector the fallback records by script (`BrowserNetworkScript`, the
+  analysis's 3.2): a `fetch`/`XMLHttpRequest` wrapper in the page's world —
+  the only world whose `fetch` the page calls — says each request and its
+  end as a JSON string on a `CustomEvent` named for that page alone
+  (`overterm-network-<uuid>`), and a listener in Overterm's own content
+  world (`OvertermNetwork`, out of the page's reach, the only one that can
+  post to the app's handler) takes them, adds the document and every other
+  load from `PerformanceObserver` resource timing (address and time, no
+  headers), and posts them; `BrowserNetworkScript.event` checks and bounds
+  every field, ids above WebKit's. The rows are the delegate's: the same
+  log, failed first, masked the same way; the request headers are only
+  those the page set, and a page could add rows to its own log, never read
+  another's. The Network tab says "by script" and `browser_network` starts
+  with the same note. `BrowserNetworkRecorder.prefersDelegate` off makes a
+  new page take the fallback where the delegate is there — the `browser`
+  scenario's second page. With neither, the tab and `browser_network` say
+  the log is unavailable and point to the inspector's Network tab.
   Memory only: at most 1,000 requests a page — past it the oldest
   successful ones go first, failed ones outlive them —, a new main-frame
   document starting a new log unless Preserve Log is on, dropped with the
