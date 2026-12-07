@@ -325,6 +325,11 @@ extension E2ERunner {
         }
         detectOcclusion(false)
         defer { detectOcclusion(true) }
+        func visibility() async -> String {
+            await withCheckedContinuation { (done: CheckedContinuation<String, Never>) in
+                webView.evaluateJavaScript("document.visibilityState") { value, _ in MainActor.assumeIsolated { done.resume(returning: (value as? String) ?? "unread") } }
+            }
+        }
         session.load(URL(string: "\(server.baseURL)/basics.html")!)
         guard await eventually(5, { session.title == "Basics" && !session.isLoading }) else { return check("the basics page again", false) }
         BrowserMediaGrants.shared.forgetAll()
@@ -346,6 +351,13 @@ extension E2ERunner {
         // page, not an agent's step (`agentActing` refuses those).
         let actingBefore = session.agentActing()
         check("no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() }, "acting before the wait \(actingBefore)")
+        // WebKit hears of the window's state on its own time: visible first.
+        var visible = await visibility()
+        for _ in 0..<50 where visible != "visible" {
+            await pause(0.1)
+            visible = await visibility()
+        }
+        check("the page counts itself visible", visible == "visible", visible)
         ask("{video: true}")
         guard let camera = await asked(.camera) else {
             let view = session.webView
