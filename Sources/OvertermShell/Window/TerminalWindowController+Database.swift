@@ -159,6 +159,12 @@ extension TerminalWindowController {
     /// A query from the panel (Select Top 100): written at the end of the
     /// console and run there, so it stays with what else was run.
     package func runInDatabaseConsole(_ connection: DatabaseConnection, _ sql: String) {
+        putInDatabaseConsole(connection, sql, run: true)
+    }
+
+    /// `sql` written at the end of `connection`'s console, the caret at it —
+    /// run there when `run`, else left for ⌘↩.
+    package func putInDatabaseConsole(_ connection: DatabaseConnection, _ sql: String, run: Bool, range: TimeRange? = nil) {
         openDatabaseConsole(connection) { editor in
             guard let buffer = editor.active, let console = buffer.sqlConsole else { return }
             let text = buffer.storage.string
@@ -170,6 +176,8 @@ extension TerminalWindowController {
             editor.textView.setSelectedRange(NSRange(location: start, length: 0))
             editor.textView.scrollRangeToVisible(NSRange(location: start, length: 0))
             editor.save(buffer, overwriting: false)
+            if let range { console.session?.range = range }
+            guard run else { return }
             // A Redis one may be two lines (SELECT, then VIEW): each its own command.
             let commands = connection.kind.statements(in: sql).map { (sql as NSString).substring(with: $0) }
             console.run(commands.isEmpty ? [sql] : commands)
@@ -323,14 +331,16 @@ extension TerminalWindowController {
         runInDatabaseConsole(tempo, id)
     }
 
-    /// A response's request or trace id (API-N7): the lines that name it,
-    /// in the first Loki connection's console.
+    /// A response's request or trace id (API-N7): a search for the lines
+    /// that name it, put in the first Loki connection's console over the
+    /// last hour — not run: a filter over every stream is a scan of the
+    /// whole store, so ⌘↩ is the person's, the window theirs to narrow.
     package func searchLoki(for id: String) {
         guard let loki = DatabaseModel.shared.store.connections.first(where: { $0.kind == .loki }) else {
             reportDatabaseError(DatabaseError.failed("\(id) — add a Loki connection (Database ▸ + ▸ Loki) to search its logs here."))
             return
         }
-        runInDatabaseConsole(loki, APITraceIDs.lokiQuery(id))
+        putInDatabaseConsole(loki, APITraceIDs.lokiQuery(id), run: false, range: .h1)
     }
 }
 
