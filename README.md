@@ -281,6 +281,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌥⌘A / ⌃⌘A | Activity / a process or port |
 | ⌥⌘T · ⌥⌘K | Today's note · the notes graph |
 | ⇧⌘B · ⌥⌘U | Browser · usage |
+| ⌥⌘I · ⌥⌘C · ⇧⌘C | In the browser: its Web Inspector · the inspector's Console · pick an element |
 | ⇧⌘E | Tab Peek (or three fingers down) |
 | ⌃⇧⌘P | Presentation mode |
 | ⌘↑ / ⌘↓ · ⇧⌘K | The previous / next command in the terminal · clear the screen |

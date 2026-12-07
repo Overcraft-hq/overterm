@@ -93,6 +93,11 @@ extension EditorViewController: CodeTextViewHost {
             hideTransientUI()
             return true
         }
+        // The parameter hints go; vim still hears its Esc.
+        if !equivalent, combo == KeyCombo(key: "escape"), signatureHelpActive {
+            dismissSignatureHelp()
+            if vim == nil { return true }
+        }
         if !equivalent, let vim, let key = Self.vimKey(event), vim.handle(key) {
             updateVimChrome()
             return true
@@ -137,6 +142,10 @@ extension EditorViewController: CodeTextViewHost {
             toggleConflictPanes()
         case "editor.showHover": showHover(at: textView.selectedRange().location, fromKeyboard: true)
         case "editor.complete": triggerCompletion(manual: true)
+        case "editor.parameterHints":
+            guard server(for: buffer)?.capabilities?.signatureHelp == true else { return false }
+            signatureAnchor = nil
+            requestSignatureHelp(trigger: nil, isRetrigger: false)
         case "editor.format":
             if !Self.hooks.format.contains(where: { $0(self, buffer) }) { formatDocument {} }
         case "editor.toggleComment":
@@ -171,14 +180,22 @@ extension EditorViewController: CodeTextViewHost {
         case "editor.markdownPreview":
             guard buffer.language?.id == "markdown" else { return false }
             toggleMarkdownPreview()
+        case "editor.markdownBold", "editor.markdownItalic", "editor.markdownToggleTask":
+            guard buffer.language?.id == "markdown", !buffer.isReadOnly else { return false }
+            let edit =
+                id == "editor.markdownToggleTask"
+                ? NoteWriting.toggleTask(in: text, selections: selections)
+                : NoteWriting.emphasis(id == "editor.markdownBold" ? "**" : "_", in: text, selections: selections)
+            if let edit { apply(edit) }
         case "editor.inlineDiff":
             guard canShowInlineDiff(buffer) else { return false }
             toggleInlineDiff()
+        // The inline diff's changes, else the gutter's against HEAD (EDIT-G10).
         case "editor.nextChange", "editor.previousChange":
-            guard buffer.inlineDiff != nil else { return false }
+            guard buffer.inlineDiff != nil || buffer.gitBase != nil else { return false }
             stepInlineDiff(forward: id == "editor.nextChange")
         case "editor.revertHunk":
-            guard buffer.inlineDiff != nil else { return false }
+            guard buffer.inlineDiff != nil || buffer.gitBase != nil else { return false }
             revertInlineHunk()
         case "editor.closeFile":
             guard !closeFilePassesOn else { return false }
@@ -203,6 +220,7 @@ extension EditorViewController: CodeTextViewHost {
             "editor.format", "editor.toggleComment", "editor.moveLineUp", "editor.moveLineDown", "editor.duplicateLineUp",
             "editor.duplicateLineDown", "editor.deleteLine", "editor.insertLineBelow", "editor.insertLineAbove", "editor.joinLines",
             "editor.indent", "editor.outdent", "editor.acceptOurs", "editor.acceptTheirs", "editor.acceptBoth", "editor.revertHunk",
+            "editor.markdownBold", "editor.markdownItalic", "editor.markdownToggleTask",
         ]
         return KeyCommands.all.filter { command in
             guard command.editor, command.id != "editor.goToFile" else { return false }
@@ -214,14 +232,16 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.markResolved": return activeIsConflicted
             case "editor.conflictPanes": return !conflictHunks.isEmpty
             case "editor.toggleComment": return commentStyle(for: buffer) != nil
-            case "editor.markdownPreview": return buffer.language?.id == "markdown"
+            case "editor.markdownPreview", "editor.markdownBold", "editor.markdownItalic", "editor.markdownToggleTask":
+                return buffer.language?.id == "markdown"
             case "editor.inlineDiff": return canShowInlineDiff(buffer)
-            case "editor.nextChange", "editor.previousChange", "editor.revertHunk": return buffer.inlineDiff != nil
+            case "editor.nextChange", "editor.previousChange", "editor.revertHunk": return buffer.inlineDiff != nil || !buffer.gitMarks.isEmpty
             case "terraform.validate": return buffer.terraformPart != nil
             // A console's: only under a `.sql` file's console.
             case "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults": return buffer.consolePart != nil
             case "editor.nextFile", "editor.previousFile": return buffers.count > 1
             case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty
+            case "editor.parameterHints": return server(for: buffer)?.capabilities?.signatureHelp == true
             default: return true
             }
         }
@@ -257,7 +277,12 @@ extension EditorViewController: CodeTextViewHost {
             handled = true
         }
         // After the text view has typed it, when it types it.
-        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.didType(text) } }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.didType(text)
+                self?.signatureHelpAfterTyping(text)
+            }
+        }
         return handled
     }
 
@@ -679,7 +704,7 @@ extension EditorViewController: CodeTextViewHost {
             saveDocument(nil)
             closeBuffer(at: activeIndex)
         case "wa", "wall":
-            for buffer in buffers where buffer.document.isDirty { save(buffer, overwriting: false) }
+            saveAll()
         case "qa", "qall":
             requestClose()
         case "noh", "nohlsearch":

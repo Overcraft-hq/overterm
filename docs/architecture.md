@@ -2206,7 +2206,7 @@ walks the closing panes' trees itself, on the main thread, at the close
   line a process and remote end, counted, ≤ 500, those past it said below
   the list — a remote address on the page only, never in a row's id. A
   loopback listener a tunnel client (cloudflared, ngrok, `ssh -R`…) is
-  connected to reads "forwarded by", from every pair, listed or not.
+  connected to reads "published by" in orange (ACT-G9; its outside address not read, D-18), from every pair, listed or not.
   Apps', macOS's and known holders' listeners in the ephemeral range
   (`net.inet.ip.portrange.first`) fold into one line; a tab's, a server
   of the user's elsewhere and a launchd job's never do, and a filter
@@ -2266,7 +2266,7 @@ walks the closing panes' trees itself, on the main thread, at the close
   -D` a SOCKS proxy — past an interpreter running the tool's script,
   never run (`ActivityPortRow.target`, after the owner's words). An `ssh
   -R` that reaches a local server says where it is published on that
-  server's row ("forwarded by ssh -R to relay:8080 (pid N)").
+  server's row ("published by ssh -R to relay:8080 (pid N)").
 - **Unix-socket listeners** (D-32, `activity.unixSockets`, off): the walk
   keeps a listening unix socket's path (`SO_ACCEPTCONN`, `unsi_addr`,
   `SocketRecord.path`), and Listening lists the user's as rows
@@ -2434,8 +2434,11 @@ walks the closing panes' trees itself, on the main thread, at the close
   will keep running and what its shell decides (`ActivitySurvivors`, pure),
   a checkbox each, all unticked: ticked ones stopped by identity after the
   close, unticked ones kept; under "only when something is running" a
-  tagged survivor counts (`hasSurvivors`), and the window's close and the
-  quit question name what goes on running (`survivorsListed`); a terraform
+  tagged survivor counts (`hasSurvivors`). The window's close and the quit
+  question list them by tab from the latest census, a checkbox each
+  (`survivorsByTab`, `ActivitySurvivors.grouped`; ACT-G1): the ticked read
+  again and stopped before the window or the app goes (`stopTicked`; the
+  quit held with `.terminateLater`, 3 s at most); a terraform
   tool is named, never a checkbox. Removing a worktree lists what
   runs in it by folder or open file (`WorktreeProcesses`: one census, then
   each process's folder and its descriptors' paths — the kernel's
@@ -3627,7 +3630,13 @@ like Zed needs a GPU renderer.
   or among the servers Zed downloaded. Full-text sync, debounced, flushed
   before any request; UTF-16 positions. Diagnostics, completion (with the
   file's own words, `CompletionMatch`), hover, definition, references,
-  symbols, formatting. PHP's is Intelephense (`npm i -g intelephense`),
+  symbols, formatting, and parameter hints (EDIT-G4,
+  `EditorViewController+SignatureHelp`: `signatureHelp` asked at the
+  server's trigger characters and again at every character while they
+  show, its answer placed by `LSP.SignatureHelp` and said by
+  `SignatureHelpText`, both pure, in `SignatureHelpPopup` over the caret —
+  a panel that never takes the keyboard; gone at Esc, an empty answer, or
+  the caret off the call's line or before its start). PHP's is Intelephense (`npm i -g intelephense`),
   else Phpactor, rooted at `composer.json`. Nothing launches in tests or isolated runs unless
   `discoveryOverride` hands in a fake.
   - **Watched files.** The client says it can watch
@@ -3700,6 +3709,35 @@ driving it are in the same window as the code.
 
 - **WebKit, the system's**: a WKWebView per page — nothing bundled. Web
   Inspector is the toolbar's 🔨 (or a right-click).
+- **Web Inspector, first-class** (`BrowserInspector`, browser Stage 1;
+  docs/design/browser/spikes.md, Section 2): Safari's own, through
+  WebKit's private `_inspector` — every call guarded by `responds(to:)`,
+  nothing from a "for testing" header, never `attach` or `detach` (they
+  write the dock side into the app's defaults). ⌥⌘I, ⌥⌘C (its Console) and
+  ⇧⌘C (element selection) are `KeyCommand`s scoped to the browser
+  (`KeyCommand.browser`): `BrowserViewController.handleKey` takes them
+  before the menu while the browser has the keyboard, View ▸ Web Inspector's
+  items carry no key, and Ghostty keeps ⌥⌘I in the terminal. The page's
+  web view sits in a frame-based container (`pageContainer`) named with
+  `_setInspectorAttachmentView:`, so WebKit docks the inspector beside it
+  in the page area; the side and the size are WebKit's, one for the app,
+  set by the inspector's own buttons and divider. Open or shut is the
+  page's (`BrowserSession.inspectorWanted`): read from the inspector when
+  the page leaves the screen — parked, the column shut, narrowed or given
+  to the simulator — then closed, and opened again when the page shows if
+  it fits (`BrowserInspectorMemory`); `setZoomed` closes it before the
+  column narrows. Leaving wide grew the window (1400 → 2140 pt), which
+  Spike P1 put down to the docked inspector; measured again it grew with
+  none: the terminal's column holds least (250), so uncollapsing it could
+  take nothing from the wide column (255) and the split view widened the
+  window. `setZoomed` now drops the zoomed column's holding priority below
+  every other while the rest come back, holds it at its width from before
+for that one layout, and keeps the window's frame. Room is
+  `BrowserInspectorPlace`: under 500 pt WebKit only opens its own window,
+  so the person's press widens the column first; after `show`, a page left
+  under 320 × 160 widens it too. Without `_setInspectorAttachmentView:`
+  WebKit docks where it likes or opens its window; without `_inspector`
+  the right-click's Inspect Element is the way in.
 - **Cookies and site data** (`BrowserDataStores`, BROW-G8): one store
   shared by every page — WebKit's default, as before — or, with
   Settings ▸ Browser ▸ Cookies and site data (`browser.isolation`), one
@@ -3769,7 +3807,7 @@ driving it are in the same window as the code.
   page keeps its question until it shows (`BrowserWebView` says when it
   moves between windows), and a closing page cancels what is still open,
   since WebKit waits on every answer. JavaScript's `alert`, `confirm` and
-  `prompt`; the file chooser (`runOpenPanelWith`, an `NSOpenPanel` sheet);
+  `prompt`; the file chooser (`runOpenPanelWith`, an `NSOpenPanel` sheet at the tab's checkout or folder — `BrowserWorkspace.fileFolder`);
   HTTP Basic and Digest (`BrowserAuthRequest`: realm, "sent readable" over
   plain HTTP, asked again after a wrong answer up to three times) — the
   credential goes to WebKit `.forSession`, never into a log or the console,
@@ -3970,7 +4008,13 @@ driving it are in the same window as the code.
   again only when the filter or the page changes (BROW-U6). No JavaScript
   prompt: Web Inspector has one.
 - **Reload on save** (off by default): an editor save, or the checkout's
-  files changing under an agent, reloads a local page.
+  files changing under an agent, reloads a local page. A page's tab menu
+  turns it on or off for that page alone (`BrowserSession.reloadsOnSave`,
+  memory only), and `browser.reloadPatterns` names the files that matter
+  (`BrowserReload`, pure: a name pattern, or a path matched at its end;
+  the files are the saved one, or those whose entry in the changes moved
+  since the last read, `changedPaths`). Only the showing page of the
+  selected tab reloads; a dev server's own hot reload isn't detected.
 - **Agents** (`BrowserBridge`, `BrowserMCP`): an MCP server (streamable
   HTTP, JSON answers) on 127.0.0.1, a random port, one path per pane —
   `/mcp/<the pane's OVERTERM_TAB_ID>` — so an agent reaches its own tab's
@@ -4011,9 +4055,25 @@ driving it are in the same window as the code.
   be. Each pane gets `OVERTERM_MCP_CONFIG`, a Claude Code
   config file (0600) written for it, and Overterm starts `claude` with
   `--mcp-config "$OVERTERM_MCP_CONFIG"`. Tools: navigate, snapshot (text and
-  the controls, each with a ref), click, type, screenshot, console,
-  evaluate, back, reload, and the tabs (list, new, select, close). Ask
-  Agent (✦) sends a page's address, errors and a screenshot the ⌘L way.
+  the controls, each with a ref), click, type, press, wait, screenshot,
+  console, network, evaluate, back, reload, and the tabs (list, new,
+  select, close). Ask Agent (✦) sends a page's address, errors and a
+  screenshot the ⌘L way.
+- **The snapshot** (BROW-G7): `BrowserSession.rootsScript` walks the
+  document, each open shadow root and each same-origin frame (a frame
+  from another site counted and said unread; 200 roots, 30,000 elements
+  at most), and refs are found in all of them (`overtermFind`). Each
+  control says its state — checked, mixed, pressed, selected,
+  expanded/collapsed, open/closed, disabled, read-only, required, invalid,
+  in a component, in a frame — and a select its first 20 choices, the
+  chosen marked (never a secret field's). Past 300 controls the rest are
+  counted ("N more controls not listed"), and text past 8,000 characters
+  says it was cut. `browser_press` (`BrowserKeys`, pure) dispatches a
+  key's events on a ref or the focused control — a script's events carry
+  no default action, so only Enter's (submit a field's form, press a
+  button or link) and Space's on a button are done by hand.
+  `browser_wait` looks every 200 ms (`BrowserSession.waitFor`) for text or
+  a selector matching something visible, up to 30 s, through loads.
 - **How a call that gets no answer ends** (MCP-U6): one rule for every
   feature. A call the agent made wrong — a missing or malformed argument,
   an unknown tool — is a JSON-RPC error (-32602); what the tool decided —
@@ -4128,10 +4188,22 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   collection's, each folder's, then the request's headers (the nearest
   wins, case aside), auth from the request or inherited from the nearest
   folder that sets one, every body Bruno has — so tests and Copy as cURL
-  see exactly what Send would. AWS, digest, NTLM and OAuth 2 are kept in
-  the file and say "run with bru". One `URLSession` per collection keeps
+  see exactly what Send would. AWS Sig v4 is signed in the plan, last,
+  over its headers and body (`APIRequestPlan.signAWS` through `S3Signer`,
+  the path encoded twice but for S3; `Context.signedAt` fixes the moment
+  for tests; a profile isn't read from `~/.aws` — API-G4). Digest, NTLM
+  and OAuth 2 are kept in the file and say "run with bru". One `URLSession` per collection keeps
   its cookies together; its delegates are plain classes, called on the
-  session's queue (CLAUDE.md).
+  session's queue (CLAUDE.md). A body is read as it comes
+  (`bytes(for:)`): a `text/event-stream` response's events
+  (`APIEventParser`, the HTML standard's rules) are handed on one by one
+  (`onEvent` → `APIWorkspace.streaming`, the response pane's live list),
+  with the time to the first; Stop ends it, the events that came kept as
+  the response (`streamEnd`), which then has an Events tab (API-G11).
+  WebSocket requests are a later step. A collection's cookies are listed
+  by name and domain in a request's … menu — one deleted, or all — and
+  the `Cookie` header the session added is the timeline's
+  (`APIResponse.sentCookie`, API-G6).
 - **Scripts and tests** (`APIScriptRuntime`, `APIScriptPrelude`,
   `APIExecution`): each script in a fresh JavaScriptCore context on a
   queue of its own, with JSC's execution time limit (looked up with
@@ -4142,7 +4214,11 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   request as written (variables filled in after them), the request as they
   left it, `vars:post-response`, post-response scripts, the assert block,
   tests — "sandwich" or "sequential" as `bruno.json`'s `scripts.flow` says.
-  `require` of an npm package says to use bru; with bru installed, the
+  `require` of an npm package says to use bru, and so does any `bru.*`
+  call Overterm lacks (API-G5: `sendRequest` and `runRequest` and the
+  cookie jar throw, the global environment's getters and setters and an
+  unknown name warn once, `sleep` returns at once saying it didn't
+  wait); with bru installed, the
   Runner's Run with bru runs the same in a terminal tab.
 - **In the editor** (`APIRequestModel`, `APIRequestView`,
   `EditorViewController+API`): a request `.bru` opens as a request over its
@@ -4161,14 +4237,24 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   media type, else the first bytes) — text with AppKit's find bar
   (`APICodeView.findable`, Edit ▸ Find…), an image, a PDF (PDFKit), or a
   note with the size of bytes that aren't text; Save Body As… writes the
-  bytes as they came (`writeBody`), never the indented text.
+  bytes as they came (`writeBody`), never the indented text. Each
+  response is kept for the session (`APIHistory`, `APIHistoryEntry`,
+  API-G3): the last 20 a request, bodies cut at 200,000 characters, in
+  memory only (`APIWorkspace.responseHistory`, following a rename); the
+  response bar's clock compares one with the latest by `LineDiff.unified`.
 - **The panel and the Runner** (`APIWorkspace`, `APIPanelView`,
   `APIRunner`): one workspace per window, following the checkout the
   selected tab shows, reading the disk only while its panel is on screen
   (`updateAPIVisibility`). A run of the collection or a folder goes to the
   right-hand pane's Runner tab — the slot the changes and the browser share
   — with `setNextRequest`, skip and stop honoured and a thousand steps at
-  most.
+  most. Its options row (`APIRunner.Options`, API-G8) stops at the first
+  failure, pauses between requests and goes round the list up to 100
+  times (each round its own rows; `setNextRequest` jumps within its
+  round); an agent's `api_run` takes none of them. Copy Report gives the
+  run as Markdown or JUnit XML (`APIRunReport`): statuses, times and
+  failing tests, never a URL or a body, every secret masked. A data file
+  feeding each round's variables is a later step.
 - **Importing** (`APIImport`, `OpenAPIImporter`, `PostmanImporter`,
   `HTTPFileImporter`, `CurlParser`, `APIDiscovery`): each importer makes
   an `APIImport`, written as the checkout's collection (`bruno/`) or as a
@@ -4176,7 +4262,13 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   YAML is read by the editor's tree-sitter grammar (`YAMLReader`). The
   panel offers what it finds: documents in the checkout, and the API the
   selected tab serves, asked for at the paths frameworks publish their
-  OpenAPI document at (localhost only; Settings can turn it off).
+  OpenAPI document at (localhost only; Settings can turn it off). Update
+  from OpenAPI (`OpenAPIUpdate`, API-G13) reads a document again against
+  the picked collection, matching requests to operations by method and
+  path (parameters as `{}`): what is new is added to the folder named
+  after the document, nothing there is written over, and what differs
+  or is gone is said in the import's strip. Insomnia, HAR and Postman
+  environments are later steps.
 - **Agents** (`APIMCP`): the browser's MCP server carries the API client's
   tools too — `api_collections`, `api_send`, `api_request`, `api_run` —
   about the agent's own tab's checkout (`agentAPI(forPane:)`). The server
@@ -4193,13 +4285,18 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   OPTIONS, and a run of a folder or of anything that changes something,
   is asked on production with the environment's name typed
   (`APIWorkspace.send`, `confirmRun` — the runner's Run Again too), then
-  sent to the environment asked about; elsewhere nothing is asked. An
+  sent to the environment asked about; a gRPC call is asked there every
+  time, its method saying nothing of whether it writes (`sendGRPC`,
+  `grpcQuestion`); elsewhere nothing is asked. An
   agent's call goes through `APIAgentGate` (pure): GET, HEAD and OPTIONS
   go, every other method and every `api_run` is asked through
   `MCPApprovals` naming the tab, the agent and the environment;
   production is refused — the agent reads why, nothing is sent — unless
   `api.agentProduction` (off, held when edited outside) lets it ask, and
   then every call is asked, the name typed.
+  The window has one Runner: an `api_run` while a run is going on is
+  refused (`APIMCP.runBusy`), before it is asked and again after — it
+  never cancels the user's (API-G9).
 
 ### GraphQL
 
@@ -4212,7 +4309,10 @@ sent with the request's own URL, headers and auth (`APIWorkspace.loadGraphQLSche
 AppKit's completion with nothing picked first): the place of the caret is
 read from the text alone — the type at each `{`, a field's parentheses, a
 type after `on` or a variable's colon — strings and comments skipped, so a
-query that doesn't parse yet still completes.
+query that doesn't parse yet still completes. Prettify lays the query out
+(`GraphQLFormat`, pure: tokens kept, only the space between them and
+GraphQL's ignored commas changed — a field a line, arguments ", " apart)
+and indents the variables (API-G12).
 
 ### MCP servers
 
@@ -4227,7 +4327,11 @@ Gemini CLI's `~/.gemini/settings.json` (`mcpServers`: `httpUrl`, `url`,
 `command`; `$VAR` and `${VAR}`, an unset one left as written).
 Servers added here are Overterm's (`MCPAddedServers`, `API/MCPServers.json`
 in its folder), their headers' and env's values in the keychain — and
-nothing goes into a Bruno collection, which has no MCP request.
+nothing goes into a Bruno collection, which has no MCP request. The
+client offers roots when there is a checkout and answers `roots/list`
+with it; a server's `notifications/*/list_changed` reads the inspected
+server's lists again (API-G14). Sampling and elicitation, answered by
+hand, and OAuth are later steps; any other request is refused.
 
 `MCPClient` (an actor) is JSON-RPC 2.0 over stdio (a process run with the
 user's shell environment, ended at quit), Streamable HTTP (its
@@ -4259,6 +4363,9 @@ triple quotes, as Bruno writes it). No gRPC library:
   gRPC's five-byte prefix, the status in the trailers (or the headers alone,
   trailers-only). TLS by ALPN h2, h2c to a local server; `grpc://` and
   `grpcs://` as Bruno reads them. Messages are handed on as they arrive.
+  A call says `grpc-accept-encoding: gzip`, and a message compressed so
+  is unpacked (`GRPCCompression`, pure: RFC 1952's wrapper, raw DEFLATE by
+  Compression, 64 MB at most; API-G10) — any other encoding is named.
 - **Where methods come from**: the collection's `.proto` files (the
   request's `protoPath`, else bruno.json's `protobuf`) compiled by the
   `protoc` on this Mac (`GRPCProtoc`, not shipped), else the server's
@@ -4289,9 +4396,16 @@ one (below).
 - **Writing** (`NoteWriting`, `NoteSlashCommands`, `NoteFolding`, pure): Return
   in a list, task or quote line begins the next item (a number one more, a
   task's box empty), an empty item ends the list; a URL pasted over a
-  selection is `[selection](url)`. `/` at a line's start offers what can go
+  selection is `[selection](url)`; Bold, Italic and Toggle Task (Markdown)
+  are the editor's commands (`editor.markdownBold`…, `NoteWriting.emphasis`,
+  `toggleTask` — Obsidian's toggle; no key by default, ⌘B being Toggle
+  Sidebar; NOTE-G3), in any Markdown file. `/` at a line's start offers what can go
   there — headings, lists, a callout, a fenced or runnable block, a table, a
-  notes table, the date — through the note completion's list. Fold Heading
+  notes table, the date — through the note completion's list. In the
+  properties block (`NoteCompletion.isInFrontmatter`, an unclosed one too)
+  it completes the keys the vault's notes use (`NotesIndex.propertyKeys`)
+  and tags in `tags:`, links still; `#` and `/` are YAML's there (NOTE-G11).
+  Fold Heading
   (⌘K) hides a heading's lines in Live Preview: `.noteFolded`, no glyphs,
   and `EditorLineHeight` gives a line all folded no height; the heading
   underlined dotted, the fold kept by the heading's level, text and
@@ -4369,6 +4483,15 @@ one (below).
   image, 20 MB at most; an isolated run only from this Mac) and hands it
   back as `data:` —, every one of them as the note draws with
   `notes.remoteImages`; a remote video or audio is a link to the browser.
+  The vault's own audio and video embedded (`![[clip.m4a]]`) is a player
+  (NOTE-G4), served by `NoteResources` by byte ranges
+  (`NoteResources.byteRange`, 206) as a player asks; a PDF embed and
+  `.canvas` files are still links. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
+  `notes.exportPDF`, no key; NOTE-G13) print this page —
+  `EditorViewController.printNote`: the reading view switched to first and
+  waited for, WebKit's `printOperation`, a PDF in pages by the print
+  system's save; `reader.css`'s `@media print` puts ink on white whatever
+  the theme.
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on
@@ -4383,6 +4506,16 @@ one (below).
   were written; a task ticked anywhere is its `[ ]` in the text (the open
   buffer's, else the file's); templates, daily notes, pasted images,
   terminal text and branch notes go where Obsidian's settings put them.
+  The + menu's New Note from Template lists the templates folder from the
+  index (`NotesModel.templateNotes`, no read) and fills the one picked as
+  Insert Template does; a branch note starts from the note
+  `notes.branchTemplate` names, `{{branch}}`, `{{repo}}` and `{{checkout}}`
+  filled in (`BranchNote.text(…template:)`, read off the main thread),
+  else Overterm's own properties (NOTE-G9). View ▸ Notes ▸ Previous and
+  Next Daily Note (`notes.previousDaily`/`nextDaily`, no key; NOTE-G8) step
+  from the daily note open — else today — to the nearest the vault has:
+  `DailyNotes` (pure) reads which paths are daily notes, by the folder and
+  format strictly, from the index's paths, nothing read.
 - **Quick Note** (`QuickNote`, pure; `TerminalWindowController+QuickNote`,
   NOTE-N4): View ▸ Notes ▸ Quick Note… and ⌘K, no key by default
   (`notes.quickNote`), open a one-line field in a popover over the
@@ -4417,7 +4550,12 @@ one (below).
   A change on the canvas goes back as the scene's text, the editor writes it
   into the buffer (`replaceText`, as a `.bru` request does) and saves a
   second later: a drawing has no Save to forget. A change on disk (Obsidian,
-  an agent) is redrawn. ⇧⌘V shows the text.
+  an agent) is redrawn. ⇧⌘V shows the text. View ▸ Notes ▸ Copy Drawing
+  as PNG / SVG and Export Drawing… (`notes.copyDrawingPNG`…, no key;
+  NOTE-G12) take Excalidraw's own `exportToBlob`/`exportToSvg`, light with
+  its background, through `DrawingView.exportImage`
+  (`callAsyncJavaScript`); Excalidraw's own Export and Save as Image are
+  hidden — they save through downloads the page has none of.
 
   A note embedding a drawing (`![[Board.excalidraw]]`) shows its picture:
   Swift hands the reading view the scene (`NoteRenderPayload.drawings`), and
@@ -4440,7 +4578,9 @@ one (below).
   an iCloud placeholder was indexed without. A closed note is answered as a
   missing one and never named in search results or a note's "Links to" and
   "Linked from" lists (an open note's own text goes as written, its
-  `[[links]]` too); a volume that is case-sensitive is compared exactly; `notes_branch` asks the folder
+  `[[links]]` too, but what looks like a credential masked —
+  `NotesMCP.masked`, `notes_add`'s masking — in a read, a search's lines and
+  a branch note's tasks); a volume that is case-sensitive is compared exactly; `notes_branch` asks the folder
   before the index; `notes_draw` writes only into an open folder, the drawing's own path
   checked before it is converted and again once named. `*` is
   the whole vault — the setting's default, so an install from before keeps
@@ -4460,10 +4600,20 @@ one (below).
   Only into a folder open to agents (the first the setting lists by
   default), its path checked before asking and again once named; written by
   `NoteFiles.add`, which refuses a file that is there, here or in iCloud.
-- **Elsewhere**: ⌘F lists notes after the checkout (`NotesSearch`); the
+- **Elsewhere**: ⌘F lists notes after the checkout (`NotesSearch`: a
+  coordinated read that never asks iCloud for a note — `readIfDownloaded`;
+  a note only in iCloud, a placeholder or a dataless file, is counted and
+  said under the chips and in `notes_search`'s answer, NOTE-G7); the
   Graph View (`NotesGraph`, deterministic force layout off the main thread)
   joins the right-hand slot; the panel's lower half is backlinks, outline,
-  tags and tasks (`NotesDetailView`).
+  tags and tasks (`NotesDetailView`); the backlinks pane says too what the
+  note links to — the notes, then the names no note has yet, "not written
+  yet" with Create (`NotesIndex.outgoing`, from the index;
+  `NotesModel.createLinkedNote`, where a click on the link would write it;
+  NOTE-G1). The vault's tasks have a filter field (`NotesTaskGroups.filtered`:
+  a task's words, or its note's title or path), and a task's row shows its
+  date as the Tasks plugin (📅 ⏳ 🛫 ✅) or Dataview (`[due:: …]`) writes it,
+  overdue in orange (`NoteTaskDates`, pure; NOTE-G10).
 - **The branch note** (NOTE-N1): `Branches/<repo>/<branch>.md`
   (`BranchNote.path`, `<repo>` the main checkout's folder) is the task's
   context. `BranchNotes` (`Sources/Overterm/Tasks/`) holds which branches
@@ -4534,6 +4684,105 @@ destroying statement are there too).
   0600. A statement that destroys is asked with the connection's name and
   where it is, every character shown (`SQLConsole.destructiveQuestion`), as
   an agent's write is.
+- **What agents may do, a connection at a time** (DB-G3,
+  `DatabaseAgentAccess`): off (never listed nor named), schema only (the
+  catalog and a bucket's listing), read, or ask every time (each query,
+  file read and server read asked — `DatabaseMCP.allowRead`, nothing to
+  type); unset, production asks and any other reads. Settings ▸ Database's
+  switches stay over it. `db_query`'s rows mask columns named like secrets
+  (`Secrets.isSecretColumn`) unless the connection's `agentSeesSecrets`,
+  and the answer says it is a guess by name.
+- **Explain** (DB-G5, `QueryPlan`, pure; `SQLConsole.explain`,
+  `QueryPlanView`): the console's Explain menu on PostgreSQL, MySQL,
+  MariaDB, SQLite and ClickHouse — `EXPLAIN`, MySQL's `FORMAT=TREE`,
+  SQLite's `EXPLAIN QUERY PLAN` — the answer read as a tree (SQLite's rows
+  by parent, a text plan by its indentation, MariaDB's table a row a line)
+  in a tab of its own, Copy Plan. Explain Analyze (PostgreSQL's
+  `ANALYZE, BUFFERS`, MySQL's, MariaDB's `ANALYZE`) runs the statement, so
+  it is always asked — destructive for a write, refused for one on a
+  read-only connection, the name typed on production. A Slow Queries row's
+  Explain in Console puts its normalized text in the console, said so.
+- **Looking into a result** (DB-G6, `ResultInspection.swift`, pure; the
+  grid's `search` and `selectionChanged`): Load N More runs a cut read again
+  for another row limit's worth (`SQLConsole.loadMore`, `nextLimit`; a read
+  only, never over unsaved row edits), said in its tooltip; the status
+  bar's search keeps the fetched rows holding every word
+  (`ResultSearch`), never asking the database; the selection's count, and
+  the last clicked column's sum and mean when its values are numbers
+  (`ResultSelection.summary`); the inspector beside the grid reads the
+  selected row whole, JSON laid out (`ValueInspector`).
+- **A table's structure** (DB-G4, `TableStructure`, pure;
+  `DatabaseSession.loadStructure`): PostgreSQL's `pg_attribute`,
+  `pg_constraint` and `pg_indexes` (its DDL built from them — it keeps no
+  CREATE TABLE —, a view's `pg_get_viewdef`), MySQL's and MariaDB's
+  `information_schema` and `SHOW CREATE TABLE`, SQLite's `pragma_*`
+  functions and `sqlite_master` — plain reads on the open driver, kept out
+  of the history, read only when a table opens in the panel, Copy DDL asks
+  or `db_schema` names a table; dropped with the catalog. The panel marks a
+  column PK, UNIQUE or FK → table(column), its default in the tooltip, and
+  lists the table's Indexes; `db_schema` with a table says them.
+  `TableStructureDriverTests`: SQLite always, the others with
+  `OVERTERM_DB_TESTS=1`.
+- **Parameters** (DB-G7; `SQLText.placeholders`, pure, `SQLParameters`):
+  a SQL console's `:name` outside strings, quoted names, comments and
+  `$tag$` bodies — never `::type`, `:=`, a slice's `[1:n]`, `$1` or `?`
+  — asked for before the run (`SQLConsole.askParameters`, a field each),
+  remembered by the console in memory only, written in by the
+  connection's `SQLDialect`: a plain number as it is, NULL, else a string
+  literal.
+- **Groups and import** (DB-G13, `DatabaseConnectionGroups`,
+  `DatabaseURLImport`, pure): a connection's `group` (its form), else
+  Production for a production one, lists it under a header the panel folds
+  (`DatabaseModel.collapsedGroups`, the keyboard's rows too); Move Up and
+  Move Down reorder within a group (`DatabaseStore.move`). Import
+  Connection URLs… reads pasted `ServerURL`s only — never another client's
+  files — a password in one to the keychain, what wasn't read said by
+  count, never echoed.
+- **Observability's windows** (DB-G12): `TimeRange` has `.custom(start:end:)`
+  beside the last-so-longs — the range menu's Custom… (two date pickers),
+  or a span dragged across a series graph (`SQLConsole.zoom`, the run asked
+  again over it); every driver takes it as before, `window()` fixed for a
+  Custom one. A Prometheus console's refresh (`ObservabilityRefresh`,
+  `SQLConsole.refreshEvery`) asks the shown graph again only while the
+  console shows (`visible`) and its window runs up to now.
+- **Signing in** (DB-G10): an AWS profile with no key in
+  `~/.aws/credentials` — SSO, `credential_process`, a role — is resolved by
+  the user's own `aws configure export-credentials --profile … --format
+  process` (`AWSProfile.prepare`, `AWSProfileExport.swift`: a `Git.run`
+  child, 30 s; never in an isolated run or a unit test), its answer held in
+  memory until a minute before it expires; S3, DynamoDB and
+  OpenSearch's SigV4 ask it before signing. The profile lists read
+  `~/.aws/config`'s `[profile …]` too. PostgreSQL, Redshift, MySQL and
+  MariaDB's Verify Full takes a CA bundle (`DatabaseTLSFiles`), named,
+  never copied. A client certificate for them, and RDS IAM tokens, are
+  still to come.
+- **A stored file's verbs** (DB-G11): Rename…, Move… and Copy… copy on
+  the server (`StorageClient.copy` — S3's CopyObject, its 200-with-an-error
+  read; GCS's rewrite, its token followed), Rename and Move deleting the
+  old key only once the copy reads back (`StorageSession.copy`); the keys
+  from `StorageCopy` (pure). S3's Copy Link picks how long it stays good,
+  up to SigV4's week. Multipart upload and a folder's download are still
+  to come.
+- **A transaction open** (DB-G8, `SQLTransactions`, pure;
+  `DatabaseSession.noteTransaction` after each console run): SQLite's
+  `sqlite3_get_autocommit`, PostgreSQL's `now() <> statement_timestamp()`
+  (an aborted one, which refuses the question, stays open), else read from
+  the statements — BEGIN/START TRANSACTION, COMMIT/END/ROLLBACK (not to a
+  savepoint), MySQL's and MariaDB's self-committing DDL, Oracle's first
+  change. The console's bar says it with Commit and Roll Back; a row save
+  waits (`SQLConsole.transactionRefusal`); closing the console asks
+  (`EditorConsole.closeQuestion`, the editor's `confirmDiscard`), and so
+  does Disconnect, which rolls it back.
+- **Import CSV…** (DB-G9, `CSVImport`, pure; `CSVImportFlow`): a table's
+  menu on PostgreSQL, MySQL, MariaDB and SQLite — the file (≤ 50 MB,
+  100,000 rows) read by `FilePreview.delimited`, its header matched to the
+  table's columns by name, case ignored (a file's column the table hasn't
+  said and skipped), multi-row INSERTs of 200 in the table's `SQLDialect`,
+  an empty field NULL; asked with the mapping and the first statement
+  (production's name typed), then one transaction through the driver's
+  `apply`, each INSERT checked to add its rows, kept in the history.
+  Refused while the console holds a transaction. Mapping by hand is still
+  to come; dump and restore are the servers' own tools'.
 - **A console** (`SQLConsole`, `SQLConsoleView`, `EditorViewController+Database`):
   any `.sql` file in the editor, its connection remembered by its path; a
   connection's own console is a file in Overterm's folder. Under the text,
@@ -5710,8 +5959,10 @@ writes are not locked; they are asked with its name typed
 (`DatabaseProduction.guarded`, the sheet's button greyed until the name
 matches — `DestructiveKeys.enables`): a statement that destroys (always,
 whatever `database.confirmDestructive` says), a preview's write, a Save of
-edited rows and a session's cancel or end on the Server page. A question
-that already asks a name (a Kafka topic's delete) keeps it. Elsewhere
+edited rows, a session's cancel or end on the Server page and a Users
+page statement (`UsersConfirm.question`: a grant, a revoke, a password,
+a new user). A question that already asks a name (a Kafka topic's delete,
+a user's drop) keeps it. Elsewhere
 nothing changes: the same questions, no name. The console's destroying
 statement is asked as an agent's is (DB-U2, `SQLConsole.destructiveQuestion`):
 the connection by name, its kind and server, every character of the
@@ -5805,6 +6056,11 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   `/v1/backend_state` for whether the VM is up (`DISABLED` is up, with
   Kubernetes off). Podman answers the same API (podman-compose writes
   Compose's labels too, but never `oneoff`).
+- **Events kept** (`DockerEventLog`, DOCK-G10): the containers' events
+  the model already listens to, the last 1,000 in memory, forgotten when
+  the engine changes; only name, project, service, exit code, signal and
+  health are kept of an event's attributes. A container's and a
+  project's Events tab (`DockerEventsPane`) lists them newest first.
 - **A remote engine** (`ssh://user@host`, a context's or `DOCKER_HOST`;
   `DockerSSH`): the system's ssh forwards a socket here to the engine's on
   the host (`-L local.sock:/var/run/docker.sock`, the local end the user's
@@ -13994,7 +14250,16 @@ clicks, drags, the wheel and the keyboard go to it.
   twice, `doublePress`), live only while the device takes input; Light and
   Dark Appearance through `simctl ui <device> appearance`, for any booted
   device, a refusal said in the note line. Rotate and Shake are left out
-  until how to send them is settled. The screen is one VoiceOver element,
+  until how to send them is settled. Below them, the apps (BROW-G11), each
+  one `simctl` line on the booted device (`SimulatorControl.Verb`, pure):
+  Open URL… (`openurl`; a bare `localhost:3000` as http, `openableURL`),
+  Install App… (an open panel for a `.app`, `install`), Launch App… (a
+  bundle identifier, `launch`) and Terminate (`terminate`) the app last
+  launched or installed (`lastBundle`, read from its Info.plist; memory
+  only) — they work whether or not the device takes taps here, a refusal
+  said in the note line in simctl's words. The `simulator` scenario
+  records the lines (`SimulatorControl.verbStandIn`), never runs them.
+  Which app is in front isn't read. The screen is one VoiceOver element,
   "simulator screen": the device's name, and whether it is live and takes
   clicks or is a picture (`describeScreen`).
 - **From Xcode 27** (CoreSimulator 1155.4) the guest drops this input for
@@ -14005,7 +14270,11 @@ clicks, drags, the wheel and the keyboard go to it.
   its CoreSimulator still carries them — and the Home button, the cursor
   and the note that offers Simulator.app all follow it, rather than
   leaving you tapping at a picture. A live picture is not the same thing:
-  the screen can arrive from a device that refuses the HID client.
+  the screen can arrive from a device that refuses the HID client. The
+  note says what still works (`ignoresTapsNote`: Device ▸'s simctl verbs),
+  and so does the setting's help (BROW-G3). How Simulator.app itself sends
+  input to an Xcode 27 guest is not yet known: no path past this one is
+  tried.
 - **The fallback** is `simctl io <device> screenshot`: no Xcode frameworks
   (or an Xcode that moved them) means a BMP three or four times a second,
   cut down to the pane with ImageIO off the main thread — a picture, not a

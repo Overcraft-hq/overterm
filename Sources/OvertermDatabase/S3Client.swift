@@ -21,8 +21,10 @@ package actor S3Client: StorageClient {
 
     // MARK: Addressing and signing
 
-    private func signer() throws -> S3Signer {
+    private func signer() async throws -> S3Signer {
         if !config.awsProfile.isEmpty {
+            // A profile without a key in the file, resolved by the AWS CLI (DB-G10).
+            try await AWSProfile.prepare(config.awsProfile)
             guard let profile = AWSProfile.load(config.awsProfile) else {
                 throw DatabaseError.failed("No profile “\(config.awsProfile)” in ~/.aws/credentials.")
             }
@@ -52,13 +54,13 @@ package actor S3Client: StorageClient {
     }
 
     private func request(
-        _ method: String, _ url: URL?, headers: [String: String] = [:], body: Data? = nil
+        _ method: String, _ url: URL?, headers: [String: String] = [:], body: Data? = nil, accepting: Set<Int> = []
     ) async throws -> (Data, HTTPURLResponse) {
         guard let url else { throw DatabaseError.failed("The endpoint isn't a valid address.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body
-        let signed = try signer().sign(
+        let signed = try await signer().sign(
             method: method, url: url, headers: headers, payloadHash: S3Signer.sha256(body ?? Data()), date: Date())
         for (name, value) in signed { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response): (Data, URLResponse)
@@ -68,7 +70,7 @@ package actor S3Client: StorageClient {
             throw DatabaseError.failed(error.localizedDescription)
         }
         guard let http = response as? HTTPURLResponse else { throw DatabaseError.failed("No answer.") }
-        guard (200..<300).contains(http.statusCode) else { throw Self.failure(data, http) }
+        guard (200..<300).contains(http.statusCode) || accepting.contains(http.statusCode) else { throw Self.failure(data, http) }
         return (data, http)
     }
 
@@ -121,7 +123,7 @@ package actor S3Client: StorageClient {
 
     /// PUT /bucket — in the connection's region (us-east-1 takes no body).
     package func createBucket(_ name: String) async throws {
-        let region = try signer().region
+        let region = try await signer().region
         var body: Data?
         if region != "us-east-1", region != "auto", config.provider == .aws || config.provider == .custom {
             body = Data(
@@ -189,10 +191,15 @@ package actor S3Client: StorageClient {
             etag: response.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
     }
 
+    package func exists(bucket: String, key: String) async throws -> Bool {
+        let (_, response) = try await request("HEAD", url(bucket: bucket, key: key), accepting: [404])
+        return response.statusCode != 404
+    }
+
     package func download(bucket: String, key: String, to destination: URL, progress report: @escaping @Sendable (Double) -> Void) async throws {
         guard let url = url(bucket: bucket, key: key) else { throw DatabaseError.failed("The endpoint isn't a valid address.") }
         var request = URLRequest(url: url)
-        for (name, value) in try signer().sign(method: "GET", url: url, headers: [:], payloadHash: S3Signer.sha256(Data()), date: Date()) {
+        for (name, value) in try await signer().sign(method: "GET", url: url, headers: [:], payloadHash: S3Signer.sha256(Data()), date: Date()) {
             request.setValue(value, forHTTPHeaderField: name)
         }
         let (response, failed) = try await StorageDownload.run(request, session: session, to: destination, progress: report)
@@ -209,7 +216,7 @@ package actor S3Client: StorageClient {
         if let contentType { headers["Content-Type"] = contentType }
         let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         headers["Content-Length"] = "\(size)"
-        for (name, value) in try signer().sign(method: "PUT", url: url, headers: headers, payloadHash: hash, date: Date()) {
+        for (name, value) in try await signer().sign(method: "PUT", url: url, headers: headers, payloadHash: hash, date: Date()) {
             request.setValue(value, forHTTPHeaderField: name)
         }
         let task = session.uploadTask(with: request, fromFile: file)
@@ -247,6 +254,26 @@ package actor S3Client: StorageClient {
         }
     }
 
+    /// CopyObject: a PUT naming its source, which may answer 200 with an
+    /// error in its body — read, and thrown (DB-G11).
+    package func copy(bucket: String, key: String, toBucket: String, key newKey: String) async throws {
+        let (data, _) = try await request("PUT", url(bucket: toBucket, key: newKey), headers: ["x-amz-copy-source": Self.copySource(bucket: bucket, key: key)])
+        if let error = Self.copyError(data) { throw error }
+    }
+
+    /// CopyObject's failure inside a 200: its body an `<Error>` — the root
+    /// `XMLTree.parse` returns — instead of a `<CopyObjectResult>`; nil
+    /// when the copy was made. Pure.
+    package static func copyError(_ data: Data) -> DatabaseError? {
+        guard let root = XMLTree.parse(data), root.name == "Error" else { return nil }
+        return DatabaseError.failed("\(root.value("Code") ?? "Not copied"): \(root.value("Message") ?? "")")
+    }
+
+    /// `/bucket/a%20b/c.txt`: each segment escaped, its slashes kept. Pure.
+    package static func copySource(bucket: String, key: String) -> String {
+        "/" + bucket + "/" + key.split(separator: "/", omittingEmptySubsequences: false).map { S3Signer.encode(String($0)) }.joined(separator: "/")
+    }
+
     private static func noBatchDelete(_ error: DatabaseError) -> Bool {
         guard case .failed(let message) = error else { return false }
         return message.contains("NotImplemented") || message.contains("not implemented") || message.contains("MalformedXML")
@@ -254,7 +281,7 @@ package actor S3Client: StorageClient {
 
     package func link(bucket: String, key: String, expires: TimeInterval) async throws -> URL? {
         guard let url = url(bucket: bucket, key: key) else { return nil }
-        return try signer().presign(url: url, expires: expires, date: Date())
+        return try await signer().presign(url: url, expires: expires, date: Date())
     }
 
     package nonisolated func path(bucket: String, key: String) -> String { "s3://\(bucket)/\(key)" }

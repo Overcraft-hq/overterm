@@ -244,4 +244,60 @@ final class APIRunnerTests: XCTestCase {
         XCTAssertTrue(summary.contains("✓ GET Missing — 404, tests 1/1"), summary)
         XCTAssertTrue(summary.contains("✗ GET Broken — 404"), summary)
     }
+
+    // MARK: API-G8: options and the report
+
+    func testIterationsDelayAndStoppingAtTheFirstFailure() async throws {
+        try write("api/bruno.json", #"{"version":"1","name":"Run","type":"collection"}"#)
+        try write("api/environments/Local.bru", "vars {\n  base: \(server.baseURL)\n}\n")
+        try write("api/A.bru", request("A", seq: 1, url: "{{base}}/a"))
+        try write("api/B.bru", request("B", seq: 2, url: "{{base}}/status/500"))
+        try write("api/C.bru", request("C", seq: 3, url: "{{base}}/c"))
+        let (workspace, collection) = try await workspace()
+        let runner = workspace.runner
+        runner.options = APIRunner.Options(iterations: 2)
+        runner.run([collection.tree], title: "Run", in: collection, workspace: workspace)
+        try await finish(runner)
+        XCTAssertEqual(runner.entries.map(\.name), ["A", "B", "C", "A", "B", "C"])
+        XCTAssertEqual(runner.entries.map(\.iteration), [1, 1, 1, 2, 2, 2])
+        XCTAssertEqual(Set(runner.entries.map(\.id)).count, 6, "each row its own")
+        XCTAssertEqual(runner.done, 6)
+        runner.options = APIRunner.Options(stopAtFirstFailure: true, delay: 100)
+        let started = Date()
+        runner.run([collection.tree], title: "Run", in: collection, workspace: workspace)
+        try await finish(runner)
+        XCTAssertEqual(runner.entries.map(\.state), [.done, .done, .waiting], "stopped at B")
+        XCTAssertEqual(runner.endNote, "Stopped at the first failure")
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 0.1, "a pause between A and B")
+        // An agent's run takes none of the panel's options.
+        let id = runner.run([collection.tree], title: "Run", in: collection, workspace: workspace, options: APIRunner.Options())
+        try await finish(runner)
+        XCTAssertEqual(runner.entries(of: id).count, 3)
+        XCTAssertNil(runner.endNote)
+        XCTAssertEqual(APIRunner.Options(delay: -5, iterations: 1000).bounded, APIRunner.Options(delay: 0, iterations: APIRunner.Options.maxIterations))
+    }
+
+    func testTheReportSaysEachRequestAndMasksSecrets() {
+        var failed = result(401, tests: [false])
+        failed.tests[0].error = "expected token s3cr3t-value to be accepted"
+        let run = APIRunReport.Run(
+            title: "Users", environment: "Local",
+            entries: [
+                APIRunner.Entry(url: dir.appendingPathComponent("a.bru"), name: "List | all", method: "get", folder: "Users", state: .done, result: result(200)),
+                APIRunner.Entry(url: dir.appendingPathComponent("b.bru"), name: "Login", method: "POST", folder: "", state: .done, result: failed),
+                APIRunner.Entry(url: dir.appendingPathComponent("c.bru"), name: "Later", method: "GET", folder: ""),
+            ], duration: 1.5, note: "Stopped at the first failure")
+        let markdown = APIRunReport.markdown(run, secrets: ["s3cr3t-value"])
+        XCTAssertTrue(markdown.hasPrefix("# Run: Users\n\nEnvironment: Local · 2 of 3 requests · 1 passed, 1 failed · tests 0/1 · 1.50 s"), markdown)
+        XCTAssertTrue(markdown.contains("| ✓ | GET List \\| all | Users | 200 |"), markdown)
+        XCTAssertTrue(markdown.contains("| · | GET Later |  | not run |"), markdown)
+        XCTAssertTrue(markdown.contains("- POST Login — 401\n  - t0 — expected token ‹secret› to be accepted"), markdown)
+        XCTAssertFalse(markdown.contains("s3cr3t-value"))
+        let junit = APIRunReport.junit(run, secrets: ["s3cr3t-value"])
+        XCTAssertTrue(junit.contains(#"<testsuite name="Users" tests="3" failures="1" errors="0" skipped="1" time="1.500">"#), junit)
+        XCTAssertTrue(junit.contains(#"<testcase classname="Users" name="GET List | all" time="0.001"/>"#), junit)
+        XCTAssertTrue(junit.contains(#"<failure message="1 failed">t0 — expected token ‹secret› to be accepted</failure>"#), junit)
+        XCTAssertTrue(junit.contains(#"<skipped message="not run"/>"#), junit)
+        XCTAssertFalse(junit.contains("s3cr3t-value"))
+    }
 }

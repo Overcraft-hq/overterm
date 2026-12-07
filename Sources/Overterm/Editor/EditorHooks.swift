@@ -113,6 +113,13 @@ package protocol EditorConsole: AnyObject {
     func discardAllEdits()
     /// Asked before they are thrown away; false: keep them.
     static func askDiscardRowEdits(_ edits: Int, on window: NSWindow) async -> Bool
+    /// What closing it leaves behind, said before it closes (a transaction
+    /// open, DB-G8); nil when nothing.
+    func closeQuestion() -> String?
+}
+
+extension EditorConsole {
+    package func closeQuestion() -> String? { nil }
 }
 
 /// A cluster manifest's bar under a buffer (`KubeManifestSession`).

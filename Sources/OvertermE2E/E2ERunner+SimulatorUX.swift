@@ -38,6 +38,48 @@ extension E2ERunner {
             item("simulatorMenuLock")?.isEnabled == simulator.takesInput && item("simulatorMenuAppSwitcher")?.isEnabled == simulator.takesInput)
         check("…and Appearance is there for a booted device", item("simulatorMenuDark")?.isEnabled == true && item("simulatorMenuLight")?.isEnabled == true)
         check("the toolbar's Device button is live", simulator.deviceMenuButton.isEnabled)
+        // BROW-G3: a live device that drops taps from here says so, and what still works.
+        if simulator.mirrorStatus == .live, !simulator.takesInput {
+            check("a device that ignores taps says what still works", simulator.noteText == SimulatorViewController.ignoresTapsNote, simulator.noteText)
+        }
+    }
+
+    /// BROW-G11: Device ▸ Open URL…, Install App…, Launch App… and
+    /// Terminate are simctl lines, recorded here and never run — a test
+    /// never touches a device.
+    func simulatorAppVerbChecks(_ simulator: SimulatorViewController) async {
+        var ran: [[String]] = []
+        var refuse: String?
+        SimulatorControl.verbStandIn = { arguments in
+            ran.append(arguments)
+            return refuse
+        }
+        defer { SimulatorControl.verbStandIn = nil }
+        let menu = simulator.deviceMenu()
+        let ids = Set(menu.items.compactMap { $0.identifier?.rawValue })
+        check(
+            "Device ▸ has Open URL, Install, Launch and Terminate",
+            ids.isSuperset(of: ["simulatorMenuOpenURL", "simulatorMenuInstall", "simulatorMenuLaunch", "simulatorMenuTerminate"]), "\(ids)")
+        check(
+            "an address typed bare opens as http",
+            SimulatorControl.openableURL("localhost:3000/a") == "http://localhost:3000/a"
+                && SimulatorControl.openableURL("myapp://open") == "myapp://open",
+            SimulatorControl.openableURL("localhost:3000/a") ?? "nil")
+        let udid = "OVERTERM-E2E-RECORDED"
+        simulator.perform(.openURL("http://localhost:3000/"), udid: udid)
+        simulator.perform(.launch("com.example.shop"), udid: udid)
+        check(
+            "they are simctl lines on the device",
+            await eventually(3) {
+                ran == [["simctl", "openurl", udid, "http://localhost:3000/"], ["simctl", "launch", udid, "com.example.shop"]]
+            }, "\(ran)")
+        let terminate = simulator.deviceMenu().items.first { $0.identifier?.rawValue == "simulatorMenuTerminate" }
+        check("Terminate names the app launched last", terminate?.title == "Terminate com.example.shop", terminate?.title ?? "none")
+        refuse = "No such app"
+        simulator.perform(.terminate("com.example.shop"), udid: udid)
+        check(
+            "a refusal is said in the note line, in simctl's words",
+            await eventually(3) { simulator.noteText == "Couldn't terminate com.example.shop: No such app" }, simulator.noteText)
     }
 
     /// BROW-U2: presenting shuts the column even on the simulator — and

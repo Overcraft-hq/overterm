@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The right-hand pane's Runner: a collection or folder run, request by
@@ -22,6 +23,7 @@ package struct APIRunnerView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            optionsRow
             Picker("", selection: $runner.filter) {
                 ForEach(APIRunner.Filter.allCases) { filter in Text(filter.title).tag(filter) }
             }
@@ -38,6 +40,45 @@ package struct APIRunnerView: View {
             }
         }
         .accessibilityIdentifier("apiRunner")
+    }
+
+    /// How the next run goes (API-G8) — Run Again and the panel's Run take
+    /// it; an agent's api_run doesn't — and the report of this one.
+    private var optionsRow: some View {
+        HStack(spacing: 12) {
+            Toggle("Stop at First Failure", isOn: $runner.options.stopAtFirstFailure)
+                .toggleStyle(.checkbox)
+                .accessibilityIdentifier("apiRunnerStopAtFailure")
+            Stepper(value: $runner.options.iterations, in: 1...APIRunner.Options.maxIterations) {
+                Text(verbatim: runner.options.iterations == 1 ? "Once" : "\(runner.options.iterations) times")
+            }
+            .help("How many times the run goes through its requests")
+            .accessibilityIdentifier("apiRunnerIterations")
+            Stepper(value: $runner.options.delay, in: 0...APIRunner.Options.maxDelay, step: 100) {
+                Text(verbatim: runner.options.delay == 0 ? "No delay" : "\(runner.options.delay) ms apart")
+            }
+            .help("A pause between one request's end and the next one's start")
+            .accessibilityIdentifier("apiRunnerDelay")
+            Spacer()
+            Menu("Copy Report") {
+                Button("Copy as Markdown") { copy(APIRunReport.markdown(runner.report, secrets: workspace.allSecretValues())) }
+                Button("Copy as JUnit XML") { copy(APIRunReport.junit(runner.report, secrets: workspace.allSecretValues())) }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(runner.isRunning || !runner.hasRun)
+            .help("This run, masked as agents are told it: each request's status, time and failing tests")
+            .accessibilityIdentifier("apiRunnerReport")
+        }
+        .font(.system(size: ChromeMetrics.text(11.5)))
+        .foregroundStyle(theme.text2)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     private var header: some View {
@@ -88,6 +129,9 @@ package struct APIRunnerView: View {
                 }
                 if runner.testsTotal > 0 {
                     Text(verbatim: "tests \(runner.testsPassed)/\(runner.testsTotal)").foregroundStyle(theme.text2)
+                }
+                if let note = runner.endNote {
+                    Text(verbatim: note).foregroundStyle(APIResponseView.statusColor(400)).accessibilityIdentifier("apiRunnerEndNote")
                 }
                 Spacer()
                 Text(verbatim: APIResponse.formatDuration(runner.duration * 1000)).foregroundStyle(theme.text3)

@@ -25,6 +25,9 @@ package final class APIWorkspace: ObservableObject {
     @Published package private(set) var isLoading = false
     /// The last result of each request file, for the view that shows it.
     @Published package private(set) var results: [URL: APIExecution.Result] = [:]
+    /// Each request's responses this session, newest first (API-G3):
+    /// memory only, `APIHistory.perRequest` a request, bodies cut.
+    package private(set) var responseHistory: [URL: [APIHistoryEntry]] = [:]
     /// Requests in flight, by file.
     @Published package private(set) var sending: Set<URL> = []
     /// GraphQL schemas, by the endpoint they were read from: kept for the
@@ -574,6 +577,24 @@ package final class APIWorkspace: ObservableObject {
         objectWillChange.send()
     }
 
+    // MARK: Cookies (API-G6)
+
+    /// The cookies a collection's requests have been given this session,
+    /// by domain then name — what its next requests send back.
+    package func cookies(for root: URL?) -> [HTTPCookie] {
+        client(for: root).cookies.sorted { ($0.domain, $0.name) < ($1.domain, $1.name) }
+    }
+
+    package func deleteCookie(_ cookie: HTTPCookie, for root: URL?) {
+        client(for: root).deleteCookie(cookie)
+        objectWillChange.send()
+    }
+
+    package func clearCookies(for root: URL?) {
+        client(for: root).clearCookies()
+        objectWillChange.send()
+    }
+
     package func client(for root: URL?) -> APIClient {
         let key = root ?? URL(fileURLWithPath: "/")
         if let client = session.clients[key] { return client }
@@ -707,17 +728,50 @@ package final class APIWorkspace: ObservableObject {
         let url = Self.key(url)
         tasks[url]?.cancel()
         sending.insert(url)
+        streaming[url] = nil
         let setup = setup(for: url, file: file, environment: environment)
         let client = client(for: setup.collectionRoot)
         let scripts = scripts
+        let token = UUID()
+        sendTokens[url] = token
+        // An event stream's events, shown as they come; only this send's.
+        let onEvent: @Sendable (APIStreamEvent) -> Void = { [weak self] event in
+            guard let self else { return }
+            Task { @MainActor in self.liveEvent(event, for: url, token: token) }
+        }
         tasks[url] = Task { [weak self] in
-            let result = await APIExecution.run(setup, client: client, scripts: scripts)
-            guard let self, !Task.isCancelled else { return }
+            let result = await APIExecution.run(setup, client: client, scripts: scripts, onEvent: onEvent)
+            // Still this send's: a stream stopped keeps what came (`cancel`);
+            // a send replaced or cancelled before its answer is dropped.
+            guard let self, self.sendTokens[url] == token else { return }
+            self.sendTokens[url] = nil
+            self.streaming[url] = nil
             self.record(result, for: url, setup: APIRunSnapshot(setup))
             self.sending.remove(url)
             self.tasks[url] = nil
         }
     }
+
+    /// An event stream's events while it runs (API-G11), by request: from
+    /// its first event to its end, when the result has them all.
+    @Published package private(set) var streaming: [URL: [APIStreamEvent]] = [:]
+    /// Which send of a request is the one going on.
+    private var sendTokens: [URL: UUID] = [:]
+    /// The most a live list keeps; the response has every one.
+    package static let liveEventLimit = 2000
+
+    private func liveEvent(_ event: APIStreamEvent, for url: URL, token: UUID) {
+        guard sendTokens[url] == token else { return }
+        var list = streaming[url] ?? []
+        list.append(event)
+        // Each hop to the main actor is its own task: put back in order.
+        if list.count > 1, list[list.count - 2].id > event.id { list.sort { $0.id < $1.id } }
+        if list.count > Self.liveEventLimit { list.removeFirst(list.count - Self.liveEventLimit) }
+        streaming[url] = list
+    }
+
+    /// The events of `url`'s stream going on; nil when none is.
+    package func liveEvents(for url: URL) -> [APIStreamEvent]? { streaming[Self.key(url)] }
 
     /// Runs a request and waits for it — the runner's and agents' way in.
     package func run(_ file: BruFile, at url: URL?, environment: EnvironmentChoice = .panel) async -> APIExecution.Result {
@@ -733,6 +787,10 @@ package final class APIWorkspace: ObservableObject {
     package func cancel(_ url: URL) {
         let url = Self.key(url)
         tasks[url]?.cancel()
+        // An event stream that has begun ends with what came: its send
+        // finishes and is recorded, "Stopped" (API-G11).
+        guard streaming[url] == nil else { return }
+        sendTokens[url] = nil
         tasks[url] = nil
         sending.remove(url)
     }
@@ -742,6 +800,8 @@ package final class APIWorkspace: ObservableObject {
     /// same variables, and the one ending last wrote all of its copy back,
     /// over a token the other had just set.
     private func record(_ result: APIExecution.Result, for url: URL, setup: APIRunSnapshot) {
+        // Before the result: its publish redraws the menu that lists them.
+        responseHistory[Self.key(url)] = APIHistory.adding(APIHistoryEntry(result), to: responseHistory[Self.key(url)] ?? [])
         results[Self.key(url)] = result
         guard let root = setup.collectionRoot else { return }
         for name in Set(setup.runtime.keys).union(result.runtime.keys) where setup.runtime[name] != result.runtime[name] {
@@ -950,9 +1010,15 @@ package final class APIWorkspace: ObservableObject {
             let path = FileManager.default.fileExists(atPath: url.path) ? resolved : url.deletingLastPathComponent().resolvingSymlinksInPath().path + "/" + url.lastPathComponent
             guard path == oldResolved || path.hasPrefix(oldResolved + "/") else { continue }
             results[url] = nil
-            results[Self.key(URL(fileURLWithPath: new.path + path.dropFirst(oldResolved.count)))] = result
+            let moved = Self.key(URL(fileURLWithPath: new.path + path.dropFirst(oldResolved.count)))
+            results[moved] = result
+            // Its responses this session follow it too.
+            if let kept = responseHistory.removeValue(forKey: url) { responseHistory[moved] = kept }
         }
     }
+
+    /// A request's responses this session, newest first.
+    package func history(for url: URL) -> [APIHistoryEntry] { responseHistory[Self.key(url)] ?? [] }
 
     /// A copy beside it, named "<name> copy".
     package func duplicate(_ item: APIItem) throws -> URL {

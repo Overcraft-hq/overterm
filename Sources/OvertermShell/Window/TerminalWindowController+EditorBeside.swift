@@ -22,6 +22,14 @@ extension TerminalWindowController {
             .combineLatest(diff.$root)
             .sink { [weak self] files, root in self?.tree.setChanges(files, root: root) }
             .store(in: &cancellables)
+        // Another tab's checkout: the editor's files outside it say so
+        // (EDIT-G13). Read once the new root has landed — @Published emits
+        // before it does, and `workspaceRoot` reads it back.
+        diff.$root
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.editor?.checkoutChanged() } }
+            .store(in: &cancellables)
         // The tree follows the file showing — only while it is on screen.
         let changed = editor.onActiveChanged
         editor.onActiveChanged = { [weak self] url in
@@ -29,6 +37,7 @@ extension TerminalWindowController {
             self?.editorFileShown(url)
         }
         editor.onRevealInFiles = { [weak self] url in self?.revealInFiles(url) }
+        editor.onShowInChanges = { [weak self] url in self?.showEditorFileInChanges(url) }
         editor.onAskAgent = { [weak self] asked in self?.askAboutEditor(asked) }
     }
 
@@ -50,6 +59,30 @@ extension TerminalWindowController {
         if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
         if sidebarPanel.panel != .files { sidebarPanel.panel = .files }
         if !tree.reveal(url) { NSSound.beep() }
+    }
+
+    /// The gutter's Show in Changes (EDIT-G10): the changes pane open on
+    /// the uncommitted changes, the file's card unfolded and scrolled to.
+    /// A file outside the window's checkout has no card there: a beep.
+    package func showEditorFileInChanges(_ url: URL) {
+        guard let root = diff.root, let path = FileTreeMarks.relative(url.standardizedFileURL.path, to: root.standardizedFileURL.path)
+        else { return NSSound.beep() }
+        showChanges(nil)
+        // A turn later: the pane lays its cards out as it opens.
+        DispatchQueue.main.async { [weak self] in self?.diff.reveal(path) }
+    }
+
+    /// File ▸ Save All (EDIT-G8): every edited file in the editor, from any
+    /// focus — the terminal's too.
+    @objc package func saveAllEditorFiles(_ sender: Any?) {
+        guard let editor, !editor.editedFiles.isEmpty else { return NSSound.beep() }
+        editor.saveAll()
+    }
+
+    /// File ▸ Save As…: the file showing in the editor, under another name.
+    @objc package func saveEditorFileAs(_ sender: Any?) {
+        guard let editor, editor.active != nil else { return NSSound.beep() }
+        editor.saveDocumentAs(sender)
     }
 
     /// Go to File from ⌘K: the editor's column opened for its picker.

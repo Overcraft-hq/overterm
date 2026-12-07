@@ -366,6 +366,61 @@ package final class SettingsPageModel: ObservableObject {
     package func select(_ section: SettingsSection, settings: Settings, keybindings: Keybindings) {
         settleDraft(settings: settings, keybindings: keybindings) { [weak self] in self?.show(section) }
     }
+    // MARK: A section's Reset (SET-G7)
+
+    /// Whether a section's header offers Reset Section…: those drawn as
+    /// rows of settings. Keyboard Shortcuts has its own Reset All, Themes
+    /// picks through its gallery (and Back), About's are a few switches. Pure.
+    package nonisolated static func offersSectionReset(_ section: SettingsSection) -> Bool {
+        ![.shortcuts, .themes, .about].contains(section)
+    }
+
+    /// The settings Reset would take back: those the file sets, and any
+    /// held — in the section's order. Never a security setting
+    /// (`heldWhenEditedOutside`): its default may turn an agent's access
+    /// back on (`database.agentAccess`, `api.agentControl`), so it is
+    /// changed only one at a time (`keptOnReset`).
+    package func resettable(in section: SettingsSection, settings: Settings) -> [SettingSpec] {
+        SettingsSchema.specs(in: section).filter { !$0.heldWhenEditedOutside && (settings.isSet($0.key) || settings.held[$0.key] != nil) }
+    }
+
+    /// The section's security settings the file sets, or held: what Reset
+    /// leaves as they are, named in its question.
+    package func keptOnReset(in section: SettingsSection, settings: Settings) -> [SettingSpec] {
+        SettingsSchema.specs(in: section).filter { $0.heldWhenEditedOutside && (settings.isSet($0.key) || settings.held[$0.key] != nil) }
+    }
+
+    /// What the question says: the section, then every setting it takes
+    /// back by title and key, so nothing goes unnamed — and the security
+    /// settings it leaves, with why. Pure.
+    package nonisolated static func sectionResetQuestion(
+        section: String, settings: [(title: String, key: String)], kept: [(title: String, key: String)] = []
+    ) -> (title: String, detail: String) {
+        let count = settings.count == 1 ? "This setting goes" : "These \(settings.count) settings go"
+        let lines = settings.map { "• \($0.title) (\($0.key))" }
+        var detail =
+            "\(count) back to the default, taken out of settings.json; the file's other lines and comments stay.\n\n" + lines.joined(separator: "\n")
+        if !kept.isEmpty {
+            detail +=
+                "\n\nLeft as they are — security settings, whose defaults can let agents in again; change each on its own:\n"
+                + kept.map { "• \($0.title) (\($0.key))" }.joined(separator: "\n")
+        }
+        return ("Reset \(section) to Its Defaults?", detail)
+    }
+
+    /// Reset Section…: asked on the window, every setting named, then
+    /// taken back in one write. Nothing set: nothing asked.
+    package func askSectionReset(_ section: SettingsSection, settings: Settings) {
+        let specs = resettable(in: section, settings: settings)
+        guard !specs.isEmpty, let window = hostWindow?() else { return }
+        let kept = keptOnReset(in: section, settings: settings)
+        let question = Self.sectionResetQuestion(section: section.title, settings: specs.map { ($0.title, $0.key) }, kept: kept.map { ($0.title, $0.key) })
+        let keys = specs.map(\.key)
+        WriteConfirmation(title: question.title, detail: question.detail, button: "Reset", destroys: true).present(on: window) { _ in
+            settings.reset(keys)
+        }
+    }
+
     /// Themes: the gallery's own search and filter, and — when a theme
     /// follows macOS — which of the two a pick goes to.
     @Published package var themeSearch = ""
@@ -519,6 +574,18 @@ package struct SettingsPageView: View {
                             .help("\(model.section.file): edits not saved" as String)
                             .accessibilityLabel(Text(verbatim: "\(model.section.file): edits not saved"))
                             .accessibilityIdentifier("settings.json.unsaved")
+                    }
+                    if model.mode == .ui && SettingsPageModel.offersSectionReset(model.section) {
+                        let count = model.resettable(in: model.section, settings: settings).count
+                        Button("Reset Section…") { model.askSectionReset(model.section, settings: settings) }
+                            .buttonStyle(.link)
+                            .disabled(count == 0)
+                            .help(
+                                count == 0
+                                    ? "Every setting here is at its default" as String
+                                    : "Put the \(count) settings changed here back to their defaults — asked first" as String
+                            )
+                            .accessibilityIdentifier("settings.resetSection")
                     }
                     Picker("", selection: $model.mode) {
                         Text("UI").tag(SettingsPageModel.Mode.ui)
@@ -1632,6 +1699,31 @@ private struct ShortcutsSettings: View {
                 }
             }
         }
+        // The pages' own keys (SET-G4): listed, not changed here — each
+        // page answers them while its list has the keyboard.
+        let pages = SettingsSection.pageKeyRows(filter)
+        if !pages.isEmpty {
+            Text(verbatim: "The pages' own keys, answered while a page's list has the keyboard. They can't be changed here; ? on a page lists them too.")
+                .font(.caption).foregroundStyle(theme.dimText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("settings.pageKeys.note")
+        }
+        ForEach(pages) { group in
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: group.heading).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
+                ForEach(group.rows) { shortcut in
+                    HStack {
+                        Text(verbatim: shortcut.title).foregroundStyle(theme.text)
+                        Spacer()
+                        Text(verbatim: shortcut.keys).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.dimText)
+                    }
+                    .padding(.vertical, 8)
+                    Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("settings.pageKeys.\(group.heading)")
+        }
     }
 }
 
@@ -1857,7 +1949,7 @@ private struct AboutSettings: View {
                 Text("Downloading…").foregroundStyle(theme.dimText)
             }
         case .downloaded(let dmg):
-            Text(verbatim: "Opened \(dmg.lastPathComponent) — drag Overterm to Applications, then relaunch.")
+            Text(verbatim: UpdateChecker.downloadedText(dmg.lastPathComponent, check: updates.downloadCheck))
                 .foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
         case .failed(let message):
             // gh missing or signed out is said once, beside the switch (`UpdateNotes`).

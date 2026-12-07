@@ -247,6 +247,23 @@ package final class NotesModel: ObservableObject {
         }
     }
 
+    /// A note a link names that isn't written yet (NOTE-G1), made as a click
+    /// on the link makes it: a name with a folder from the vault's top, else
+    /// where new notes go beside `source`. Never over one that is there —
+    /// that one is answered — never outside the vault, never in `.obsidian`.
+    package func createLinkedNote(_ target: String, from source: URL) throws -> URL {
+        let name = target.lowercased().hasSuffix(".md") ? target : target + ".md"
+        let url =
+            name.contains("/")
+            ? vault.root.appendingPathComponent(name) : vault.folderForNewNote(beside: source).appendingPathComponent(name)
+        try vault.checkWritable(url)
+        if !FileManager.default.fileExists(atPath: url.path), !NoteFiles.isEvicted(url) {
+            try NoteFiles.create(url)
+            reload()
+        }
+        return url
+    }
+
     // MARK: What the lower half shows
 
     /// The links into the current note, each with the line it sits on —
@@ -296,12 +313,34 @@ package final class NotesModel: ObservableObject {
         NotesVault.freeName("Untitled", extension: "md", in: folder).deletingPathExtension().lastPathComponent
     }
 
-    /// The note `folder/<name>.md`, empty — never over one that is there
+    /// The templates folder's notes, from the index — nothing read from the
+    /// disk: the + menu's New Note from Template (NOTE-G9).
+    package var templateNotes: [URL] {
+        let folder = vault.settings.templatesFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        guard !folder.isEmpty else { return [] }
+        let prefix = folder.lowercased() + "/"
+        return index.paths
+            .filter { path in
+                let lower = path.lowercased()
+                return lower.hasPrefix(prefix) && lower.hasSuffix(".md") && !lower.dropFirst(prefix.count).contains("/")
+            }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .map { vault.root.appendingPathComponent($0) }
+    }
+
+    /// The note `folder/<name>.md` — empty, or `template` filled in as
+    /// Insert Template fills it (NOTE-G9) — never over one that is there
     /// (here or in iCloud), never outside the vault.
-    package func newNote(named name: String, in folder: URL) throws -> URL {
+    package func newNote(named name: String, in folder: URL, template: URL? = nil, date: Date = Date()) throws -> URL {
         let url = folder.appendingPathComponent(NoteNaming.fileName(name))
-        guard vault.contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        try vault.checkWritable(url)
+        // Read before anything is made: a template that can't be read makes no note.
+        let body = try template.map { try NoteFiles.read($0) }
         try NoteFiles.create(url)
+        if let body {
+            try NoteFiles.write(
+                NoteTemplate.apply(body, title: url.deletingPathExtension().lastPathComponent, date: date, settings: vault.settings), to: url)
+        }
         expandFolders(of: url)
         reload()
         return url
@@ -314,7 +353,7 @@ package final class NotesModel: ObservableObject {
     package func newNote(base: String, text: String, beside current: URL? = nil) throws -> URL {
         let folder = newNoteFolder(in: nil, beside: current)
         let url = NotesVault.freeName(base, extension: "md", in: folder)
-        guard vault.contains(url) else { throw CocoaError(.fileWriteNoPermission) }
+        try vault.checkWritable(url)
         try NoteFiles.create(url)
         try NoteFiles.write(text, to: url)
         expandFolders(of: url)
@@ -328,6 +367,7 @@ package final class NotesModel: ObservableObject {
     package func newDrawing(in folder: URL?, at date: Date = Date()) throws -> URL {
         let settings = ExcalidrawSettings.read(from: vault.root)
         let folder = folder ?? vault.root.appendingPathComponent(settings.folder, isDirectory: true)
+        try vault.checkWritable(folder.appendingPathComponent("x"))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = settings.fileName(at: date)
         let url = NotesVault.freeName(name.base, extension: name.extension, in: folder)
@@ -341,6 +381,7 @@ package final class NotesModel: ObservableObject {
 
     package func newFolder(in folder: URL?) throws -> URL {
         let url = NotesVault.freeName("Untitled", extension: "", in: folder ?? vault.root)
+        try vault.checkWritable(url)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         expandFolders(of: url.appendingPathComponent("x"))
         reload()
@@ -351,6 +392,7 @@ package final class NotesModel: ObservableObject {
     /// isn't there yet.
     package func dailyNote(for date: Date = Date()) throws -> URL {
         let url = vault.dailyNote(for: date)
+        try vault.checkWritable(url)
         if !FileManager.default.fileExists(atPath: url.path) && !NoteFiles.isEvicted(url) {
             var text = ""
             if let template = vault.template(vault.settings.dailyTemplate), let body = try? NoteFiles.read(template) {

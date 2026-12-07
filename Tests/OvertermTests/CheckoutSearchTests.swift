@@ -101,4 +101,60 @@ final class CheckoutSearchTests: XCTestCase {
             CheckoutSearch.parse(grep: output),
             [ContentMatch(path: "a b/c.swift", line: 12, text: "let x = 1"), ContentMatch(path: "d.md", line: 3, text: "hi")])
     }
+
+    // MARK: EDIT-G5 — Match Case, Whole Word, Regular Expression
+
+    func testGrepArgumentsFollowTheSwitches() {
+        let tail = ["--no-color", "--untracked", "--max-count=4", "-e", "-x"]
+        XCTAssertEqual(CheckoutSearch.grepArguments("-x", perFile: 3), ["grep", "-z", "-n", "-I", "-F", "-i"] + tail, "literal, any case")
+        XCTAssertEqual(CheckoutSearch.grepArguments("-x", options: .init(matchCase: true), perFile: 3), ["grep", "-z", "-n", "-I", "-F"] + tail)
+        XCTAssertEqual(CheckoutSearch.grepArguments("-x", options: .init(wholeWord: true), perFile: 3), ["grep", "-z", "-n", "-I", "-F", "-i", "-w"] + tail)
+        XCTAssertEqual(
+            CheckoutSearch.grepArguments("-x", options: .init(matchCase: true, wholeWord: true, regex: true), perFile: 3),
+            ["grep", "-z", "-n", "-I", "-E", "-w"] + tail)
+    }
+
+    func testARegexGitRefusesIsSaidInItsWords() {
+        XCTAssertEqual(
+            CheckoutSearch.regexRefusal(stderr: "fatal: command line, 'a(': Unmatched ( or \\(\n"),
+            "Not a regular expression git can read: Unmatched ( or \\(")
+        XCTAssertEqual(
+            CheckoutSearch.regexRefusal(stderr: "fatal: -e option, 'needle(word': parentheses not balanced\n"),
+            "Not a regular expression git can read: parentheses not balanced", "a pattern passed with -e, as git grep is run")
+        XCTAssertEqual(CheckoutSearch.regexRefusal(stderr: "fatal: command line, oops"), "Not a regular expression git can read")
+        XCTAssertNil(CheckoutSearch.regexRefusal(stderr: "fatal: not a git repository (or any of the parent directories): .git"))
+    }
+
+    func testTheSwitchesReachGit() async throws {
+        let anyCase = await CheckoutSearch.search("NEEDLEWORD", in: repo, limits: .all)
+        XCTAssertEqual(Set(anyCase.items.map(\.path)), ["notes.md", "src/main.swift"])
+        let exact = await CheckoutSearch.search("NeedleWord", in: repo, limits: .all, options: .init(matchCase: true))
+        XCTAssertEqual(exact.items.map(\.path), ["src/main.swift"])
+        let word = await CheckoutSearch.search("needle", in: repo, limits: .all, options: .init(wholeWord: true))
+        XCTAssertEqual(word, CheckoutSearch.Found([], cut: false), "needleword is no word needle")
+        let regex = await CheckoutSearch.search("let needle.ord =", in: repo, limits: .all, options: .init(regex: true))
+        XCTAssertEqual(regex.items.map(\.line), [3])
+        let literal = await CheckoutSearch.search("let needle.ord =", in: repo, limits: .all)
+        XCTAssertTrue(literal.items.isEmpty, "a dot is a dot without the switch")
+        let refused = await CheckoutSearch.search("needle(word", in: repo, limits: .all, options: .init(regex: true))
+        XCTAssertTrue(refused.failed)
+        XCTAssertEqual(refused.refused?.hasPrefix("Not a regular expression git can read"), true, refused.refused ?? "nil")
+    }
+
+    func testOnlyARefusedPatternIsSaidAsOne() async throws {
+        let plain = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-plain-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: plain) }
+        let failed = await CheckoutSearch.search("needle.ord", in: plain, limits: .all, options: .init(regex: true))
+        XCTAssertTrue(failed.failed)
+        XCTAssertNil(failed.refused, "outside a checkout git fails for another reason")
+    }
+
+    func testARefusedPatternIsSaidOnAllAndFilesEvenWithNames() {
+        let refusal = "Not a regular expression git can read: Unmatched ( or \\("
+        XCTAssertEqual(
+            SpotlightModel.status(scope: .all, query: "a(", rows: [.file("a.swift")], searching: false, unavailable: false, refused: refusal), refusal)
+        XCTAssertEqual(SpotlightModel.status(scope: .files, query: "a(", rows: [], searching: false, unavailable: false, refused: refusal), refusal)
+        XCTAssertNil(SpotlightModel.status(scope: .notes, query: "a(", rows: [.note(ContentMatch(path: "n.md", line: 0, text: ""))], searching: false, unavailable: false, refused: refusal))
+    }
 }

@@ -51,3 +51,56 @@ package enum HeatStripBars {
         return bars
     }
 }
+
+/// A CPU history strip beside a number (ACT-G3: Tab Info's Total, an
+/// Agents card): Activity's ring's 60 cells of 15 s, oldest first, a
+/// sampled cell a bar as Kubernetes' node rows draw it, a cell nothing
+/// sampled a gap — never a zero. One Canvas.
+package struct CPUStripView: View {
+    package let percents: [Double?]
+    package let dark: Bool
+    package let track: Color
+    package let identifier: String
+
+    package nonisolated static let width: CGFloat = 75
+    package nonisolated static let height: CGFloat = 14
+
+    package init(percents: [Double?], dark: Bool, track: Color, identifier: String) {
+        self.percents = percents
+        self.dark = dark
+        self.track = track
+        self.identifier = identifier
+    }
+
+    package var body: some View {
+        let colours = HeatStripLevel.allCases.map { TimeChartPalette.heat($0, dark: dark).color }
+        let percents = percents
+        let track = track
+        let summary = Self.summary(percents)
+        Canvas { context, size in
+            let rect = CGRect(origin: .zero, size: size)
+            context.fill(Path(rect), with: .color(track.opacity(0.08)))
+            for bar in HeatStripBars.bars(percents, in: rect) {
+                context.fill(Path(bar.rect), with: .color(bar.level.map { colours[$0.rawValue] } ?? track.opacity(0.3)))
+            }
+        }
+        .frame(width: Self.width, height: Self.height)
+        .help(summary)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: summary))
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// What its help and VoiceOver say: "CPU, the last 15 min in 15 s
+    /// cells: 12% now, peak 140% — 100% is one core (20 of 60 cells not
+    /// sampled)". Pure.
+    package nonisolated static func summary(_ percents: [Double?]) -> String {
+        var parts: [String] = []
+        if let now = percents.last ?? nil { parts.append("\(Int(now.rounded()))% now") }
+        if let peak = percents.compactMap({ $0 }).max() { parts.append("peak \(Int(peak.rounded()))%") }
+        let said = parts.isEmpty ? ": nothing sampled yet" : ": " + parts.joined(separator: ", ")
+        let filled = percents.count { $0 != nil }
+        let gaps = filled < percents.count && filled > 0 ? " (\(percents.count - filled) of \(percents.count) cells not sampled)" : ""
+        return "CPU, the last 15 min in 15 s cells\(said) — 100% is one core\(gaps)"
+    }
+}

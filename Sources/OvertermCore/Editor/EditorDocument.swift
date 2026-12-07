@@ -25,11 +25,23 @@ package final class EditorDocument: ObservableObject {
     /// read when its tab is first shown. Until then nothing saves it —
     /// `unavailable` refuses, so an unread buffer never writes over the file.
     package private(set) var isPending = false
+    /// How the file's bytes were read (EDIT-G9): UTF-8, UTF-16 with its
+    /// byte-order mark — saved back the same way —, or Latin-1 when it is
+    /// neither, then read only.
+    @Published package private(set) var encoding: FileTextEncoding = .utf8
+    /// Why this file is never saved as it was read: Latin-1 is a guess, and
+    /// writing the text back in another encoding would change every byte
+    /// past ASCII without asking.
+    package var encodingRefusal: String? {
+        encoding == .latin1 ? "Read as Latin-1 because it isn't UTF-8 — read only, so it is never written in another encoding" : nil
+    }
 
     /// Refused: `unsaveable` says why.
     package struct Unsaveable: LocalizedError {
         package let reason: String
         package var errorDescription: String? { reason }
+
+        package init(reason: String) { self.reason = reason }
     }
 
     /// Bigger than this is a log or a dump, not something to edit here.
@@ -62,6 +74,7 @@ package final class EditorDocument: ObservableObject {
         isDirty = false
         unavailable = nil
         text = ""
+        encoding = .utf8
         do {
             // Through a symlink to what it points at: attributesOfItem
             // describes the link itself.
@@ -77,16 +90,12 @@ package final class EditorDocument: ObservableObject {
                 return
             }
             let data = try Data(contentsOf: url)
-            // A NUL in the first 8 KB is how git decides a file is binary too.
-            if data.prefix(8192).contains(0) {
+            guard let decoded = FileTextEncoding.decode(data) else {
                 unavailable = "Binary file."
                 return
             }
-            guard let string = String(data: data, encoding: .utf8) else {
-                unavailable = "Not UTF-8 text."
-                return
-            }
-            text = string
+            text = decoded.0
+            encoding = decoded.1
             loadedModification = attributes[.modificationDate] as? Date
         } catch {
             unavailable = error.localizedDescription
@@ -96,6 +105,7 @@ package final class EditorDocument: ObservableObject {
     /// `text`, in memory, under `url` — never read from it, never written.
     package func loadVirtual(_ url: URL, text: String) {
         self.url = url
+        encoding = .utf8
         isVirtual = true
         isDirty = false
         unavailable = nil
@@ -137,12 +147,37 @@ package final class EditorDocument: ObservableObject {
     package func save(_ newText: String, overwriting: Bool = false) throws {
         guard let url, unavailable == nil else { return }
         if let unsaveable { throw Unsaveable(reason: unsaveable) }
+        guard let data = encoding.encode(newText) else {
+            throw Unsaveable(reason: encodingRefusal ?? "This text can't be written as \(encoding.name)")
+        }
         if changedOnDisk, !overwriting { throw ChangedOnDisk(name: name) }
         let target = url.resolvingSymlinksInPath()
-        try Data(newText.utf8).write(to: target, options: .atomic)
+        try data.write(to: target, options: .atomic)
         text = newText
         isDirty = false
         loadedModification = Self.modification(of: url)
+    }
+
+    /// Save As… (EDIT-G8): `newText` written to `newURL`, in the encoding
+    /// it was read in, and `newURL` this document's file from now on. Never
+    /// for text that is no file's (a cluster object's YAML, a pane's
+    /// output) nor one read as Latin-1. A link at `newURL` stays a link:
+    /// its target is written, as Save writes one.
+    package func save(_ newText: String, as newURL: URL) throws {
+        if let refusal = saveAsRefusal { throw Unsaveable(reason: refusal) }
+        guard let data = encoding.encode(newText) else { throw Unsaveable(reason: "This text can't be written as \(encoding.name)") }
+        try data.write(to: newURL.resolvingSymlinksInPath(), options: .atomic)
+        url = newURL
+        text = newText
+        isDirty = false
+        loadedModification = Self.modification(of: newURL)
+    }
+
+    /// Why Save As… is refused here, if it is.
+    package var saveAsRefusal: String? {
+        if let unsaveable { return unsaveable }
+        if isVirtual || isPending || url == nil || unavailable != nil { return "Nothing here to save" }
+        return encodingRefusal
     }
 
     /// The file changed on disk since it was loaded or saved (an agent
@@ -164,6 +199,7 @@ package final class EditorDocument: ObservableObject {
     }
 
     package func close() {
+        encoding = .utf8
         isVirtual = false
         isPending = false
         url = nil
@@ -171,6 +207,80 @@ package final class EditorDocument: ObservableObject {
         unavailable = nil
         text = ""
         loadedModification = nil
+    }
+}
+
+/// How a file's bytes are read and written again (EDIT-G9). Pure.
+package enum FileTextEncoding: Sendable, Equatable {
+    case utf8
+    /// With the byte-order mark the file began with, written back with it.
+    case utf16LittleEndian, utf16BigEndian
+    /// Neither: every byte a character, so it always reads — and is never
+    /// written (`EditorDocument.encodingRefusal`).
+    case latin1
+
+    /// What the status bar says.
+    package var name: String {
+        switch self {
+        case .utf8: "UTF-8"
+        case .utf16LittleEndian: "UTF-16 LE"
+        case .utf16BigEndian: "UTF-16 BE"
+        case .latin1: "Latin-1"
+        }
+    }
+
+    /// The text and how it was read; nil for a binary file. UTF-16 only
+    /// with its byte-order mark: without one its NULs say binary, as they
+    /// do to git — a NUL in the first 8 KB.
+    package static func decode(_ data: Data) -> (String, FileTextEncoding)? {
+        let mark = [UInt8](data.prefix(2))
+        if mark == [0xFF, 0xFE], let text = String(data: Data(data.dropFirst(2)), encoding: .utf16LittleEndian) {
+            return (text, .utf16LittleEndian)
+        }
+        if mark == [0xFE, 0xFF], let text = String(data: Data(data.dropFirst(2)), encoding: .utf16BigEndian) {
+            return (text, .utf16BigEndian)
+        }
+        if data.prefix(8192).contains(0) { return nil }
+        if let text = String(data: data, encoding: .utf8) { return (text, .utf8) }
+        guard let text = String(data: data, encoding: .isoLatin1) else { return nil }
+        return (text, .latin1)
+    }
+
+    /// `text`'s bytes as the file had them; nil for Latin-1, never written.
+    package func encode(_ text: String) -> Data? {
+        switch self {
+        case .utf8: return Data(text.utf8)
+        case .utf16LittleEndian:
+            guard let body = text.data(using: .utf16LittleEndian) else { return nil }
+            return Data([0xFF, 0xFE]) + body
+        case .utf16BigEndian:
+            guard let body = text.data(using: .utf16BigEndian) else { return nil }
+            return Data([0xFE, 0xFF]) + body
+        case .latin1: return nil
+        }
+    }
+}
+
+/// A file's line endings, for the status bar (EDIT-G9). Pure.
+package enum LineEnding: String, Sendable {
+    case lf = "LF"
+    case crlf = "CRLF"
+    case mixed = "Mixed"
+
+    /// nil: no line ends. The caret's every move asks, so only the first
+    /// 64K UTF-16 units are read: enough to say how a file ends its lines.
+    package static func of(_ text: NSString) -> LineEnding? {
+        let length = min(text.length, 1 << 16)
+        guard length > 0 else { return nil }
+        var units = [unichar](repeating: 0, count: length)
+        text.getCharacters(&units, range: NSRange(location: 0, length: length))
+        var lf = false
+        var crlf = false
+        for index in 0..<length where units[index] == 0x0A {
+            if index > 0, units[index - 1] == 0x0D { crlf = true } else { lf = true }
+            if lf, crlf { return .mixed }
+        }
+        return crlf ? .crlf : lf ? .lf : nil
     }
 }
 

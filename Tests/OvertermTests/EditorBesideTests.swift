@@ -278,6 +278,33 @@ final class EditorBesideTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "let one = 2\n", "and the disk its own")
     }
 
+    /// Save As… onto a file another tab has open is refused, both files
+    /// left as they were; onto a new one the tab follows it.
+    func testSaveAsNeverWritesAFileAnotherTabHas() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-saveas-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let a = folder.appendingPathComponent("a.txt")
+        let b = folder.appendingPathComponent("b.txt")
+        try "a\n".write(to: a, atomically: true, encoding: .utf8)
+        try "b\n".write(to: b, atomically: true, encoding: .utf8)
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        _ = editor.view
+        _ = await withCheckedContinuation { done in editor.open(b) { done.resume(returning: $0) } }
+        _ = await withCheckedContinuation { done in editor.open(a) { done.resume(returning: $0) } }
+        let first = try XCTUnwrap(editor.active)
+        XCTAssertNotNil(editor.saveAsConflict(first, to: b))
+        editor.save(first, as: b)
+        XCTAssertEqual(try String(contentsOf: b, encoding: .utf8), "b\n", "the other tab's file untouched")
+        XCTAssertEqual(first.url?.standardizedFileURL, a.standardizedFileURL)
+        let c = folder.appendingPathComponent("c.txt")
+        XCTAssertNil(editor.saveAsConflict(first, to: c))
+        editor.save(first, as: c)
+        XCTAssertEqual(first.url?.standardizedFileURL, c.standardizedFileURL)
+        XCTAssertEqual(try String(contentsOf: c, encoding: .utf8), "a\n")
+    }
+
     func testAProblemsAskIsItsLineAndTheProblem() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-ask-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

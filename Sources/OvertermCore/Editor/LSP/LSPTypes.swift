@@ -245,6 +245,164 @@ package enum LSP {
         }
     }
 
+    /// A call's signatures (`textDocument/signatureHelp`), as the parameter
+    /// hints want them: each parameter's place in its signature's label, the
+    /// one being typed and the signature that is. A parameter's label comes
+    /// as a substring of the signature's or as UTF-16 offsets into it; both
+    /// end up as a `Span`, and one that can't be placed has none (the
+    /// signature still shows, nothing emphasized).
+    package struct SignatureHelp: Decodable, Hashable, Sendable {
+        /// UTF-16 offsets into a signature's label, as NSString counts.
+        package struct Span: Hashable, Sendable {
+            package var location: Int
+            package var length: Int
+
+            package init(location: Int, length: Int) {
+                self.location = location
+                self.length = length
+            }
+        }
+
+        package struct Parameter: Hashable, Sendable {
+            package var span: Span?
+            package var documentation: String?
+
+            package init(span: Span?, documentation: String? = nil) {
+                self.span = span
+                self.documentation = documentation
+            }
+        }
+
+        package struct Signature: Hashable, Sendable {
+            package var label: String
+            package var documentation: String?
+            package var parameters: [Parameter]
+            /// The signature's own, over the answer's (LSP 3.16).
+            package var activeParameter: Int?
+
+            package init(label: String, documentation: String? = nil, parameters: [Parameter] = [], activeParameter: Int? = nil) {
+                self.label = label
+                self.documentation = documentation
+                self.parameters = parameters
+                self.activeParameter = activeParameter
+            }
+        }
+
+        package var signatures: [Signature]
+        package var activeSignature: Int
+        package var activeParameter: Int?
+
+        package init(signatures: [Signature], activeSignature: Int = 0, activeParameter: Int? = nil) {
+            self.signatures = signatures
+            self.activeSignature = activeSignature
+            self.activeParameter = activeParameter
+        }
+
+        /// The signature to show: the server's active one, kept in range
+        /// (servers send one past the end, or none).
+        package var current: Signature? {
+            guard !signatures.isEmpty else { return nil }
+            return signatures[min(max(0, activeSignature), signatures.count - 1)]
+        }
+
+        /// The parameter being typed in `current`, when there is one.
+        package var currentParameter: Parameter? {
+            guard let signature = current, let index = signature.activeParameter ?? activeParameter,
+                signature.parameters.indices.contains(index)
+            else { return nil }
+            return signature.parameters[index]
+        }
+
+        /// "2/3" over several signatures, nil for one.
+        package var counter: String? {
+            signatures.count > 1 ? "\(min(max(0, activeSignature), signatures.count - 1) + 1)/\(signatures.count)" : nil
+        }
+
+        private enum Keys: String, CodingKey { case signatures, activeSignature, activeParameter }
+
+        package init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            let raw = (try? container.decodeIfPresent([Lenient<RawSignature>].self, forKey: .signatures)) ?? nil
+            signatures = raw?.compactMap { $0.value?.signature } ?? []
+            activeSignature = (try? container.decodeIfPresent(Int.self, forKey: .activeSignature)) ?? 0
+            activeParameter = (try? container.decodeIfPresent(Int.self, forKey: .activeParameter)) ?? nil
+        }
+
+        /// A parameter's label as sent: a substring, or `[start, end)`.
+        private enum RawLabel: Decodable {
+            case text(String)
+            case offsets(Int, Int)
+
+            init(from decoder: Decoder) throws {
+                let single = try decoder.singleValueContainer()
+                if let text = try? single.decode(String.self) {
+                    self = .text(text)
+                } else {
+                    let offsets = try single.decode([Int].self)
+                    guard offsets.count == 2 else {
+                        throw DecodingError.dataCorruptedError(in: single, debugDescription: "not [start, end]")
+                    }
+                    self = .offsets(offsets[0], offsets[1])
+                }
+            }
+        }
+
+        private struct RawParameter: Decodable {
+            var label: RawLabel?
+            var documentation: Markup?
+
+            private enum Keys: String, CodingKey { case label, documentation }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: Keys.self)
+                label = try? container.decodeIfPresent(RawLabel.self, forKey: .label)
+                documentation = try? container.decodeIfPresent(Markup.self, forKey: .documentation)
+            }
+        }
+
+        private struct RawSignature: Decodable {
+            var signature: Signature
+
+            private enum Keys: String, CodingKey { case label, documentation, parameters, activeParameter }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: Keys.self)
+                let label = try container.decode(String.self, forKey: .label)
+                let documentation = (try? container.decodeIfPresent(Markup.self, forKey: .documentation))?.text
+                let raw = ((try? container.decodeIfPresent([Lenient<RawParameter>].self, forKey: .parameters)) ?? nil) ?? []
+                signature = Signature(
+                    label: label, documentation: documentation?.isEmpty == false ? documentation : nil,
+                    parameters: SignatureHelp.place(raw.map(\.value), in: label),
+                    activeParameter: (try? container.decodeIfPresent(Int.self, forKey: .activeParameter)) ?? nil)
+            }
+        }
+
+        /// Each parameter's span in `label`. A substring is looked for after
+        /// the parameter before it — `f(a: Int, b: Int)`'s second "Int" is
+        /// b's —, then anywhere; offsets outside the label place nothing.
+        private static func place(_ raw: [RawParameter?], in label: String) -> [Parameter] {
+            let text = label as NSString
+            var searchFrom = 0
+            return raw.map { parameter in
+                var span: Span?
+                switch parameter?.label {
+                case .offsets(let start, let end) where start >= 0 && end >= start && end <= text.length:
+                    span = Span(location: start, length: end - start)
+                case .text(let name) where !name.isEmpty:
+                    let start = min(searchFrom, text.length)
+                    var found = text.range(of: name, options: [], range: NSRange(location: start, length: text.length - start))
+                    if found.location == NSNotFound { found = text.range(of: name) }
+                    if found.location != NSNotFound { span = Span(location: found.location, length: found.length) }
+                default:
+                    break
+                }
+                if let span { searchFrom = span.location + span.length }
+                let documentation = parameter?.documentation?.text
+                return Parameter(span: span, documentation: documentation?.isEmpty == false ? documentation : nil)
+            }
+        }
+    }
+
     // MARK: - Answers in more than one shape
 
     /// Definition / references: null, a Location, Location[] or LocationLink[].

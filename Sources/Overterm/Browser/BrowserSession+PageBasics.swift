@@ -52,7 +52,7 @@ extension BrowserSession {
         let id = next.id
         guard
             let sheet = BrowserDialogSheet.present(
-                next.dialog, identities: next.identities, on: window,
+                next.dialog, identities: next.identities, folder: fileFolder(), on: window,
                 done: { [weak self] answer in
                     guard let self, self.shownSheet?.id == id else { return }
                     self.answer(id, answer)

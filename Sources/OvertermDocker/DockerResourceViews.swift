@@ -458,7 +458,10 @@ package struct DockerVolumesView: View {
             DockerListEmpty(
                 total: docker.volumes.count, filter: page.filter, identifier: "docker.volumes.empty", theme: theme,
                 none: ("No volumes", "A volume shows here once a container or Compose makes one — or import one from a tar."), symbol: "externaldrive",
-                actions: [ResourceStateAction("Import Into a New Volume…") { page.importVolumeAsking() }])
+                actions: [
+                    ResourceStateAction("New Volume…") { page.newVolumeAsking() },
+                    ResourceStateAction("Import Into a New Volume…") { page.importVolumeAsking() },
+                ])
         } else {
             ResourceTable(
                 rows: rows, selection: $page.volumeSelection, columns: DockerResourceLists.volumeColumns, sort: $page.volumeSort,
@@ -592,7 +595,7 @@ package struct DockerNetworksView: View {
             DockerListEmpty(
                 total: docker.networks.count, filter: page.filter, identifier: "docker.networks.empty", theme: theme,
                 none: ("No networks", "Compose makes one for each project, and `docker network create` makes one; they show here."),
-                symbol: "point.3.filled.connected.trianglepath.dotted")
+                symbol: "point.3.filled.connected.trianglepath.dotted", actions: [ResourceStateAction("New Network…") { page.newNetworkAsking() }])
         } else {
             ResourceTable(
                 rows: rows, selection: $page.networkSelection, columns: DockerResourceLists.networkColumns, sort: $page.networkSort,

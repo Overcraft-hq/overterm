@@ -42,7 +42,7 @@ extension EditorViewController {
     /// Edits closing would lose — what `confirmDiscard` asks about.
     package func hasUnsavedEdits(_ buffer: EditorBuffer) -> Bool {
         (buffer.document.isDirty && buffer.document.unsaveable == nil) || buffer.resourcePart?.isEdited == true
-            || (buffer.consolePart?.unsavedEdits() ?? 0) > 0
+            || (buffer.consolePart?.unsavedEdits() ?? 0) > 0 || buffer.consolePart?.closeQuestion() != nil
     }
 
     /// `url`'s path under the checkout (the window's, else its git root);

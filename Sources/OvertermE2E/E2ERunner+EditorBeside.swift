@@ -242,6 +242,113 @@ extension E2ERunner {
         await editorPaletteChecks(editor, main: main)
         await editorProblemsChecks(editor, main: main)
         await editorUnshownChecks(editor, repo: repo)
+        await editorEncodingChecks(editor, repo: repo)
+        await editorSavingChecks(editor, repo: repo)
+        await editorOtherCheckoutChecks(editor, repo: repo)
+    }
+
+    /// EDIT-G13: a file of another checkout than the selected tab's says
+    /// whose it is on its tab and in the path bar; one of the tab's own
+    /// says nothing.
+    private func editorOtherCheckoutChecks(_ editor: EditorViewController, repo: URL) async {
+        let other = scratch.appendingPathComponent("editor-other-checkout")
+        try? FileManager.default.removeItem(at: other)
+        try? FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try? await git(["init", "-q", "-b", "main"], in: other)
+        let file = other.appendingPathComponent("main.swift")
+        try? "let other = 1\n".write(to: file, atomically: true, encoding: .utf8)
+        app.openInEditor(file)
+        _ = await eventually(3) { editor.active?.url == file }
+        let marks = editor.header.items.filter { $0.name == "main.swift" }.map(\.elsewhere)
+        check(
+            "another checkout's file names it on its tab and in the path bar; the tab's own says nothing",
+            marks.count == 2 && marks.contains("editor-other-checkout") && marks.contains(nil)
+                && editor.breadcrumb.elsewhereShown == "editor-other-checkout",
+            "\(marks) \(editor.breadcrumb.elsewhereShown ?? "none")")
+        let main = repo.appendingPathComponent("Sources/App/main.swift")
+        app.openInEditor(main)
+        _ = await eventually(3) { editor.active?.url == main }
+        check("the path bar says nothing for the tab's own file", editor.breadcrumb.elsewhereShown == nil)
+        if let index = editor.buffers.firstIndex(where: { $0.url == file }) { editor.closeBuffer(at: index) }
+        try? FileManager.default.removeItem(at: other)
+    }
+
+    /// EDIT-G8: File ▸ Save All writes every edited file, from the
+    /// terminal's focus too; Save As… writes the file showing under a new
+    /// name and its tab follows it. The panel's answer is the scenario's.
+    private func editorSavingChecks(_ editor: EditorViewController, repo: URL) async {
+        let menu = NSApp.mainMenu?.items.first { $0.submenu?.title == "File" }?.submenu
+        check(
+            "the File menu has Save As… and Save All",
+            menu?.items.contains { $0.identifier?.rawValue == "file.saveAs" } == true
+                && menu?.items.contains { $0.identifier?.rawValue == "file.saveAll" } == true)
+        let first = repo.appendingPathComponent("first.txt")
+        let second = repo.appendingPathComponent("second.txt")
+        try? "one\n".write(to: first, atomically: true, encoding: .utf8)
+        try? "two\n".write(to: second, atomically: true, encoding: .utf8)
+        for url in [first, second] {
+            app.openInEditor(url)
+            _ = await eventually(3) { editor.active?.url == url }
+            editor.textView.setSelectedRange(NSRange(location: 0, length: 0))
+            editor.textView.insertText("edited ", replacementRange: editor.textView.selectedRange())
+        }
+        check("both files have edits", editor.editedFiles.count == 2, "\(editor.editedFiles.map(\.name))")
+        app.store.selected?.terminal.window?.makeFirstResponder(app.store.selected?.terminal)
+        app.saveAllEditorFiles(nil)
+        check(
+            "Save All writes both, from the terminal's focus",
+            await eventually(3) {
+                (try? String(contentsOf: first, encoding: .utf8)) == "edited one\n"
+                    && (try? String(contentsOf: second, encoding: .utf8)) == "edited two\n"
+            } && editor.editedFiles.isEmpty)
+
+        let renamed = repo.appendingPathComponent("renamed.swift")
+        let picker = EditorViewController.saveAsPicker
+        EditorViewController.saveAsPicker = { _ in renamed }
+        app.saveEditorFileAs(nil)
+        EditorViewController.saveAsPicker = picker
+        check(
+            "Save As… writes the file under its new name and the tab follows it, coloured as Swift",
+            editor.active?.url?.standardizedFileURL == renamed.standardizedFileURL
+                && (try? String(contentsOf: renamed, encoding: .utf8)) == "edited two\n" && editor.active?.language?.name == "Swift",
+            "\(editor.active?.url?.lastPathComponent ?? "none") \(editor.active?.language?.name ?? "plain")")
+        for url in [first, second, renamed] {
+            if let index = editor.buffers.firstIndex(where: { $0.url?.standardizedFileURL == url.standardizedFileURL }) {
+                editor.closeBuffer(at: index)
+            }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// EDIT-G9: the status bar says LF or CRLF; UTF-16 with its mark opens
+    /// and is saved back so; a file that isn't UTF-8 opens as Latin-1, read
+    /// only, and the bar says so.
+    private func editorEncodingChecks(_ editor: EditorViewController, repo: URL) async {
+        let windows = repo.appendingPathComponent("windows.txt")
+        try? (Data([0xFF, 0xFE]) + ("one\r\ntwo\r\n".data(using: .utf16LittleEndian) ?? Data())).write(to: windows)
+        app.openInEditor(windows)
+        _ = await eventually(3) { editor.active?.url == windows }
+        check(
+            "a UTF-16 file with its mark opens, and the bar says CRLF and UTF-16 LE",
+            editor.document.unavailable == nil && editor.statusBar.endingShown == "CRLF" && editor.statusBar.encodingShown == "UTF-16 LE"
+                && editor.textView.isEditable,
+            "\(editor.document.unavailable ?? "shown") \(editor.statusBar.endingShown ?? "-") \(editor.statusBar.encodingShown ?? "-")")
+        let latin = repo.appendingPathComponent("latin.txt")
+        let bytes = Data([0x63, 0x61, 0x66, 0xE9, 0x0A])
+        try? bytes.write(to: latin)
+        app.openInEditor(latin)
+        _ = await eventually(3) { editor.active?.url == latin }
+        check(
+            "a file that isn't UTF-8 opens as Latin-1, read only, said in the bar",
+            editor.textView.string == "café\n" && !editor.textView.isEditable && editor.statusBar.endingShown == "LF"
+                && editor.statusBar.encodingShown?.hasPrefix("Latin-1") == true,
+            "\(editor.textView.string.debugDescription) editable \(editor.textView.isEditable) \(editor.statusBar.encodingShown ?? "-")")
+        editor.saveDocument(nil)
+        check("saving it leaves its bytes alone", (try? Data(contentsOf: latin)) == bytes)
+        for url in [windows, latin] {
+            if let index = editor.buffers.firstIndex(where: { $0.url == url }) { editor.closeBuffer(at: index) }
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     /// EDIT-U7: a file tab's right-click menu — its closes through the

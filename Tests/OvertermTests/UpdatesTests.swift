@@ -286,4 +286,68 @@ final class UpdatesTests: XCTestCase {
         guard case .failed = updates.state else { return XCTFail("\(updates.state)") }
         XCTAssertEqual(updates.ghProblem, .signedOut)
     }
+
+    // MARK: The download's SHA-256 (SET-G3)
+
+    /// The release's SHA-256: GitHub's digest of the DMG first, else the
+    /// line the release notes carry; neither, none.
+    func testTheReleasesDigestIsRead() throws {
+        let hex = String(repeating: "ab", count: 32)
+        let other = String(repeating: "cd", count: 32)
+        let asset = try UpdateChecker.parse(
+            latest: Data(
+                #"{"tag_name":"v1.7.0","assets":[{"name":"Overterm-1.7.0.dmg","digest":"sha256:\#(hex.uppercased())"}],"body":"SHA-256 `Overterm-1.7.0.dmg`: `\#(other)`"}"#
+                    .utf8))
+        XCTAssertEqual(asset.dmgDigest, hex, "the asset's digest wins, lowercased")
+        let notes = try UpdateChecker.parse(
+            latest: Data(
+                #"{"tag_name":"v1.7.0","assets":[{"name":"Overterm-1.7.0.dmg","digest":null}],"body":"Notes\nSHA-256 `Overterm-1.7.0.dmg`: `\#(other)`\n"}"#.utf8))
+        XCTAssertEqual(notes.dmgDigest, other)
+        let none = try UpdateChecker.parse(latest: Data(#"{"tag_name":"v1.7.0","assets":[{"name":"Overterm-1.7.0.dmg"}]}"#.utf8))
+        XCTAssertNil(none.dmgDigest)
+        XCTAssertNil(UpdateChecker.notesDigest("SHA-256 `Other.dmg`: `\(other)`", name: "Overterm-1.7.0.dmg"), "another file's line")
+        XCTAssertNil(UpdateChecker.sha256Hex("xyz"))
+    }
+
+    /// A file's SHA-256 against the release's: the same opens, another is
+    /// refused and said, none published opens said unchecked.
+    func testADownloadIsCheckedAgainstTheRelease() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-dmg-\(UUID().uuidString).dmg")
+        try Data("dmg".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        // `printf dmg | shasum -a 256`
+        let digest = "00cbbd0ddbda2762798f7009838ed34ca1f12b93965813c7df22943bc62166d1"
+        XCTAssertEqual(UpdateChecker.verify(file, expected: digest), .matched)
+        XCTAssertEqual(UpdateChecker.verify(file, expected: String(repeating: "0", count: 64)), .mismatched(found: digest))
+        XCTAssertEqual(UpdateChecker.verify(file, expected: nil), .unpublished)
+        XCTAssertEqual(UpdateChecker.verify(file.appendingPathExtension("gone"), expected: digest), .unreadable)
+        XCTAssertNil(UpdateChecker.refusal(.matched, name: "a.dmg"))
+        XCTAssertNil(UpdateChecker.refusal(.unpublished, name: "a.dmg"))
+        XCTAssertEqual(UpdateChecker.refusal(.mismatched(found: digest), name: "a.dmg")?.contains("removed, not opened"), true)
+        XCTAssertTrue(UpdateChecker.downloadedText("a.dmg", check: .matched).contains("matches the release's"))
+        XCTAssertTrue(UpdateChecker.downloadedText("a.dmg", check: .unpublished).contains("wasn't checked"))
+    }
+
+    /// A download whose SHA-256 isn't the release's is removed, never
+    /// opened, and said.
+    @MainActor func testAMismatchedDownloadIsRemoved() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-updates-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer {
+            GitHub.executableOverride = nil
+            try? FileManager.default.removeItem(at: scratch)
+        }
+        let gh = scratch.appendingPathComponent("gh.sh")
+        try "#!/bin/sh\nprev=\nfor a; do [ \"$prev\" = -D ] && dir=\"$a\"; prev=\"$a\"; done\nprintf dmg > \"$dir/Overterm-99.0.0.dmg\"\n"
+            .write(to: gh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh.path)
+        GitHub.executableOverride = gh
+        let updates = UpdateChecker.shared
+        let release = UpdateChecker.Release(version: "99.0.0", url: nil, dmgName: nil, dmgDigest: String(repeating: "0", count: 64))
+        await updates.download(release, into: scratch)
+        guard case .failed(let message) = updates.state else { return XCTFail("\(updates.state)") }
+        XCTAssertTrue(message.contains("removed, not opened"), message)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.appendingPathComponent("Overterm-99.0.0.dmg").path))
+        guard case .mismatched = updates.downloadCheck else { return XCTFail(String(describing: updates.downloadCheck)) }
+    }
 }

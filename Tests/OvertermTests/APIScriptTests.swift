@@ -85,6 +85,37 @@ final class APIScriptTests: XCTestCase {
         XCTAssertEqual(outcome.tests.map(\.passed), [true, false])
     }
 
+    /// API-G5: Bruno's calls Overterm doesn't have say so — once each, in
+    /// the console — rather than a bare TypeError or silently nothing.
+    func testUnsupportedBruCallsSaySo() async {
+        let quiet = await runtime.run(
+            .preRequest(
+                """
+                bru.sleep(250); bru.sleep(5);
+                var g = bru.getGlobalEnvVar("region");
+                bru.setGlobalEnvVar("region", "eu");
+                bru.somethingNew(1); bru.somethingNew(2);
+                bru.setVar("after", g === undefined ? "went on" : "no");
+                """),
+            input: APIScriptInput())
+        XCTAssertNil(quiet.failure, "a getter or a setter goes on")
+        XCTAssertEqual(quiet.runtime, ["after": "went on"])
+        let warned = quiet.logs.filter { $0.level == .warn }.map(\.text)
+        XCTAssertEqual(
+            warned,
+            [
+                "bru.sleep(250) doesn't wait in Overterm's script runtime — run this collection with bru if it must.",
+                "bru.getGlobalEnvVar isn't supported in Overterm's script runtime — run this collection with bru.",
+                "bru.setGlobalEnvVar isn't supported in Overterm's script runtime — run this collection with bru.",
+                "bru.somethingNew() isn't supported in Overterm's script runtime — run this collection with bru.",
+            ])
+        let stopped = await runtime.run(.preRequest("var r = bru.sendRequest({ url: 'http://x' }); bru.setVar('reached', 1);"), input: APIScriptInput())
+        XCTAssertEqual(stopped.failure, "bru.sendRequest isn't supported in Overterm's script runtime — run this collection with bru.")
+        XCTAssertTrue(stopped.runtime.isEmpty, "stopped where it was")
+        let jar = await runtime.run(.preRequest("bru.cookies.jar().getCookie('a');"), input: APIScriptInput())
+        XCTAssertEqual(jar.failure, "bru.cookies.jar isn't supported in Overterm's script runtime — run this collection with bru.")
+    }
+
     // MARK: bru and req
 
     func testAPreRequestScriptSetsVariablesAndChangesTheRequest() async {

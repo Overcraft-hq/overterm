@@ -53,6 +53,9 @@ package final class TabInfoModel: ObservableObject {
     /// The terraform processes in the tab (analysis 8): what each does, where, for how long.
     @Published package private(set) var terraform: [TerraformInfoRow] = []
     @Published package private(set) var ports: [ListeningPort] = []
+    /// The tab's CPU over the last 15 minutes, from Activity's ring (ACT-G3):
+    /// nil until the ring has a strip for it; a cell nothing sampled nil.
+    @Published package private(set) var cpuStrip: [Double?]?
     /// The agent whose session the section is about (ACT-G4): the first
     /// running in its panes, else the tab's own. Nil: no section.
     @Published package private(set) var sessionAgent: Agent?
@@ -189,6 +192,8 @@ package final class TabInfoModel: ObservableObject {
         let members = tab.terminals.flatMap { snapshot.pane($0.processTag)?.placed ?? [] }
         let found = ListeningPorts.of(members, in: snapshot) + tab.containerPorts + tab.forwardPorts
         if found != ports { ports = found }
+        let strip = snapshot.history.cpuStrip(.tab(tab.id), now: snapshot.historyNow)
+        if strip != cpuStrip { cpuStrip = strip }
         let wanted = Set(processes.flatMap(\.flattened).prefix(Self.focusLimit).map(\.identity))
         if wanted != focus {
             focus = wanted

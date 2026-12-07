@@ -29,6 +29,7 @@ extension TerminalWindowController {
             guard let self else { return }
             self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)
         }
+        browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
         if let simulator = browserColumn?.simulator {
@@ -55,11 +56,20 @@ extension TerminalWindowController {
                 DispatchQueue.main.async { self?.showSelectedBrowser() }
             }
             .store(in: &browserObservers)
-        editor?.onSaved = { [weak self] in self?.reloadAfterSave() }
+        editor?.onSaved = { [weak self] in
+            guard let self else { return }
+            self.reloadAfterSave(changed: self.editor?.lastSaved.map { [$0.path] } ?? [])
+        }
+        // What moved in the changes since the last read: the files a reload's patterns are asked about (BROW-G10).
+        var previousFiles = diff.files
         diff.$files
             .dropFirst()
             .debounce(for: .milliseconds(600), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in self?.reloadAfterSave() }
+            .sink { [weak self] files in
+                let changed = BrowserReload.changedPaths(from: previousFiles, to: files)
+                previousFiles = files
+                self?.reloadAfterSave(changed: changed)
+            }
             .store(in: &browserObservers)
     }
 
@@ -74,6 +84,10 @@ extension TerminalWindowController {
             return ScreenshotMask.secretValues(of: tab)
         }
         workspace.productionPinned = { [weak tab] in tab?.kubeBadge?.alert == true }
+        workspace.fileFolder = { [weak tab] () -> URL? in
+            guard let tab else { return nil }
+            return tab.checkoutSource?.root ?? tab.workingDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        }
         workspace.dataStore = { [weak tab] in
             BrowserDataStores.store(forCheckout: tab.flatMap(Self.browserCheckout), isolation: Settings.shared.browserIsolation)
         }
@@ -153,6 +167,17 @@ extension TerminalWindowController {
         } else {
             closeBrowser()
         }
+    }
+
+    /// View ▸ Web Inspector's items: the showing page's inspector (the keys
+    /// act only while the browser has the keyboard, `KeyCommand.browser`).
+    @objc package func toggleWebInspector(_ sender: Any?) { browser?.performBrowserCommand("browser.inspector") }
+    @objc package func showWebConsole(_ sender: Any?) { browser?.performBrowserCommand("browser.console") }
+    @objc package func startElementSelection(_ sender: Any?) { browser?.performBrowserCommand("browser.selectElement") }
+
+    /// The column is up, on the browser, with a page in it.
+    package var isBrowserPageShowing: Bool {
+        Settings.shared.browserEnabled && browserItem?.isCollapsed == false && browserColumn?.mode == .web && browser?.session != nil
     }
 
     /// Focus the Browser's Address (BROW-U3): the keyboard in the address
@@ -260,6 +285,8 @@ extension TerminalWindowController {
 
     /// The column goes, without saying what takes its place.
     private func hideBrowserColumn() {
+        // Its page's inspector closed first, opened again with the column.
+        browser?.inspectorPlaceWillChange()
         if zoomedColumn == .browser { setZoomed(nil) }
         browserItem.map { Motion.shared.setCollapsed($0, true) }
         browserButton.isOpen = false
@@ -371,8 +398,12 @@ extension TerminalWindowController {
     /// Settings ▸ Browser ▸ Reload on save: a save in the editor, or the
     /// checkout changing under an agent, reloads the page showing in the
     /// selected tab's browser — a local one only.
-    package func reloadAfterSave() {
-        guard Settings.shared.browserReloadOnSave, let tab = store.selected, let page = browserWorkspaces[tab.id]?.active,
+    /// The showing page reloads after a save: its own switch, else the
+    /// setting (BROW-G10); only for the files the setting's patterns name.
+    package func reloadAfterSave(changed: [String] = []) {
+        guard Settings.shared.browserEnabled, let tab = store.selected, let page = browserWorkspaces[tab.id]?.active,
+            BrowserReload.reloads(page: page.reloadsOnSave, setting: Settings.shared.browserReloadOnSave),
+            BrowserReload.shouldReload(changed: changed, patterns: Settings.shared.browserReloadPatterns),
             let url = page.url, BrowserLinks.isLocal(url) || url.isFileURL, !page.isLoading
         else { return }
         page.reload()

@@ -198,4 +198,16 @@ final class BrowserPageBasicsTests: XCTestCase {
         XCTAssertTrue(BrowserDialogAnswer.ok.accepted)
         XCTAssertFalse(BrowserDialogAnswer.cancel.accepted)
     }
+
+    // MARK: The file chooser
+
+    func testAPagesFileChooserOpensAtItsTabsFolder() {
+        let workspace = BrowserWorkspace()
+        let checkout = URL(fileURLWithPath: "/tmp/overterm-checkout", isDirectory: true)
+        workspace.fileFolder = { checkout }
+        let page = workspace.newPage(nil, select: false)
+        XCTAssertEqual(page.fileFolder(), checkout, "a page asks its workspace, so a tab moved to another checkout opens there")
+        workspace.fileFolder = { nil }
+        XCTAssertNil(page.fileFolder())
+    }
 }

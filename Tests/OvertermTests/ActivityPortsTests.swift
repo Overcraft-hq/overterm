@@ -282,7 +282,11 @@ final class ActivityPortsTests: XCTestCase {
             2400, parent: 1, name: "cloudflared",
             sockets: [FakeActivityKernel.tcp(local: "127.0.0.1", port: 50_010, remote: "127.0.0.1", remotePort: 5173, state: .established, handle: 71)])
         let content = try content(context)
-        XCTAssertEqual(try row(content, port: 5173).reach, "forwarded by cloudflared (pid 2400)", "it isn't This Mac only")
+        XCTAssertEqual(try row(content, port: 5173).reach, "published by cloudflared (pid 2400)", "it isn't This Mac only")
+        // ACT-G9: in the warning colour, its help saying who reaches it.
+        let cell = ActivityCells.portCell(try row(content, port: 5173), "address")
+        XCTAssertEqual(cell.tint, .signal)
+        XCTAssertEqual(cell.help, ActivityPortRow.publishedHelp)
     }
 
     func testAppsEphemeralListenersFoldATabsNever() throws {
@@ -440,7 +444,7 @@ final class ActivityPortsTests: XCTestCase {
         let content = try content(context) { $0.connections = true }
         XCTAssertEqual(content.ports.filter { $0.kind == .connection }.count, ActivityPorts.connectionCap)
         XCTAssertEqual(content.droppedConnections, 4, "said, never silently cut")
-        XCTAssertEqual(try row(content, port: 5173).reach, "forwarded by cloudflared (pid 2800)", "from every pair, not the kept lines")
+        XCTAssertEqual(try row(content, port: 5173).reach, "published by cloudflared (pid 2800)", "from every pair, not the kept lines")
         XCTAssertEqual(try row(content, port: 5173).clients, 1)
         XCTAssertTrue(ActivityPageView.listeningNote(connections: true, dropped: 4).contains("+4 more connections"))
     }

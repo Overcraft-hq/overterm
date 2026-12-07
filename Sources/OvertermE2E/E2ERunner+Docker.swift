@@ -28,6 +28,50 @@ extension E2ERunner {
         app.sidebarPanel.panel = .files
     }
 
+    /// MCP-G5 through the bridge, from a pane: whose each container is —
+    /// the pane's checkout's or another's — in the list, and a write on
+    /// another checkout's says so in its question's title. The pane's
+    /// checkout is answered here (`DockerMCP.paneCheckout`); the call goes
+    /// the way an agent's does, its pane handed on by the bridge.
+    private func whoseChecks(_ fake: FakeDockerEngine) async {
+        let docker = DockerModel.shared
+        guard let shop = docker.projects.first(where: { $0.name == "ot-shop" })?.workingDir else {
+            return check("ot-shop has its folder", false, "\(docker.projects.map(\.name))")
+        }
+        let pane = "e2e-docker-whose"
+        func call(_ name: String, _ arguments: [String: Any] = [:]) async -> String {
+            let message: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": name, "arguments": arguments]]
+            let answer = await BrowserMCP.handle(message, browser: { nil }, pane: pane)
+            if let error = answer?["error"] as? [String: Any] { return error["message"] as? String ?? "" }
+            let result = answer?["result"] as? [String: Any]
+            return ((result?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+        }
+        let other = fake.add(name: "ot-billing-db-1", image: "postgres:16", project: "ot-billing", workingDir: "/elsewhere/ot-billing", service: "db")
+        guard await eventually(5, { docker.container(other) != nil }) else { return check("another checkout's container is listed", false) }
+        DockerMCP.paneCheckout = { tag in tag == pane ? URL(fileURLWithPath: shop) : nil }
+        let previous = DockerMCP.askOverride
+        var asked = ""
+        DockerMCP.askOverride = { question in
+            asked = question
+            return false
+        }
+        let lines = await call("docker_containers").split(separator: "\n").map(String.init)
+        check(
+            "an agent's list says whose each container is",
+            lines.first { $0.contains("ot-shop-web-1") }?.hasSuffix(" — this checkout's") == true
+                && lines.first { $0.contains("ot-billing-db-1") }?.hasSuffix(" — another checkout's (/elsewhere/ot-billing)") == true, "\(lines)")
+        _ = await call("docker_action", ["container": "ot-billing-db-1", "action": "stop"])
+        check(
+            "a write on another checkout's says so in its title", asked.hasPrefix("An agent wants to stop “ot-billing-db-1” — another checkout's (ot-billing)"),
+            asked)
+        _ = await call("docker_action", ["container": "ot-shop-web-1", "action": "stop"])
+        check("one on its own checkout's doesn't", asked.hasPrefix("An agent wants to stop “ot-shop-web-1”\n"), asked)
+        check("both declined", fake.summary(other)?.state == .running && fake.summary(docker.container("ot-shop-web-1")?.Id ?? "")?.state == .running)
+        DockerMCP.askOverride = previous
+        DockerMCP.paneCheckout = nil
+        try? await docker.remove(other, force: true)
+    }
+
     /// Docker's MCP tools as an agent calls them: reads open, secrets kept
     /// out, each write asked first, writes gone when Settings says so.
     private func agentChecks(_ fake: FakeDockerEngine, web: String) async {
@@ -108,6 +152,7 @@ extension E2ERunner {
         let unknown = await call("docker_compose", ["project": "ot-shop", "action": "restart", "service": "nope"])
         check("and names the services there are", unknown.isError && unknown.text.contains("db, web"), unknown.text)
         DockerMCP.runInTab = runInTab
+        await whoseChecks(fake)
 
         Settings.shared.set("docker.agentWrites", .bool(false))
         let without = await listed()
@@ -4343,6 +4388,10 @@ extension E2ERunner {
         await agentContainerRuntimeChecks(fake)
         await agentContainerNetworkChecks(fake)
         await agentChecks(fake, web: web)
+        await dockerKillAndDownChecks(fake, web: web)
+        await dockerOverviewChecks(fake)
+        await dockerNewResourceChecks(fake)
+        await dockerEventsChecks(web: web)
         await remoteChecks(socket: socket, web: web, folder: folder)
         await dockerProductionChecks(fake, socket: socket)
         app.hideOverlay()

@@ -867,6 +867,11 @@ package enum SettingsSchema {
             help: "For a server without hot reload: a save in the editor, or an agent's edit in the checkout.", kind: .toggle,
             defaultValue: .bool(false), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.reloadPatterns", section: .browser, group: "Browser", title: "Files whose save reloads the page",
+            help:
+                "Files whose change reloads the page: a name pattern (*.html) or a path (templates/*). Empty: any file. A page's tab menu turns reload on save on or off for that page alone.",
+            kind: .list(placeholder: "*.html, *.css, templates/*"), defaultValue: .list([]), requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.isolation", section: .browser, group: "Browser", title: "Cookies and site data",
             help:
                 "One store per checkout keeps two checkouts of the same app on the same address signed in apart; a tab outside any checkout uses the shared one. A page already open keeps its store. The browser's toolbar clears a site's data, or all of it.",
@@ -896,7 +901,8 @@ package enum SettingsSchema {
             requires: "browser.agentControl", heldWhenEditedOutside: true),
         SettingSpec(
             key: "browser.simulator", section: .browser, group: "Simulator", title: "An iOS simulator beside the terminal",
-            help: "The phone in the title bar: a simulator you can see and click, in the browser's column. Off: the phone goes from the title bar.",
+            help:
+                "The phone in the title bar: a simulator in the browser's column — live, and clickable where this Xcode lets other apps send taps (Xcode 27's simulators take taps only in Simulator.app; the Device menu's URL and app commands work either way). Off: the phone goes from the title bar.",
             kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
             key: "browser.extensions", section: .browser, group: "Extensions", title: "Web extensions run in the browser's pages",
@@ -953,6 +959,11 @@ package enum SettingsSchema {
             help: "Notes open as Obsidian's Live Preview: headings, emphasis, links and tasks as they read, their markup shown only on the line you edit. Off: the Markdown as written.",
             kind: .toggle, defaultValue: .bool(true), requires: "notes.enabled"),
         SettingSpec(
+            key: "notes.branchTemplate", section: .notes, group: "Editing", title: "Branch note template",
+            help:
+                "A note of the vault the note for a branch starts from, the first time Note for This Branch makes it: {{branch}}, {{repo}} and {{checkout}} filled in, and {{title}}, {{date}} and {{time}} as Templates fills them. Empty: the branch, its repository and checkout as properties.",
+            kind: .text(placeholder: "Templates/Branch", monospaced: true), defaultValue: .string(""), requires: "notes.enabled"),
+        SettingSpec(
             key: "notes.remoteImages", section: .notes, group: "Reading", title: "Load remote images",
             help:
                 "A note's image on another server shows as a Load button: its server learns your address and when you read the note. On: each is fetched as the note shows — by Overterm, with no cookies. Video and audio elsewhere open in the browser.",
@@ -995,7 +1006,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "database.agentAccess", section: .database, group: "Agents", title: "Agents can read the databases and buckets",
             help:
-                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list your connections, read a schema, run a query that reads, and browse a bucket and read a file in it. Never a password or a key.",
+                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools to list your connections, read a schema, run a query that reads, and browse a bucket and read a file in it. Never a password or a key. Each connection's form narrows it: off, schema only, read, or ask every time — a production one asks unless set.",
             kind: .toggle, defaultValue: .bool(true), requires: "database.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "database.agentWrites", section: .database, group: "Agents", title: "Agents can ask to change the databases",

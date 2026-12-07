@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A language server just big enough for LanguageServerTests.
 
-Answers initialize, completion, hover, definition, references,
+Answers initialize, completion, hover, signatureHelp, definition, references,
 documentSymbol and formatting with fixed shapes real servers use; publishes
 diagnostics after didOpen; asks workspace/configuration. Hover at line 99
 never answers (a timeout); hover at line 666 exits at once (a crash).
@@ -85,6 +85,7 @@ while True:
                 "textDocumentSync": {"openClose": True, "change": 2, "save": {"includeText": True}},
                 "completionProvider": {"triggerCharacters": [".", ":"]},
                 "hoverProvider": True,
+                "signatureHelpProvider": {"triggerCharacters": ["(", ","], "retriggerCharacters": [")"]},
                 "definitionProvider": True,
                 "referencesProvider": {},
                 "documentSymbolProvider": True,
@@ -138,6 +139,18 @@ while True:
         if line == 99:
             continue
         reply(msg, {"contents": [{"language": "go", "value": "func Println(a ...any)"}, "Prints."], "range": rng(1, 4, 1, 11)})
+    elif method == "textDocument/signatureHelp":
+        context = params.get("context") or {}
+        log("signature %s %s %s" % (context.get("triggerKind"), context.get("triggerCharacter", "-"), context.get("isRetrigger")))
+        if params["position"]["line"] == 50:
+            reply(msg, None)
+            continue
+        reply(msg, {"activeSignature": 0, "activeParameter": params["position"]["character"] % 2, "signatures": [
+            {"label": "func Printf(format string, a ...any)", "documentation": "Printf formats.\n\nMore.",
+             "parameters": [{"label": "format string", "documentation": {"kind": "markdown", "value": "The `format`."}},
+                            {"label": [27, 35]}]},
+            {"label": "func Printf()"},
+        ]})
     elif method == "textDocument/definition":
         reply(msg, [{"targetUri": "file:///tmp/fake%20dir/def.go", "targetRange": rng(10, 0, 12, 1),
                      "targetSelectionRange": rng(10, 5, 10, 12)}])

@@ -73,6 +73,29 @@ package enum KeySheet {
         KeyCommands.all.filter { command in prefixes.contains { command.id.hasPrefix($0) } }
     }
 
+    /// A page's own keys — its list's letters, which `KeyCommands` doesn't
+    /// hold — for Settings ▸ Keyboard Shortcuts' read-only rows (SET-G4):
+    /// each page's feature adds its table at install (`OvertermFeatures`),
+    /// from the same table its `?` reads, so the two can't drift. The
+    /// window's commands are left out: they are rows of their own there.
+    package struct PageKeys: Sendable {
+        /// "Docker", as the page is named.
+        package let page: String
+        package let groups: @Sendable () -> [KeySheetGroup]
+
+        package init(page: String, groups: @escaping @Sendable () -> [KeySheetGroup]) {
+            self.page = page
+            self.groups = groups
+        }
+    }
+
+    /// Every page's keys, in the order their features installed them.
+    package static var pageKeys: [PageKeys] {
+        FeatureHooks.ensure()
+        return pageKeysStorage
+    }
+    package nonisolated(unsafe) static var pageKeysStorage: [PageKeys] = []
+
     /// Where the keyboard is, for Help ▸ Keys Here: what that surface's sheet lists.
     package enum Surface: String, Sendable, CaseIterable {
         case terminal, editor, browser

@@ -62,6 +62,13 @@ extension DockerPageModel {
             let paused = container.state == .paused
             verbs.append(ResourceVerb(title: paused ? "Unpause" : "Pause", symbol: paused ? "play" : "pause", key: "p") { act(paused ? .unpause : .pause) })
         }
+        // One that won't stop: SIGKILL at once, no ten seconds' grace
+        // (DOCK-G4); asked first on a production engine.
+        verbs.append(
+            ResourceVerb(
+                title: targets.count > 1 ? "Kill \(targets.count) Containers" : "Kill", symbol: "xmark.octagon",
+                unavailable: container.state.isUp ? nil : "It isn't running.", note: "Ends it at once with SIGKILL, without the ten seconds a stop waits."
+            ) { act(.kill) })
         verbs += [
             ResourceVerb(title: "Debug Shell Beside It", symbol: "ladybug", key: "E", unavailable: notRunning) { [weak self] in
                 self?.guardedExec(container, "Open a debug shell") {
@@ -218,6 +225,9 @@ extension DockerPageModel {
                 title: "Copy Folder", symbol: "folder", unavailable: project.workingDir == nil ? "Compose didn't say where it ran." : nil, group: 1
             ) { [weak self] in
                 if let folder = project.workingDir { self?.actions?.copy(folder) }
+            },
+            ResourceVerb(title: "Down and Remove Volumes…", symbol: "externaldrive.badge.xmark", group: 2) { [weak self] in
+                self?.compose("down -v", project)
             },
             ResourceVerb(title: "Down…", label: "Down", symbol: "eject", place: .remove, key: "D") { [weak self] in self?.compose("down", project) },
         ]
@@ -396,6 +406,11 @@ extension DockerPageModel {
                         self?.actions?.run(DockerCommands.prefix(for: endpoint) + "docker run --rm -it \(DockerCommands.quote(name))", nil)
                     }
                 })
+            // Its registry's credentials stay the CLI's (DOCK-G5).
+            verbs.append(
+                ResourceVerb(title: "Push in a Tab", symbol: "arrow.up.circle", note: "docker push, in a terminal tab: signed in as the CLI is.") {
+                    [weak self] in self?.actions?.run(DockerCommands.push(name, endpoint: endpoint), nil)
+                })
             // Over the network, so only when asked: a tag built or tagged
             // here has no registry to ask.
             verbs.append(
@@ -468,6 +483,7 @@ extension DockerPageModel {
                     DockerCommands.prefix(for: endpoint) + "docker run --rm -it -v \(DockerCommands.quote(volume.Name)):/volume -w /volume alpine sh", nil)
             },
             ResourceVerb(title: "Import Into a New Volume…", symbol: "square.and.arrow.down") { [weak self] in self?.importVolumeAsking() },
+            ResourceVerb(title: "New Volume…", symbol: "plus") { [weak self] in self?.newVolumeAsking() },
             ResourceVerb(title: "Copy Name", symbol: "doc.on.doc", group: 1) { [weak self] in self?.actions?.copy(volume.Name) },
             ResourceVerb(title: "Copy Mountpoint", symbol: "folder", group: 1) { [weak self] in self?.actions?.copy(volume.Mountpoint) },
             ResourceVerb(
@@ -475,6 +491,50 @@ extension DockerPageModel {
                 unavailable: users.isEmpty ? nil : "\(users.map(\.name).joined(separator: ", ")) mounts it."
             ) { [weak self] in self?.confirmRemove(volumes: [volume]) },
         ])
+    }
+
+    /// New Volume… (DOCK-G5): a name asked, an empty volume made.
+    package func newVolumeAsking() {
+        actions?.askName("New Volume", "An empty volume called:", "") { [weak self] in self?.createVolume($0) }
+    }
+
+    package func createVolume(_ name: String) {
+        // A read-only engine (`writable: false`) gets nothing new.
+        if let why = engineGuard?.readOnlyReason { return refuse("New Volume", why) }
+        if let refusal = DockerNewResource.refusal(name, kind: "volume", taken: docker.volumes.map(\.Name)) {
+            error = refusal
+            return
+        }
+        Task {
+            do {
+                try await docker.engine?.createVolume(name)
+                docker.load(.volumes)
+                volumeSelection = [name]
+            } catch {
+                self.error = "New volume \(name): \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// New Network… (DOCK-G5): a name asked, a bridge network made.
+    package func newNetworkAsking() {
+        actions?.askName("New Network", "A bridge network called:", "") { [weak self] in self?.createNetwork($0) }
+    }
+
+    package func createNetwork(_ name: String) {
+        if let why = engineGuard?.readOnlyReason { return refuse("New Network", why) }
+        if let refusal = DockerNewResource.refusal(name, kind: "network", taken: docker.networks.map(\.Name)) {
+            error = refusal
+            return
+        }
+        Task {
+            do {
+                try await docker.engine?.createNetwork(name)
+                docker.load(.networks)
+            } catch {
+                self.error = "New network \(name): \(error.localizedDescription)"
+            }
+        }
     }
 
     /// A tar an export wrote, into a volume made for it.
@@ -507,6 +567,7 @@ extension DockerPageModel {
             verbs.append(ResourceVerb(title: "Copy Subnet", symbol: "number") { [weak self] in self?.actions?.copy(subnet) })
         }
         verbs += [
+            ResourceVerb(title: "New Network…", symbol: "plus") { [weak self] in self?.newNetworkAsking() },
             ResourceVerb(title: "Copy ID", symbol: "number") { [weak self] in self?.actions?.copy(network.Id) },
             ResourceVerb(
                 title: "Remove…", label: "Remove", symbol: "trash", place: .remove, key: "⌫",
