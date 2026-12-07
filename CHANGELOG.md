@@ -413,6 +413,7 @@ version is tagged `v<version>`.
 - Database: a connection's history keeps what an agent asked to run and was refused or declined, says it "Not run", filters by You or Agents, and counts what agents ran and were refused there
 - Database: Ask Why on a failed statement, Ask an Agent About This Statement in the result bar, and Ask an Agent About This Query… or This Wait… on a Slow Queries or Locks row — the engine and version, the statement with its secrets masked, the error, and its tables' columns, keys and indexes go to Ask an Agent's sheet; selected rows only if you tick them
 - Database: a result with a date, number or text column and numbers beside it can be drawn — the result bar's chart button shows lines or bars over the rows fetched, the column along the bottom, the values and a column to split them into series picked above it
+- Database: the Server page's Overview draws its numbers over time while it shows — connections against their limit, transactions or queries a second, cache hit, sessions waiting on a lock, replica lag (PostgreSQL, MySQL, MariaDB, Redis) — the last half hour, in memory only
 
 ## 1.6.8 — 2026-11-26
 

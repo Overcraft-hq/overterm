@@ -145,7 +145,13 @@ package enum RedisOps {
         }
         if let evicted = info["evicted_keys"], evicted != "0" { facts.append(ServerFact(title: "Evicted keys", value: evicted)) }
         if let blocked = info["blocked_clients"], blocked != "0" { facts.append(ServerFact(title: "Blocked clients", value: blocked)) }
-        return ServerOverview(facts: facts)
+        // Drawn over time while the page shows (DB-N2).
+        var measures: [ServerMeasure] = []
+        if let clients = info.number("connected_clients") { measures.append(ServerMeasure("Clients", clients, limit: maxClients.map(Double.init))) }
+        if let commands = info.number("total_commands_processed") { measures.append(ServerMeasure("Commands/s", commands, cumulative: true)) }
+        if let ratio = info.hitRatio { measures.append(ServerMeasure("Hit rate", ratio, unit: .ratio)) }
+        if let blocked = info.number("blocked_clients") { measures.append(ServerMeasure("Blocked clients", blocked)) }
+        return ServerOverview(facts: facts, measures: measures)
     }
 
     /// CLIENT LIST's clients as sessions: `cmd` the last command, `idle` how
