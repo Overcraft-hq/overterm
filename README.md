@@ -282,7 +282,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌥⌘T · ⌥⌘K | Today's note · the notes graph |
 | ⇧⌘B · ⌥⌘U | Browser · usage |
 | ⌥⌘L · ⌥⇧⌘N | The Browser Page (the window's own browser, no agent's) · a Private Page, kept nowhere |
-| ⌥⌘I · ⌥⌘C · ⇧⌘C | In the browser: its Web Inspector · the inspector's Console · pick an element |
+| ⌥⌘I · ⌥⌘C · ⇧⌘C · ⌥⌘U · ⌥⇧⌘T | In the browser: its Web Inspector · the inspector's Console · pick an element · the page's source · a timeline recording |
 | ⇧⌘E | Tab Peek (or three fingers down) |
 | ⌃⇧⌘P | Presentation mode |
 | ⌘↑ / ⌘↓ · ⇧⌘K | The previous / next command in the terminal · clear the screen |

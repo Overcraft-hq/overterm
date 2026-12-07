@@ -590,6 +590,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         case "browser.inspector": toggleInspector()
         case "browser.console": showInspectorConsole()
         case "browser.selectElement": startElementSelection()
+        case "browser.pageSource": showPageSource()
+        case "browser.timeline": toggleTimelineRecording()
         case "browser.privatePage": newPrivatePage()
         default: return false
         }
@@ -1172,6 +1174,17 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             if !inspector.isSelectingElement { inspector.toggleElementSelection() }
         }
     }
+
+    /// Develop ▸ Show Page Source, Safari's way: the inspector open at its
+    /// Sources, where the page's main resource is.
+    @objc package func showPageSource() { showInspectorSources() }
+
+    /// Develop ▸ Start (Stop) Timeline Recording: the inspector open, its
+    /// Timelines tab recording the page — or the recording stopped.
+    @objc package func toggleTimelineRecording() { openInspector(mayWiden: true) { $0.togglePageProfiling() } }
+
+    /// Whether a timeline recording of the page showing runs.
+    package var isRecordingTimeline: Bool { session.map { BrowserInspector($0.webView).isProfilingPage } ?? false }
 
     /// Whether the page showing has its inspector open.
     package var isInspectorOpen: Bool { session.map { BrowserInspector($0.webView).isOpen } ?? false }

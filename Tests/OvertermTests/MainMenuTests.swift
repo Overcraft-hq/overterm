@@ -166,7 +166,7 @@ final class MainMenuTests: XCTestCase {
     func testViewGroupsEachFeatureInASubmenu() throws {
         let view = try XCTUnwrap(menu("View", in: MainMenu.build()))
         let submenus = view.items.compactMap(\.submenu).map(\.title)
-        XCTAssertEqual(submenus, ["Develop", "Git", "Groups", "Panes", "Columns", "Web Inspector", "Docker", "Kubernetes", "Activity", "Terraform", "Notes"])
+        XCTAssertEqual(submenus, ["Develop", "Git", "Groups", "Panes", "Columns", "Docker", "Kubernetes", "Activity", "Terraform", "Notes"])
         let top = Set(view.items.filter { $0.submenu == nil && !$0.isSeparatorItem }.compactMap(\.identifier?.rawValue))
         for id in ["palette.show", "inbox.show", "agents.overview", "sidebar.toggle", "changes.toggle", "browser.toggle", "review.branch", "tabs.peek", "view.presentation"] {
             XCTAssertTrue(top.contains(id), "\(id) stays at View's top level")
@@ -176,6 +176,23 @@ final class MainMenuTests: XCTestCase {
         XCTAssertLessThan(view.items.count, 38, "View is no longer one long list")
         let groups = try XCTUnwrap(view.items.first { $0.title == "Groups" }?.submenu)
         XCTAssertEqual(groups.items.filter { $0.identifier?.rawValue.hasPrefix("groups.goto") == true }.map(\.tag), Array(1...9))
+    }
+
+    /// View ▸ Develop opens with Safari's inspector rows, in Safari's order,
+    /// each a command (so a ⌘K row and bindable); no Web Inspector submenu
+    /// of its own any more.
+    func testDevelopStartsWithTheInspectorsRows() throws {
+        let main = MainMenu.build()
+        let view = try XCTUnwrap(main.items.first { $0.submenu?.title == "View" }?.submenu)
+        XCTAssertNil(view.items.first { $0.title == "Web Inspector" })
+        let develop = try XCTUnwrap(view.items.first { $0.title == "Develop" }?.submenu)
+        let rows = develop.items.prefix { !$0.isSeparatorItem }
+        XCTAssertEqual(
+            rows.map(\.title), ["Show Web Inspector", "Show JavaScript Console", "Show Page Source", "Start Element Selection", "Start Timeline Recording"])
+        XCTAssertEqual(
+            rows.compactMap(\.identifier?.rawValue),
+            ["browser.inspector", "browser.console", "browser.pageSource", "browser.selectElement", "browser.timeline"])
+        XCTAssertTrue(rows.allSatisfy { $0.keyEquivalent.isEmpty && $0.toolTip?.contains("while the browser has the keyboard") == true })
     }
 
     /// A key put on a command in a submenu lands on its item, as at the top.
