@@ -73,7 +73,9 @@ extension E2ERunner {
         // A statement that destroys is asked about; refused, it isn't sent.
         console.confirm = { _, _ in false }
         console.run(["DELETE FROM orders"])
-        await pause(0.5)
+        // Refused once its question is answered: it counts the rows it
+        // would take first, and the console runs nothing else meanwhile.
+        _ = await eventually(10) { !console.isRunning }
         console.run(["SELECT count(*) FROM orders"])
         check("a refused DELETE without WHERE isn't sent", await eventually(5) { console.current?.result?.rows == [["3"]] })
 

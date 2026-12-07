@@ -70,11 +70,13 @@ extension E2ERunner {
                 && DestructiveKeys.enables("", name: question?.typedName) == false,
             "\(question?.title ?? "-") \(question?.scope ?? "-")")
         check("never the plain question", plainAsked == 0)
+        // The console runs one thing at a time: the refused DROP done first.
+        _ = await eventually(10) { !console.isRunning }
         console.run(["SELECT count(*) FROM scratch"])
         check("with the wrong name typed, nothing was dropped", await eventually(5) { console.current?.result?.rows == [["0"]] }, console.current?.error ?? "-")
         console.confirmNamed = { $0.typedName }
         console.run(["DROP TABLE scratch"])
-        await pause(0.3)
+        _ = await eventually(10) { !console.isRunning }
         console.run(["SELECT count(*) FROM scratch"])
         check("with its name typed, it runs", await eventually(5) { console.current?.error?.contains("scratch") == true }, console.current?.error ?? "-")
 
