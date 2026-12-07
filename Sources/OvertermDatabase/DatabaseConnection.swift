@@ -244,6 +244,12 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     package var kerberosService = ""
     /// Not saved: the name TLS checks when `host` is a tunnel's local end.
     package var serverName: String?
+    /// Not saved: the saved connection this one was derived from for a
+    /// checkout's moved port (DB-N5) — whose secrets it reads.
+    package var derivedFrom: UUID?
+
+    /// Whose keychain entries it reads: its own, or the one it was derived from.
+    package var secretsOwner: UUID { derivedFrom ?? id }
 
     package var usesTunnel: Bool { sshEnabled && kind.usesServer && !sshHost.isEmpty }
 

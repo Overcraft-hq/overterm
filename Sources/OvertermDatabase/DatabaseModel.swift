@@ -110,11 +110,11 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     private func connect() async {
         state = .connecting
         let driver: any DatabaseDriver
-        let password = secrets.value(.password, for: connection.id)
+        let password = secrets.value(.password, for: connection.secretsOwner)
         do {
             let opened = try await DatabaseDrivers.open(
                 connection, password: password,
-                serviceAccount: secrets.value(.serviceAccount, for: connection.id), sshSecret: secrets.value(.ssh, for: connection.id),
+                serviceAccount: secrets.value(.serviceAccount, for: connection.secretsOwner), sshSecret: secrets.value(.ssh, for: connection.secretsOwner),
                 secrets: Self.otherSecrets(connection, secrets))
             driver = opened.driver
             tunnel = opened.tunnel
@@ -134,7 +134,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             tunnel?.close()
             tunnel = nil
             state = .failed(
-                Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.id)))
+                Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.secretsOwner)))
         }
     }
 
@@ -142,7 +142,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     package static func otherSecrets(_ connection: DatabaseConnection, _ secrets: DatabaseSecrets) -> [DatabaseSecretKind: String] {
         guard connection.kind == .kafka else { return [:] }
         var out: [DatabaseSecretKind: String] = [:]
-        for kind in [DatabaseSecretKind.registry, .clientKey, .clientPassphrase] { out[kind] = secrets.value(kind, for: connection.id) }
+        for kind in [DatabaseSecretKind.registry, .clientKey, .clientPassphrase] { out[kind] = secrets.value(kind, for: connection.secretsOwner) }
         return out
     }
 
@@ -478,8 +478,15 @@ package final class DatabaseModel: ObservableObject {
         }
     }
 
+    /// The front window's checkout: its connections listed first, and
+    /// those derived for its compose stack's moved ports (DB-N5).
+    @Published package var checkout: String?
+    /// Connections bound to checkouts (DB-N5), kept in the support folder.
+    @Published package internal(set) var bindings: [UUID: [String]] = [:]
+
     package init(store: DatabaseStore? = nil) {
         self.store = store ?? DatabaseStore.shared
+        bindings = DatabaseCheckouts.load()
         history = Self.loadHistory()
         saved = Self.loadSaved()
     }
@@ -494,7 +501,7 @@ package final class DatabaseModel: ObservableObject {
     }
 
     package func session(id: UUID?) -> DatabaseSession? {
-        store.connection(id).map(session)
+        (id.flatMap(anyConnection)).map(session)
     }
 
     package func disconnect(_ connection: DatabaseConnection) {
@@ -677,6 +684,6 @@ package final class DatabaseModel: ObservableObject {
 
     package func connection(for file: URL) -> DatabaseConnection? {
         let map = AppEnvironment.defaults.dictionary(forKey: Self.attachmentsKey) as? [String: String] ?? [:]
-        return map[file.standardizedFileURL.path].flatMap(UUID.init(uuidString:)).flatMap(store.connection)
+        return map[file.standardizedFileURL.path].flatMap(UUID.init(uuidString:)).flatMap(anyConnection)
     }
 }

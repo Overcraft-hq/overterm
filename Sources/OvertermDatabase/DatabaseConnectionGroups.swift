@@ -37,7 +37,19 @@ package enum DatabaseConnectionGroups {
     /// The connections in the order the panel shows them, a collapsed
     /// group's left out — what the keyboard walks.
     package static func shown(_ connections: [DatabaseConnection], collapsed: Set<String>) -> [DatabaseConnection] {
-        sections(connections).flatMap { section in section.title.map(collapsed.contains) == true ? [] : section.connections }
+        shown(sections(connections), collapsed: collapsed)
+    }
+
+    package static func shown(_ sections: [Section], collapsed: Set<String>) -> [DatabaseConnection] {
+        sections.flatMap { section in section.title.map(collapsed.contains) == true ? [] : section.connections }
+    }
+
+    /// The sections with only the connections `shows` keeps, empty ones left out.
+    package static func filtered(_ sections: [Section], by shows: (DatabaseConnection) -> Bool) -> [Section] {
+        sections.compactMap { section in
+            let kept = section.connections.filter(shows)
+            return kept.isEmpty ? nil : Section(title: section.title, connections: kept)
+        }
     }
 
     /// Where `connection` goes in `connections` moved one place up (-1) or

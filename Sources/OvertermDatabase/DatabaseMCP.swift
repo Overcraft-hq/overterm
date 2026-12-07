@@ -11,11 +11,18 @@ import AppKit
 package enum DatabaseMCP {
     package static func call(_ name: String, _ arguments: [String: Any], model: DatabaseModel) async throws -> [String: Any] {
         func string(_ key: String) -> String? { (arguments[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+        // The pane's checkout's first (DB-N5): bound to it, or derived for its stack's moved ports.
+        var paneCheckout: String?
+        if let pane = MCPAsker.pane, let read = MCPAsker.paneCheckout { paneCheckout = await read(pane)?.path }
+        let here = DatabaseCheckouts.here(model.store.connections, checkout: paneCheckout, bindings: model.bindings, moves: model.moves(for: paneCheckout))
+        let known = here + model.store.connections.filter { saved in !here.contains { $0.id == saved.id } }
         func connection(storage: Bool) throws -> DatabaseConnection {
             // A connection closed to agents isn't one of theirs (DB-G3).
-            let all = model.store.connections.filter { $0.kind.isStorage == storage }
+            let all = known.filter { $0.kind.isStorage == storage }
             let candidates = all.filter { $0.effectiveAgentAccess != .off }
             guard let wanted = string("connection") else {
+                let ours = candidates.filter { candidate in here.contains { $0.id == candidate.id } }
+                if ours.count == 1 { return ours[0] }
                 if candidates.count == 1 { return candidates[0] }
                 throw BrowserMCP.ToolError(message: "\(name) needs “connection” — \(storage ? "storage_connections" : "db_connections") lists them.")
             }
@@ -35,7 +42,8 @@ package enum DatabaseMCP {
         }
         switch name {
         case "db_connections":
-            return BrowserMCP.textResult(describe(model.store.connections.filter { !$0.kind.isStorage && $0.effectiveAgentAccess != .off }, storage: false))
+            return BrowserMCP.textResult(
+                describe(known.filter { !$0.kind.isStorage && $0.effectiveAgentAccess != .off }, storage: false, here: Set(here.map(\.id))))
         case "db_schema":
             let session = model.session(try connection(storage: false))
             await session.open()
@@ -295,7 +303,7 @@ package enum DatabaseMCP {
 
     // MARK: Answers
 
-    package static func describe(_ connections: [DatabaseConnection], storage: Bool) -> String {
+    package static func describe(_ connections: [DatabaseConnection], storage: Bool, here: Set<UUID> = []) -> String {
         guard !connections.isEmpty else {
             // The panel by name: its key is the person's, and may be rebound.
             return storage ? "No storage connections — the user adds them in the Database panel." : "No database connections — the user adds them in the Database panel."
@@ -303,6 +311,9 @@ package enum DatabaseMCP {
         return connections.map { connection in
             var line = "- \(connection.name): \(connection.kind.title)"
             if !connection.database.isEmpty { line += storage ? ", bucket \(connection.database)" : ", \(connection.database)" }
+            if here.contains(connection.id) {
+                line += connection.derivedFrom == nil ? " (this checkout's)" : " (this checkout's stack, port \(connection.port.map(String.init) ?? "?"))"
+            }
             if connection.readOnly { line += " (read-only)" }
             if connection.isProduction { line += " (production)" }
             // What it lets agents do, when not plain reads (DB-G3).

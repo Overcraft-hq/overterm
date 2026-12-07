@@ -415,6 +415,7 @@ version is tagged `v<version>`.
 - Database: a result with a date, number or text column and numbers beside it can be drawn — the result bar's chart button shows lines or bars over the rows fetched, the column along the bottom, the values and a column to split them into series picked above it
 - Database: the Server page's Overview draws its numbers over time while it shows — connections against their limit, transactions or queries a second, cache hit, sessions waiting on a lock, replica lag (PostgreSQL, MySQL, MariaDB, Redis) — the last half hour, in memory only
 - Database: a result of one table's rows follows its foreign keys — Go to Referenced Row on a key's cell opens the row it points at, and Rows Referencing This lists each table pointing at the row and opens its rows, each in a result tab of its own (PostgreSQL, MySQL, MariaDB, SQLite)
+- Database: a connection can be bound to a checkout (its menu's Bind to This Checkout, kept in Overterm's folder, never the repository) — the panel lists the window's checkout's connections first, and a local connection whose port that checkout's compose stack moved is listed there on the stack's own port, with the same settings and password; agents' db_connections lists their pane's checkout's first
 
 ## 1.6.8 — 2026-11-26
 

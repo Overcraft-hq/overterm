@@ -54,6 +54,22 @@ package enum DatabaseRowMenus {
                     Task { await session.reconnect() }
                 })
         }
+        // Derived for a checkout's moved port (DB-N5): the saved one is edited, not this.
+        if let from = connection.derivedFrom {
+            let original = model.store.connection(from)
+            return entries + [
+                .divider,
+                .unavailable("On this checkout's port \(connection.port.map(String.init) ?? "?"), from “\(original?.name ?? "a saved connection")”"),
+            ] + (original.map { saved in [.item("Edit “\(saved.name)”…") { actions.edit(saved, nil) }] } ?? [])
+        }
+        // Bound to the window's checkout: listed first there, and first to its agents.
+        if let checkout = model.checkout {
+            let bound = model.isBound(connection, to: checkout)
+            entries += [
+                .divider,
+                .item(bound ? "Unbind from This Checkout" : "Bind to This Checkout") { model.bind(connection, to: checkout, !bound) },
+            ]
+        }
         entries +=
             [
                 .divider,

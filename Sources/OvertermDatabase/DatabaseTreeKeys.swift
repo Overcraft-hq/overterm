@@ -32,7 +32,7 @@ extension DatabaseModel {
     package func keyRows() -> [DatabaseTreeRow] {
         var rows: [DatabaseTreeRow] = []
         // In the panel's order: its groups, a collapsed one's left out (DB-G13).
-        for connection in DatabaseConnectionGroups.shown(store.connections, collapsed: collapsedGroups) {
+        for connection in DatabaseConnectionGroups.shown(panelSections(), collapsed: collapsedGroups) {
             let key = connection.id.uuidString
             guard shows(connection) else { continue }
             rows.append(DatabaseTreeRow(key: key, parent: nil, connection: connection, role: .connection, expandable: true))

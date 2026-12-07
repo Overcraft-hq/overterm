@@ -86,7 +86,8 @@ package struct SidebarView: View {
             case .notes:
                 NotesPanelView(model: notesVaults.model, theme: theme, actions: notesActions, vaults: notesVaults)
                     .id(ObjectIdentifier(notesVaults.model))
-            case .database: DatabasePanelView(model: database, store: database.store, theme: theme, actions: databaseActions)
+            case .database:
+                DatabasePanelView(model: database, store: database.store, theme: theme, actions: databaseActions, checkout: store.selected?.checkoutSource?.root.path)
             case .docker:
                 DockerPanelView(
                     panel: dockerPanel, docker: .shared, checkoutCompose: dockerPanel.checkoutCompose, updates: .shared, settings: .shared,
