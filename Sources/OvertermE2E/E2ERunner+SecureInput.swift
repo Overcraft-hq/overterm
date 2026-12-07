@@ -23,7 +23,12 @@ extension E2ERunner {
         pane.pressReturn()
         check("a password prompt protects its pane (libghostty's SECURE_INPUT)", await eventually(8) { pane.passwordPrompt })
         check("the header shows the lock", await eventually(5) { lockShown() })
-        check("nothing is held with the keyboard outside Overterm's key window", !secure.isHeld)
+        // Held only while Overterm is active with the pane's keyboard: a run
+        // the app came to the front in holds it, rightly; one behind holds nothing.
+        let hasKeyboard = NSApp.isActive && NSApp.keyWindow?.firstResponder === pane
+        check(
+            "nothing is held with the keyboard outside Overterm's key window", secure.isHeld == hasKeyboard,
+            "held \(secure.isHeld), active \(NSApp.isActive), keyboard \(NSApp.keyWindow?.firstResponder === pane)")
         pane.insertText("x")
         pane.pressReturn()
         check("answered, the pane is no longer protected", await eventually(8) { !pane.passwordPrompt })
