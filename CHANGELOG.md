@@ -428,6 +428,7 @@ CHANGELOG.md
 CHANGELOG.md
 CHANGELOG.md
 CHANGELOG.md
+- Database: Format Statement lays a console's statement out a clause a line in one undoable edit (only whitespace moves), and a table's Copy Statement writes SELECT with every column named and INSERT, UPDATE and DELETE with its real columns as :name placeholders, its primary key in the WHERE
 
 ## 1.6.8 — 2026-11-26
 
