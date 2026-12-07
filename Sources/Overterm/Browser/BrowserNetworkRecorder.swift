@@ -6,37 +6,69 @@ import WebKit
 /// — decided, 5: private API only guarded, with a fallback). It records
 /// whether or not the Web Inspector is open, needs no script in the page,
 /// and gives each request's headers and a POST's body; never a response's
-/// body. Where the selector is missing, `isAvailable` is false and the
-/// Network tab and `browser_network` say so: the inspector's Network tab
-/// is the way then. Memory only, dropped with its page.
+/// body. Where the selector is missing, the fallback records the page's
+/// requests by script (`BrowserNetworkScript`: `fetch` and
+/// `XMLHttpRequest` with the headers the page set, everything else by
+/// resource timing) and the Network tab and `browser_network` say so;
+/// with neither, `isAvailable` is false. Memory only, dropped with its page.
 @MainActor
 package final class BrowserNetworkRecorder: ObservableObject {
     @Published package private(set) var log = BrowserNetworkLog()
     package private(set) var isAvailable = false
+    /// How this page's log is recorded, once attached.
+    package enum Source: Sendable { case delegate, script }
+    package private(set) var source: Source?
+    /// Whether WebKit's delegate is used where it answers; false makes a
+    /// new page record by script, as on a macOS without it — the fallback
+    /// the scenario and the tests run.
+    package static var prefersDelegate = true
     /// Whether a new page's log goes on under the last one's: the
     /// console's Preserve Log.
     package var preserves: () -> Bool = { BrowserSession.preservesLog }
     private var delegate: BrowserResourceLoadDelegate?
+    private weak var scripts: WKUserContentController?
 
     package nonisolated static let setter = "_setResourceLoadDelegate:"
     package nonisolated static let unavailableText =
         "Network log unavailable on this macOS: WebKit's resource-load delegate isn't there. The Web Inspector's Network tab shows the page's requests."
+    package nonisolated static let scriptNote =
+        "Recorded by a script in the page (WebKit's resource-load delegate isn't there): fetch and XMLHttpRequest with the headers the page set; other loads by address and time only."
 
     package init() {}
 
-    /// Sets the delegate on `webView` if it answers the selector; false
-    /// (and nothing called) where it doesn't.
+    /// Sets the delegate on `webView` if it answers the selector, else the
+    /// fallback's scripts in `scripts` (before the page's first load); false
+    /// where neither can record.
     @discardableResult
-    package func attach(to webView: NSObject) -> Bool {
+    package func attach(to webView: NSObject, scripts: WKUserContentController? = nil) -> Bool {
         let selector = NSSelectorFromString(Self.setter)
-        guard webView.responds(to: selector) else {
+        if Self.prefersDelegate, webView.responds(to: selector) {
+            let delegate = BrowserResourceLoadDelegate(self)
+            // WebKit holds its delegate weakly: this keeps it.
+            self.delegate = delegate
+            _ = webView.perform(selector, with: delegate)
+            source = .delegate
+            isAvailable = true
+            return true
+        }
+        guard let scripts else {
             isAvailable = false
             return false
         }
-        let delegate = BrowserResourceLoadDelegate(self)
-        // WebKit holds its delegate weakly: this keeps it.
-        self.delegate = delegate
-        _ = webView.perform(selector, with: delegate)
+        // The page's own event name: made here, so no page knows it before
+        // its document starts.
+        let event = "overterm-network-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        // Overterm's world first: its listener is there before the wrapper
+        // says anything.
+        scripts.addUserScript(
+            WKUserScript(
+                source: BrowserNetworkScript.worldSource(event: event), injectionTime: .atDocumentStart, forMainFrameOnly: false,
+                in: BrowserNetworkScript.world))
+        scripts.addUserScript(
+            WKUserScript(source: BrowserNetworkScript.pageSource(event: event), injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        scripts.add(BrowserNetworkScriptHandler(self), contentWorld: BrowserNetworkScript.world, name: BrowserNetworkScript.handlerName)
+        self.scripts = scripts
+        source = .script
         isAvailable = true
         return true
     }
@@ -45,6 +77,8 @@ package final class BrowserNetworkRecorder: ObservableObject {
         let selector = NSSelectorFromString(Self.setter)
         if delegate != nil, webView.responds(to: selector) { _ = webView.perform(selector, with: nil) }
         delegate = nil
+        scripts?.removeScriptMessageHandler(forName: BrowserNetworkScript.handlerName, contentWorld: BrowserNetworkScript.world)
+        scripts = nil
     }
 
     package func apply(_ event: BrowserNetworkLog.Event) {

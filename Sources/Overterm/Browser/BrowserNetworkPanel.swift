@@ -157,6 +157,12 @@ package final class BrowserNetworkPanel: NSView, NSTableViewDataSource, NSTableV
 
     // MARK: What shows
 
+    /// Whether the page's log comes from the fallback's scripts: said
+    /// beside the count, what it can't see in its tooltip.
+    package var byScript = false
+    /// The count beside the filter, as drawn — the scenario's.
+    package var summaryText: String { summary.stringValue }
+
     /// The page's log now; `available` false says why there is none.
     package func update(_ log: BrowserNetworkLog, available: Bool) {
         self.log = log
@@ -171,7 +177,10 @@ package final class BrowserNetworkPanel: NSView, NSTableViewDataSource, NSTableV
             table.deselectAll(nil)
         }
         summary.stringValue =
-            available ? "\(log.requests.count) request\(log.requests.count == 1 ? "" : "s")" + (log.failedCount > 0 ? " · \(log.failedCount) failed" : "") : ""
+            available
+            ? "\(log.requests.count) request\(log.requests.count == 1 ? "" : "s")" + (log.failedCount > 0 ? " · \(log.failedCount) failed" : "")
+                + (byScript ? " · by script" : "") : ""
+        summary.toolTip = byScript ? BrowserNetworkRecorder.scriptNote : nil
         showDetail()
     }
 

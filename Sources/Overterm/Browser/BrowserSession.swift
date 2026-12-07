@@ -150,7 +150,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: Self.trustHandler)
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        network.attach(to: webView)
+        network.attach(to: webView, scripts: controller)
         // A request newly failed: the tab's attention (Stage 8 (c)).
         networkWatch = network.$log.sink { [weak self] log in
             MainActor.assumeIsolated { self?.noteFailures(log) }

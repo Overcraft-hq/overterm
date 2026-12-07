@@ -1326,7 +1326,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         networkButton.setAccessibilityLabel(available ? "Network: \(log.requests.count) requests, \(failed) failed" : "Network: unavailable")
         networkButton.toolTip = available ? "The page's requests — failed ones counted" : BrowserNetworkRecorder.unavailableText
         updateAskWhy(console: nil, log: log)
-        if isConsoleOpen && showsNetwork { networkPanel.update(log, available: available) }
+        if isConsoleOpen && showsNetwork {
+            networkPanel.byScript = session?.network.source == .script
+            networkPanel.update(log, available: available)
+        }
     }
 
     /// The Network button's words now — the scenario's.
