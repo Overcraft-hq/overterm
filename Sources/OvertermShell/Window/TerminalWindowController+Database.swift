@@ -58,8 +58,22 @@ extension TerminalWindowController {
         // The window in front, not the one that set these last (TERM-G3).
         EditorViewController.onNewDatabaseConnection = { WindowList.front?.editDatabaseConnection(nil, kind: nil) }
         EditorViewController.onOpenTrace = { id in WindowList.front?.openTrace(id) }
+        // Ask an Agent on a failed or slow statement, a slow query, a lock (DB-N1).
+        DatabaseAgentBrief.present = { brief in WindowList.front?.presentDatabaseBrief(brief) }
         // A click on a Database row puts the keyboard there (DB-U1): the model is the app's.
         DatabaseModel.shared.takeKeyboard = { _ = WindowList.front?.focusColumn(.sidebar) }
+    }
+
+    /// A database brief in Ask an Agent's sheet (DB-N1): the selected tab's
+    /// checkout's agents first, then the rest; a new one starts in its folder.
+    package func presentDatabaseBrief(_ brief: DatabaseAgentBrief) {
+        guard window?.attachedSheet == nil else { return NSSound.beep() }
+        let agents = store.tabs.filter { $0.askableAgent != nil }
+        let here = store.selected?.checkoutSource?.root.standardizedFileURL
+        let mine = agents.filter { tab in here != nil && tab.checkoutSource?.root.standardizedFileURL == here }
+        presentAskAgent(
+            text: brief.text, command: nil, folder: store.selected?.workingDirectory, targets: mine + agents.filter { tab in !mine.contains { $0 === tab } },
+            message: brief.message, subject: brief.subject, parts: brief.parts, diff: false, showsBrief: true)
     }
 
     /// View ▸ Database (⌥⌘B): the sidebar, on the database panel.

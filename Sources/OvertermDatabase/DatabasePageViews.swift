@@ -303,11 +303,23 @@ package struct DatabaseServerView: View {
                                 if let connection = model.session?.connection, QueryPlan.kinds.contains(connection.kind) {
                                     Button("Explain in Console") { actions.toConsole(connection, QueryPlan.fromSlowQuery(query.statement)) }
                                 }
+                                // Why it is slow, to an agent (DB-N1): no row values go.
+                                if let session = model.session, DatabaseAgentBrief.present != nil {
+                                    Button("Ask an Agent About This Query…") { askAgent(.slow(query), session: session) }
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// The brief gathered — the version, the tables' columns — then the window's sheet.
+    private func askAgent(_ about: DatabaseAgentBrief.Subject, session: DatabaseSession) {
+        Task { @MainActor in
+            let brief = await DatabaseAgentBrief.gather(about, session: session)
+            DatabaseAgentBrief.present?(brief)
         }
     }
 
@@ -346,6 +358,9 @@ package struct DatabaseServerView: View {
                                     !blocker.isOwn
                                 {
                                     ForEach(model.stops(for: blocker), id: \.menu) { stop in Button("The Blocker: " + stop.menu) { ask(stop, blocker) } }
+                                }
+                                if let session = model.session, DatabaseAgentBrief.present != nil {
+                                    Button("Ask an Agent About This Wait…") { askAgent(.lock(wait), session: session) }
                                 }
                             }
                         }
