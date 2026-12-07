@@ -33,6 +33,8 @@ package final class APIRequestModel: ObservableObject {
     /// An earlier response, or the baseline, compared with the latest
     /// (API-G3, API-N1), in a sheet.
     @Published package var comparing: APIComparison?
+    /// Repeat… (API-N6), in a sheet while it is open.
+    @Published package var repeating: APIRepeatModel?
     /// The editor writes the new text into its buffer.
     package var onEdit: ((String) -> Void)?
     package let workspace: APIWorkspace?

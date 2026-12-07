@@ -162,6 +162,24 @@ package struct APIResponseView: View {
                 .accessibilityLabel(Text("Ask an Agent"))
                 .accessibilityIdentifier("apiAskAgent")
             }
+            if result.response != nil, !model.file.isGRPC {
+                // API-N6: N sends, so many at once, and their times.
+                Button {
+                    model.repeating = APIRepeatModel(request: model)
+                } label: {
+                    Image(systemName: "repeat").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text2)
+                .help("Repeat… — send it many times and see p50, p95 and max")
+                .accessibilityIdentifier("apiRepeat")
+                .sheet(item: $model.repeating) { repeating in
+                    APIRepeatView(model: repeating, theme: theme) {
+                        repeating.stop()
+                        model.repeating = nil
+                    }
+                }
+            }
             if result.response != nil {
                 Button {
                     model.saveBody()
