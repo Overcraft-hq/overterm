@@ -147,6 +147,9 @@ package enum MainMenu {
         // The window's own browser, a page over the body (browser Stage 3);
         // its key again goes back to the terminal.
         command(viewMenu, "Browser Page", #selector(TerminalWindowController.toggleBrowserPage(_:)), "browser.page")
+        // A page to the other place: the column's to the Browser Page, the
+        // Browser Page's into this tab (browser Stage 5); titled as it moves.
+        command(viewMenu, "Move Page to the Browser Page", #selector(TerminalWindowController.moveShownBrowserPage(_:)), "browser.movePage")
         // The title bar's phone; off with Settings ▸ Simulator.
         command(viewMenu, "Simulator", #selector(TerminalWindowController.toggleSimulator(_:)), "simulator.toggle")
         command(viewMenu, "Pull Request", #selector(TerminalWindowController.showPullRequest(_:)), "pullRequest.show")
@@ -208,21 +211,12 @@ package enum MainMenu {
         command(columns, "Focus the Inbox", #selector(TerminalWindowController.focusInboxColumn(_:)), "columns.inbox")
         // BROW-U3: from the terminal too, the column opened if it isn't.
         command(columns, "Focus the Browser's Address", #selector(TerminalWindowController.focusBrowserAddress(_:)), "browser.focusAddress")
+        // The sidebar on the rail's Browser panel (browser Stage 4); no key by
+        // default, here so View stays short.
+        command(columns, "Browser Panel", #selector(TerminalWindowController.showBrowserPanel(_:)), "browser.panel")
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
 
-        // Safari's Web Inspector for the browser's page (analysis 4.7). The
-        // keys act only while a browser has the keyboard, so the items carry
-        // none: their tooltips say which.
-        let inspector = submenu(viewMenu, "Web Inspector")
-        for (title, action, id) in [
-            ("Show Web Inspector", #selector(TerminalWindowController.toggleWebInspector(_:)), "browser.inspector"),
-            ("Show JavaScript Console", #selector(TerminalWindowController.showWebConsole(_:)), "browser.console"),
-            ("Start Element Selection", #selector(TerminalWindowController.startElementSelection(_:)), "browser.selectElement"),
-        ] {
-            let item = command(inspector, title, action, id)
-            if let key = KeyCommands.byID[id]?.defaultKey.flatMap(KeyCombo.init) { item.toolTip = "\(key.display) while the browser has the keyboard" }
-        }
         viewMenu.addItem(.separator())
 
         // A page over the body, as Settings; ⌥⌘P again goes back to the terminal.
@@ -329,6 +323,20 @@ package enum MainMenu {
     /// presets are Safari's list, not commands; Other… is.
     private static func developMenu(_ viewMenu: NSMenu) {
         let develop = submenu(viewMenu, "Develop")
+        // Safari's Web Inspector rows (analysis 4.7), first as in Safari's
+        // Develop menu. Their keys act only while a browser has the
+        // keyboard, so the items carry none: their tooltips say which.
+        for (title, action, id) in [
+            ("Show Web Inspector", #selector(TerminalWindowController.toggleWebInspector(_:)), "browser.inspector"),
+            ("Show JavaScript Console", #selector(TerminalWindowController.showWebConsole(_:)), "browser.console"),
+            ("Show Page Source", #selector(TerminalWindowController.showPageSource(_:)), "browser.pageSource"),
+            ("Start Element Selection", #selector(TerminalWindowController.startElementSelection(_:)), "browser.selectElement"),
+            ("Start Timeline Recording", #selector(TerminalWindowController.toggleTimelineRecording(_:)), "browser.timeline"),
+        ] {
+            let item = command(develop, title, action, id)
+            if let key = KeyCommands.byID[id]?.defaultKey.flatMap(KeyCombo.init) { item.toolTip = "\(key.display) while the browser has the keyboard" }
+        }
+        develop.addItem(.separator())
         let agents = submenu(develop, "User Agent")
         let safari = BrowserUserAgents.installedSafariVersion
         command(agents, "Default (Automatically Chosen)", #selector(TerminalWindowController.setBrowserUserAgent(_:)), "browser.userAgent.default")

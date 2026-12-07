@@ -94,6 +94,14 @@ package enum BrowserAgentTools {
                 "key": ["type": "string", "description": "Only this key."],
             ]),
         tool(
+            "browser_network_request",
+            "One request of the page's network log by its #id from browser_network: its timing, its headers (credentials masked) and its request body — asked once per host until Overterm quits (every time on a tab pinned to production), then masked where it looks secret. Response bodies aren't recorded.",
+            [
+                "id": ["type": "integer", "description": "The request's #id from browser_network."],
+                "tab": ["type": "integer", "description": "A browser tab's index from browser_tabs; the current one if left out."],
+                "body": ["type": "boolean", "description": "Read the request body too (asked; default true). false: headers only, nothing asked."],
+            ], required: ["id"]),
+        tool(
             "browser_storage_set",
             "Set or remove a key in the page's localStorage or sessionStorage. Always asked first, naming the tab, the agent, the origin and the key.",
             [

@@ -57,7 +57,7 @@ package enum BrowserNetworkText {
 
     /// `a=1&token=xyz`: a value whose name says secret masked whole, the
     /// rest through the token shapes.
-    private static func maskedParameters(_ text: String) -> String {
+    package static func maskedParameters(_ text: String) -> String {
         text.split(separator: "&", omittingEmptySubsequences: false).map { pair -> String in
             guard let equals = pair.firstIndex(of: "=") else { return maskedValue(String(pair)) }
             let name = String(pair[..<equals])
@@ -129,7 +129,7 @@ package enum BrowserNetworkText {
         let failed = matching.filter(\.isFailed)
         var head = "Network log of \(page): \(log.requests.count) request\(log.requests.count == 1 ? "" : "s"), \(log.failedCount) failed"
         if log.dropped > 0 { head += " (\(log.dropped) older let go; the log keeps \(BrowserNetworkLog.limit))" }
-        head += ". Credentials masked; bodies never included. browser_network with an id gives one request's headers."
+        head += ". Credentials masked; bodies never included. browser_network with an id gives one request's headers; browser_network_request its body (asked)."
         guard !matching.isEmpty else { return head + "\n\n(no requests" + (filter == BrowserNetworkFilter() ? ")" : " match)") }
         var out = head
         let rest = matching.filter { !$0.isFailed }
@@ -152,7 +152,7 @@ package enum BrowserNetworkText {
 
     /// One request for an agent: its line, timing, headers masked, the
     /// body's size only.
-    package static func agentDetail(_ request: BrowserNetworkLog.Request, shown: (URL) -> String) -> String {
+    package static func agentDetail(_ request: BrowserNetworkLog.Request, shown: (URL) -> String, withBodyLine: Bool = true) -> String {
         var out = line(request, shown: shown)
         out += "\nStarted: \(ISO8601DateFormatter().string(from: request.started))"
         if let responded = request.responded { out += ", first byte after \(Int((responded.timeIntervalSince(request.started) * 1000).rounded())) ms" }
@@ -163,7 +163,7 @@ package enum BrowserNetworkText {
         }
         out += block("Request headers", request.requestHeaders)
         out += block("Response headers", request.responseHeaders)
-        if request.bodySize != 0 {
+        if withBodyLine, request.bodySize != 0 {
             out += "\nRequest body: " + (request.bodySize < 0 ? "a stream" : "\(request.bodySize) bytes") + " (not included)"
         }
         return out

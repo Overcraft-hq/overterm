@@ -32,6 +32,9 @@ extension TerminalWindowController {
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        // Move to the Browser Page (Stage 5): the tab menu's and the toolbar's.
+        browser.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
+        browser.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }
         wireBrowserLinks()
         if let simulator = browserColumn?.simulator {
             simulator.onClose = { [weak self] in self?.closeBrowser() }
@@ -85,6 +88,9 @@ extension TerminalWindowController {
             return ScreenshotMask.secretValues(of: tab)
         }
         workspace.productionPinned = { [weak tab] in tab?.kubeBadge?.alert == true }
+        // The address book: visits, and pages closed here (never a private page's).
+        workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }
+        workspace.onPageClosed = { url, title in BrowserAddressStore.shared.closed(url, title: title, place: .tab) }
         wireBrowserLinks(workspace, of: tab)
         workspace.fileFolder = { [weak tab] () -> URL? in
             guard let tab else { return nil }
@@ -138,6 +144,8 @@ extension TerminalWindowController {
         let create = browserItem?.isCollapsed == false && pendingBrowserPages[tab.id] != nil
         browser.show(browserWorkspace(for: tab, create: create), ports: tab.ports + tab.containerPorts + tab.forwardPorts)
         followPorts(of: tab)
+        // Move to This Tab names the tab selected now.
+        browserPageHost.controller?.updateMoveButton()
     }
 
     /// The empty column's list follows the tab's servers while it shows
@@ -170,12 +178,14 @@ extension TerminalWindowController {
         }
     }
 
-    /// View ▸ Web Inspector's items: the showing page's inspector (the keys
+    /// View ▸ Develop's inspector rows: the showing page's inspector (the keys
     /// act only while the browser has the keyboard, `KeyCommand.browser`).
     /// The Browser Page's while it shows (`activeBrowser`).
     @objc package func toggleWebInspector(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.inspector") }
     @objc package func showWebConsole(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.console") }
     @objc package func startElementSelection(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.selectElement") }
+    @objc package func showPageSource(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.pageSource") }
+    @objc package func toggleTimelineRecording(_ sender: Any?) { activeBrowser?.performBrowserCommand("browser.timeline") }
 
     /// The column is up, on the browser, with a page in it.
     package var isBrowserPageShowing: Bool {
@@ -246,7 +256,7 @@ extension TerminalWindowController {
         showBrowserColumn()
     }
 
-    private func showBrowserColumn() {
+    func showBrowserColumn() {
         guard let browserItem else { return }
         takeRightSlot(.browser)
         if browserItem.isCollapsed { Motion.shared.setCollapsed(browserItem, false) }
@@ -381,6 +391,7 @@ extension TerminalWindowController {
 
     package func browserSettingsChanged() {
         BrowserBridge.shared.update()
+        browserPanelSettingsChanged()
         browserButton.isEnabled = Settings.shared.browserEnabled
         browserButton.isSimulatorEnabled = Settings.shared.simulatorEnabled
         let open = browserItem?.isCollapsed == false

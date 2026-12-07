@@ -45,7 +45,7 @@ package enum MCPToolAnnotations {
         set(.changes, ["browser_tab_select"])
         set(.destroys, ["browser_tab_close"])
         // Stage 9: waiting and reading change nothing; input runs the page's own handlers; storage writes are asked.
-        set(.readsOutside, ["browser_wait", "browser_cookies", "browser_storage"])
+        set(.readsOutside, ["browser_wait", "browser_cookies", "browser_storage", "browser_network_request"])
         set(.actsOutside, ["browser_scroll", "browser_hover", "browser_select", "browser_dialog", "browser_storage_set"])
         // The API client: a request goes wherever its URL says, any method.
         set(.reads, ["api_collections"])

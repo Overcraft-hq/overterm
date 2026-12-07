@@ -1479,11 +1479,13 @@ package final class E2ERunner {
         await browserLinkPlacementChecks()
         await browserExtensionChecks(agentTools: listedTools.compactMap { $0["name"] as? String })
         await browserDevelopChecks(tab: tab)
+        await browserPanelChecks(tab: tab)
 
         // Off in Settings: no column, no pages, links go to your browser.
         Settings.shared.set("browser.enabled", .bool(false))
         check("Settings can turn it off", await eventually(2) { self.app.browserItem?.isCollapsed == true && self.app.browserWorkspaces.isEmpty })
         check("…and the title bar's button goes", !app.browserButton.isEnabled && !app.browserButton.isOpen)
+        check("…and the rail's Browser panel gives way to Files", await eventually(2) { self.app.sidebarPanel.panel == .files && !self.app.browserPanel.panelVisible })
         check("…and then links aren't taken", !BrowserLinks.opensInside(URL(string: "http://localhost:3000")!, policy: Settings.shared.browserLinks))
         // The MCP server stays for the API client's tools, if those are on;
         // the browser's go from it.

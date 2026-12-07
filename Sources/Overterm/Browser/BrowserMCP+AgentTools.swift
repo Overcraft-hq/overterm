@@ -66,6 +66,8 @@ extension BrowserMCP {
             guard let url = browser.currentURL, url.host != nil else { return textResult("The page has no host: no cookies go with it.") }
             let shown = call.gate.allows(url, list: call.hosts) ? url.absoluteString : AgentHosts.shown(url)
             return textResult(BrowserAgentTools.cookiesText(await browser.cookies(), page: shown))
+        case "browser_network_request":
+            return textResult(try await networkRequest(arguments, call))
         case "browser_storage":
             return textResult(try await storage(arguments, call))
         case "browser_storage_set":

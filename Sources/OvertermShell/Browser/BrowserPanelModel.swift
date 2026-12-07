@@ -1,0 +1,75 @@
+import Combine
+import Foundation
+
+/// The rail's Browser panel's model (browser Stage 4): its sections, built
+/// from what the window gives it (`gather`) only while it is the panel on
+/// screen — hidden, a change only marks it stale, and nothing is gathered
+/// or built (CLAUDE.md: a sidebar panel reads nothing while it is not the
+/// panel on screen). `builds` counts what it built, for the scenario that
+/// proves it.
+@MainActor
+package final class BrowserPanelModel: ObservableObject {
+    @Published package private(set) var sections: [BrowserPanel.Section] = []
+    /// The sidebar open on this panel, the browser on: set by the window.
+    package var panelVisible = false {
+        didSet {
+            guard panelVisible != oldValue else { return }
+            if panelVisible { rebuild() }
+        }
+    }
+    /// What the window holds now; asked only while the panel shows.
+    package var gather: (() -> BrowserPanel.Inputs)?
+    /// How many times the sections were built.
+    package private(set) var builds = 0
+    private var scheduled = false
+
+    package init() {}
+
+    /// Something it lists changed: built again on the next turn while it
+    /// shows, else left until it does.
+    package func setNeedsRebuild() {
+        guard panelVisible, !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.scheduled = false
+                if self.panelVisible { self.rebuild() }
+            }
+        }
+    }
+
+    /// Built now, if it shows.
+    package func rebuild() {
+        guard panelVisible, let gather else { return }
+        builds += 1
+        let built = BrowserPanel.sections(gather())
+        if built != sections { sections = built }
+    }
+
+    /// The rows of one section, for the scenarios.
+    package func rows(_ id: BrowserPanel.SectionID) -> [BrowserPanel.Row] { sections.first { $0.id == id }?.rows ?? [] }
+}
+
+/// What the panel's rows and header ask the window to do.
+@MainActor
+package struct BrowserPanelActions {
+    package var open: (BrowserPanel.Row) -> Void = { _ in }
+    package var openInBrowserPage: (URL) -> Void = { _ in }
+    package var openInSafari: (URL) -> Void = { _ in }
+    package var pin: (URL, String) -> Void = { _, _ in }
+    package var unpin: (URL) -> Void = { _ in }
+    /// A page row's Close.
+    package var close: (BrowserPanel.Row) -> Void = { _ in }
+    /// A page row's Move (browser Stage 5): its words — what it means for
+    /// the tab's agents — or nil where it can't move (another tab's page);
+    /// and the move.
+    package var moveTitle: (BrowserPanel.Row) -> String? = { _ in nil }
+    package var move: (BrowserPanel.Row) -> Void = { _ in }
+    package var newPage: () -> Void = {}
+    package var newPrivatePage: () -> Void = {}
+    /// The header's address field, ↩: as `browser.opensIn` says.
+    package var openTyped: (String) -> Void = { _ in }
+
+    package init() {}
+}

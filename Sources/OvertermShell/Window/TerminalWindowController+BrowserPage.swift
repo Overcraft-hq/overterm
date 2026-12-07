@@ -36,6 +36,9 @@ extension TerminalWindowController {
         controller.onClose = { [weak self] in self?.closeOverlay(.browser) }
         controller.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         controller.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        // Move to This Tab (Stage 5): the tab menu's and the toolbar's.
+        controller.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
+        controller.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }
         controller.onOpenExternally = { NSWorkspace.shared.open($0) }
         controller.makeWorkspace = { [weak self] in self?.windowBrowserWorkspace() }
         controller.view.setAccessibilityIdentifier("browserPage")
@@ -50,6 +53,8 @@ extension TerminalWindowController {
             workspace.onOpenExternally = { NSWorkspace.shared.open($0) }
             // The shared profile (decision 6): the page is no checkout's.
             workspace.dataStore = { BrowserDataStores.shared }
+            workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }
+            workspace.onPageClosed = { url, title in BrowserAddressStore.shared.closed(url, title: title, place: .browserPage) }
             // Its ✦ hands a page to the selected tab's agent: masked by that tab's secrets.
             workspace.secretValues = { [weak self] () -> [String] in
                 guard let tab = self?.store.selected else { return [] }

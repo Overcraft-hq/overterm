@@ -493,6 +493,10 @@ package enum KeyCommands {
         // v1.4.0's macOS defaults (⌥⌘ only W, I and the arrows; ⇧⌥⌘ only W
         // and J). Safari's ⇧⌘N is New Task's here.
         .init("browser.page", "Browser Page", group: "Panels", key: "alt+cmd+l"),
+        .init("browser.panel", "Browser Panel", group: "Panels"),
+        // Browser Stage 5 (analysis 4.4, 4.7): a page moved between the
+        // column and the Browser Page. No key by default; in ⌘K.
+        .init("browser.movePage", "Move to the Browser Page / to This Tab", group: "Panels"),
         .init("browser.privatePage", "New Private Page", group: "Panels", key: "shift+alt+cmd+n"),
         // BROW-U3: the address field from anywhere, the column opened if it
         // isn't. No key by default (D-21): bindable.
@@ -504,6 +508,11 @@ package enum KeyCommands {
         .init("browser.inspector", "Show Web Inspector", group: "Panels", key: "alt+cmd+i", browser: true),
         .init("browser.console", "Show JavaScript Console", group: "Panels", key: "alt+cmd+c", browser: true),
         .init("browser.selectElement", "Start Element Selection", group: "Panels", key: "shift+cmd+c", browser: true),
+        // Develop's other inspector rows, Safari's keys as well and only in
+        // the browser: ⌥⌘U stays Usage everywhere else; ⇧⌥⌘T is none of
+        // KeyCommands' nor Ghostty v1.4.0's macOS defaults.
+        .init("browser.pageSource", "Show Page Source", group: "Panels", key: "alt+cmd+u", browser: true),
+        .init("browser.timeline", "Start Timeline Recording", group: "Panels", key: "shift+alt+cmd+t", browser: true),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),

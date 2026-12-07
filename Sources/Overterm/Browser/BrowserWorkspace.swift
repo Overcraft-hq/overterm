@@ -12,7 +12,24 @@ package final class BrowserWorkspace: ObservableObject {
     /// them all (web extensions, Stage 10) hears of each.
     package static var onMake: (@MainActor (BrowserWorkspace) -> Void)?
 
-    package init() { Self.onMake?(self) }
+    package init() {
+        Self.onMake?(self)
+        changedRelay = changed.sink { Self.anyChanged.send() }
+    }
+
+    /// Any workspace's `changed`, every window's: what the rail's Browser
+    /// panel redraws on while it is on screen (Stage 4) — it subscribes to
+    /// no workspace of its own.
+    package static let anyChanged = PassthroughSubject<Void, Never>()
+    private var changedRelay: AnyCancellable?
+    /// A page (never a private one) finished loading an address: the
+    /// address book's recent visits (Stage 4).
+    package var onVisited: ((URL, String) -> Void)?
+    /// A page (never a private one) closed by a person or an agent — not by
+    /// the tab or window going: the panel's Recently Closed (Stage 4).
+    package var onPageClosed: ((URL, String) -> Void)?
+    /// The last visit told of each page, so a title redrawn tells nothing twice.
+    private var lastVisit: [ObjectIdentifier: String] = [:]
 
     @Published package private(set) var pages: [BrowserSession] = []
     @Published package private(set) var activeIndex = 0
@@ -44,6 +61,38 @@ package final class BrowserWorkspace: ObservableObject {
     @discardableResult
     package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true, isPrivate: Bool = false) -> BrowserSession {
         let page = BrowserSession(configuration: configuration, dataStore: configuration == nil && !isPrivate ? dataStore() : nil, isPrivate: isPrivate)
+        // An agent's call holds the page it acts on and those that page
+        // opens (`holdAgentGuard`) — never the person's other pages.
+        if guardHolds > 0, configuration != nil { guardedPages.insert(ObjectIdentifier(page)) }
+        insert(page, select: select)
+        if let url { page.load(url) }
+        changed.send()
+        return page
+    }
+
+    /// `page` made one of this workspace's: what it tells goes to this
+    /// workspace, it goes after the one showing.
+    private func insert(_ page: BrowserSession, select: Bool) {
+        wire(page)
+        let index = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
+        pages.insert(page, at: index)
+        pageObservers[ObjectIdentifier(page)] = page.$title.combineLatest(page.$url, page.$isLoading)
+            .sink { [weak self, weak page] title, url, loading in
+                self?.changed.send()
+                // The emitted values: the page's own aren't set yet.
+                guard let self, let page, !page.isPrivate, !loading, let url else { return }
+                let key = "\(url.absoluteString)\u{0}\(title)"
+                guard self.lastVisit[ObjectIdentifier(page)] != key else { return }
+                self.lastVisit[ObjectIdentifier(page)] = key
+                self.onVisited?(url, title)
+            }
+        if select { activeIndex = index }
+        BrowserExtensions.shared.pageOpened(page, in: self)
+    }
+
+    /// The page's hooks, each to this workspace — set again when a page
+    /// moves in (`adopt`), so nothing it does reaches the one it left.
+    private func wire(_ page: BrowserSession) {
         page.onOpenExternally = { [weak self] in self?.onOpenExternally?($0) }
         page.onProblem = { [weak self, weak page] text in
             guard let self, let page else { return }
@@ -51,10 +100,7 @@ package final class BrowserWorkspace: ObservableObject {
         }
         page.onAskAboutElement = { [weak self] in self?.onAskAboutElement?($0) }
         page.fileFolder = { [weak self] in self?.fileFolder() }
-        // An agent's call holds the page it acts on and those that page
-        // opens (`holdAgentGuard`) — never the person's other pages.
         let id = ObjectIdentifier(page)
-        if guardHolds > 0, configuration != nil { guardedPages.insert(id) }
         page.agentGuard = { [weak self] url in
             guard let self, self.guardHolds > 0, self.guardedPages.contains(id), let allows = self.guardAllows else { return true }
             return allows(url)
@@ -64,21 +110,55 @@ package final class BrowserWorkspace: ObservableObject {
             guard let self else { return false }
             return self.guardHolds > 0 && self.guardedPages.contains(id)
         }
+        let isPrivate = page.isPrivate
         page.onOpenPage = { [weak self] configuration, url in
             // window.open hands the page its URL itself; a plain _blank link
             // has nothing to load until WebKit does. A private page's popup
             // is private: its opener's store, and marked so.
             self?.newPage(nil, configuration: configuration, isPrivate: isPrivate).webView
         }
-        let index = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
-        pages.insert(page, at: index)
-        pageObservers[ObjectIdentifier(page)] = page.$title.combineLatest(page.$url, page.$isLoading)
-            .sink { [weak self] _, _, _ in self?.changed.send() }
-        if select { activeIndex = index }
-        BrowserExtensions.shared.pageOpened(page, in: self)
-        if let url { page.load(url) }
+    }
+
+    // MARK: Moving a page (browser Stage 5)
+
+    /// `page` taken out of this workspace, not closed — to be adopted by
+    /// another (`BrowserMove`): its web view, history, console and store
+    /// go on as they were. What waits on it ends with `endingCalls` (an
+    /// agent's call, when it leaves a tab); an agent's guard lets go of it.
+    /// False when it isn't one of this workspace's pages.
+    @discardableResult
+    package func take(_ page: BrowserSession, endingCalls error: Error? = nil) -> Bool {
+        guard let index = pages.firstIndex(where: { $0 === page }) else { return false }
+        pages.remove(at: index)
+        let id = ObjectIdentifier(page)
+        lastVisit[id] = nil
+        pageObservers[id] = nil
+        guardedPages.remove(id)
+        blocked[id] = nil
+        // Nothing it does reaches this workspace any more.
+        page.onOpenExternally = nil
+        page.onProblem = nil
+        page.onAskAboutElement = nil
+        page.fileFolder = { nil }
+        page.agentGuard = nil
+        page.onAgentBlocked = nil
+        page.agentActing = { false }
+        page.onOpenPage = nil
+        if let error { page.endCalls(error) }
+        BrowserExtensions.shared.pageClosed(page, in: self)
+        if activeIndex >= pages.count { activeIndex = max(0, pages.count - 1) } else if index < activeIndex { activeIndex -= 1 }
+        BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
-        return page
+        return true
+    }
+
+    /// A page another workspace let go of (`take`), after the one showing,
+    /// and showing: the same object, its one web view, nothing loaded again.
+    package func adopt(_ page: BrowserSession) {
+        guard !pages.contains(where: { $0 === page }) else { return select(pages.firstIndex { $0 === page } ?? activeIndex) }
+        insert(page, select: true)
+        BrowserExtensions.shared.pageSelected(in: self)
+        changed.send()
     }
 
     package func select(_ index: Int) {
@@ -95,9 +175,13 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// Closes a page; its neighbour shows. The last one closing leaves the
     /// browser empty (its ports to open, an address to type).
-    package func close(_ index: Int) {
+    package func close(_ index: Int) { remove(index, told: true) }
+
+    private func remove(_ index: Int, told: Bool) {
         guard pages.indices.contains(index) else { return }
         let page = pages.remove(at: index)
+        lastVisit[ObjectIdentifier(page)] = nil
+        if told, !page.isPrivate, let url = page.url { onPageClosed?(url, page.title) }
         // A private page leaves nothing behind, not even its address.
         if !page.isPrivate, let url = page.url, url.scheme != "about", url.scheme != "data" {
             closedPages.append(url)
@@ -111,8 +195,10 @@ package final class BrowserWorkspace: ObservableObject {
         changed.send()
     }
 
+    /// Every page closes — the tab or the window going, not a page closed:
+    /// nothing goes to Recently Closed.
     package func closeAll() {
-        while !pages.isEmpty { close(pages.count - 1) }
+        while !pages.isEmpty { remove(pages.count - 1, told: false) }
     }
 
     /// Every page but `index`'s closes (each remembered to reopen).

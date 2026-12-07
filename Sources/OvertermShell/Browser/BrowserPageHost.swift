@@ -10,8 +10,9 @@ import Combine
 ///
 /// Seams for the stages after it: Stage 4's rail panel lists `workspace`'s
 /// pages and opens the page on one (`show` on the window); Stage 5's Move
-/// takes a `BrowserSession` out of a tab's workspace and into this one (or
-/// back), its one web view re-parented — nothing here copies a page.
+/// (`TerminalWindowController+BrowserMove`) takes a `BrowserSession` out of
+/// a tab's workspace and into this one (or back), its one web view
+/// re-parented — nothing here copies a page.
 @MainActor
 package final class BrowserPageHost {
     /// The window's pages, made the first time they are needed.

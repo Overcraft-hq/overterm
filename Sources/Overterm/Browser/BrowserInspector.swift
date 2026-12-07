@@ -142,6 +142,15 @@ package struct BrowserInspector {
     /// placed in the checkout is shown (Stage 8 (a)).
     @discardableResult package func showResources() -> Bool { send("showResources") }
     @discardableResult package func toggleElementSelection() -> Bool { send("toggleElementSelection") }
+    /// Develop ▸ Start Timeline Recording: the Timelines tab recording the
+    /// page, or stopped when it is.
+    @discardableResult package func togglePageProfiling() -> Bool { send("togglePageProfiling") }
+
+    /// Whether a timeline recording of the page runs.
+    package var isProfilingPage: Bool {
+        guard let object, object.responds(to: NSSelectorFromString("isProfilingPage")) else { return false }
+        return (object.value(forKey: "profilingPage") as? Bool) == true
+    }
 
     package var isSelectingElement: Bool {
         guard let object, object.responds(to: NSSelectorFromString("isElementSelectionActive")) else { return false }

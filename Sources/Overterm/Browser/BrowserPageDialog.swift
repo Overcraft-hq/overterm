@@ -301,7 +301,10 @@ enum BrowserDialogSheet {
             panel?.beginSheet(
                 for: window, modalDelegate: chooser, didEnd: #selector(IdentityChooser.ended(_:returnCode:contextInfo:)), contextInfo: nil,
                 identities: identities, message: dialog.title)
-            return panel
+            // The window Security attached, not the panel object: ended
+            // by `answer` or a parked page, the sheet must be this one —
+            // ending the panel object left Security's sheet up.
+            return window.attachedSheet ?? panel
         default:
             break
         }
