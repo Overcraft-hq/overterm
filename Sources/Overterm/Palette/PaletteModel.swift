@@ -17,6 +17,8 @@ package struct PaletteItem: Identifiable {
         case activity = "Activity"
         /// The API client's requests, of the collection it has read already.
         case api = "API"
+        /// The vault's notes by name or alias, and Create Note (NOTE-N5).
+        case note = "Note"
         /// Settings, each opening ⌘, on its row.
         case setting = "Setting"
         /// The verbs of the row selected on the page that shows (Docker's,

@@ -334,6 +334,43 @@ extension TerminalWindowController {
         trashItem(url, said: said)
     }
 
+    /// ⌘K's notes (NOTE-N5): the app vault's notes whose name, alias or
+    /// path holds what was typed — from the index already read, never a
+    /// read a keystroke — then Create Note “…” when no note has that name.
+    /// An index never read is read once, and the open palette restocked.
+    package func notePaletteItems(matching query: String) -> [PaletteItem] {
+        guard Settings.shared.notesEnabled, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        let notes = self.notes
+        guard notes.isLoaded else {
+            if !notes.isLoading { notes.whenLoaded { [weak self] in self?.restockPalette() } }
+            return []
+        }
+        var items = NotePalette.rows(query, in: notes.index).map { row in
+            PaletteItem(
+                id: "note.\(row.path)", group: .note, title: row.title, subtitle: row.subtitle,
+                symbol: row.path.lowercased().hasSuffix(".excalidraw.md") ? "scribble.variable" : "note.text"
+            ) { [weak self] _, _ in self?.openNote(notes.url(of: row.path)) }
+        }
+        if let name = NotePalette.creatable(query, in: notes.index) {
+            let folder = notes.newNoteFolder(in: nil, beside: notes.current)
+            let place = notes.vault.relativePath(of: folder)
+            items.append(
+                PaletteItem(
+                    id: "note.create", group: .note, title: "Create Note “\(name)”", subtitle: place.isEmpty ? "In \(notes.vault.name)" : "In \(place)",
+                    symbol: "square.and.pencil"
+                ) { [weak self] _, _ in
+                    guard let self else { return }
+                    if let problem = NoteNaming.problem(name, in: folder) { return self.sayNotes(problem) }
+                    do {
+                        self.openNote(try notes.newNote(named: name, in: folder))
+                    } catch {
+                        self.reportNotesError(error)
+                    }
+                })
+        }
+        return items
+    }
+
     /// The panel's filter found no note by that name: ⌘F on its Notes
     /// scope, searching what the notes say.
     package func searchNoteContents(_ query: String) {

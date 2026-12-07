@@ -96,6 +96,7 @@ package struct PaletteView: View {
         case .terraform: "Terraform"
         case .activity: "Activity"
         case .api: "API"
+        case .note: "Notes"
         case .setting: "Settings"
         case .selection: "Selected"
         }
@@ -166,6 +167,7 @@ package struct PaletteView: View {
         case .terraform: "show it in the Terraform panel"
         case .activity: "show it on the Activity page"
         case .api: "open the request"
+        case .note: item.id == "note.create" ? "make the note" : "open the note"
         case .setting: "open it in Settings"
         case .selection: item.unavailable == nil ? "do it to the selected row" : "nothing: it can't be done now"
         }
