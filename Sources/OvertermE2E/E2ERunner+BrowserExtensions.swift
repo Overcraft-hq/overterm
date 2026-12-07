@@ -130,6 +130,39 @@ extension E2ERunner {
             "\(workspace.active?.url?.absoluteString ?? "-")")
         if let index = workspace.pages.indices.last, workspace.pages.count > before { workspace.close(index) }
 
+        // The window's Browser Page: its pages are tabs of the same host —
+        // the content script runs there, its button is in that page's
+        // toolbar — and its Private Page runs nothing unless allowed.
+        app.showBrowserPage(pageURL)
+        if let windowWorkspace = app.browserPageHost.workspace, let windowPage = windowWorkspace.active {
+            let windowLoaded = await eventually(10) { windowPage.url == pageURL && !windowPage.isLoading }
+            check(
+                "a Browser Page page is made with the extension controller",
+                windowLoaded && windowPage.webView.configuration.webExtensionController != nil)
+            func windowMark(_ name: String) async -> String {
+                let value = try? await windowPage.evaluate("document.documentElement.getAttribute('data-overterm-\(name)') || ''")
+                return (value ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            }
+            check("…its content script runs on the Browser Page", await eventuallyAsync(10) { await windowMark("extension") == "ran" })
+            let windowAnswered = await eventuallyAsync(10) { !(await windowMark("launches")).isEmpty }
+            let windowError = await windowMark("error")
+            check("…and its background answers there too", windowAnswered, windowError)
+            let pageBar = app.browserPageHost.controller?.extensionBar
+            check(
+                "…its button in the Browser Page's own toolbar",
+                await eventually(10) { pageBar?.shown.first?.id == record.id && pageBar?.shown.first?.needsAccess == false }, "\(pageBar?.shown ?? [])")
+            app.newPrivateBrowserPage(nil)
+            let privateWindowPage = windowWorkspace.active
+            check(
+                "the Browser Page's Private Page gets no controller unless allowed",
+                privateWindowPage?.isPrivate == true && privateWindowPage?.webView.configuration.webExtensionController == nil)
+            windowWorkspace.closeAll()
+        } else {
+            check("the Browser Page opens the extension's page", false, "\(app.browserPageHost.workspace?.active?.url as Any)")
+        }
+        if app.store.showingOverlay == .browser { app.closeOverlay(.browser) }
+        _ = await eventually(3) { self.app.store.showingOverlay != .browser }
+
         // The host made again, as at a launch: the grant from the list, the storage from WebKit's folder.
         workspace.closeAll()
         await extensions.restartHost()

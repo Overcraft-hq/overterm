@@ -3768,9 +3768,13 @@ for that one layout, and keeps the window's frame. Room is
   unshown). ⌘K: Browser Page, New Private Page, Open in the Browser Page….
   Seams: the rail's panel (Stage 4) lists `BrowserPageHost.workspace`;
   Move (Stage 5) takes a `BrowserSession` from one workspace into the other,
-  its web view re-parented; a web-extension host (Stage 10) hears of every
-  workspace, a tab's or the window's, through `BrowserWorkspace.onMake`,
-  and gives a Private Page none (`BrowserSession.isPrivate`).
+  its web view re-parented; the web-extension host (Stage 10) hears of
+  every workspace's pages, a tab's or the window's, as they open, close
+  and are selected (`BrowserExtensions.pageOpened`…), so the Browser
+  Page's workspace is one more extension window and its toolbar has the
+  same extension buttons; a Private Page gets none unless allowed.
+  `BrowserWorkspace.onMake` stays a seam for a host that must hear of a
+  workspace before its first page.
 - **The rail's Browser panel** (browser Stage 4; docs/design/browser/
   analysis.md, 4.3, 4.5): `SidebarPanel.browser`, the globe in the rail
   (on with `browser.enabled`), View ▸ Browser Panel (`browser.panel`, no
