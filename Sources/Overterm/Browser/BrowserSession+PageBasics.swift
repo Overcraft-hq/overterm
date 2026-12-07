@@ -300,12 +300,35 @@ extension BrowserSession {
 }
 
 /// The page's web view, saying when it moves between windows — parked off
-/// screen or shown — so a question's sheet follows it.
+/// screen or shown — so a question's sheet follows it, and with Ask an
+/// Agent About This Element… at the end of its right-click menu
+/// (`BrowserElementPick`).
 package final class BrowserWebView: WKWebView {
     var onWindowChange: (() -> Void)?
+    package var onAskAboutElement: (() -> Void)?
+
+    package static let askItemID = "browserAskAboutElement"
 
     package override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         onWindowChange?()
     }
+
+    package override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard onAskAboutElement != nil, !menu.items.contains(where: { $0.identifier?.rawValue == Self.askItemID }) else { return }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(askItem())
+    }
+
+    /// The menu's item — the scenario's too.
+    package func askItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Ask an Agent About This Element…", action: #selector(askAboutElement), keyEquivalent: "")
+        item.target = self
+        item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        item.identifier = NSUserInterfaceItemIdentifier(Self.askItemID)
+        return item
+    }
+
+    @objc private func askAboutElement() { onAskAboutElement?() }
 }

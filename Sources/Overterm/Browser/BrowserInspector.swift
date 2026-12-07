@@ -138,6 +138,9 @@ package struct BrowserInspector {
     @discardableResult package func show() -> Bool { send("show") }
     @discardableResult package func close() -> Bool { send("close") }
     @discardableResult package func showConsole() -> Bool { send("showConsole") }
+    /// Its Sources (WebKit names the tab Resources): where a stack frame not
+    /// placed in the checkout is shown (Stage 8 (a)).
+    @discardableResult package func showResources() -> Bool { send("showResources") }
     @discardableResult package func toggleElementSelection() -> Bool { send("toggleElementSelection") }
 
     package var isSelectingElement: Bool {

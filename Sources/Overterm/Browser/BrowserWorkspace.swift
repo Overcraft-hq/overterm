@@ -27,6 +27,11 @@ package final class BrowserWorkspace: ObservableObject {
     package var secretValues: () -> [String] = { [] }
     /// Its terminal tab is pinned to production: an agent's screenshot is asked first.
     package var productionPinned: () -> Bool = { false }
+    /// A page's console error or failed request (Stage 8 (c)): the window
+    /// marks the terminal tab.
+    package var onProblem: ((BrowserSession, String) -> Void)?
+    /// A page's Ask an Agent About This Element… (Stage 8 (d)).
+    package var onAskAboutElement: ((BrowserSession) -> Void)?
     /// Where a page's file chooser opens: its terminal tab's checkout or folder (BROW-G1).
     package var fileFolder: () -> URL? = { nil }
     /// A page, its title or its address changed: the strip redraws.
@@ -40,6 +45,11 @@ package final class BrowserWorkspace: ObservableObject {
     package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true, isPrivate: Bool = false) -> BrowserSession {
         let page = BrowserSession(configuration: configuration, dataStore: configuration == nil && !isPrivate ? dataStore() : nil, isPrivate: isPrivate)
         page.onOpenExternally = { [weak self] in self?.onOpenExternally?($0) }
+        page.onProblem = { [weak self, weak page] text in
+            guard let self, let page else { return }
+            self.onProblem?(page, text)
+        }
+        page.onAskAboutElement = { [weak self] in self?.onAskAboutElement?($0) }
         page.fileFolder = { [weak self] in self?.fileFolder() }
         // An agent's call holds the page it acts on and those that page
         // opens (`holdAgentGuard`) — never the person's other pages.

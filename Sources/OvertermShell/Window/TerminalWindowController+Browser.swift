@@ -32,6 +32,7 @@ extension TerminalWindowController {
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        wireBrowserLinks()
         if let simulator = browserColumn?.simulator {
             simulator.onClose = { [weak self] in self?.closeBrowser() }
             simulator.secretValues = { [weak self] () -> [String] in
@@ -84,6 +85,7 @@ extension TerminalWindowController {
             return ScreenshotMask.secretValues(of: tab)
         }
         workspace.productionPinned = { [weak tab] in tab?.kubeBadge?.alert == true }
+        wireBrowserLinks(workspace, of: tab)
         workspace.fileFolder = { [weak tab] () -> URL? in
             guard let tab else { return nil }
             return tab.checkoutSource?.root ?? tab.workingDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
