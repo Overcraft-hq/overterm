@@ -69,14 +69,17 @@ extension EditorViewController {
             link = NoteLinkPeek.wikilink(in: text.substring(with: lineRange), at: index - lineRange.location)
         }
         guard let link else {
-            // A file of a size to glance at: a megabyte's log is no hover.
-            guard let found = noteCodeReference(at: index, in: buffer),
-                (try? found.url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map({ $0 < 2_000_000 }) == true,
-                let code = try? String(contentsOf: found.url, encoding: .utf8)
-            else { return false }
-            guard still() else { return true }
-            let excerpt = NoteCodeReference.excerpt(of: code, line: found.reference.line, endLine: found.reference.endLine)
-            present(found.reference.text + " — Go to Definition, or a click in Live Preview, opens it\n\n```\n" + excerpt + "\n```")
+            guard let found = noteCodeReference(at: index, in: buffer) else { return false }
+            // A regular file of a size to glance at, here and not in iCloud
+            // only — a megabyte's log is no hover —, read off the main thread.
+            let url = found.url
+            let reference = found.reference
+            Task { @MainActor in
+                let code = await Task.detached(priority: .userInitiated) { NoteCodeReference.glanceText(url) }.value
+                guard let code, still() else { return }
+                let excerpt = NoteCodeReference.excerpt(of: code, line: reference.line, endLine: reference.endLine)
+                present(reference.text + " — Go to Definition, or a click in Live Preview, opens it\n\n```\n" + excerpt + "\n```")
+            }
             return true
         }
         let notes = self.notes

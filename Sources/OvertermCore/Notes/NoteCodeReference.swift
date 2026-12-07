@@ -133,6 +133,22 @@ package struct NoteCodeReference: Equatable, Hashable, Sendable {
         return known.first { key($0) == wanted }
     }
 
+    /// A file's text for a hover's glance — nil unless it is a regular
+    /// file (no pipe, socket or device), here rather than an iCloud
+    /// placeholder, at most `limit` bytes and UTF-8. Blocking: read it off
+    /// the main thread.
+    package static func glanceText(_ url: URL, limit: Int = 2_000_000) -> String? {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]
+        guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true, let size = values.fileSize, size <= limit else {
+            return nil
+        }
+        if values.isUbiquitousItem == true, values.ubiquitousItemDownloadingStatus != .current { return nil }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: limit), data.count <= limit else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     /// Copy Link for Notes: `file`'s place relative to `root` (a file
     /// outside it keeps its full path), the selection's lines — one line,
     /// or a range — in backticks, as a note's code is written.

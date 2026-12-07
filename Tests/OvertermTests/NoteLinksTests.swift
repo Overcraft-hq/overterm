@@ -131,6 +131,21 @@ final class NoteLinksTests: XCTestCase {
         XCTAssertNil(NoteCodeReference.checkout(fromProperty: root.appendingPathComponent("src").path, known: [root]), "a folder inside isn't the checkout")
     }
 
+    func testAGlanceReadsOnlyASmallRegularFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("noteGlance-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let small = root.appendingPathComponent("a.swift")
+        try "let a = 1\n".write(to: small, atomically: true, encoding: .utf8)
+        XCTAssertEqual(NoteCodeReference.glanceText(small), "let a = 1\n")
+        XCTAssertNil(NoteCodeReference.glanceText(small, limit: 4), "over the limit")
+        XCTAssertNil(NoteCodeReference.glanceText(root), "a folder")
+        XCTAssertNil(NoteCodeReference.glanceText(root.appendingPathComponent("missing.swift")))
+        let fifo = root.appendingPathComponent("pipe.txt")
+        XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+        XCTAssertNil(NoteCodeReference.glanceText(fifo), "a pipe would block the read")
+    }
+
     func testTheExcerptNumbersTheLinesAround() {
         let text = (1...20).map { "line \($0)" }.joined(separator: "\n")
         XCTAssertEqual(NoteCodeReference.excerpt(of: text, line: 10, around: 1), " 9  line 9\n10  line 10\n11  line 11")
