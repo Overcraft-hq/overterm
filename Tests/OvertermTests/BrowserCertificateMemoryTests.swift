@@ -101,6 +101,41 @@ final class BrowserCertificateMemoryTests: XCTestCase {
         }
         return found
     }
+
+    /// An isolated run offers only its stand-ins for a client certificate,
+    /// never the keychain's; a server asking then asks the person, and the
+    /// pick goes to WebKit for the session.
+    func testAnIsolatedRunOffersOnlyItsStandInIdentities() throws {
+        XCTAssertTrue(AppEnvironment.isIsolated)
+        let identity = try XCTUnwrap(E2ERunner.selfSignedIdentity())
+        let saved = BrowserClientIdentities.isolatedIdentities
+        defer {
+            BrowserClientIdentities.isolatedIdentities = saved
+            BrowserClientIdentities.shared.forgetAll()
+        }
+        BrowserClientIdentities.isolatedIdentities = []
+        XCTAssertTrue(BrowserClientIdentities.available(issuers: nil).isEmpty, "no keychain read in an isolated run")
+        BrowserClientIdentities.isolatedIdentities = [identity]
+        XCTAssertEqual(BrowserClientIdentities.available(issuers: nil).count, 1)
+
+        let target = BrowserTrust.Target(host: "mtls-\(UUID().uuidString.prefix(8).lowercased()).localhost", port: 8443)
+        let session = BrowserSession()
+        defer { session.close() }
+        let space = URLProtectionSpace(
+            host: target.host, port: target.port, protocol: NSURLProtectionSpaceHTTPS, realm: nil,
+            authenticationMethod: NSURLAuthenticationMethodClientCertificate)
+        let challenge = URLAuthenticationChallenge(
+            protectionSpace: space, proposedCredential: nil, previousFailureCount: 0, failureResponse: nil, error: nil, sender: NoSender())
+        var given: (URLSession.AuthChallengeDisposition, URLCredential?)?
+        session.webView(session.webView, didReceive: challenge) { disposition, credential in given = (disposition, credential) }
+        XCTAssertNil(given, "asked first, not answered")
+        let asked = try XCTUnwrap(session.dialogs.first)
+        XCTAssertEqual(asked.dialog.kind, .identity(count: 1))
+        session.answer(asked.id, .identity(0))
+        XCTAssertEqual(given?.0, .useCredential)
+        XCTAssertEqual(given?.1?.persistence, .forSession)
+        XCTAssertNotNil(BrowserClientIdentities.shared.identity(for: target))
+    }
 }
 
 /// A challenge's sender WebKit would be; the session answers through its

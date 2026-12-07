@@ -207,6 +207,7 @@ version is tagged `v<version>`.
 - An agent's browser tab whose redirect was stopped no longer shows the address it never loaded
 - Every text handed to an agent — a tool's answer, an Ask Agent prompt, a brief — has its tokens and passwords masked on the way out, and a query's password or token columns are masked
 - Ask Agent's sheet shows what is sent for a selection too, says how many values it masked, and can send them unmasked when asked
+- Browser: a client certificate's chooser no longer stays on the window when its question is answered or its page closes; every page basic is now checked on a local test page — a client certificate from a stand-in identity (never the keychain in a test run), the camera and microphone through WebKit's mock devices
 - ⌘Z and ⇧⌘Z work in a note's reading view: a task ticked there is undone, the page drawn again
 - Browser: a Browser panel in the left rail lists the Browser Page's pages, this tab's and the checkout's other tabs', the tab's servers (containers' ports and Kubernetes forwards too) and the simulator, pinned addresses and recently closed pages; an address opens beside the terminal (or on the Browser Page, Settings ▸ Browser), each row also in Safari, and its address field suggests pinned and recently visited addresses — never a Private Page's
 - The group switcher (⌃⌘G) filters its groups as you type, and → walks the highlighted group's tabs

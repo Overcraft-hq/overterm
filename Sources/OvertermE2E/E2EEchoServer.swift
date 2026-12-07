@@ -28,10 +28,17 @@ package final class E2EEchoServer: @unchecked Sendable {
     package var connections: Int { lock.withLock { connected } }
     private var served: [String: (type: String, body: Data)] = [:]
     private let identity: SecIdentity?
+    private let asksClientCertificate: Bool
+    private var clientCertificates = 0
+    /// How many handshakes sent a client certificate (a server made with
+    /// `asksClientCertificate`): any is taken, none refuses the handshake.
+    package var clientCertificatesSeen: Int { lock.withLock { clientCertificates } }
 
     /// `identity`: TLS with it — `https://` — else plain HTTP.
-    package init(identity: SecIdentity? = nil) {
+    /// `asksClientCertificate`: the handshake requires one of the client.
+    package init(identity: SecIdentity? = nil, asksClientCertificate: Bool = false) {
         self.identity = identity
+        self.asksClientCertificate = asksClientCertificate
     }
 
     /// `body` answered at `path` as `type` from now on: an image, a PDF, bytes.
@@ -45,6 +52,17 @@ package final class E2EEchoServer: @unchecked Sendable {
         if let identity, let secIdentity = sec_identity_create(identity) {
             let tls = NWProtocolTLS.Options()
             sec_protocol_options_set_local_identity(tls.securityProtocolOptions, secIdentity)
+            if asksClientCertificate {
+                sec_protocol_options_set_peer_authentication_required(tls.securityProtocolOptions, true)
+                sec_protocol_options_set_verify_block(
+                    tls.securityProtocolOptions,
+                    { [weak self] _, trust, complete in
+                        let chain = SecTrustCopyCertificateChain(sec_trust_copy_ref(trust).takeRetainedValue()) as? [SecCertificate]
+                        let sent = chain?.isEmpty == false
+                        if sent, let self { self.lock.withLock { self.clientCertificates += 1 } }
+                        complete(sent)
+                    }, queue)
+            }
             parameters = NWParameters(tls: tls)
         } else {
             parameters = .tcp
