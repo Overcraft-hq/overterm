@@ -420,14 +420,6 @@ version is tagged `v<version>`.
 - Notes: Draw This Terraform Plan (View ▸ Notes, ⌘K) makes a new drawing of the plan the right slot shows — each resource it changes with what happens to it, an arrow to each changed resource its configuration reads — from the plan's masked model, masked again
 - Notes: Draw This Kubernetes Tree (View ▸ Notes, ⌘K) draws the tree the Kubernetes page's detail read for an object — its owner chain down to containers and what it uses, selects or routes to, each with its health — nothing asked of the cluster for it
 - Notes: This Note’s Git History (View ▸ Notes, ⌘K) shows, in a vault kept in git, what the note's last five commits changed in it as a review tab
-CHANGELOG.md
-CHANGELOG.md
-CHANGELOG.md
-CHANGELOG.md
-CHANGELOG.md
-CHANGELOG.md
-CHANGELOG.md
-CHANGELOG.md
 - Database: Format Statement lays a console's statement out a clause a line in one undoable edit (only whitespace moves), and a table's Copy Statement writes SELECT with every column named and INSERT, UPDATE and DELETE with its real columns as :name placeholders, its primary key in the WHERE
 - Database: Settings ▸ Database can count the rows an UPDATE or DELETE changes before it is sent — the question says "This changes N rows of <table> on <connection>", or that it couldn't count a statement over several tables or one picked by ORDER BY or LIMIT
 - Database: a connection's history keeps what an agent asked to run and was refused or declined, says it "Not run", filters by You or Agents, and counts what agents ran and were refused there
@@ -438,6 +430,14 @@ CHANGELOG.md
 - Database: a connection can be bound to a checkout (its menu's Bind to This Checkout, kept in Overterm's folder, never the repository) — the panel lists the window's checkout's connections first, and a local connection whose port that checkout's compose stack moved is listed there on the stack's own port, with the same settings and password; agents' db_connections lists their pane's checkout's first
 - Database: Compare Schema With… on a connection puts two connections' schemas side by side — tables only on one side, and for a table on both its columns (type, NULL), indexes and foreign keys that differ — read from each catalog, Copy for the whole comparison
 - Database: Migrations… on a connection of the window's checkout knows Prisma, Rails, Alembic, Flyway, golang-migrate and Django by their files, reads what the database applied from the tool's own table, and lists what is pending; Run in a Tab types the tool's command into a new tab in the checkout, never runs it
+- API client: a request saved from the browser's network log takes the environment's {{baseUrl}} (or the variable holding its address) where its siblings do
+- API client: an agent can be asked to write the checkout's requests from the API's descriptions found here, or a request's tests from its last response (masked)
+- API client: New API Request to :N on a pane's port, a forward, a container's published port or a Listening row opens a draft to that address
+- API client: an environment's plain variable can take another value in one checkout only — kept in Overterm's folder, shown "overridden here", never written into the .bru
+- API client: Repeat… sends a request up to 500 times and gives p50, p95, max and the count of each status — asked first on production, and for a write even to this Mac
+- API client: a response's trace or request id shows as a chip — copied, its trace opened in Tempo, or a Loki search for it put in the console for the last hour, not run
+- API client: a review touching requests has an API section — the requests it changes, run in the Runner, and the run posted to the pull request, masked, only when it ran the pull request's head commit
+- API client: the MCP inspector's tool calls can be saved by name — secret arguments in the keychain — loaded back, called again, or all run as a smoke check
 
 ## 1.6.8 — 2026-11-26
 
