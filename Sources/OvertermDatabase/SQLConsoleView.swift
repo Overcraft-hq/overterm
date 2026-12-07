@@ -177,6 +177,14 @@ package struct SQLConsoleView: View {
         .frame(height: ChromeMetrics.row(32))
     }
 
+    /// The brief gathered — the version, the tables' columns — then the window's sheet (DB-N1).
+    private func askAgent(_ about: DatabaseAgentBrief.Subject, session: DatabaseSession, rows: QueryResult? = nil) {
+        Task { @MainActor in
+            let brief = await DatabaseAgentBrief.gather(about, session: session, rows: rows)
+            DatabaseAgentBrief.present?(brief)
+        }
+    }
+
     private func explain(analyze: Bool) {
         guard let sql = statement(), !sql.isEmpty else { return }
         console.explain(sql, analyze: analyze)
@@ -282,6 +290,13 @@ package struct SQLConsoleView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: error).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(DiffColors.removed)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    // Why it failed, to an agent (DB-N1): the engine, the statement masked, the error, its tables.
+                    if let session = console.session, DatabaseAgentBrief.present != nil, !run.sql.isEmpty, !error.hasPrefix("Stop") {
+                        Button("Ask Why") { askAgent(.failed(sql: run.sql, error: error), session: session) }
+                            .controlSize(.small)
+                            .help("The engine and its version, the statement with secrets masked, this error and its tables' columns — to an agent's prompt, each part yours to leave out")
+                            .accessibilityIdentifier("consoleAskAgent")
+                    }
                     // The connection went (DB-U7): open it again, then run the statement again.
                     if error.hasPrefix(DatabaseSession.lostPrefix), let session = console.session, session.lost {
                         HStack(spacing: 8) {
@@ -435,6 +450,20 @@ package struct SQLConsoleView: View {
                 .help("The selected row's values, whole — JSON laid out")
                 .accessibilityLabel(inspecting ? "Hide Inspector" : "Show Inspector")
                 .accessibilityIdentifier("consoleInspect")
+                // Why it was slow, to an agent (DB-N1): the selected rows only when ticked in the sheet.
+                if let session = console.session, DatabaseAgentBrief.present != nil, SQLParameters.dialect(session.connection.kind) != nil {
+                    Button {
+                        let rows = selection.map { QueryResult(columns: $0.columns, rows: $0.rows) }
+                        askAgent(.ran(sql: sql, duration: result.duration, rows: result.rows.count), session: session, rows: rows)
+                    } label: {
+                        Image(systemName: "sparkles").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.text2)
+                    .help("Ask an agent about this statement — its plan, its speed; the selected rows go only if you tick them in the sheet")
+                    .accessibilityLabel("Ask an Agent About This Statement")
+                    .accessibilityIdentifier("consoleAskAgentResult")
+                }
             } else {
                 Spacer(minLength: 0)
             }
