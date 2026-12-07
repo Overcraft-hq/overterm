@@ -231,6 +231,11 @@ package final class SQLConsole: ObservableObject {
             // Inside the console's transaction its own BEGIN and ROLLBACK
             // would end it: not counted, said.
             if session.transactionOpen { return .notCounted("a transaction is open in the console, and counting inside it could end it") }
+            // MySQL's START TRANSACTION commits whatever is open first:
+            // with autocommit off one may be, so none is started.
+            if [.mysql, .mariadb].contains(session.connection.kind), session.autocommitOff {
+                return .notCounted("autocommit is off in the console, so a transaction may be open, and counting would commit it")
+            }
             // Read only, under a time limit, where the engine has them;
             // the transaction ended whatever the count did.
             let sending = SQLRowCount.sending(count, kind: session.connection.kind)

@@ -364,6 +364,22 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertNil(SQLTransactions.postgresAnswer(QueryResult()))
     }
 
+    func testAutocommitOffKeepsATransactionOpen() {
+        let off = SQLTransactions.after(["SET autocommit=0", "INSERT INTO t VALUES (1)"], from: .init(open: false), kind: .mysql)
+        XCTAssertEqual(off, .init(open: true, autocommitOff: true), "the INSERT waits for a COMMIT")
+        XCTAssertEqual(SQLTransactions.after(["SET autocommit = 0"], from: .init(open: false), kind: .mariadb).autocommitOff, true)
+        XCTAssertEqual(SQLTransactions.after(["SET SESSION autocommit = OFF"], from: .init(open: false), kind: .mysql).autocommitOff, true)
+        XCTAssertEqual(SQLTransactions.after(["set @@session.autocommit := 'x'"], from: .init(open: false), kind: .mysql).autocommitOff, true, "a value not read is off")
+        XCTAssertEqual(SQLTransactions.after(["COMMIT"], from: off, kind: .mysql), .init(open: false, autocommitOff: true), "committed, still off")
+        XCTAssertEqual(SQLTransactions.after(["COMMIT", "SELECT 1"], from: off, kind: .mysql).open, true, "with autocommit off a read opens one too")
+        XCTAssertEqual(SQLTransactions.after(["SET autocommit = 1"], from: off, kind: .mysql), .init(open: false), "turning it on commits")
+        XCTAssertEqual(SQLTransactions.after(["SET sql_mode = '', autocommit = ON"], from: off, kind: .mysql), .init(open: false))
+        XCTAssertEqual(SQLTransactions.after(["SET autocommit=0", "INSERT INTO t VALUES (1)"], from: .init(open: false), kind: .postgres), .init(open: false), "only MySQL's and MariaDB's")
+        XCTAssertNil(SQLTransactions.autocommitValue(in: "SET NAMES UTF8MB4"))
+        XCTAssertEqual(SQLTransactions.autocommitValue(in: "SET AUTOCOMMIT=0;"), false)
+        XCTAssertEqual(SQLTransactions.autocommitValue(in: "SET AUTOCOMMIT=1;"), true)
+    }
+
     // MARK: DB-G9
 
     func testACSVIsPlannedAsInsertsByName() throws {

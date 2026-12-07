@@ -179,6 +179,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         await driver?.close()
         driver = nil
         transactionOpen = false
+        autocommitOff = false
         tunnel?.close()
         tunnel = nil
         lost = false
@@ -320,6 +321,10 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// Whether the console's statements left a transaction open on this
     /// connection — the server's word where it says it (`SQLTransactions`).
     @Published package private(set) var transactionOpen = false
+    /// Whether the console's statements turned autocommit off (MySQL,
+    /// MariaDB: `SET autocommit = 0`) — a transaction may be open whatever
+    /// ran since, so nothing here starts one of its own.
+    package private(set) var autocommitOff = false
 
     /// Read again after a console's run: SQLite and PostgreSQL asked, the
     /// rest from the statements.
@@ -330,7 +335,9 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             transactionOpen = await sqlite.inTransaction()
             return
         }
-        let tracked = SQLTransactions.after(statements, open: transactionOpen, kind: kind)
+        let state = SQLTransactions.after(statements, from: .init(open: transactionOpen, autocommitOff: autocommitOff), kind: kind)
+        autocommitOff = state.autocommitOff
+        let tracked = state.open
         if kind == .postgres {
             // An aborted transaction refuses the question: it is still open.
             if let result = try? await driver.execute(SQLTransactions.postgresProbe, limit: 1), let open = SQLTransactions.postgresAnswer(result) {
@@ -394,6 +401,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         driver = nil
         // A connection gone takes its transaction with it.
         transactionOpen = false
+        autocommitOff = false
         await gone?.close()
         tunnel?.close()
         tunnel = nil
