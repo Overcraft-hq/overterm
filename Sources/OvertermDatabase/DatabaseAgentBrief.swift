@@ -77,14 +77,23 @@ package struct DatabaseAgentBrief: Equatable {
             lines.append("\(title) (secrets masked):")
             lines.append(fenced(masked(sql), info: "sql"))
         }
+        // Parts the person ticks: a row's values, other sessions' statements.
+        var optional: [AskAgentModel.Part] = []
         switch about {
         case .failed(let sql, let error):
             subject = "A failed statement on “\(connection.name)”"
             message = "Why did this statement fail, and how should it be written?"
             statement(sql)
             lines.append("")
-            lines.append("The server said:")
-            lines.append(fenced(masked(error), info: ""))
+            // The server's detail names a row's values (Failing row
+            // contains (…), Key (email)=(…)): those only when ticked.
+            let said = masked(error)
+            let withoutValues = rowValuesRedacted(said)
+            lines.append("The server said\(withoutValues == said ? "" : " (the row's values left out)"):")
+            lines.append(fenced(withoutValues, info: ""))
+            if withoutValues != said {
+                optional.append(AskAgentModel.Part(title: "The server's detail, with the row's values", text: fenced(said, info: ""), on: false))
+            }
         case .ran(let sql, let duration, let rows):
             subject = "A slow statement on “\(connection.name)”"
             message = "Why is this statement slow, and what would make it faster?"
@@ -107,17 +116,41 @@ package struct DatabaseAgentBrief: Equatable {
             lines.append(
                 "Session \(wait.waiting)\(wait.waitingUser.map { " (\($0))" } ?? "") waits on session \(wait.blocking)\(wait.blockingUser.map { " (\($0))" } ?? "")"
                     + (wait.lock.map { " for \($0)" } ?? "") + (wait.seconds.map { ", for \(InfoText.duration($0))" } ?? "") + ".")
-            if let sql = wait.waitingStatement { statement(sql, title: "The waiting session's statement") }
-            if let sql = wait.blockingStatement { statement(sql, title: "The blocking session's statement") }
+            // Other sessions' statements — anyone's, their literals
+            // included — only when ticked.
+            if let sql = wait.waitingStatement {
+                optional.append(AskAgentModel.Part(title: "The waiting session's statement", text: fenced(masked(sql), info: "sql"), on: false))
+            }
+            if let sql = wait.blockingStatement {
+                optional.append(AskAgentModel.Part(title: "The blocking session's statement", text: fenced(masked(sql), info: "sql"), on: false))
+            }
         }
         var parts: [AskAgentModel.Part] = []
         if !tables.isEmpty {
             parts.append(AskAgentModel.Part(title: tables.count == 1 ? "Its table" : "Its \(tables.count) tables", text: tablesText(tables)))
         }
+        parts += optional
         if let rows, rows.hasRows, !rows.rows.isEmpty {
             parts.append(AskAgentModel.Part(title: "Selected rows", text: rowsText(rows), on: false))
         }
         return DatabaseAgentBrief(message: message, subject: subject, text: lines.joined(separator: "\n"), parts: parts)
+    }
+
+    /// A server's error without the values of the row it names:
+    /// PostgreSQL's `Failing row contains (…)` and `Key (col)=(…)`,
+    /// MySQL's `Duplicate entry '…'`. Pure.
+    package static func rowValuesRedacted(_ error: String) -> String {
+        var text = error
+        let rules: [(String, String)] = [
+            // The rest of the line goes with the values: they may hold parentheses.
+            (#"Failing row contains \([^\n]*"#, "Failing row contains (…)"),
+            (#"(Key \([^)\n]*\))=\([^\n]*"#, "$1=(…)"),
+            (#"Duplicate entry '(?:[^'\\]|\\.|'')*'"#, "Duplicate entry '…'"),
+        ]
+        for (pattern, template) in rules {
+            text = text.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+        return text
     }
 
     /// Each table's columns — with keys, defaults and indexes where the catalog read them.

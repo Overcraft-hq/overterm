@@ -47,8 +47,9 @@ final class DatabaseAgentBriefTests: XCTestCase {
                     waiting: "12", waitingUser: "app", waitingStatement: "UPDATE t SET a = 1", blocking: "9", blockingUser: nil, blockingStatement: nil, lock: "RowExclusiveLock on t", seconds: 30)),
             connection: connection, version: nil, tables: [])
         XCTAssertTrue(lock.text.contains("Session 12 (app) waits on session 9 for RowExclusiveLock on t"), lock.text)
-        XCTAssertTrue(lock.text.contains("The waiting session's statement"))
-        XCTAssertFalse(lock.text.contains("The blocking session's statement"), "an idle blocker has none")
+        XCTAssertFalse(lock.text.contains("UPDATE t SET a = 1"), "another session's statement only when ticked")
+        XCTAssertEqual(lock.parts.map(\.title), ["The waiting session's statement"], "an idle blocker has none")
+        XCTAssertEqual(lock.parts.first?.on, false)
     }
 
     func testEachSQLKindAsksItsVersion() {
@@ -56,5 +57,22 @@ final class DatabaseAgentBriefTests: XCTestCase {
         XCTAssertEqual(DatabaseAgentBrief.versionQuery(.sqlite), "SELECT sqlite_version()")
         XCTAssertNil(DatabaseAgentBrief.versionQuery(.redis))
         XCTAssertEqual(DatabaseAgentBrief.fenced("a ``` b", info: "sql"), "````sql\na ``` b\n````")
+    }
+
+    func testAFailedStatementsRowValuesGoOnlyWhenTicked() {
+        let connection = DatabaseConnection(name: "Shop", kind: .postgres)
+        let error = "new row for relation \"users\" violates check constraint \"age\"\nDETAIL: Failing row contains (7, alice@example.com, -1)."
+        let brief = DatabaseAgentBrief.make(.failed(sql: "INSERT INTO users VALUES (7, 'a', -1)", error: error), connection: connection, version: nil, tables: [])
+        XCTAssertFalse(brief.text.contains("alice@example.com"), brief.text)
+        XCTAssertTrue(brief.text.contains("Failing row contains (…)"), brief.text)
+        let detail = brief.parts.first { $0.title == "The server's detail, with the row's values" }
+        XCTAssertEqual(detail?.on, false)
+        XCTAssertEqual(detail?.text.contains("alice@example.com"), true)
+        XCTAssertEqual(
+            DatabaseAgentBrief.rowValuesRedacted("Key (email)=(bob@example.com) already exists."), "Key (email)=(…)")
+        XCTAssertEqual(
+            DatabaseAgentBrief.rowValuesRedacted("Duplicate entry 'bob@example.com' for key 'users.email'"), "Duplicate entry '…' for key 'users.email'")
+        let plain = DatabaseAgentBrief.make(.failed(sql: "SELECT x", error: "column \"x\" does not exist"), connection: connection, version: nil, tables: [])
+        XCTAssertTrue(plain.parts.isEmpty, "nothing to leave out")
     }
 }
