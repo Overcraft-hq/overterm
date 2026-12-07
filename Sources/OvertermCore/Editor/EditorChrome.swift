@@ -127,7 +127,7 @@ package final class EditorHeaderView: NSView {
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
     }
 
-    package override var isFlipped: Bool { true }
+    nonisolated package override var isFlipped: Bool { true }
 
     package init(background: NSColor, text: NSColor, accent: NSColor) {
         self.background = background
@@ -358,7 +358,7 @@ package final class EditorHeaderView: NSView {
 }
 
 private final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 }
 
 /// One file's tab: its name (and folder, when two share a name), a dot while
